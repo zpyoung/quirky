@@ -13,11 +13,47 @@ function withSourceRepo(params: unknown, sourceRepoId: string | null): unknown {
     : params
 }
 
+// Why: the owner guard names a host as this client sees it; the server resolves the repo itself.
+function withoutOwnerHost(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || !('repoOwnerExecutionHostId' in params)) {
+    return params
+  }
+  const { repoOwnerExecutionHostId: _owner, ...rest } = params
+  return rest
+}
+
+/** Names a local or `ssh:` repo to this machine's runtime by its id and owning host. */
+function localRepoParams(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || !('repo' in params)) {
+    return params
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a `repo` field is only added by mapRepoPathArg to a repo selector's args.
+  const {
+    repoPath: _path,
+    repoId,
+    sourceContext,
+    repoOwnerExecutionHostId,
+    repo,
+    ...rest
+  } = params as ForgeRepoSelector & { repo: string }
+  const source = sourceContext?.provider === 'gitlab' ? sourceContext : undefined
+  const id = repoId?.trim() || source?.repoId?.trim()
+  const repoHostId = repoOwnerExecutionHostId ?? source?.hostId
+  return { ...rest, repo: id ? `id:${id}` : repo, ...(repoHostId ? { repoHostId } : {}) }
+}
+
+function localGitLabApi(): GitLabApi {
+  return createRuntimeGitLabApi({
+    call: (method, params) => callRuntimeRpc({ kind: 'local' }, method, localRepoParams(params)),
+    supportsCapability: () => Promise.resolve(true)
+  })
+}
+
 function runtimeGitLabApi(environmentId: string, sourceRepoId: string | null): GitLabApi {
   const target = { kind: 'environment', environmentId } as const
   return createRuntimeGitLabApi({
     call: (method, params) =>
-      callRuntimeRpc(target, method, withSourceRepo(params, sourceRepoId), {
+      callRuntimeRpc(target, method, withSourceRepo(withoutOwnerHost(params), sourceRepoId), {
         timeoutMs: method === 'gitlab.jobTrace' ? JOB_TRACE_TIMEOUT_MS : GITLAB_RPC_TIMEOUT_MS
       }),
     supportsCapability: (capability) =>
@@ -25,7 +61,7 @@ function runtimeGitLabApi(environmentId: string, sourceRepoId: string | null): G
   })
 }
 
-/** The `gl` API on the machine that holds the repo's GitLab credentials. */
+/** The GitLab operations on the machine that holds the repo's GitLab credentials. */
 export function gitLabApiFor(selector: ForgeRepoSelector): GitLabApi {
   let target: ReturnType<typeof forgeCredentialTarget>
   try {
@@ -39,5 +75,5 @@ export function gitLabApiFor(selector: ForgeRepoSelector): GitLabApi {
   }
   return target.kind === 'environment'
     ? runtimeGitLabApi(target.environmentId, selector.sourceContext?.repoId?.trim() || null)
-    : window.api.gl
+    : localGitLabApi()
 }

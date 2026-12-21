@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { GitHubPRRefreshReason } from '../github/pull-request-refresh-types'
-import { RepoSelector, SlugRepo } from './github-repo-target-params'
+import { GitHubRepoSelector, SlugRepo } from './github-repo-target-params'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 export const OptionalPRRefreshReason = z
@@ -16,7 +16,7 @@ export const OptionalPRRefreshReason = z
       : undefined
   })
 
-export const PrForBranch = RepoSelector.extend({
+export const PrForBranch = GitHubRepoSelector.extend({
   branch: requiredString('Missing branch'),
   reason: OptionalPRRefreshReason,
   linkedPRNumber: z.number().int().positive().nullable().optional(),
@@ -26,13 +26,13 @@ export const PrForBranch = RepoSelector.extend({
   currentHeadOid: z.string().nullable().optional()
 })
 
-export const PullRequest = RepoSelector.extend({
+export const PullRequest = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   noCache: z.boolean().optional(),
   prRepo: SlugRepo.nullable().optional()
 })
 
-export const PRCommentReaction = RepoSelector.extend({
+export const PRCommentReaction = GitHubRepoSelector.extend({
   reactionSubjectId: requiredString('Missing reaction subject ID'),
   content: z.enum(['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes']),
   reacted: z.boolean(),
@@ -43,7 +43,7 @@ export const PullRequestChecks = PullRequest.extend({
   headSha: OptionalString
 })
 
-export const PullRequestCheckDetails = RepoSelector.extend({
+export const PullRequestCheckDetails = GitHubRepoSelector.extend({
   checkRunId: z.number().int().positive().optional(),
   workflowRunId: z.number().int().positive().optional(),
   checkName: OptionalString,
@@ -56,7 +56,7 @@ export const RerunPullRequestChecks = PullRequest.extend({
   failedOnly: z.boolean().optional()
 })
 
-export const PullRequestFileContents = RepoSelector.extend({
+export const PullRequestFileContents = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   prRepo: SlugRepo.nullable().optional(),
   path: requiredString('Missing file path'),
@@ -66,14 +66,15 @@ export const PullRequestFileContents = RepoSelector.extend({
   baseSha: requiredString('Missing base SHA')
 })
 
-export const PullRequestFileViewed = RepoSelector.extend({
+export const PullRequestFileViewed = GitHubRepoSelector.extend({
   prRepo: SlugRepo.nullable().optional(),
   pullRequestId: requiredString('Missing pull request ID'),
   path: requiredString('Missing file path'),
-  viewed: z.boolean()
+  viewed: z.boolean(),
+  prNumber: z.number().int().positive().optional()
 })
 
-export const ReviewThread = RepoSelector.extend({
+export const ReviewThread = GitHubRepoSelector.extend({
   prRepo: SlugRepo.nullable().optional(),
   threadId: requiredString('Missing thread ID'),
   resolve: z.boolean()

@@ -8,12 +8,13 @@ import {
   resetRemoteRuntimeMocks,
   resetWorktreeSliceModuleMemory
 } from './worktrees-slice-test-harness'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 function installReviewRead() {
   const read = vi.fn<(args: HostedReviewForBranchArgs) => Promise<HostedReviewInfo | null>>()
-  Object.defineProperty(window.api, 'hostedReview', {
+  Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: { forBranch: read }
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: read }), window.api.runtime)
   })
   return read
 }
@@ -91,12 +92,11 @@ describe('worktree remote runtime mutations', () => {
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(readHostedReview).toHaveBeenCalled())
     expect(readHostedReview).toHaveBeenCalledWith({
-      repoPath: '/repos/quirky',
+      repo: 'id:repo1',
       branch: 'feature/pr-link',
       force: true,
-      repoId: 'repo1',
       active: true,
-      repoOwnerExecutionHostId: 'local',
+      repoHostId: 'local',
       currentHeadOid: wt.head,
       linkedGitHubPR: null,
       linkedGitLabMR: null
@@ -288,12 +288,11 @@ describe('worktree remote runtime mutations', () => {
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBeNull()
     await vi.waitFor(() => expect(readHostedReview).toHaveBeenCalled())
     expect(readHostedReview).toHaveBeenCalledWith({
-      repoPath: '/repos/quirky',
+      repo: 'id:repo1',
       branch: 'feature/pr-link',
       force: true,
-      repoId: 'repo1',
       active: true,
-      repoOwnerExecutionHostId: 'local',
+      repoHostId: 'local',
       currentHeadOid: wt.head,
       linkedGitHubPR: null,
       linkedGitLabMR: null
@@ -516,12 +515,11 @@ describe('worktree remote runtime mutations', () => {
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBeNull()
     await vi.waitFor(() => expect(readHostedReview).toHaveBeenCalled())
     expect(readHostedReview).toHaveBeenCalledWith({
-      repoPath: '/repos/quirky',
+      repo: 'id:repo1',
       branch: 'feature/pr-link',
       force: true,
-      repoId: 'repo1',
       active: true,
-      repoOwnerExecutionHostId: 'local',
+      repoHostId: 'local',
       currentHeadOid: wt.head,
       linkedGitHubPR: null,
       linkedGitLabMR: null

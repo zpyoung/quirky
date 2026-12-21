@@ -4,6 +4,7 @@ import type { GitHubWorkItem } from '../../src/shared/github/work-item-types'
 import type { GitLabWorkItem } from '../../src/shared/gitlab-types'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 const TARGET_URL = 'https://github.com/stablyai/orca/issues/4242'
 const WRONG_TITLE = 'Wrong cached issue'
@@ -170,21 +171,21 @@ async function installHeldGitHubLookup(
   electronApp: ElectronApplication,
   page: Page
 ): Promise<void> {
-  await electronApp.evaluate(({ ipcMain }, targetItem) => {
+  await installRuntimeCallStubs(electronApp)
+  await electronApp.evaluate((_electron, targetItem) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
     const fixture = globalThis as unknown as {
       __githubUrlLookupStarted?: boolean
       __releaseGitHubUrlLookup?: () => void
     }
     fixture.__githubUrlLookupStarted = false
-    ipcMain.removeHandler('gh:repoSlug')
-    ipcMain.handle('gh:repoSlug', () => ({ owner: 'stablyai', repo: 'quirky' }))
-    ipcMain.removeHandler('gh:workItemByOwnerRepo')
-    ipcMain.handle('gh:workItemByOwnerRepo', () => {
+    stubs['github.repoSlug'] = () => ({ owner: 'stablyai', repo: 'quirky' })
+    stubs['github.workItemByOwnerRepo'] = () => {
       fixture.__githubUrlLookupStarted = true
       return new Promise((resolve) => {
         fixture.__releaseGitHubUrlLookup = () => resolve(targetItem)
       })
-    })
+    }
   }, TARGET_ITEM)
   await page.evaluate((wrongItem) => {
     const store = window.__store
@@ -217,8 +218,10 @@ async function installHeldGitLabLookup(
   electronApp: ElectronApplication,
   page: Page
 ): Promise<void> {
+  await installRuntimeCallStubs(electronApp)
   await electronApp.evaluate(
     ({ ipcMain }, { wrongItem, targetItem }) => {
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
       const fixture = globalThis as unknown as {
         __gitlabUrlLookupStarted?: boolean
         __releaseGitLabUrlLookup?: () => void
@@ -230,21 +233,19 @@ async function installHeldGitLabLookup(
         gh: { installed: true, authenticated: true },
         glab: { installed: true, authenticated: true }
       }))
-      ipcMain.removeHandler('gitlab:listMRs')
-      ipcMain.handle('gitlab:listMRs', () => ({
+      stubs['gitlab.listMRs'] = () => ({
         items: [wrongItem],
         page: 1,
         perPage: 12,
         totalCount: 1,
         totalPages: 1
-      }))
-      ipcMain.removeHandler('gitlab:workItemByPath')
-      ipcMain.handle('gitlab:workItemByPath', () => {
+      })
+      stubs['gitlab.workItemByPath'] = () => {
         fixture.__gitlabUrlLookupStarted = true
         return new Promise((resolve) => {
           fixture.__releaseGitLabUrlLookup = () => resolve(targetItem)
         })
-      })
+      }
     },
     { wrongItem: GITLAB_WRONG_ITEM, targetItem: GITLAB_TARGET_ITEM }
   )

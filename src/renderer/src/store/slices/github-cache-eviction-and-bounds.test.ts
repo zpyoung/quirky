@@ -388,9 +388,8 @@ describe('createGitHubSlice cache bounds', () => {
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.issue).toHaveBeenCalledWith({
-      repoPath,
-      repoId: 'repo-ssh',
-      repoOwnerExecutionHostId: 'ssh:ssh-1',
+      repo: `path:${repoPath}`,
+      repoHostId: 'ssh:ssh-1',
       number: 321
     })
     expect(

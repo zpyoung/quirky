@@ -9,12 +9,13 @@ import {
 } from './worktrees-slice-test-harness'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 function installReviewRead() {
   const read = vi.fn<(args: HostedReviewForBranchArgs) => Promise<HostedReviewInfo | null>>()
-  Object.defineProperty(window.api, 'hostedReview', {
+  Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: { forBranch: read }
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: read }), window.api.runtime)
   })
   return read
 }
@@ -191,9 +192,8 @@ describe('terminal reference evidence', () => {
     await flush()
     expect(readHostedReview).toHaveBeenCalledWith(
       expect.objectContaining({
-        repoPath: repo.path,
-        repoId: repo.id,
-        repoOwnerExecutionHostId: 'local'
+        repo: `id:${repo.id}`,
+        repoHostId: 'local'
       })
     )
     expect(getWorkspaceAttachments(store.getState().worktreesByRepo.repo1[0])[1].origins).toEqual([

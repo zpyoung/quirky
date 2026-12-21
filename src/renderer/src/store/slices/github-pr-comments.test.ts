@@ -50,8 +50,7 @@ describe('createGitHubSlice.fetchPRComments', () => {
       store.getState().commentsCache[`${repoId}::pr-comments::fork/widgets::12`]?.data?.[0].author
     ).toBe('fork')
     expect(mockApi.gh.prComments).toHaveBeenNthCalledWith(1, {
-      repoPath,
-      repoId,
+      repo: `path:${repoPath}`,
       prNumber: 12,
       prRepo: { owner: 'Acme', repo: 'Widgets' },
       noCache: true
@@ -129,13 +128,11 @@ describe('createGitHubSlice.fetchPRComments', () => {
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.prComments).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
-      repoOwnerExecutionHostId: 'local',
+      repo: `path:${repoPath}`,
+      repoHostId: 'local',
       prNumber: 12,
       prRepo: { owner: 'Acme', repo: 'Widgets' },
-      noCache: true,
-      sourceContext: undefined
+      noCache: true
     })
     expect(
       store.getState().commentsCache[`${repoId}::pr-comments::acme/widgets::12`]?.data?.[0].author
@@ -322,8 +319,8 @@ describe('createGitHubSlice PR comment mutations', () => {
     })
 
     expect(mockApi.gh.addIssueComment).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
+      repo: `path:${repoPath}`,
+      repoHostId: 'local',
       number: 12,
       body: 'done',
       type: 'pr',
@@ -350,13 +347,12 @@ describe('createGitHubSlice PR comment mutations', () => {
     })
 
     expect(mockApi.gh.addIssueComment).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
+      repo: `path:${repoPath}`,
+      repoHostId: 'local',
       number: 12,
       body: 'done',
       type: 'pr',
-      prRepo: { owner: 'Acme', repo: 'Widgets' },
-      sourceContext
+      prRepo: { owner: 'Acme', repo: 'Widgets' }
     })
     expect(
       store.getState().commentsCache[
@@ -458,13 +454,12 @@ describe('createGitHubSlice PR comment mutations', () => {
     })
 
     expect(mockApi.gh.setPRCommentReaction).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
+      repo: `path:${repoPath}`,
+      repoHostId: 'local',
       reactionSubjectId: 'IC_10',
       content: 'heart',
       reacted: true,
-      prRepo: { owner: 'Acme', repo: 'Widgets' },
-      sourceContext: undefined
+      prRepo: { owner: 'Acme', repo: 'Widgets' }
     })
     expect(store.getState().commentsCache[cacheKey]?.data?.[0].reactions).toEqual([
       { content: 'heart', count: 1, viewerHasReacted: true }

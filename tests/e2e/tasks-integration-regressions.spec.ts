@@ -1,6 +1,7 @@
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 async function openFixtureTasks(page: Page, provider: 'github' | 'gitlab'): Promise<void> {
   await waitForSessionReady(page)
@@ -52,43 +53,42 @@ test('GitLab todos distinguish a failed load from empty while merge requests can
   quirkyPage,
   electronApp
 }) => {
+  await installRuntimeCallStubs(electronApp)
   await electronApp.evaluate(({ ipcMain }, ready) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
     ipcMain.removeHandler('preflight:check')
     ipcMain.handle('preflight:check', () => ready)
-    ipcMain.removeHandler('gitlab:projectSlug')
-    ipcMain.handle('gitlab:projectSlug', () => ({
-      host: 'gitlab.example.test',
-      path: 'group/widget'
-    }))
     let remainingFailures = 1
-    ipcMain.removeHandler('gitlab:todos')
-    ipcMain.handle('gitlab:todos', () => {
+    stubs['gitlab.todos'] = () => {
       if (remainingFailures-- > 0) {
         throw new Error('GitLab fixture is signed out')
       }
       return []
-    })
-    ipcMain.removeHandler('gitlab:listMRs')
-    ipcMain.handle('gitlab:listMRs', (_event, { page = 1, perPage = 50 }) => ({
-      items: Array.from({ length: page === 1 ? perPage : 1 }, (_, index) => {
-        const number = 1 + index + (page - 1) * perPage
-        return {
-          id: `mr-${number}`,
-          type: 'mr',
-          number,
-          title: `Fixture merge request ${number}`,
-          state: 'opened',
-          url: `https://gitlab.example.test/group/widget/-/merge_requests/${number}`,
-          labels: [],
-          updatedAt: '2026-12-10T00:00:00Z',
-          author: null
-        }
-      }),
-      page,
-      perPage,
-      totalPages: 2,
-      totalCount: 0
-    }))
+    }
+    stubs['gitlab.listMRs'] = (params) => {
+      const page = Number(params.page ?? 1)
+      const perPage = Number(params.perPage ?? 50)
+      return {
+        items: Array.from({ length: page === 1 ? perPage : 1 }, (_, index) => {
+          const number = 1 + index + (page - 1) * perPage
+          return {
+            id: `mr-${number}`,
+            type: 'mr',
+            number,
+            title: `Fixture merge request ${number}`,
+            state: 'opened',
+            url: `https://gitlab.example.test/group/widget/-/merge_requests/${number}`,
+            labels: [],
+            updatedAt: '2026-12-10T00:00:00Z',
+            author: null
+          }
+        }),
+        page,
+        perPage,
+        totalPages: 2,
+        totalCount: 0
+      }
+    }
   }, READY)
   await openFixtureTasks(quirkyPage, 'gitlab')
 
@@ -117,20 +117,19 @@ test('GitHub Tasks identifies the repository that supplied the active tab', asyn
   quirkyPage,
   electronApp
 }) => {
+  await installRuntimeCallStubs(electronApp)
   await electronApp.evaluate(({ ipcMain }, ready) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
     ipcMain.removeHandler('preflight:check')
     ipcMain.handle('preflight:check', () => ready)
     ipcMain.removeHandler('gh:viewer')
     ipcMain.handle('gh:viewer', () => null)
-    ipcMain.removeHandler('gh:countWorkItems')
-    ipcMain.handle('gh:countWorkItems', () => 1)
-    ipcMain.removeHandler('gh:prChecks')
-    ipcMain.handle('gh:prChecks', () => [])
+    stubs['github.countWorkItems'] = () => 1
+    stubs['github.prChecks'] = () => []
     const fork = { owner: 'fixture-fork', repo: 'widget' }
     const upstream = { owner: 'saved-upstream', repo: 'widget' }
-    ipcMain.removeHandler('gh:listWorkItems')
-    ipcMain.handle('gh:listWorkItems', (_event, { query }: { query?: string }) => {
-      const pr = query?.includes('is:pr') === true
+    stubs['github.listWorkItems'] = ({ query }) => {
+      const pr = String(query ?? '').includes('is:pr')
       return {
         items: [
           {
@@ -147,7 +146,7 @@ test('GitHub Tasks identifies the repository that supplied the active tab', asyn
         ],
         sources: { issues: fork, prs: upstream, originCandidate: fork, upstreamCandidate: upstream }
       }
-    })
+    }
   }, READY)
   await openFixtureTasks(quirkyPage, 'github')
 

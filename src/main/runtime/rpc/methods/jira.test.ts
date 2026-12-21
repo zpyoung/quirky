@@ -4,6 +4,7 @@ import { RpcDispatcher } from '../dispatcher'
 import type { RpcRequest } from '../core'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { JIRA_METHODS } from './jira'
+import { desktopRendererConnectionId } from '../../../../shared/desktop-renderer-connection'
 
 function makeRequest(method: string, params?: unknown): RpcRequest {
   return { id: 'req-1', authToken: 'tok', method, params }
@@ -358,6 +359,34 @@ describe('Jira title generation RPC', () => {
       { siteId: 'site-1', requestId: 'req-1', draftId: 'draft-1' },
       'device:device-1'
     )
+  })
+
+  it('binds a window request to that window and stops it when the window goes away', async () => {
+    const generate = vi.fn().mockResolvedValue({ success: true, summary: 'Title' })
+    const cancel = vi.fn().mockReturnValue({ ok: true })
+    const closeWindow: (() => void)[] = []
+    const releaseIfCurrent = vi.fn()
+    const stub = {
+      getRuntimeId: () => 'test-runtime',
+      jiraGenerateIssueSummary: generate,
+      jiraCancelGenerateIssueSummary: cancel,
+      registerOwnedSubscriptionCleanup: (_id: string, cleanup: () => void) => {
+        closeWindow.push(cleanup)
+        return { releaseIfCurrent }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods only use the supplied runtime operations.
+    const runtime = stub as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: JIRA_METHODS })
+    const args = { siteId: 'site-1', requestId: 'req-1', draftId: 'draft-1', description: 'Draft' }
+    await dispatcher.dispatch(makeRequest('jira.generateIssueSummary', args), {
+      caller: { kind: 'desktop' },
+      connectionId: desktopRendererConnectionId(7, 1)
+    })
+    expect(generate).toHaveBeenCalledWith(args, 'window:7', undefined)
+    expect(releaseIfCurrent).toHaveBeenCalled()
+    closeWindow[0]?.()
+    expect(cancel).toHaveBeenCalledWith(args, 'window:7')
   })
 
   it('rejects an unscoped request before generation starts', async () => {

@@ -1,3 +1,6 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { normalizePRHeadSha } from '../../../../../shared/github/pull-request-head-sha'
+import type { GitHubPRActionResult } from '../../../../../shared/github/pull-request-types'
 import React, { useCallback, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
@@ -201,29 +204,22 @@ export function PRActionsPanel({
     }
     setMergePending(true)
     try {
-      const result =
-        mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
-              mergeTarget,
-              'github.mergePR',
-              {
-                repo: getGitHubRuntimeRepoId(sourceContext, repoId ?? item.repoId),
-                prNumber: item.number,
-                method,
-                prRepo,
-                expectedHeadSha
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.mergePR({
-              repoPath: repoPath ?? '',
-              repoId: repoId ?? undefined,
-              sourceContext,
-              prNumber: item.number,
-              method,
-              prRepo,
-              expectedHeadSha
-            })
+      const result = await callRuntimeRpc<GitHubPRActionResult>(
+        mergeTarget,
+        'github.mergePR',
+        {
+          ...gitHubRepoParams(
+            mergeTarget,
+            getGitHubRuntimeRepoId(sourceContext, repoId ?? item.repoId),
+            { repoPath: repoPath ?? '', repoId, sourceContext }
+          ),
+          prNumber: item.number,
+          method,
+          prRepo,
+          expectedHeadSha: normalizePRHeadSha(expectedHeadSha) ?? null
+        },
+        { timeoutMs: 30_000 }
+      )
       if (!result.ok) {
         toast.error(
           result.error ||
@@ -270,31 +266,23 @@ export function PRActionsPanel({
     const enabled = mergePresentation.autoMergeAction.kind === 'enable'
     setMergePending(true)
     try {
-      const result =
-        mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
-              mergeTarget,
-              'github.setPRAutoMerge',
-              {
-                repo: getGitHubRuntimeRepoId(sourceContext, repoId ?? item.repoId),
-                prNumber: item.number,
-                enabled,
-                method: enabled ? mergeMethods.defaultMethod : undefined,
-                prRepo,
-                expectedHeadSha: enabled ? (headSha ?? item.headSha ?? null) : null
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.setPRAutoMerge({
-              repoPath: repoPath ?? '',
-              repoId: repoId ?? undefined,
-              sourceContext,
-              prNumber: item.number,
-              enabled,
-              method: enabled ? mergeMethods.defaultMethod : undefined,
-              prRepo,
-              expectedHeadSha: enabled ? (headSha ?? item.headSha ?? null) : null
-            })
+      const result = await callRuntimeRpc<GitHubPRActionResult>(
+        mergeTarget,
+        'github.setPRAutoMerge',
+        {
+          ...gitHubRepoParams(
+            mergeTarget,
+            getGitHubRuntimeRepoId(sourceContext, repoId ?? item.repoId),
+            { repoPath: repoPath ?? '', repoId, sourceContext }
+          ),
+          prNumber: item.number,
+          enabled,
+          method: enabled ? mergeMethods.defaultMethod : undefined,
+          prRepo,
+          expectedHeadSha: enabled ? (normalizePRHeadSha(headSha ?? item.headSha) ?? null) : null
+        },
+        { timeoutMs: 30_000 }
+      )
       if (!result.ok) {
         toast.error(
           result.error ||

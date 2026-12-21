@@ -8,6 +8,7 @@ import {
 } from './hosted-review-request-state'
 import { getHostedReviewCacheKey } from './hosted-review-cache-identity'
 import type { HostedReviewInfo } from '../../../../shared/hosted-review'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 const runtimeRpc = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn()
@@ -16,6 +17,7 @@ const runtimeRpc = vi.hoisted(() => ({
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: runtimeRpc.callRuntimeRpc }))
 
 const mockApi = {
+  runtime: localHostedReviewRuntimeApi((): object => mockApi.hostedReview),
   hostedReview: {
     forBranch: vi.fn(),
     getCreationEligibility: vi.fn(),

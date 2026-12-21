@@ -17,7 +17,7 @@ function connectedStore() {
   mockApi.gh.listWorkItems.mockImplementation((...params: unknown[]) => {
     const args = z
       .object({
-        repoPath: z.string(),
+        repo: z.string().startsWith('path:'),
         limit: z.number(),
         query: z.string().optional(),
         page: z.number().optional(),
@@ -25,7 +25,7 @@ function connectedStore() {
       })
       .parse(params[0])
     return listWorkItems(
-      args.repoPath,
+      args.repo.slice('path:'.length),
       args.limit,
       args.query,
       args.page,
@@ -35,8 +35,10 @@ function connectedStore() {
     )
   })
   mockApi.gh.countWorkItems.mockImplementation((...params: unknown[]) => {
-    const args = z.object({ repoPath: z.string(), query: z.string().optional() }).parse(params[0])
-    return countWorkItems(args.repoPath, args.query)
+    const args = z
+      .object({ repo: z.string().startsWith('path:'), query: z.string().optional() })
+      .parse(params[0])
+    return countWorkItems(args.repo.slice('path:'.length), args.query)
   })
   return createTestStore()
 }

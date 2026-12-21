@@ -20,7 +20,6 @@ import { withFallback } from './preload-api/web-fallback-api'
 import { createFileApi } from './preload-api/web-filesystem-api'
 import { createWebGithubCacheApi } from './preload-api/web-github-cache-api'
 import { createGitHubApi } from './preload-api/web-github-api'
-import { createGitLabApi } from './preload-api/web-gitlab-api'
 import {
   createComputerUsePermissionsApi,
   createDeveloperPermissionsApi,
@@ -38,7 +37,7 @@ import { createWebQuirkyProfilesApi } from './preload-api/web-quirky-profiles-ap
 import { createWebPlatformApi } from './preload-api/web-platform-api'
 import { createRateLimitsApi } from './preload-api/web-rate-limits-api'
 import { createReposApi } from './preload-api/web-repositories-api'
-import { createHooksApi, createRuntimeNamespaceApi } from './preload-api/web-review-api'
+import { createHooksApi } from './preload-api/web-review-api'
 import { createWebJiraApi } from './preload-api/web-jira-api'
 import { callEnvironmentEnvelope, callRuntimeResult } from './preload-api/web-runtime-calls'
 import { createWebRuntimeApi } from './preload-api/web-runtime-api'
@@ -108,8 +107,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'speech'> & {
     browser: createBrowserApi(),
     emulator: createEmulatorApi(),
     gh: createGitHubApi(),
-    gl: createGitLabApi(),
-    hostedReview: createRuntimeNamespaceApi('hostedReview'),
     jira: createWebJiraApi(),
     hooks: createHooksApi(),
     stats: {

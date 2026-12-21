@@ -1,12 +1,11 @@
-import type { TaskSourceContext } from '../../shared/task-source-context'
-import type { ClassifiedError } from '../../shared/classified-error'
+import type { TaskSourceContext } from '../../../shared/task-source-context'
+import type { ClassifiedError } from '../../../shared/classified-error'
 import type {
   GetGitLabRateLimitResult,
   GitLabAssignableUser,
   GitLabAuthDiagnostic,
   GitLabCommentResult,
   GitLabDiscussionResolveResult,
-  GitLabIssueInfo,
   GitLabIssueUpdate,
   GitLabJobTraceResult,
   GitLabMRInlineCommentInput,
@@ -16,36 +15,25 @@ import type {
   GitLabProjectRef,
   GitLabRetryJobResult,
   GitLabTodo,
-  GitLabViewer,
   GitLabWorkItem,
   GitLabWorkItemDetails,
   ListMergeRequestsResult,
-  MRInfo,
   MRListState
-} from '../../shared/gitlab-types'
+} from '../../../shared/gitlab-types'
 
 export type GitLabRepoSelectorArgs = {
   repoPath: string
   repoId?: string | null
   sourceContext?: TaskSourceContext | null
-  /** Desktop IPC-only owner guard; web adapters remove it before runtime RPC. */
+  /** Names the owning host to this machine's runtime; never sent to a paired server. */
   repoOwnerExecutionHostId?: string
 }
 
 // ── GitLab — parallel to gh, MR/issue surface only in v1 ────────
 // Shapes mirror gh.* except where GitLab's API differs (MR states, host-qualified project path, `glab api -i` paging).
 export type GitLabApi = {
-  viewer: () => Promise<GitLabViewer | null>
   diagnoseAuth: () => Promise<GitLabAuthDiagnostic>
   rateLimit: (args?: { force?: boolean; host?: string | null }) => Promise<GetGitLabRateLimitResult>
-  projectSlug: (args: GitLabRepoSelectorArgs) => Promise<GitLabProjectRef | null>
-  mrForBranch: (
-    args: GitLabRepoSelectorArgs & {
-      branch: string
-      linkedMRIid?: number | null
-    }
-  ) => Promise<MRInfo | null>
-  mr: (args: GitLabRepoSelectorArgs & { iid: number }) => Promise<MRInfo | null>
   listMRs: (
     args: GitLabRepoSelectorArgs & {
       state?: MRListState
@@ -65,7 +53,6 @@ export type GitLabApi = {
       query?: string
     }
   ) => Promise<ListMergeRequestsResult>
-  issue: (args: GitLabRepoSelectorArgs & { number: number }) => Promise<GitLabIssueInfo | null>
   listIssues: (
     args: GitLabRepoSelectorArgs & {
       state?: 'opened' | 'closed' | 'all'

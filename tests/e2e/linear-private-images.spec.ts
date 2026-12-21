@@ -4,6 +4,7 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import type { LinearIssue } from '../../src/shared/linear/issue-types'
 import type { LinearIssueUpdate } from '../../src/shared/issue-mutation-types'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 declare global {
   var __linearImageSaved: LinearIssueUpdate[] | undefined
@@ -28,44 +29,35 @@ const ISSUE: LinearIssue = {
 }
 
 async function installFixture(app: ElectronApplication, signed: boolean): Promise<void> {
+  await installRuntimeCallStubs(app)
   await app.evaluate(
-    ({ ipcMain }, { issue, source, signedUrl, signed }) => {
+    (_electron, { issue, source, signedUrl, signed }) => {
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
       const displayed = {
         ...issue,
         id: signed ? 'after' : 'before',
         ...(signed ? { descriptionImageUrls: { [source]: signedUrl } } : {})
       }
       const saved: LinearIssueUpdate[] = []
-      for (const channel of [
-        'linear:getIssue',
-        'linear:issueComments',
-        'linear:updateIssue',
-        'linear:listTeams',
-        'linear:listIssues',
-        'linear:teamStates',
-        'linear:teamLabels',
-        'linear:teamMembers'
-      ]) {
-        ipcMain.removeHandler(channel)
-      }
-      ipcMain.handle('linear:getIssue', () => displayed)
-      ipcMain.handle('linear:issueComments', () => [
+      stubs['linear.getIssue'] = () => displayed
+      stubs['linear.issueComments'] = () => [
         {
           id: 'comment-1',
           body: `![Comment screenshot](${signed ? signedUrl : source})`,
           createdAt: issue.updatedAt,
           user: { displayName: 'Test user' }
         }
-      ])
-      ipcMain.handle('linear:updateIssue', (_event, args: { updates: LinearIssueUpdate }) => {
-        saved.push(args.updates)
+      ]
+      stubs['linear.updateIssue'] = (args) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the params the renderer sends linear.updateIssue.
+        saved.push(args.updates as LinearIssueUpdate)
         return { ok: true }
-      })
-      ipcMain.handle('linear:listTeams', () => [])
-      ipcMain.handle('linear:listIssues', () => ({ items: [] }))
-      ipcMain.handle('linear:teamStates', () => [])
-      ipcMain.handle('linear:teamLabels', () => [])
-      ipcMain.handle('linear:teamMembers', () => [])
+      }
+      stubs['linear.listTeams'] = () => []
+      stubs['linear.listIssues'] = () => ({ items: [] })
+      stubs['linear.teamStates'] = () => []
+      stubs['linear.teamLabels'] = () => []
+      stubs['linear.teamMembers'] = () => []
       globalThis.__linearImageSaved = saved
     },
     { issue: ISSUE, source: SOURCE, signedUrl: SIGNED, signed }

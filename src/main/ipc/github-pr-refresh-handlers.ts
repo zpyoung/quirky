@@ -7,7 +7,6 @@ import type {
   PRRefreshOutcome
 } from '../../shared/github/pull-request-refresh-types'
 import type { Repo } from '../../shared/repo-types'
-import { getPRForBranch, type GitHubPRBranchLookupOptions } from '../github/client'
 import { getPRBody } from '../github/pr-body'
 import {
   addPRRefreshOutcomeObserver,
@@ -23,7 +22,6 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { StatsCollector } from '../stats/collector'
 import {
   applyRegisteredRepoToPRRefreshCandidate,
-  assertRegisteredGitHubRepo,
   assertRegisteredPRRefreshCandidateRepo,
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId,
@@ -87,68 +85,6 @@ export function registerGitHubPRRefreshHandlers(
   }
   setPRRefreshRegistrationCheck((candidate) =>
     isPRRefreshCandidateRegistered(candidate, store.getRepos())
-  )
-
-  ipcMain.handle(
-    'gh:prForBranch',
-    async (
-      _event,
-      args: {
-        repoPath: string
-        branch: string
-        linkedPRNumber?: number | null
-        linkedPRUrl?: string
-        fallbackPRNumber?: number | null
-        acceptMergedFallbackPR?: boolean
-        currentHeadOid?: string | null
-      }
-    ) => {
-      const repo = assertRegisteredGitHubRepo(args, store)
-      const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
-      const hostedReviewOptions = localGitOptions
-        ? { localGitExecOptions: localGitOptions }
-        : undefined
-      const currentHeadOid =
-        typeof args.currentHeadOid === 'string' && args.currentHeadOid.trim().length > 0
-          ? args.currentHeadOid.trim()
-          : null
-      const lookupOptions: GitHubPRBranchLookupOptions | undefined = hostedReviewOptions
-        ? { ...hostedReviewOptions }
-        : args.acceptMergedFallbackPR === true ||
-            currentHeadOid !== null ||
-            args.linkedPRUrl !== undefined
-          ? {}
-          : undefined
-      if (lookupOptions && args.acceptMergedFallbackPR === true) {
-        lookupOptions.acceptMergedFallbackPR = true
-      }
-      if (lookupOptions && currentHeadOid !== null) {
-        lookupOptions.currentHeadOid = currentHeadOid
-      }
-      if (lookupOptions && args.linkedPRUrl !== undefined) {
-        lookupOptions.linkedPRUrl = args.linkedPRUrl
-      }
-      const lookupOptionArgs: [] | [GitHubPRBranchLookupOptions] = lookupOptions
-        ? [lookupOptions]
-        : []
-      const pr = await getPRForBranch(
-        repo.path,
-        args.branch,
-        args.linkedPRNumber ?? null,
-        getGitHubRepoConnectionId(repo),
-        args.linkedPRNumber == null ? (args.fallbackPRNumber ?? null) : null,
-        ...lookupOptionArgs
-      )
-      if (pr && !stats.hasCountedPR(pr.url)) {
-        stats.record({
-          type: 'pr_created',
-          at: Date.now(),
-          repoId: repo.id,
-          meta: { prNumber: pr.number, prUrl: pr.url }
-        })
-      }
-      return pr
-    }
   )
 
   ipcMain.handle(

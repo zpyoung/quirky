@@ -6,10 +6,13 @@ export const RepoSelector = z.object({
   repo: requiredString('Missing repo selector')
 })
 
-/** `repo.show`: `repoHostId` narrows a repo id set up on several hosts; older hosts drop it. */
+/** `repoHostId` narrows a repo id set up on several hosts; older hosts drop it. */
 export const RepoShow = RepoSelector.extend({ repoHostId: OptionalExecutionHostId })
 
-export const RepoHooksCheck = RepoSelector.extend({ setupBaseRef: z.string().max(1024).optional() })
+export const RepoHooksCheck = RepoShow.extend({ setupBaseRef: z.string().max(1024).optional() })
+
+/** `repoHostId` narrows a repo id or path set up on several hosts; older hosts drop it. */
+export const GitHubRepoSelector = RepoShow
 
 export const SlugRepo = z.object({
   owner: requiredString('Missing owner'),

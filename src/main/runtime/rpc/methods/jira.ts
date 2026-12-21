@@ -2,6 +2,7 @@ import {
   JIRA_PAYLOAD_CHUNK_CHARS,
   JIRA_PAYLOAD_MAX_CHARS
 } from '../../../../shared/jira-payload-stream'
+import { desktopRendererWebContentsId } from '../../../../shared/desktop-renderer-connection'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
 import { JiraFavouriteFilterParams } from '../../../../shared/rpc-contract/jira-favourite-filter-params'
@@ -38,7 +39,12 @@ function emitJiraPayload(value: unknown, emit: (result: unknown) => void): void 
   emit({ type: 'end' })
 }
 
-function generationOwner(context: Pick<RpcContext, 'pairedDeviceId' | 'caller'>): string {
+function generationOwner(
+  context: Pick<RpcContext, 'pairedDeviceId' | 'caller' | 'connectionId'>
+): string {
+  if (context.caller?.kind === 'desktop') {
+    return `window:${desktopRendererWebContentsId(context.connectionId)}`
+  }
   // One-shot RPCs use different sockets for Generate and Stop.
   if (context.pairedDeviceId) {
     return `device:${context.pairedDeviceId}`
@@ -58,8 +64,25 @@ export const JIRA_METHODS = [
     name: 'jira.generateIssueSummary',
     permission: 'workspace',
     params: GenerateIssueSummary,
-    handler: (params, context) =>
-      context.runtime.jiraGenerateIssueSummary(params, generationOwner(context), context.signal)
+    handler: async (params, context) => {
+      const owner = generationOwner(context)
+      // a closed or reloaded window cannot send its own cancel
+      const registration =
+        context.caller?.kind === 'desktop'
+          ? context.runtime.registerOwnedSubscriptionCleanup(
+              `jira.generateIssueSummary:${context.connectionId}:${params.requestId}`,
+              () => {
+                context.runtime.jiraCancelGenerateIssueSummary(params, owner)
+              },
+              context.connectionId
+            )
+          : undefined
+      try {
+        return await context.runtime.jiraGenerateIssueSummary(params, owner, context.signal)
+      } finally {
+        registration?.releaseIfCurrent()
+      }
+    }
   }),
   defineMethod({
     name: 'jira.cancelGenerateIssueSummary',

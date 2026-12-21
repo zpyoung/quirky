@@ -159,12 +159,8 @@ for (const surface of surfaces) {
           subscription.respond(successResponse())
         } else {
           expect(mockApi.gh.prCheckDetails).toHaveBeenCalledWith({
-            repoPath: '/folder',
-            repoId: 'caller-repo',
-            ...(surface === 'store'
-              ? { repoOwnerExecutionHostId: loader.ctx.sourceContext?.hostId }
-              : {}),
-            sourceContext: loader.ctx.sourceContext,
+            repo: 'path:/folder',
+            repoHostId: loader.ctx.sourceContext?.hostId,
             checkRunId: 123,
             workflowRunId: 456,
             checkName: check.name,
@@ -578,7 +574,7 @@ it.each([false, true])(
       subscription.respond(successResponse())
     } else {
       expect(mockApi.gh.prCheckDetails).toHaveBeenCalledWith(
-        expect.objectContaining({ repoPath: '/folder', repoId: 'caller-repo', sourceContext: null })
+        expect.objectContaining({ repo: 'path:/folder' })
       )
     }
     await vi.advanceTimersByTimeAsync(0)

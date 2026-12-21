@@ -9,6 +9,7 @@ import {
   resetRemoteRuntimeMocks,
   resetWorktreeSliceModuleMemory
 } from './worktrees-slice-test-harness'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -52,9 +53,9 @@ it.each([
   }
   const pending = Promise.withResolvers<HostedReviewInfo | null>()
   const branchLookup = vi.fn(() => pending.promise)
-  Object.defineProperty(window.api, 'hostedReview', {
+  Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: { forBranch: branchLookup }
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: branchLookup }), window.api.runtime)
   })
   store.setState({ repos: [repo], worktreesByRepo: { repo: [workspace] } })
   store.getState().observeTerminalGitHubPullRequestLink(workspace.id, {

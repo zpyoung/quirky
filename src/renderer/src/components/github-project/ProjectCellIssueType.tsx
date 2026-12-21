@@ -46,19 +46,12 @@ export function ProjectIssueTypeCell({
     let cancelled = false
     setLoading(true)
     const target = ownerTarget ?? sourceTarget
-    const request =
-      target.kind === 'environment'
-        ? callRuntimeRpc<ListIssueTypesBySlugResult>(
-            target,
-            'github.project.listIssueTypesBySlug',
-            { owner, repo, ...(sourceHost ? { host: sourceHost } : {}) },
-            { timeoutMs: 30_000 }
-          )
-        : window.api.gh.listIssueTypesBySlug({
-            owner,
-            repo,
-            ...(sourceHost ? { host: sourceHost } : {})
-          })
+    const request = callRuntimeRpc<ListIssueTypesBySlugResult>(
+      target,
+      'github.project.listIssueTypesBySlug',
+      { owner, repo, ...(sourceHost ? { host: sourceHost } : {}) },
+      { timeoutMs: 30_000 }
+    )
     void request
       .then((result) => {
         if (!cancelled && result.ok) {

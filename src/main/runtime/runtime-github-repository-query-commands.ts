@@ -1,4 +1,5 @@
 import type { ListWorkItemsResult } from '../../shared/github/work-item-types'
+import type { GitHubOwnerRepo } from '../../shared/github/pull-request-types'
 import type { Repo } from '../../shared/repo-types'
 import type { LocalProjectGhExecOptions } from '../project-runtime-git-options'
 import {
@@ -19,11 +20,12 @@ import { getRateLimit } from '../github/rate-limit'
 import { resolveGhAccountRequiredHost } from '../github/account-binding-required-host'
 import { getWorkItemDetails } from '../github/work-item-details'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
 type RuntimeGitHubRepositoryQueryCommandsDeps = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
@@ -31,7 +33,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
   constructor(private readonly deps: RuntimeGitHubRepositoryQueryCommandsDeps) {}
 
   async listRepoWorkItems(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     limit?: number,
     query?: string,
     page?: number,
@@ -51,7 +53,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async listRepoIssues(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     limit?: number
   ): Promise<Awaited<ReturnType<typeof listIssues>>['items']> {
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -66,7 +68,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async getRepoWorkItem(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     number: number,
     type?: 'issue' | 'pr'
   ): Promise<Awaited<ReturnType<typeof getWorkItem>>> {
@@ -82,7 +84,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async getRepoWorkItemByOwnerRepo(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     ownerRepo: { owner: string; repo: string; host?: string },
     number: number,
     type: 'issue' | 'pr'
@@ -99,10 +101,11 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async getRepoWorkItemDetails(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     number: number,
     type?: 'issue' | 'pr',
-    userRefresh?: boolean
+    userRefresh?: boolean,
+    ownerRepo?: GitHubOwnerRepo
   ): Promise<Awaited<ReturnType<typeof getWorkItemDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return getWorkItemDetails(
@@ -112,11 +115,11 @@ export class RuntimeGitHubRepositoryQueryCommands {
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
       repo.issueSourcePreference,
-      ...(userRefresh ? ([undefined, true] as const) : [])
+      ...(userRefresh ? ([ownerRepo, true] as const) : ownerRepo ? ([ownerRepo] as const) : [])
     )
   }
 
-  async countRepoWorkItems(repoSelector: string, query?: string): Promise<number> {
+  async countRepoWorkItems(repoSelector: RuntimeRepoSelector, query?: string): Promise<number> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return countWorkItems(
       repo.path,
@@ -127,8 +130,20 @@ export class RuntimeGitHubRepositoryQueryCommands {
     )
   }
 
-  async listRepoLabels(repoSelector: string): Promise<Awaited<ReturnType<typeof listLabels>>> {
+  async listRepoLabels(
+    repoSelector: RuntimeRepoSelector,
+    ownerRepo?: GitHubOwnerRepo
+  ): Promise<Awaited<ReturnType<typeof listLabels>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
+    if (ownerRepo) {
+      return listLabels(
+        repo.path,
+        repo.issueSourcePreference,
+        getRepoRoutingConnectionId(repo),
+        this.deps.getLocalGitArgs(repo)[0],
+        ownerRepo
+      )
+    }
     return listLabels(
       repo.path,
       repo.issueSourcePreference,
@@ -138,9 +153,19 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async listRepoAssignableUsers(
-    repoSelector: string
+    repoSelector: RuntimeRepoSelector,
+    ownerRepo?: GitHubOwnerRepo
   ): Promise<Awaited<ReturnType<typeof listAssignableUsers>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
+    if (ownerRepo) {
+      return listAssignableUsers(
+        repo.path,
+        repo.issueSourcePreference,
+        getRepoRoutingConnectionId(repo),
+        this.deps.getLocalGitArgs(repo)[0],
+        ownerRepo
+      )
+    }
     return listAssignableUsers(
       repo.path,
       repo.issueSourcePreference,
@@ -156,7 +181,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async listGitHubBindableAccounts(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     options?: { refreshCapability?: boolean }
   ): Promise<Awaited<ReturnType<typeof listGhAccountBindingInventory>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -169,7 +194,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async validateGitHubAccountBinding(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     binding: { host: string; user: string }
   ): Promise<Awaited<ReturnType<typeof validateGhAccountBinding>>> {
     const repo = await this.deps.resolveRepo(repoSelector)

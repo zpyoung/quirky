@@ -46,11 +46,7 @@ const {
   setTrustedBrowserRendererWebContentsIdMock,
   registerFilesystemWatcherHandlersMock,
   registerAppHandlersMock,
-  registerLinearHandlersMock,
-  registerJiraHandlersMock,
-  registerJiraIssueSummaryGenerationHandlersMock,
-  registerGitLabHandlersMock,
-  registerHostedReviewHandlersMock,
+  registerJiraUserSearchHandlersMock,
   registerExportHandlersMock,
   registerCodexConfigSyncHandlersMock,
   registerOnboardingHandlersMock,
@@ -63,6 +59,7 @@ const {
   registerWorkspaceSpaceHandlersMock,
   registerWorkspacePortHandlersMock,
   registerLocalhostWorktreeLabelHandlersMock,
+  createDesktopSettingsEffectsMock,
   registerNativeChatHandlersMock,
   registerEmulatorFrameStreamHandlersMock,
   registerEmulatorVideoStreamHandlersMock
@@ -112,11 +109,7 @@ const {
   setTrustedBrowserRendererWebContentsIdMock: vi.fn(),
   registerFilesystemWatcherHandlersMock: vi.fn(),
   registerAppHandlersMock: vi.fn(),
-  registerLinearHandlersMock: vi.fn(),
-  registerJiraHandlersMock: vi.fn(),
-  registerJiraIssueSummaryGenerationHandlersMock: vi.fn(),
-  registerGitLabHandlersMock: vi.fn(),
-  registerHostedReviewHandlersMock: vi.fn(),
+  registerJiraUserSearchHandlersMock: vi.fn(),
   registerExportHandlersMock: vi.fn(),
   registerCodexConfigSyncHandlersMock: vi.fn(),
   registerOnboardingHandlersMock: vi.fn(),
@@ -129,6 +122,7 @@ const {
   registerWorkspaceSpaceHandlersMock: vi.fn(),
   registerWorkspacePortHandlersMock: vi.fn(),
   registerLocalhostWorktreeLabelHandlersMock: vi.fn(),
+  createDesktopSettingsEffectsMock: vi.fn(),
   registerNativeChatHandlersMock: vi.fn(),
   registerEmulatorFrameStreamHandlersMock: vi.fn(),
   registerEmulatorVideoStreamHandlersMock: vi.fn()
@@ -143,6 +137,11 @@ vi.mock('electron', () => ({
     handle: vi.fn(),
     removeHandler: vi.fn()
   }
+}))
+
+// The real module reaches packages that import electron outside this mock.
+vi.mock('../desktop-settings-effects', () => ({
+  createDesktopSettingsEffects: createDesktopSettingsEffectsMock
 }))
 
 vi.mock('../../shared/runtime-environment-store', () => ({
@@ -393,24 +392,8 @@ vi.mock('../terminal-render-desync-evidence', () => ({
   registerTerminalRenderDesyncEvidenceHandler: registerTerminalRenderDesyncEvidenceHandlerMock
 }))
 
-vi.mock('../linear', () => ({
-  registerLinearHandlers: registerLinearHandlersMock
-}))
-
-vi.mock('../jira', () => ({
-  registerJiraHandlers: registerJiraHandlersMock
-}))
-
-vi.mock('../jira-issue-summary-generation', () => ({
-  registerJiraIssueSummaryGenerationHandlers: registerJiraIssueSummaryGenerationHandlersMock
-}))
-
-vi.mock('../gitlab', () => ({
-  registerGitLabHandlers: registerGitLabHandlersMock
-}))
-
-vi.mock('../hosted-review', () => ({
-  registerHostedReviewHandlers: registerHostedReviewHandlersMock
+vi.mock('../jira-user-search', () => ({
+  registerJiraUserSearchHandlers: registerJiraUserSearchHandlersMock
 }))
 
 vi.mock('../native-chat', () => ({
@@ -478,11 +461,7 @@ describe('registerCoreHandlers', () => {
     setTrustedBrowserRendererWebContentsIdMock.mockReset()
     registerFilesystemWatcherHandlersMock.mockReset()
     registerAppHandlersMock.mockReset()
-    registerLinearHandlersMock.mockReset()
-    registerJiraHandlersMock.mockReset()
-    registerJiraIssueSummaryGenerationHandlersMock.mockReset()
-    registerGitLabHandlersMock.mockReset()
-    registerHostedReviewHandlersMock.mockReset()
+    registerJiraUserSearchHandlersMock.mockReset()
     registerExportHandlersMock.mockReset()
     registerDashboardPopoutHandlersMock.mockReset()
     registerWorkspaceSpaceWindowHandlersMock.mockReset()
@@ -492,6 +471,7 @@ describe('registerCoreHandlers', () => {
     registerWorkspaceSpaceHandlersMock.mockReset()
     registerWorkspacePortHandlersMock.mockReset()
     registerLocalhostWorktreeLabelHandlersMock.mockReset()
+    createDesktopSettingsEffectsMock.mockReset()
     registerNativeChatHandlersMock.mockReset()
     registerEmulatorFrameStreamHandlersMock.mockReset()
     registerEmulatorVideoStreamHandlersMock.mockReset()
@@ -503,7 +483,8 @@ describe('registerCoreHandlers', () => {
       marker: 'runtime',
       getAgentBrowserBridge: () => null,
       ensureStructuredAgentSessionHost: vi.fn(),
-      closeNotificationDismissals: vi.fn(async () => {})
+      closeNotificationDismissals: vi.fn(async () => {}),
+      setSettingsWriteEffects: vi.fn()
     }
     const stats = { marker: 'stats' }
     const usage = { call: vi.fn(), stop: vi.fn() }
@@ -511,6 +492,8 @@ describe('registerCoreHandlers', () => {
     const claudeAccounts = { marker: 'claudeAccounts' }
     const rateLimits = { marker: 'rateLimits' }
     const agentAwakeService = { marker: 'agentAwakeService' }
+    const settingsEffects = { marker: 'settingsEffects' }
+    createDesktopSettingsEffectsMock.mockReturnValue(settingsEffects)
     const onBeforeRelaunch = vi.fn()
     const getAdditionalAiVaultCodexHomePaths = vi.fn(() => ['/runtime/codex/home'])
 
@@ -545,6 +528,7 @@ describe('registerCoreHandlers', () => {
     expect(registerUsageProviderHandlersMock).toHaveBeenCalledWith(usage)
     expect(registerAppHandlersMock).toHaveBeenCalledWith(store, {
       quitResumeRecordsFor: expect.any(Function),
+      reconnectFactsFor: expect.any(Function),
       onBeforeRelaunch,
       onBeforeRelaunchExit: expect.any(Function)
     })
@@ -570,11 +554,7 @@ describe('registerCoreHandlers', () => {
     expect(registerCursorAccountHandlersMock).toHaveBeenCalled()
     expect(registerRateLimitHandlersMock).toHaveBeenCalledWith(rateLimits, codexAccounts)
     expect(registerGitHubHandlersMock).toHaveBeenCalledWith(store, stats, runtime)
-    expect(registerLinearHandlersMock).toHaveBeenCalled()
-    expect(registerJiraHandlersMock).toHaveBeenCalled()
-    expect(registerJiraIssueSummaryGenerationHandlersMock).toHaveBeenCalledWith(store, undefined)
-    expect(registerGitLabHandlersMock).toHaveBeenCalledWith(store)
-    expect(registerHostedReviewHandlersMock).toHaveBeenCalledWith(store, stats)
+    expect(registerJiraUserSearchHandlersMock).toHaveBeenCalled()
     expect(registerStatsHandlersMock).toHaveBeenCalledWith(stats)
     expect(registerMemoryHandlersMock).toHaveBeenCalledWith(store)
     expect(registerNotebookHandlersMock).toHaveBeenCalledWith(store)
@@ -585,7 +565,9 @@ describe('registerCoreHandlers', () => {
     expect(registerWorkspaceSpaceWindowHandlersMock).toHaveBeenCalledWith(store)
     expect(registerTerminalPreviewHandlersMock).toHaveBeenCalledWith(runtime)
     expect(registerSettingsHandlersMock).toHaveBeenCalledWith(store, agentAwakeService)
-    expect(registerLazySkillsHandlersMock).toHaveBeenCalledWith(store, runtime)
+    expect(createDesktopSettingsEffectsMock).toHaveBeenCalledWith(store, agentAwakeService)
+    expect(runtime.setSettingsWriteEffects).toHaveBeenCalledWith(settingsEffects)
+    expect(registerLazySkillsHandlersMock).toHaveBeenCalledWith(store)
     expect(registerWorkspaceSpaceHandlersMock).toHaveBeenCalledWith(store)
     expect(registerWorkspacePortHandlersMock).toHaveBeenCalledWith(store)
     expect(registerLocalhostWorktreeLabelHandlersMock).toHaveBeenCalledWith(store)

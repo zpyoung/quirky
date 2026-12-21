@@ -5,6 +5,7 @@ import { JIRA_IMAGE_CAPABILITY } from '../../../shared/jira-attachment-image'
 import { clearJiraImageCache, hasCachedJiraImage } from './runtime-jira-image-cache'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 import { createCompatibleRuntimeStatusResponse } from './runtime-compatibility-test-fixture'
+import { localRuntimeApi } from './local-runtime-call.test-fixture'
 
 type SubscribeArgs = Parameters<typeof window.api.runtimeEnvironments.subscribe>[0]
 type SubscribeCallbacks = Parameters<typeof window.api.runtimeEnvironments.subscribe>[1]
@@ -36,7 +37,10 @@ beforeEach(() => {
   close.mockReset()
   vi.stubGlobal('window', {
     api: {
-      jira: { getIssue: localIssue, issueComments: localComments },
+      runtime: localRuntimeApi({
+        'jira.getIssue': localIssue,
+        'jira.issueComments': localComments
+      }),
       runtimeEnvironments: { call: runtimeCall, subscribe: runtimeSubscribe }
     }
   })
@@ -48,7 +52,7 @@ afterEach(() => {
 })
 
 describe('captured Jira detail owners', () => {
-  it('requests image references through local issue and comment IPC', async () => {
+  it('requests image references from the local runtime', async () => {
     localIssue.mockResolvedValue({ key: 'JIR-1', description: image })
     localComments.mockResolvedValue([{ id: 'comment', body: image }])
     await expect(jiraGetIssueForTarget({ kind: 'local' }, 'JIR-1', 'site')).resolves.toMatchObject({

@@ -323,9 +323,8 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.listWorkItems).toHaveBeenCalledWith({
-      repoPath: '/ssh/repo',
-      repoId: 'ssh-repo-id',
-      repoOwnerExecutionHostId: 'ssh:ssh-1',
+      repo: 'path:/ssh/repo',
+      repoHostId: 'ssh:ssh-1',
       limit: 24,
       query: undefined
     })
@@ -356,8 +355,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.listWorkItems).toHaveBeenCalledWith({
-      repoPath: '/local/repo',
-      repoId: 'repo-id',
+      repo: 'path:/local/repo',
       limit: 24,
       query: undefined
     })
@@ -380,8 +378,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.listWorkItems).toHaveBeenCalledWith({
-      repoPath: '/server/missing-repo',
-      repoId: 'repo-id',
+      repo: 'path:/server/missing-repo',
       limit: 24,
       query: undefined
     })

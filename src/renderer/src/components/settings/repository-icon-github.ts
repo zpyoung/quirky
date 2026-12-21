@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/pull-request-types'
 import type { Repo } from '../../../../shared/repo-types'
 import { githubAvatarIcon, githubAvatarSlug, type RepoIcon } from '../../../../shared/repo-icon'
@@ -17,38 +18,28 @@ export type RepositoryGitHubAvatarResolution = {
 function resolveRepositoryIdentityLive(
   runtimeTarget: RuntimeClientTarget,
   repo: Repo,
-  method: 'github.repoUpstream' | 'github.repoSlug',
-  localCall: (args: {
-    repoPath: string
-    repoId: string
-  }) => Promise<GitHubRepositoryIdentity | null>
+  method: 'github.repoUpstream' | 'github.repoSlug'
 ): Promise<GitHubRepositoryIdentity | null> {
-  return runtimeTarget.kind === 'environment'
-    ? callRuntimeRpc<GitHubRepositoryIdentity | null>(
-        runtimeTarget,
-        method,
-        { repo: repo.id },
-        { timeoutMs: 30_000 }
-      )
-    : localCall({ repoPath: repo.path, repoId: repo.id })
+  return callRuntimeRpc<GitHubRepositoryIdentity | null>(
+    runtimeTarget,
+    method,
+    gitHubRepoParams(runtimeTarget, repo.id, { repoPath: repo.path, repoId: repo.id }),
+    { timeoutMs: 30_000 }
+  )
 }
 
 export function resolveRepositoryUpstreamLive(
   runtimeTarget: RuntimeClientTarget,
   repo: Repo
 ): Promise<GitHubRepositoryIdentity | null> {
-  return resolveRepositoryIdentityLive(runtimeTarget, repo, 'github.repoUpstream', (args) =>
-    window.api.gh.repoUpstream(args)
-  )
+  return resolveRepositoryIdentityLive(runtimeTarget, repo, 'github.repoUpstream')
 }
 
 function resolveRepositorySlugLive(
   runtimeTarget: RuntimeClientTarget,
   repo: Repo
 ): Promise<GitHubRepositoryIdentity | null> {
-  return resolveRepositoryIdentityLive(runtimeTarget, repo, 'github.repoSlug', (args) =>
-    window.api.gh.repoSlug(args)
-  )
+  return resolveRepositoryIdentityLive(runtimeTarget, repo, 'github.repoSlug')
 }
 
 export async function resolveRepositoryGitHubAvatar(

@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import type { Dispatch, SetStateAction } from 'react'
 
 import { translate } from '@/i18n/i18n'
@@ -106,31 +107,21 @@ export function createTaskPageGitHubReviewerActions({
           const target = ownerTarget
           const runtimeRepoId =
             sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-          return target.kind === 'environment'
-            ? callRuntimeRpc<{
-                ok: boolean
-                error?: string
-              }>(
-                target,
-                'github.requestPRReviewers',
-                {
-                  repo: runtimeRepoId,
-                  prNumber: item.number,
-                  reviewers: logins,
-                  prRepo: reviewRepo
-                },
-                {
-                  timeoutMs: 30_000
-                }
-              )
-            : window.api.gh.requestPRReviewers({
+          return callRuntimeRpc<{ ok: boolean; error?: string }>(
+            target,
+            'github.requestPRReviewers',
+            {
+              ...gitHubRepoParams(target, runtimeRepoId, {
                 repoPath: repo.path,
                 repoId: repo.id,
-                sourceContext,
-                prNumber: item.number,
-                reviewers: logins,
-                prRepo: reviewRepo
-              })
+                sourceContext
+              }),
+              prNumber: item.number,
+              reviewers: logins,
+              prRepo: reviewRepo
+            },
+            { timeoutMs: 30_000 }
+          )
         }
       })
       // Why: only clear the typed reviewer on success — a failed request rolls
@@ -186,31 +177,21 @@ export function createTaskPageGitHubReviewerActions({
           const target = ownerTarget
           const runtimeRepoId =
             sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-          return target.kind === 'environment'
-            ? callRuntimeRpc<{
-                ok: boolean
-                error?: string
-              }>(
-                target,
-                'github.removePRReviewers',
-                {
-                  repo: runtimeRepoId,
-                  prNumber: item.number,
-                  reviewers: logins,
-                  prRepo: reviewRepo
-                },
-                {
-                  timeoutMs: 30_000
-                }
-              )
-            : window.api.gh.removePRReviewers({
+          return callRuntimeRpc<{ ok: boolean; error?: string }>(
+            target,
+            'github.removePRReviewers',
+            {
+              ...gitHubRepoParams(target, runtimeRepoId, {
                 repoPath: repo.path,
                 repoId: repo.id,
-                sourceContext,
-                prNumber: item.number,
-                reviewers: logins,
-                prRepo: reviewRepo
-              })
+                sourceContext
+              }),
+              prNumber: item.number,
+              reviewers: logins,
+              prRepo: reviewRepo
+            },
+            { timeoutMs: 30_000 }
+          )
         }
       })
       if (outcome === 'confirmed') {

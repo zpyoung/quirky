@@ -7,7 +7,6 @@ const mocks = await vi.hoisted(async () => {
 
 vi.mock('electron', () => mocks.electron)
 vi.mock('../github/client', () => mocks.client)
-vi.mock('../github/work-item-details', () => mocks.workItemDetails)
 vi.mock('../github/pr-refresh-coordinator', () => mocks.prRefresh)
 vi.mock('./ui', () => mocks.ui)
 

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 const LONG_REPOSITORY_NAME = 'cross-project-dialog-long-repository-name'.repeat(3)
 const LONG_REPOSITORY_SLUG = LONG_REPOSITORY_NAME
@@ -36,7 +37,7 @@ test('keeps long repository names inside the cross-project confirmation dialog',
   createGitRepository(secondRepositoryPath)
 
   try {
-    const secondRepositoryId = await quirkyPage.evaluate(async (repositoryPath) => {
+    await quirkyPage.evaluate(async (repositoryPath) => {
       const store = window.__store
       if (!store) {
         throw new Error('window.__store is not available')
@@ -45,7 +46,6 @@ test('keeps long repository names inside the cross-project confirmation dialog',
       if (!repository) {
         throw new Error(`Failed to add repository at ${repositoryPath}`)
       }
-      return repository.id
     }, secondRepositoryPath)
 
     const currentRepositoryId = await quirkyPage.evaluate(() => {
@@ -72,17 +72,14 @@ test('keeps long repository names inside the cross-project confirmation dialog',
       { repositoryId: currentRepositoryId, displayName: CURRENT_REPOSITORY_NAME }
     )
 
-    await electronApp.evaluate(
-      ({ ipcMain }, { repositoryId, repositorySlug }) => {
-        ipcMain.removeHandler('gh:repoSlug')
-        ipcMain.handle('gh:repoSlug', (_event, args: { repoId?: string }) =>
-          args.repoId === repositoryId
-            ? { owner: 'e2e', repo: repositorySlug }
-            : { owner: 'e2e', repo: 'current-project' }
-        )
-      },
-      { repositoryId: secondRepositoryId, repositorySlug: LONG_REPOSITORY_SLUG }
-    )
+    await installRuntimeCallStubs(electronApp)
+    await electronApp.evaluate((_electron, repositorySlug) => {
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+      stubs['github.repoSlug'] = ({ repo }) =>
+        String(repo).endsWith(repositorySlug)
+          ? { owner: 'e2e', repo: repositorySlug }
+          : { owner: 'e2e', repo: 'current-project' }
+    }, LONG_REPOSITORY_SLUG)
 
     // Why: 640px is the narrowest desktop layout, where the footer switches to a row.
     await quirkyPage.setViewportSize({ width: 640, height: 720 })

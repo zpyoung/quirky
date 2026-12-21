@@ -1,3 +1,6 @@
+import type { GitHubRerunPRChecksResult } from '../../../../../shared/github/check-types'
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import type React from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -62,28 +65,27 @@ export async function refreshGitHubChecksTab(
   ctx.activeChecksRefreshRequestIdRef.current = refreshRequestId
   ctx.setRefreshingOwner({ contextOwner: refreshContextOwner, requestId: refreshRequestId })
   try {
-    const nextChecks = (await (ctx.runtimeHost
-      ? callRuntimeRpc<PRCheckDetail[]>(
-          { kind: 'environment', environmentId: ctx.runtimeHost.environmentId },
-          'github.prChecks',
+    const target = runtimeTargetForOwnerEnvironment(ctx.runtimeHost?.environmentId ?? null)
+    const nextChecks = await callRuntimeRpc<PRCheckDetail[]>(
+      target,
+      'github.prChecks',
+      {
+        ...gitHubRepoParams(
+          target,
+          getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
           {
-            repo: getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
-            prNumber: ctx.itemNumber,
-            headSha: ctx.headSha,
-            prRepo: ctx.prRepo,
-            noCache: true
-          },
-          { timeoutMs: 30_000 }
-        )
-      : window.api.gh.prChecks({
-          repoPath: ctx.repoPath ?? '',
-          repoId: ctx.repoId ?? undefined,
-          sourceContext: ctx.sourceContext,
-          prNumber: ctx.itemNumber,
-          headSha: ctx.headSha,
-          prRepo: ctx.prRepo,
-          noCache: true
-        }))) as PRCheckDetail[]
+            repoPath: ctx.repoPath ?? '',
+            repoId: ctx.repoId,
+            sourceContext: ctx.sourceContext
+          }
+        ),
+        prNumber: ctx.itemNumber,
+        headSha: ctx.headSha,
+        prRepo: ctx.prRepo,
+        noCache: true
+      },
+      { timeoutMs: 30_000 }
+    )
     if (
       !ctx.mountedRef.current ||
       ctx.committedChecksContextOwnerRef.current !== refreshContextOwner ||
@@ -134,28 +136,27 @@ export async function rerunGitHubChecksTab(
   const rerunContextOwner = ctx.committedChecksContextOwnerRef.current
   ctx.setRerunningOwner(rerunContextOwner)
   try {
-    const result = ctx.runtimeHost
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
-          { kind: 'environment', environmentId: ctx.runtimeHost.environmentId },
-          'github.rerunPRChecks',
+    const target = runtimeTargetForOwnerEnvironment(ctx.runtimeHost?.environmentId ?? null)
+    const result = await callRuntimeRpc<GitHubRerunPRChecksResult>(
+      target,
+      'github.rerunPRChecks',
+      {
+        ...gitHubRepoParams(
+          target,
+          getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
           {
-            repo: getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
-            prNumber: ctx.itemNumber,
-            headSha: ctx.headSha,
-            failedOnly,
-            prRepo: ctx.prRepo
-          },
-          { timeoutMs: 30_000 }
-        )
-      : await window.api.gh.rerunPRChecks({
-          repoPath: ctx.repoPath ?? '',
-          repoId: ctx.repoId ?? undefined,
-          sourceContext: ctx.sourceContext,
-          prNumber: ctx.itemNumber,
-          headSha: ctx.headSha,
-          failedOnly,
-          prRepo: ctx.prRepo
-        })
+            repoPath: ctx.repoPath ?? '',
+            repoId: ctx.repoId,
+            sourceContext: ctx.sourceContext
+          }
+        ),
+        prNumber: ctx.itemNumber,
+        headSha: ctx.headSha,
+        failedOnly,
+        prRepo: ctx.prRepo
+      },
+      { timeoutMs: 30_000 }
+    )
     if (
       !ctx.mountedRef.current ||
       ctx.committedChecksContextOwnerRef.current !== rerunContextOwner

@@ -29,6 +29,7 @@ import {
   ensureTerminalVisible,
   worktreeExists
 } from './helpers/store'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 test.describe('Create Workspace', () => {
   test.beforeEach(async ({ quirkyPage }) => {
@@ -81,7 +82,7 @@ test.describe('Create Workspace', () => {
         if (!repoId) {
           return
         }
-        await window.api.repos.getBaseRefDefault({ repoId })
+        await window.api.runtime.call({ method: 'repo.baseRefDefault', params: { repo: repoId } })
       })
       await quirkyPage.waitForTimeout(100)
 
@@ -307,6 +308,7 @@ test.describe('Create Workspace', () => {
       await expect(dialog).toBeVisible()
       await expect(dialog.locator('[data-workspace-name-input="true"]')).toBeVisible()
 
+      await installRuntimeCallStubs(electronApp)
       await electronApp.evaluate(
         ({ ipcMain }, { title, url }) => {
           const counters = globalThis as unknown as {
@@ -315,31 +317,22 @@ test.describe('Create Workspace', () => {
           }
           counters.__smartGitHubLookupCount = 0
           counters.__smartResolvePrBaseCount = 0
-          ipcMain.removeHandler('gh:workItemByOwnerRepo')
-          ipcMain.handle(
-            'gh:workItemByOwnerRepo',
-            (
-              _event: unknown,
-              args: {
-                number: number
-                repoId?: string
-              }
-            ) => {
-              counters.__smartGitHubLookupCount += 1
-              return {
-                id: `e2e-pr-${args.number}`,
-                type: 'pr',
-                number: args.number,
-                title,
-                state: 'open',
-                url,
-                labels: [],
-                updatedAt: '2026-05-26T00:00:00.000Z',
-                author: 'e2e',
-                repoId: args.repoId ?? 'e2e-repo'
-              }
+          const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+          stubs['github.workItemByOwnerRepo'] = ({ number }) => {
+            counters.__smartGitHubLookupCount += 1
+            return {
+              id: `e2e-pr-${String(number)}`,
+              type: 'pr',
+              number,
+              title,
+              state: 'open',
+              url,
+              labels: [],
+              updatedAt: '2026-05-26T00:00:00.000Z',
+              author: 'e2e',
+              repoId: 'e2e-repo'
             }
-          )
+          }
           ipcMain.removeHandler('worktrees:resolvePrBase')
           // Why: the fixture repo has no remote and its default branch name
           // depends on the host's git init.defaultBranch (main vs master), so
@@ -424,24 +417,22 @@ test.describe('Create Workspace', () => {
       await expect(dialog).toBeVisible()
       await expect(dialog.locator('[data-workspace-name-input="true"]')).toBeVisible()
 
+      await installRuntimeCallStubs(electronApp)
       await electronApp.evaluate(
         ({ ipcMain }, { title, url }) => {
-          ipcMain.removeHandler('gh:workItemByOwnerRepo')
-          ipcMain.handle(
-            'gh:workItemByOwnerRepo',
-            (_event: unknown, args: { number: number; repoId?: string }) => ({
-              id: `e2e-pr-${args.number}`,
-              type: 'pr',
-              number: args.number,
-              title,
-              state: 'open',
-              url,
-              labels: [],
-              updatedAt: '2026-05-26T00:00:00.000Z',
-              author: 'e2e',
-              repoId: args.repoId ?? 'e2e-repo'
-            })
-          )
+          const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+          stubs['github.workItemByOwnerRepo'] = ({ number }) => ({
+            id: `e2e-pr-${String(number)}`,
+            type: 'pr',
+            number,
+            title,
+            state: 'open',
+            url,
+            labels: [],
+            updatedAt: '2026-05-26T00:00:00.000Z',
+            author: 'e2e',
+            repoId: 'e2e-repo'
+          })
           ipcMain.removeHandler('worktrees:resolvePrBase')
           // Why: the fixture repo has no remote and its default branch name
           // depends on the host's git init.defaultBranch (main vs master), so

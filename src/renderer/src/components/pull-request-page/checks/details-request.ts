@@ -1,3 +1,6 @@
+import type { PRCheckRunDetails } from '../../../../../shared/github/check-types'
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/github-check-details-timeout'
 import { createRuntimeRpcAbortError } from '@/runtime/abortable-runtime-environment-call'
@@ -49,31 +52,29 @@ export function requestPullRequestCheckDetails(args: {
     )
   }
   args.setChecksState((current) => beginGitHubChecksTabDetails(current, args.key, requestId))
+  const target = runtimeTargetForOwnerEnvironment(args.runtimeHost?.environmentId ?? null)
   const detailsRequest = withGitHubCheckDetailsTimeout((signal) =>
-    args.runtimeHost
-      ? callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.prCheckDetails>>>(
-          { kind: 'environment', environmentId: args.runtimeHost.environmentId },
-          'github.prCheckDetails',
+    callRuntimeRpc<PRCheckRunDetails | null>(
+      target,
+      'github.prCheckDetails',
+      {
+        ...gitHubRepoParams(
+          target,
+          getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
           {
-            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
-            checkRunId: args.check.checkRunId,
-            workflowRunId: args.check.workflowRunId,
-            checkName: args.check.name,
-            url: args.check.url,
-            prRepo: args.prRepo
-          },
-          { timeoutMs: 30_000, signal }
-        )
-      : window.api.gh.prCheckDetails({
-          repoPath: args.repoPath ?? '',
-          repoId: args.repoId ?? undefined,
-          sourceContext: args.sourceContext,
-          checkRunId: args.check.checkRunId,
-          workflowRunId: args.check.workflowRunId,
-          checkName: args.check.name,
-          url: args.check.url,
-          prRepo: args.prRepo
-        })
+            repoPath: args.repoPath ?? '',
+            repoId: args.repoId,
+            sourceContext: args.sourceContext
+          }
+        ),
+        checkRunId: args.check.checkRunId,
+        workflowRunId: args.check.workflowRunId,
+        checkName: args.check.name,
+        url: args.check.url,
+        prRepo: args.prRepo
+      },
+      { timeoutMs: 30_000, signal }
+    )
   )
   void detailsRequest
     .then((rawDetails) => {

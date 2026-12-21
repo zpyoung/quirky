@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import type { GhAccountBinding } from '../../../../shared/github/account-binding'
 import type { Repo } from '../../../../shared/repo-types'
 import type {
@@ -28,28 +29,37 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   })
 }
 
-/** Routes through RPC for remote environments and IPC locally; both read the repo's execution host. */
+/** The paired server knows the repo by id; this machine by path. Local `gh` calls are bounded here. */
+function callRepositoryGhAccountMethod<TResult>(
+  runtimeTarget: RuntimeClientTarget,
+  repo: Pick<Repo, 'id' | 'path'>,
+  method: 'listBindableAccounts' | 'validateAccountBinding',
+  params: Record<string, unknown>
+): Promise<TResult> {
+  const call = callRuntimeRpc<TResult>(
+    runtimeTarget,
+    `github.${method}`,
+    {
+      ...gitHubRepoParams(runtimeTarget, repo.id, { repoPath: repo.path, repoId: repo.id }),
+      ...params
+    },
+    { timeoutMs: LOCAL_GH_ACCOUNT_IPC_TIMEOUT_MS }
+  )
+  return runtimeTarget.kind === 'environment'
+    ? call
+    : withTimeout(call, LOCAL_GH_ACCOUNT_IPC_TIMEOUT_MS, method)
+}
+
 export function listRepositoryGhBindableAccounts(
   runtimeTarget: RuntimeClientTarget,
   repo: Pick<Repo, 'id' | 'path'>,
   options: { refreshCapability?: boolean } = {}
 ): Promise<GhAccountBindingInventory> {
-  if (runtimeTarget.kind === 'environment') {
-    return callRuntimeRpc<GhAccountBindingInventory>(
-      runtimeTarget,
-      'github.listBindableAccounts',
-      { repo: repo.id, refreshCapability: options.refreshCapability },
-      { timeoutMs: LOCAL_GH_ACCOUNT_IPC_TIMEOUT_MS }
-    )
-  }
-  return withTimeout(
-    window.api.gh.listBindableAccounts({
-      repoPath: repo.path,
-      repoId: repo.id,
-      refreshCapability: options.refreshCapability
-    }),
-    LOCAL_GH_ACCOUNT_IPC_TIMEOUT_MS,
-    'listBindableAccounts'
+  return callRepositoryGhAccountMethod<GhAccountBindingInventory>(
+    runtimeTarget,
+    repo,
+    'listBindableAccounts',
+    { refreshCapability: options.refreshCapability }
   )
 }
 
@@ -58,23 +68,11 @@ export function validateRepositoryGhAccountBinding(
   repo: Repo,
   binding: GhAccountBinding
 ): Promise<GhAccountBindingValidationResult> {
-  if (runtimeTarget.kind === 'environment') {
-    return callRuntimeRpc<GhAccountBindingValidationResult>(
-      runtimeTarget,
-      'github.validateAccountBinding',
-      { repo: repo.id, host: binding.host, user: binding.user },
-      { timeoutMs: LOCAL_GH_ACCOUNT_IPC_TIMEOUT_MS }
-    )
-  }
-  return withTimeout(
-    window.api.gh.validateAccountBinding({
-      repoPath: repo.path,
-      repoId: repo.id,
-      host: binding.host,
-      user: binding.user
-    }),
-    LOCAL_GH_ACCOUNT_IPC_TIMEOUT_MS,
-    'validateAccountBinding'
+  return callRepositoryGhAccountMethod<GhAccountBindingValidationResult>(
+    runtimeTarget,
+    repo,
+    'validateAccountBinding',
+    { host: binding.host, user: binding.user }
   )
 }
 

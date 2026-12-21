@@ -62,15 +62,12 @@ export function useGitLabRateLimitSnapshot(
       setIsFetching(true)
       try {
         const params = force ? { force: true } : undefined
-        const res =
-          target.kind === 'environment'
-            ? await callRuntimeRpc<GetGitLabRateLimitResult>(
-                target,
-                'gitlab.rateLimit',
-                params ?? {},
-                { timeoutMs: 30_000 }
-              )
-            : ((await window.api.gl.rateLimit(params)) as GetGitLabRateLimitResult | undefined)
+        const res = await callRuntimeRpc<GetGitLabRateLimitResult>(
+          target,
+          'gitlab.rateLimit',
+          params ?? {},
+          { timeoutMs: 30_000 }
+        )
         if (token !== latestToken.current) {
           return
         }

@@ -5,7 +5,6 @@ import type {
   GitHubPRRefreshEnqueueResult
 } from '../../shared/github/pull-request-refresh-types'
 import type { Repo } from '../../shared/repo-types'
-import type { TaskSourceContext } from '../../shared/task-source-context'
 import {
   notePRRefreshValidationDenial,
   type PRRefreshValidationDenialReason
@@ -19,29 +18,25 @@ import {
 export type GitHubRepoScopedArgs = {
   repoPath: string
   repoId?: string | null
-  repoOwnerExecutionHostId?: string
-  sourceContext?: TaskSourceContext | null
 }
 
 type RegisteredRepoValidationResult =
   | { kind: 'ok'; repo: Repo }
   | { kind: 'denied'; reason: PRRefreshValidationDenialReason; message: string }
 
-/** A registered-repo lookup: the caller's path and id, plus the host it believes owns the row. */
+/** A registered-repo lookup: the caller's path and id, plus the host it believes holds the row. */
 type RegisteredRepoQuery = {
   repoPath: string
   repoId?: string | null
-  repoOwnerExecutionHostId?: string
   /** Picks between twins (one id on two hosts); a lone row's own fields still win (they may be stale). */
   hostHint?: Parameters<typeof getRepoExecutionHostId>[0] | null
-  sourceContext?: TaskSourceContext | null
 }
 
 function validateRegisteredRepo(
   query: RegisteredRepoQuery,
   repos: readonly Repo[]
 ): RegisteredRepoValidationResult {
-  const { repoId, sourceContext } = query
+  const { repoId } = query
   const resolvedRepoPath = resolve(query.repoPath)
   const idRows = repoId ? repos.filter((candidate) => candidate.id === repoId) : []
   if (repoId && idRows.length === 0) {
@@ -68,23 +63,6 @@ function validateRegisteredRepo(
           message: 'Access denied: unknown repository path'
         }
   }
-  const ownerHostId =
-    query.repoOwnerExecutionHostId ??
-    (sourceContext?.provider === 'github' ? sourceContext.hostId : null)
-  if (ownerHostId) {
-    const repo = pathRows.find(
-      (candidate) =>
-        getRepoExecutionHostId(candidate) === ownerHostId &&
-        (sourceContext?.provider !== 'github' || sourceContext.hostId === ownerHostId)
-    )
-    return repo
-      ? { kind: 'ok', repo }
-      : {
-          kind: 'denied',
-          reason: 'host-mismatch',
-          message: 'Access denied: GitHub source host does not match repository host'
-        }
-  }
   const hintHostId = query.hostHint ? getRepoExecutionHostId(query.hostHint) : null
   const repo = hintHostId
     ? pathRows.find((candidate) => getRepoExecutionHostId(candidate) === hintHostId)
@@ -104,17 +82,6 @@ function validateRegisteredRepo(
   return { kind: 'ok', repo: first }
 }
 
-function registeredRepoQuery(args: string | GitHubRepoScopedArgs): RegisteredRepoQuery {
-  return typeof args === 'string'
-    ? { repoPath: args }
-    : {
-        repoPath: args.repoPath,
-        repoId: args.repoId,
-        repoOwnerExecutionHostId: args.repoOwnerExecutionHostId,
-        sourceContext: args.sourceContext
-      }
-}
-
 function prRefreshCandidateQuery(candidate: GitHubPRRefreshCandidate): RegisteredRepoQuery {
   return {
     repoPath: candidate.repoPath,
@@ -131,11 +98,8 @@ function assertRegisteredRepo(query: RegisteredRepoQuery, store: Store): Repo {
   return result.repo
 }
 
-export function assertRegisteredGitHubRepo(
-  args: string | GitHubRepoScopedArgs,
-  store: Store
-): Repo {
-  return assertRegisteredRepo(registeredRepoQuery(args), store)
+export function assertRegisteredGitHubRepo(args: GitHubRepoScopedArgs, store: Store): Repo {
+  return assertRegisteredRepo({ repoPath: args.repoPath, repoId: args.repoId }, store)
 }
 
 /** A manual PR refresh resolves its twin the way the automatic queue does. */

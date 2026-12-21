@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubPRFileContents } from '../../../../../shared/github/pull-request-types'
 import { evictPRFileContentRequest, loadPRFileContents } from './file-content'
@@ -33,7 +34,9 @@ describe('PR file content cache', () => {
 
   beforeEach(() => {
     prFileContents.mockReset()
-    vi.stubGlobal('window', { api: { gh: { prFileContents } } })
+    vi.stubGlobal('window', {
+      api: { runtime: localRuntimeApi({ 'github.prFileContents': prFileContents }) }
+    })
   })
 
   it('starts a new request after a pending request is evicted', async () => {

@@ -1,3 +1,6 @@
+import { localGitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
@@ -307,9 +310,12 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       } else {
         saved =
           pr !== null &&
-          (await window.api.gh.updatePRTitle({
-            repoPath: repo.path,
-            repoId: repo.id,
+          (await callRuntimeRpc<boolean>({ kind: 'local' }, 'github.updatePRTitle', {
+            ...localGitHubRepoParams({
+              repoPath: repo.path,
+              repoId: repo.id,
+              repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+            }),
             prNumber: pr.number,
             title: nextTitle,
             prRepo: pr.prRepo ?? null

@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { RepoSelector } from './github-repo-target-params'
+import { GitHubRepoSelector } from './github-repo-target-params'
 import { requiredString } from './rpc-param-primitives'
 
-export const BindableAccounts = RepoSelector.extend({
+export const BindableAccounts = GitHubRepoSelector.extend({
   refreshCapability: z.boolean().optional()
 })
 
-export const ValidateAccountBinding = RepoSelector.extend({
+export const ValidateAccountBinding = GitHubRepoSelector.extend({
   host: requiredString('Missing host'),
   user: requiredString('Missing user')
 })

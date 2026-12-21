@@ -1,3 +1,6 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { getGitHubRuntimeRepoId } from '@/lib/github-source-runtime-context'
+import type { GitHubCreateIssueResult } from '../../../shared/issue-mutation-types'
 import type { TaskPageWorkspaceActionsModel } from './use-task-page-workspace-actions'
 import { useCallback } from 'react'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -41,34 +44,29 @@ export function useTaskPageGitHubIssueCreation(model: TaskPageWorkspaceActionsMo
       if (newIssueRuntimeTarget) {
         await assertGitHubDraftImagePublishSupported(newIssueRuntimeTarget, newIssueBody)
       }
-      const result = newIssueRuntimeTarget
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.createIssue>>>(
-            newIssueRuntimeTarget,
-            'github.createIssue',
-            {
-              repo:
-                newIssueSourceContext?.provider === 'github'
-                  ? (newIssueSourceContext.repoId ?? newIssueTargetRepo.id)
-                  : newIssueTargetRepo.id,
-              title,
-              body: newIssueBody,
-              labels: newIssueLabels,
-              assignees: newIssueAssignees.map((assignee) => assignee.login)
-            },
-            // Why: oversized-body recovery can need two 30s writes after GitHub rejects the initial create.
-            {
-              timeoutMs: 65_000
-            }
-          )
-        : await window.api.gh.createIssue({
-            repoPath: newIssueTargetRepo.path,
-            repoId: newIssueTargetRepo.id,
-            sourceContext: newIssueSourceContext,
-            title,
-            body: newIssueBody,
-            labels: newIssueLabels,
-            assignees: newIssueAssignees.map((assignee) => assignee.login)
-          })
+      const createTarget = newIssueRuntimeTarget ?? { kind: 'local' as const }
+      const repoParams = gitHubRepoParams(
+        createTarget,
+        getGitHubRuntimeRepoId(newIssueSourceContext, newIssueTargetRepo.id),
+        {
+          repoPath: newIssueTargetRepo.path,
+          repoId: newIssueTargetRepo.id,
+          sourceContext: newIssueSourceContext
+        }
+      )
+      const result = await callRuntimeRpc<GitHubCreateIssueResult>(
+        createTarget,
+        'github.createIssue',
+        {
+          ...repoParams,
+          title,
+          body: newIssueBody,
+          labels: newIssueLabels,
+          assignees: newIssueAssignees.map((assignee) => assignee.login)
+        },
+        // Why: oversized-body recovery can need two 30s writes after GitHub rejects the initial create.
+        { timeoutMs: 65_000 }
+      )
       if (!result.ok) {
         toast.error(
           result.error ||
@@ -133,29 +131,12 @@ export function useTaskPageGitHubIssueCreation(model: TaskPageWorkspaceActionsMo
       }
       openGitHubDetailPage(stub)
       const stubRepoId = newIssueTargetRepo.id
-      const fullIssuePromise = newIssueRuntimeTarget
-        ? callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.workItem>>>(
-            newIssueRuntimeTarget,
-            'github.workItem',
-            {
-              repo:
-                newIssueSourceContext?.provider === 'github'
-                  ? (newIssueSourceContext.repoId ?? newIssueTargetRepo.id)
-                  : newIssueTargetRepo.id,
-              number: result.number,
-              type: 'issue'
-            },
-            {
-              timeoutMs: 30_000
-            }
-          )
-        : window.api.gh.workItem({
-            repoPath: newIssueTargetRepo.path,
-            repoId: newIssueTargetRepo.id,
-            sourceContext: newIssueSourceContext,
-            number: result.number,
-            type: 'issue'
-          })
+      const fullIssuePromise = callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+        createTarget,
+        'github.workItem',
+        { ...repoParams, number: result.number, type: 'issue' },
+        { timeoutMs: 30_000 }
+      )
       void fullIssuePromise
         .then((full) => {
           if (full) {

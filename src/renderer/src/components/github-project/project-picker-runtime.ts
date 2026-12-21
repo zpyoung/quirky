@@ -29,11 +29,14 @@ export async function listAccessibleProjectsForRuntime(
   host: string | undefined
 ): Promise<ListAccessibleProjectsResult> {
   const args = host ? { host } : {}
-  return target.kind === 'environment'
-    ? callRuntimeRpc<ListAccessibleProjectsResult>(target, 'github.project.listAccessible', args, {
-        timeoutMs: 60_000
-      })
-    : window.api.gh.listAccessibleProjects(args)
+  return callRuntimeRpc<ListAccessibleProjectsResult>(
+    target,
+    'github.project.listAccessible',
+    args,
+    {
+      timeoutMs: 60_000
+    }
+  )
 }
 
 export async function listProjectViewsForRuntime(
@@ -45,11 +48,9 @@ export async function listProjectViewsForRuntime(
     host?: string
   }
 ): Promise<ListProjectViewsResult> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc<ListProjectViewsResult>(target, 'github.project.listViews', args, {
-        timeoutMs: 30_000
-      })
-    : window.api.gh.listProjectViews(args)
+  return callRuntimeRpc<ListProjectViewsResult>(target, 'github.project.listViews', args, {
+    timeoutMs: 30_000
+  })
 }
 
 export async function resolveProjectRefForRuntime(
@@ -57,12 +58,10 @@ export async function resolveProjectRefForRuntime(
   input: string,
   host?: string
 ): Promise<ResolveProjectRefResult> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc<ResolveProjectRefResult>(
-        target,
-        'github.project.resolveRef',
-        { input, ...(host ? { host } : {}) },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.gh.resolveProjectRef({ input, ...(host ? { host } : {}) })
+  return callRuntimeRpc<ResolveProjectRefResult>(
+    target,
+    'github.project.resolveRef',
+    { input, ...(host ? { host } : {}) },
+    { timeoutMs: 30_000 }
+  )
 }

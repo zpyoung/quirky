@@ -21,6 +21,7 @@ import { JIRA_CREATE_TEXTAREA_RUNTIME_CAPABILITY } from '../../../shared/jira-de
 import { clearJiraImageCache } from './runtime-jira-image-cache'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 import { createCompatibleRuntimeStatusResponse } from './runtime-compatibility-test-fixture'
+import { localRuntimeApi } from './local-runtime-call.test-fixture'
 import {
   JIRA_USER_FIELDS_RUNTIME_CAPABILITY,
   JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY,
@@ -39,9 +40,9 @@ const jiraProjectUsersLocal = vi.fn()
 const jiraCreateIssueLocal = vi.fn()
 const jiraReadStatusLocal = vi.fn()
 const jiraLookupIssueSummaryLocal = vi.fn()
-const jiraCancelIssueSummaryLocal = vi.fn()
 const runtimeCall = vi.fn()
 const runtimeSubscribe = vi.fn()
+let localRuntime: ReturnType<typeof localRuntimeApi>
 
 beforeEach(() => {
   clearRuntimeCompatibilityCacheForTests()
@@ -53,22 +54,21 @@ beforeEach(() => {
   jiraCreateIssueLocal.mockReset()
   jiraReadStatusLocal.mockReset()
   jiraLookupIssueSummaryLocal.mockReset()
-  jiraCancelIssueSummaryLocal.mockReset()
   runtimeCall.mockReset()
   runtimeSubscribe.mockReset()
+  localRuntime = localRuntimeApi({
+    'jira.status': jiraStatusLocal,
+    'jira.readStatus': jiraReadStatusLocal,
+    'jira.lookupIssueSummary': jiraLookupIssueSummaryLocal,
+    'jira.searchIssues': jiraSearchIssuesLocal,
+    'jira.listAssignableUsers': jiraListAssignableUsersLocal,
+    'jira.searchUsers': jiraSearchUsersLocal,
+    'jira.createIssue': jiraCreateIssueLocal
+  })
   vi.stubGlobal('window', {
     api: {
-      jira: {
-        status: jiraStatusLocal,
-        readStatus: jiraReadStatusLocal,
-        lookupIssueSummary: jiraLookupIssueSummaryLocal,
-        cancelIssueSummary: jiraCancelIssueSummaryLocal,
-        searchIssues: jiraSearchIssuesLocal,
-        listAssignableUsers: jiraListAssignableUsersLocal,
-        searchUsers: jiraSearchUsersLocal,
-        listAssignableUsersForProject: jiraProjectUsersLocal,
-        createIssue: jiraCreateIssueLocal
-      },
+      jira: { listAssignableUsersForProject: jiraProjectUsersLocal },
+      runtime: localRuntime,
       runtimeEnvironments: {
         call: runtimeCall,
         subscribe: runtimeSubscribe
@@ -159,8 +159,7 @@ describe('runtime Jira client search bounds', () => {
     expect(jiraReadStatusLocal).toHaveBeenCalledTimes(1)
     expect(jiraLookupIssueSummaryLocal).toHaveBeenCalledWith({
       key: 'QUIRKY-1',
-      siteId: 'site-1',
-      requestId: expect.any(String)
+      siteId: 'site-1'
     })
     expect(runtimeCall).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'jira.readStatus', selector: 'env-1' })
@@ -181,24 +180,14 @@ describe('runtime Jira client search bounds', () => {
       projectId: 'project-1',
       hostId: 'local' as const
     }
-    let rejectLookup: ((error: Error) => void) | undefined
-    jiraLookupIssueSummaryLocal.mockReturnValue(
-      new Promise((_resolve, reject) => {
-        rejectLookup = reject
-      })
-    )
-    jiraCancelIssueSummaryLocal.mockImplementation(async () => {
-      rejectLookup?.(new Error('Jira request aborted'))
-    })
+    jiraLookupIssueSummaryLocal.mockReturnValue(new Promise(() => {}))
     const controller = new AbortController()
 
     const lookup = jiraLookupIssueSummary(context, 'QUIRKY-1', 'site-1', controller.signal)
     controller.abort()
 
-    await expect(lookup).rejects.toThrow('aborted')
-    expect(jiraCancelIssueSummaryLocal).toHaveBeenCalledWith({
-      requestId: expect.any(String)
-    })
+    await expect(lookup).rejects.toMatchObject({ name: 'AbortError' })
+    expect(localRuntime.cancelCall).toHaveBeenCalledWith(expect.any(String))
   })
 
   it('keeps direct SSH Jira reads local', async () => {
@@ -272,7 +261,7 @@ describe('runtime Jira client search bounds', () => {
     expect(runtimeCall).not.toHaveBeenCalled()
   })
 
-  it('routes local Jira user search through IPC', async () => {
+  it('routes local Jira user search through the local runtime', async () => {
     jiraSearchUsersLocal.mockResolvedValue([{ accountId: 'account-1', displayName: 'Ada' }])
 
     await expect(jiraSearchUsers({ kind: 'local' }, 'Ada', 'site-1')).resolves.toEqual([

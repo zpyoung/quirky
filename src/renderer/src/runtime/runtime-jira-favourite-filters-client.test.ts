@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { jiraListFavouriteFiltersForTarget } from './runtime-jira-favourite-filters-client'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 
-const transport = vi.hoisted(() => ({ rpc: vi.fn(), local: vi.fn() }))
+const transport = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('./runtime-rpc-client', () => ({ callRuntimeRpc: transport.rpc }))
 
 const remote = { kind: 'environment', environmentId: 'account-owner' } as const
@@ -21,37 +21,25 @@ function rpcError(code: string): RuntimeRpcCallError {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: { jira: { listFavouriteFilters: transport.local } }
-  })
-  transport.local.mockResolvedValue(envelope)
   transport.rpc.mockResolvedValue(envelope)
 })
 
 describe('Jira favourite catalogue transport', () => {
-  it('reads only from the captured remote owner with an explicit site', async () => {
-    await expect(jiraListFavouriteFiltersForTarget(remote, 'site-a')).resolves.toEqual({
-      supported: true,
-      ...envelope
-    })
-    expect(transport.rpc).toHaveBeenCalledExactlyOnceWith(
-      remote,
-      'jira.listFavouriteFilters',
-      { siteId: 'site-a' },
-      { timeoutMs: 30_000 }
-    )
-    expect(transport.local).not.toHaveBeenCalled()
-  })
-
-  it('uses the local bridge with the same site contract', async () => {
-    await expect(jiraListFavouriteFiltersForTarget(local, 'site-a')).resolves.toEqual({
-      supported: true,
-      ...envelope
-    })
-    expect(transport.local).toHaveBeenCalledExactlyOnceWith({ siteId: 'site-a' })
-    expect(transport.rpc).not.toHaveBeenCalled()
-  })
+  it.each([local, remote])(
+    'reads from the captured owner %j with an explicit site',
+    async (target) => {
+      await expect(jiraListFavouriteFiltersForTarget(target, 'site-a')).resolves.toEqual({
+        supported: true,
+        ...envelope
+      })
+      expect(transport.rpc).toHaveBeenCalledExactlyOnceWith(
+        target,
+        'jira.listFavouriteFilters',
+        { siteId: 'site-a' },
+        { timeoutMs: 30_000 }
+      )
+    }
+  )
 
   it.each(['', ' ', 'all', 'a'.repeat(129)])(
     'refuses invalid site %j before transport',
@@ -59,7 +47,6 @@ describe('Jira favourite catalogue transport', () => {
       await expect(jiraListFavouriteFiltersForTarget(remote, site)).rejects.toThrow()
       await expect(jiraListFavouriteFiltersForTarget(local, site)).rejects.toThrow()
       expect(transport.rpc).not.toHaveBeenCalled()
-      expect(transport.local).not.toHaveBeenCalled()
     }
   )
 
@@ -69,34 +56,15 @@ describe('Jira favourite catalogue transport', () => {
       supported: false
     })
     expect(transport.rpc).toHaveBeenCalledTimes(1)
-    expect(transport.local).not.toHaveBeenCalled()
   })
 
   it('recognizes missing-method codes from the web bridge without a class dependency', async () => {
-    transport.local.mockRejectedValue(
+    transport.rpc.mockRejectedValue(
       Object.assign(new Error('Unknown Jira method'), { code: 'method_not_found' })
     )
     await expect(jiraListFavouriteFiltersForTarget(local, 'site-a')).resolves.toEqual({
       supported: false
     })
-    expect(transport.local).toHaveBeenCalledTimes(1)
-    expect(transport.rpc).not.toHaveBeenCalled()
-  })
-
-  it.each(['forbidden', 'timeout'])('preserves web bridge %s errors', async (code) => {
-    const error = Object.assign(new Error('Jira read failed'), { code })
-    transport.local.mockRejectedValue(error)
-    await expect(jiraListFavouriteFiltersForTarget(local, 'site-a')).rejects.toBe(error)
-    expect(transport.local).toHaveBeenCalledTimes(1)
-    expect(transport.rpc).not.toHaveBeenCalled()
-  })
-
-  it('reports a missing local bridge as unsupported without making a request', async () => {
-    Object.defineProperty(window, 'api', { configurable: true, value: { jira: {} } })
-    await expect(jiraListFavouriteFiltersForTarget(local, 'site-a')).resolves.toEqual({
-      supported: false
-    })
-    expect(transport.rpc).not.toHaveBeenCalled()
   })
 
   it.each(['forbidden', 'remote_runtime_unavailable', 'timeout', 'internal_error'])(
@@ -106,7 +74,6 @@ describe('Jira favourite catalogue transport', () => {
       transport.rpc.mockRejectedValue(error)
       await expect(jiraListFavouriteFiltersForTarget(remote, 'site-a')).rejects.toBe(error)
       expect(transport.rpc).toHaveBeenCalledTimes(1)
-      expect(transport.local).not.toHaveBeenCalled()
     }
   )
 
@@ -119,7 +86,6 @@ describe('Jira favourite catalogue transport', () => {
   it.each([local, remote])('refuses cross-site data from %j', async (target) => {
     const wrongSite = { filters: [{ ...filter, siteId: 'site-b' }], truncated: false }
     transport.rpc.mockResolvedValue(wrongSite)
-    transport.local.mockResolvedValue(wrongSite)
     await expect(jiraListFavouriteFiltersForTarget(target, 'site-a')).rejects.toThrow()
   })
 
@@ -150,12 +116,5 @@ describe('Jira favourite catalogue transport', () => {
       supported: true,
       ...envelope
     })
-  })
-
-  it('keeps failures from the local owner visible', async () => {
-    const error = new Error('Credentials unavailable')
-    transport.local.mockRejectedValue(error)
-    await expect(jiraListFavouriteFiltersForTarget(local, 'site-a')).rejects.toBe(error)
-    expect(transport.rpc).not.toHaveBeenCalled()
   })
 })

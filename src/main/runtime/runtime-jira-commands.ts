@@ -16,6 +16,7 @@ import type {
   JiraSiteSelection
 } from '../../shared/jira-types'
 import type { JiraMediaFormat } from '../../shared/jira-attachment-image'
+import { _resetPreflightCache } from '../preflight/agent-detection'
 import { connect, disconnect, getStatus, selectSite, testConnection } from '../jira/client'
 import { listFavouriteFilters } from '../jira/favourite-filters'
 import {
@@ -56,12 +57,17 @@ export class RuntimeJiraCommands {
     return { ok: true }
   }
 
-  jiraConnect(args: JiraConnectArgs): ReturnType<typeof connect> {
-    return connect(args)
+  async jiraConnect(args: JiraConnectArgs): ReturnType<typeof connect> {
+    const result = await connect(args)
+    if (result.ok) {
+      _resetPreflightCache()
+    }
+    return result
   }
 
   jiraDisconnect(siteId?: string): { ok: true } {
     disconnect(siteId)
+    _resetPreflightCache()
     return { ok: true }
   }
 

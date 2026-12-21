@@ -4,6 +4,7 @@ import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { openChecks } from './helpers/source-control-ai-generation'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 // Repro for #7732: expanding a GitLab pipeline job in the Checks panel must show its log,
 // not "No inline details are available for this check." All fixture data is synthetic.
@@ -29,9 +30,10 @@ const SCREENSHOT_DIR =
 
 // contextIsolation makes window.api non-writable, so stub at the IPC boundary in main.
 async function installGitLabChecksBackend(electronApp: ElectronApplication): Promise<void> {
-  await electronApp.evaluate(({ ipcMain }, fx) => {
-    ipcMain.removeHandler('hostedReview:forBranch')
-    ipcMain.handle('hostedReview:forBranch', async () => ({
+  await installRuntimeCallStubs(electronApp)
+  await electronApp.evaluate((_electron, fx) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+    stubs['hostedReview.forBranch'] = async () => ({
       provider: 'gitlab',
       number: fx.mrNumber,
       title: 'Add purchase API component test coverage',
@@ -41,10 +43,9 @@ async function installGitLabChecksBackend(electronApp: ElectronApplication): Pro
       updatedAt: '2026-07-07T12:00:00.000Z',
       mergeable: 'MERGEABLE',
       headSha: fx.headSha
-    }))
+    })
 
-    ipcMain.removeHandler('gitlab:workItemDetails')
-    ipcMain.handle('gitlab:workItemDetails', async () => ({
+    stubs['gitlab.workItemDetails'] = async () => ({
       item: {
         id: `gitlab-mr-${fx.mrNumber}`,
         type: 'mr',
@@ -71,15 +72,14 @@ async function installGitLabChecksBackend(electronApp: ElectronApplication): Pro
         }
       ],
       reviewers: []
-    }))
+    })
 
-    ipcMain.removeHandler('gitlab:jobTrace')
     ;(globalThis as { __repro7732JobTraceCalls?: number }).__repro7732JobTraceCalls = 0
-    ipcMain.handle('gitlab:jobTrace', async () => {
+    stubs['gitlab.jobTrace'] = async () => {
       const g = globalThis as { __repro7732JobTraceCalls?: number }
       g.__repro7732JobTraceCalls = (g.__repro7732JobTraceCalls ?? 0) + 1
       return { ok: true, trace: fx.trace }
-    })
+    }
   }, FIXTURE)
 }
 

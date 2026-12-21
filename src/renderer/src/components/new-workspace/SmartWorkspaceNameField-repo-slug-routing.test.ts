@@ -9,11 +9,6 @@ vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
   callRuntimeRpc: vi.fn()
 }))
 
-const repoSlug = vi.fn()
-
-// @ts-expect-error focused preload mock
-globalThis.window = { api: { gh: { repoSlug } } }
-
 function runtimeSource(environmentId: string): TaskSourceContext {
   return {
     kind: 'task-source',
@@ -27,7 +22,6 @@ function runtimeSource(environmentId: string): TaskSourceContext {
 describe('SmartWorkspaceNameField repository slug routing', () => {
   beforeEach(() => {
     vi.mocked(callRuntimeRpc).mockReset()
-    repoSlug.mockReset()
   })
 
   it('resolves runtime-owned repos on their runtime and scopes the cache by runtime', async () => {
@@ -55,7 +49,6 @@ describe('SmartWorkspaceNameField repository slug routing', () => {
       { repo: 'repo-1' },
       { timeoutMs: 30_000 }
     )
-    expect(repoSlug).not.toHaveBeenCalled()
   })
 
   it('does not permanently cache a failed GHES resolution', async () => {

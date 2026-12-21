@@ -21,18 +21,19 @@ import {
   updateMRReviewers
 } from '../gitlab/client'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 
 type LocalGitArgs = [] | [{ wslDistro?: string }]
 
 export class RuntimeGitLabMutationCommands {
   constructor(
     private readonly deps: {
-      resolveRepo: (selector: string) => Promise<Repo>
+      resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
       getLocalGitArgs: (repo: Repo) => LocalGitArgs
     }
   ) {}
 
-  async createGitLabRepoIssue(repoSelector: string, title: string, body: string) {
+  async createGitLabRepoIssue(repoSelector: RuntimeRepoSelector, title: string, body: string) {
     const repo = await this.deps.resolveRepo(repoSelector)
     return createIssue(
       repo.path,
@@ -45,7 +46,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async updateGitLabRepoIssue(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     number: number,
     updates: GitLabIssueUpdate,
     projectRef?: GitLabProjectRef | null
@@ -63,7 +64,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async addGitLabRepoIssueComment(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     number: number,
     body: string,
     projectRef?: GitLabProjectRef | null
@@ -81,7 +82,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async addGitLabRepoMRComment(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     body: string,
     projectRef?: GitLabProjectRef | null
@@ -99,7 +100,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async addGitLabRepoMRInlineComment(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     input: GitLabMRInlineCommentInput,
     projectRef?: GitLabProjectRef | null
@@ -117,7 +118,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async resolveGitLabRepoMRDiscussion(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     discussionId: string,
     resolved: boolean,
@@ -137,7 +138,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async getGitLabRepoJobTrace(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     jobId: number,
     projectRef?: GitLabProjectRef | null
   ) {
@@ -153,7 +154,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async retryGitLabRepoJob(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     jobId: number,
     projectRef?: GitLabProjectRef | null
   ) {
@@ -169,7 +170,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async mergeGitLabRepoMR(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     method?: 'merge' | 'squash' | 'rebase',
     projectRef?: GitLabProjectRef | null,
@@ -189,7 +190,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async updateGitLabRepoMRState(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     state: 'opened' | 'closed',
     projectRef?: GitLabProjectRef | null
@@ -207,7 +208,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async updateGitLabRepoMR(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     updates: GitLabMRUpdate,
     projectRef?: GitLabProjectRef | null
@@ -225,7 +226,7 @@ export class RuntimeGitLabMutationCommands {
   }
 
   async updateGitLabRepoMRReviewers(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     reviewerIds: number[],
     projectRef?: GitLabProjectRef | null

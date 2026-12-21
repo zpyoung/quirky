@@ -14,6 +14,7 @@ import { test, expect } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { getStoreState, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { TEST_REPO_PATH_FILE } from './global-setup'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 // Mirrors src/renderer/src/components/linear-issue-view-storage.ts; hardcoded so a
 // silent key rename shows up here as a failing round-trip.
@@ -127,8 +128,10 @@ async function installLinearPersistenceBackend(
   options?: { multiWorkspace?: boolean }
 ): Promise<void> {
   const multiWorkspace = options?.multiWorkspace === true
+  await installRuntimeCallStubs(electronApp)
   await electronApp.evaluate(
-    ({ ipcMain }, payload) => {
+    (_electron, payload) => {
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
       const workspaces = payload.multiWorkspace
         ? payload.fixture.workspaces
         : [payload.fixture.workspaces[0]]
@@ -160,53 +163,40 @@ async function installLinearPersistenceBackend(
         return payload.fixture.issues.filter((issue) => issue.workspaceId === workspaceId)
       }
 
-      ipcMain.removeHandler('linear:status')
-      ipcMain.handle('linear:status', async () => status())
+      stubs['linear.status'] = async () => status()
 
-      ipcMain.removeHandler('linear:selectWorkspace')
-      ipcMain.handle(
-        'linear:selectWorkspace',
-        async (_event, args: { workspaceId?: string } | undefined) => {
-          const next = args?.workspaceId
-          if (typeof next === 'string' && next.trim()) {
-            if (next === 'all' || workspaces.some((workspace) => workspace.id === next)) {
-              activeWorkspaceId = next
-            }
+      stubs['linear.selectWorkspace'] = async (args) => {
+        const next = args.workspaceId
+        if (typeof next === 'string' && next.trim()) {
+          if (next === 'all' || workspaces.some((workspace) => workspace.id === next)) {
+            activeWorkspaceId = next
           }
-          return status()
         }
-      )
+        return status()
+      }
 
-      ipcMain.removeHandler('linear:listTeams')
-      ipcMain.handle(
-        'linear:listTeams',
-        async (_event, args: { workspaceId?: string } | undefined) =>
-          teamsFor(args?.workspaceId ?? activeWorkspaceId)
-      )
+      const requestedWorkspaceId = (args: Record<string, unknown>): string =>
+        typeof args.workspaceId === 'string' ? args.workspaceId : activeWorkspaceId
 
-      ipcMain.removeHandler('linear:listIssues')
-      ipcMain.handle(
-        'linear:listIssues',
-        async (_event, args: { workspaceId?: string } | undefined) => ({
-          items: issuesFor(args?.workspaceId ?? activeWorkspaceId),
-          hasMore: false
-        })
-      )
+      stubs['linear.listTeams'] = async (args) => teamsFor(requestedWorkspaceId(args))
 
-      ipcMain.removeHandler('linear:teamStates')
-      ipcMain.handle('linear:teamStates', async (_event, args: { teamId?: string } | undefined) => {
-        const teamId = args?.teamId
-        if (!teamId) {
-          return []
-        }
-        return (payload.fixture.statesByTeamId as Record<string, (typeof STATE_A)[]>)[teamId] ?? []
+      stubs['linear.listIssues'] = async (args) => ({
+        items: issuesFor(requestedWorkspaceId(args)),
+        hasMore: false
       })
 
-      ipcMain.removeHandler('linear:teamLabels')
-      ipcMain.handle('linear:teamLabels', async () => [])
+      stubs['linear.teamStates'] = async (args) => {
+        const teamId = args.teamId
+        if (typeof teamId !== 'string') {
+          return []
+        }
+        const statesByTeamId: Record<string, readonly unknown[]> = payload.fixture.statesByTeamId
+        return statesByTeamId[teamId] ?? []
+      }
 
-      ipcMain.removeHandler('linear:teamMembers')
-      ipcMain.handle('linear:teamMembers', async () => [])
+      stubs['linear.teamLabels'] = async () => []
+
+      stubs['linear.teamMembers'] = async () => []
     },
     { fixture: FIXTURE, multiWorkspace }
   )
