@@ -22,6 +22,7 @@ export const CLI_COMMAND_NAMES = [
   'consult',
   'cookie',
   'dblclick',
+  'dev',
   'diagnostics',
   'dialog',
   'download',

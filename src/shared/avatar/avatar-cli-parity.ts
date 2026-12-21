@@ -60,6 +60,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'consult *': { excluded: 'spawns-process' },
   'cookie *': { excluded: 'gui' },
   dblclick: { excluded: 'gui' },
+  'dev *': { excluded: 'local-admin' },
   'dialog *': { excluded: 'gui' },
   'diagnostics *': { excluded: 'local-admin' },
   download: { excluded: 'gui' },

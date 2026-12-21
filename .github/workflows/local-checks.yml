@@ -49,6 +49,9 @@ jobs:
       - name: Exercise local modules and their desktop callers
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts local-modules
+          src/cli/avatar-cli-parity.test.ts
+          src/cli/specs/cli-command-names-parity.test.ts
+          src/main/startup/cli-launch-redirect.test.ts
           src/cli/handler-group-manifest.test.ts
           src/cli/index.test.ts
           src/main/startup/main-process-ready-
