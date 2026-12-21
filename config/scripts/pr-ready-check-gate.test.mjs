@@ -99,6 +99,33 @@ describe.skipIf(process.platform === 'win32')(
       )
     })
 
+    it('gates Darwin on its own selector beside the Linux matrix and preflight', async () => {
+      const excluded = aggregateNeeds('true', { darwin: 'false' })
+      const ranWhenExcluded = aggregateNeeds('true', { darwin: 'false' })
+      ranWhenExcluded.darwin.result = 'success'
+      const failed = aggregateNeeds('true')
+      failed.darwin.result = 'failure'
+      const skippedWhenSelected = aggregateNeeds('true')
+      skippedWhenSelected.darwin.result = 'skipped'
+      const preflightFailed = aggregateNeeds('true')
+      preflightFailed.preflight.result = 'failure'
+      preflightFailed.test.result = 'skipped'
+      const unclassified = aggregateNeeds('true')
+      unclassified.code_paths = { result: 'failure', outputs: {} }
+      unclassified.darwin.result = 'skipped'
+      const cases = [
+        excluded,
+        ranWhenExcluded,
+        failed,
+        skippedWhenSelected,
+        preflightFailed,
+        unclassified
+      ]
+      expect(await verifyCases(cases.map(aggregateEnvironment), gate.run)).toEqual([
+        0, 1, 1, 1, 1, 1
+      ])
+    })
+
     it('rejects missing, failed, cancelled or incorrectly skipped required results', async () => {
       const cases = []
       const expected = []

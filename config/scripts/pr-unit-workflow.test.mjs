@@ -5,11 +5,12 @@ import {
   aggregateWorkflow as pr,
   compileAggregateExpression
 } from './pr-aggregate-gate-context.mjs'
-import { requestedPrUnitMode } from './pr-code-change-scope.mjs'
+import { classifyPrJobs, requestedPrUnitMode } from './pr-code-change-scope.mjs'
 
 const workflow = (name) => parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'))
 const nightly = workflow('unit-plan')
 const units = workflow('unit-tests')
+const darwinUnits = workflow('unit-darwin')
 const wire = workflow('unit-wire-compat')
 const evidence = workflow('unit-selection-evidence')
 const contexts = ['github', 'needs', 'inputs', 'steps', 'vars', 'job', 'runner', 'matrix']
@@ -66,7 +67,7 @@ it('defaults eligible ready PRs to affected tests while retaining stable full sh
         result: 'success',
         outputs: { test: 'true', mobile_ci_tools: 'false', unit_selection_mode: 'selected' }
       },
-      preflight: { result: 'success', outputs: { run_macos: 'false' } }
+      preflight: { result: 'success', outputs: {} }
     }
   }
   const scope = code_paths.steps.find((step) => step.id === 'filter')
@@ -78,15 +79,55 @@ it('defaults eligible ready PRs to affected tests while retaining stable full sh
   expect(value(plan.env.PREFLIGHT_PHASE_SELECTED, context)).toBe('true')
   expect(plan.env.QUIRKY_UNIT_SELECTION_BASE_SHA).toBeUndefined()
   expect(value(test.if, context)).toBe('true')
-  expect(value(test.with.run_macos, context)).toBe('false')
-  delete context.needs.preflight.outputs.run_macos
-  expect(value(test.with.run_macos, context)).toBe('true')
 
   context.needs.code_paths.outputs.mobile_ci_tools = 'true'
   expect(value(plan.env.PREFLIGHT_PHASE_SELECTED, context)).toBe('false')
   expect(value(test.if, context)).toBe('false')
   context.github.event.pull_request.draft = true
   expect(value(code_paths.if, context)).toBe('false')
+})
+
+it.each([
+  { change: 'Darwin inputs', run_macos: 'true', selected: 'true' },
+  { change: 'a proven Darwin exclusion', run_macos: 'false', selected: 'false' },
+  { change: 'a classification with no verdict', selected: 'true' },
+  { change: 'Mobile CI tools only', mobile_ci_tools: 'true', selected: 'false' },
+  {
+    change: 'docs only',
+    test: String(classifyPrJobs(['README.md'], { allowMobileCiTools: true }).test),
+    selected: 'false'
+  }
+])(
+  'routes $change to the Darwin job from code_paths',
+  ({ test = 'true', mobile_ci_tools = 'false', run_macos, selected }) => {
+    const { code_paths, darwin } = pr.jobs
+    const scope = code_paths.steps.find((step) => step.id === 'darwin-scope')
+    const context = {
+      steps: {
+        filter: { outputs: { test, mobile_ci_tools } },
+        'darwin-scope': { outputs: run_macos ? { run_macos } : {} }
+      }
+    }
+    expect(value(scope.if, context)).toBe(String(test === 'true' && mobile_ci_tools === 'false'))
+    const output = value(code_paths.outputs.darwin, context)
+    expect(output).toBe(selected)
+    expect(value(darwin.if, { needs: { code_paths: { outputs: { darwin: output } } } })).toBe(
+      selected
+    )
+    expect(darwin.needs).toEqual(['code_paths'])
+  }
+)
+
+it('runs Darwin-only suites once per nightly and never inside the unit matrix', () => {
+  const callers = Object.entries(nightly.jobs).filter(
+    ([, job]) => job.uses === './.github/workflows/unit-darwin.yml'
+  )
+  expect(callers.map(([name]) => name)).toEqual(['darwin'])
+  expect(nightly.jobs.darwin.needs).toBeUndefined()
+  expect(nightly.jobs.refresh.needs).toContain('darwin')
+  expect(
+    Object.values(units.jobs).filter((job) => String(job['runs-on']).startsWith('macos'))
+  ).toEqual([])
 })
 
 it('gives re-run shards the same plan artifact and provenance as their successful planner', () => {
@@ -149,7 +190,8 @@ it.each(['schedule', 'workflow_dispatch'])(
     expect(value(selected.if, context)).toBe('false')
     expect(value(plan.steps.find((step) => step.id === 'plan').if, context)).toBe('false')
     expect(value(comparison.if, context)).toBe('false')
-    expect(value(units.jobs['macos-only'].if, { inputs })).toBe('true')
+    expect(value(nightly.jobs.darwin.if, context)).toBe('true')
+    expect(value(darwinUnits.jobs['macos-only'].if, context)).toBe('true')
     expect(value(units.jobs.relay_integration.if, { inputs })).toBe('true')
     expect(pr.jobs['cross-version-wire'].uses).toBe(compat.uses)
     expect(nightly.permissions).toEqual({ contents: 'read' })

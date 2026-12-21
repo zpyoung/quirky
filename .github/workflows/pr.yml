@@ -42,6 +42,7 @@ jobs:
       unit_selection_mode: ${{ steps.filter.outputs.unit_selection_mode }}
       cross-version-wire: ${{ steps.filter.outputs.cross-version-wire }}
       mobile-web-shell-native: ${{ steps.filter.outputs.mobile-web-shell-native }}
+      darwin: ${{ steps.filter.outputs.test == 'true' && steps.filter.outputs.mobile_ci_tools != 'true' && steps.darwin-scope.outputs.run_macos != 'false' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -66,6 +67,7 @@ jobs:
             /config/.bun-version
             /config/scripts/check-readme-local-links.mjs
             /config/scripts/pr-code-change-scope.mjs
+            /config/scripts/pr-darwin-unit-scope.mjs
             /.oxfmtrc.json
             /config/scripts/pr-package-test-paths.mjs
             /config/scripts/pr-layout-oracle-route.mjs
@@ -115,6 +117,14 @@ jobs:
           node config/scripts/pr-code-change-scope.mjs "${SCOPE_ARGS[@]}" \
             < "$RUNNER_TEMP/changed-paths" | tee -a "$GITHUB_OUTPUT"
 
+      # git grep lazily fetches blobs here; the classifier selects macOS if that fetch fails.
+      - name: Classify Darwin unit inputs
+        id: darwin-scope
+        if: steps.filter.outputs.test == 'true' && steps.filter.outputs.mobile_ci_tools != 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node config/scripts/pr-darwin-unit-scope.mjs "$BASE_SHA" >> "$GITHUB_OUTPUT"
+
   rust_native:
     needs: [code_paths]
     if: needs.code_paths.outputs.rust_native == 'true'
@@ -130,7 +140,6 @@ jobs:
       contents: read
       actions: read
     outputs:
-      run_macos: ${{ steps.darwin-scope.outputs.run_macos }}
       shards: ${{ steps.unit-plan.outputs.shards }}
       plan_mode: ${{ steps.unit-plan.outputs.mode }}
       plan_source_sha: ${{ steps.unit-plan.outputs.source_sha }}
@@ -149,13 +158,6 @@ jobs:
           # blobless against ~11s without it.
           fetch-depth: 50
           persist-credentials: false
-
-      - name: Classify Darwin unit inputs
-        id: darwin-scope
-        if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node config/scripts/pr-darwin-unit-scope.mjs "$BASE_SHA" >> "$GITHUB_OUTPUT"
 
       # Why two guarded installs: the mixed root+mobile store entry is 537 MB against
       # 321 MB for root alone, and restoring it costs 8.6s against 4.6s. Most PRs skip the
@@ -305,9 +307,13 @@ jobs:
       plan_source_sha: ${{ needs.preflight.outputs.plan_source_sha }}
       plan_base_sha: ${{ needs.preflight.outputs.plan_base_sha }}
       plan_sha256: ${{ needs.preflight.outputs.plan_sha256 }}
-      run_macos: ${{ needs.preflight.outputs.run_macos != 'false' }}
       run_relay_integration: ${{ needs.code_paths.outputs.quirkyd_browser != 'false' }}
       browser_contract: true
+
+  darwin:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.darwin == 'true'
+    uses: ./.github/workflows/unit-darwin.yml
 
   # Why a sibling and not part of the test workflow: it is advisory, so it must not delay the
   # gate. Inside unit-tests.yml a caller's `needs: test` waited for it, holding verify ~36s
@@ -344,6 +350,7 @@ jobs:
       - code_paths
       - preflight
       - test
+      - darwin
       - cross-version-wire
       - mobile-web-shell-native
     # Evaluating job results only needs the lightweight container runner.
@@ -364,6 +371,8 @@ jobs:
           TEST: ${{ needs.test.result }}
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
           MOBILE_CI_TOOLS_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile_ci_tools }}
+          DARWIN: ${{ needs.darwin.result }}
+          DARWIN_SHOULD_RUN: ${{ needs.code_paths.outputs.darwin }}
           CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
           MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
@@ -412,6 +421,7 @@ jobs:
           check_job rust_native "$RUST_NATIVE" "$RUST_NATIVE_SHOULD_RUN"
           check_job preflight "$PREFLIGHT" "$PREFLIGHT_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
+          check_job darwin "$DARWIN" "$DARWIN_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
           check_job mobile-web-shell-native "$MOBILE_WEB_SHELL_NATIVE" "$MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN"
           exit "$failed"

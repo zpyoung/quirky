@@ -21,12 +21,6 @@ on:
         default: false
         type: boolean
 
-      run_macos:
-        description: Run Darwin-only suites on a macOS host.
-        required: false
-        default: false
-        type: boolean
-
       shards:
         description: JSON array of shard assignments for the unit matrix.
         required: true
@@ -189,6 +183,39 @@ jobs:
             ${{ runner.arch == 'ARM64' && '--maxWorkers=4' || '' }}
           test -s ci-shards/unit-assignment.json
 
+      # Restored entries keep the producer's mtime, so newer entries are transforms this run redid.
+      - name: Record unit module cache reuse
+        if: ${{ !cancelled() && steps.module-cache.outputs.key != '' }}
+        continue-on-error: true
+        run: |
+          node --input-type=module -e '
+          import { readdirSync, readFileSync, statSync } from "node:fs";
+          import { join, relative } from "node:path";
+          import { writeAssignment } from "./config/scripts/ci-shard-assignment.mjs";
+          const report = "ci-shards/unit-module-cache.json";
+          const preparedAt = statSync(report).mtimeMs;
+          const { available, producerSourceSha = null, reason = null } = JSON.parse(readFileSync(report, "utf8"));
+          const cache = process.env.QUIRKY_UNIT_MODULE_CACHE_PATH;
+          const entries = readdirSync(cache).filter((name) => /^[a-f0-9]{40}$/.test(name));
+          const writtenFiles = entries
+            .filter((name) => statSync(join(cache, name)).mtimeMs >= preparedAt)
+            .map((name) => {
+              const encoded = readFileSync(join(cache, name), "utf8").split("\n//# vitestCache=").pop();
+              const table = JSON.parse(Buffer.from(encoded, "base64"));
+              return relative(process.cwd(), String(table[table[0].file ?? table[0].id]));
+            })
+            .sort();
+          writeAssignment("ci-shards/unit-module-cache-inventory.json", {
+            available,
+            producerSourceSha,
+            reason,
+            sincePrepareMs: Math.round(Date.now() - preparedAt),
+            entries: entries.length,
+            untouched: entries.length - writtenFiles.length,
+            written: writtenFiles.length,
+            writtenFiles
+          });'
+
       - name: Seal unit module cache
         id: module-cache-seal
         if: >-
@@ -217,34 +244,6 @@ jobs:
           path: ci-shards/
           retention-days: 14
           if-no-files-found: warn
-
-  macos-only:
-    name: Darwin-only unit tests
-    if: inputs.run_macos
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-          node-version: ${{ fromJSON(inputs.node_versions)[0] }}
-          cache-electron-package: 'true'
-      - name: Install Electron package binary for tests
-        run: node config/scripts/install-electron-package-binary.mjs
-      - name: Run suites that Ubuntu skips
-        env:
-          QUIRKY_BACKGROUND_LAUNCH: '1'
-        run: |
-          git grep -lz -F "skipIf(process.platform !== 'darwin')" -- ':(glob)src/**/*.test.ts' > "$RUNNER_TEMP/darwin-unit-files"
-          files=()
-          while IFS= read -r -d '' file; do
-            files+=("$file")
-          done < "$RUNNER_TEMP/darwin-unit-files"
-          test "${#files[@]}" -gt 0
-          pnpm exec vitest run --config config/vitest.config.ts "${files[@]}"
 
   relay_integration:
     if: inputs.run_relay_integration && inputs.browser_contract

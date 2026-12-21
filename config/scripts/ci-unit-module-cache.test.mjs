@@ -85,8 +85,7 @@ describe('persistent unit module cache boundary', () => {
       expect(() => readFileSync(join(identity.path, 'untrusted'))).toThrow()
     }
   )
-  it('restores a matching cache from an earlier source without copying evaluated state', async () => {
-    const identity = moduleCacheIdentity(options())
+  async function sealProducerCache(identity) {
     mkdirSync(identity.path)
     writeFileSync(
       join(identity.path, '_metadata.json'),
@@ -103,7 +102,12 @@ describe('persistent unit module cache boundary', () => {
       join(identity.path, 'a'.repeat(40)),
       `export const value = 1\n//# vitestCache=${Buffer.from(JSON.stringify(metadata)).toString('base64')}`
     )
-    const produced = await finishModuleCache(identity, { sourceSha: 'a'.repeat(40) })
+    return finishModuleCache(identity, { sourceSha: 'a'.repeat(40) })
+  }
+
+  it('restores a matching cache from an earlier source without copying evaluated state', async () => {
+    const identity = moduleCacheIdentity(options())
+    const produced = await sealProducerCache(identity)
     expect(produced.entries).toBe(2)
     const prepared = await prepareModuleCache(
       { ...identity, sourceSha: 'b'.repeat(40) },
@@ -115,6 +119,24 @@ describe('persistent unit module cache boundary', () => {
       bytes: produced.bytes,
       producerSourceSha: 'a'.repeat(40)
     })
+  })
+
+  it('discards a sealed archive when the supplied key mismatches despite an exact restore hit', async () => {
+    const original = options()
+    const identity = moduleCacheIdentity(original)
+    const produced = await sealProducerCache(identity)
+    expect(produced.entries).toBe(2)
+    // only the policy hash differs, so validation can reject on nothing but the manifest key
+    const next = moduleCacheIdentity({ ...original, policyHash: 'c'.repeat(64) })
+    expect(next.path).toBe(identity.path)
+    expect(next.key).not.toBe(identity.key)
+    const prepared = await prepareModuleCache(next, { restoreHit: true })
+    expect(prepared).toMatchObject({
+      available: false,
+      reason: expect.stringContaining('cache manifest identity mismatch')
+    })
+    expect(() => readFileSync(join(identity.path, '_metadata.json'))).toThrow()
+    expect(() => readFileSync(join(identity.path, 'a'.repeat(40)))).toThrow()
   })
 })
 
