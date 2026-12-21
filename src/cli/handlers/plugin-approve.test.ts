@@ -29,9 +29,21 @@ const view: PluginApprovalRow = {
   view: { linked: false, defaultFor: [] }
 }
 
-type Host = { window?: boolean; basePending?: boolean; answers?: string[]; interactive?: boolean }
+type Host = {
+  window?: boolean
+  basePending?: boolean
+  answers?: string[]
+  interactive?: boolean
+  base?: Record<string, unknown>
+}
 
-function fixture({ window = false, basePending = false, answers = [], interactive = true }: Host) {
+function fixture({
+  window = false,
+  basePending = false,
+  answers = [],
+  interactive = true,
+  base = {}
+}: Host) {
   const client = new RuntimeClient('/temporary-profile')
   const decided: unknown[] = []
   const consented: unknown[] = []
@@ -54,7 +66,9 @@ function fixture({ window = false, basePending = false, answers = [], interactiv
           needsReconsent: false,
           consentFingerprint: 'sha256-base',
           capabilities: [{ kind: 'storage', description: 'Store data' }],
-          services: []
+          hasWorker: false,
+          services: [],
+          ...base
         }
       ])
     }
@@ -158,4 +172,47 @@ it('walks base consent first and stops when it is not given', async () => {
     { pluginKey: 'lab.pibolt', reviewedFingerprint: 'sha256-base', decision: 'approve' }
   ])
   expect(allowed.decided).toHaveLength(1)
+})
+
+it('says what a worker and services can do before asking for the plugin', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({
+    basePending: true,
+    base: {
+      hasWorker: true,
+      services: [
+        {
+          id: 'api',
+          command: 'node',
+          args: ['server.js'],
+          resolvedCommand: '/opt/bin/node',
+          env: [
+            { name: 'HOME', pattern: 'HOME' },
+            { name: 'AWS_KEY', pattern: 'AWS_*' },
+            { name: 'AWS_REGION', pattern: 'AWS_*' }
+          ]
+        },
+        { id: 'sync', command: 'sync\u001b', args: [], resolvedCommand: null, env: [] }
+      ]
+    }
+  })
+  let shown = ''
+  host.ask.mockImplementation(async () => {
+    shown = host.output()
+    return 'no'
+  })
+  await host.run()
+  expect(shown).toContain(
+    'runs as a normal process on this computer with full access to your files, network, and other processes'
+  )
+  expect(shown).toContain('Run /opt/bin/node server.js')
+  expect(shown).toContain('environment variables: HOME; AWS_* → AWS_KEY, AWS_REGION')
+  expect(shown).toContain('Run "sync\\u001b"')
+})
+
+it('gives no worker warning for a plugin without a worker', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ basePending: true, answers: ['no'] })
+  await host.run()
+  expect(host.output()).not.toContain('full access to your files')
 })
