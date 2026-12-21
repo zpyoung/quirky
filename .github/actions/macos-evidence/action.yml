@@ -1,0 +1,85 @@
+name: macOS job evidence
+description: Records shadow evidence for a macOS pull request job and compares it with the last successful run. It never gates tests.
+
+inputs:
+  job-name:
+    description: Display name of the calling job.
+    required: true
+
+outputs:
+  artifact-name:
+    description: Name to upload the evidence under after the job's tests pass; empty when none was produced.
+    value: ${{ steps.measure.outputs.artifact-name }}
+  path:
+    description: Evidence file to upload; empty when none was produced.
+    value: ${{ steps.measure.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find the previous successful evidence
+      id: prior
+      continue-on-error: true
+      uses: actions/github-script@v8
+      env:
+        JOB_NAME: ${{ inputs.job-name }}
+      with:
+        script: |
+          const { join } = require('node:path')
+          const { pathToFileURL } = require('node:url')
+          const { findPrevious } = await import(
+            pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'config/scripts/ci-macos-prior.mjs')).href
+          )
+          const job = process.env.GITHUB_JOB
+          const jobName = process.env.JOB_NAME
+          const prior = await findPrevious({ github, context, job, jobName, now: Date.now() })
+          if (!prior) return
+          core.setOutput('prior', JSON.stringify(prior))
+          core.setOutput('run-id', prior.runId)
+          core.setOutput('artifact-id', prior.artifactId)
+
+    - name: Download the previous evidence
+      id: download
+      if: steps.prior.outputs.artifact-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        artifact-ids: ${{ steps.prior.outputs.artifact-id }}
+        run-id: ${{ steps.prior.outputs.run-id }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/ci-macos-prior
+        digest-mismatch: error
+
+    - name: Measure this job
+      id: measure
+      uses: actions/github-script@v8
+      env:
+        JOB_NAME: ${{ inputs.job-name }}
+        PRIOR: ${{ steps.download.outcome == 'success' && steps.prior.outputs.prior || 'null' }}
+        EVIDENCE_DIR: ${{ runner.temp }}/ci-macos-evidence
+        PRIOR_PATH: ${{ runner.temp }}/ci-macos-prior/evidence.json
+      with:
+        script: |
+          const { existsSync } = require('node:fs')
+          const { join } = require('node:path')
+          const { pathToFileURL } = require('node:url')
+          const { measure } = await import(
+            pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'config/scripts/ci-macos-evidence.mjs')).href
+          )
+          const job = process.env.GITHUB_JOB
+          const dir = process.env.EVIDENCE_DIR
+          await measure({
+            github,
+            context,
+            core,
+            job,
+            jobName: process.env.JOB_NAME,
+            dir,
+            prior: JSON.parse(process.env.PRIOR),
+            priorPath: process.env.PRIOR_PATH
+          })
+          const path = join(dir, 'evidence.json')
+          if (existsSync(path)) {
+            core.setOutput('artifact-name', `ci-macos-evidence-${job}-${process.env.GITHUB_RUN_ATTEMPT}`)
+            core.setOutput('path', path)
+          }

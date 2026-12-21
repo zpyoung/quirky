@@ -29,6 +29,9 @@ concurrency:
 jobs:
   mac-native-owner-smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    permissions:
+      actions: read
+      contents: read
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -38,6 +41,14 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      - name: Record shadow macOS evidence
+        id: mac-evidence
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/macos-evidence
+        with:
+          job-name: mac-native-owner-smoke
       - name: Check process cleanup and native launcher cancellation
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts
@@ -48,3 +59,11 @@ jobs:
         run: pnpm bench:macos-computer-helper-owner-loss --expect reaped --trials 1
       - name: Swift tests and signed helper verification
         run: pnpm verify:computer-native
+      - name: Keep shadow macOS evidence
+        if: success() && steps.mac-evidence.outputs.path != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.mac-evidence.outputs.artifact-name }}
+          path: ${{ steps.mac-evidence.outputs.path }}
+          retention-days: 2
