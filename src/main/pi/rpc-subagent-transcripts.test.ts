@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SubagentTranscriptFrame } from '../../shared/agent-session-subagent-transcript'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
+import { JOURNAL_RUNNING_PREVIEW_LIMITS } from '../native-chat/agent-session-journal/journal-payload-bounds'
 import { closePiRpcAdapterFixtures, sessionId, setup } from './rpc-session-adapter.test-fixture'
 import { PI_RPC_SUBAGENT_END_DELAY_MS, PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 
@@ -104,6 +105,75 @@ describe('Pi subagent transcripts', () => {
     expect(h.frames.map((frame) => frame.type)).toEqual(['entries'])
     vi.advanceTimersByTime(PI_RPC_SUBAGENT_END_DELAY_MS)
     expect(h.frames.at(-1)).toEqual({ type: 'ended', reason: 'finished' })
+  })
+
+  it('gives a listener joining after the end a stream and an end of its own', async () => {
+    vi.useFakeTimers()
+    const h = harness(true)
+    await h.transcripts.subscribe('call_1', h.listen)
+    h.transcripts.receive(entries)
+    vi.advanceTimersByTime(PI_RPC_SUBAGENT_END_DELAY_MS)
+    const late: SubagentTranscriptFrame[] = []
+    await h.transcripts.subscribe('call_1', (frame) => late.push(frame))
+    h.transcripts.receive(entries)
+    vi.advanceTimersByTime(PI_RPC_SUBAGENT_END_DELAY_MS)
+    expect(late.map((frame) => frame.type)).toEqual(['entries', 'ended'])
+    expect(h.frames.map((frame) => frame.type)).toEqual(['entries', 'ended'])
+  })
+
+  it('gives a listener joining just before the end time to hear the run again', async () => {
+    vi.useFakeTimers()
+    const h = harness(true)
+    await h.transcripts.subscribe('call_1', vi.fn())
+    h.transcripts.receive(entries)
+    vi.advanceTimersByTime(PI_RPC_SUBAGENT_END_DELAY_MS - 1)
+    await h.transcripts.subscribe('call_1', h.listen)
+    vi.advanceTimersByTime(1)
+    h.transcripts.receive(entries)
+    vi.advanceTimersByTime(PI_RPC_SUBAGENT_END_DELAY_MS)
+    expect(h.frames.map((frame) => frame.type)).toEqual(['entries', 'ended'])
+  })
+
+  it('frees a finished run’s slot and closes it at the agent, once', async () => {
+    vi.useFakeTimers()
+    const h = harness(true)
+    const streams: { unsubscribe(): Promise<void> }[] = []
+    for (let run = 0; run < 8; run += 1) {
+      streams.push(await h.transcripts.subscribe(`call_${run}`, h.listen))
+      h.transcripts.finish(`call_${run}`)
+    }
+    vi.advanceTimersByTime(PI_RPC_SUBAGENT_END_DELAY_MS)
+    await h.transcripts.subscribe('call_8', h.listen)
+    await streams[0]?.unsubscribe()
+    await streams[0]?.unsubscribe()
+    expect(
+      h.request.mock.calls.filter(([command]) => command === 'subagent_unsubscribe')
+    ).toHaveLength(8)
+    expect(h.request).toHaveBeenCalledWith('subagent_unsubscribe', { runId: 'call_0' })
+  })
+
+  it('cuts streaming text at its limit, says so, and stops resending it', async () => {
+    const h = harness()
+    await h.transcripts.subscribe('call_1', h.listen)
+    const delta = (text: string) =>
+      h.transcripts.receive(
+        events({
+          type: 'message_update',
+          assistantMessageEvent: { type: 'text_delta', delta: text }
+        })
+      )
+    const limit = JOURNAL_RUNNING_PREVIEW_LIMITS.inlineHeadBytes
+    delta('a'.repeat(limit))
+    delta('b')
+    delta('c')
+    h.transcripts.receive(events({ type: 'message_end' }))
+    delta('next')
+    expect(h.frames).toEqual([
+      { type: 'streaming', text: 'a'.repeat(limit) },
+      { type: 'streaming', text: `${'a'.repeat(limit)}\n[Quirky: output truncated]` },
+      { type: 'streaming', text: '' },
+      { type: 'streaming', text: 'next' }
+    ])
   })
 
   it('ends every stream when the chat’s child exits, and at rest', async () => {

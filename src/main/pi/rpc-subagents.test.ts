@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
 import { isSubagentBlock } from '../../shared/native-chat-types'
+import {
+  foldStructuredAgentSubagentRoster,
+  NO_STRUCTURED_AGENT_SUBAGENT_ROSTER
+} from '../../shared/structured-agent-session-subagent-roster'
 import { StructuredAgentSessionOpenChildWork } from '../native-chat/agent-session-wire/structured-agent-session-open-child-work'
 import {
   closePiRpcAdapterFixtures,
@@ -45,6 +49,12 @@ describe('Pi subagents', () => {
       })
     ])
     expect(h.work.hasOpen(sessionId)).toBe(true)
+    // The session's agent made this row; attributed to the subagent it would leave the roster.
+    const listed = foldStructuredAgentSubagentRoster(
+      NO_STRUCTURED_AGENT_SUBAGENT_ROSTER,
+      await h.rig.rows()
+    )
+    expect([...listed.keys()]).toEqual(['call_agent_1'])
 
     await feed(h.connection, h.frames.slice(h.firstRun))
     expect(await h.roster()).toEqual([
