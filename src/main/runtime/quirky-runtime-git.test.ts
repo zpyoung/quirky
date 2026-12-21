@@ -24,7 +24,10 @@ const mocks = vi.hoisted(() => ({
   resolveCommitMessageSettings: vi.fn(),
   resolveHostedReviewBodyForGeneration: vi.fn(),
   loadPullRequestLinkedIssue: vi.fn(),
-  getStatus: vi.fn()
+  getStatus: vi.fn(),
+  cancelGenerateCommitMessageLocal: vi.fn(),
+  cancelGeneratePullRequestFieldsLocal: vi.fn(),
+  discoverCommitMessageModelsLocal: vi.fn()
 }))
 
 vi.mock('../git/status', async () => ({
@@ -45,7 +48,10 @@ vi.mock('../text-generation/commit-message-text-generation', async () => ({
   )),
   generateCommitMessageFromContext: mocks.generateCommitMessageFromContext,
   generatePullRequestFieldsFromContext: mocks.generatePullRequestFieldsFromContext,
-  resolveCommitMessageSettings: mocks.resolveCommitMessageSettings
+  resolveCommitMessageSettings: mocks.resolveCommitMessageSettings,
+  cancelGenerateCommitMessageLocal: mocks.cancelGenerateCommitMessageLocal,
+  cancelGeneratePullRequestFieldsLocal: mocks.cancelGeneratePullRequestFieldsLocal,
+  discoverCommitMessageModelsLocal: mocks.discoverCommitMessageModelsLocal
 }))
 
 vi.mock('../text-generation/pull-request-context', async () => ({
@@ -112,6 +118,9 @@ describe('RuntimeGitCommands', () => {
     mocks.checkoutBranch.mockReset()
     mocks.discardChanges.mockReset()
     mocks.listLocalBranches.mockReset()
+    mocks.cancelGenerateCommitMessageLocal.mockReset()
+    mocks.cancelGeneratePullRequestFieldsLocal.mockReset()
+    mocks.discoverCommitMessageModelsLocal.mockReset()
   })
 
   afterEach(() => {
@@ -722,5 +731,182 @@ describe('RuntimeGitCommands', () => {
     expect(mocks.generatePullRequestFieldsFromContext.mock.calls[0][0]).not.toHaveProperty(
       'linkedIssue'
     )
+  })
+
+  const inside = 'src/file.ts'
+  const outside = '../outside.txt'
+  const oid = 'a'.repeat(40)
+  it.each<[string, (commands: RuntimeGitCommands) => Promise<unknown>]>([
+    ['stage', (commands) => commands.stageRuntimeGitPath('id:wt-1', outside)],
+    ['unstage', (commands) => commands.unstageRuntimeGitPath('id:wt-1', outside)],
+    ['discard', (commands) => commands.discardRuntimeGitPath('id:wt-1', outside)],
+    ['absolute discard', (commands) => commands.discardRuntimeGitPath('id:wt-1', '/etc/passwd')],
+    ['bulk stage', (commands) => commands.bulkStageRuntimeGitPaths('id:wt-1', [inside, outside])],
+    [
+      'bulk unstage',
+      (commands) => commands.bulkUnstageRuntimeGitPaths('id:wt-1', [inside, outside])
+    ],
+    [
+      'bulk discard',
+      (commands) => commands.bulkDiscardRuntimeGitPaths('id:wt-1', [inside, outside])
+    ],
+    ['check ignored', (commands) => commands.checkRuntimeGitIgnoredPaths('id:wt-1', [outside])],
+    ['blame', (commands) => commands.getRuntimeGitBlame('id:wt-1', outside)],
+    ['diff', (commands) => commands.getRuntimeGitDiff('id:wt-1', outside, false)],
+    [
+      'diff old path',
+      (commands) =>
+        commands.getRuntimeGitDiff(
+          'id:wt-1',
+          inside,
+          false,
+          undefined,
+          undefined,
+          undefined,
+          outside
+        )
+    ],
+    [
+      'branch diff',
+      (commands) =>
+        commands.getRuntimeGitBranchDiff('id:wt-1', { mergeBase: oid, headOid: oid }, outside)
+    ],
+    [
+      'commit diff',
+      (commands) =>
+        commands.getRuntimeGitCommitDiff('id:wt-1', { commitOid: oid, filePath: outside })
+    ],
+    [
+      'commit diff of the worktree root',
+      (commands) => commands.getRuntimeGitCommitDiff('id:wt-1', { commitOid: oid, filePath: '/' })
+    ],
+    ['remote file URL', (commands) => commands.getRuntimeGitRemoteFileUrl('id:wt-1', outside, 1)]
+  ])('refuses a path outside the worktree for %s', async (_operation, run) => {
+    await expect(run(makeCommands('/workspace/repo'))).rejects.toThrow('invalid_relative_path')
+    expect(mocks.discardChanges).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['nothing is staged', null, 'No staged changes to summarize.'],
+    ['the staged read fails', new Error('fatal: /secret/repo'), 'Failed to read staged changes.']
+  ])('does not generate a commit message when %s', async (_case, outcome, error) => {
+    mocks.resolveCommitMessageSettings.mockReturnValue({
+      ok: true,
+      params: { agentId: 'codex', model: 'gpt-5.4-mini' }
+    })
+    if (outcome) {
+      mocks.getStagedCommitContext.mockRejectedValue(outcome)
+    } else {
+      mocks.getStagedCommitContext.mockResolvedValue(null)
+    }
+
+    await expect(
+      makeCommands('/workspace/repo').generateRuntimeCommitMessage('id:wt-1')
+    ).resolves.toEqual({ success: false, error })
+    expect(mocks.generateCommitMessageFromContext).not.toHaveBeenCalled()
+  })
+
+  it('returns a sanitized error when agent account preparation fails', async () => {
+    mocks.resolveCommitMessageSettings.mockReturnValue({
+      ok: true,
+      params: { agentId: 'codex', model: 'gpt-5.4-mini' }
+    })
+    mocks.getStagedCommitContext.mockResolvedValue({
+      branch: 'main',
+      stagedSummary: 'M\tREADME.md',
+      stagedPatch: '+hello'
+    })
+    const commands = new RuntimeGitCommands({
+      resolveRuntimeGitTarget: async () => localTarget('/workspace/repo'),
+      getRuntimeSettings: () => ({}) as GlobalSettings,
+      getCommitMessageAgentEnvironment: () => ({
+        prepareForCodexLaunch: () => {
+          throw new Error('failed to read /Users/alice/.codex/auth.json')
+        }
+      })
+    })
+
+    await expect(commands.generateRuntimeCommitMessage('id:wt-1')).resolves.toEqual({
+      success: false,
+      error: 'Failed to prepare the selected agent account for commit message generation.'
+    })
+    expect(mocks.generateCommitMessageFromContext).not.toHaveBeenCalled()
+  })
+
+  it('never cancels local generation for an SSH worktree at the same path', async () => {
+    const commands = new RuntimeGitCommands({
+      resolveRuntimeGitTarget: async () => ({
+        worktree: makeWorktree('/remote/repo'),
+        executionHostId: 'ssh:conn-1'
+      }),
+      getRuntimeSettings: () => ({}) as GlobalSettings
+    })
+
+    await commands.cancelRuntimeGenerateCommitMessage('id:wt-1')
+    await commands.cancelRuntimeGeneratePullRequestFields('id:wt-1')
+
+    expect(mocks.cancelGenerateCommitMessageLocal).not.toHaveBeenCalled()
+    expect(mocks.cancelGeneratePullRequestFieldsLocal).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the saved agent command override for model discovery', async () => {
+    const commands = new RuntimeGitCommands({
+      resolveRuntimeGitTarget: async () => localTarget('/workspace/repo'),
+      getRuntimeSettings: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: discovery reads only the command overrides.
+        ({ agentCmdOverrides: { codex: 'npx codex' } }) as unknown as GlobalSettings
+    })
+
+    await commands.discoverRuntimeCommitMessageModels('id:wt-1', 'codex')
+
+    expect(mocks.discoverCommitMessageModelsLocal).toHaveBeenCalledWith(
+      'codex',
+      undefined,
+      'npx codex',
+      { cwd: '/workspace/repo' }
+    )
+  })
+
+  it('refuses SSH model discovery without discovering locally', async () => {
+    const commands = new RuntimeGitCommands({
+      resolveRuntimeGitTarget: async () => ({
+        worktree: makeWorktree('/remote/repo'),
+        executionHostId: 'ssh:conn-1'
+      }),
+      getRuntimeSettings: () => ({}) as GlobalSettings
+    })
+
+    await expect(commands.discoverRuntimeCommitMessageModels('id:wt-1', 'cursor')).resolves.toEqual(
+      {
+        success: false,
+        error: 'No git provider for connection "conn-1"'
+      }
+    )
+    expect(mocks.discoverCommitMessageModelsLocal).not.toHaveBeenCalled()
+  })
+
+  it('adds the looked-up linked issue details to the pull-request context', async () => {
+    const context = { base: 'main', branch: 'feature/login', patch: '+hello' }
+    const linkedIssueDetails = { provider: 'github', number: 123, title: 'Improve generation' }
+    mocks.getPullRequestDraftContext.mockResolvedValue(context)
+    mocks.loadPullRequestLinkedIssue.mockResolvedValue(linkedIssueDetails)
+    mocks.generatePullRequestFieldsFromContext.mockResolvedValue({ success: true, fields: {} })
+    const commands = new RuntimeGitCommands({
+      resolveRuntimeGitTarget: async () => localTarget('/workspace/repo', 123),
+      getRuntimeSettings: () => ({}) as GlobalSettings
+    })
+
+    await commands.generateRuntimePullRequestFields(
+      'id:wt-1',
+      { base: 'main', title: '', body: '', draft: false, provider: 'github' },
+      { sourceControlAiResolvedParams: { agentId: 'codex' as const, model: 'gpt-5.5' } }
+    )
+
+    expect(mocks.generatePullRequestFieldsFromContext.mock.calls[0][0]).toEqual({
+      ...context,
+      linkedIssue: 123,
+      provider: 'github',
+      linkedIssueDetails
+    })
   })
 })

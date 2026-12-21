@@ -12,7 +12,7 @@
  * starts them and the dominant main-thread load is simply absent.
  *
  * This drives the same work through the same production path — main's
- * `git:status` handler and its GitAdmissionScheduler — from the renderer, so it
+ * `git.status` runtime method and its GitAdmissionScheduler — from the renderer, so it
  * runs headless without depending on window visibility or on the sidebar being
  * mounted.
  */
@@ -20,6 +20,7 @@ import type { Page } from '@stablyai/playwright-test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 export type GitChurnRepo = { path: string; index: number }
 
@@ -81,9 +82,8 @@ export function createGitChurnRepos(
 }
 
 /**
- * Registers each repo with Quirky. Required: main's `git:status` handler rejects
- * any path that is not a known repository or worktree ("Access denied: unknown
- * repository or worktree path"), so an unregistered churn loop only measures
+ * Registers each repo with Quirky. Required: `git.status` rejects any path
+ * that is not a known worktree, so an unregistered churn loop only measures
  * its own rejection path.
  */
 export async function registerGitChurnRepos(
@@ -113,14 +113,15 @@ export async function registerGitChurnRepos(
 
 /**
  * Starts `concurrency` renderer-side loops that keep calling `git.status`
- * across `repoPaths` until stopped. Each call routes through main's IPC
- * handler and admission scheduler exactly as a sidebar poll does.
+ * across `repoPaths` until stopped. Each call routes through main's runtime
+ * method and admission scheduler exactly as a sidebar poll does.
  */
 export async function startGitChurnLoad(
   page: Page,
   repoPaths: string[],
   options: { concurrency: number; admissionTier: 'interactive' | 'status' | 'background' }
 ): Promise<void> {
+  await installGitStatusReader(page)
   await page.evaluate(
     ({ paths, concurrency, admissionTier }) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the probe owns this property on its own renderer window; nothing else reads or writes it.
@@ -145,7 +146,7 @@ export async function startGitChurnLoad(
           stats.requested += 1
           const startedAt = performance.now()
           try {
-            await window.api.git.status({ worktreePath, admissionTier })
+            await window.__readGitStatus(worktreePath, admissionTier)
           } catch (error) {
             stats.failed += 1
             stats.firstError ??= (error instanceof Error ? error.message : String(error)).slice(

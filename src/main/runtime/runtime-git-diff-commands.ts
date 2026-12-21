@@ -9,7 +9,6 @@ import { gitDiffLegacyOptions } from '../../shared/git-diff-legacy-encoding'
 import { getGitBlame } from '../git/source-control/git-blame'
 import { getBranchDiff } from '../git/status'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
-import { normalizeRuntimeRelativePath } from './runtime-relative-paths'
 import {
   localGitOptionsForTarget,
   normalizeRuntimeGitRelativePath,
@@ -129,8 +128,8 @@ export class RuntimeGitDiffCommands {
     maxContentBytes?: number
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeRelativePath(args.filePath)
-    const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
+    const relativePath = normalizeRuntimeGitRelativePath(args.filePath)
+    const oldRelativePath = args.oldPath ? normalizeRuntimeGitRelativePath(args.oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, this.legacyDiffOptions()).getCommitDiff(
         target.worktree.path,

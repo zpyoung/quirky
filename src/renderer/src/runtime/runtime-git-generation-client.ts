@@ -37,7 +37,10 @@ async function generate<TResult>(
     method,
     {
       ...input,
-      ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
+      // this machine's host reads the same settings itself; only a paired one needs them sent
+      ...(context.target.kind === 'environment'
+        ? getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId)
+        : {}),
       ...(overrides?.sourceControlAiResolvedParams
         ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
         : {}),

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { loadWorktreesUntilPathsPresent } from './helpers/worktree-registration'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 test.describe('Workspace Space git status checks', () => {
   test('checks every scanned deletable row, including rows after the first 50', async ({
@@ -48,6 +49,7 @@ test.describe('Workspace Space git status checks', () => {
       // cache TTL until every path registers before deriving the space rows.
       await loadWorktreesUntilPathsPresent(quirkyPage, repoId, registeredWorktreePaths)
 
+      await installGitStatusReader(quirkyPage)
       const rowDisplayNames = await quirkyPage.evaluate(
         async ({ testRepoPath, worktreePaths }) => {
           const store = window.__store
@@ -60,7 +62,7 @@ test.describe('Workspace Space git status checks', () => {
           if (!repo) {
             throw new Error('Expected test repo to be loaded')
           }
-          await window.api.git.status({ worktreePath: worktreePaths[0] })
+          await window.__readGitStatus(worktreePaths[0])
 
           const state = store.getState()
           const expectedPaths = new Set(worktreePaths)

@@ -113,4 +113,21 @@ describe('RuntimeGitSyncCommands admission', () => {
     expect(mocks.gitPull).not.toHaveBeenCalled()
     expect(mocks.commitChanges).not.toHaveBeenCalled()
   })
+
+  it.each(['   ', '\n'])(
+    'rejects the blank commit message %j before reaching a host',
+    async (message) => {
+      const resolveRuntimeGitTarget = vi.fn()
+      const commands = new RuntimeGitSyncCommands({
+        resolveRuntimeGitTarget,
+        getRuntimeSettings: () => ({}) as GlobalSettings
+      })
+
+      await expect(commands.commitRuntimeGit('id:wt-1', message)).rejects.toThrow(
+        'Commit message is required'
+      )
+      expect(resolveRuntimeGitTarget).not.toHaveBeenCalled()
+      expect(mocks.commitChanges).not.toHaveBeenCalled()
+    }
+  )
 })

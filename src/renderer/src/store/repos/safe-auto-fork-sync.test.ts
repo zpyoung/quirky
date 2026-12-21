@@ -4,6 +4,7 @@ import {
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { safeAutoForkSyncAttempts, scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
 
@@ -45,7 +46,7 @@ beforeEach(() => {
   })
   vi.stubGlobal('window', {
     api: {
-      git: { syncFork: gitSyncFork },
+      runtime: localRuntimeApi({ 'git.forkSync': gitSyncFork }),
       runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
     }
   })
@@ -65,7 +66,7 @@ describe('scheduleSafeAutoForkSync', () => {
     )
   })
 
-  it('still runs local repos against the repo path over local git IPC', async () => {
+  it('addresses a local repo the same way', async () => {
     const localRepo: Repo = {
       ...RUNTIME_REPO,
       id: 'repo-2',
@@ -77,8 +78,7 @@ describe('scheduleSafeAutoForkSync', () => {
     await flushScheduledSyncs()
 
     expect(gitSyncFork).toHaveBeenCalledWith({
-      worktreePath: '/home/me/repo-2',
-      connectionId: undefined,
+      worktree: 'id:repo-2::/home/me/repo-2',
       expectedUpstream: { owner: 'up', repo: 'r' }
     })
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()

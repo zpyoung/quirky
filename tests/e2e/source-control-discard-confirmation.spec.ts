@@ -1,6 +1,7 @@
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import type { Locator, Page } from '@playwright/test'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 type SeededUntrackedFile = {
   fileName: string
@@ -59,6 +60,7 @@ async function seedUntrackedFile(
 }
 
 async function refreshGitStatus(page: Page): Promise<string[]> {
+  await installGitStatusReader(page)
   return page.evaluate(async () => {
     const store = window.__store
     if (!store) {
@@ -72,7 +74,7 @@ async function refreshGitStatus(page: Page): Promise<string[]> {
     if (!worktree) {
       throw new Error('active worktree not found')
     }
-    const status = await window.api.git.status({ worktreePath: worktree.path })
+    const status = await window.__readGitStatus(worktree.path)
     state.setGitStatus(worktree.id, status)
     return status.entries.map((entry) => entry.path)
   })

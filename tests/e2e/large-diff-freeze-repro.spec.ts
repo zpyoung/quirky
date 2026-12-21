@@ -9,6 +9,7 @@ import {
   createIsolatedLargeDiffRepo,
   createIsolatedStagedLocaleDiffRepo
 } from './large-diff-repro-fixtures'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 async function addAndActivateRepo(quirkyPage: Page, repoPath: string): Promise<string> {
   const repoId = await quirkyPage.evaluate(async (pathToRepo: string) => {
@@ -87,13 +88,14 @@ test.describe('Large diff freeze repro', () => {
       fixture.absolutePath,
       buildLargeTypeScriptFile(MAX_AUTOMATIC_DIFF_CHANGED_LINES + 1)
     )
+    await installGitStatusReader(quirkyPage)
     await quirkyPage.evaluate(
       async ({ wId, repoPath, relativePath }) => {
         const store = window.__store
         if (!store) {
           throw new Error('window.__store is not available')
         }
-        let status = await window.api.git.status({ worktreePath: repoPath })
+        let status = await window.__readGitStatus(repoPath)
         let entry = status.entries.find(
           (candidate) => candidate.path === relativePath && candidate.area === 'unstaged'
         )
@@ -101,7 +103,7 @@ test.describe('Large diff freeze repro', () => {
         const statusDeadline = performance.now() + 5_000
         while (!entry && performance.now() < statusDeadline) {
           await new Promise((resolve) => window.setTimeout(resolve, 100))
-          status = await window.api.git.status({ worktreePath: repoPath })
+          status = await window.__readGitStatus(repoPath)
           entry = status.entries.find(
             (candidate) => candidate.path === relativePath && candidate.area === 'unstaged'
           )
@@ -224,6 +226,7 @@ test.describe('Large diff freeze repro', () => {
 
     try {
       const worktreeId = await addAndActivateRepo(quirkyPage, fixture.repoPath)
+      await installGitStatusReader(quirkyPage)
       const measurement = await quirkyPage.evaluate(
         async ({ wId, repoPath, expectedPaths }) => {
           const store = window.__store
@@ -231,7 +234,7 @@ test.describe('Large diff freeze repro', () => {
             throw new Error('window.__store is not available')
           }
 
-          const status = await window.api.git.status({ worktreePath: repoPath })
+          const status = await window.__readGitStatus(repoPath)
           store.getState().setGitStatus(wId, status)
           const entries = status.entries.filter((entry) => entry.area === 'staged')
           const entryPaths = entries.map((entry) => entry.path)
@@ -242,7 +245,10 @@ test.describe('Large diff freeze repro', () => {
 
           // Why: reproduce stale snapshot behavior by opening combined diffs
           // as "unstaged" using entries captured from the staged status snapshot.
-          const staleUnstagedEntries = entries.map((entry) => ({ ...entry, area: 'unstaged' }))
+          const staleUnstagedEntries = entries.map((entry) => ({
+            ...entry,
+            area: 'unstaged' as const
+          }))
           const intervalMs = 50
           const samples: number[] = []
           let last = performance.now()

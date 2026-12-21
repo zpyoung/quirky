@@ -3,105 +3,47 @@ import {
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
 } from './runtime-compatibility-test-fixture'
+import { localRuntimeApi } from './local-runtime-call.test-fixture'
 import { abortRuntimeGitMerge, abortRuntimeGitRebase } from './runtime-git-sync-client'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 
-const gitAbortMerge = vi.fn()
-const gitAbortRebase = vi.fn()
-const runtimeEnvironmentCall = vi.fn()
-const runtimeEnvironmentTransportCall = vi.fn()
-const runtimeCall = vi.fn()
+const answer = vi.fn<(method: string, params: unknown) => unknown>()
 
 beforeEach(() => {
   clearRuntimeCompatibilityCacheForTests()
-  gitAbortMerge.mockReset()
-  gitAbortRebase.mockReset()
-  runtimeEnvironmentCall.mockReset()
-  runtimeEnvironmentTransportCall.mockReset()
-  runtimeCall.mockReset()
-  runtimeEnvironmentTransportCall.mockImplementation((args: RuntimeEnvironmentCallRequest) => {
-    return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
-  })
+  answer.mockReset()
   vi.stubGlobal('window', {
     api: {
-      git: { abortMerge: gitAbortMerge, abortRebase: gitAbortRebase },
-      runtime: { call: runtimeCall },
-      runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
+      runtime: localRuntimeApi({
+        'git.abortMerge': (params: unknown) => answer('git.abortMerge', params),
+        'git.abortRebase': (params: unknown) => answer('git.abortRebase', params)
+      }),
+      runtimeEnvironments: {
+        call: async (args: RuntimeEnvironmentCallRequest) =>
+          createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
+            id: 'rpc-1',
+            ok: true,
+            result: answer(args.method, args.params),
+            _meta: { runtimeId: 'remote-runtime' }
+          }
+      }
     }
   })
 })
 
 describe('runtime git client merge operations', () => {
-  it('uses local git IPC when no remote runtime is active', async () => {
-    gitAbortMerge.mockResolvedValue(undefined)
+  it.each([
+    { host: 'this machine', target: { kind: 'local' as const } },
+    { host: 'a paired host', target: { kind: 'environment' as const, environmentId: 'env-1' } }
+  ])('aborts a merge or rebase on $host', async ({ target }) => {
+    const context = { target, worktreeId: 'wt-1', worktreePath: '/repo' }
 
-    await abortRuntimeGitMerge({
-      target: { kind: 'local' },
-      worktreeId: 'wt-1',
-      worktreePath: '/repo'
-    })
+    await abortRuntimeGitMerge(context)
+    await abortRuntimeGitRebase(context)
 
-    expect(gitAbortMerge).toHaveBeenCalledWith({ connectionId: undefined, worktreePath: '/repo' })
-    expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
-  })
-
-  it('routes abort merge through the active runtime', async () => {
-    runtimeEnvironmentCall.mockResolvedValue({
-      id: 'rpc-1',
-      ok: true,
-      result: { success: true },
-      _meta: { runtimeId: 'remote-runtime' }
-    })
-
-    await abortRuntimeGitMerge({
-      target: { kind: 'environment', environmentId: 'env-1' },
-      worktreeId: 'wt-1',
-      worktreePath: '/repo'
-    })
-
-    expect(runtimeEnvironmentCall).toHaveBeenCalledWith({
-      selector: 'env-1',
-      method: 'git.abortMerge',
-      params: { worktree: 'id:wt-1' },
-      timeoutMs: 30_000
-    })
-    expect(gitAbortMerge).not.toHaveBeenCalled()
-  })
-
-  it('uses local git IPC when aborting a rebase without an active runtime', async () => {
-    gitAbortRebase.mockResolvedValue(undefined)
-
-    await abortRuntimeGitRebase({
-      target: { kind: 'local' },
-      worktreeId: 'wt-1',
-      worktreePath: '/repo',
-      connectionId: 'ssh-1'
-    })
-
-    expect(gitAbortRebase).toHaveBeenCalledWith({ connectionId: 'ssh-1', worktreePath: '/repo' })
-    expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
-  })
-
-  it('routes abort rebase through the active runtime', async () => {
-    runtimeEnvironmentCall.mockResolvedValue({
-      id: 'rpc-1',
-      ok: true,
-      result: { success: true },
-      _meta: { runtimeId: 'remote-runtime' }
-    })
-
-    await abortRuntimeGitRebase({
-      target: { kind: 'environment', environmentId: 'env-1' },
-      worktreeId: 'wt-1',
-      worktreePath: '/repo'
-    })
-
-    expect(runtimeEnvironmentCall).toHaveBeenCalledWith({
-      selector: 'env-1',
-      method: 'git.abortRebase',
-      params: { worktree: 'id:wt-1' },
-      timeoutMs: 30_000
-    })
-    expect(gitAbortRebase).not.toHaveBeenCalled()
+    expect(answer.mock.calls).toEqual([
+      ['git.abortMerge', { worktree: 'id:wt-1' }],
+      ['git.abortRebase', { worktree: 'id:wt-1' }]
+    ])
   })
 })

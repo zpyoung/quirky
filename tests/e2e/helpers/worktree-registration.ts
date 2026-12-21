@@ -1,6 +1,7 @@
 import type { Page } from '@stablyai/playwright-test'
 import { expect } from './quirky-app'
 import type { CommitMessageAiSettings } from '../../../src/shared/commit-message-ai-types'
+import { installGitStatusReader } from './desktop-git-status'
 
 // Why: these specs create worktrees via raw `git worktree add`, which bypasses
 // Quirky's own add/remove path — the one thing that invalidates the main-process
@@ -79,6 +80,7 @@ export async function openSourceControlForWorktree(
 ): Promise<void> {
   const worktreeId = await resolveE2eWorktreeId(page, repoPath, targetWorktreePath)
 
+  await installGitStatusReader(page)
   await page.evaluate(
     async ({ worktreeId, commitMessageAi }) => {
       const store = window.__store
@@ -95,7 +97,7 @@ export async function openSourceControlForWorktree(
       if (commitMessageAi) {
         await store.getState().updateSettings({ commitMessageAi })
       }
-      const status = await window.api.git.status({ worktreePath: worktree.path })
+      const status = await window.__readGitStatus(worktree.path)
       store.getState().setGitStatus(worktree.id, status)
       store.getState().setRightSidebarTab('source-control')
       store.getState().setRightSidebarOpen(true)

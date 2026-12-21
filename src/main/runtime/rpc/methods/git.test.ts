@@ -411,6 +411,27 @@ describe('git RPC methods', () => {
     expect(runtime.getRuntimeGitRemoteCommitUrl).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['git.commitCompare', { commitId: 'abc123' }],
+    ['git.commitDiff', { commitOid: 'abc123', filePath: 'src/a.ts' }],
+    ['git.commitDiff', { commitOid: 'a'.repeat(40), parentOid: 'HEAD~1', filePath: 'src/a.ts' }]
+  ])('rejects %s without full git object ids', async (method, params) => {
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      getRuntimeGitCommitCompare: vi.fn(),
+      getRuntimeGitCommitDiff: vi.fn()
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: GIT_METHODS })
+
+    const response = await dispatcher.dispatch(
+      makeRequest(method, { worktree: 'id:wt-1', ...params })
+    )
+
+    expect(response.ok).toBe(false)
+    expect(runtime.getRuntimeGitCommitCompare).not.toHaveBeenCalled()
+    expect(runtime.getRuntimeGitCommitDiff).not.toHaveBeenCalled()
+  })
+
   it('forwards force-with-lease push mode to the runtime', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',

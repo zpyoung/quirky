@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { createEditorStore, flushAsyncRemoteRefresh } from './editor-slice-test-harness'
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { isSyncPushStageError } from '@/lib/source-control-remote-error'
 
 const { toastErrorMock } = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ describe('createEditorSlice remote branch actions', () => {
   const gitFastForwardMock = vi.fn()
   const gitRebaseFromBaseMock = vi.fn()
   const gitFetchMock = vi.fn()
+  let runtime: ReturnType<typeof localRuntimeApi>
 
   beforeEach(() => {
     toastErrorMock.mockReset()
@@ -45,20 +47,16 @@ describe('createEditorSlice remote branch actions', () => {
       behind: 0
     })
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ;(globalThis as any).window = (globalThis as any).window ?? {}
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ;(globalThis as any).window.api = {
-      git: {
-        status: gitStatusMock,
-        upstreamStatus: gitUpstreamStatusMock,
-        push: gitPushMock,
-        pull: gitPullMock,
-        fastForward: gitFastForwardMock,
-        rebaseFromBase: gitRebaseFromBaseMock,
-        fetch: gitFetchMock
-      }
-    }
+    runtime = localRuntimeApi({
+      'git.status': gitStatusMock,
+      'git.upstreamStatus': gitUpstreamStatusMock,
+      'git.push': gitPushMock,
+      'git.pull': gitPullMock,
+      'git.fastForward': gitFastForwardMock,
+      'git.rebaseFromBase': gitRebaseFromBaseMock,
+      'git.fetch': gitFetchMock
+    })
+    Object.assign(globalThis, { window: { api: { runtime } } })
   })
 
   it('stores upstream status per worktree', () => {
@@ -137,9 +135,7 @@ describe('createEditorSlice remote branch actions', () => {
     await store.getState().pullBranch('wt-1', '/repo')
 
     expect(gitPullMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(toastErrorMock).not.toHaveBeenCalled()
   })
@@ -165,16 +161,13 @@ describe('createEditorSlice remote branch actions', () => {
     })
 
     expect(gitPushMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
+      worktree: 'id:wt-1',
       publish: false,
-      connectionId: undefined,
-      worktreeId: 'wt-1',
       pushTarget: undefined,
       forceWithLease: undefined
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-1',
       pushTarget: undefined
     })
   })
@@ -186,13 +179,11 @@ describe('createEditorSlice remote branch actions', () => {
     await store.getState().rebaseFromBase('wt-1', '/repo', 'origin/main', undefined, pushTarget)
 
     expect(gitRebaseFromBaseMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      baseRef: 'origin/main',
-      connectionId: undefined
+      worktree: 'id:wt-1',
+      baseRef: 'origin/main'
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-1',
       pushTarget
     })
     expect(toastErrorMock).not.toHaveBeenCalled()
@@ -205,14 +196,11 @@ describe('createEditorSlice remote branch actions', () => {
     await store.getState().fastForwardBranch('wt-1', '/repo', undefined, pushTarget)
 
     expect(gitFastForwardMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1',
+      worktree: 'id:wt-1',
       pushTarget
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-1',
       pushTarget
     })
     expect(toastErrorMock).not.toHaveBeenCalled()
@@ -297,14 +285,11 @@ describe('createEditorSlice remote branch actions', () => {
     await store.getState().fetchBranch('wt-1', '/repo', undefined, pushTarget)
 
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1',
+      worktree: 'id:wt-1',
       pushTarget
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-1',
       pushTarget
     })
     expect(toastErrorMock).not.toHaveBeenCalled()
@@ -351,10 +336,8 @@ describe('createEditorSlice remote branch actions', () => {
     await store.getState().pushBranch('wt-1', '/repo', true)
 
     expect(gitPushMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      publish: true,
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1',
+      publish: true
     })
     expect(store.getState().isRemoteOperationActive).toBe(false)
   })
@@ -377,13 +360,10 @@ describe('createEditorSlice remote branch actions', () => {
 
     expect(gitStatusMock).not.toHaveBeenCalled()
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined
+      worktree: 'id:wt-1'
     })
     expect(store.getState().isRemoteOperationActive).toBe(false)
   })
@@ -439,13 +419,10 @@ describe('createEditorSlice remote branch actions', () => {
 
     expect(gitStatusMock).not.toHaveBeenCalled()
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined
+      worktree: 'id:wt-1'
     })
     expect(store.getState().isRemoteOperationActive).toBe(false)
   })
@@ -471,13 +448,10 @@ describe('createEditorSlice remote branch actions', () => {
 
     expect(gitStatusMock).not.toHaveBeenCalled()
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined
+      worktree: 'id:wt-1'
     })
     expect(store.getState().isRemoteOperationActive).toBe(false)
   })
@@ -499,13 +473,10 @@ describe('createEditorSlice remote branch actions', () => {
     await flushAsyncRemoteRefresh()
 
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined
+      worktree: 'id:wt-1'
     })
     expect(store.getState().isRemoteOperationActive).toBe(false)
   })
@@ -556,13 +527,10 @@ describe('createEditorSlice remote branch actions', () => {
     await flushAsyncRemoteRefresh()
 
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined
+      worktree: 'id:wt-1'
     })
     expect(store.getState().isRemoteOperationActive).toBe(false)
   })
@@ -586,7 +554,7 @@ describe('createEditorSlice remote branch actions', () => {
 
   it('uses a fallback remote failure message when push rejects without Error', async () => {
     const store = createEditorStore()
-    gitPushMock.mockRejectedValueOnce('failure')
+    runtime.call.mockRejectedValueOnce('failure')
 
     await expect(store.getState().pushBranch('wt-1', '/repo', false)).rejects.toBe('failure')
 
@@ -601,9 +569,7 @@ describe('createEditorSlice remote branch actions', () => {
     await store.getState().fetchBranch('wt-1', '/repo')
 
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(store.getState().isRemoteOperationActive).toBe(false)
     expect(toastErrorMock).not.toHaveBeenCalled()
@@ -698,20 +664,14 @@ describe('createEditorSlice remote branch actions', () => {
     await store.getState().syncBranch('wt-1', '/repo')
 
     expect(gitFetchMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(gitPullMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     // ahead=1 in the default mock, so sync pushes.
     expect(gitPushMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1'
+      worktree: 'id:wt-1'
     })
     expect(toastErrorMock).not.toHaveBeenCalled()
     expect(store.getState().isRemoteOperationActive).toBe(false)
@@ -758,9 +718,7 @@ describe('createEditorSlice remote branch actions', () => {
     expect(gitFetchMock).toHaveBeenCalled()
     expect(gitPullMock).not.toHaveBeenCalled()
     expect(gitPushMock).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      worktreeId: 'wt-1',
+      worktree: 'id:wt-1',
       forceWithLease: true
     })
     expect(gitUpstreamStatusMock).toHaveBeenCalledTimes(2)
@@ -820,7 +778,7 @@ describe('createEditorSlice remote branch actions', () => {
       thrown = error
     }
 
-    expect(thrown).toBe(pushError)
+    expect(thrown).toHaveProperty('message', pushError.message)
     expect(isSyncPushStageError(thrown)).toBe(true)
     expect(toastErrorMock).toHaveBeenCalledTimes(1)
     expect(toastErrorMock).toHaveBeenCalledWith('Sync blocked — pre-push hook failed.')
