@@ -45,12 +45,17 @@ on:
         description: Qualify local modules in the macOS package against a stock control
         type: boolean
         default: false
+      trial:
+        description: Build timing trial; current keeps normal behavior, control is the A/B baseline
+        type: choice
+        options: [current, control, pnpm, parallel, combined]
+        default: current
 
 permissions:
   contents: read
 
 concurrency:
-  group: macos-packaged-startup-${{ github.event.pull_request.number || github.ref }}${{ inputs.module_experiment && '-module-lab' || '' }}
+  group: macos-packaged-startup-${{ github.event.pull_request.number || github.ref }}${{ inputs.module_experiment && '-module-lab' || '' }}${{ inputs.trial && inputs.trial != 'current' && format('-trial-{0}', inputs.trial) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -71,14 +76,49 @@ jobs:
             printf 'QUIRKY_E2E_PACKAGED_EXECUTABLE=%s/quirky-packaged-module-lab/mac-arm64/Quirky.app/Contents/MacOS/Quirky\n' "$RUNNER_TEMP"
           } >> "$GITHUB_ENV"
           printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Require main for the pnpm store trial
+        if: contains(fromJSON('["pnpm","combined"]'), inputs.trial) && github.ref != 'refs/heads/main'
+        run: |
+          echo '::error::The shared pnpm store is restored only on main; dispatch this trial with --ref main.'
+          exit 1
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Start build measurements
+        id: measurements
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/measure-build.sh" <<'BASH'
+          measure_build() {
+            local started=$SECONDS status=0 samples="$RUNNER_TEMP/build-rss-kib" sampler
+            while sleep 2; do ps -A -o rss= | awk '{ kib += $1 } END { print kib }'; done > "$samples" 2>/dev/null &
+            sampler=$!
+            "$@" || status=$?
+            kill "$sampler"
+            printf '`%s`: exit %s, %s s, peak summed runner RSS %s KiB\n\n' \
+              "$*" "$status" "$((SECONDS - started))" "$(sort -n "$samples" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+            return "$status"
+          }
+          BASH
+          printf 'setup-started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/install-node-dependencies
+        id: node-dependencies
         with:
           native-runtime: electron
           cache-electron-package: 'true'
+          # control and parallel match macOS PRs, which use no pnpm store.
+          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel"]'), inputs.trial) && 'false' || 'true' }}
+          cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
       - uses: ./.github/actions/install-mobile-dependencies
+      - name: Report dependency setup
+        shell: bash
+        env:
+          TRIAL: ${{ inputs.trial || 'current' }}
+          STORE_HIT: ${{ steps.node-dependencies.outputs.pnpm-store-cache-hit }}
+          STARTED: ${{ steps.measurements.outputs.setup-started }}
+        run: |
+          printf 'Trial `%s` on `%s`: pnpm store exact hit %s, root and mobile setup %s s.\n\n' \
+            "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the ad-hoc startup package
         id: stock-package
         shell: bash
@@ -87,9 +127,11 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
           # Only the watchdog sampling lane needs retained function names.
           QUIRKY_MAIN_KEEP_NAMES: ${{ !inputs.module_experiment && '1' || '' }}
+          BUILD_SCRIPT: ${{ contains(fromJSON('["parallel","combined"]'), inputs.trial) && 'build:release:parallel' || 'build:release' }}
         run: |
+          . "$RUNNER_TEMP/measure-build.sh"
           build_startup_package() {
-            pnpm run build:release &&
+            measure_build pnpm run "$BUILD_SCRIPT" &&
             node config/scripts/pinned-node-downloads.mjs darwin-arm64 &&
             pnpm exec electron-builder --config config/electron-builder.config.cjs \
               --mac dir --arm64 --publish never -c.mac.identity=- \
@@ -107,10 +149,12 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          BUILD_SCRIPT: ${{ contains(fromJSON('["parallel","combined"]'), inputs.trial) && 'build:release:javascript:parallel' || 'build:release:javascript' }}
         run: |
           test -x "$QUIRKY_LAB_STOCK_EXECUTABLE"
+          . "$RUNNER_TEMP/measure-build.sh"
           # Reuse the native build; the release JS target builds the companion itself.
-          { time pnpm run build:release:javascript; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/renderer-build.log"
+          { time measure_build pnpm run "$BUILD_SCRIPT"; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/renderer-build.log"
       - name: Package the full candidate
         id: module-candidate
         if: inputs.module_experiment
