@@ -471,6 +471,16 @@ describe('installed local module companion', () => {
     )
     const companion = createLocalModulePlugins(fixture, { bootEntries: [`${prefix}index.ts`] })
     const { output, graph } = await buildCompanion({ index }, companion)
+    const threaded = await buildCompanion(
+      { index },
+      createLocalModulePlugins(fixture, {
+        bootEntries: [`${prefix}index.ts`],
+        compileOnThreads: true
+      })
+    )
+    const contents = (files) =>
+      [...files].map(([name, item]) => [name, String(item.code ?? item.source)]).sort()
+    expect(contents(threaded.output)).toEqual(contents(output))
 
     expect(graph.boot).toBe(true)
     expect(graph.modules[`${prefix}effect.ts`]).toMatchObject({ kind: 'root', bootFactory: true })

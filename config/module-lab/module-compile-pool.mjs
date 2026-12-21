@@ -1,0 +1,63 @@
+import { availableParallelism } from 'node:os'
+import { Worker } from 'node:worker_threads'
+import { factoryInput } from './factory.mjs'
+
+const maxThreads = 6
+
+/**
+ * Runs `compile` from transform.mjs on worker threads with the same results and error messages.
+ * The threads hold the process open until `close`.
+ */
+export function createModuleCompilePool(options) {
+  const size = Math.max(1, Math.min(maxThreads, availableParallelism() - 1))
+  const lanes = []
+
+  function startLane() {
+    const thread = new Worker(new URL('./module-compile-worker.mjs', import.meta.url), {
+      workerData: options
+    })
+    const lane = { thread, jobs: [] }
+    const retire = (error) => {
+      const index = lanes.indexOf(lane)
+      if (index !== -1) {
+        lanes.splice(index, 1)
+      }
+      for (const { reject } of lane.jobs.splice(0)) {
+        reject(error)
+      }
+    }
+    thread.on('message', ({ compiled, input, message }) => {
+      const { resolve, reject } = lane.jobs.shift()
+      if (message === undefined) {
+        resolve({ ...compiled, [factoryInput]: input })
+      } else {
+        reject(new Error(message))
+      }
+    })
+    thread.on('error', retire)
+    thread.on('exit', (code) => retire(new Error(`Module compile thread exited with ${code}`)))
+    lanes.push(lane)
+    return lane
+  }
+
+  return {
+    compile(id, source) {
+      let lane
+      for (const candidate of lanes) {
+        if (!lane || candidate.jobs.length < lane.jobs.length) {
+          lane = candidate
+        }
+      }
+      if (!lane || (lane.jobs.length > 0 && lanes.length < size)) {
+        lane = startLane()
+      }
+      return new Promise((resolve, reject) => {
+        lane.jobs.push({ resolve, reject })
+        lane.thread.postMessage({ id, source })
+      })
+    },
+    async close() {
+      await Promise.all([...lanes].map(({ thread }) => thread.terminate()))
+    }
+  }
+}

@@ -14,6 +14,7 @@ import {
   LocalModuleGraphSchema
 } from '../../src/shared/local-modules/artifacts.ts'
 import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services.ts'
+import { createModuleCompilePool } from './module-compile-pool.mjs'
 import { compileStyleModule, createInstalledStylePlugin } from './styles.mjs'
 import {
   BOOT_FACTORIES_FILE,
@@ -313,7 +314,7 @@ async function namespaceExports(context, included, rawId) {
 
 export function createLocalModulePlugins(
   sourceRoot,
-  { entryPreamble = () => '', backendWorkers = [], bootEntries = [] } = {}
+  { entryPreamble = () => '', backendWorkers = [], bootEntries = [], compileOnThreads = false } = {}
 ) {
   // Vite resolves build inputs to real paths, including sources beneath a symlinked root.
   const root = realpathSync.native(sourceRoot)
@@ -325,6 +326,7 @@ export function createLocalModulePlugins(
   const bootEntryIds = new Set(bootEntries)
   let styles
   let environment
+  let compilePool
   let bootGraph
 
   // Workers keep the stock transform pipeline and never receive the renderer runtime.
@@ -370,13 +372,23 @@ export function createLocalModulePlugins(
     if (cached?.text === text) {
       return cached.compiled
     }
-    const compiled = compile(id, text, environment)
-    if (preamble || id === capabilityBridge || id === chatBridge) {
-      compiled.kind = 'root'
-      compiled.rootReason ??= 'protected host entry requires a renderer reload'
-    }
+    const compiled = compileText(id, text).then((result) => {
+      if (preamble || id === capabilityBridge || id === chatBridge) {
+        result.kind = 'root'
+        result.rootReason ??= 'protected host entry requires a renderer reload'
+      }
+      return result
+    })
     compiledModules.set(id, { text, compiled })
     return compiled
+  }
+
+  async function compileText(id, text) {
+    if (!compileOnThreads) {
+      return compile(id, text, environment)
+    }
+    compilePool ??= createModuleCompilePool(environment)
+    return compilePool.compile(id, text)
   }
 
   async function resolveEdges(context, rawId, compiled) {
@@ -423,7 +435,7 @@ export function createLocalModulePlugins(
           environment
         )
       } else {
-        compiled = compileModule(id, readFileSync(file, 'utf8'))
+        compiled = await compileModule(id, readFileSync(file, 'utf8'))
       }
     } catch (error) {
       if (id === chatHostId) {
@@ -528,7 +540,7 @@ export function createLocalModulePlugins(
       if (!id || !isRendererModule(id)) {
         return
       }
-      const compiled = compileModule(id, source)
+      const compiled = await compileModule(id, source)
       const { imports, resolutions } = await resolveEdges(this, rawId, compiled)
       const providers = []
       const code = instrument(
@@ -582,6 +594,10 @@ export function createLocalModulePlugins(
       return bootEntryIds.has(id)
         ? `${code}\n;globalThis.__quirkyLocalModules.provideBoot(()=>import(${JSON.stringify(BOOT_PROVIDERS_SPECIFIER)}));`
         : code
+    },
+    async buildEnd() {
+      await compilePool?.close()
+      compilePool = undefined
     },
     transformIndexHtml: {
       order: 'post',
@@ -777,6 +793,7 @@ globalThis.__quirkyLocalModules.loaded(${quoted});`
 const companion = createLocalModulePlugins(projectRoot, {
   entryPreamble: rendererEntryPreamble,
   backendWorkers: [...LOCAL_MODULE_SERVICE_MODULE_IDS],
+  compileOnThreads: true,
   bootEntries: [
     'src/renderer/src/main.tsx',
     'src/renderer/src/popout.tsx',

@@ -21,7 +21,7 @@ The three packages keep their own settings: startup retains main-process names f
 
 Native helpers need only the runner's own Node, Swift and Rust, so they build while dependencies install.
 
-The companion renderer takes over a minute on one thread, so the Linux bundle compiles it alongside the stock renderer and writes it once that build ends.
+The Linux bundle compiles the companion renderer alongside the stock one and writes it once that build ends. Nearly all of its time was compiling about 10,000 modules one by one, so those compile on worker threads in every build.
 
 An earlier [`parallel` trial](https://github.com/zpyoung/quirky/actions/runs/50885598710) took 1791 s against [serial](https://github.com/zpyoung/quirky/actions/runs/50885596729)'s 1628 s on `65434df82cf`, one run each. It overlapped the Vite targets on macOS, which is not what the Linux bundle does.
 

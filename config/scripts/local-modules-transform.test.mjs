@@ -2,6 +2,7 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript-api'
 import { parseAst } from 'vite'
 import { describe, expect, it } from 'vitest'
+import { createModuleCompilePool } from '../module-lab/module-compile-pool.mjs'
 import { createModuleRegistry, factoryDefinition } from '../module-lab/module-registry.js'
 import {
   compile,
@@ -67,6 +68,28 @@ function installInstrumented(registry, id, source, dependencies = {}, providerTa
 }
 
 describe('local module transform', () => {
+  it('compiles on threads with the results and errors of the direct compiler', async () => {
+    const options = { env: { DEV: false }, define: { __FLAG__: '"on"' } }
+    const source = `export const load = () => import('./late')
+      export const flag = __FLAG__
+      export default function View() { return <b>{String(import.meta.env.DEV)}</b> }`
+    const invalid = 'export const localModuleLifecycle = 1'
+    const pool = createModuleCompilePool(options)
+    try {
+      const [threaded, failure] = await Promise.all([
+        pool.compile(JSX_ID, source),
+        pool.compile(ID, invalid).catch((error) => error.message)
+      ])
+      const direct = compile(JSX_ID, source, options)
+      expect(threaded).toEqual(direct)
+      expect(factorySource(JSX_ID, threaded)).toBe(factorySource(JSX_ID, direct))
+      expect(failure).toContain('must be a local const lifecycle object')
+      expect(() => compile(ID, invalid, options)).toThrow(failure)
+    } finally {
+      await pool.close()
+    }
+  })
+
   it('normalizes aliases and Vite root paths without probing for extensions or index files', () => {
     expect(resolveEdge(ID, './sub/../helper')).toBe('src/renderer/src/components/helper')
     expect(resolveEdge(ID, '@renderer/settings/')).toBe('src/renderer/src/settings')
