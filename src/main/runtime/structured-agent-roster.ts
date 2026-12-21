@@ -45,7 +45,7 @@ export type StructuredAgentRosterHost = {
 }
 
 export type HostStructuredAgentRoster = StructuredAgentRoster & {
-  /** Rises when an agent is added or removed, or changes its name or icon. */
+  /** Rises with each agent added or removed, and each change to what one declares to clients. */
   revision(): number
   /** Tells subscribers that an added agent's name, icon or approval changed. */
   noteChanged(): void
@@ -92,8 +92,11 @@ function rosterSignature(metadata: readonly StructuredAgentRuntimeMetadata[]): s
   return JSON.stringify(
     metadata.map(({ definition, presentation }) => [
       definition.agent,
+      definition.capabilities,
+      presentation?.driver,
       presentation?.displayName,
-      presentation?.icon
+      presentation?.icon,
+      presentation?.plugin
     ])
   )
 }
@@ -112,6 +115,11 @@ export function createStructuredAgentRoster(): HostStructuredAgentRoster {
     ...added.values()
   ]
   const registrations = () => metadata().filter(hasAdapterFactory)
+  // Counted at the change itself: a reader may not look between a removal and an identical add.
+  const raiseRevision = (): void => {
+    revision += 1
+    signature = rosterSignature(metadata())
+  }
   const absent = (agent: string): AbsentStructuredAgent | null => {
     if (metadata().some(({ definition }) => definition.agent === agent)) {
       return null
@@ -160,6 +168,7 @@ export function createStructuredAgentRoster(): HostStructuredAgentRoster {
       host?.mount(registration)
       added.set(agent, registration)
       gone.delete(agent)
+      raiseRevision()
       notify()
     },
     remove(agent) {
@@ -185,6 +194,7 @@ export function createStructuredAgentRoster(): HostStructuredAgentRoster {
             reason: 'plugin-off'
           })
         }
+        raiseRevision()
         notify()
       })().finally(() => removals.delete(agent))
       removals.set(agent, removal)
@@ -205,16 +215,14 @@ export function createStructuredAgentRoster(): HostStructuredAgentRoster {
         notify()
       }
     },
-    noteChanged: notify,
-    revision() {
-      signature ??= rosterSignature(STRUCTURED_AGENT_RUNTIME_METADATA)
-      const next = rosterSignature(metadata())
-      if (next !== signature) {
-        signature = next
-        revision += 1
+    noteChanged() {
+      // No signature means no agent was ever added, so none can have changed.
+      if (signature !== null && rosterSignature(metadata()) !== signature) {
+        raiseRevision()
       }
-      return revision
+      notify()
     },
+    revision: () => revision,
     subscribe(listener) {
       listeners.add(listener)
       return () => {
@@ -237,6 +245,7 @@ export function createStructuredAgentRoster(): HostStructuredAgentRoster {
             release()
             throw error
           }
+          raiseRevision()
           // A plugin's broken declaration must not cost every other agent its chats.
           console.warn(`[structured-agent-roster] ${agent} could not join the host`, error)
         }
