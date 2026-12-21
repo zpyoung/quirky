@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -64,7 +65,7 @@ const NOT_DELIVERED_NOTIFIED: StructuredPromptDeliveryResult = {
   failureNotified: true
 }
 
-function notifyExplicitChatFailure(agent: TuiAgent, reason?: string): void {
+function notifyExplicitChatFailure(agent: StructuredAgentId, reason?: string): void {
   toast.error(
     translate(
       'auto.components.tab.bar.QuickLaunchButton.chatUnavailableAfterSelection',
@@ -75,7 +76,7 @@ function notifyExplicitChatFailure(agent: TuiAgent, reason?: string): void {
   )
 }
 
-export function notifyHostDeclined(agent: TuiAgent, explain = true): void {
+export function notifyHostDeclined(agent: StructuredAgentId, explain = true): void {
   const agentLabel = structuredAgentLabel(agent)
   toast.info(
     translate(
@@ -95,7 +96,7 @@ export function notifyHostDeclined(agent: TuiAgent, explain = true): void {
   )
 }
 
-function notifyHostUnreachable(agent: TuiAgent, executionHostId: ExecutionHostId): void {
+function notifyHostUnreachable(agent: StructuredAgentId, executionHostId: ExecutionHostId): void {
   const hostLabel = selectExecutionHostDisplayLabel(useAppStore.getState(), executionHostId)
   toast.error(
     translate(
@@ -128,11 +129,15 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
   targetGroupId?: string
   terminal?: DeclinedStructuredLaunchTerminalOptions
 }): Promise<StructuredLaunchTerminal> {
+  const { agent } = args.plan
+  if (!isTuiAgent(agent)) {
+    return { opened: false }
+  }
   // Loaded late: the new-tab launcher begins these launches.
   const { launchAgentInNewTab } = await import('@/lib/launch-agent-in-new-tab')
   const result = launchAgentInNewTab({
     ...args.terminal,
-    agent: args.plan.agent,
+    agent,
     worktreeId: args.worktreeId,
     ...(args.targetGroupId ? { groupId: args.targetGroupId } : {}),
     ...(args.terminal?.activate !== false && args.plan.prompt ? { prompt: args.plan.prompt } : {}),
@@ -142,7 +147,7 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
     agentSessionLaunchPlan: adoptAgentSessionLaunchVerdict({
       route: 'terminal-tui',
       requestId: args.plan.requestId,
-      agent: args.plan.agent,
+      agent,
       worktreeId: args.worktreeId
     })
   })
@@ -162,7 +167,7 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
  * This machine's "can't answer" or "not resolvable yet" opens the chat, whose own create reports.
  */
 export function beginHostAdmittedStructuredLaunch(args: {
-  plan: AgentSessionLaunchPlan & { agent: TuiAgent }
+  plan: AgentSessionLaunchPlan
   hooks: StructuredAgentLaunchHooks
   worktreeId: string
   executionHostId: ExecutionHostId
@@ -229,7 +234,8 @@ export function beginHostAdmittedStructuredLaunch(args: {
         }
       }
       if (admission.kind === 'declined') {
-        if (plan.resumeFrom || plan.requestedSurface === 'chat') {
+        // Only a built-in agent has a terminal to fall back to.
+        if (plan.resumeFrom || plan.requestedSurface === 'chat' || !isTuiAgent(plan.agent)) {
           return failBeforeSurface(
             new StructuredAgentSessionCreateRefusalError('structured_agent_session_unsupported'),
             admission.reason

@@ -4,12 +4,13 @@ import { pendingPromptsAllUnanswerableHere } from '../../../../../shared/agent-s
 import { dispatchWasWithdrawn } from '../../../../../shared/structured-agent-session-dispatch-rejection'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { isTuiAgent } from '../../../../../shared/tui-agent-config'
 import { useAppStore } from '@/store'
 import type { AvatarChatMount } from '@/components/chat-plugin/chat-view-contract'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
+import { isChatEngineId } from '@/lib/chat-provider-agents'
+import { useHostPluginAgentStatus } from '@/lib/plugin-agent-status-hook'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { isWebClientLocation } from '@/lib/web-client-location'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
@@ -62,6 +63,7 @@ import { BackgroundTasksPanel } from './BackgroundTasksPanel'
 import { ChatFindBar } from './ChatFindBar'
 import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
 import { ChatUsageLimitActions } from './ChatUsageLimitActions'
+import { PluginAgentUnavailableFooter } from './PluginAgentUnavailableFooter'
 import { ChatSessionComposer } from './ChatSessionComposer'
 import { useChatFind } from './use-chat-find'
 import { useChatSessionErrorActions } from './use-chat-session-error-actions'
@@ -177,7 +179,8 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     }
   }, [isVisible, provisionalLaunch.transportEnabled])
 
-  const agentLabel = structuredAgentLabel(agent)
+  const agentLabel = structuredAgentLabel(agent, executionHostIdForStructuredTarget(target))
+  const agentStatus = useHostPluginAgentStatus(target, agent, { hold: isVisible })
   const stopControls = nativeChatStructuredStopControls(controller, hostExecution.stopping)
   const { composerError, reportComposerError } = useNativeChatComposerError(
     controller.commandRefusalCauses
@@ -296,7 +299,10 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
   // a peer session takes no messages, so nothing may pull focus to a composer it doesn't have
   const composerReady =
-    (controller.prompts.length === 0 || promptsUnanswerable) && !readFailedFinally && !peer
+    (controller.prompts.length === 0 || promptsUnanswerable) &&
+    !readFailedFinally &&
+    !peer &&
+    !agentStatus
   useNativeChatComposerRevealFocus({
     tabId,
     rootRef,
@@ -364,7 +370,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
 
   const onForked = useCallback(
     (forkedSessionId: string, forkedAgent: string = agent) => {
-      if (ownerWorktreeId === null || !isTuiAgent(forkedAgent)) {
+      if (ownerWorktreeId === null || !isChatEngineId(forkedAgent)) {
         return
       }
       openStructuredAgentSessionProvisionalTab({
@@ -509,6 +515,17 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                       }
                     : undefined
                 }
+              />
+            ) : agentStatus ? (
+              <PluginAgentUnavailableFooter
+                status={agentStatus}
+                controller={controller}
+                sessionId={sessionId}
+                agent={agent}
+                target={target}
+                isVisible={isVisible}
+                worktreeId={ownerWorktreeId}
+                notices={notices}
               />
             ) : (
               <>

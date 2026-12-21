@@ -16,8 +16,10 @@ import type {
   useStructuredAgentSession
 } from '@/components/native-chat/use-structured-agent-session'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { pluginAgentStatusSummary } from '@/lib/plugin-agent-status'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { switchStructuredAgentSessionHarness } from '@/runtime/structured-agent-session-switch-client'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { modeLabel } from '../turn/ModeMarkerRow'
@@ -197,7 +199,7 @@ export function useComposerHarnessSwitch(input: {
     target,
     AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
   )
-  const { roster, switchedOff, hostLabel, modelsOf, catalogSettled, prepare } =
+  const { roster, switchedOff, hostLabel, modelsOf, catalogSettled, prepare, pluginAgent } =
     useHostHarnessCatalog(target, { hold: isVisible && served })
 
   const usedAgents = useMemo(() => {
@@ -220,17 +222,22 @@ export function useComposerHarnessSwitch(input: {
     () =>
       harnesses.map((entry): ComposerHarnessRow => {
         const preselected = modelsOf(entry.agent)?.[0]
+        const plugin = pluginAgent(entry.agent)
         return {
           agent: entry.agent,
-          label: structuredAgentLabel(entry.agent),
+          label: structuredAgentLabel(entry.agent, executionHostIdForStructuredTarget(target)),
           isCurrent: entry.agent === agent,
-          unavailableReason:
-            entry.state === 'unavailable' ? harnessUnavailableWords(entry.reason, hostLabel) : null,
+          unavailableReason: entry.pluginStatus
+            ? pluginAgentStatusSummary(entry.pluginStatus, hostLabel)
+            : entry.state === 'unavailable'
+              ? harnessUnavailableWords(entry.reason, hostLabel)
+              : null,
           startsOn: preselected ? modelChoice(preselected).label : null,
-          usedHere: entry.agent !== agent && usedAgents.has(entry.agent)
+          usedHere: entry.agent !== agent && usedAgents.has(entry.agent),
+          ...(plugin ? { plugin } : {})
         }
       }),
-    [agent, harnesses, hostLabel, modelsOf, usedAgents]
+    [agent, harnesses, hostLabel, modelsOf, pluginAgent, target, usedAgents]
   )
 
   const [pending, setPending] = useState<PendingSwitch | null>(null)

@@ -12,6 +12,7 @@ type MockState = {
   holdPicks: ReturnType<typeof vi.fn>
   dropPicks: ReturnType<typeof vi.fn>
   isWebClient: boolean
+  launchPluginAgentChat: ReturnType<typeof vi.fn>
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -22,7 +23,8 @@ const mocks = vi.hoisted((): MockState => ({
   support: vi.fn<() => { supported: true } | { supported: false; blocker: string }>(),
   holdPicks: vi.fn(),
   dropPicks: vi.fn(),
-  isWebClient: false
+  isWebClient: false,
+  launchPluginAgentChat: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
@@ -32,6 +34,9 @@ vi.mock('@/store', () => ({
 }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 vi.mock('@/lib/launch-agent-in-new-tab', () => ({ launchAgentInNewTab: mocks.launchAgentInNewTab }))
+vi.mock('@/lib/plugin-agent-chat-launch', () => ({
+  launchPluginAgentChat: mocks.launchPluginAgentChat
+}))
 vi.mock('@/lib/runnable-chat-engines', () => ({ listRunnableChatEngines: mocks.runnableEngines }))
 vi.mock('@/lib/agent-detection-target-inventory', () => ({
   loadDetectedAgentsForWorktree: mocks.loadDetected
@@ -262,6 +267,24 @@ describe('openChatTab', () => {
     expect(openChatTab({ worktreeId: 'wt-1' }, { engine: 'claude' })).toMatchObject({
       kind: 'opened',
       tabId: null
+    })
+  })
+})
+
+describe("a chat on a plugin's agent", () => {
+  it('launches that agent as a chat only, never as Claude', async () => {
+    mocks.launchPluginAgentChat.mockReturnValue(LOCAL_CHAT)
+
+    const result = await launchChatInNewTab({
+      worktreeId: 'wt-1',
+      engine: 'pi-bolt-p0123456789'
+    })
+
+    expect(result).toMatchObject({ kind: 'opened', tabId: 'chat-tab' })
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(mocks.launchPluginAgentChat.mock.calls[0][0]).toMatchObject({
+      agent: 'pi-bolt-p0123456789',
+      draft: true
     })
   })
 })

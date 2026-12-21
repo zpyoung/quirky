@@ -2,12 +2,14 @@ import { rowLabel, rowId, chatUnavailableLabel } from './tab-agent-row-presentat
 import { getAgentCatalog } from '@/lib/agent-catalog'
 import { filterEnabledTuiAgents } from '../../../../shared/tui-agent-selection'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 
 export type TabAgentLaunchOption = {
-  agent: TuiAgent
+  agent: StructuredAgentId
   aliases: readonly string[]
   label: string
   disabled?: boolean
@@ -44,12 +46,12 @@ export function orderTabLaunchAgents(
 }
 
 export function buildTabAgentLaunchOptions(
-  agents: readonly TuiAgent[],
+  agents: readonly StructuredAgentId[],
   commandOverrides: Partial<Record<TuiAgent, string>> = {}
 ): TabAgentLaunchOption[] {
   return agents.map((agent) => {
-    const entry = getCatalogEntry(agent)
-    const label = entry?.label ?? agent
+    const entry = isTuiAgent(agent) ? getCatalogEntry(agent) : null
+    const label = structuredAgentLabel(agent)
     const aliases = new Set<string>([
       normalizeAgentAlias(agent),
       normalizeAgentAlias(label),
@@ -60,7 +62,7 @@ export function buildTabAgentLaunchOptions(
       aliases.add(normalizeAgentAlias(entry.cmd))
       aliases.add(compactAgentAlias(entry.cmd))
     }
-    const commandOverride = commandOverrides[agent]?.trim()
+    const commandOverride = isTuiAgent(agent) ? commandOverrides[agent]?.trim() : undefined
     if (commandOverride) {
       aliases.add(normalizeAgentAlias(commandOverride))
       aliases.add(compactAgentAlias(commandOverride))
@@ -74,13 +76,12 @@ export function buildTabAgentLaunchOptions(
 }
 
 /** The agent a row's icon and search alias stand for; the Chat row stands for its engine. */
-function rowAgent(row: NewTabAgentMenuRow): TuiAgent {
+function rowAgent(row: NewTabAgentMenuRow): StructuredAgentId {
   if (row.kind === 'terminal') {
     return row.agent
   }
-  return row.kind === 'chat' && row.engine !== null && isTuiAgent(row.engine)
-    ? row.engine
-    : 'claude'
+  // With no engine to name, the disabled or empty Chat row keeps Claude's alias and icon.
+  return row.kind === 'chat' && row.engine !== null ? row.engine : 'claude'
 }
 
 export function buildTabAgentLaunchOptionsFromRows(

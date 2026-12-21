@@ -49,6 +49,8 @@ type AgentLaunchPickerPaneProps = {
   entries: AgentCatalogEntry[]
   draft: AgentLaunchPick
   presetAgent?: TuiAgent | 'blank' | null
+  /** Nothing is selected yet: no tile is highlighted and there is nothing to commit. */
+  unpicked?: boolean
   agent: TuiAgent | null
   unavailable: (agent: TuiAgent) => string | undefined
   rawSearch: string
@@ -95,6 +97,7 @@ export function AgentLaunchPickerPane({
   entries,
   draft,
   presetAgent,
+  unpicked = false,
   agent,
   unavailable,
   rawSearch,
@@ -194,7 +197,7 @@ export function AgentLaunchPickerPane({
                         'Blank Terminal'
                       )
                 }
-                selected={draft.agent === (textTask ? 'custom' : null)}
+                selected={!unpicked && draft.agent === (textTask ? 'custom' : null)}
                 dimmed={!!rawSearch}
                 isDefault={!textTask && presetAgent === 'blank'}
                 onSelect={() => select(textTask ? 'custom' : null)}
@@ -209,7 +212,9 @@ export function AgentLaunchPickerPane({
         <div className="flex min-h-9 items-center gap-2 px-3 py-2 text-sm font-medium">
           {rawSearch
             ? translate('auto.components.agent.AgentLaunchPickerPane.78c988a00a', 'Search')
-            : launchPickerAgentLabel(draft.agent)}
+            : unpicked
+              ? null
+              : launchPickerAgentLabel(draft.agent)}
           {chat && (
             <span className="ml-auto text-2xs font-normal text-muted-foreground">
               {translate(
@@ -505,7 +510,7 @@ export function AgentLaunchPickerPane({
             )}
           </p>
         )}
-        {draft.agent === null && allowBlankTerminal && (
+        {!unpicked && draft.agent === null && allowBlankTerminal && (
           <p className="px-3 py-2 text-xs text-muted-foreground">
             {translate(
               'auto.components.agent.AgentLaunchPickerPane.1c8dbd085d',
