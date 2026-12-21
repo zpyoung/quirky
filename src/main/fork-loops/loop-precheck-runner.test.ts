@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { describe, expect, it, vi } from 'vitest'
 import { PRECHECK_ABORTED_ERROR, runAutomationPrecheck } from './loop-precheck-runner'
+
+const { getConnection } = vi.hoisted(() => ({ getConnection: vi.fn() }))
+
+vi.mock('../ssh/targets/ssh-target-registry', () => ({
+  getSshConnectionManager: () => ({ getConnection })
+}))
 
 function isAlive(pid: number): boolean {
   try {
@@ -63,5 +70,27 @@ describe.skipIf(process.platform === 'win32')('runAutomationPrecheck abort', () 
     })
 
     expect(result).toMatchObject({ exitCode: 0, error: null, stdout: 'ok\n' })
+  })
+})
+
+describe('runAutomationPrecheck over SSH', () => {
+  it('runs the check with stdin closed', async () => {
+    const execWithClosedStdin = vi.fn(async () => {
+      const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
+      setImmediate(() => channel.emit('close', 0))
+      return channel
+    })
+    getConnection.mockReturnValue({
+      getState: () => ({ status: 'connected' }),
+      execWithClosedStdin
+    })
+
+    const result = await runAutomationPrecheck({
+      precheck: { command: 'cat', timeoutSeconds: 5 },
+      target: { type: 'ssh', cwd: '/repo', connectionId: 'ssh-1' }
+    })
+
+    expect(execWithClosedStdin).toHaveBeenCalledWith("cd '/repo' && cat")
+    expect(result).toMatchObject({ exitCode: 0, error: null })
   })
 })
