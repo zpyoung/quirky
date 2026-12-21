@@ -100,6 +100,8 @@ export function importFederatedRelayItem(
       | undefined
     const persistedRejection = duplicate ? readLifecycleRejectionMarker(message.payload) : null
     if (params.lifecycle.kind === 'terminal_rejection') {
+      // an operator must first check that no live work remains, so no deadline may close this worker
+      this.endFederatedHomeAutoRelease(params.dispatchId)
       lifecycle = this.settleWorkerReportInTransaction({
         taskId: params.lifecycle.taskId,
         dispatchId: params.dispatchId,

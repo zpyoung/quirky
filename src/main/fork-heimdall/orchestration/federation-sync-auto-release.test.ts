@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_VERSION,
+  ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_AUTO_RELEASE_RUNTIME_CAPABILITY
 } from '../../../shared/protocol-version'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
@@ -248,5 +249,26 @@ describe('Heimdall federation sync worker auto-release', () => {
 
     expect(homeDb.isFederatedHomeAutoReleaseArmed(ids.dispatchId)).toBe(true)
     expect(workerDb.getLiveWorkerTerminalAutoReleaseAt(ids.dispatchId)).not.toBeNull()
+  })
+
+  it('never arms release after a rejection the worker cannot correct', async () => {
+    makeExecutionHostOlder()
+    workerCapabilities = workerCapabilities.filter(
+      (capability) =>
+        capability !== ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY
+    )
+    const ids = await startFederatedWorker()
+    bindOrchestrationSubmissionPreflight(
+      homeRuntime,
+      vi.fn().mockResolvedValue({ status: 'rejected', code: 'rejected', reason: 'Not valid.' })
+    )
+    const { response } = await queueWorkerReport(ids, 'rejected_report')
+
+    await syncFederatedDispatch(homeRuntime, ids.dispatchId)
+    await response
+    expect(homeDb.getWorkerDispatch(ids.dispatchId)?.state).toBe('failed')
+    await syncFederatedDispatch(homeRuntime, ids.dispatchId)
+
+    expect(homeDb.isFederatedHomeAutoReleaseArmed(ids.dispatchId)).toBe(false)
   })
 })
