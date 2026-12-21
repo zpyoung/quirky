@@ -81,8 +81,8 @@ describe('local module transform', () => {
         pool.compile(ID, invalid).catch((error) => error.message)
       ])
       const direct = compile(JSX_ID, source, options)
-      expect(threaded).toEqual(direct)
       expect(factorySource(JSX_ID, threaded)).toBe(factorySource(JSX_ID, direct))
+      expect(threaded).toEqual(direct)
       expect(failure).toContain('must be a local const lifecycle object')
       expect(() => compile(ID, invalid, options)).toThrow(failure)
     } finally {

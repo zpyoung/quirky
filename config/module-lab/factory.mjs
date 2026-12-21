@@ -482,12 +482,19 @@ function lowerCommonJs(context, load) {
 
 /**
  * Source of the registry factory for a module. A root has one only for a guarded boot, which
- * evaluates it once through the registry instead of natively.
+ * evaluates it once through the registry instead of natively. The text is kept with the compiled
+ * module, because the installed build needs it for both the module and its boot registration.
  */
 export function factorySource(id, compiled, { boot = false } = {}) {
   if (compiled.kind === 'root' && !boot) {
     throw new Error(`${id}: ${compiled.rootReason ?? 'renderer reload required'}`)
   }
+  const input = compiled[factoryInput]
+  input.source ??= emitFactory(id, compiled)
+  return input.source
+}
+
+function emitFactory(id, compiled) {
   const { edits, load, loadLazy, bindings, refreshReg, refreshSig, moduleArgument } =
     compiled[factoryInput]
   const result = ts.transpileModule(editText(compiled.code, edits), {
