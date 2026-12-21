@@ -485,6 +485,14 @@ jobs:
               --config tests/playwright.config.ts --project=electron-headless --workers=2 --shard="$SHARD" \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/routes-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-routes.log"
+      # after the launch measurements, so its load can't skew them
+      - name: Compare installed and compressed package sizes
+        id: module-sizes
+        background: true
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'sizes') }}
+        shell: bash
+        run: |
+          { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
       - name: Exercise every protected renderer file from local source
         id: module-coverage-exercise
         if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'coverage') }}
@@ -502,13 +510,6 @@ jobs:
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/coverage-exercise-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-coverage-exercise.log"
-      - name: Compare installed and compressed package sizes
-        id: module-sizes
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'sizes') }}
-        timeout-minutes: 8
-        shell: bash
-        run: |
-          { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
       - name: Check local source coverage
         id: module-coverage
         if: ${{ !cancelled() && inputs.module_experiment && (steps.module-renderer.outcome == 'success' || steps.split-restore.outcome == 'success') && contains(matrix.lane.stages, 'inventory') }}
@@ -519,6 +520,7 @@ jobs:
           pnpm exec tsx config/scripts/local-modules-inventory.ts \
             --graph out/local-modules/graph.json \
             --out "$QUIRKY_LAB_REPORT_DIR/coverage"
+      - wait: module-sizes
       - name: Summarize local modules qualification
         if: always() && inputs.module_experiment
         shell: bash
