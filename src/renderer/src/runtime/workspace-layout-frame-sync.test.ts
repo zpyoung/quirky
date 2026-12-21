@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import { LEGACY_WORKSPACE_LAYOUT_PROFILES } from '../../../shared/workspace-layout/workspace-layout-legacy-profile.test-fixture'
@@ -439,6 +440,22 @@ describe('the window drawn from layout frames', () => {
     )
     expect(mainTerminals).toContain('tab-shell')
     expect(store.getState().tabsByWorktree[GIT_KEY]?.map((tab) => tab.id)).toEqual(mainTerminals)
+    sync.close()
+  })
+
+  it('shows a floating tab only main held without any visit to the floating workspace', async () => {
+    const store = createTestStore()
+    await bootWindowFromPartitions(store, [{ hostId: 'local', session: emptySession() }])
+    const sync = openWorkspaceLayoutFrameSync(store)
+    const held = mainLoadedLayouts('local', localDesktopSession())[GIT_KEY]!
+    stream.onFrame!(layoutSnapshotFrame({ [FLOATING_TERMINAL_WORKTREE_ID]: held }))
+    sync.start()
+    await flushMicrotasks()
+
+    expect(
+      store.getState().unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.map((tab) => tab.id)
+    ).toEqual(held.tabs.map((tab) => tab.id))
+    expect(store.getState().layoutByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBeDefined()
     sync.close()
   })
 

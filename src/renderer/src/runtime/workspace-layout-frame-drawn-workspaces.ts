@@ -4,17 +4,22 @@
 import type { AppState } from '@/store/types'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-published'
 import { pairedServerMirrors } from './paired-server-workspace'
+import { isFloatingWorkspaceId } from '../../../shared/floating-workspace-worktree'
 
 type HeldWorkspacesStore = {
   getState: () => AppState
   subscribe: (listener: (state: AppState) => void) => () => void
 }
 
-/** Which workspaces frames draw: ones the window holds that no paired server mirrors. */
+/** Which workspaces frames draw: the floating one and ones the window holds, unless a paired server mirrors them. */
 export function framesDrawWorkspace(state: AppState): (key: string) => boolean {
   const mirrored = pairedServerMirrors(state)
+  // Why floating always: no visit seeds its root group, so main's first tab there would never show.
   return (key) =>
-    (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) && !mirrored(key)
+    (isFloatingWorkspaceId(key) ||
+      key in state.groupsByWorktree ||
+      key in state.unifiedTabsByWorktree) &&
+    !mirrored(key)
 }
 
 /**
