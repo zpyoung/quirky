@@ -2,6 +2,11 @@ name: Standalone quirkyd
 
 on:
   workflow_dispatch:
+    inputs:
+      bytecode_benchmark:
+        description: Compare startup with and without Bun bytecode instead of qualifying the build.
+        type: boolean
+        default: false
   schedule:
     - cron: '17 5 * * *'
 
@@ -13,7 +18,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  bytecode-benchmark:
+    if: inputs.bytecode_benchmark
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+      - run: pnpm build:packages
+      - run: node config/scripts/quirkyd-bytecode-benchmark.mjs --output dist/quirkyd-bytecode-benchmark.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quirkyd-bytecode-benchmark
+          path: dist/quirkyd-bytecode-benchmark.json
+          if-no-files-found: error
+
   qualify:
+    if: ${{ !inputs.bytecode_benchmark }}
     runs-on: macos-15
     timeout-minutes: 35
     env:
