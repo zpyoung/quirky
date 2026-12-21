@@ -125,7 +125,7 @@ jobs:
               npm ci --ignore-scripts --no-audit --no-fund
               npm run typecheck --if-present
               npm test
-              if [ -f quirky-plugin.json ]; then
+              if [ -f quirky-plugin.json ] && node -e "process.exit(require('./quirky-plugin.json').main ? 0 : 1)"; then
                 node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$dir/release.json"
                 # Profile setup must be exercised from the release even after catalog inclusion.
                 setup=$(node -p "Boolean(require('./quirky-plugin.json').profileSetup)")

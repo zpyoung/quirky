@@ -76,6 +76,8 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `ui.slots`       | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
 | `sidebar`        | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
 | `services`       | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
+| `agentHarness`   | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
+| `chatView`       | `contributes.chatViews`, not drawn yet        | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -186,6 +188,112 @@ disabled plugin or revoked grant invalidates the selection.
 5. Use a plugin-specific offline converter on a copy for destructive schema changes.
    Quirky refuses incompatible hot rollback. Restore the full backup with its original
    binary to recover. Start with `QUIRKY_PLUGIN_RECOVERY=1` if activation is unsafe.
+
+## Agent harnesses
+
+An agent harness is a program that Quirky runs as a chat agent. Quirky owns the chat: it
+saves the history, handles questions and approvals, and serves the phone. The plugin only
+names the program, so it needs `pluginApi: 2` and no worker. Declare `"agentHarness": 1` in
+`requires`, the `agentHarness:run` capability and up to four entries in
+`contributes.agentHarnesses`. [Add an agent](plugin-development.md#add-an-agent) shows a
+complete manifest.
+
+| Field               | Value                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `id`                | Matches `^[a-z][a-z0-9-]{0,26}$` and is unique in the plugin.                                                     |
+| `title`             | The agent's name, 1 to 40 characters on one line.                                                                 |
+| `icon`              | Optional `.svg` or `.png` in the plugin, up to 32 KiB. Phones show a generic icon for SVG.                        |
+| `driver`            | `pi-rpc` for a program that speaks Pi's RPC protocol, or `acp` for an Agent Client Protocol agent.                |
+| `command`           | A program name found on the login shell's `PATH`, or `./` and a file in the plugin. No absolute paths or `..`.    |
+| `args`              | Required, may be empty. Up to 32 strings of up to 1,024 characters each.                                          |
+| `version.args`      | The arguments that print the version. Defaults to `["--version"]`.                                                |
+| `version.label`     | Literal text that comes before the version, up to 40 characters.                                                  |
+| `version.supported` | Space-separated comparators on full versions that must all hold, such as `>=1.5.0 <2.0.0`. No `^`, `~` or `\|\|`. |
+| `install`           | Optional install command on one line, up to 512 characters. Quirky shows it and never runs it.                    |
+
+With `pi-rpc`, Quirky adds `--mode rpc` and the session flags itself. The manifest can't
+pass `--mode`, `--print`, `-p`, `--no-session`, `--session`, `-r`, `--resume`, `-c`,
+`--continue` or `--fork`, and `--provider` needs `--model`.
+
+### The version label
+
+Quirky runs `command` with `version.args` and takes the first `x.y.z` after the first
+`label` in the first 4 KiB of output. With the label `Pi-Bolt`, the line
+`Pi-Bolt 1.5.0, Pi 1.10.0` gives 1.5.0 and ignores Pi's number. The label is plain text,
+so there is no pattern to write. The program has 5 seconds to answer and should exit 0.
+
+### Approval
+
+Quirky offers the agent only after the owner allows it from the plugin's row in Settings →
+Plugins. The dialog shows the full command, the file it resolves to and the access it gets.
+A plugin made only of agents and chat views asks for no other consent. One that also has a
+worker, panels or other contributions needs both.
+
+Quirky asks again when any of these change:
+
+- the driver, `command`, `args` or `version.args`
+- the path the command resolves to
+- the contents of a `./` program bundled in the plugin
+
+It doesn't ask when you upgrade a program that stays at the same path, or when a plugin
+update changes the title, icon, label, supported range or install command. A linked folder
+and an installed copy are approved separately.
+
+Approval and version are checked again before each chat starts. If the program is missing
+or its version is unsupported, the chat doesn't start and Quirky shows the install command.
+Existing chats stay readable.
+
+### Access and limits
+
+A `pi-rpc` agent always runs with full access. Pi's protocol has no approval mode, so tools
+run without asking and Quirky can't limit what the program reads, changes or sends. It also
+uses the owner's Pi folder (`PI_CODING_AGENT_DIR`, or `~/.pi/agent`), so it shares Pi's
+sign-ins, settings, extensions and sessions. An `acp` agent keeps the permission modes of
+ACP agents, but it is still a process running as the owner.
+
+A plugin's files can total at most 50 MB. Install a larger program separately and name it
+in `command`.
+
+### Approving on a server
+
+Each host runs its own agents and keeps its own approvals. A paired desktop or phone can't
+approve one. On the host, run:
+
+```sh
+quirky plugin approve <plugin key> [--agent <id> | --view <id>]
+```
+
+On quirkyd, or `quirky serve` with no window, the command shows what the dialog shows and
+asks you to type `yes` in an interactive terminal. No flag skips the question, and a Quirky
+agent session is refused. If the host runs the desktop app, the command decides nothing:
+the approval waits in the app, even when its window is closed. Chat views are approved only
+on the desktop that shows them.
+
+These checks guard against accidents and ordinary agent use. They aren't a security
+barrier, because an agent running as you can still call the host or edit your settings.
+
+### Where plugin agents appear
+
+You can start a chat with a plugin agent, switch a chat to or from it, and use it with
+`quirky chat`, on desktop and phone. It is not offered for:
+
+- consult and debate, which only take agents proven to stay read-only
+- terminal tabs and terminal launch menus, because it runs only as a chat
+- chats started by other plugins
+
+Apps released before agent harnesses can't be updated in place. Older phones show "Update
+to view", older paired desktops don't list the chat, and apps that already support added
+agents show the agent's id with a letter icon.
+
+Turning off or removing the plugin keeps its chats readable, and the desktop asks first if
+a turn is running. You can turn it on again or continue a chat with another agent.
+
+### Chat views
+
+A second manifest family is coming: `contributes.chatViews`, with `"chatView": 1` in
+`requires` and the `chatView:appCode` capability, will let a plugin draw its agent's chats.
+The manifest parses today, but Quirky doesn't draw plugin views yet, so don't ship one.
+The built-in view draws every agent chat.
 
 ## Chat workflows v1
 
