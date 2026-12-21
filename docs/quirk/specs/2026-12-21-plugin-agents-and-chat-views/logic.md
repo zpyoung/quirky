@@ -1,6 +1,6 @@
 # Let plugins add agents and chat views
 
-A plugin should be able to add an agent that works everywhere a chat agent works today, and to draw that agent's chats its own way. The first one is [Pi-Bolt](https://github.com/opensec-git/Pi-Bolt), a compiled fork of Pi. Its chat view needs room for Pi extensions, multi-agent chats, planning, pipelines and better subagent views. This spec builds what those features need. Each feature gets its own spec later.
+A plugin should be able to add an agent you can chat with like the built-in ones, and to draw that agent's chats its own way. The first one is [Pi-Bolt](https://github.com/opensec-git/Pi-Bolt), a compiled fork of Pi. Its chat view needs room for Pi extensions, multi-agent chats, planning, pipelines and better subagent views. This spec builds what those features need. Each feature gets its own spec later.
 
 ## Conceptual model
 
@@ -31,7 +31,7 @@ View code travels separately. It comes only from plugins installed on the deskto
 
 ### The agent declaration
 
-The declaration holds the agent's name and icon, driver, command and arguments, how to read its version, the supported version range, and an install command. The command is a program on your PATH or a file bundled in the plugin. The version rule must say which number to read, because `pi-bolt --version` prints Pi-Bolt's version and Pi's.
+The declaration holds the agent's name and icon, driver, command and arguments, how to read its version, the supported version range, and an install command. The command is a program on your PATH or a file bundled in the plugin. Plugins are limited to 50 MB, so a large program such as Pi-Bolt has to be installed separately. The driver adds its own arguments, such as `--mode rpc`, and the approval shows the full command. The version rule must say which number to read, because `pi-bolt --version` prints Pi-Bolt's version and Pi's.
 
 A Pi RPC agent uses `~/.pi/agent`, so Pi-Bolt shares Pi's sign-ins, settings, extensions and sessions.
 
@@ -48,7 +48,9 @@ A view can use, wrap or replace any piece. It must accept item types it doesn't 
 
 Version 1 only gains things. A breaking change becomes `chat-view@2`, and version 1 keeps working beside it for at least 90 days. Quirky promises nothing about code a view reaches outside the kit.
 
-The **starter view** is example code that rebuilds today's Chat from the kit. Pi-Bolt's view begins as a copy of it plus an extension status strip.
+Version 1 covers the core conversation: every item type in the timeline, the composer, approvals and questions, model and options, subagents, and agent data. Find, fork, rewind, plan and visual panels, workflow controls and background tasks stay in the built-in view, one click away in the View menu. Later kit updates can add them.
+
+The **starter view** is example code that rebuilds that core conversation from the kit. Pi-Bolt's view begins as a copy of it plus an extension status strip.
 
 ## Behavior and scenarios
 
@@ -61,7 +63,7 @@ The **starter view** is example code that rebuilds today's Chat from the kit. Pi
    - **Data after:** **Pi-Bolt agent**: ✓ still approved after step 1; ✗ off after step 2 until you allow the new command.
 
 2. **SC-2: Start a chat**
-   - **Given** an approved agent, **when** you choose an agent anywhere a chat agent can be chosen, **then** it is listed with a plugin tag and the models it reports. That covers new chats, harness switching in both directions, consult and debate, the `quirky` CLI and other plugins. Terminal launch menus leave it out.
+   - **Given** an approved agent, **when** you start a chat, switch a chat's agent in either direction, or use the `quirky chat` command, **then** it is listed with a plugin tag and the models it reports. Consult and debate leave it out, because they only accept agents proven to stay read-only. Terminal launch menus leave it out too. Other plugins can't start chats with it in this version.
 
 3. **SC-3: The program is missing or the wrong version**
    - **Given** an approved agent, **when** a chat starts and its program is missing or outside the supported range, **then** the chat doesn't start, and you see the reason and the plugin's install command. Quirky never runs that command. An existing chat stays readable.
@@ -100,7 +102,7 @@ The **starter view** is example code that rebuilds today's Chat from the kit. Pi
    - **Given** a chosen view, **when** it isn't approved, needs a different kit version, asks for a part this Quirky lacks or bundles its own React, **then** it never runs. The chat uses the built-in view and says why.
 
 10. **SC-10: A view crashes or freezes**
-    - **Given** a running view, **when** it crashes, **then** that chat moves to the built-in view with a notice and a retry, and keeps the unsent message, scroll position and running turn. When it freezes or takes down the window, Quirky restarts the window with that view off and says why.
+    - **Given** a running view, **when** it crashes, **then** that chat moves to the built-in view with a notice and a retry, and keeps the unsent message, scroll position and running turn. When it freezes or takes down the window, Quirky restarts the window with that view off and says why. If several plugin views were open, all of them go off, because Quirky can't tell which one froze.
     - **Data before:** **Chat**: Pi-Bolt view; unsent "Try the clock fix"*; turn running.
     - **Walkthrough:**
       1. The view throws an error while drawing.
@@ -111,10 +113,10 @@ The **starter view** is example code that rebuilds today's Chat from the kit. Pi
     - **Given** chats that use a plugin agent, **when** you turn off or remove the plugin, **then** Quirky asks first if a turn is running and stops it once you agree. The chats stay readable in the built-in view. You can turn the plugin back on, or continue a chat with another agent. Nothing is deleted.
 
 12. **SC-12: Remote hosts**
-    - **Given** a paired host, **when** you start a chat there, **then** its own approved plugin agents are offered and run on that host. The desktop supplies the view, or uses the built-in one if it has none. Chats never move between hosts. This works the same in folder workspaces and git worktrees.
+    - **Given** a paired host, **when** you start a chat there, **then** its own approved plugin agents are offered and run on that host. You approve an agent there by running `quirky plugin approve` on that host. It shows what the dialog shows and asks you to confirm. A paired desktop or phone can't approve one. The desktop supplies the view, or uses the built-in one if it has none. Chats never move between hosts. This works the same in folder workspaces and git worktrees.
 
 13. **SC-13: Phones and older clients**
-    - **Given** a phone or desktop that understands plugin agents, **when** it connects, **then** it shows the agent's name with a generic icon if it lacks the real one. A phone can read, send, answer, stop and start chats in its own view. A client that doesn't understand plugin agents shows the chat's title and asks you to update.
+    - **Given** a phone or desktop with this release, **when** it connects, **then** it shows the agent's name, with a generic icon if it can't show the real one. A phone can read, send, answer, stop and start chats in its own view. Apps released earlier can't change: those that support extra agents show the agent's id and a letter icon, older phones show "Update to view", and older paired desktops don't list the chat.
 
 14. **SC-14: Two plugins use the same agent id**
     - **Given** two plugins that both declare `pi-bolt`, **when** both are approved, **then** both work, because an agent's full name includes its plugin's name.
@@ -171,6 +173,8 @@ Not in scope:
 
 - Pi extension UI beyond the status strip, multi-agent chats, planning and tasks, pipelines, and richer subagent views
 - Plugins that ship their own driver
+- Plugin agents in consult and debate, or started by other plugins
+- Find, fork, rewind, plan and visual panels, workflow controls and background tasks in the kit
 - Terminal tabs for plugin agents
 - Custom views in Avatar, phones or the browser client
 - Agent data from ACP agents
@@ -208,13 +212,13 @@ None.
 
 ### Integration
 
-- Plugin agents appear everywhere a chat agent can be chosen, and chats switch both ways.
+- Plugin agents are offered for new chats, agent switching both ways and `quirky chat`, on desktop and phone. Consult, debate and other plugins leave them out.
 - They are chat only, with no terminal tabs.
 - Chats stay readable when the plugin is off or removed.
 
 ### Views
 
-- Views are built from a versioned kit plus a starter view.
+- Views are built from a versioned kit plus a starter view. Version 1 covers the core conversation.
 - You choose a view per agent, and the View menu changes one chat.
 - Kit version 1 lasts at least 90 days beside version 2.
 - The first visible change is the extension status strip.
@@ -223,10 +227,10 @@ None.
 
 ### Remote and mobile
 
-- An agent runs on any host that has its plugin and program.
+- An agent runs on any host that has its plugin and program. `quirky plugin approve` approves it on that host.
 - Only the desktop's own plugins supply views.
 - Phones have full use in their native chat.
-- Older clients get a generic label or an update notice.
+- Apps with this release show the name. Earlier apps keep their current behavior.
 - UX review: approved mock v1, all seven screens, no open pins.
 
 ## Industry Insights
@@ -269,6 +273,12 @@ The research found no measured breakage rates and little first-hand community re
 
 ## Status & amendments
 
-Status: Approved 2026-12-21, including mock v1.
+Status: Approved 2026-12-21, including mock v1. Tech spec: [tech.md](tech.md), required because the work spans sessions and crosses the host, desktop, phone and plugin SDK.
 
-**Amendments:** None.
+**Amendments:**
+
+- **2026-12-21, remote approval (SC-12).** Quirky had no way to approve a plugin on another host. The owner chose a command run on that host.
+- **2026-12-21, where agents are offered (SC-2).** Consult and debate accept only agents proven to stay read-only, and Pi-Bolt has full access. Other plugins can't start any agent chat today. The owner chose to leave both out.
+- **2026-12-21, starter view.** The kit covers the core conversation, not every feature of today's Chat. The View menu covers the rest.
+- **2026-12-21, earlier apps (SC-13).** Released apps can't show a plugin agent's name. The owner accepted their current behavior.
+- **2026-12-21, limits found in the code.** Plugins are capped at 50 MB, so Pi-Bolt can't be bundled. A freeze turns off every open plugin view, because the cause can't be told apart.
