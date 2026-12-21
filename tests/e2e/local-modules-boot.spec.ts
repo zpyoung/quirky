@@ -8,6 +8,7 @@ import { stubLocalModuleApproval } from './helpers/local-modules-product-driver'
 import { BOARD, boardFilter } from './helpers/local-modules-nested-proof'
 import {
   addNotesFolder,
+  addLocalModulesProjects,
   bindingId,
   createLocalModulesFolder,
   expectHidden,
@@ -39,6 +40,11 @@ test('boots an approved entry alongside a component with a dynamically selected 
   const folder = await createLocalModulesFolder([entry, list, STORE_HELPER])
   registerPostElectronShutdownCleanup(folder.dispose)
   await addNotesFolder(page, folder)
+  const other = await createLocalModulesFolder([])
+  registerPostElectronShutdownCleanup(other.dispose)
+  await addLocalModulesProjects(page, [
+    { path: other.root, displayName: 'Other folder', kind: 'folder' }
+  ])
   await openExplorer(page)
   await noteRow(page).dblclick()
   await expectNotesEditor(page, NOTE_TEXT)
@@ -72,10 +78,12 @@ test('boots an approved entry alongside a component with a dynamically selected 
     await expect(root).toHaveAttribute('data-local-entry', 'approved')
     await expectNotesEditor(page, NOTE_TEXT)
     await page.getByRole('button', { name: BOARD, exact: true }).click()
-    const { trigger, input, board } = boardFilter(page)
+    const { trigger, input, board, menu } = boardFilter(page)
     await trigger.click()
     await expect(input).toBeVisible()
-    await input.press('Escape')
+    await expect(menu.getByRole('option', { name: 'Other folder' })).toBeVisible()
+    await trigger.click()
+    await expect(menu).toBeHidden()
     await board.getByRole('button', { name: 'Close', exact: true }).click()
     expect(await readShortcutsHeading(page)).toBe('Keyboard Shortcuts')
     expect(navigations, 'restoring lazy features must not reload the window again').toHaveLength(1)
