@@ -43,7 +43,7 @@ jobs:
           native-runtime: electron
       - name: Record shadow macOS evidence
         id: mac-evidence
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false && vars.QUIRKY_MACOS_EVIDENCE_SHADOW == 'true'
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/macos-evidence
