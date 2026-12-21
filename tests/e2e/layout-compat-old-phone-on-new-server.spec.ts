@@ -6,8 +6,6 @@
  * after the server restarts. Each step records the phone's and
  * the server's tab lists; the shapes are compared with main's.
  */
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
@@ -44,11 +42,6 @@ const OLD_PHONE_CAPABILITIES: readonly RuntimeCapability[] = [
   'session-tabs.split-group-placement.v1',
   'agent.launch.v2'
 ]
-
-// A layout-owner build's main opens the file itself, so the open succeeds and the tab is listed.
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 
 // Set until the restarted host hears from its paired hosts, or a deadline passes: timing, not shape.
 const TRANSIENT_FIELDS = new Set(['clientHostedPagesUnreconciled'])
@@ -225,10 +218,7 @@ test('old-phone-on-new-server: create, activate, rename, focus, close, open a fi
       : { ok: false, error: 'no terminal.list row for the tab' }
     await record('phone closes the first terminal', closedLast)
 
-    const scenario = LAYOUT_OWNER_BUILD
-      ? 'old-phone-on-new-server.layout-owner'
-      : 'old-phone-on-new-server'
-    await expectLayoutCompatBaseline(testInfo, scenario, {
+    await expectLayoutCompatBaseline(testInfo, 'old-phone-on-new-server', {
       steps,
       // The payload the old phone parses: its snapshot and terminal-row fields.
       snapshotFields: fieldsOf(snapshot),

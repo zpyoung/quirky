@@ -126,7 +126,7 @@ it.each(['valid', 'corrupt', 'dark'])(
       if (kind === 'corrupt') {
         writeFileSync(join(template, 'out/mobile-web/index.html'), 'mutated')
       } else if (kind === 'dark') {
-        writeFileSync(join(template, 'QUIRKY_LAYOUT_OWNER_MAIN'), 'dark build')
+        writeFileSync(join(template, 'QUIRKY_SIDEBAR_INPUTS_MAIN'), 'dark build')
       }
       const validate = workflow.jobs.cache.steps.find((step) => step.id === 'validate')
       const result = runProcessSync({

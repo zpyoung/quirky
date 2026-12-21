@@ -11,7 +11,9 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1"],
+                  "tabs": [
+                    "tab1"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -39,7 +41,9 @@
               "tabs": 1,
               "tree": "leaf1",
               "paneTitles": [],
-              "drawnPanes": ["leaf1"],
+              "drawnPanes": [
+                "leaf1"
+              ],
               "drawnPaneTitles": []
             }
           },
@@ -49,7 +53,9 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1"],
+                  "tabs": [
+                    "tab1"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -107,7 +113,10 @@
                 "second": "leaf2"
               },
               "paneTitles": [],
-              "drawnPanes": ["leaf1", "leaf2"],
+              "drawnPanes": [
+                "leaf1",
+                "leaf2"
+              ],
               "drawnPaneTitles": []
             }
           },
@@ -117,7 +126,9 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1"],
+                  "tabs": [
+                    "tab1"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -175,7 +186,10 @@
                 "second": "leaf2"
               },
               "paneTitles": [],
-              "drawnPanes": ["leaf1", "leaf2"],
+              "drawnPanes": [
+                "leaf1",
+                "leaf2"
+              ],
               "drawnPaneTitles": []
             }
           },
@@ -185,7 +199,9 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1"],
+                  "tabs": [
+                    "tab1"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -202,7 +218,9 @@
                     "first": "leaf1",
                     "second": "leaf2"
                   },
-                  "paneTitles": ["leaf1=renamed-pane"]
+                  "paneTitles": [
+                    "leaf1=renamed-pane"
+                  ]
                 },
                 {
                   "type": "terminal",
@@ -216,7 +234,9 @@
                     "first": "leaf1",
                     "second": "leaf2"
                   },
-                  "paneTitles": ["leaf1=renamed-pane"]
+                  "paneTitles": [
+                    "leaf1=renamed-pane"
+                  ]
                 }
               ]
             },
@@ -242,9 +262,16 @@
                 "first": "leaf1",
                 "second": "leaf2"
               },
-              "paneTitles": ["leaf1=renamed-pane"],
-              "drawnPanes": ["leaf1", "leaf2"],
-              "drawnPaneTitles": ["renamed-pane"]
+              "paneTitles": [
+                "leaf1=renamed-pane"
+              ],
+              "drawnPanes": [
+                "leaf1",
+                "leaf2"
+              ],
+              "drawnPaneTitles": [
+                "renamed-pane"
+              ]
             }
           },
           {
@@ -253,7 +280,9 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1"],
+                  "tabs": [
+                    "tab1"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -270,7 +299,9 @@
                     "first": "leaf1",
                     "second": "leaf2"
                   },
-                  "paneTitles": ["leaf1=renamed-pane"]
+                  "paneTitles": [
+                    "leaf1=renamed-pane"
+                  ]
                 },
                 {
                   "type": "terminal",
@@ -284,7 +315,9 @@
                     "first": "leaf1",
                     "second": "leaf2"
                   },
-                  "paneTitles": ["leaf1=renamed-pane"]
+                  "paneTitles": [
+                    "leaf1=renamed-pane"
+                  ]
                 }
               ]
             },
@@ -310,9 +343,16 @@
                 "first": "leaf1",
                 "second": "leaf2"
               },
-              "paneTitles": ["leaf1=renamed-pane"],
-              "drawnPanes": ["leaf1", "leaf2"],
-              "drawnPaneTitles": ["renamed-pane"]
+              "paneTitles": [
+                "leaf1=renamed-pane"
+              ],
+              "drawnPanes": [
+                "leaf1",
+                "leaf2"
+              ],
+              "drawnPaneTitles": [
+                "renamed-pane"
+              ]
             }
           }
         ]
@@ -341,7 +381,9 @@
           "activeTab": "tab1",
           "groups": [
             {
-              "tabs": ["tab1"],
+              "tabs": [
+                "tab1"
+              ],
               "active": "tab1"
             }
           ],
@@ -369,7 +411,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -409,7 +454,12 @@
               }
             ],
             "published": {
-              "groups": [["tab1", "tab2"]],
+              "groups": [
+                [
+                  "tab1",
+                  "tab2"
+                ]
+              ],
               "tabs": [
                 {
                   "tab": "tab1",
@@ -438,7 +488,9 @@
               ]
             },
             "oldDesktopTabs": 2,
-            "oldDesktopPanes": ["leaf2"]
+            "oldDesktopPanes": [
+              "leaf2"
+            ]
           },
           {
             "step": "old desktop splits right",
@@ -446,7 +498,10 @@
               "activeTab": "tab2",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab2"
                 }
               ],
@@ -511,7 +566,12 @@
               }
             ],
             "published": {
-              "groups": [["tab1", "tab2"]],
+              "groups": [
+                [
+                  "tab1",
+                  "tab2"
+                ]
+              ],
               "tabs": [
                 {
                   "tab": "tab1",
@@ -549,7 +609,10 @@
               ]
             },
             "oldDesktopTabs": 2,
-            "oldDesktopPanes": ["leaf2", "leaf3"]
+            "oldDesktopPanes": [
+              "leaf2",
+              "leaf3"
+            ]
           },
           {
             "step": "old desktop closes the new pane",
@@ -557,7 +620,10 @@
               "activeTab": "tab2",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab2"
                 }
               ],
@@ -597,7 +663,12 @@
               }
             ],
             "published": {
-              "groups": [["tab1", "tab2"]],
+              "groups": [
+                [
+                  "tab1",
+                  "tab2"
+                ]
+              ],
               "tabs": [
                 {
                   "tab": "tab1",
@@ -626,7 +697,9 @@
               ]
             },
             "oldDesktopTabs": 2,
-            "oldDesktopPanes": ["leaf2"]
+            "oldDesktopPanes": [
+              "leaf2"
+            ]
           },
           {
             "step": "after server restart",
@@ -634,7 +707,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -674,7 +750,12 @@
               }
             ],
             "published": {
-              "groups": [["tab1", "tab2"]],
+              "groups": [
+                [
+                  "tab1",
+                  "tab2"
+                ]
+              ],
               "tabs": [
                 {
                   "tab": "tab1",
@@ -703,7 +784,9 @@
               ]
             },
             "oldDesktopTabs": 2,
-            "oldDesktopPanes": ["leaf2"]
+            "oldDesktopPanes": [
+              "leaf2"
+            ]
           }
         ]
       }
@@ -717,7 +800,10 @@
               "activeTab": "tab2",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab2"
                 }
               ],
@@ -746,7 +832,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -791,7 +880,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -820,7 +912,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -850,13 +945,18 @@
             "step": "phone renames the first",
             "reply": {
               "ok": true,
-              "fields": ["rename"]
+              "fields": [
+                "rename"
+              ]
             },
             "phone": {
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -885,7 +985,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -915,13 +1018,18 @@
             "step": "phone focuses the second",
             "reply": {
               "ok": true,
-              "fields": ["focus"]
+              "fields": [
+                "focus"
+              ]
             },
             "phone": {
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -950,7 +1058,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -982,7 +1093,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1012,7 +1126,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1049,7 +1166,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1079,7 +1199,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1109,299 +1232,11 @@
           {
             "step": "phone opens a file",
             "reply": {
-              "ok": false,
-              "error": "runtime_error",
-              "message": "renderer_unavailable"
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone reconnects after a server restart",
-            "snapshotBefore": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "snapshotAfter": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal 2",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "terminalsAfter": [
-              {
-                "tab": "tab1",
-                "pty": "ptyServe1"
-              },
-              {
-                "tab": "tab2",
-                "pty": "ptyServe2"
-              }
-            ]
-          },
-          {
-            "step": "phone closes the first terminal",
-            "reply": {
-              "ok": true,
-              "fields": ["close"]
-            },
-            "phone": {
-              "activeTab": "tab2",
-              "groups": [
-                {
-                  "tabs": ["tab2"],
-                  "active": "tab2"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal 2",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab2",
-              "groups": [
-                {
-                  "tabs": ["tab2"],
-                  "active": "tab2"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal 2",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          }
-        ],
-        "snapshotFields": [
-          "activeGroupId",
-          "activeTabId",
-          "activeTabType",
-          "publicationEpoch",
-          "snapshotVersion",
-          "tabGroups",
-          "tabs",
-          "type",
-          "worktree"
-        ],
-        "terminalRowFields": [
-          "customTitle",
-          "id",
-          "incarnationId",
-          "isActive",
-          "isPinned",
-          "leafId",
-          "parentLayout",
-          "parentTabId",
-          "ptyId",
-          "startupCwd",
-          "status",
-          "terminal",
-          "title",
-          "type"
-        ]
-      }
-    },
-    "old-phone-on-new-server.layout-owner": {
-      "linux": {
-        "steps": [
-          {
-            "step": "phone creates two terminals",
-            "phone": {
-              "activeTab": "tab2",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab2"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "Terminal",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "Terminal",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone activates the first",
-            "reply": {
               "ok": true,
               "fields": [
-                "activeGroupId",
-                "activeTabId",
-                "activeTabType",
-                "publicationEpoch",
-                "snapshotVersion",
-                "tabGroups",
-                "tabs",
+                "kind",
+                "opened",
+                "relativePath",
                 "worktree"
               ]
             },
@@ -1409,198 +1244,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "Terminal",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "Terminal",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone renames the first",
-            "reply": {
-              "ok": true,
-              "fields": ["rename"]
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone focuses the second",
-            "reply": {
-              "ok": true,
-              "fields": ["focus"]
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "host pins the second",
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1630,141 +1277,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone closes the pinned tab",
-            "reply": {
-              "ok": false,
-              "error": "terminal_tab_pinned"
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone opens a file",
-            "reply": {
-              "ok": true,
-              "fields": ["kind", "opened", "relativePath", "worktree"]
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1797,7 +1313,10 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2"],
+                  "tabs": [
+                    "tab1",
+                    "tab2"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1827,7 +1346,11 @@
               "activeTab": "tab1",
               "groups": [
                 {
-                  "tabs": ["tab1", "tab2", "tab3"],
+                  "tabs": [
+                    "tab1",
+                    "tab2",
+                    "tab3"
+                  ],
                   "active": "tab1"
                 }
               ],
@@ -1873,13 +1396,18 @@
             "step": "phone closes the first terminal",
             "reply": {
               "ok": true,
-              "fields": ["close"]
+              "fields": [
+                "close"
+              ]
             },
             "phone": {
               "activeTab": "tab2",
               "groups": [
                 {
-                  "tabs": ["tab2", "tab3"],
+                  "tabs": [
+                    "tab2",
+                    "tab3"
+                  ],
                   "active": "tab2"
                 }
               ],
@@ -1905,7 +1433,10 @@
               "activeTab": "tab2",
               "groups": [
                 {
-                  "tabs": ["tab2", "tab3"],
+                  "tabs": [
+                    "tab2",
+                    "tab3"
+                  ],
                   "active": "tab2"
                 }
               ],
@@ -1969,7 +1500,11 @@
             "activeTab": "tab1",
             "groups": [
               {
-                "tabs": ["tab1", "tab2", "tab3"],
+                "tabs": [
+                  "tab1",
+                  "tab2",
+                  "tab3"
+                ],
                 "active": "tab1"
               }
             ],
@@ -2024,7 +1559,13 @@
             }
           ],
           "published": {
-            "groups": [["tab1", "tab2", "tab3"]],
+            "groups": [
+              [
+                "tab1",
+                "tab2",
+                "tab3"
+              ]
+            ],
             "tabs": [
               {
                 "tab": "tab1",
@@ -2073,7 +1614,11 @@
             "groups": [
               {
                 "active": "<desktop tab or first listed>",
-                "tabs": ["tab1", "tab2", "tab3"]
+                "tabs": [
+                  "tab1",
+                  "tab2",
+                  "tab3"
+                ]
               }
             ],
             "rows": [
@@ -2127,7 +1672,13 @@
             }
           ],
           "published": {
-            "groups": [["tab1", "tab2", "tab3"]],
+            "groups": [
+              [
+                "tab1",
+                "tab2",
+                "tab3"
+              ]
+            ],
             "tabs": [
               {
                 "tab": "tab1",

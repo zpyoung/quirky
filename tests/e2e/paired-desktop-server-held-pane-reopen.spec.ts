@@ -39,9 +39,6 @@ import {
   waitForWorktree
 } from './helpers/paired-desktop-server-terminal-tab'
 
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 const NEWER_PROTOCOL = PROTOCOL_VERSION + 1
 const BANNER_TITLE = 'This terminal was opened in a newer version of Quirky'
 
@@ -126,7 +123,6 @@ async function paneBannerText(
 }
 
 test.describe("paired desktop reopens a switch-on server's held pane", () => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'Needs a layout-owner build (QUIRKY_LAYOUT_OWNER=main)')
   test.skip(process.platform === 'win32', 'The fake terminal service is a Unix socket')
 
   test('the server pane shows the banner, Reopen goes to the server, and the pane binds', async ({
