@@ -64,6 +64,31 @@ async function setup(request = vi.fn(async (_command: string): Promise<unknown> 
   return { rig, lane, turns, request, accepted, failed, idle, settled, start, flush, send }
 }
 
+/** A child whose idle answers the test gives one by one. */
+async function setupHeld() {
+  const answers: ((value: unknown) => void)[] = []
+  const request = vi.fn(
+    (_command: string) => new Promise<unknown>((resolve) => answers.push(resolve))
+  )
+  const h = await setup(request)
+  const answer = async (index: number, overrides: Record<string, unknown> = {}) => {
+    answers[index]?.(state(overrides))
+    await h.flush()
+  }
+  const settle = async () => {
+    h.turns.receive({ type: 'agent_settled' })
+    await h.flush()
+  }
+  const states = async () => (await h.rig.turns()).map((turn) => turn.state)
+  return { ...h, answers, answer, settle, states }
+}
+
+const extensionMessage = {
+  type: 'message_end',
+  message: { role: 'custom', customType: 'note', content: 'x' }
+}
+const promptReply = { type: 'response', command: 'prompt', success: true }
+
 describe('Pi turn settlement races', () => {
   it.each([
     ['No API key found for anthropic', 'notSignedIn'],
@@ -180,6 +205,87 @@ describe('Pi turn settlement races', () => {
     release?.(state())
     await h.flush()
     expect((await h.rig.turns())[0]?.outcome).toBe('success')
+  })
+
+  it('ends a settled run when the next starts, and ignores its late idle answers', async () => {
+    const h = await setupHeld()
+    await h.start()
+    await h.settle()
+    h.turns.receive(extensionMessage)
+    await h.flush()
+    h.turns.receive({ type: 'agent_start' })
+    await h.answer(0)
+    await h.answer(1)
+    expect(await h.states()).toEqual(['completed', 'running'])
+    expect(h.idle).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['an extension’s message', extensionMessage],
+    [
+      'a tool report',
+      { type: 'tool_execution_end', toolCallId: 'late', toolName: 'bash', result: { content: [] } }
+    ]
+  ])('still ends a settled run after %s beats the idle answer', async (_name, frame) => {
+    const h = await setupHeld()
+    await h.start()
+    await h.settle()
+    h.turns.receive(frame)
+    await h.flush()
+    await h.answer(0)
+    expect(await h.states()).toEqual(['running'])
+    await h.answer(1)
+    expect(await h.states()).toEqual(['completed'])
+    const tools = (await h.rig.rows()).filter((row) => row.body.kind === 'tool-call')
+    expect(tools.map((row) => row.turnScope?.kind)).toEqual(tools.map(() => 'turn'))
+  })
+
+  it('checks a settled run again once Pi answers a send written ahead of the idle answer', async () => {
+    const h = await setupHeld()
+    await h.start()
+    h.turns.receive(promptReply)
+    await h.settle()
+    await h.turns.submit('send-2', 101, { type: 'prompt', message: '/review' })
+    await h.flush()
+    await h.answer(0)
+    // Asking now could end the turn under a dialog the send raises before Pi answers it.
+    expect(h.answers).toHaveLength(1)
+    h.turns.receive(promptReply)
+    await h.flush()
+    await h.answer(1)
+    expect(await h.states()).toEqual(['completed'])
+  })
+
+  it('asks again while Pi still reports a settled run as busy', async () => {
+    const h = await setupHeld()
+    await h.start()
+    await h.settle()
+    await h.answer(0, { pendingMessageCount: 1 })
+    await vi.waitFor(() => expect(h.answers).toHaveLength(2))
+    await h.answer(1)
+    expect(await h.states()).toEqual(['completed'])
+  })
+
+  it.each([
+    ['an automatic retry', [{ type: 'agent_end' }, { type: 'auto_retry_start' }]],
+    [
+      'a compaction that retries',
+      [
+        { type: 'agent_settled' },
+        { type: 'auto_compaction_start' },
+        { type: 'auto_compaction_end', willRetry: true }
+      ]
+    ]
+  ])('keeps one turn for a run that goes on after %s', async (_name, frames) => {
+    const h = await setup()
+    await h.start()
+    for (const frame of frames) {
+      h.turns.receive(frame)
+    }
+    await h.flush()
+    h.turns.receive({ type: 'agent_start' })
+    await h.flush()
+    expect((await h.rig.turns()).map((turn) => turn.state)).toEqual(['running'])
   })
 
   it('settles a provider-handled local command without agent events', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session-journal-types'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
@@ -113,6 +113,17 @@ describe('Pi-Bolt self-started turns, replayed', () => {
   })
 })
 
+/** Delivers frames back to back, so no idle check can answer between two of them. */
+async function burst(
+  h: Awaited<ReturnType<typeof setup>>,
+  frames: readonly JsonlRpcRecord[]
+): Promise<void> {
+  for (const frame of frames) {
+    h.connection.receive(frame)
+  }
+  await new Promise<void>((resolve) => setImmediate(resolve))
+}
+
 describe('Pi turn ownership', () => {
   const agentStart = { type: 'agent_start' }
   const user = { type: 'message_end', message: { role: 'user', content: 'from an extension' } }
@@ -178,6 +189,44 @@ describe('Pi turn ownership', () => {
     const [turn] = await h.rig.turns()
     expect(turn).toMatchObject({ state: 'running', startedBy: 'agent' })
     expect(turn?.userItemId).not.toBe(agentJournalSubmissionKey('send-1'))
+  })
+
+  it('keeps a run of the agent’s own apart from one that settled just before it', async () => {
+    const h = await setup()
+    const frames = recording(SESSION)
+    const prompts = frames.flatMap((frame, index) =>
+      frame.type === 'response' && frame.command === 'prompt' ? [index] : []
+    )
+    await send(h.adapter, 'send-1', 'please use tool')
+    await burst(h, frames.slice(0, prompts[1]))
+    await send(h.adapter, 'send-2', 'slow one')
+    await burst(h, frames.slice(prompts[1]))
+
+    expect(accepted(h)).toEqual(['send-1', 'send-2'])
+    expect((await h.rig.turns()).map((turn) => [turn.state, turn.startedBy])).toEqual([
+      ['completed', undefined],
+      ['completed', 'agent'],
+      ['completed', undefined]
+    ])
+  })
+
+  it('drops a malformed extension message and says so, without ending the session', async () => {
+    const logger = { warn: vi.fn(), error: vi.fn() }
+    const h = await setup({}, undefined, { logger })
+    const malformed = { role: 'custom', customType: 'note', content: 42 }
+    await feed(h.connection, [
+      agentStart,
+      { type: 'message_start', message: malformed },
+      { type: 'message_end', message: malformed },
+      { type: 'agent_settled' }
+    ])
+    expect((await h.rig.turns())[0]).toMatchObject({ state: 'completed' })
+    expect(h.connection.closed).toBe(false)
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Dropped a malformed custom message from an extension',
+      expect.objectContaining({ sessionId })
+    )
   })
 
   it('ignores editor text without answering it', async () => {

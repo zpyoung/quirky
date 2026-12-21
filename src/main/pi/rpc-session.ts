@@ -144,6 +144,7 @@ export class PiRpcSession {
       agentName: name,
       data: this.data,
       subagents: this.subagents,
+      dropped: diagnose,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       settled: (id, outcome) => this.settle(id, outcome),

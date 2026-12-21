@@ -11,7 +11,7 @@ import { PiRpcMessages } from './rpc-messages'
 import { PiRpcPromptDelivery, piRpcFailureFact } from './rpc-prompt-delivery'
 import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity } from './rpc-retry-activity'
-import { piRpcMessageSchema } from './rpc-protocol'
+import { isMalformedPiRpcCustomMessage, piRpcMessageSchema } from './rpc-protocol'
 import type { PiRpcAgentData } from './rpc-agent-data'
 import type { PiRpcSubagents } from './rpc-subagents'
 
@@ -28,6 +28,8 @@ export type PiRpcTurnDeps = {
   idle: () => void
   failed: (error: Error) => void
   diagnostic?: (error: unknown) => void
+  /** Says what the agent sent that was left out of the chat. */
+  dropped?: (reason: string) => void
   /** Names the agent in failures; absent, Pi. */
   agentName?: string
   data?: PiRpcAgentData
@@ -49,6 +51,10 @@ export class PiRpcTurns {
   private origin: TurnOrigin = 'undecided'
   private readonly agentName: string
   private settling = false
+  /** Pi said the open turn's run is over: the turn ends unless that same run goes on. */
+  private runSettled = false
+  /** A send written after the run settled, which Pi has not answered yet. */
+  private sendUnanswered = false
   private compacting = false
   private stopped = false
   private ended = false
@@ -61,7 +67,12 @@ export class PiRpcTurns {
     this.idleCheck = new PiRpcIdleCheck({
       request: () => deps.request('get_state'),
       current: (revision) =>
-        !this.ended && this.settling && !this.compacting && revision === this.revision,
+        !this.ended &&
+        this.settling &&
+        !this.compacting &&
+        !this.sendUnanswered &&
+        revision === this.revision,
+      recheckBusy: () => this.runSettled,
       settled: (state) => {
         this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
         this.finish()
@@ -89,8 +100,13 @@ export class PiRpcTurns {
       rejectedAfterAcceptance: (error) => {
         this.failure = error
       },
-      beforeWrite: () => this.touch(),
+      beforeWrite: () => {
+        // Asking before Pi answers could end the turn under a dialog this send raises.
+        this.sendUnanswered = this.runSettled
+        this.touch()
+      },
       refused: () => {
+        this.sendUnanswered = false
         if (this.active) {
           this.settling = true
           this.probe()
@@ -127,15 +143,27 @@ export class PiRpcTurns {
       case 'response':
         if (frame.command === 'prompt') {
           this.delivery.reply(frame)
+          if (this.sendUnanswered) {
+            this.sendUnanswered = false
+            this.probe()
+          }
         }
         return
       case 'agent_start':
+        // The idle check may not have answered yet; the settled run still keeps its own turn.
+        if (this.runSettled) {
+          this.finish()
+        }
         this.touch()
         this.open(at)
         return
       case 'message_start':
       case 'message_update':
       case 'message_end': {
+        if (isMalformedPiRpcCustomMessage(frame)) {
+          this.deps.dropped?.('Dropped a malformed custom message from an extension')
+          return
+        }
         this.touch()
         const message = piRpcMessageSchema.safeParse(frame.message)
         if (message.success && frame.type === 'message_end') {
@@ -169,6 +197,7 @@ export class PiRpcTurns {
         // This can precede automatic retry or detached compaction.
         break
       case 'agent_settled':
+        this.runSettled = true
         this.settling = true
         this.probe()
         return
@@ -183,6 +212,10 @@ export class PiRpcTurns {
         this.compacting = false
         this.context.compacted(frame.result)
         if (frame.willRetry === true) {
+          if (this.runSettled) {
+            this.runSettled = false
+            this.settling = false
+          }
           this.failure = undefined
           this.lastStopReason = undefined
         }
@@ -192,6 +225,7 @@ export class PiRpcTurns {
         }
         return
       case 'auto_retry_start':
+        this.runSettled = false
         this.touch()
         this.deps.lane.apply([piRpcRetryActivity(frame, this.agentName)])
         return
@@ -221,6 +255,8 @@ export class PiRpcTurns {
     this.deps.lane.beginCommand(command)
     this.active = command.turnId
     this.origin = 'send'
+    this.runSettled = false
+    this.sendUnanswered = false
     this.failure = undefined
     this.lastStopReason = undefined
     this.stopped = false
@@ -254,6 +290,9 @@ export class PiRpcTurns {
     }
     this.active = `run:${this.deps.generation}:${++this.turn}`
     this.origin = origin
+    this.settling = false
+    this.runSettled = false
+    this.sendUnanswered = false
     this.failure = undefined
     this.lastStopReason = undefined
     this.stopped = false
@@ -297,6 +336,8 @@ export class PiRpcTurns {
   }
 
   private finish(): void {
+    this.runSettled = false
+    this.sendUnanswered = false
     if (!this.active) {
       this.settling = false
       return
@@ -348,8 +389,12 @@ export class PiRpcTurns {
       })
       .catch((error: unknown) => this.deps.diagnostic?.(error))
   }
+  /** Makes an idle answer on its way stale. A settled run's check is asked again, never dropped. */
   private touch(): void {
     this.revision++
-    this.settling = false
+    this.settling = this.runSettled
+    if (this.runSettled) {
+      this.probe()
+    }
   }
 }

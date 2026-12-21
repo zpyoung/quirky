@@ -3,6 +3,8 @@ import { piRpcIdle, piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 type IdleCheckDeps = {
   request: () => Promise<unknown>
   current: (revision: number) => boolean
+  /** Whether nothing else is due to prompt another check after a busy answer. */
+  recheckBusy: () => boolean
   settled: (state: PiRpcState) => void
   failed: (error: Error) => void
 }
@@ -27,6 +29,8 @@ export class PiRpcIdleCheck {
           const state = piRpcStateSchema.parse(value)
           if (piRpcIdle(state)) {
             this.deps.settled(state)
+          } else if (this.deps.recheckBusy()) {
+            this.later(revision, 0, 250)
           }
         })
         .catch((error: unknown) => {
@@ -37,14 +41,18 @@ export class PiRpcIdleCheck {
             this.deps.failed(error instanceof Error ? error : new Error(String(error)))
             return
           }
-          const timer = setTimeout(() => {
-            this.timers.delete(timer)
-            this.schedule(revision, attempt + 1)
-          }, 100)
-          timer.unref()
-          this.timers.add(timer)
+          this.later(revision, attempt + 1, 100)
         })
     })
+  }
+
+  private later(revision: number, attempt: number, delayMs: number): void {
+    const timer = setTimeout(() => {
+      this.timers.delete(timer)
+      this.schedule(revision, attempt)
+    }, delayMs)
+    timer.unref()
+    this.timers.add(timer)
   }
 
   dispose(): void {

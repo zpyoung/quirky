@@ -4,12 +4,17 @@
 import { z } from 'zod'
 import type { SubagentTranscriptFrame } from '../../shared/agent-session-subagent-transcript'
 import { JsonlRpcResponseError, type JsonlRpcRecord } from '../jsonl-rpc/peer'
+import {
+  JOURNAL_RUNNING_PREVIEW_LIMITS,
+  utf8Head
+} from '../native-chat/agent-session-journal/journal-payload-bounds'
 import { piRpcContentSchema } from './rpc-protocol'
 
 /** Pi's own bound on streams open at once. */
 const MAX_STREAMS = 8
 /** A settled run's last entries can still be on their way. */
 export const PI_RPC_SUBAGENT_END_DELAY_MS = 1_000
+const STREAMING_CUT_NOTE = '\n[Quirky: output truncated]'
 
 const messageSchema = z.object({
   role: z.string().min(1),
@@ -42,6 +47,8 @@ type Listener = (frame: SubagentTranscriptFrame) => void
 type Stream = {
   listeners: Set<Listener>
   streaming: string
+  /** The streaming text reached its limit, so the rest of its message is left out. */
+  cut: boolean
   ending?: ReturnType<typeof setTimeout>
 }
 
@@ -74,15 +81,24 @@ export class PiRpcSubagentTranscripts {
     if (!open && this.streams.size >= MAX_STREAMS) {
       throw new PiRpcSubagentStreamError('subagent_stream_limit')
     }
-    const stream = open ?? { listeners: new Set<Listener>(), streaming: '' }
+    const stream = open ?? { listeners: new Set<Listener>(), streaming: '', cut: false }
     this.streams.set(runId, stream)
     stream.listeners.add(onFrame)
+    // A listener joining just before the end needs the whole delay to hear the run again.
+    if (stream.ending) {
+      clearTimeout(stream.ending)
+      stream.ending = undefined
+      this.finish(runId)
+    }
     try {
       // Pi replays a run from its start only for a new subscription.
       if (open) {
         await this.deps.request('subagent_unsubscribe', { runId })
       }
-      await this.deps.request('subagent_subscribe', { runId })
+      // The run can end meanwhile, and subscribing then would leave it open at the agent.
+      if (this.streams.get(runId) === stream) {
+        await this.deps.request('subagent_subscribe', { runId })
+      }
     } catch (error) {
       this.drop(runId, stream, onFrame)
       throw error instanceof JsonlRpcResponseError
@@ -92,11 +108,7 @@ export class PiRpcSubagentTranscripts {
     return {
       unsubscribe: async () => {
         if (this.drop(runId, stream, onFrame) && !this.closed) {
-          await this.deps
-            .request('subagent_unsubscribe', { runId })
-            .catch((error: unknown) =>
-              this.deps.diagnostic('Subagent stream could not be closed', error)
-            )
+          await this.closeAtAgent(runId)
         }
       }
     }
@@ -116,10 +128,7 @@ export class PiRpcSubagentTranscripts {
     if (!stream || stream.ending) {
       return
     }
-    stream.ending = setTimeout(
-      () => this.emit(stream, { type: 'ended', reason: 'finished' }),
-      PI_RPC_SUBAGENT_END_DELAY_MS
-    )
+    stream.ending = setTimeout(() => this.end(runId, stream), PI_RPC_SUBAGENT_END_DELAY_MS)
     stream.ending.unref?.()
   }
 
@@ -131,6 +140,21 @@ export class PiRpcSubagentTranscripts {
       this.emit(stream, { type: 'ended', reason: 'session-closed' })
     }
     this.streams.clear()
+  }
+
+  /** Frees the slot before the listeners hear, so one subscribing again gets a new stream. */
+  private end(runId: string, stream: Stream): void {
+    this.streams.delete(runId)
+    void this.closeAtAgent(runId)
+    this.emit(stream, { type: 'ended', reason: 'finished' })
+    stream.listeners.clear()
+    stream.streaming = ''
+  }
+
+  private async closeAtAgent(runId: string): Promise<void> {
+    await this.deps
+      .request('subagent_unsubscribe', { runId })
+      .catch((error: unknown) => this.deps.diagnostic('Subagent stream could not be closed', error))
   }
 
   /** Whether that was the stream's last subscriber. */
@@ -181,7 +205,7 @@ export class PiRpcSubagentTranscripts {
     if (!stream) {
       return
     }
-    let text = stream.streaming
+    let { streaming: text, cut } = stream
     for (const value of parsed.data.events) {
       const event = eventSchema.safeParse(value)
       if (!event.success) {
@@ -191,12 +215,20 @@ export class PiRpcSubagentTranscripts {
       const message = messageSchema.safeParse(event.data.message)
       if (type === 'message_start' && message.success && message.data.role === 'assistant') {
         text = textOf(message.data)
-      } else if (type === 'message_update' && update?.type === 'text_delta') {
+        cut = false
+      } else if (type === 'message_update' && update?.type === 'text_delta' && !cut) {
         text += update.delta ?? ''
       } else if (type === 'message_end') {
         text = ''
+        cut = false
+      }
+      const limit = JOURNAL_RUNNING_PREVIEW_LIMITS.inlineHeadBytes
+      if (!cut && Buffer.byteLength(text) > limit) {
+        text = `${utf8Head(text, limit)}${STREAMING_CUT_NOTE}`
+        cut = true
       }
     }
+    stream.cut = cut
     if (text !== stream.streaming) {
       stream.streaming = text
       this.emit(stream, { type: 'streaming', text })
