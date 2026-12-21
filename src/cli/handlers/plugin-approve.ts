@@ -41,7 +41,13 @@ type BaseReview = {
   needsReconsent: boolean
   consentFingerprint: string | null
   capabilities: { description: string }[]
-  services: { command: string; args: string[] }[]
+  hasWorker: boolean
+  services: {
+    command: string
+    args: string[]
+    resolvedCommand: string | null
+    env: { name: string; pattern: string }[]
+  }[]
 }
 
 /** Plugin text reaches a terminal here, so nothing in it may move the cursor or reorder the line. */
@@ -74,6 +80,27 @@ function describeAgent(row: PluginApprovalRow): string {
   ]
     .filter((line) => line !== null)
     .join('\n')
+}
+
+/** One service the way the desktop dialog shows it: its command, then the variables it receives. */
+function describeService({
+  command,
+  args,
+  resolvedCommand,
+  env
+}: BaseReview['services'][number]): string[] {
+  const run = `  - Run ${commandText([resolvedCommand ?? command, ...args])}`
+  const variables = [...new Set(env.map(({ pattern }) => pattern))].map((pattern) => {
+    const matched = env
+      .filter((entry) => entry.pattern === pattern && entry.name !== pattern)
+      .map(({ name }) => name)
+    return visible(
+      pattern.endsWith('*') && matched.length > 0 ? `${pattern} → ${matched.join(', ')}` : pattern
+    )
+  })
+  return variables.length > 0
+    ? [run, `    Receives these environment variables: ${variables.join('; ')}`]
+    : [run]
 }
 
 async function decide(
@@ -137,7 +164,12 @@ async function reviewBaseConsent(
     [
       `\nPlugin ${visible(entry.name ?? entry.pluginKey)} ${visible(entry.version ?? '')} also asks to:`,
       ...entry.capabilities.map(({ description }) => `  - ${visible(description)}`),
-      ...entry.services.map(({ command, args }) => `  - Run ${commandText([command, ...args])}`)
+      ...entry.services.flatMap(describeService),
+      ...(entry.hasWorker
+        ? [
+            "These permissions limit how the plugin uses Quirky's API. Its worker still runs as a normal process on this computer with full access to your files, network, and other processes."
+          ]
+        : [])
     ].join('\n')
   )
   if (!entry.consentFingerprint || !(await confirm(terminal, 'the plugin'))) {
