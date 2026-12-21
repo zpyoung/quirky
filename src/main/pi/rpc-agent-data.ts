@@ -7,7 +7,8 @@ import {
   AGENT_DATA_SESSION_KEY_LIMIT,
   AGENT_DATA_SESSION_MAX_BYTES,
   AGENT_DATA_VALUE_MAX_BYTES,
-  type AgentDataFormat
+  type AgentDataFormat,
+  type AgentJournalAgentDataItem
 } from '../../shared/agent-session-agent-data'
 import type { AgentJournalItemBody } from '../../shared/agent-session-journal-types'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
@@ -15,10 +16,14 @@ import {
   boundPayload,
   digestPayload
 } from '../native-chat/agent-session-journal/journal-payload-bounds'
+import { jsonBytes } from '../native-chat/agent-session-wire/json-string-shortening'
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcContentSchema, piRpcToolEventSchema } from './rpc-protocol'
 
 export const PI_RPC_AGENT_DATA_WINDOW_MS = 250
+
+// room for the `itemId` and `updatedAt` a client is sent with each value, unknown at admission
+const SENT_ROW_FIELDS_BYTES = 768
 
 const statusSchema = z.object({ statusKey: z.string().min(1), statusText: z.string().optional() })
 const widgetSchema = z.object({
@@ -44,6 +49,11 @@ export type PiRpcAgentDataDeps = {
   /** Null until the chat's journal is bound. */
   journal: () => Journal | null
   diagnostic: (message: string) => void
+}
+
+/** What one value adds to a history reply, which the session's byte limit counts. */
+function sentBytes({ key, format, payload }: AgentJournalAgentDataItem): number {
+  return jsonBytes({ key, format, payload }) + SENT_ROW_FIELDS_BYTES
 }
 
 /** A key too long for the journal keeps a readable head and stays distinct by digest. */
@@ -162,8 +172,7 @@ export class PiRpcAgentData {
     const rows: (Held & { key: string; sequence: number })[] = []
     journal.visitItems((_itemId, sequence, body) => {
       if (body.kind === 'agent-data' && !body.removed && !this.held.has(body.key)) {
-        const bytes = Buffer.byteLength(body.payload.head, 'utf8')
-        rows.push({ key: body.key, format: body.format, bytes, sequence })
+        rows.push({ key: body.key, format: body.format, bytes: sentBytes(body), sequence })
       }
     })
     for (const { key, format, bytes } of rows.sort((a, b) => a.sequence - b.sequence)) {
@@ -181,7 +190,13 @@ export class PiRpcAgentData {
       return
     }
     const payload = boundPayload(text, { inlineHeadBytes: AGENT_DATA_VALUE_MAX_BYTES })
-    const bytes = Buffer.byteLength(payload.head, 'utf8')
+    const body: AgentJournalAgentDataItem = {
+      kind: 'agent-data',
+      key,
+      format: next.format,
+      payload
+    }
+    const bytes = sentBytes(body)
     for (;;) {
       const previous = this.held.get(key)
       const keys = this.held.size + (previous ? 0 : 1)
@@ -198,7 +213,7 @@ export class PiRpcAgentData {
     }
     this.heldBytes += bytes - (this.held.get(key)?.bytes ?? 0)
     this.held.set(key, { format: next.format, bytes })
-    events.push(this.row(key, { kind: 'agent-data', key, format: next.format, payload }))
+    events.push(this.row(key, body))
   }
 
   private remove(key: string, events: ProviderTimelineEvent[]): void {

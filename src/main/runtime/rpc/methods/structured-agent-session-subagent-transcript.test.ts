@@ -34,7 +34,7 @@ async function open(
   client: Parameters<ReturnType<typeof dispatcher>['dispatchStreaming']>[2] = STRUCTURED_CLIENT,
   runtime: Record<string, unknown> = {}
 ) {
-  const replies: { ok: boolean; result?: unknown; error?: { message: string } }[] = []
+  const replies: { ok: boolean; result?: unknown; error?: { code: string; message: string } }[] = []
   await dispatcher(runtime, STRUCTURED_AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHODS).dispatchStreaming(
     { id: 'request-1', authToken: 'token', method: METHOD, params },
     (raw) => replies.push(JSON.parse(raw)),
@@ -70,17 +70,20 @@ describe('agentSession.subscribeSubagentTranscript', () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 
-  it('answers a host refusal and frees its subscription', async () => {
-    hostCalls.subscribeSubagentTranscript = vi.fn(async () => {
-      throw new Error('subagent_stream_limit')
-    })
-    const cleanupSubscription = vi.fn()
-    const [reply] = await open({ sessionId: SESSION, runId: 'run-1' }, STRUCTURED_CLIENT, {
-      cleanupSubscription
-    })
-    expect(reply).toMatchObject({ ok: false, error: { message: 'subagent_stream_limit' } })
-    expect(cleanupSubscription).toHaveBeenCalled()
-  })
+  it.each(['subagent_stream_limit', 'subagent_stream_unsupported'])(
+    'answers a %s refusal by its code and frees its subscription',
+    async (code) => {
+      hostCalls.subscribeSubagentTranscript = vi.fn(async () => {
+        throw new Error(code)
+      })
+      const cleanupSubscription = vi.fn()
+      const [reply] = await open({ sessionId: SESSION, runId: 'run-1' }, STRUCTURED_CLIENT, {
+        cleanupSubscription
+      })
+      expect(reply).toMatchObject({ ok: false, error: { code, message: code } })
+      expect(cleanupSubscription).toHaveBeenCalled()
+    }
+  )
 
   it.each([
     ['a client without structured sessions', { sessionId: SESSION, runId: 'r' }, []],

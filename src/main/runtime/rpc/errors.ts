@@ -16,6 +16,7 @@ import { COMPUTER_ERROR_CODES } from '../../../shared/runtime-types'
 import { TerminalSplitOutcomeError } from '../../../shared/terminal-split-outcome'
 import { LINEAR_ERROR_CODES } from '../../../shared/linear/agent-access'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session-host-authority'
+import { AGENT_SESSION_SUBAGENT_STREAM_ERROR_CODES } from '../../../shared/agent-session-subagent-transcript'
 import { LedgerError } from '../../../shared/ledger'
 import { IssuesError } from '../../../shared/issues/issues-error'
 import { McpServersError } from '../../../shared/mcp-servers/mcp-servers-error'
@@ -88,6 +89,7 @@ const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'selector_not_found',
   'selector_ambiguous',
   ...WORKTREE_TAG_ERROR_CODES,
+  ...AGENT_SESSION_SUBAGENT_STREAM_ERROR_CODES,
   'terminal_handle_stale',
   'terminal_not_writable',
   'terminal_exited',

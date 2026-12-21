@@ -6,6 +6,12 @@ import { AGENT_SESSION_ID_MAX_LENGTH } from './agent-session-wire'
 
 export const AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHOD = 'agentSession.subscribeSubagentTranscript'
 
+/** Why a stream was refused: the wire error's `code`, with the same text as its message. */
+export const AGENT_SESSION_SUBAGENT_STREAM_ERROR_CODES = [
+  'subagent_stream_limit',
+  'subagent_stream_unsupported'
+] as const
+
 export const subagentTranscriptParamsSchema = z.strictObject({
   sessionId: z.string().min(1).max(AGENT_SESSION_ID_MAX_LENGTH),
   runId: z.string().min(1).max(128)

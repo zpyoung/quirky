@@ -4,6 +4,7 @@
 
 import {
   AGENT_DATA_FORMATS,
+  type AgentDataChange,
   type AgentDataValue,
   type AgentSessionAgentDataFields
 } from '../../../shared/agent-session-agent-data'
@@ -65,37 +66,51 @@ export function agentDataFields(
     return { agentData: agentDataValues(rows) }
   }
   const set = [...rows].flatMap(([key, row]) => (sent.get(key) === row ? [] : agentDataValue(row)))
-  const removed = [...sent.keys()].filter((key) => !rows.has(key))
+  const removed = [...sent].flatMap(([key, row]) => {
+    const current = rows.get(key)
+    const held = agentDataValue(row).length > 0
+    return held && (!current || agentDataValue(current).length === 0) ? [key] : []
+  })
   return set.length > 0 || removed.length > 0 ? { agentDataChange: { set, removed } } : null
 }
 
-function chunkedByBytes(values: readonly AgentDataValue[], maxBytes: number): AgentDataValue[][] {
-  const chunks: AgentDataValue[][] = [[]]
+function chunkedByBytes<T>(entries: readonly T[], maxBytes: number): T[][] {
+  const chunks: T[][] = [[]]
   let bytes = 0
-  for (const value of values) {
-    const size = jsonBytes(value) + 1
+  for (const entry of entries) {
+    const size = jsonBytes(entry) + 1
     if (bytes + size > maxBytes && chunks.at(-1)!.length > 0) {
       chunks.push([])
       bytes = 0
     }
-    chunks.at(-1)!.push(value)
+    chunks.at(-1)!.push(entry)
     bytes += size
   }
   return chunks
 }
 
-/** `fields` over as many frames as `maxBytes` of values each needs: the first says what `fields`
- *  says of its share, and the rest add theirs as changes. */
+/** A removed key or a new value: the two never share a JSON type. */
+function agentDataChangeOf(entries: readonly (string | AgentDataValue)[]): AgentDataChange {
+  return {
+    set: entries.filter((entry) => typeof entry !== 'string'),
+    removed: entries.filter((entry) => typeof entry === 'string')
+  }
+}
+
+/** `fields` over as many frames as `maxBytes` of values and removed keys each needs: the first
+ *  says what `fields` says of its share, and the rest add theirs as changes. */
 export function splitAgentDataFields(
   fields: AgentSessionAgentDataFields,
   maxBytes: number
 ): AgentSessionAgentDataFields[] {
   const { agentData, agentDataChange } = fields
-  const [first = [], ...rest] = chunkedByBytes(agentData ?? agentDataChange?.set ?? [], maxBytes)
-  return [
-    agentDataChange
-      ? { agentDataChange: { set: first, removed: agentDataChange.removed } }
-      : { agentData: first },
-    ...rest.map((set) => ({ agentDataChange: { set, removed: [] } }))
-  ]
+  if (agentData) {
+    const [first = [], ...rest] = chunkedByBytes(agentData, maxBytes)
+    return [{ agentData: first }, ...rest.map((set) => ({ agentDataChange: { set, removed: [] } }))]
+  }
+  // removals go first, so no frame takes back what an earlier one set
+  const entries = [...(agentDataChange?.removed ?? []), ...(agentDataChange?.set ?? [])]
+  return chunkedByBytes<string | AgentDataValue>(entries, maxBytes).map((chunk) => ({
+    agentDataChange: agentDataChangeOf(chunk)
+  }))
 }
