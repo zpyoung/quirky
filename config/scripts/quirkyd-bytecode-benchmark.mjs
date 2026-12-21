@@ -132,10 +132,17 @@ async function buildCliVariants(directory, version) {
     source,
     [
       shebang,
-      'var __quirkyCliDirname=module.path,__quirkyCliFilename=module.filename;',
+      'var __quirkyCliDirname=__quirkyModulePath,__quirkyCliFilename=__quirkyModuleFilename;',
       ...body
     ].join('\n')
   )
+  // Bun also bakes in a literal module.path, but not one that a define introduces.
+  const cliPathDefines = [
+    '__dirname=__quirkyCliDirname',
+    '__filename=__quirkyCliFilename',
+    '__quirkyModulePath=module.path',
+    '__quirkyModuleFilename=module.filename'
+  ].flatMap((define) => ['--define', define])
   for (const [name, extraArgs] of [
     ['rebundled control', []],
     ['bytecode', ['--bytecode']]
@@ -146,10 +153,7 @@ async function buildCliVariants(directory, version) {
       '--target=bun',
       '--format=cjs',
       ...extraArgs,
-      '--define',
-      '__dirname=__quirkyCliDirname',
-      '--define',
-      '__filename=__quirkyCliFilename',
+      ...cliPathDefines,
       '--external',
       '*.node',
       '--outdir',
