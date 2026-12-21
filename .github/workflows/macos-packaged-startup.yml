@@ -191,6 +191,27 @@ jobs:
           if [ "$VERIFY" = true ]; then
             measure_build npm run verify:computer-native
           fi
+      - uses: ./.github/actions/install-node-dependencies
+        id: node-dependencies
+        with:
+          native-runtime: electron
+          cache-electron-package: 'true'
+          # control, parallel and both split trials match macOS PRs, which use no pnpm store.
+          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","split","candidate-split"]'), inputs.trial) && 'false' || 'true' }}
+          cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
+      # only the mobile web bundle needs these, and the portable JavaScript includes it prebuilt
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: steps.portable.outputs.variant == ''
+      - name: Report dependency setup
+        shell: bash
+        env:
+          TRIAL: ${{ inputs.trial || 'current' }}
+          STORE_HIT: ${{ steps.node-dependencies.outputs.pnpm-store-cache-hit }}
+          STARTED: ${{ steps.measurements.outputs.setup-started }}
+        run: |
+          printf 'Trial `%s` on `%s`: pnpm store exact hit %s, dependency setup %s s.\n\n' \
+            "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - wait: split-native
       - name: Prepare the signed older compatibility host
         id: module-baseline
         background: true
@@ -216,27 +237,6 @@ jobs:
           executable="$app/Contents/MacOS/Quirky"
           test -x "$executable"
           printf 'executable=%s\n' "$executable" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/install-node-dependencies
-        id: node-dependencies
-        with:
-          native-runtime: electron
-          cache-electron-package: 'true'
-          # control, parallel and both split trials match macOS PRs, which use no pnpm store.
-          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","split","candidate-split"]'), inputs.trial) && 'false' || 'true' }}
-          cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
-      # only the mobile web bundle needs these, and the portable JavaScript includes it prebuilt
-      - uses: ./.github/actions/install-mobile-dependencies
-        if: steps.portable.outputs.variant == ''
-      - name: Report dependency setup
-        shell: bash
-        env:
-          TRIAL: ${{ inputs.trial || 'current' }}
-          STORE_HIT: ${{ steps.node-dependencies.outputs.pnpm-store-cache-hit }}
-          STARTED: ${{ steps.measurements.outputs.setup-started }}
-        run: |
-          printf 'Trial `%s` on `%s`: pnpm store exact hit %s, dependency setup %s s.\n\n' \
-            "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
-      - wait: split-native
       - name: Build the ad-hoc startup package
         id: stock-package
         if: steps.portable.outputs.variant == ''
