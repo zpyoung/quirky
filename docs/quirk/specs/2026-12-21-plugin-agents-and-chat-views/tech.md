@@ -343,7 +343,7 @@ Built-in Pi becomes one profile with today's behavior. Replace each hard-coded `
 
 **Subagent list.** Write each `Agent` tool call as the journal's existing subagent block, with producer linkage, as the Claude and Codex drivers do, so today's roster shows it. The run id is the tool call id. Carry it in a new optional `runId` on the roster entry. Name, state, tokens and activity come from the tool's `details`.
 
-**Subagent transcripts.** Add the optional adapter method above to for it, forwarded by the router, and a streaming RPC `agentSession.subscribeSubagentTranscript` modelled on `agentSession.subscribeAvailability`. Frames go to subscribers, not the journal. At most 8 run at once; the ninth gets `subagent_stream_limit`. Unsubscribe on stream close and child exit. An agent that rejects the command returns `subagent_stream_unsupported`, as regular Pi does.
+**Subagent transcripts.** Add the optional adapter method above, forwarded by the router, and a streaming RPC `agentSession.subscribeSubagentTranscript` modelled on `agentSession.subscribeAvailability`. Frames go to subscribers, not the journal. At most 8 run at once; the ninth gets `subagent_stream_limit`. Unsubscribe on stream close and child exit. An agent that rejects the command returns `subagent_stream_unsupported`, as regular Pi does.
 
 ### ACP
 
