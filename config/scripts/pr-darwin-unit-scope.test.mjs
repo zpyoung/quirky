@@ -100,6 +100,28 @@ it('keeps Darwin when an ordinary-looking test path becomes a symlink', () => {
   expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
 })
 
+it('keeps Darwin when a searched blob cannot be read', () => {
+  const base = commit({ [ordinaryTest]: 'it("formats reports", format)' })
+  commit({ [ordinaryTest]: 'it("formats summaries", format)' })
+  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(false)
+  const blob = git('rev-parse', `HEAD:${ordinaryTest}`).trim()
+  rmSync(join(root, '.git/objects', blob.slice(0, 2), blob.slice(2)))
+  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
+})
+
+it('keeps Darwin instead of searching a large change', () => {
+  const base = commit({ [ordinaryTest]: 'it("formats", format)' })
+  commit(
+    Object.fromEntries(
+      Array.from({ length: 51 }, (_, index) => [
+        `src/renderer/src/components/Badge${index}.tsx`,
+        'export const text = "Show"'
+      ])
+    )
+  )
+  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
+})
+
 it('keeps Darwin without a usable base or nonempty diff', () => {
   const base = commit({ [ordinaryTest]: 'it("formats", format)' })
   expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)

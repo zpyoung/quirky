@@ -96,11 +96,13 @@ jobs:
       plan_mode: full
       plan_source_sha: ${{ needs.plan.outputs.source_sha }}
       plan_sha256: ${{ needs.plan.outputs.full_sha256 }}
-      run_macos: true
       run_relay_integration: true
       browser_contract: true
       artifact_prefix: reference-unit
       phase_diagnostics: ${{ github.event_name == 'workflow_dispatch' && inputs.reference_base != '' }}
+
+  darwin:
+    uses: ./.github/workflows/unit-darwin.yml
 
   cross-version-wire:
     uses: ./.github/workflows/unit-wire-compat.yml
@@ -130,7 +132,7 @@ jobs:
       compare_reference: true
 
   refresh:
-    needs: [full, cross-version-wire]
+    needs: [full, darwin, cross-version-wire]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
