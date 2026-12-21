@@ -156,3 +156,76 @@ describe('plugin settings lifecycle authority', () => {
     expect(service.refresh).toHaveBeenCalledOnce()
   })
 })
+
+describe('plugin approvals IPC', () => {
+  const handler = (channel: string) => {
+    const call = electronMocks.handle.mock.calls.find(([name]) => name === channel)
+    if (!call) {
+      throw new Error(`no handler for ${channel}`)
+    }
+    return call[1]
+  }
+
+  it('forgets a removed plugin’s decisions, view choices and switched-off views', async () => {
+    let settings: Record<string, unknown> = {
+      pluginApprovals: { 'lab.gone': { 'agent:a': {} }, 'lab.kept': { 'agent:a': {} } },
+      chatViewByAgent: { one: 'lab.gone/board', two: 'lab.kept/board', three: 'builtin' },
+      pluginViewsOff: { 'lab.gone/board': {}, 'lab.kept/board': {} }
+    }
+    const store = {
+      onSettingsChanged: vi.fn(),
+      getSettings: () => settings,
+      updateSettings: (updates: Record<string, unknown>) => {
+        settings = { ...settings, ...updates }
+      }
+    } as unknown as Store
+    let removed = false
+    const service = {
+      options: {
+        userDataPath: '/nonexistent-profile',
+        getPluginConsents: () => ({}),
+        getDisabledPlugins: () => []
+      },
+      whenReady: async () => {},
+      refresh: async () => {},
+      getDiscovered: () => (removed ? [] : [{ pluginKey: 'lab.gone', isDev: false }]),
+      removePlugin: async () => {
+        removed = true
+      }
+    } as unknown as PluginService
+    registerPluginHandlers(store, service)
+
+    await handler('plugins:remove')({ sender: { id: 1 } }, { pluginKey: 'lab.gone' })
+
+    expect(settings.pluginApprovals).toEqual({ 'lab.kept': { 'agent:a': {} } })
+    expect(settings.chatViewByAgent).toEqual({ two: 'lab.kept/board', three: 'builtin' })
+    expect(settings.pluginViewsOff).toEqual({ 'lab.kept/board': {} })
+  })
+
+  it('lists and decides for the local desktop', async () => {
+    const row = { pluginKey: 'lab.pibolt' }
+    const decide = vi.fn(async () => row)
+    const service = {
+      whenReady: async () => {},
+      approvals: { rows: async () => [row], decide }
+    } as unknown as PluginService
+    registerPluginHandlers({ onSettingsChanged: vi.fn() } as unknown as Store, service)
+
+    await expect(handler('plugins:approvals')({})).resolves.toEqual([row])
+    await expect(
+      handler('plugins:decideApproval')({}, { pluginKey: 'lab.pibolt' })
+    ).rejects.toThrow()
+    expect(decide).not.toHaveBeenCalled()
+    await expect(
+      handler('plugins:decideApproval')(
+        {},
+        {
+          pluginKey: 'lab.pibolt',
+          subject: { kind: 'view', id: 'board' },
+          reviewedFingerprint: 'sha256-view',
+          decision: 'approve'
+        }
+      )
+    ).resolves.toEqual({ kind: 'decided', row })
+  })
+})

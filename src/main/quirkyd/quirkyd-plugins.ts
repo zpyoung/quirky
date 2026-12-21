@@ -16,6 +16,7 @@ export function startQuirkydPlugins(
     hostEntryPath: join(__dirname, 'plugin-host-entry.js')
   })
   plugins.setRuntimeDelegate(runtime)
+  runtime.declarePluginApprovalsHeadless()
   bindPluginOwner(store, plugins)
   const report = () => console.warn('[plugins] Could not initialize headless plugin services')
   void plugins.initialize().catch(report)
@@ -24,7 +25,10 @@ export function startQuirkydPlugins(
       updates.pluginSystemEnabled !== undefined ||
       updates.devPluginPaths !== undefined ||
       updates.disabledPlugins !== undefined ||
-      updates.pluginConsents !== undefined
+      updates.pluginConsents !== undefined ||
+      updates.pluginApprovals !== undefined ||
+      updates.chatViewByAgent !== undefined ||
+      updates.pluginViewsOff !== undefined
     ) {
       void plugins.refresh().catch(report)
     }

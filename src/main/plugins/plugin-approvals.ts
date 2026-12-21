@@ -1,0 +1,304 @@
+import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
+import type {
+  ApprovedPluginAgent,
+  ApprovedPluginView,
+  PluginApprovalDecision,
+  PluginApprovalRecord,
+  PluginApprovalRow,
+  PluginApprovals,
+  PluginApprovalState,
+  PluginApprovalSubject
+} from '../../shared/plugins/plugin-approval'
+import type { PluginActivationState } from '../../shared/plugins/plugin-consent-state'
+import { resolveLoginShellEnvironment } from '../startup/login-shell-environment'
+import { pluginApprovalSubjectKey } from './plugin-approval-settings'
+import {
+  hasPluginSubjects,
+  pluginAgentCommandLine,
+  readPluginSubjects,
+  type PluginSubject,
+  type PluginViewSubject
+} from './plugin-approval-subjects'
+import {
+  isInvalidDiscoveredPlugin,
+  type DiscoveredPlugin,
+  type ValidDiscoveredPlugin
+} from './plugin-discovery'
+import type { PluginServiceOptions } from './plugin-service-options'
+
+/** Serves an approved view's files as `<scheme>://<content hash>/<percent-encoded path>`. */
+export const PLUGIN_VIEW_SCHEME = 'quirky-plugin-view'
+
+/** What approvals read from the service that owns plugins. */
+export type PluginApprovalHost = {
+  readonly options: Pick<PluginServiceOptions, 'approvalStore' | 'resolveLoginShellEnv'>
+  getDiscovered(): readonly DiscoveredPlugin[]
+  findValidPlugin(pluginKey: string): ValidDiscoveredPlugin | null
+  activationState(plugin: ValidDiscoveredPlugin): PluginActivationState
+  onChanged(listener: () => void): () => void
+}
+
+const grantKey = (plugin: ValidDiscoveredPlugin) => plugin.grantKey ?? plugin.pluginKey
+
+function approvalSubject(subject: PluginSubject): PluginApprovalSubject {
+  return {
+    kind: subject.kind,
+    id: subject.kind === 'agent' ? subject.harness.id : subject.view.id
+  }
+}
+
+function viewKeyOf({ plugin, view }: PluginViewSubject): string {
+  return `${grantKey(plugin)}/${view.id}`
+}
+
+function viewUrl(contentHash: string, path: string): string {
+  return `${PLUGIN_VIEW_SCHEME}://${contentHash}/${path.split('/').map(encodeURIComponent).join('/')}`
+}
+
+function approvalState(
+  record: PluginApprovalRecord | undefined,
+  fingerprint: string | null
+): PluginApprovalState {
+  if (!record) {
+    return 'pending'
+  }
+  return fingerprint !== null && record.fingerprint !== fingerprint ? 'changed' : record.decision
+}
+
+/** Files are read ahead and cached; decisions, enablement and removal are applied on every read, so
+ *  a synchronous caller never sees a revoked approval. */
+class HostPluginApprovals implements PluginApprovals {
+  private subjects: PluginSubject[] = []
+  private readonly listeners = new Set<() => void>()
+  private queued: Promise<void> | null = null
+  private tail: Promise<void> = Promise.resolve()
+  private published = JSON.stringify([[], []])
+
+  constructor(private readonly host: PluginApprovalHost) {
+    host.onChanged(() => {
+      void this.refresh().catch((error) =>
+        console.warn('[plugins] failed to read approval subjects:', error)
+      )
+    })
+  }
+
+  onChanged(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  async rows(): Promise<PluginApprovalRow[]> {
+    await this.refresh()
+    return this.current().map((subject) => this.row(subject))
+  }
+
+  async decide(decision: PluginApprovalDecision): Promise<PluginApprovalRow> {
+    await this.refresh()
+    const subject = this.current().find((entry) => {
+      const { kind, id } = approvalSubject(entry)
+      return (
+        entry.plugin.pluginKey === decision.pluginKey &&
+        kind === decision.subject.kind &&
+        id === decision.subject.id
+      )
+    })
+    const store = this.host.options.approvalStore
+    if (!subject || subject.fingerprint === null || !store) {
+      throw new Error('plugin_approval_unavailable')
+    }
+    if (subject.fingerprint !== decision.reviewedFingerprint) {
+      throw new Error('plugin_approval_stale')
+    }
+    const approvals = store.read()
+    const key = grantKey(subject.plugin)
+    store.write({
+      ...approvals,
+      [key]: {
+        ...approvals[key],
+        [pluginApprovalSubjectKey(decision.subject)]: {
+          decision: decision.decision === 'approve' ? 'approved' : 'declined',
+          fingerprint: subject.fingerprint,
+          ...(subject.kind === 'agent'
+            ? { commandLine: pluginAgentCommandLine(subject.harness) }
+            : {})
+        }
+      }
+    })
+    this.publish()
+    return this.row(subject)
+  }
+
+  approvedAgents(): ApprovedPluginAgent[] {
+    return this.current().flatMap((subject) => {
+      if (subject.kind !== 'agent') {
+        return []
+      }
+      const { plugin, harness, resolvedPath, fingerprint, iconDataUrl } = subject
+      const record = this.approvedRecord(subject)
+      if (!record) {
+        return []
+      }
+      const problem =
+        fingerprint === null
+          ? ('program-missing' as const)
+          : fingerprint === record.fingerprint
+            ? undefined
+            : ('changed' as const)
+      return [
+        {
+          agent: pluginAgentId(plugin.pluginKey, harness.id),
+          pluginKey: plugin.pluginKey,
+          pluginName: plugin.manifest.name,
+          harness,
+          rootDir: plugin.rootDir,
+          fingerprint: record.fingerprint,
+          resolvedPath,
+          ...(iconDataUrl ? { iconDataUrl } : {}),
+          ...(problem ? { problem } : {})
+        }
+      ]
+    })
+  }
+
+  approvedView(viewKey: string): ApprovedPluginView | null {
+    const subject = this.current().find(
+      (entry): entry is PluginViewSubject => entry.kind === 'view' && viewKeyOf(entry) === viewKey
+    )
+    if (!subject || this.approvedRecord(subject)?.fingerprint !== subject.fingerprint) {
+      return null
+    }
+    const { plugin, view, fingerprint, contentHash, requires } = subject
+    return fingerprint === null
+      ? null
+      : {
+          viewKey,
+          pluginKey: plugin.pluginKey,
+          title: view.title,
+          fingerprint,
+          contentHash,
+          entryUrl: viewUrl(contentHash, view.entry),
+          ...(view.style ? { styleUrl: viewUrl(contentHash, view.style) } : {}),
+          requires,
+          // Clients get agent ids, unlike a row's harness ids: they never compute one.
+          defaultFor: view.defaultFor.map((id) => pluginAgentId(plugin.pluginKey, id))
+        }
+  }
+
+  private refresh(): Promise<void> {
+    this.queued ??= this.tail.then(() => {
+      this.queued = null
+      return this.readSubjects()
+    })
+    this.tail = this.queued.catch(() => undefined)
+    return this.queued
+  }
+
+  private async readSubjects(): Promise<void> {
+    const resolveEnv =
+      this.host.options.resolveLoginShellEnv ??
+      (() => resolveLoginShellEnvironment({ keepCaptured: true }))
+    let env: Promise<NodeJS.ProcessEnv> | undefined
+    const plugins = this.host
+      .getDiscovered()
+      .filter(
+        (plugin): plugin is ValidDiscoveredPlugin =>
+          !isInvalidDiscoveredPlugin(plugin) &&
+          hasPluginSubjects(plugin) &&
+          this.host.activationState(plugin) !== 'disabled'
+      )
+    const subjects = await Promise.all(
+      plugins.map((plugin) => readPluginSubjects(plugin, () => (env ??= resolveEnv())))
+    )
+    this.subjects = subjects.flat()
+    this.publish()
+  }
+
+  /** Cached subjects whose plugin is still the one that was read, and not disabled. */
+  private current(): PluginSubject[] {
+    return this.subjects.filter(({ plugin }) => {
+      const now = this.host.findValidPlugin(plugin.pluginKey)
+      return (
+        now?.rootDir === plugin.rootDir &&
+        now.consentFingerprint === plugin.consentFingerprint &&
+        this.host.activationState(now) !== 'disabled'
+      )
+    })
+  }
+
+  private record(subject: PluginSubject): PluginApprovalRecord | undefined {
+    const approvals = this.host.options.approvalStore?.read()
+    return approvals?.[grantKey(subject.plugin)]?.[
+      pluginApprovalSubjectKey(approvalSubject(subject))
+    ]
+  }
+
+  /** The stored approval, only while the plugin's base consent also stands. */
+  private approvedRecord(subject: PluginSubject): PluginApprovalRecord | null {
+    const record = this.record(subject)
+    return record?.decision === 'approved' &&
+      this.host.activationState(subject.plugin) === 'approved'
+      ? record
+      : null
+  }
+
+  private row(subject: PluginSubject): PluginApprovalRow {
+    const { plugin, fingerprint } = subject
+    const record = this.record(subject)
+    const state = approvalState(record, fingerprint)
+    const base = {
+      pluginKey: plugin.pluginKey,
+      pluginName: plugin.manifest.name,
+      pluginVersion: plugin.manifest.version,
+      subject: approvalSubject(subject),
+      state,
+      fingerprint
+    }
+    if (subject.kind === 'view') {
+      const { view, problem } = subject
+      return {
+        ...base,
+        title: view.title,
+        ...(problem ? { problem } : {}),
+        view: { linked: plugin.isDev, defaultFor: [...view.defaultFor] }
+      }
+    }
+    const { harness, resolvedPath, sharedFolder } = subject
+    const commandLine = pluginAgentCommandLine(harness)
+    const previous = state === 'changed' ? record?.commandLine : undefined
+    return {
+      ...base,
+      title: harness.title,
+      ...(fingerprint === null ? { problem: 'program-missing' } : {}),
+      agent: {
+        driver: harness.driver,
+        commandLine,
+        resolvedPath,
+        ...(previous && JSON.stringify(previous) !== JSON.stringify(commandLine)
+          ? { previousCommandLine: previous }
+          : {}),
+        fullAccess: harness.driver === 'pi-rpc',
+        ...(harness.install ? { install: harness.install } : {}),
+        ...(sharedFolder ? { sharedFolder } : {})
+      }
+    }
+  }
+
+  private publish(): void {
+    const views = this.current().flatMap((subject) =>
+      subject.kind === 'view' ? (this.approvedView(viewKeyOf(subject)) ?? []) : []
+    )
+    const next = JSON.stringify([this.approvedAgents(), views])
+    if (next !== this.published) {
+      this.published = next
+      for (const listener of this.listeners) {
+        listener()
+      }
+    }
+  }
+}
+
+/** Approvals for the host's plugins. `onChanged` fires when what is approved, or its state on disk,
+ *  changes; before the first read of the files nothing is listed as approved. */
+export function createPluginApprovals(host: PluginApprovalHost): PluginApprovals {
+  return new HostPluginApprovals(host)
+}
