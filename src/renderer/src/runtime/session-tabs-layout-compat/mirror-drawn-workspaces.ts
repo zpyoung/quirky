@@ -2,7 +2,7 @@ import { parseExecutionHostId } from '../../../../shared/execution-host'
 import { buildHostIdByWorktreeId } from '@/lib/workspace-session-host-persistence'
 import type { HostIdByWorktreeId } from '@/lib/workspace-session-host-split'
 import type { AppState } from '@/store/types'
-import { isFrameDrawnServerWorkspace } from '../web-session-tabs-sync/frame-drawn-server-workspaces'
+import { isFrameDrawnServerWorkspace } from '../web-session-tabs-sync/frame-drawn-server-workspace-set'
 
 /**
  * Whether no layout frame draws a workspace: its paired server predates layout streams, so the
