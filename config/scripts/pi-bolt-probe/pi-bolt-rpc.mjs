@@ -43,6 +43,10 @@ function trackProcesses(child, marker) {
   const owned = new Map()
   const isOwned = ({ pid, started }) => owned.get(pid) === started
   const isRunning = () => child.exitCode === null && child.signalCode === null
+  let missedListing = false
+  const noteMissedListing = () => {
+    missedListing = true
+  }
 
   function adopt(processes, isRoot) {
     let fresh
@@ -85,7 +89,7 @@ function trackProcesses(child, marker) {
             adopt(processes, ({ pgid }) => pgid === child.pid)
           }
         })
-        .catch(() => {})
+        .catch(noteMissedListing)
     })
   }
 
@@ -106,7 +110,13 @@ function trackProcesses(child, marker) {
     }
   }
 
-  return { isRunning, record, killAll }
+  return {
+    isRunning,
+    record,
+    killAll,
+    noteMissedListing,
+    missedListing: () => missedListing
+  }
 }
 
 function settleWithin(promise, timeoutMs, message) {
@@ -298,14 +308,19 @@ export function startPiBoltRpc({ command, cwd, env, extensionPath, sessionDir, a
     if (child.pid === undefined) {
       return
     }
-    await tracker.record().catch(() => {})
+    await tracker.record().catch(tracker.noteMissedListing)
     child.stdin.end()
     signalGroup('SIGTERM')
     await settleWithin(exited, STOP_GRACE_MS, 'still running').catch(() => {})
     signalGroup('SIGKILL')
     await exited
     // tool commands run in their own process groups, which a group kill misses
-    await tracker.killAll().catch(() => {})
+    await tracker.killAll().catch(tracker.noteMissedListing)
+    if (tracker.missedListing()) {
+      console.warn(
+        'pi-bolt probe: processes could not be listed, so something pi-bolt started may still be running'
+      )
+    }
   }
 
   let stopping

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
 
@@ -152,6 +152,14 @@ export function saveResults(
   }
   mkdirSync(directory, { recursive: true })
   const file = path.join(directory, `${results.piBoltVersion}.json`)
-  writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`)
+  // beside the target, because a rename is only atomic within one volume
+  const temporary = `${file}.${process.pid}.tmp`
+  try {
+    writeFileSync(temporary, `${JSON.stringify(results, null, 2)}\n`)
+    renameSync(temporary, file)
+  } catch (error) {
+    rmSync(temporary, { force: true })
+    throw error
+  }
   return file
 }

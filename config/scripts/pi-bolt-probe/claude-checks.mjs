@@ -5,6 +5,8 @@ import { CouldNotCheckError, readProbeLog } from './probe-run.mjs'
 // Sonnet first, to keep plan use low
 const MODEL_IDS = ['claude-sonnet-5-6', 'claude-opus-5-6']
 const CLEARING_EDIT = 'clear_tool_uses_20250919'
+// pi-bolt's error for a reply it cannot read, so Claude did answer
+const UNREAD_COMPACTION = /Unhandled stop reason: compaction/
 
 const works = () => ({ status: 'works' })
 const doesNotWork = (expected, actual) => ({ status: 'does-not-work', expected, actual })
@@ -222,13 +224,19 @@ const signedCompaction = claudeCheck({
       responses.some((response) => response.block === 'compaction') &&
       responses.some((response) => response.stopReason === 'compaction')
     if (!summarized) {
-      if (summary.failure !== null) {
+      if (summary.failure !== null && !UNREAD_COMPACTION.test(summary.failure)) {
         return judgeFailure(summary.failure, {
           ...rejection,
           actual: 'it rejected the summary request'
         })
       }
-      throw new CouldNotCheckError('Claude returned no signed summary')
+      const sent = readEntries(context, 'claude-request').some(
+        (request) => request.stage === 'compact'
+      )
+      return doesNotWork(
+        'pi-bolt sends the summary request and shows the signed summary',
+        sent ? 'no signed summary came through pi-bolt' : 'pi-bolt never sent the summary request'
+      )
     }
 
     const before = readEntries(context, 'claude-response').length
