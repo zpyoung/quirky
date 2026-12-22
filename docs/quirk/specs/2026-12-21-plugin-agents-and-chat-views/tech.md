@@ -520,6 +520,7 @@ Justified by [The view kit](logic.md#the-view-kit) and [Proof and milestones](lo
 - `plugins/pi-bolt/` holds the plugin: the declaration (driver `pi-rpc`, command `pi-bolt`, label `Pi-Bolt`, supported `>=1.5.0 <2.0.0`, install `brew install opensec-git/tap/pi-bolt`) and, in milestone 2, a copy of the starter plus the status strip, which reads `status:` agent data.
 - It is not added to `config/plugin-projects.json`, so it doesn't ship inside the app. Install it from its folder or a release.
 - Milestone 1 ships it without a chat view.
+- **Departures from the mock.** An empty chat in Pi-Bolt's view stays blank, as in today's Chat, instead of saying Pi-Bolt is ready: the kit can't yet tell an empty chat from one still loading. The View menu sits in its own row above the view rather than in the header, so a view can't cover it.
 
 ## DO-NOT-CHANGE fences
 
