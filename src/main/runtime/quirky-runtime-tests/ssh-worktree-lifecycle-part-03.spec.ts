@@ -28,8 +28,8 @@ describe('QuirkyRuntimeService', () => {
       effectiveContent: null,
       localFilePath: '/remote/repo/.quirky/issue-command'
     })
-    await expect(runtime.writeRepoIssueCommand('id:repo-1', 'Ship it')).resolves.toEqual({
-      ok: true
-    })
+    await expect(runtime.writeRepoIssueCommand('id:repo-1', 'Ship it')).rejects.toThrow(
+      'Remote filesystem unavailable'
+    )
   })
 })

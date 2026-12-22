@@ -10,19 +10,12 @@ import type { LayoutCommand } from '../../../../shared/workspace-layout/workspac
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(
     async (_target: unknown, _method: string, _params: { command: LayoutCommand }) => ({
       ok: true,
       result: {}
     })
   )
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 
@@ -61,7 +54,6 @@ function installWorkspaceState(): void {
 }
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   installWorkspaceState()
   main = {
@@ -165,7 +157,7 @@ function expectMainMatchesWindow(): void {
   }
 }
 
-describe('restored editor tab moved to its owning workspace, layout-owner build', () => {
+describe('restored editor tab moved to its owning workspace', () => {
   it('records the move under the ids and group the window chose', () => {
     const oldId = openRestoredSource()
     applySent()
@@ -254,10 +246,10 @@ describe('restored editor tab moved to its owning workspace, layout-owner build'
     ])
   })
 
-  it('sends nothing when the move fails or the switch is off', () => {
+  it('sends nothing when the move fails', () => {
     const oldId = openRestoredSource()
     applySent()
-    const collidingId = useAppStore.getState().openFile(
+    useAppStore.getState().openFile(
       {
         filePath: FILE_PATH,
         relativePath: 'docs/readme.md',
@@ -270,12 +262,6 @@ describe('restored editor tab moved to its owning workspace, layout-owner build'
     )
     applySent()
     expect(reparent(oldId)).toEqual({ ok: false, reason: 'collision' })
-    expect(sentCommands()).toEqual([])
-    useAppStore.getState().closeFile(collidingId)
-    sentCommands()
-
-    mocks.layoutOwnerIsMain = false
-    expect(reparent(oldId).ok).toBe(true)
     expect(sentCommands()).toEqual([])
   })
 })

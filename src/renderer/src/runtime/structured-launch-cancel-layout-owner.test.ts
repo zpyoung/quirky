@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-// With QUIRKY_LAYOUT_OWNER=main, this machine's host is told about a cancel instead of the window
+// This machine's host is told about a cancel instead of the window
 // keeping a tombstone; paired hosts keep the tombstone in both orders.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/runtime-types'
@@ -9,17 +9,10 @@ import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { StructuredLaunchSlotOwner } from '@/lib/structured-agent-session-launch-slot'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   closeSession:
     vi.fn<(target: RuntimeClientTarget, sessionId: string) => Promise<'closed' | 'unsupported'>>(),
   callRuntime:
     vi.fn<(target: RuntimeClientTarget, method: string, params?: unknown) => Promise<unknown>>()
-}))
-
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/lib/structured-agent-session-launch-prompt', () => ({
   discardStructuredAgentSessionChatSends: vi.fn()
@@ -127,7 +120,6 @@ function pendingLaunch(executionHostId: ExecutionHostId, target: RuntimeClientTa
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
-  mocks.layoutOwnerIsMain = true
   mocks.closeSession.mockResolvedValue('closed')
   mocks.callRuntime.mockResolvedValue(undefined)
   resetStructuredAgentLaunchRegistryForTests()
@@ -197,16 +189,6 @@ describe('this machine, with main owning the layout', () => {
 
     expect(listener).toHaveBeenCalledTimes(2)
     expect(suppressCancelledStructuredSessionTabs(hostFrame(), LOCAL).tabs).toEqual([])
-  })
-
-  it('switch off: keeps the tombstone and leaves the close to the tab close, as today', () => {
-    mocks.layoutOwnerIsMain = false
-    pendingLaunch('local', LOCAL)
-
-    markStructuredAgentSessionLaunchCancelled(WORKTREE, SESSION, 'local', layoutOwner)
-
-    expect(hasStructuredAgentSessionLaunchCancellationTombstone(WORKTREE, SESSION)).toBe(true)
-    expect(mocks.closeSession).not.toHaveBeenCalled()
   })
 })
 

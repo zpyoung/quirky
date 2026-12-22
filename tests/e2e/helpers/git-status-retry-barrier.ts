@@ -1,6 +1,9 @@
 import type { ElectronApplication } from '@stablyai/playwright-test'
 
-type StatusArgs = { worktreePath?: string; admissionTier?: string }
+type StatusArgs = {
+  method?: string
+  params?: { worktree?: string; admissionTier?: string }
+}
 type StatusHandler = (event: unknown, args?: StatusArgs) => unknown
 type RetryBarrier = {
   captured: boolean
@@ -17,7 +20,7 @@ export async function installGitStatusRetryBarrier(
     const scope = globalThis as BarrierScope
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, StatusHandler> })
       ._invokeHandlers
-    const original = handlers.get('git:status')
+    const original = handlers.get('runtime:call')
     if (!original || scope.__gitStatusRetryBarrier) {
       throw new Error('Git status handler unavailable or retry barrier already installed')
     }
@@ -27,11 +30,12 @@ export async function installGitStatusRetryBarrier(
     })
     const state: RetryBarrier = { captured: false, release, original }
     scope.__gitStatusRetryBarrier = state
-    handlers.set('git:status', async (event, args) => {
+    handlers.set('runtime:call', async (event, args) => {
       if (
         !state.captured &&
-        args?.worktreePath === repoPath &&
-        args.admissionTier === 'interactive'
+        args?.method === 'git.status' &&
+        args.params?.worktree?.endsWith(repoPath) &&
+        args.params.admissionTier === 'interactive'
       ) {
         state.captured = true
         await pending
@@ -54,7 +58,7 @@ export async function restoreGitStatusRetryHandler(app: ElectronApplication): Pr
     }
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, StatusHandler> })
       ._invokeHandlers
-    handlers.set('git:status', state.original)
+    handlers.set('runtime:call', state.original)
     state.release()
     delete scope.__gitStatusRetryBarrier
   })

@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { FullGitObjectId } from './git-params'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
+import { OptionalExecutionHostId } from './worktree-params'
 
+/** `repoHostId` narrows a repo id set up on several hosts; older hosts drop it. */
 export const RepoSelector = z.object({
-  repo: requiredString('Missing repo selector')
+  repo: requiredString('Missing repo selector'),
+  repoHostId: OptionalExecutionHostId
 })
 
 export const EmptyParams = z.object({}).optional().default({})

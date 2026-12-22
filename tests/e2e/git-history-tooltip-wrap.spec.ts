@@ -67,9 +67,8 @@ test('keeps conventional commit-message lines intact in the history tooltip', as
   await waitForSessionReady(quirkyPage)
   await openSourceControlForWorktree(quirkyPage, testRepoPath, fixture.worktreePath)
 
-  const commitsToggle = quirkyPage.getByRole('button', { name: /Commits/ })
-  await expect(commitsToggle).toBeVisible()
-  await commitsToggle.click()
+  await quirkyPage.getByRole('button', { name: 'Change scope: All changes' }).click()
+  await quirkyPage.getByRole('menuitem', { name: 'Browse commits' }).click()
 
   const row = quirkyPage.getByTestId('git-history-row').filter({ hasText: subject })
   await expect(row).toBeVisible({ timeout: 10_000 })

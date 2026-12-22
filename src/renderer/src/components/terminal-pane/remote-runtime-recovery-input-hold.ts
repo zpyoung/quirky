@@ -24,6 +24,8 @@ type HeldInput = {
   buffer: PtyPreconnectInputBuffer
   /** Typed before the pane bound a terminal; settles when the connect that expects it ends. */
   beforeBind: boolean
+  /** Typed into a new terminal while it connects; answers whether that terminal may still take it. */
+  forNewTerminal?: () => boolean
 }
 
 /** One connect's claim on pre-bind typing; identity decides which connect may settle it. */
@@ -42,8 +44,16 @@ export type RemoteRuntimeRecoveryInputHold = {
   ) => Promise<boolean>
   /** Binds pre-bind typing to the terminal a connect restores; null (a fresh create) drops it. */
   expect: (endpoint: HeldEndpoint) => RestoredInputExpectation
+  /**
+   * Holds typing for the new terminal a connect creates, whichever it turns out to be. Anything
+   * typed at an earlier screen is dropped first.
+   */
+  expectNewTerminal: (mayDeliver: () => boolean) => RestoredInputExpectation
   /** Ends the latest connect's expectation: without a bound terminal its typing is dropped. */
-  settleExpectation: (expectation: RestoredInputExpectation, bound: boolean) => void
+  settleExpectation: (
+    expectation: RestoredInputExpectation,
+    bound: RemoteRuntimeInputEndpoint | null
+  ) => void
   /** Delivers held input to the endpoint it was typed into, or drops it if the pane rebound elsewhere. */
   release: (
     bound: RemoteRuntimeInputEndpoint,
@@ -101,6 +111,18 @@ export function createRemoteRuntimeRecoveryInputHold(
     return held.buffer
   }
 
+  /** False when startup work now owns the new terminal, so typing must not run ahead of it. */
+  const nameNewTerminal = (current: HeldInput, bound: RemoteRuntimeInputEndpoint): boolean => {
+    if (!current.forNewTerminal) {
+      return true
+    }
+    if (!current.forNewTerminal()) {
+      return false
+    }
+    current.endpoint ??= bound
+    return true
+  }
+
   return {
     isHolding: () => held?.buffer.isBuffering() === true,
     hasPendingInput: () => held?.buffer.hasPendingInput() === true,
@@ -128,6 +150,16 @@ export function createRemoteRuntimeRecoveryInputHold(
       expected.beforeBind = true
       return expectation
     },
+    expectNewTerminal(mayDeliver) {
+      const expectation: RestoredInputExpectation = { endpoint: null }
+      latestExpectation = expectation
+      if (!held?.forNewTerminal || !held.beforeBind || !held.buffer.isBuffering()) {
+        discard()
+        held = newHold(null, true)
+      }
+      held.forNewTerminal = mayDeliver
+      return expectation
+    },
     settleExpectation(expectation, bound) {
       if (expectation !== latestExpectation) {
         return
@@ -136,7 +168,7 @@ export function createRemoteRuntimeRecoveryInputHold(
       if (!held?.beforeBind) {
         return
       }
-      if (bound) {
+      if (bound && nameNewTerminal(held, bound)) {
         held.beforeBind = false
       } else {
         discard()
@@ -147,7 +179,11 @@ export function createRemoteRuntimeRecoveryInputHold(
       if (!current) {
         return
       }
-      if (!current.endpoint || !isSameRemoteRuntimeInputEndpoint(current.endpoint, bound)) {
+      if (
+        !nameNewTerminal(current, bound) ||
+        !current.endpoint ||
+        !isSameRemoteRuntimeInputEndpoint(current.endpoint, bound)
+      ) {
         discard()
         if (current.beforeBind) {
           // Why: the restored screen still shows the original terminal until its connect settles.

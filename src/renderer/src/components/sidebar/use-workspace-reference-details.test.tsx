@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type * as VisibleReviewTargets from '@/store/github/visible-hosted-review-refresh-targets'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { useWorkspaceReferenceDetails } from './use-workspace-reference-details'
 import { useVisibleHostedReviewRefresh } from '@/app-shell/use-visible-hosted-review-refresh'
 import { readWorkspaceReferenceDetails } from './workspace-reference-detail-read'
@@ -54,7 +55,7 @@ beforeEach(() => {
   mocks.web = false
   Object.defineProperty(window, 'api', {
     configurable: true,
-    value: { hostedReview: { forBranch: read } }
+    value: { runtime: localRuntimeApi({ 'hostedReview.forBranch': read }) }
   })
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
   read.mockResolvedValue(null)

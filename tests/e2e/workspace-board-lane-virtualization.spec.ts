@@ -1,14 +1,38 @@
+import type { Page } from '@stablyai/playwright-test'
+import type { AppState } from '../../src/renderer/src/store/types'
 import { test, expect } from './helpers/quirky-app'
 import {
   waitForActiveWorktree,
   waitForSessionReady,
-  waitForSettledWorktreeRecords
+  waitForSettledWorktreeRecords,
+  waitForStartupWorktreeRefresh
 } from './helpers/store'
 
 const SEEDED_WORKSPACE_COUNT = 300
 const MARQUEE_WORKSPACE_COUNT = 102
 const MANY_LANE_COUNT = 21
 const CARDS_PER_LANE = 100
+
+/** Any later worktree event would replace the seeded rows with the ones on disk. */
+async function holdWorktreeRefetches(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const store = window.__store
+    if (!store) {
+      throw new Error('window.__store is not available')
+    }
+    const { fetchWorktrees }: Pick<AppState, 'fetchWorktrees'> = store.getState()
+    // a new action identity reruns startup, so refetches are held only once that has finished
+    store.setState({
+      startupWorktreeRefreshCompleted: false,
+      fetchWorktrees: (...args: Parameters<AppState['fetchWorktrees']>) =>
+        store.getState().startupWorktreeRefreshCompleted
+          ? new Promise<never>(() => {})
+          : // SAFETY: passes the original's own result through; the overloads differ only in its type
+            (fetchWorktrees(...args) as Promise<never>)
+    })
+  })
+  await waitForStartupWorktreeRefresh(page)
+}
 
 /**
  * Why: the board used to mount every workspace card in every lane in one
@@ -21,6 +45,7 @@ test.describe('Workspace board lane virtualization', () => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
     await waitForSettledWorktreeRecords(quirkyPage)
+    await holdWorktreeRefetches(quirkyPage)
   })
 
   test('mounts a window of cards for a large lane and keeps lane indexes', async ({

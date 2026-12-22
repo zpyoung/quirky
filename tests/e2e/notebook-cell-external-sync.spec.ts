@@ -94,13 +94,14 @@ for (const reload of ['source', 'reorder'] as const) {
     await quirkyPage.screenshot({ path: testInfo.outputPath('external-reload-cell-edit.png') })
     await quirkyPage.getByRole('button', { name: 'Save notebook', exact: true }).click()
     const editedFirst = { ...updatedFirst, source: `${updatedFirst.source}!` }
+    // the save truncates then writes, so the file is only whole once the tab is clean
+    await expect.poll(() => fileIsDirty(quirkyPage)).toBe(false)
     await expect
       .poll(async () => {
         const saved = parseIpynb(await readFile(filePath, 'utf8'))
         return saved.cells.map(({ id, source }) => ({ id, source }))
       })
       .toEqual(reload === 'source' ? [editedFirst, updatedSecond] : [updatedSecond, editedFirst])
-    await expect.poll(() => fileIsDirty(quirkyPage)).toBe(false)
     await quirkyPage.screenshot({ path: testInfo.outputPath('external-reload-cell-saved.png') })
   })
 }

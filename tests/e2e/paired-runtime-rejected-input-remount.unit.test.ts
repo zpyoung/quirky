@@ -302,6 +302,7 @@ describe('host-rejected paired-runtime input reaches a pane remount', () => {
       activeWorkspaceExecutionHostId: `runtime:${ENVIRONMENT_ID}`,
       tabsByWorktree: { 'wt-1': [{ id: 'tab-1', ptyId: REMOTE_PTY_ID }] },
       ptyIdsByTabId: { 'tab-1': [REMOTE_PTY_ID] },
+      terminalPaneStartsByPaneKey: {},
       terminalLayoutsByTabId: {
         'tab-1': {
           root: { type: 'leaf', leafId: LEAF_ID },

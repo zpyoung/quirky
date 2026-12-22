@@ -1,4 +1,6 @@
 import { defineMethod } from '../core'
+import { hostQualifiedRepoSelector } from '../../runtime-repo-selector'
+import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { normalizeGitLabIssueListArgs } from '../../../gitlab/gitlab-preload-args'
 import { toGitLabJobLogExcerptResult } from '../../../../shared/gitlab-job-log-excerpt'
 import {
@@ -24,6 +26,10 @@ import {
   WorkItemsList
 } from '../../../../shared/rpc-contract/gitlab-params'
 
+function gitLabRepoSelector(params: { repo: string; repoHostId?: ExecutionHostId }) {
+  return hostQualifiedRepoSelector(params.repo, params.repoHostId)
+}
+
 export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.listMRs',
@@ -31,7 +37,7 @@ export const GITLAB_METHODS = [
     params: MergeRequestsList,
     handler: async (params, { runtime }) =>
       runtime.listGitLabRepoMRs(
-        params.repo,
+        gitLabRepoSelector(params),
         params.state,
         params.page,
         params.perPage,
@@ -45,7 +51,7 @@ export const GITLAB_METHODS = [
     params: WorkItemsList,
     handler: async (params, { runtime }) =>
       runtime.listGitLabRepoWorkItems(
-        params.repo,
+        gitLabRepoSelector(params),
         params.state,
         params.page,
         params.perPage,
@@ -59,7 +65,7 @@ export const GITLAB_METHODS = [
     handler: async (params, { runtime }) => {
       const normalized = normalizeGitLabIssueListArgs(params)
       return runtime.listGitLabRepoIssues(
-        params.repo,
+        gitLabRepoSelector(params),
         normalized.state,
         normalized.assignee,
         normalized.limit,
@@ -71,7 +77,7 @@ export const GITLAB_METHODS = [
     name: 'gitlab.todos',
     permission: 'workspace',
     params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoTodos(params.repo)
+    handler: async (params, { runtime }) => runtime.listGitLabRepoTodos(gitLabRepoSelector(params))
   }),
   defineMethod({
     name: 'gitlab.diagnoseAuth',
@@ -89,48 +95,69 @@ export const GITLAB_METHODS = [
     name: 'gitlab.listLabels',
     permission: 'workspace',
     params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoLabels(params.repo)
+    handler: async (params, { runtime }) => runtime.listGitLabRepoLabels(gitLabRepoSelector(params))
   }),
   defineMethod({
     name: 'gitlab.listAssignableUsers',
     permission: 'workspace',
     params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoAssignableUsers(params.repo)
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoAssignableUsers(gitLabRepoSelector(params))
   }),
   defineMethod({
     name: 'gitlab.createIssue',
     permission: 'workspace',
     params: CreateIssue,
     handler: async (params, { runtime }) =>
-      runtime.createGitLabRepoIssue(params.repo, params.title, params.body)
+      runtime.createGitLabRepoIssue(gitLabRepoSelector(params), params.title, params.body)
   }),
   defineMethod({
     name: 'gitlab.updateIssue',
     permission: 'workspace',
     params: UpdateIssue,
     handler: async (params, { runtime }) =>
-      runtime.updateGitLabRepoIssue(params.repo, params.number, params.updates, params.projectRef)
+      runtime.updateGitLabRepoIssue(
+        gitLabRepoSelector(params),
+        params.number,
+        params.updates,
+        params.projectRef
+      )
   }),
   defineMethod({
     name: 'gitlab.addIssueComment',
     permission: 'workspace',
     params: AddIssueComment,
     handler: async (params, { runtime }) =>
-      runtime.addGitLabRepoIssueComment(params.repo, params.number, params.body, params.projectRef)
+      runtime.addGitLabRepoIssueComment(
+        gitLabRepoSelector(params),
+        params.number,
+        params.body,
+        params.projectRef
+      )
   }),
   defineMethod({
     name: 'gitlab.addMRComment',
     permission: 'workspace',
     params: AddMRComment,
     handler: async (params, { runtime }) =>
-      runtime.addGitLabRepoMRComment(params.repo, params.iid, params.body, params.projectRef)
+      runtime.addGitLabRepoMRComment(
+        gitLabRepoSelector(params),
+        params.iid,
+        params.body,
+        params.projectRef
+      )
   }),
   defineMethod({
     name: 'gitlab.addMRInlineComment',
     permission: 'workspace',
     params: AddMRInlineComment,
     handler: async (params, { runtime }) =>
-      runtime.addGitLabRepoMRInlineComment(params.repo, params.iid, params.input, params.projectRef)
+      runtime.addGitLabRepoMRInlineComment(
+        gitLabRepoSelector(params),
+        params.iid,
+        params.input,
+        params.projectRef
+      )
   }),
   defineMethod({
     name: 'gitlab.resolveMRDiscussion',
@@ -138,7 +165,7 @@ export const GITLAB_METHODS = [
     params: ResolveMRDiscussion,
     handler: async (params, { runtime }) =>
       runtime.resolveGitLabRepoMRDiscussion(
-        params.repo,
+        gitLabRepoSelector(params),
         params.iid,
         params.discussionId,
         params.resolved,
@@ -151,7 +178,7 @@ export const GITLAB_METHODS = [
     params: JobTrace,
     handler: async (params, { runtime }) => {
       const result = await runtime.getGitLabRepoJobTrace(
-        params.repo,
+        gitLabRepoSelector(params),
         params.jobId,
         params.projectRef
       )
@@ -163,7 +190,7 @@ export const GITLAB_METHODS = [
     permission: 'workspace',
     params: RetryJob,
     handler: async (params, { runtime }) =>
-      runtime.retryGitLabRepoJob(params.repo, params.jobId, params.projectRef)
+      runtime.retryGitLabRepoJob(gitLabRepoSelector(params), params.jobId, params.projectRef)
   }),
   defineMethod({
     name: 'gitlab.mergeMR',
@@ -171,7 +198,7 @@ export const GITLAB_METHODS = [
     params: MergeMr,
     handler: async (params, { runtime }) =>
       runtime.mergeGitLabRepoMR(
-        params.repo,
+        gitLabRepoSelector(params),
         params.iid,
         params.method,
         params.projectRef,
@@ -183,14 +210,24 @@ export const GITLAB_METHODS = [
     permission: 'workspace',
     params: UpdateMrState,
     handler: async (params, { runtime }) =>
-      runtime.updateGitLabRepoMRState(params.repo, params.iid, params.state, params.projectRef)
+      runtime.updateGitLabRepoMRState(
+        gitLabRepoSelector(params),
+        params.iid,
+        params.state,
+        params.projectRef
+      )
   }),
   defineMethod({
     name: 'gitlab.updateMR',
     permission: 'workspace',
     params: UpdateMr,
     handler: async (params, { runtime }) =>
-      runtime.updateGitLabRepoMR(params.repo, params.iid, params.updates, params.projectRef)
+      runtime.updateGitLabRepoMR(
+        gitLabRepoSelector(params),
+        params.iid,
+        params.updates,
+        params.projectRef
+      )
   }),
   defineMethod({
     name: 'gitlab.updateMRReviewers',
@@ -198,7 +235,7 @@ export const GITLAB_METHODS = [
     params: UpdateMrReviewers,
     handler: async (params, { runtime }) =>
       runtime.updateGitLabRepoMRReviewers(
-        params.repo,
+        gitLabRepoSelector(params),
         params.iid,
         params.reviewerIds,
         params.projectRef
@@ -210,7 +247,7 @@ export const GITLAB_METHODS = [
     params: WorkItemDetails,
     handler: async (params, { runtime }) =>
       runtime.getGitLabRepoWorkItemDetails(
-        params.repo,
+        gitLabRepoSelector(params),
         params.iid,
         params.type,
         params.projectRef,
@@ -223,7 +260,7 @@ export const GITLAB_METHODS = [
     params: WorkItemByPath,
     handler: async (params, { runtime }) =>
       runtime.getGitLabRepoWorkItemByPath(
-        params.repo,
+        gitLabRepoSelector(params),
         { host: params.host, path: params.path },
         params.iid,
         params.type

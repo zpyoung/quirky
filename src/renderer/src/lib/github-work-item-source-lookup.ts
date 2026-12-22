@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import type { GitHubWorkItem, GitHubWorkItemDetails } from '../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../shared/task-source-context'
 import type { GitHubOwnerRepo } from '../../../shared/github/pull-request-types'
@@ -43,30 +44,16 @@ export async function lookupGitHubWorkItemForSource(
   args: GitHubWorkItemLookupArgs
 ): Promise<GitHubWorkItem | null> {
   const target = getGitHubSourceRuntimeTarget(args.sourceContext)
-  const item =
-    target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
-          target,
-          'github.workItem',
-          {
-            repo: runtimeRepoId(args),
-            number: args.number,
-            type: args.type
-          },
-          { timeoutMs: 30_000 }
-        )
-      : await window.api.gh.workItem({
-          repoPath: args.repoPath,
-          repoId: args.repoId,
-          ...(args.sourceContext?.provider === 'github'
-            ? {
-                sourceContext: args.sourceContext,
-                repoOwnerExecutionHostId: args.sourceContext.hostId
-              }
-            : {}),
-          number: args.number,
-          type: args.type
-        })
+  const item = await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+    target,
+    'github.workItem',
+    {
+      ...gitHubRepoParams(target, runtimeRepoId(args), args),
+      number: args.number,
+      type: args.type
+    },
+    { timeoutMs: 30_000 }
+  )
   return item ? ({ ...item, repoId: args.repoId } as GitHubWorkItem) : null
 }
 
@@ -74,34 +61,19 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   args: GitHubWorkItemByOwnerRepoLookupArgs
 ): Promise<GitHubWorkItem | null> {
   const target = getGitHubSourceRuntimeTarget(args.sourceContext)
-  const item =
-    target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
-          target,
-          'github.workItemByOwnerRepo',
-          {
-            repo: runtimeRepoId(args),
-            owner: args.owner,
-            ownerRepo: args.repo,
-            ...(args.host ? { host: args.host } : {}),
-            number: args.number,
-            type: args.type
-          },
-          { timeoutMs: 30_000 }
-        )
-      : await window.api.gh.workItemByOwnerRepo({
-          repoPath: args.repoPath,
-          repoId: args.repoId,
-          sourceContext: args.sourceContext,
-          ...(args.sourceContext?.provider === 'github'
-            ? { repoOwnerExecutionHostId: args.sourceContext.hostId }
-            : {}),
-          owner: args.owner,
-          repo: args.repo,
-          ...(args.host ? { host: args.host } : {}),
-          number: args.number,
-          type: args.type
-        })
+  const item = await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+    target,
+    'github.workItemByOwnerRepo',
+    {
+      ...gitHubRepoParams(target, runtimeRepoId(args), args),
+      owner: args.owner,
+      ownerRepo: args.repo,
+      ...(args.host ? { host: args.host } : {}),
+      number: args.number,
+      type: args.type
+    },
+    { timeoutMs: 30_000 }
+  )
   return item ? ({ ...item, repoId: args.repoId } as GitHubWorkItem) : null
 }
 
@@ -113,28 +85,19 @@ export async function lookupGitHubWorkItemDetailsForSource(
     sourceContext,
     repoOwnerExecutionHostId: args.repoOwnerExecutionHostId
   })
-  if (target.kind === 'environment') {
-    return callRuntimeRpc<GitHubWorkItemDetails | null>(
-      target,
-      'github.workItemDetails',
-      {
-        repo: getGitHubRuntimeRepoId(sourceContext, args.repoId),
-        number: args.number,
-        type: args.type,
-        ...(args.userRefresh ? { userRefresh: true } : {})
-      },
-      { timeoutMs: 30_000 }
-    )
-  }
-  const owner = args.repoOwnerExecutionHostId ?? sourceContext?.hostId
-  return window.api.gh.workItemDetails({
-    repoPath: args.repoPath,
-    repoId: args.repoId,
-    sourceContext: args.sourceContext,
-    ...(owner ? { repoOwnerExecutionHostId: owner } : {}),
-    number: args.number,
-    type: args.type,
-    ...(args.ownerRepo ? { ownerRepo: args.ownerRepo } : {}),
-    ...(args.userRefresh ? { userRefresh: true } : {})
-  })
+  return callRuntimeRpc<GitHubWorkItemDetails | null>(
+    target,
+    'github.workItemDetails',
+    {
+      ...gitHubRepoParams(target, getGitHubRuntimeRepoId(sourceContext, args.repoId), {
+        ...args,
+        sourceContext
+      }),
+      number: args.number,
+      type: args.type,
+      ...(args.ownerRepo ? { ownerRepo: args.ownerRepo } : {}),
+      ...(args.userRefresh ? { userRefresh: true } : {})
+    },
+    { timeoutMs: 30_000 }
+  )
 }

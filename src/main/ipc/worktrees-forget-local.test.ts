@@ -12,8 +12,7 @@ import {
   advertisedUrlWatcherForgetWorktreeMock,
   killAllProcessesForWorktreeMock,
   clearProviderPtyStateMock,
-  getLocalPtyProviderMock,
-  hasHooksFileMock
+  getLocalPtyProviderMock
 } from './worktrees-test-module-mocks'
 import { handlers, mainWindow, setupWorktreeHandlers, store } from './worktrees-test-harness'
 import type { WorktreeRuntimeStub } from './worktrees-test-runtime-stub'
@@ -491,82 +490,6 @@ describe('worktree execution-host disambiguation', () => {
     ).rejects.toThrow('Repo not found: repo-shared')
 
     expect(removeWorktreeMock).not.toHaveBeenCalled()
-  })
-
-  it('inspects hooks on the requested host when repo ids collide', async () => {
-    const localRepo = {
-      id: 'repo-shared',
-      path: '/local/repo',
-      displayName: 'local',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    const sshRepo = {
-      ...localRepo,
-      path: '/remote/repo',
-      connectionId: 'conn-1'
-    }
-    store.getRepos.mockReturnValue([localRepo, sshRepo])
-
-    // Why: this process serves no SSH filesystem, so the SSH host answers error, never local hooks.
-    await expect(
-      handlers['hooks:check'](null, {
-        repoId: 'repo-shared',
-        hostId: 'ssh:conn-1'
-      })
-    ).resolves.toEqual({
-      status: 'error',
-      hasHooks: false,
-      hooks: null,
-      mayNeedUpdate: false
-    })
-    expect(hasHooksFileMock).not.toHaveBeenCalled()
-  })
-
-  it('fails hook inspection closed when duplicate repo ids omit the host', async () => {
-    const localRepo = {
-      id: 'repo-shared',
-      path: '/local/repo',
-      displayName: 'local',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    const sshRepo = { ...localRepo, path: '/remote/repo', connectionId: 'conn-1' }
-    store.getRepos.mockReturnValue([localRepo, sshRepo])
-
-    await expect(handlers['hooks:check'](null, { repoId: 'repo-shared' })).resolves.toEqual({
-      status: 'error',
-      hasHooks: false,
-      hooks: null,
-      mayNeedUpdate: false
-    })
-    expect(getSshFilesystemProviderMock).not.toHaveBeenCalled()
-    expect(hasHooksFileMock).not.toHaveBeenCalled()
-  })
-
-  it('inspects setup-script imports on the requested host when repo ids collide', async () => {
-    const localRepo = {
-      id: 'repo-shared',
-      path: '/local/repo',
-      displayName: 'local',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    const sshRepo = {
-      ...localRepo,
-      path: '/remote/repo',
-      connectionId: 'conn-1'
-    }
-    store.getRepos.mockReturnValue([localRepo, sshRepo])
-    store.getRepo.mockReturnValue(localRepo)
-
-    // Why: this process serves no SSH filesystem, so the SSH host offers no imports.
-    await expect(
-      handlers['hooks:inspectSetupScriptImports'](null, {
-        repoId: 'repo-shared',
-        hostId: 'ssh:conn-1'
-      })
-    ).resolves.toEqual([])
   })
 
   it('does not coalesce forget requests for the same id on different hosts', async () => {

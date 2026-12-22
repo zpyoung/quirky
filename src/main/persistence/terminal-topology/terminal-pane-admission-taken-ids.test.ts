@@ -1,11 +1,9 @@
 // Every pane write, a client's layout.apply or a terminal main starts, goes through one guard that
 // keeps a closed tab closed; a client's own ids are also refused when another tab holds them.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../../shared/constants'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import { admitPaneToSession, applyCommandToSession } from './terminal-pane-admission'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const HOST = 'local'
 const WORKTREE = 'repo-1::/workspace'

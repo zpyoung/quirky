@@ -1,7 +1,4 @@
-import { callAbortableRuntimeEnvironment } from '../../runtime/abortable-runtime-environment-call'
-import { unwrapRuntimeRpcResult } from '../../runtime/runtime-rpc-result'
 import type { PreloadApi } from '../../../../preload/api-types'
-import type { SearchResult } from '../../../../shared/code-search-types'
 import { assertFileMutationOwnershipCapability } from '../../../../shared/file-mutation-ownership'
 import type { DirEntry } from '../../../../shared/filesystem-entry-types'
 import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
@@ -24,7 +21,6 @@ import { isMissingPathError, resolveRuntimeFilePath } from './web-runtime-worktr
 import { noopUnsubscribe } from './web-storage'
 
 export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
-  const searches = new Map<string, AbortController>()
   return {
     prepareDroppedPaths: async () => {
       throw new Error('Preparing dropped file paths is not supported in the web client')
@@ -87,12 +83,6 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     cancelDownloadedFile: async () => {
       throw new Error('Remote file download is unavailable in paired web clients.')
     },
-    listMarkdownDocuments: async ({ rootPath }) => {
-      const file = await resolveRuntimeFilePath(rootPath)
-      return callRuntimeResult('files.listMarkdownDocuments', {
-        worktree: toRuntimeWorktreeSelector(file.worktree.id)
-      })
-    },
     ...createWebFileMutationMethods({
       captureSession: captureWebFileMutationSession
     }),
@@ -116,55 +106,6 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
           return false
         }
         throw error
-      }
-    },
-    listFiles: async ({ rootPath, excludePaths }) => {
-      const file = await resolveRuntimeFilePath(rootPath)
-      const result = await callRuntimeResult<{ files: { relativePath: string }[] }>(
-        'files.listAll',
-        {
-          worktree: toRuntimeWorktreeSelector(file.worktree.id),
-          excludePaths
-        }
-      )
-      return result.files.map((entry) => entry.relativePath)
-    },
-    cancelListFiles: async () => {
-      // Why: paired-web lists files over runtime RPC with its own timeout; there's no host-side scan to abort here.
-    },
-    cancelSearch: async ({ requestToken }) => {
-      searches.get(requestToken)?.abort()
-    },
-    search: async (args) => {
-      const controller = new AbortController()
-      if (args.requestToken) {
-        searches.get(args.requestToken)?.abort()
-        searches.set(args.requestToken, controller)
-      }
-      try {
-        const file = await resolveRuntimeFilePath(args.rootPath)
-        const response = await callAbortableRuntimeEnvironment(
-          requireActiveEnvironment().id,
-          'files.search',
-          {
-            worktree: toRuntimeWorktreeSelector(file.worktree.id),
-            query: args.query,
-            caseSensitive: args.caseSensitive,
-            wholeWord: args.wholeWord,
-            useRegex: args.useRegex,
-            includePattern: args.includePattern,
-            excludePattern: args.excludePattern,
-            maxResults: args.maxResults
-          },
-          15_000,
-          controller.signal
-        )
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: files.search publishes the same SearchResult contract as the native bridge.
-        return unwrapRuntimeRpcResult(response as RuntimeRpcResponse<SearchResult>)
-      } finally {
-        if (args.requestToken && searches.get(args.requestToken) === controller) {
-          searches.delete(args.requestToken)
-        }
       }
     },
     importExternalPaths: async () => ({ results: [] }),

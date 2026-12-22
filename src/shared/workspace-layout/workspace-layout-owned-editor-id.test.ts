@@ -1,7 +1,7 @@
 // Editor tabs under an owner-qualified id (a floating file, a second owner of a path, a tab moved
 // to its file's workspace) keep every fact main matches to their file by id.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host'
 import { ownedEditorFileId } from '../workspace-session-pane-ownership'
@@ -12,17 +12,6 @@ import { saveWorkspaceLayout } from './workspace-layout-save'
 import { testContext } from './workspace-layout-command.test-fixture'
 import { addWorkspace, emptySession, GIT_KEY } from './workspace-layout-session.test-fixture'
 import { tabExecutionHostId } from './workspace-layout-tab-host'
-
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
-
-beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
-})
 
 const onDisk = (session: WorkspaceSessionState): unknown => JSON.parse(JSON.stringify(session))
 
@@ -62,7 +51,7 @@ function previewUnderOwnedId(
   return { session, fileId }
 }
 
-describe('editor tabs under an owned id, layout-owner build', () => {
+describe('editor tabs under an owned id', () => {
   it.each([
     ['a floating file', FLOATING_TERMINAL_WORKTREE_ID],
     ['a git workspace file', GIT_KEY]
@@ -114,14 +103,5 @@ describe('editor tabs under an owned id, layout-owner build', () => {
       testContext()
     )
     expect(closed.ok && closed.model.workspaces[GIT_KEY]!.editorFiles).toEqual([])
-  })
-
-  it('match by path alone when the switch is off, as a headless host saves today', () => {
-    mocks.layoutOwnerIsMain = false
-    const { session } = previewUnderOwnedId(GIT_KEY, '/Users/dev/quirky/README.md')
-
-    const saved = saveWorkspaceLayout(load(session))
-
-    expect(saved.openFilesByWorktree?.[GIT_KEY]?.[0]?.isPreview).toBeUndefined()
   })
 })

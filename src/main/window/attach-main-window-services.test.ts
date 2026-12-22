@@ -132,6 +132,7 @@ vi.mock('../memory/hydrate-local-pty-registry', () => ({
 
 vi.mock('../ipc/worktree-base-directory-watcher', () => ({
   setWorktreeBaseDirectoryWatcherSyncContext: setWorktreeBaseDirectoryWatcherSyncContextMock,
+  scheduleCurrentWorktreeBaseDirectoryWatcherSync: vi.fn(),
   scheduleWorktreeBaseDirectoryWatcherSync: scheduleWorktreeBaseDirectoryWatcherSyncMock
 }))
 

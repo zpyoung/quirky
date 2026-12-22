@@ -1,4 +1,5 @@
 import { defineMethod } from '../core'
+import { hostQualifiedRepoSelector } from '../../runtime-repo-selector'
 import { supportsHostedReviewCreation } from '../../../../shared/hosted-review-creation-providers'
 import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../source-control/hosted-review-creation'
 import {
@@ -16,7 +17,7 @@ export const HOSTED_REVIEW_METHODS = [
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
       return runtime.getHostedReviewForBranch({
-        repoSelector: params.repo,
+        repoSelector: hostQualifiedRepoSelector(params.repo, params.repoHostId),
         branch: params.branch,
         ...(params.admissionTier ? { admissionTier: params.admissionTier } : {}),
         currentHeadOid: params.currentHeadOid ?? null,
@@ -36,7 +37,7 @@ export const HOSTED_REVIEW_METHODS = [
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
       return runtime.getHostedReviewCreationEligibility({
-        repoSelector: params.repo,
+        repoSelector: hostQualifiedRepoSelector(params.repo, params.repoHostId),
         worktreeSelector: params.worktree,
         branch: params.branch,
         base: params.base ?? null,
@@ -62,7 +63,7 @@ export const HOSTED_REVIEW_METHODS = [
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
       }
       return runtime.createHostedReview({
-        repoSelector: params.repo,
+        repoSelector: hostQualifiedRepoSelector(params.repo, params.repoHostId),
         worktreeSelector: params.worktree,
         provider: params.provider,
         base: params.base,
@@ -83,7 +84,7 @@ export const HOSTED_REVIEW_METHODS = [
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
       }
       return runtime.createStackedHostedReview({
-        repoSelector: params.repo,
+        repoSelector: hostQualifiedRepoSelector(params.repo, params.repoHostId),
         worktreeSelector: params.worktree,
         provider: params.provider,
         base: params.base,

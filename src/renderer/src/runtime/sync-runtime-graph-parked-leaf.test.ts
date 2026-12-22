@@ -12,7 +12,6 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeSyncWindowGraph } from '../../../shared/runtime-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import type { AppState } from '../store/types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 
@@ -137,23 +136,15 @@ async function captureGraph(
 }
 
 /**
- * What this publication reports of the window's terminal panes. A window-owned build lists them;
- * with the switch on, main lists this app's panes and the window reports only what it shows or
- * parks (mountedLeaves), so the PTY id is main's binding and is not reported here.
+ * What this publication reports of the window's terminal panes: main lists this app's panes and
+ * the window reports only what it shows or parks (mountedLeaves), without main's PTY binding.
  */
 function reportedPanes(graph: RuntimeSyncWindowGraph): Record<string, unknown>[] {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN ? (graph.mountedLeaves ?? []) : graph.leaves
+  return graph.mountedLeaves ?? []
 }
 
 function reportedTabIds(graph: RuntimeSyncWindowGraph): string[] {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? (graph.mountedLeaves ?? []).map((leaf) => leaf.tabId)
-    : graph.tabs.map((tab) => tab.tabId)
-}
-
-/** The window's PTY claim, which only a window-owned build reports. */
-function withPty(ptyId: string): { ptyId?: string } {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN ? {} : { ptyId }
+  return (graph.mountedLeaves ?? []).map((leaf) => leaf.tabId)
 }
 
 describe('syncRuntimeGraph cold-parked tabs', () => {
@@ -163,7 +154,7 @@ describe('syncRuntimeGraph cold-parked tabs', () => {
     const graph = await captureGraph()
 
     expect(reportedPanes(graph)).toContainEqual(
-      expect.objectContaining({ tabId: TAB_ID, leafId: LEAF, ...withPty(PARKED_PTY), parked: true })
+      expect.objectContaining({ tabId: TAB_ID, leafId: LEAF, parked: true })
     )
     expect(reportedTabIds(graph)).toContain(TAB_ID)
   })
@@ -275,13 +266,6 @@ describe('syncRuntimeGraph cold-parked tabs', () => {
     )
 
     const graph = await captureGraph({ seedState: false })
-
-    // With the switch on, the active pane is main's own selection (runtime-leaf-record-projection.test.ts).
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      expect(graph.tabs).toContainEqual(
-        expect.objectContaining({ tabId: TAB_ID, activeLeafId: LEAF })
-      )
-    }
     expect(reportedPanes(graph)).not.toContainEqual(expect.objectContaining({ leafId: otherLeaf }))
   })
 })

@@ -8,6 +8,7 @@ import { clearPendingSplitScrollRestore } from './pane-split-scroll'
 import { cancelDeferredScrollRestore } from './pane-scroll'
 import { activateQuirkyTerminalUnicodeProvider } from '../../../../shared/terminal-unicode-provider'
 import { attachTerminalMouseWheelMultiplier } from './pane-terminal-mouse-wheel'
+import { resizePausedRendererWithGrid } from './terminal-render-pause-release'
 import { attachTerminalScrollIntentTracking } from './terminal-scroll-intent-dom-tracking'
 import {
   installTerminalLinkifierHoverResetOnMouseLeave,
@@ -51,6 +52,7 @@ export function openTerminal(
 
   // Open terminal into DOM
   terminal.open(xtermContainer)
+  resizePausedRendererWithGrid(terminal)
   // Why: terminal.element sits under the padded xterm container. Pane-level
   // placement keeps the hover URL on the true bottom-left window corner.
   container.appendChild(linkTooltip)

@@ -1,4 +1,5 @@
 import type { QuirkyRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from './session-tabs-change-publication'
+import type { RuntimeRepoSelector } from '../runtime-repo-selector'
 import { defaultAgentChatLabel } from '../../../shared/agent-session-chat-label'
 import { QuirkyRuntimeWithGetStructuredAgentSessionCreateSupport } from './structured-session-create-support'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -244,7 +245,7 @@ export abstract class QuirkyRuntimeWithRestoreStructuredAgentSessionTabsOnce ext
   }
 
   async searchRepoRefs(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     query: string,
     limit = DEFAULT_REPO_SEARCH_REFS_LIMIT,
     includeQualifiedRefs = true
@@ -253,7 +254,7 @@ export abstract class QuirkyRuntimeWithRestoreStructuredAgentSessionTabsOnce ext
   }
 
   protected async resolveHostedReviewTarget(args: {
-    repoSelector: string
+    repoSelector: RuntimeRepoSelector
     worktreeSelector?: string
   }): Promise<{ repo: Repo; repoPath: string }> {
     const repo = await this.resolveRepoSelector(args.repoSelector)

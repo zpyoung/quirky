@@ -10,6 +10,7 @@ import {
   mainTerminalSurfaces,
   type MainTerminalSurfacesHost
 } from '../terminal/surface/main-terminal-surfaces'
+import { withMainSessionTabOrder } from './main-session-tab-rows'
 import type { WorkspaceLayoutReads } from '../workspace-layout-stream'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -41,6 +42,17 @@ export abstract class QuirkyRuntimeWithCollectMobileVisibleGraphChangedWorktrees
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
       publish: (publisher, next) => {
         this.syncWindowGraph(publisher, next)
+      },
+      reorderSessionTabs: (worktreeId, projected) => {
+        const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
+        const reordered = stored && withMainSessionTabOrder(stored, projected)
+        if (reordered) {
+          this.storeMobileSessionSnapshot(worktreeId, {
+            ...reordered,
+            snapshotVersion: stored.snapshotVersion + 1
+          })
+          this.scheduleMobileSessionTabsChanged(worktreeId)
+        }
       }
     })
     return mainTerminalSurfaces(this, host).withMainSurfaces(windowId, graph)

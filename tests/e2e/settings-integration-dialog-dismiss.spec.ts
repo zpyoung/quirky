@@ -12,6 +12,7 @@ import { dismissTransientAnnouncement } from './helpers/ssh-config-host-picker'
 import { waitForSessionReady } from './helpers/store'
 import type { PublicKnownRuntimeEnvironment } from '../../src/shared/runtime-environments'
 import { createCompatibleRuntimeStatusResponse } from '../../src/renderer/src/runtime/runtime-compatibility-test-fixture'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 async function openIntegrationsSettings(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -116,13 +117,13 @@ test('the Settings Host menu reads provider accounts on the chosen host and hide
     chosen: createCompatibleRuntimeStatusResponse('chosen'),
     unavailable: createCompatibleRuntimeStatusResponse('unavailable')
   }
+  await installRuntimeCallStubs(electronApp)
   await electronApp.evaluate(
     ({ ipcMain }, { hosts, statuses }) => {
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
       const disconnected = { connected: false, viewer: null }
-      for (const channel of ['jira:status', 'linear:status']) {
-        ipcMain.removeHandler(channel)
-        ipcMain.handle(channel, () => disconnected)
-      }
+      stubs['jira.status'] = () => disconnected
+      stubs['linear.status'] = () => disconnected
       ipcMain.removeHandler('runtimeEnvironments:list')
       ipcMain.handle('runtimeEnvironments:list', () => hosts)
       ipcMain.removeHandler('runtimeEnvironments:getStatus')

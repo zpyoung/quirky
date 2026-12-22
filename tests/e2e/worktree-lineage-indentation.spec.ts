@@ -7,6 +7,7 @@ import {
 } from './helpers/repo-with-workspaces'
 import { waitForSessionReady } from './helpers/store'
 import { LINEAGE_IMMEDIATE_PARENT_STEP } from '../../src/renderer/src/components/sidebar/worktree-list/rows/indentation'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
@@ -35,25 +36,40 @@ for (const compactCards of [false, true]) {
             const store = window.__store!
             const state = store.getState()
             // Each pass starts from an ungrouped project, so the last pass's groups go.
-            await window.api.projectGroups.moveProject({ projectId: repoId, groupId: null })
-            for (const stale of await window.api.projectGroups.list()) {
-              await window.api.projectGroups.delete({ groupId: stale.id })
+            await window.api.runtime.call({
+              method: 'projectGroup.moveProject',
+              params: { repo: repoId, groupId: null }
+            })
+            for (const stale of await window.api.runtime
+              .call({ method: 'projectGroup.list' })
+              .then((reply) => (reply as { result: { groups: ProjectGroup[] } }).result.groups)) {
+              await window.api.runtime
+                .call({ method: 'projectGroup.delete', params: { groupId: stale.id } })
+                .then((reply) => (reply as { result: { deleted: boolean } }).result.deleted)
             }
             const depth = group.startsWith('deep-') ? 3 : group === 'manual' ? 1 : 0
             let parentGroupId: string | null = null
             for (let index = 0; index < depth; index++) {
-              const created = await window.api.projectGroups.create({
-                name: `Indent group ${index}`,
-                parentPath: state.repos.find((entry) => entry.id === repoId)!.path,
-                parentGroupId,
-                createdFrom: group === 'deep-folder' ? 'folder-scan' : 'manual'
-              })
+              const created: ProjectGroup = await window.api.runtime
+                .call({
+                  method: 'projectGroup.create',
+                  params: {
+                    name: `Indent group ${index}`,
+                    parentPath: state.repos.find((entry) => entry.id === repoId)!.path,
+                    parentGroupId,
+                    createdFrom: group === 'deep-folder' ? 'folder-scan' : 'manual'
+                  }
+                })
+                .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
               parentGroupId = created.id
             }
             if (parentGroupId) {
-              await window.api.projectGroups.moveProject({
-                projectId: repoId,
-                groupId: parentGroupId
+              await window.api.runtime.call({
+                method: 'projectGroup.moveProject',
+                params: {
+                  repo: repoId,
+                  groupId: parentGroupId
+                }
               })
             }
             await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })

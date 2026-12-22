@@ -194,7 +194,9 @@ test.describe('Mercury changes in Avatar settings', () => {
     const edit = entries.nth(0)
     await expect(edit).toHaveAttribute('data-kind', 'proposal')
     await expect(edit.getByRole('button', { name: 'Restore' })).toBeVisible()
-    await expect(edit.getByRole('button', { name: 'Pipeline delivery' })).toBeVisible()
+    // no settings pane lists pipelines, so the pipeline is named without a link
+    await expect(edit.getByText('Pipeline delivery', { exact: true })).toBeVisible()
+    await expect(edit.getByRole('button', { name: 'Pipeline delivery' })).toHaveCount(0)
     // its card header already names it, so the one item row doesn't repeat the title or status
     await expect(edit.getByText('edit the pipeline delivery')).toHaveCount(1)
     await expect(edit.locator('[data-status="applied"]')).toHaveCount(1)

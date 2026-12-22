@@ -10,7 +10,8 @@ import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from './cache-identit
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
-  getGitHubWorkItemRequestContext
+  getGitHubWorkItemRequestContext,
+  gitHubRequestRoute
 } from './work-item-routing'
 import {
   reviewThreadInFlightKey,
@@ -75,27 +76,18 @@ export const createReviewThreadActions = (
       )
       let ok = false
       try {
-        ok =
-          requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<boolean>(
-                { kind: 'environment', environmentId: requestContext.target.environmentId },
-                'github.resolveReviewThread',
-                {
-                  repo: requestContext.target.runtimeRepoId,
-                  threadId,
-                  resolve,
-                  prRepo: options?.prRepo ?? null
-                },
-                { timeoutMs: 30_000 }
-              )
-            : await window.api.gh.resolveReviewThread({
-                repoPath,
-                repoId,
-                threadId,
-                resolve,
-                prRepo: options?.prRepo ?? null,
-                sourceContext: options?.sourceContext
-              })
+        const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+        ok = await callRuntimeRpc<boolean>(
+          route.target,
+          'github.resolveReviewThread',
+          {
+            ...route.repoParams,
+            threadId,
+            resolve,
+            prRepo: options?.prRepo ?? null
+          },
+          { timeoutMs: 30_000 }
+        )
       } catch (err) {
         console.error('Failed to update review thread:', err)
         ok = false

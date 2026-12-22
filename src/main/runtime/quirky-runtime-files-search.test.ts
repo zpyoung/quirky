@@ -95,7 +95,7 @@ describe('RuntimeFileCommands', () => {
     )
   })
 
-  it('keeps runtime result paths canonical when its authorized root differs from the workspace path', async () => {
+  it('reports results under the workspace path when its authorized root is a symlink target', async () => {
     const { commands } = createRuntimeFileCommands()
     const child = createRuntimeSearchChild()
     resolveAuthorizedPathMock.mockResolvedValue('/canonical/repo')
@@ -116,7 +116,7 @@ describe('RuntimeFileCommands', () => {
     )
     child.emit('close', 0, null)
     await expect(pending).resolves.toMatchObject({
-      files: [{ filePath: '/canonical/repo/example.txt', relativePath: 'example.txt' }]
+      files: [{ filePath: '/repo/example.txt', relativePath: 'example.txt' }]
     })
     expect(spawnProcessMock).toHaveBeenCalledWith(
       expect.objectContaining({ cwd: '/canonical/repo' })

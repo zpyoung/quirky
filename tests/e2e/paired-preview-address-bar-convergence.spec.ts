@@ -313,6 +313,13 @@ test('converts a preview to a web tab and back from the address bar', async ({
       window.__store?.getState().closeBrowserTab(workspaceId)
     }, returned.workspaceId)
     await openPairedWebTab(page, marker.markerUrl)
+    // why: this first client-hosted page raises a one-time tour that covers the suggestion rows
+    const browserTour = page.getByRole('dialog', {
+      name: 'This page renders on your desktop',
+      exact: true
+    })
+    await browserTour.getByRole('button', { name: 'Got it', exact: true }).click()
+    await expect(browserTour).toBeHidden()
     const webAddressInput = page.locator('[data-browser-chrome-address-slot] input')
     await expect(webAddressInput).toBeVisible({ timeout: 30_000 })
     await webAddressInput.fill(docFilePath)

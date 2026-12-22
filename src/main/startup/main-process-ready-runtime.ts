@@ -34,7 +34,6 @@ import { logStartupMilestone } from './startup-diagnostics'
 import { refreshInstalledOpenCodeStatusPlugins } from '../opencode/opencode-status-plugin-startup-refresh'
 import { pruneDesktopQuirkydArtifactCache } from '../quirkyd/quirkyd-artifact-cache-retention'
 import { reapLeftoverMacOSPermissionStatusHelpers } from '../computer/macos-permission-status-leftover-reap'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/moved-pane-owner-rekey'
 import { repaintAllWindowBackgrounds } from '../window/window-background'
 
@@ -178,9 +177,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       type: details.type
     })
   })
-  // Switch point: awaited, as it queues behind in-flight writes and every later phase must read its tree.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    await repairDuplicatePtyPanesOnStart(store, runtime)
-  }
+  // Awaited, as it queues behind in-flight writes and every later phase must read its tree.
+  await repairDuplicatePtyPanesOnStart(store, runtime)
   logStartupMilestone('services-initialized')
 }

@@ -1,3 +1,5 @@
+import type { IDisposable, Terminal } from '@xterm/xterm'
+
 /**
  * Forces a full synchronous repaint through xterm's RenderService even when its
  * IntersectionObserver still reports the screen element as not intersecting.
@@ -59,11 +61,29 @@ function releaseRenderPause(service: PausableRenderService): void {
   // redundant second full repaint.
   service._isPaused = false
   service._needsFullRefresh = false
+  runParkedRendererResize(service)
+}
+
+function runParkedRendererResize(service: MaybePausableRenderService): void {
   try {
     service._pausedResizeTask?.flush?.()
   } catch {
     // Why: a resize that throws mid-dispose must not block the present.
   }
+}
+
+/**
+ * Keeps a paused renderer's canvas height in step with the grid. xterm sizes its scroll area from
+ * that height, so a stale taller one clamps a follow-to-bottom short of the last row, and xterm
+ * then holds the pane there as if the user had scrolled up.
+ */
+export function resizePausedRendererWithGrid(terminal: Pick<Terminal, 'onResize'>): IDisposable {
+  return terminal.onResize(() => {
+    const service = getRenderService(terminal)
+    if (service?._isPaused === true) {
+      runParkedRendererResize(service)
+    }
+  })
 }
 
 function getRenderService(terminal: unknown): PausableRenderService | null {

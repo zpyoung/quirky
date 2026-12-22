@@ -11,7 +11,7 @@ import { sameStringRecord, terminalLayoutNodeEqual } from '../../../shared/termi
 import {
   terminalDockPatchFragment,
   type TerminalDockPropsPatch
-} from '../fork-terminal-dock/terminal-dock-session-tab-props'
+} from '../../../shared/fork-terminal-dock/terminal-dock-patch'
 import {
   liveTerminalDockPaneKeysForTab,
   mintUnifiedTabsForTerminalDock

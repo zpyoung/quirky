@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -8,15 +9,14 @@ import {
 } from './provider-runtime-sync'
 
 let originalApiDescriptor: PropertyDescriptor | undefined
+const repoSlug = vi.fn<(params: unknown) => Promise<{ owner: string; repo: string }>>()
 
 beforeEach(() => {
   originalApiDescriptor = Object.getOwnPropertyDescriptor(window, 'api')
-  const gh = {
-    repoSlug: vi.fn<Window['api']['gh']['repoSlug']>()
-  } satisfies Pick<Window['api']['gh'], 'repoSlug'>
+  repoSlug.mockReset()
   Object.defineProperty(window, 'api', {
     configurable: true,
-    value: { gh }
+    value: { runtime: localRuntimeApi({ 'github.repoSlug': repoSlug }) }
   })
 })
 
@@ -41,9 +41,7 @@ describe('useComposerProviderRuntimeSync', () => {
   it('drops an older provider slug result after the selected repo/runtime context changes', async () => {
     const first = deferred<{ owner: string; repo: string }>()
     const second = deferred<{ owner: string; repo: string }>()
-    vi.spyOn(window.api.gh, 'repoSlug')
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise)
+    repoSlug.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
     const setSelectedRepoSlug = vi.fn<ComposerProviderRuntimeSyncInput['setSelectedRepoSlug']>()
     const common = {
       promptCaretFrameRef: { current: null },
@@ -83,11 +81,11 @@ describe('useComposerProviderRuntimeSync', () => {
 
     hook.rerender({ repoId: 'second' })
     first.resolve({ owner: 'quirky', repo: 'stale' })
-    await act(async () => first.promise)
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
     expect(setSelectedRepoSlug).not.toHaveBeenCalledWith({ owner: 'quirky', repo: 'stale' })
 
     second.resolve({ owner: 'quirky', repo: 'current' })
-    await act(async () => second.promise)
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
     expect(setSelectedRepoSlug).toHaveBeenLastCalledWith({ owner: 'quirky', repo: 'current' })
   })
 })

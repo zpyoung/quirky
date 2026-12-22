@@ -58,17 +58,14 @@ export function SlugDialogBody({
     setError(null)
     setDetails(null)
     const target = sourceTarget
-    const request =
-      target.kind === 'environment'
-        ? callRuntimeRpc<
-            { ok: true; details: GitHubWorkItemDetails } | { ok: false; error: { message: string } }
-          >(
-            target,
-            'github.project.workItemDetailsBySlug',
-            { owner, repo, host, number, type },
-            { timeoutMs: 30_000 }
-          )
-        : window.api.gh.projectWorkItemDetailsBySlug({ owner, repo, host, number, type })
+    const request = callRuntimeRpc<
+      { ok: true; details: GitHubWorkItemDetails } | { ok: false; error: { message: string } }
+    >(
+      target,
+      'github.project.workItemDetailsBySlug',
+      { owner, repo, host, number, type },
+      { timeoutMs: 30_000 }
+    )
     request
       .then((res) => {
         if (rid !== requestIdRef.current) {

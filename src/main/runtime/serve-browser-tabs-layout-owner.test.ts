@@ -9,8 +9,6 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session-state
 import { applyCommandToSession } from '../persistence/terminal-topology/terminal-pane-admission'
 import { ServeBrowserTabs } from './serve-browser-tabs'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const WT = 'repo-1::/repo'
 const PAGE = { worktreeId: WT, pageId: 'page-1', url: 'https://example.com/', title: 'Example' }
 
@@ -41,7 +39,7 @@ function servedHost(initial: WorkspaceSessionState = getDefaultWorkspaceSession(
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-describe('served browser tabs in a layout-owner build', () => {
+describe('served browser tabs', () => {
   it('opens a tab through layout.apply, then saves its page so a restart lists it', async () => {
     const host = servedHost()
 

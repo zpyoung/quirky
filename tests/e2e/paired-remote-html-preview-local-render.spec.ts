@@ -12,13 +12,11 @@ import {
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './helpers/electron-process-shutdown'
 import { startClientHostedMarkerFixture } from './helpers/client-hosted-browser-fixture'
 import {
-  armPairedHtmlPreviewLinkRouting,
   readDocPreviewElementCenter,
   readDocPreviewGuestRects,
   readDocPreviewGuestUrl,
   readDocPreviewRenderedText,
   readPairedHtmlPreviewInventory,
-  readPairedHtmlPreviewLinkRouting,
   requireSingleDocWorkspace
 } from './helpers/paired-html-preview-inventory'
 import { focusPairedClientWindow } from './helpers/paired-client-window-reveal'
@@ -40,6 +38,18 @@ const BLANK_PAGE_URL = 'data:text/html,'
 const SCOPED_FIXTURE_NAME = 'scoped-preview.html'
 const SCOPED_FIXTURE_HEADING = 'scoped preview rendered'
 const SCOPED_ASSET_TEXT = 'approved sibling asset loaded'
+
+/** Every client browser page holding an address the preview document links or tries to leave for. */
+async function readPreviewLinkTabUrls(page: Page): Promise<string[]> {
+  return page.evaluate(
+    (watched) =>
+      Object.values(window.__store?.getState().browserPagesByWorkspace ?? {})
+        .flat()
+        .map((browserPage) => browserPage.url)
+        .filter((url) => watched.includes(url)),
+    [EXTERNAL_LINK_URL, SCRIPTED_EGRESS_URL, POST_INPUT_EGRESS_URL]
+  )
+}
 
 type PreparedPairedClient = {
   client: PairedElectronClient
@@ -194,6 +204,10 @@ test('renders a paired HTML doc as a document browser tab while the host gains n
     const page = client.page
     const docFilePath = path.join(worktreePath, FIXTURE_NAME)
     const inventoryArgs = { environmentId: client.environmentId, docFilePath, worktreeId }
+    // why: links default to the system browser, where a routed or leaked one would go unseen
+    await page.evaluate(async () => {
+      await window.__store?.getState().updateSettings({ openLinksInApp: true })
+    })
 
     const openPreviewToSide = await revealPreviewAction(page, FIXTURE_NAME)
     const sourceEditor = await page.evaluate((targetWorktreeId) => {
@@ -524,10 +538,6 @@ test('renders a paired HTML doc as a document browser tab while the host gains n
         message: 'the external link never settled at a clickable point in the preview guest'
       })
       .not.toBeNull()
-    // Why record the routing call: the click crosses into a guest process, so a bare "no tab
-    // appeared" cannot say whether the press was swallowed before the handler or the tab was
-    // refused after it. The recorded calls make the failure name itself.
-    await armPairedHtmlPreviewLinkRouting(page)
     // Why the window has to come to the front: main routes a reported click only from the contents
     // the reader is looking at, and this client is launched hidden and behind everything.
     expect(await focusPairedClientWindow(client)).toMatchObject({
@@ -568,11 +578,11 @@ test('renders a paired HTML doc as a document browser tab while the host gains n
       clientBrowserWorkspaceCountAllWorktrees:
         afterGenuineInput.clientBrowserWorkspaceCountAllWorktrees,
       hostBrowserPages: afterGenuineInput.hostBrowserPages.length,
-      routedCalls: await readPairedHtmlPreviewLinkRouting(page)
+      linkTabUrls: await readPreviewLinkTabUrls(page)
     }).toEqual({
       clientBrowserWorkspaceCountAllWorktrees: linkBaseline.clientBrowserWorkspaceCountAllWorktrees,
       hostBrowserPages: linkBaseline.hostBrowserPages.length,
-      routedCalls: []
+      linkTabUrls: []
     })
     const guestFocus = await page.evaluate(() => {
       const active = document.activeElement
@@ -611,10 +621,10 @@ test('renders a paired HTML doc as a document browser tab while the host gains n
     await expect(confirmationTitle).not.toBeVisible()
     const afterCancel = await readPairedHtmlPreviewInventory(page, inventoryArgs)
     expect({
-      routedCalls: await readPairedHtmlPreviewLinkRouting(page),
+      linkTabUrls: await readPreviewLinkTabUrls(page),
       browserCount: afterCancel.clientBrowserWorkspaceCountAllWorktrees
     }).toEqual({
-      routedCalls: [],
+      linkTabUrls: [],
       browserCount: linkBaseline.clientBrowserWorkspaceCountAllWorktrees
     })
 
@@ -631,7 +641,7 @@ test('renders a paired HTML doc as a document browser tab while the host gains n
           async () => {
             const opened = await readPairedHtmlPreviewInventory(page, inventoryArgs)
             return {
-              routedCalls: await readPairedHtmlPreviewLinkRouting(page),
+              linkTabUrls: await readPreviewLinkTabUrls(page),
               docWorkspaces: opened.docWorkspaces.length,
               linkClicks: await readDocPreviewRenderedText(page, '#link-clicks'),
               openedTab:
@@ -650,7 +660,7 @@ test('renders a paired HTML doc as a document browser tab while the host gains n
           // Why assert the preview survived: the link leaves the preview for a browser tab; it must
           // not navigate or close the document the user is reading.
           docWorkspaces: 1,
-          routedCalls: [{ url: EXTERNAL_LINK_URL, opened: true }]
+          linkTabUrls: [EXTERNAL_LINK_URL]
         })
     } catch (error) {
       throw new Error(

@@ -36,7 +36,6 @@ import {
   mountedTerminalTabEntries
 } from '../mounted-terminal-tab-registry'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { changedActiveGroups } from './active-group-publication'
 
 export async function syncRuntimeGraph(): Promise<void> {
@@ -64,9 +63,10 @@ export async function syncRuntimeGraph(): Promise<void> {
     ? null
     : getProjectSectionCatalogFromState(state)
   // Switch point: main opens files in the group the window shows, so it hears of each change.
-  const activeGroupByWorkspace = QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? changedActiveGroups(state.activeGroupIdByWorktree, graphState.publishedActiveGroups)
-    : undefined
+  const activeGroupByWorkspace = changedActiveGroups(
+    state.activeGroupIdByWorktree,
+    graphState.publishedActiveGroups
+  )
   const graph: RuntimeRendererSyncWindowGraph = {
     tabs: [],
     leaves: [],
@@ -96,10 +96,7 @@ export async function syncRuntimeGraph(): Promise<void> {
     }
     const manager = registeredTab.getManager()
     // Switch point: main lists this workspace's panes; the window says only which it shows.
-    if (
-      QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-      mainListsWorkspaceTerminals(state, registeredTab.worktreeId)
-    ) {
+    if (mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
       addMountedPanes(graph, registeredTab.tabId, manager?.getPanes() ?? [], state)
       continue
     }
@@ -177,7 +174,7 @@ export async function syncRuntimeGraph(): Promise<void> {
         continue
       }
       // Switch point: main lists this workspace's panes; the window says only which it parks.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
+      if (mainListsWorkspaceTerminals(state, worktreeId)) {
         addParkedPanes(graph, tab.id, liveLeaves, state)
         continue
       }

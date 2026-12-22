@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
@@ -7,7 +8,7 @@ import type { GitHubPrStartPoint } from '../../../../shared/worktree/types'
 import { clearSmartGitHubSubmitLookupCacheForTests } from '@/lib/smart-github-submit'
 import { pr, useReviewBaseSelectionFixture } from './composer-review-base-test-fixture'
 
-const lookup = vi.fn<Window['api']['gh']['workItem']>()
+const lookup = vi.fn<(params: unknown) => Promise<GitHubWorkItem>>()
 const resolvePrBase = vi.fn<Window['api']['worktrees']['resolvePrBase']>()
 let originalApi: PropertyDescriptor | undefined
 const issue: GitHubWorkItem = {
@@ -21,7 +22,10 @@ beforeEach(() => {
   originalApi = Object.getOwnPropertyDescriptor(window, 'api')
   Object.defineProperty(window, 'api', {
     configurable: true,
-    value: { gh: { workItem: lookup }, worktrees: { resolvePrBase } }
+    value: {
+      runtime: localRuntimeApi({ 'github.workItem': lookup }),
+      worktrees: { resolvePrBase }
+    }
   })
 })
 afterEach(() => {
@@ -187,7 +191,7 @@ describe('raw GitHub submit publication ownership', () => {
       })
       await act(async () => {
         itemLookup.finish(pr)
-        await itemLookup.pending
+        await new Promise((resolve) => setTimeout(resolve))
       })
       expect(resolvePrBase).toHaveBeenCalledTimes(1)
       if (action === 'source-change') {

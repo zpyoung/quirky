@@ -14,7 +14,10 @@ function xpathLiteral(value: string): string {
 }
 
 export function worktreeRow(page: Page, worktreeId: string) {
-  return page.locator(`xpath=//*[@data-worktree-id=${xpathLiteral(worktreeId)}]`).first()
+  // tab strips and pane bodies carry data-worktree-id too, ahead of the sidebar in the DOM
+  return page
+    .locator(`xpath=//*[@role='option'][@data-worktree-id=${xpathLiteral(worktreeId)}]`)
+    .first()
 }
 
 export function worktreeRowSurface(page: Page, worktreeId: string) {

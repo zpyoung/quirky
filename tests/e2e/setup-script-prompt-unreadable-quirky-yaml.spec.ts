@@ -43,23 +43,28 @@ function createRepoWithSharedSetupScript(repoPath: string, featureWorktreePath: 
  */
 async function installUnreadableQuirkyYamlFault(electronApp: ElectronApplication): Promise<void> {
   await electronApp.evaluate(({ ipcMain }) => {
-    type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
+    type InvokeHandler = (event: unknown, args: { method: string }) => unknown
     const faultState = globalThis as typeof globalThis & {
       __quirkyE2eQuirkyYamlUnreadable?: boolean
     }
     const registry = (ipcMain as unknown as { _invokeHandlers?: Map<string, InvokeHandler> })
       ._invokeHandlers
-    const productionHandler = registry?.get('hooks:check')
+    const productionHandler = registry?.get('runtime:call')
     if (!productionHandler) {
-      throw new Error('hooks:check handler was not registered in the main process')
+      throw new Error('runtime:call handler was not registered in the main process')
     }
     faultState.__quirkyE2eQuirkyYamlUnreadable = true
-    ipcMain.removeHandler('hooks:check')
-    ipcMain.handle('hooks:check', async (event, ...args) => {
-      if (faultState.__quirkyE2eQuirkyYamlUnreadable) {
-        return { status: 'error', hasHooks: false, hooks: null, mayNeedUpdate: false }
+    ipcMain.removeHandler('runtime:call')
+    ipcMain.handle('runtime:call', async (event, args) => {
+      if (faultState.__quirkyE2eQuirkyYamlUnreadable && args.method === 'repo.hooksCheck') {
+        return {
+          id: 'e2e',
+          ok: true,
+          result: { status: 'error', hasHooks: false, hooks: null, mayNeedUpdate: false },
+          _meta: { runtimeId: 'e2e' }
+        }
       }
-      return productionHandler(event, ...args)
+      return productionHandler(event, args)
     })
   })
 }
@@ -175,14 +180,17 @@ test.describe('Setup script prompt', () => {
 
     // quirky.yaml is readable again; the card is still pinned to the failed verdict.
     await healQuirkyYamlRead(electronApp)
-    const healthyCheck = await quirkyPage.evaluate(
-      (targetRepoId) => window.api.hooks.check({ repoId: targetRepoId }),
-      repoId
-    )
-    expect(healthyCheck.status).toBe('ok')
-    expect((healthyCheck.hooks as { scripts?: { setup?: string } } | null)?.scripts?.setup).toBe(
-      SETUP_SCRIPT_COMMAND
-    )
+    const healthyCheck = await quirkyPage.evaluate(async (targetRepoId) => {
+      const response = await window.api.runtime.call({
+        method: 'repo.hooksCheck',
+        params: { repo: targetRepoId }
+      })
+      return response.ok
+        ? (response.result as { status?: string; hooks?: { scripts?: { setup?: string } } | null })
+        : null
+    }, repoId)
+    expect(healthyCheck?.status).toBe('ok')
+    expect(healthyCheck?.hooks?.scripts?.setup).toBe(SETUP_SCRIPT_COMMAND)
     await expect(inspectionError).toBeVisible()
     await expect(promptCard.getByRole('button', { name: 'Retry' })).toBeVisible()
     // Not a wait for state: holds the pinned card on screen for the proof recording.

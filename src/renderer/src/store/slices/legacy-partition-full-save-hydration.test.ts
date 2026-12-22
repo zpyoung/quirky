@@ -1,4 +1,4 @@
-// Ledger L104's reason, as a switch-off window shows it: a stored partition an older writer left
+// Ledger L104's reason, as a restoring window shows it: a stored partition an older writer left
 // restores differently once a full save of main's model rewrites it, so main patches only the
 // records a change touches (record-patch-versus-full-save.test.ts).
 
@@ -54,7 +54,7 @@ function storedAndFullSave(name: string) {
   return { stored: restoredTabs(stored), full: restoredTabs(full) }
 }
 
-describe('a switch-off window restoring a legacy partition, as stored and after a full save', () => {
+describe('a window restoring a legacy partition, as stored and after a full save', () => {
   it('loses a tab whose pane kept an old surface tombstone', () => {
     expect(
       storedAndFullSave('legacy surface tombstone on a pane still showing its terminal')

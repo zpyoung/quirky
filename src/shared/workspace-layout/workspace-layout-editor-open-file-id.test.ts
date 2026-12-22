@@ -1,12 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../constants'
 import { ownedEditorFileId } from '../workspace-session-pane-ownership'
 import { build, emptyModel, testContext, WS } from './workspace-layout-command.test-fixture'
 import { applyLayoutCommand } from './workspace-layout-commands'
 import { editorOpenFileId } from './workspace-layout-editor-open-file-id'
 import type { LayoutEditorFile, WorkspaceLayout } from './workspace-layout-model'
-
-vi.mock('../layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const WT = 'repo-1::/repo'
 

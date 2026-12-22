@@ -11,8 +11,6 @@ import {
   openTopologyStore,
   reopenTopologyStore
 } from './terminal-topology-profile-fixture'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: () => ({ hosts: [] }),
   sshConfigHostsToTargets: () => []
@@ -65,7 +63,7 @@ function withoutPaneBinding(session: WorkspaceSessionState): WorkspaceSessionSta
   }
 }
 
-describe('a windowless host restarted after a pane lost its terminal binding (layout-owner build)', () => {
+describe('a windowless host restarted after a pane lost its terminal binding', () => {
   it('keeps the tab and binds its pane again from the tab row', async () => {
     const { store, directory } = await windowlessHostWithTerminal()
     const stored = store.getWorkspaceSession()

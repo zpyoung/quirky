@@ -4,10 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { loadWorktreesUntilPathsPresent } from './helpers/worktree-registration'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 test.describe('Workspace Space git status checks', () => {
   test('checks every scanned deletable row, including rows after the first 50', async ({
-    electronApp,
     quirkyPage,
     testRepoPath
   }) => {
@@ -48,6 +48,7 @@ test.describe('Workspace Space git status checks', () => {
       // cache TTL until every path registers before deriving the space rows.
       await loadWorktreesUntilPathsPresent(quirkyPage, repoId, registeredWorktreePaths)
 
+      await installGitStatusReader(quirkyPage)
       const rowDisplayNames = await quirkyPage.evaluate(
         async ({ testRepoPath, worktreePaths }) => {
           const store = window.__store
@@ -60,7 +61,7 @@ test.describe('Workspace Space git status checks', () => {
           if (!repo) {
             throw new Error('Expected test repo to be loaded')
           }
-          await window.api.git.status({ worktreePath: worktreePaths[0] })
+          await window.__readGitStatus(worktreePaths[0])
 
           const state = store.getState()
           const expectedPaths = new Set(worktreePaths)
@@ -138,15 +139,11 @@ test.describe('Workspace Space git status checks', () => {
       // Why: `toHaveCount(0)` passes trivially while the list is still empty, so
       // every row has to be on screen before the absent-status assertion means
       // anything.
-      // Why: Space opens in its own window (#29513), so the rows render there.
-      const findSpacePage = () =>
-        electronApp.windows().find((page) => page.url().endsWith('/space.html'))
-      await expect.poll(() => Boolean(findSpacePage())).toBe(true)
-      const spacePage = findSpacePage()
-      if (!spacePage) {
-        throw new Error('Expected the Space window to open')
-      }
-      const rowCheckboxes = spacePage.getByRole('checkbox', {
+      // the rail shell shows Space as a page in this window rather than in its own
+      await expect(quirkyPage.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+      // the table renders only rows in view, so make the window tall enough for all of them
+      await quirkyPage.setViewportSize({ width: 1280, height: 2800 })
+      const rowCheckboxes = quirkyPage.getByRole('checkbox', {
         name: new RegExp(
           `^Select (?:${rowDisplayNames
             .map((displayName) => displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -157,7 +154,9 @@ test.describe('Workspace Space git status checks', () => {
         timeout: 30_000
       })
 
-      await expect(spacePage.getByText('Keep: git not checked')).toHaveCount(0, { timeout: 30_000 })
+      await expect(quirkyPage.getByText('Keep: git not checked')).toHaveCount(0, {
+        timeout: 30_000
+      })
     } finally {
       for (const worktreePath of worktreePaths) {
         try {

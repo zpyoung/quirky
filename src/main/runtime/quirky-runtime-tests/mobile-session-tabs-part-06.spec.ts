@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import {
   QuirkyRuntimeService,
   appendBrowserTabOrder,
@@ -656,9 +655,9 @@ describe('QuirkyRuntimeService', () => {
       }))
     })
 
-    // Layout-owner build: main's own panes read the partition twice more (graph and fence); this
+    // Main's own panes read the partition twice more (graph and fence); this
     // store has no write notice to cache on. Still per sync, never per workspace.
-    expect(getWorkspaceSession).toHaveBeenCalledTimes(QUIRKY_LAYOUT_OWNER_IS_MAIN ? 3 : 1)
+    expect(getWorkspaceSession).toHaveBeenCalledTimes(3)
     expect(runtime.getStatus().graphStatus).toBe('ready')
   })
 
@@ -679,9 +678,9 @@ describe('QuirkyRuntimeService', () => {
 
     runtime.syncWindowGraph(1, { tabs: [], leaves: [], mobileSessionTabs: [] })
 
-    // Layout-owner build: main's own panes read the partition twice more (graph and fence); this
+    // Main's own panes read the partition twice more (graph and fence); this
     // store has no write notice to cache on. Still per sync, never per workspace.
-    expect(getWorkspaceSession).toHaveBeenCalledTimes(QUIRKY_LAYOUT_OWNER_IS_MAIN ? 3 : 1)
+    expect(getWorkspaceSession).toHaveBeenCalledTimes(3)
     expect(runtime.getStatus().graphStatus).toBe('ready')
   })
 })

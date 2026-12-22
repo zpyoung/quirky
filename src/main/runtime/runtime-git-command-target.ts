@@ -101,8 +101,9 @@ export function requireRuntimeGitProvider(
   })
 }
 
-export function normalizeRuntimeGitRelativePath(filePath: string): string {
-  const relativePath = normalizeRuntimeRelativePath(filePath)
+/** Passing `worktreePath` on keeps "\\" as part of a file's name instead of a folder separator. */
+export function normalizeRuntimeGitRelativePath(filePath: string, worktreePath: string): string {
+  const relativePath = normalizeRuntimeRelativePath(filePath, worktreePath)
   if (relativePath === '') {
     // Why: an empty Git pathspec can mutate the whole worktree.
     throw new Error('invalid_relative_path')

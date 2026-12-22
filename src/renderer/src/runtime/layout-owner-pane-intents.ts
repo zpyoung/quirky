@@ -1,4 +1,4 @@
-// What this window asked main to do to a tab's panes, in a layout-owner build: main's frames say
+// What this window asked main to do to a tab's panes,: main's frames say
 // which panes a tab has, these say how the window wants a pane closed when one goes and the
 // selection of a tab it moved, and keep a tab's drawn tree while the window's own command is in
 // flight. A pane a frame drops with no intent here is left to main's notice to the window; every
@@ -94,6 +94,7 @@ export function takeTabRowFields(tabId: string): TabRowFields | null {
  */
 export type MovedTabSelection = {
   worktreeId: string
+  /** The tab's id, or its content's when the tab is not drawn yet. */
   tabId: string
   fromGroupId: string
   selection: string | null

@@ -8,8 +8,6 @@ vi.mock('./runtime-rpc-client', () => ({
   runtimeEnvironmentSupportsCapability: vi.fn()
 }))
 
-const jobTrace = vi.fn()
-
 const gitLabCheck: PRCheckDetail = {
   name: 'Component Tests: Purchase API',
   status: 'completed',
@@ -20,8 +18,6 @@ const gitLabCheck: PRCheckDetail = {
 
 beforeEach(() => {
   callRuntimeRpc.mockReset()
-  jobTrace.mockReset()
-  ;(globalThis as { window?: unknown }).window = { api: { gl: { jobTrace } } }
 })
 
 describe('loadGitLabJobLogDetails', () => {
@@ -37,12 +33,11 @@ describe('loadGitLabJobLogDetails', () => {
     await expect(
       loadGitLabJobLogDetails({ repoPath: '/repo', check: githubCheck })
     ).resolves.toBeNull()
-    expect(jobTrace).not.toHaveBeenCalled()
     expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 
-  it('asks main for a bounded excerpt over local IPC', async () => {
-    jobTrace.mockResolvedValue({ ok: true, trace: 'ERROR: Job failed: exit code 1' })
+  it('asks this machine for a bounded excerpt', async () => {
+    callRuntimeRpc.mockResolvedValue({ ok: true, trace: 'ERROR: Job failed: exit code 1' })
 
     const details = await loadGitLabJobLogDetails({
       repoPath: '/repo',
@@ -50,9 +45,8 @@ describe('loadGitLabJobLogDetails', () => {
       check: gitLabCheck
     })
 
-    expect(jobTrace).toHaveBeenCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
+    expect(callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'gitlab.jobTrace', {
+      repo: 'id:repo-1',
       jobId: 42,
       projectRef: null,
       logExcerpt: true
@@ -61,7 +55,7 @@ describe('loadGitLabJobLogDetails', () => {
   })
 
   it('targets the MR project so a fork pipeline trace is not looked up in the wrong project', async () => {
-    jobTrace.mockResolvedValue({ ok: true, trace: 'boom' })
+    callRuntimeRpc.mockResolvedValue({ ok: true, trace: 'boom' })
 
     await loadGitLabJobLogDetails({
       repoPath: '/repo',
@@ -70,7 +64,9 @@ describe('loadGitLabJobLogDetails', () => {
       projectRef: { host: 'gitlab.example.test', path: 'contributor/quirky' }
     })
 
-    expect(jobTrace).toHaveBeenCalledWith(
+    expect(callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'gitlab.jobTrace',
       expect.objectContaining({
         projectRef: { host: 'gitlab.example.test', path: 'contributor/quirky' }
       })
@@ -92,7 +88,6 @@ describe('loadGitLabJobLogDetails', () => {
     })
 
     // Why: GitLab 404s on a job with no trace, so skip the round trip entirely.
-    expect(jobTrace).not.toHaveBeenCalled()
     expect(callRuntimeRpc).not.toHaveBeenCalled()
     expect(details?.jobs).toEqual([])
     expect(details?.summary).toBe('No log is available for this GitLab job.')
@@ -101,7 +96,7 @@ describe('loadGitLabJobLogDetails', () => {
   // #7732 round 1: a job canceled before it started is `completed`/`cancelled`, so it is
   // fetched; main answers with an empty trace and the row must show that, not an error.
   it('explains an empty trace for a job canceled before it produced output', async () => {
-    jobTrace.mockResolvedValue({ ok: true, trace: '' })
+    callRuntimeRpc.mockResolvedValue({ ok: true, trace: '' })
     const canceledCheck: PRCheckDetail = {
       name: 'unit',
       status: 'completed',
@@ -129,7 +124,6 @@ describe('loadGitLabJobLogDetails', () => {
       check: gitLabCheck
     })
 
-    expect(jobTrace).not.toHaveBeenCalled()
     expect(callRuntimeRpc).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'env-9' },
       'gitlab.jobTrace',
@@ -140,7 +134,7 @@ describe('loadGitLabJobLogDetails', () => {
   })
 
   it('surfaces the GitLab error verbatim so the panel does not claim "no details"', async () => {
-    jobTrace.mockResolvedValue({ ok: false, error: '403 Forbidden' })
+    callRuntimeRpc.mockResolvedValue({ ok: false, error: '403 Forbidden' })
 
     await expect(
       loadGitLabJobLogDetails({
@@ -150,10 +144,10 @@ describe('loadGitLabJobLogDetails', () => {
     ).rejects.toThrow('403 Forbidden')
   })
 
-  it('gives up on a local IPC call that never settles, matching the remote timeout', async () => {
+  it('gives up on a local call that never settles, matching the remote timeout', async () => {
     vi.useFakeTimers()
     try {
-      jobTrace.mockReturnValue(new Promise(() => {}))
+      callRuntimeRpc.mockReturnValue(new Promise(() => {}))
 
       const pending = loadGitLabJobLogDetails({
         repoPath: '/repo',
@@ -168,7 +162,7 @@ describe('loadGitLabJobLogDetails', () => {
   })
 
   it('falls back to a translated message when GitLab reports a blank error', async () => {
-    jobTrace.mockResolvedValue({ ok: false, error: '   ' })
+    callRuntimeRpc.mockResolvedValue({ ok: false, error: '   ' })
 
     await expect(
       loadGitLabJobLogDetails({

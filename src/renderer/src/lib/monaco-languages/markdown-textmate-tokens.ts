@@ -2,6 +2,7 @@ import type * as Monaco from 'monaco-editor'
 import type { ThemeRegistrationRaw } from 'shiki/core'
 import type { IToken } from 'shiki/textmate'
 import type { BundledLanguageInfo } from 'shiki/types'
+import { defineGraphiteMonacoThemes } from '../monaco-graphite-theme'
 import { COLD_GRAMMAR_LINE_ATTEMPTS } from '../syntax-highlighting/textmate-core'
 import { createTokensProvider, loadEditorCore } from './textmate-token-provider'
 
@@ -100,14 +101,8 @@ export async function createMarkdownTokensProvider(
 
   const darkRules = markdownThemeRules(dark.default)
   const lightRules = markdownThemeRules(light.default)
-  // Why: Quirky's editors all use the built-in theme names; redefining them keeps every setTheme caller unchanged.
-  monaco.editor.defineTheme('vs-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: darkRules,
-    colors: {}
-  })
-  monaco.editor.defineTheme('vs', { base: 'vs', inherit: true, rules: lightRules, colors: {} })
+  // Why: every editor runs a graphite theme, so the markdown rules only paint if those carry them.
+  defineGraphiteMonacoThemes(monaco, { dark: darkRules, light: lightRules })
   const mapScopes = createScopeMapper(
     new Set(
       [...darkRules, ...lightRules].map((rule) => rule.token.slice(MARKDOWN_TOKEN_PREFIX.length))

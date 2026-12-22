@@ -34,14 +34,7 @@ import {
 } from './frame-drawn-server-workspaces'
 
 const hoisted = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   refresh: vi.fn<(environmentId: string, worktreeId: string) => Promise<void>>()
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return hoisted.layoutOwnerIsMain
-  }
 }))
 vi.mock('../../store', () => ({ useAppStore: { setState: vi.fn() } }))
 vi.mock('../web-runtime-session-snapshot', () => ({
@@ -141,7 +134,6 @@ const flushMicrotasks = () => new Promise<void>((resolve) => queueMicrotask(reso
 
 describe('frame-drawn server workspaces', () => {
   beforeEach(() => {
-    hoisted.layoutOwnerIsMain = true
     hoisted.refresh.mockReset()
     resetWebSessionTabsSyncTestState()
     resetFrameDrawnServerWorkspacesForTests()
@@ -188,6 +180,37 @@ describe('frame-drawn server workspaces', () => {
 
     expect(patch.unreadTerminalTabs).toEqual({})
     expect(Object.hasOwn(patch, 'tabsByWorktree')).toBe(false)
+  })
+
+  it('keeps live terminal handles current and drops a retracted tab’s', () => {
+    const store = frameDrawnStore()
+    const rebound = applyWebSessionTabsSnapshot(
+      store,
+      makeSnapshot(
+        [
+          terminalSurface({
+            hostTabId: 'host-tab-1',
+            leafId: LEAF_ID,
+            title: 'a',
+            terminal: 'terminal-2'
+          })
+        ],
+        { snapshotVersion: 2 }
+      ),
+      ENV,
+      NOW
+    )
+    expect(rebound.ptyIdsByTabId?.[MIRRORED_TAB_ID]).toEqual([
+      expect.stringContaining('terminal-2')
+    ])
+
+    const closed = applyWebSessionTabsSnapshot(
+      merge(store, rebound),
+      makeSnapshot([], { snapshotVersion: 3 }),
+      ENV,
+      NOW
+    )
+    expect(closed.ptyIdsByTabId).toEqual({})
   })
 
   it('indexes ready handles from every snapshot and notifies once per changed snapshot', async () => {
@@ -267,8 +290,11 @@ describe('frame-drawn server workspaces', () => {
     recordWebSessionCloseIntent(owner, WT, 'host-tab-gone', NOW)
     recordWebSessionFocusIntent(owner, WT, 'host-tab-1', LEAF_ID)
 
-    // Nothing but layout changed, so the store is untouched.
-    expect(applyWebSessionTabsSnapshot(store, shell('b', 2), ENV, NOW)).toBe(store)
+    // The focus this client asked for is shown; the frames' tree stays.
+    const patch = applyWebSessionTabsSnapshot(store, shell('b', 2), ENV, NOW)
+    expect(patch.activeTabIdByWorktree?.[WT]).toBe(MIRRORED_TAB_ID)
+    expect(Object.hasOwn(patch, 'tabsByWorktree')).toBe(false)
+    expect(Object.hasOwn(patch, 'layoutByWorktree')).toBe(false)
     expect(
       resolveHostSessionTabIdForWebSessionTab(store, {
         environmentId: ENV,
@@ -280,12 +306,68 @@ describe('frame-drawn server workspaces', () => {
     expect(peekWebSessionFocusIntent(owner, WT)).toBeNull()
   })
 
-  it('changes nothing with the switch off', () => {
-    hoisted.layoutOwnerIsMain = false
+  it('takes down the tab and split group of a browser page the server no longer lists', () => {
+    const page = {
+      type: 'browser' as const,
+      id: 'host-page',
+      title: 'Example',
+      browserWorkspaceId: 'host-page',
+      browserPageId: 'host-page',
+      url: 'https://example.com/',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      isActive: false
+    }
+    const terminal = terminalSurface({
+      hostTabId: 'host-tab-1',
+      leafId: LEAF_ID,
+      title: 'a',
+      terminal: 'terminal-1'
+    })
+    const mirrored = merge(
+      makeState(),
+      applyWebSessionTabsSnapshot(
+        makeState(),
+        makeSnapshot([terminal, page], { snapshotVersion: 1 }),
+        ENV,
+        NOW
+      )
+    )
+    const tabs = mirrored.unifiedTabsByWorktree[WT]!
+    const browserTab = tabs.find((tab) => tab.contentType === 'browser')!
+    const group = (id: string, tabId: string) => ({
+      id,
+      worktreeId: WT,
+      activeTabId: tabId,
+      tabOrder: [tabId]
+    })
+    // The client's own split: the page sits alone in the right group.
+    const split: WebSessionTabsSyncState = {
+      ...mirrored,
+      unifiedTabsByWorktree: {
+        [WT]: tabs.map((tab) => ({ ...tab, groupId: tab === browserTab ? 'right' : 'left' }))
+      },
+      groupsByWorktree: {
+        [WT]: [group('left', MIRRORED_TAB_ID), group('right', browserTab.id)]
+      },
+      layoutByWorktree: {
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: 'left' },
+          second: { type: 'leaf', groupId: 'right' }
+        }
+      },
+      activeGroupIdByWorktree: { [WT]: 'right' }
+    }
     setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
-    const patch = applyWebSessionTabsSnapshot(makeState(), shell('a', 1), ENV, NOW)
 
-    expect(patch.tabsByWorktree?.[WT]?.[0]?.id).toBe(MIRRORED_TAB_ID)
-    expect(mirroredTerminalHandle(ENV, WT, 'host-tab-1', LEAF_ID)).toBeNull()
+    const patch = applyWebSessionTabsSnapshot(split, shell('a', 2), ENV, NOW)
+
+    expect(patch.unifiedTabsByWorktree?.[WT]?.map((tab) => tab.id)).toEqual([MIRRORED_TAB_ID])
+    expect(patch.groupsByWorktree?.[WT]?.map((entry) => entry.id)).toEqual(['left'])
+    expect(patch.layoutByWorktree?.[WT]).toEqual({ type: 'leaf', groupId: 'left' })
+    expect(patch.activeGroupIdByWorktree?.[WT]).toBe('left')
   })
 })

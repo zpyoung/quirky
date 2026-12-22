@@ -1,5 +1,5 @@
 import './quirky-runtime-test-lifecycle.spec'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { RuntimeStore } from './runtime-store-contract'
 import { QuirkyRuntimeService } from './quirky-runtime-test-mocks.spec'
 import {
@@ -13,8 +13,6 @@ import {
   emptySession,
   leaf
 } from '../../shared/workspace-layout/workspace-layout-session.test-fixture'
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 class RuntimeWithEditorOpenGroup extends QuirkyRuntimeService {
   groupForTest(worktreeId: string): string | undefined {

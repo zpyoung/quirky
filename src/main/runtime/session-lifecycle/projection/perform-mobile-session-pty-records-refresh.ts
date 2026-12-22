@@ -2,7 +2,6 @@ import type { RuntimeWorkspaceSelectors as WorkspaceSelectors } from '../../work
 import type { QuirkyRuntimeWithApplyMobileSessionTabNavigation as MobileSessionNavigation } from './apply-mobile-session-tab-navigation'
 import type { QuirkyRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { QuirkyRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { PtyControllerInventory } from '../../runtime-pty-controller-contract'
 import { isAgentLaunchRunningIn } from '../../../agent-launch/agent-launch-pane-attachment'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
@@ -216,12 +215,16 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
         deferred.sleepEpoch === sleepEpoch &&
         sameSleepingCapture(sleeping, deferred.record)
       )
+      const boundPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]
       const shouldMaterializePendingTerminal =
         publicTab?.type === 'terminal' &&
         publicTab.status !== 'ready' &&
         // A user who already asked to wake this exact conversation can retry at automatic pace.
         (!automatic ||
-          ((!parked || mayRetryParkedPane) && !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
+          ((!parked || mayRetryParkedPane) &&
+            !this.isWorktreeTerminalSleepHeld(worktreeId) &&
+            // Why: the exit of a stop still being verified reaches clients first; a reconnect must not undo it.
+            !(boundPtyId && this.intentionalPtyStops.isReversibleStopInFlight(boundPtyId)))) &&
         // Why: a launch's early tab is listed before its agent spawns; that launch's spawn fills it.
         !isAgentLaunchRunningIn(worktreeId, {
           kind: 'pane',
@@ -238,23 +241,16 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
         const trigger = { automatic, targetsHost, targetGroupId }
         let startupCwdFallback: RuntimeMobileSessionTabActivationResult['startupCwdFallback']
         try {
-          // Switch point: a pane main holds starts through main's one starter.
-          if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-            const started = await this.ensureRestoredPaneStarted(
-              { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId },
-              trigger
-            )
-            // Main no longer holds the pane, so nothing started for it.
-            if (started === null) {
-              throw new Error('tab_not_found')
-            }
-            startupCwdFallback = started.startupCwdFallback
-          } else {
-            await this.materializePendingMobileSessionTerminal(worktreeId, tab, {
-              ...trigger,
-              sessionId: tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? undefined
-            }).then((created) => (startupCwdFallback = created.startupCwdFallback))
+          // A pane main holds starts through main's one starter.
+          const started = await this.ensureRestoredPaneStarted(
+            { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId },
+            trigger
+          )
+          // Main no longer holds the pane, so nothing started for it.
+          if (started === null) {
+            throw new Error('tab_not_found')
           }
+          startupCwdFallback = started.startupCwdFallback
           if (paneKey) {
             this.capacityDeferredPanes.delete(paneKey)
           }

@@ -4,6 +4,7 @@ import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { FolderWorkspacePathStatusCacheEntry } from '../repos/repo-state'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposCatalogMergeIdentityTests(): void {
   const projectGroup: ProjectGroup = {
@@ -99,12 +100,12 @@ export function registerReposCatalogMergeIdentityTests(): void {
     listHostSetups.mockImplementation(async () => [])
 
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         projectGroups: { list: projectGroupsList },
         folderWorkspaces: { list: folderWorkspacesList },
         repos: { list: reposList },
         projects: { list: projectsList, listHostSetups }
-      },
+      }),
       dispatchEvent: vi.fn()
     })
   })

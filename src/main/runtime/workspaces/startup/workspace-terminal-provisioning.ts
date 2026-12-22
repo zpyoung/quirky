@@ -7,7 +7,6 @@ import type { WorktreeStartupReadinessHost } from '../../runtime-worktree-startu
 import { prefetchWorktreeCreateBase } from '../../../worktree-create-base-prefetch'
 import { prepareWorktreeCreateForRepo } from '../../../worktree-create-preparation'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../runtime-layout-apply'
 import {
@@ -46,35 +45,8 @@ export abstract class QuirkyRuntimeWithGetWorktreeTerminalProvisioningHost exten
   protected getWorktreeTerminalProvisioningHost(
     createdWorktree?: Worktree
   ): WorktreeTerminalProvisioningHost {
-    // Switch point: main writes a default tab's look itself, window or none.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      return this.getLayoutOwnerTerminalProvisioningHost(createdWorktree)
-    }
-    return {
-      canSpawn: () => Boolean(this.ptyController?.spawn),
-      createTerminal: (selector, options) =>
-        this.createTerminal(selector, options, createdWorktree),
-      setTabTitle: async (handle, title) => {
-        const { worktreeId, tabId } = this.getProvisionedTerminalTab(handle)
-        // Why not renameTerminal: it writes the pane's title, stamped to outrank every later
-        // agent title, which would hide the agent's own titles and status for the pane's life.
-        this.notifier?.renameTerminal(tabId, title, { recordInteraction: false })
-        if (!this.getAvailableAuthoritativeWindow()) {
-          this.persistHeadlessTerminalTitle(worktreeId, tabId, title)
-          this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
-            title,
-            customTitle: title.trim() || null
-          })
-        }
-      },
-      setTabColor: async (handle, color) => {
-        const { worktreeId, tabId } = this.getProvisionedTerminalTab(handle)
-        await this.setMobileSessionTabProps(`id:${worktreeId}`, { tabId, color })
-      },
-      getPtyId: (handle) => this.getLivePtyForHandle(handle)?.pty.ptyId,
-      recordSetupCompletionToken: (ptyId, token) =>
-        this.setupCompletionTokenByPtyId.set(ptyId, token)
-    }
+    // Main writes a default tab's look itself, window or none.
+    return this.getLayoutOwnerTerminalProvisioningHost(createdWorktree)
   }
 
   private getLayoutOwnerTerminalProvisioningHost(

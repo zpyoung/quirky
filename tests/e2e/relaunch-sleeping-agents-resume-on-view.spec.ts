@@ -127,7 +127,7 @@ async function activateTab(page: Page, tabId: string): Promise<void> {
   }, tabId)
 }
 
-/** Moves the tab through the window's own tab-move path, which a layout-owner build sends to main. */
+/** Moves the tab through the window's own tab-move path, which the window sends to main. */
 async function moveTabIntoRightGroup(
   app: ElectronApplication,
   page: Page,

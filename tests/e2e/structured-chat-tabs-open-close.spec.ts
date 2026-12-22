@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import type { Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
@@ -6,6 +7,7 @@ import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-over
 import { createChatOnHost, test } from './helpers/structured-claude-stub'
 import { resolveCliCommand } from '../../src/shared/node-cli-command-resolution'
 import { claudeSessionIdForQuirkySession } from '../../src/main/claude/claude-structured-session-id'
+import { CLAUDE_MODEL_LIST_ARGS } from '../../src/shared/claude-model-list-probe'
 
 type ChatTab = { id: string; entityId: string }
 
@@ -81,6 +83,8 @@ test.describe('structured chat tabs', () => {
     await expect(tabInStrip(page, firstTab)).toBeVisible()
 
     // The window closes one chat from its tab; the host closes the other.
+    // an inactive tab shows its close button only under the pointer
+    await tabInStrip(page, firstTab).hover()
     await tabInStrip(page, firstTab).locator('[data-tab-close-button="true"]').click()
     await expect(tabInStrip(page, firstTab)).toHaveCount(0)
     await expect(tabInStrip(page, secondTab)).toBeVisible()
@@ -97,9 +101,10 @@ test.describe('structured chat tabs', () => {
 
     // A chat the window opens from the New tab menu.
     await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-    const chatOption = page.getByTitle('Start a new chat', { exact: true })
-    await expect(chatOption).toBeVisible({ timeout: 15_000 })
-    await chatOption.click({ force: true })
+    await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+    const picker = page.locator('[data-agent-launch-picker]')
+    await picker.getByRole('button', { name: 'Chat', exact: true }).click()
+    await picker.getByRole('button', { name: 'Done', exact: true }).click()
     let opened: ChatTab | undefined
     await expect
       .poll(
@@ -118,15 +123,18 @@ test.describe('structured chat tabs', () => {
       homePath: process.env.HOME
     }))
     expect(resolveCliCommand('claude', mainEnv)).toBe(claudeStub.command)
-    // Every Claude process Quirky started was the stub: a version probe, or a launch for one of
-    // these chats' conversations.
+    // Every Claude process Quirky started was the stub: a version probe, a sessionless listing of
+    // models or `/` commands, or a launch for one of these chats' conversations.
     const providerIds = [first, second, opened!.entityId].map((id) =>
       claudeSessionIdForQuirkySession(id)
     )
     await expect.poll(() => readStubLaunches(claudeStub.launchLog).length).toBeGreaterThan(0)
     for (const args of readStubLaunches(claudeStub.launchLog)) {
       expect(
-        args[0] === '--version' || providerIds.some((id) => args.includes(id)),
+        args[0] === '--version' ||
+          // whole argv, so a session launch missing its conversation id still fails
+          isDeepStrictEqual(args, CLAUDE_MODEL_LIST_ARGS) ||
+          providerIds.some((id) => args.includes(id)),
         JSON.stringify(args)
       ).toBe(true)
     }

@@ -11,6 +11,7 @@ import {
   writeWorkspaceMeta
 } from './helpers/repo-with-workspaces'
 import { seedLineageScenario, seedWorkspaceLiveTerminal } from './worktree-lineage-state'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ launchEnv: { QUIRKY_BACKGROUND_LAUNCH: '1' } })
 
@@ -114,6 +115,11 @@ test.describe('Toggle Child Workspaces shortcut', () => {
       window.__store?.getState().openSettingsPage()
     })
     await quirkyPage.getByPlaceholder('Search settings').fill('shortcuts')
+    await quirkyPage
+      .getByRole('listbox', { name: 'Settings search results' })
+      .getByRole('option')
+      .filter({ hasText: 'Interface' })
+      .click()
     const search = quirkyPage.getByPlaceholder('Search command or keys')
     await expect(search).toBeVisible()
     await search.fill('Toggle Child Workspaces')
@@ -266,11 +272,16 @@ test.describe('Toggle Child Workspaces shortcut', () => {
       if (!store || !repo) {
         throw new Error('Missing seeded project')
       }
-      const group = await window.api.projectGroups.create({
-        name: 'Folder project',
-        parentPath: repo.path,
-        createdFrom: 'manual'
-      })
+      const group = await window.api.runtime
+        .call({
+          method: 'projectGroup.create',
+          params: {
+            name: 'Folder project',
+            parentPath: repo.path,
+            createdFrom: 'manual'
+          }
+        })
+        .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
       await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
       const folder = await store.getState().createFolderWorkspace(
         {

@@ -4,9 +4,7 @@ import { NEWER_DAEMON_HOLD_ERROR } from '../../shared/newer-daemon-hold'
 import { setupLayoutOwnerRuntime, WORKTREE_ID } from './quirky-runtime-layout-owner-start-fixture'
 import { PaneOwnerContentionError } from '../ipc/pty/pane/pane-spawn-operation'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
-describe('layout-owner build: a start main could not make keeps its pane, showing why', () => {
+describe('a start main could not make keeps its pane, showing why', () => {
   it('writes the pane and shows the failure when the start failed before its pane was written', async () => {
     const { runtime, spawn, session } = setupLayoutOwnerRuntime()
     vi.spyOn(console, 'warn').mockImplementation(() => {})

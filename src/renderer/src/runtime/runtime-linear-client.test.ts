@@ -28,6 +28,7 @@ import {
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
 } from './runtime-compatibility-test-fixture'
+import { localRuntimeApi } from './local-runtime-call.test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 
 const runtimeEnvironmentCall = vi.fn()
@@ -73,29 +74,29 @@ beforeEach(() => {
   vi.stubGlobal('window', {
     api: {
       runtimeEnvironments: { call: runtimeEnvironmentTransportCall },
-      linear: {
-        status: linearStatusLocal,
-        searchIssues: linearSearchIssuesLocal,
-        listIssues: linearListIssuesLocal,
-        createIssue: linearCreateIssueLocal,
-        createProject: linearCreateProjectLocal,
-        updateIssue: linearUpdateIssueLocal,
-        listTeams: linearListTeamsLocal,
-        listProjects: linearListProjectsLocal,
-        getCustomView: linearGetCustomViewLocal,
-        getProject: linearGetProjectLocal,
-        listProjectIssues: linearListProjectIssuesLocal,
-        listCustomViews: linearListCustomViewsLocal,
-        listCustomViewIssues: linearListCustomViewIssuesLocal,
-        listCustomViewProjects: linearListCustomViewProjectsLocal,
-        selectWorkspace: linearSelectWorkspaceLocal
-      }
+      runtime: localRuntimeApi({
+        'linear.status': linearStatusLocal,
+        'linear.searchIssues': linearSearchIssuesLocal,
+        'linear.listIssues': linearListIssuesLocal,
+        'linear.createIssue': linearCreateIssueLocal,
+        'linear.createProject': linearCreateProjectLocal,
+        'linear.updateIssue': linearUpdateIssueLocal,
+        'linear.listTeams': linearListTeamsLocal,
+        'linear.listProjects': linearListProjectsLocal,
+        'linear.getCustomView': linearGetCustomViewLocal,
+        'linear.getProject': linearGetProjectLocal,
+        'linear.listProjectIssues': linearListProjectIssuesLocal,
+        'linear.listCustomViews': linearListCustomViewsLocal,
+        'linear.listCustomViewIssues': linearListCustomViewIssuesLocal,
+        'linear.listCustomViewProjects': linearListCustomViewProjectsLocal,
+        'linear.selectWorkspace': linearSelectWorkspaceLocal
+      })
     }
   })
 })
 
 describe('runtime linear client', () => {
-  it('uses local Linear IPC when no runtime environment is active', async () => {
+  it('uses this machine when no runtime environment is active', async () => {
     linearStatusLocal.mockResolvedValue({ connected: false, viewer: null })
     linearSearchIssuesLocal.mockResolvedValue([{ id: 'issue-1' }])
     linearListIssuesLocal.mockResolvedValue({ items: [{ id: 'issue-2' }], hasMore: true })
@@ -160,7 +161,7 @@ describe('runtime linear client', () => {
     })
   })
 
-  it('rejects oversized local Linear search queries before IPC', async () => {
+  it('rejects oversized local Linear search queries before calling the runtime', async () => {
     await expect(
       linearSearchIssues({ kind: 'local' }, 'secret-token-value'.repeat(1024), 10)
     ).resolves.toEqual([])
@@ -174,15 +175,7 @@ describe('runtime linear client', () => {
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
   })
 
-  it('does not throw when an older local preload lacks project listing', async () => {
-    delete (window.api.linear as { listProjects?: unknown }).listProjects
-
-    await expect(
-      linearListProjects({ kind: 'local' }, 'roadmap', 10, 'workspace-1')
-    ).resolves.toEqual({ items: [] })
-  })
-
-  it('passes forced Linear project and custom-view reads to local IPC', async () => {
+  it('passes forced Linear project and custom-view reads to this machine', async () => {
     linearListProjectsLocal.mockResolvedValueOnce({ items: [{ id: 'project-1' }] })
     linearGetProjectLocal.mockResolvedValueOnce({ id: 'project-1' })
     linearListProjectIssuesLocal.mockResolvedValueOnce({ items: [{ id: 'issue-1' }] })

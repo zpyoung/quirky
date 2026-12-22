@@ -1,3 +1,6 @@
+import { localGitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import type { ListWorkItemsResult } from '../../../../shared/github/work-item-types'
 import type { ComposerModel } from './composer-model'
 
 type LinkedItemLookupEffectsInput = Pick<
@@ -130,11 +133,17 @@ export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) 
     setLinkItemsLoading(true)
 
     const lookupRepoId = selectedRepo.id
-    void window.api.gh
-      .listWorkItems({ repoPath: selectedRepo.path, repoId: selectedRepo.id, limit: 100 })
+    void callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
+      { kind: 'local' },
+      'github.listWorkItems',
+      {
+        ...localGitHubRepoParams({ repoPath: selectedRepo.path, repoId: selectedRepo.id }),
+        limit: 100
+      }
+    )
       .then((envelope) => {
         if (!cancelled) {
-          // Why: IPC omits repoId — stamp it from the queried repo below; cast through unknown since spreading the discriminated union loses the discriminant.
+          // Why: the reply omits repoId — stamp it from the queried repo below; cast through unknown since spreading the discriminated union loses the discriminant.
           // Why: the @-mention popover deliberately shows no error banner (it would crowd the input and the user sees it on the Tasks page); log to devtools instead.
           if (envelope.errors?.issues) {
             console.warn(

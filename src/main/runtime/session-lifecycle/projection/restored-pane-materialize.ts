@@ -1,5 +1,5 @@
 // Starting a saved pane that has no live terminal: a client's first view of a pending row, and,
-// in the layout-owner build, every trigger that is not a desktop window's own restore.
+// every trigger that is not a desktop window's own restore.
 
 import type { QuirkyRuntimeWithApplyMobileSessionTabNavigation as MobileSessionNavigation } from './apply-mobile-session-tab-navigation'
 import type {

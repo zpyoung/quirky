@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repo-types'
@@ -31,7 +32,7 @@ beforeEach(() => {
   repoSlug.mockReset()
   // Why: origin resolution goes through the preload bridge; the index under
   // test only reads `repo.upstream` from the store for the fork alias.
-  Object.assign(window, { api: { gh: { repoSlug } } })
+  Object.assign(window, { api: { runtime: localRuntimeApi({ 'github.repoSlug': repoSlug }) } })
 })
 
 afterEach(() => {
@@ -69,8 +70,8 @@ describe('useRepoSlugIndex fork upstream matching', () => {
     const upstreamClone = makeRepo({ id: 'upstream', upstream: null })
     const fork = makeRepo({ id: 'fork', upstream: { owner: 'SciPhi-AI', repo: 'R2R' } })
     setRepos([upstreamClone, fork])
-    repoSlug.mockImplementation(async (args: { repoId?: string }) =>
-      args.repoId === 'upstream'
+    repoSlug.mockImplementation(async (args: { repo: string }) =>
+      args.repo === 'path:/repos/upstream'
         ? { owner: 'SciPhi-AI', repo: 'R2R' }
         : { owner: 'me', repo: 'r2r-mirror' }
     )
@@ -88,7 +89,7 @@ describe('useRepoSlugIndex fork upstream matching', () => {
     expect(result.current.lookupSlug('SciPhi-AI/R2R', 'ghe.example')).toEqual([])
   })
 
-  it('resolves the slug index without extra upstream IPC', async () => {
+  it('resolves the slug index without extra upstream calls', async () => {
     const fork = makeRepo({ id: 'fork', upstream: { owner: 'SciPhi-AI', repo: 'R2R' } })
     setRepos([fork])
     repoSlug.mockResolvedValue({ owner: 'me', repo: 'r2r-mirror' })
@@ -133,8 +134,8 @@ describe('useRepoSlugIndex fork upstream matching', () => {
     const upstreamClone = makeRepo({ id: 'upstream', upstream: null })
     const fork = makeRepo({ id: 'fork', upstream: { owner: 'SciPhi-AI', repo: 'R2R' } })
     setRepos([upstreamClone, fork])
-    repoSlug.mockImplementation(async (args: { repoId?: string }) =>
-      args.repoId === 'upstream'
+    repoSlug.mockImplementation(async (args: { repo: string }) =>
+      args.repo === 'path:/repos/upstream'
         ? { owner: 'SciPhi-AI', repo: 'R2R' }
         : { owner: 'me', repo: 'r2r-mirror' }
     )

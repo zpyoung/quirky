@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { SearchResult } from '../../../../shared/code-search-types'
 import { useFileSearchRunner } from './useFileSearchRunner'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const WORKTREE_ID = 'wt-1'
 // Stable like the app's useCallback; a fresh callback per render would re-run the runner's cancel effect.
@@ -34,11 +35,10 @@ beforeEach(() => {
   Object.assign(window, {
     api: {
       ...window.api,
-      fs: {
-        search: (options: { query: string }) =>
-          new Promise<SearchResult>((resolve) => pending.push({ query: options.query, resolve })),
-        cancelSearch: async () => undefined
-      }
+      runtime: localRuntimeApi({
+        'files.search': (options: { query: string }) =>
+          new Promise<SearchResult>((resolve) => pending.push({ query: options.query, resolve }))
+      })
     }
   })
 })

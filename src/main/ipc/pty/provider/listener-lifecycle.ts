@@ -1,4 +1,3 @@
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { notifyLocalPtyProviderRebound } from './local-provider-rebound'
 import type { PtyRendererDelivery } from '../session'
 
@@ -41,10 +40,8 @@ export let rebindProviderListeners: (() => void) | null = null
 
 export function rebindLocalProviderListeners(): void {
   rebindProviderListeners?.()
-  // Switch point: main shows the live terminals a new or restarted provider reports.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    notifyLocalPtyProviderRebound()
-  }
+  // Main shows the live terminals a new or restarted provider reports.
+  notifyLocalPtyProviderRebound()
 }
 
 export function setRebindProviderListeners(fn: (() => void) | null): void {

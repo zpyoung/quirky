@@ -19,7 +19,7 @@ function byTab<T>(entries: readonly T[], paneKeyOf: (entry: T) => string): Map<s
 }
 
 /**
- * A layout-owner build's record of panes this window put to sleep and already stopped: main
+ * The record of panes this window put to sleep and already stopped: main
  * records how each pane's agent resumes, one command per tab. The window decides (planner, user
  * sleep) and stops the terminals. `recordOnly`: the panes still run; main only keeps the records.
  */
@@ -93,7 +93,7 @@ export function recordSleepingRecordChangesThroughLayoutOwner(
   }
 }
 
-/** A layout-owner build's record of the one pane this window showed and resumed. */
+/** The record of the one pane this window showed and resumed. */
 export function recordPaneWakeThroughLayoutOwner(
   state: WorktreeRuntimeOwnerState,
   worktreeId: string,

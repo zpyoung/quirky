@@ -13,6 +13,7 @@ import {
   waitForActiveWorktree,
   waitForSessionReady
 } from './helpers/store'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 function tool(page: Page, id: string) {
   return page.locator(`[data-rail-tool="${id}"]`)
@@ -432,11 +433,16 @@ test('a folder workspace falls back to Files without overwriting Source control'
     if (!state) {
       throw new Error('Desktop state unavailable')
     }
-    const group = await window.api.projectGroups.create({
-      name: 'Design notes',
-      parentPath: folderPath,
-      createdFrom: 'folder-scan'
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: 'Design notes',
+          parentPath: folderPath,
+          createdFrom: 'folder-scan'
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
     const folder = await state.createFolderWorkspace(
       { projectGroupId: group.id, name: 'Design notes', folderPath },

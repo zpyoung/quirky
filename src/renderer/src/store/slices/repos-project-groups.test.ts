@@ -11,6 +11,7 @@ import {
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { SshConnectionState } from '../../../../shared/ssh-types'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const LOCAL_OWNER = { runtimeEnvironmentId: null }
 
@@ -90,7 +91,7 @@ beforeEach(() => {
     return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
   })
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       repos: {
         list: reposList,
         remove: reposRemove
@@ -114,7 +115,7 @@ beforeEach(() => {
         delete: folderWorkspacesDelete
       },
       runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-    }
+    })
   })
 })
 
@@ -709,7 +710,8 @@ describe('project group store routing', () => {
     }
     await expect(store.getState().importNestedRepos(importArgs)).resolves.toEqual(result)
 
-    expect(projectGroupsImportNested).toHaveBeenCalledWith(importArgs)
+    const { runtimeEnvironmentId: _owner, ...hostArgs } = importArgs
+    expect(projectGroupsImportNested).toHaveBeenCalledWith(hostArgs)
     expect(projectGroupsList).toHaveBeenCalled()
     expect(folderWorkspacesList).toHaveBeenCalled()
     expect(reposList).toHaveBeenCalled()

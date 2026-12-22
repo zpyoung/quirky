@@ -39,15 +39,8 @@ import type { DesktopLocalModulesApi } from './api/local-modules-bridge'
 import type { EmulatorApi } from './api/emulator-api'
 import type { EphemeralVmApi } from './api/ephemeral-vm-api'
 import type { ExportApi, FilesystemApi } from './api/filesystem-api'
-import type { GitInspectionApi } from './api/git-inspection-api'
-import type { GitOperationApi } from './api/git-operation-api'
-import type { GithubAccountApi } from './api/github-account-api'
-import type { GithubPullRequestApi } from './api/github-pull-request-api'
-import type { GithubWorkItemApi } from './api/github-work-item-api'
-import type { GitLabApi } from './api/gitlab-api'
-import type { HostedReviewApi } from './api/hosted-review-api'
-import type { JiraApi } from './api/jira-api'
-import type { LinearApi } from './api/linear-api'
+import type { GitUpkeepApi } from './api/git-upkeep-api'
+import type { GithubApi } from './api/github-api'
 import type { MobileApi } from './api/mobile-api'
 import type { NativeChatApi } from './api/native-chat-api'
 import type { OnboardingApi } from './api/onboarding-api'
@@ -90,7 +83,7 @@ import type { McpServersApi } from './api/mcp-servers-bridge'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspace-cleanup-api'
 import type { LocalhostWorktreeLabelsApi, WorkspacePortsApi } from './api/workspace-port-api'
 import type { WorkspaceSessionApi } from './api/workspace-session-api'
-import type { FolderWorkspacesApi, SparsePresetsApi, WorktreeApi } from './api/worktree-api'
+import type { WorktreeApi } from './api/worktree-api'
 
 // Flattens contracts that share one PreloadApi key: an intersection is not type-identical to the flat shape.
 type Merged<T> = { [K in keyof T]: T[K] }
@@ -114,8 +107,6 @@ export type PreloadApi = {
   repos: RepositoryApi
   projects: ProjectsApi
   projectGroups: ProjectGroupsApi
-  folderWorkspaces: FolderWorkspacesApi
-  sparsePresets: SparsePresetsApi
   worktrees: WorktreeApi
   workspaceCleanup: WorkspaceCleanupApi
   workspaceSpace: WorkspaceSpaceApi
@@ -123,11 +114,7 @@ export type PreloadApi = {
   pty: PtyApi
   crashReports: CrashReportsApi
   export: ExportApi
-  gh: Merged<GithubPullRequestApi & GithubWorkItemApi & GithubAccountApi>
-  hostedReview: HostedReviewApi
-  gl: GitLabApi
-  linear: LinearApi
-  jira: JiraApi
+  gh: GithubApi
   settings: SettingsApi
   appThemeBackground?: AppThemeBackgroundApi
   chatRelease?: ChatReleaseApi
@@ -171,7 +158,7 @@ export type PreloadApi = {
   aiVault: AiVaultApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']
-  git: Merged<GitInspectionApi & GitOperationApi>
+  git: GitUpkeepApi
   ui: Merged<
     UiCommandEventApi & UiWindowApi & UiActionBridgeApi & AgentActivityBridgeApi & HistorySwipeUiApi
   >

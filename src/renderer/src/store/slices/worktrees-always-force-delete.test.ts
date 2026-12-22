@@ -39,7 +39,7 @@ describe.each(['local', 'runtime:env-1'] as const)('consent on %s', (hostId) => 
     if (!local) {
       store.setState({ trustedQuirkyHooks: { repo1: { all: { approvedAt: 1 } } } })
     }
-    const preparation = local ? mockApi.hooks.check : runtimeEnvironmentTransportCall
+    const preparation = local ? mockApi.runtime.call : runtimeEnvironmentTransportCall
     preparation.mockReturnValueOnce(gate.promise)
     const removal = store.getState().removeWorktree({ id: wt.id, executionHostId: hostId }, false, {
       assertBeforeDispatch: () =>
@@ -52,7 +52,11 @@ describe.each(['local', 'runtime:env-1'] as const)('consent on %s', (hostId) => 
       terminalHandle: local ? undefined : 'remote:env-1@@pty'
     })
     store.setState({ agentStatusByPaneKey: { [entry.paneKey]: entry } })
-    gate.resolve(local ? { hasHooks: false } : createCompatibleRuntimeStatusResponse())
+    gate.resolve(
+      local
+        ? { id: 'local', ok: true, result: { hasHooks: false } }
+        : createCompatibleRuntimeStatusResponse()
+    )
     expect((await removal).ok).toBe(approved)
     const removalCalls = local
       ? mockApi.worktrees.remove.mock.calls.length

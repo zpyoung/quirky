@@ -9,6 +9,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const localRepo: Repo = {
   id: 'local-repo',
@@ -101,7 +102,7 @@ beforeEach(() => {
     remoteResult(args.method)
   )
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       repos: { list: reposList },
       projects: {
         list: vi.fn().mockResolvedValue([]),
@@ -114,7 +115,7 @@ beforeEach(() => {
         call: (args: RuntimeEnvironmentCallRequest) =>
           createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
       }
-    },
+    }),
     dispatchEvent: vi.fn()
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})

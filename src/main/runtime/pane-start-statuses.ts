@@ -1,4 +1,4 @@
-// Main's start of a pane's terminal (layout-owner build): live state laid over the published layout
+// Main's start of a pane's terminal: live state laid over the published layout
 // like a pane's live title, never saved. A start ends in a binding, which clears it, or a failure,
 // which stays until main's next start into the pane. A pane may still be bound to the terminal it
 // had (a restart into it): a status says that binding is not live, and lasts only while the
@@ -13,7 +13,7 @@ import type {
 
 export type PaneStartFact = { status: PaneStartStatus; reason?: string }
 
-/** A pane's start status (layout-owner build), given the pane's current binding (`bindingOf`). */
+/** A pane's start status, given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
 
 /** A pane's terminal binding as published: its terminal and that terminal's bind generation. */

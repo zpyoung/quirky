@@ -278,7 +278,10 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   // An older app opening a newer orchestration database (orchestration-delivery-downgrade).
   'src/main/runtime/orchestration/db.ts',
   'src/main/runtime/orchestration/db/',
-  'src/main/runtime/orchestration/orchestration-schema-version-skew'
+  'src/main/runtime/orchestration/orchestration-schema-version-skew',
+  // An older app reading the session this build saved (workspace-session-owner-downgrade).
+  'src/shared/workspace-layout/',
+  'src/main/persistence/'
 ]
 
 const MANAGED_HOOK_PREFIXES = [

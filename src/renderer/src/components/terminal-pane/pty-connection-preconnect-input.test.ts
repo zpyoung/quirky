@@ -36,14 +36,6 @@ let transportFactoryQueue: MockTransport[] = []
 let createdTransportOptions: Record<string, unknown>[] = []
 let storeSubscribers: ((state: StoreState) => void)[] = []
 
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
 vi.mock('@/runtime/sync-runtime-graph', () => ({ scheduleRuntimeGraphSync }))
 
 vi.mock('@/store', () => ({
@@ -111,14 +103,12 @@ describe('connectPanePty pre-connect input', () => {
   })
 
   afterEach(async () => {
-    layoutOwner.isMain = false
     clearWorktreeSleepIntent('wt-1')
     await restoreTerminalTestGlobals()
   })
 
   it('holds keys typed before an ordinary pane has a PTY', async () => {
-    const transport = createMockTransport('pty-1')
-    transportFactoryQueue.push(transport)
+    transportFactoryQueue.push(createMockTransport('pty-1'))
 
     const binding = connectPlainPane()
     await flushAsyncTicks(20)
@@ -185,11 +175,40 @@ describe('connectPanePty pre-connect input', () => {
     binding.dispose()
   })
 
-  it('keeps today’s drop for a pane main starts, whose launch this window cannot see', async () => {
-    layoutOwner.isMain = true
+  it.each([
+    ['holds keys for a plain terminal main is starting', 'starting', {}, true],
+    [
+      'keeps dropping keys for an agent main is starting',
+      'starting',
+      { launchAgent: 'claude' },
+      undefined
+    ],
+    ['keeps dropping keys for a pane main resumes', 'resuming', {}, undefined]
+  ] as const)('%s', async (_case, status, launch, holds) => {
+    mockStoreState.tabsByWorktree = {
+      'wt-1': [{ id: 'tab-1', ptyId: null, ...launch }]
+    }
+    mockStoreState.terminalPaneStartsByPaneKey = {
+      [makePaneKey('tab-1', leafIdForPane(1))]: { status }
+    }
     transportFactoryQueue.push(createMockTransport())
 
     const binding = connectPlainPane()
+
+    expect(createdTransportOptions[0]?.bufferInputUntilConnect).toBe(holds)
+    binding.dispose()
+  })
+
+  it('drops keys for a saved terminal main is starting again', async () => {
+    mockStoreState.tabsByWorktree = { 'wt-1': [{ id: 'tab-1', ptyId: null }] }
+    mockStoreState.terminalPaneStartsByPaneKey = {
+      [makePaneKey('tab-1', leafIdForPane(1))]: { status: 'starting' }
+    }
+    transportFactoryQueue.push(createMockTransport())
+
+    const binding = connectPlainPane({
+      restoredPtyIdByLeafId: { [leafIdForPane(1)]: 'pty-old' }
+    })
 
     expect(createdTransportOptions[0]?.bufferInputUntilConnect).toBeUndefined()
     binding.dispose()

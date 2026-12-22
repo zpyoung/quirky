@@ -1,4 +1,4 @@
-// A layout-owner build: main keeps the resume record of a pane it holds from the hook status it
+// Main keeps the resume record of a pane it holds from the hook status it
 // accepts, so an agent in a tab no window holds still resumes after a quit.
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-ipc-payload'

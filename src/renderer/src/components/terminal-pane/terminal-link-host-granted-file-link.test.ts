@@ -1,6 +1,7 @@
 import type { ILink } from '@xterm/xterm'
 import { describe, expect, it, vi } from 'vitest'
 import { createTerminalLinkTestDoubles } from './terminal-link-handlers-test-fixtures'
+import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
@@ -36,24 +37,31 @@ vi.mock('@/lib/connection-context', () => ({
   getConnectionId: vi.fn(() => null)
 }))
 
+const openHtmlInBrowserMock = vi.hoisted(() => vi.fn(() => true))
+
+vi.mock('./terminal-file-link-browser-open', () => ({
+  openTerminalHtmlFileInBrowser: openHtmlInBrowserMock
+}))
+
 installTerminalLinkTestEnvironment(doubles)
 
 const IMAGE = '/tmp/quirky-preview.png'
+const REPORT = '/tmp/quirky-report.html'
 
-function hostGrants(readOnly?: true): void {
+function hostGrants(readOnly?: true, absolutePath = IMAGE): void {
   runtimeEnvironmentCallMock.mockResolvedValue({
     id: 'rpc-1',
     ok: true,
     result: {
       worktree: 'wt-1',
       relativePath: null,
-      absolutePath: IMAGE,
+      absolutePath,
       exists: true,
       isDirectory: false,
       openTarget: {
         kind: 'absolute-file',
         provider: 'local',
-        absolutePath: IMAGE,
+        absolutePath,
         grantId: 'g-1',
         ...(readOnly ? { readOnly } : {})
       }
@@ -152,6 +160,23 @@ describe('a paired-server terminal path outside its workspace', () => {
       )
     }
   )
+
+  it('previews a granted HTML file instead of opening its source', async () => {
+    hostGrants(undefined, REPORT)
+
+    openDetectedFilePath(REPORT, null, null, {
+      worktreeId: 'wt-1',
+      worktreePath: '/srv/repo',
+      runtimeEnvironmentId: 'env-1'
+    })
+
+    await vi.waitFor(() =>
+      expect(openHtmlInBrowserMock).toHaveBeenCalledWith(
+        expect.objectContaining({ filePath: REPORT, worktreeId: 'wt-1' })
+      )
+    )
+    expect(openFileMock).not.toHaveBeenCalled()
+  })
 
   it('shows no link for a path the host refuses, even when this computer has it', async () => {
     runtimeEnvironmentCallMock.mockResolvedValue({

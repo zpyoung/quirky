@@ -59,7 +59,9 @@ for (const theme of ['dark', 'light'] as const) {
     }, diagnostic)
     await expect(card.getByRole('heading', { name: 'Your update is ready' })).toBeVisible()
     await expect(card.getByText('Background browser', { exact: true })).toHaveCount(2)
-    await expect(card.getByText(/Connected devices will disconnect/)).toBeVisible()
+    // ending a browser helper leaves its server up, so nothing disconnects
+    await expect(card.getByText(/its server keeps running without a browser/)).toBeVisible()
+    await expect(card.getByText(/Connected devices will disconnect/)).toHaveCount(0)
     await expect(card.getByRole('button', { name: 'Download Manually' })).toHaveCount(0)
     await expect(card.getByText(diagnostic, { exact: true })).toHaveCount(0)
     const later = card.getByRole('button', { name: 'Later', exact: true })

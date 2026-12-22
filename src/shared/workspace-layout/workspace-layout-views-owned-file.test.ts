@@ -1,7 +1,7 @@
 // The active file under an owned id (a floating file, a second owner of a path) is a file the
 // workspace holds: reading or pruning the view keeps it, as for a bare path id.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ownedEditorFileId } from '../workspace-session-pane-ownership'
 import { emptyModel, WS } from './workspace-layout-command.test-fixture'
 import type { WorkspaceLayout } from './workspace-layout-model'
@@ -11,17 +11,6 @@ import {
   resolveWorkspaceSelection,
   type LayoutViewRecord
 } from './workspace-layout-views'
-
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
-
-beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
-})
 
 const PATH = '/srv/app/README.md'
 const OWNED = ownedEditorFileId(PATH, WS, 'env-1')
@@ -49,7 +38,7 @@ const activeOn = (id: string): LayoutViewRecord => ({
   activeFileIdByWorktree: { [WS]: id }
 })
 
-describe('an owned-id active file, layout-owner build', () => {
+describe('an owned-id active file', () => {
   it('reads back as the active file', () => {
     expect(resolveWorkspaceSelection(activeOn(OWNED), WS, workspace()).activeFileId).toBe(OWNED)
   })

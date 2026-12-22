@@ -9,7 +9,6 @@ import { gitDiffLegacyOptions } from '../../shared/git-diff-legacy-encoding'
 import { getGitBlame } from '../git/source-control/git-blame'
 import { getBranchDiff } from '../git/status'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
-import { normalizeRuntimeRelativePath } from './runtime-relative-paths'
 import {
   normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
@@ -33,7 +32,7 @@ export class RuntimeGitDiffCommands {
     requireLocalRuntimeGitRoute(target)
     return getGitBlame(
       target.worktree.path,
-      normalizeRuntimeGitRelativePath(filePath),
+      normalizeRuntimeGitRelativePath(filePath, target.worktree.path),
       {},
       knownHeadOid
     )
@@ -51,8 +50,10 @@ export class RuntimeGitDiffCommands {
     legacyTextPreview?: true
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath)
-    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
+    const relativePath = normalizeRuntimeGitRelativePath(filePath, target.worktree.path)
+    const oldRelativePath = oldPath
+      ? normalizeRuntimeGitRelativePath(oldPath, target.worktree.path)
+      : undefined
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(
         target,
@@ -100,8 +101,10 @@ export class RuntimeGitDiffCommands {
     maxContentBytes?: number
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath)
-    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
+    const relativePath = normalizeRuntimeGitRelativePath(filePath, target.worktree.path)
+    const oldRelativePath = oldPath
+      ? normalizeRuntimeGitRelativePath(oldPath, target.worktree.path)
+      : undefined
     requireLocalRuntimeGitRoute(target)
     return assertGitDiffWithinTransportBudget(
       await getBranchDiff(
@@ -127,8 +130,10 @@ export class RuntimeGitDiffCommands {
     maxContentBytes?: number
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeRelativePath(args.filePath)
-    const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
+    const relativePath = normalizeRuntimeGitRelativePath(args.filePath, target.worktree.path)
+    const oldRelativePath = args.oldPath
+      ? normalizeRuntimeGitRelativePath(args.oldPath, target.worktree.path)
+      : undefined
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, this.legacyDiffOptions()).getCommitDiff(
         target.worktree.path,
@@ -150,7 +155,10 @@ export class RuntimeGitDiffCommands {
     endLine?: number
   ): Promise<string | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const normalizedRelativePath = normalizeRuntimeGitRelativePath(relativePath)
+    const normalizedRelativePath = normalizeRuntimeGitRelativePath(
+      relativePath,
+      target.worktree.path
+    )
     return requireRuntimeGitProvider(target).getRemoteFileUrl(
       target.worktree.path,
       normalizedRelativePath,

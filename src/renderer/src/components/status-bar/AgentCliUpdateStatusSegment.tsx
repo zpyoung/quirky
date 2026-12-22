@@ -61,6 +61,7 @@ async function runUpdate(
     onUpdated?.()
     return
   }
+  const canRetry = result.reason !== 'not_available'
   toast.error(
     translate('agentCliUpdate.failedOnHost', '{{agent}} update did not finish on {{host}}', {
       agent,
@@ -71,14 +72,14 @@ async function runUpdate(
       // Keep Retry clear of the status-bar popover in the lower corner.
       position: 'top-right',
       description: failureLabel(result.reason),
-      ...(result.reason !== 'not_available'
+      // the offer to retry must not expire before it can be taken
+      duration: canRetry ? Infinity : undefined,
+      action: canRetry
         ? {
-            action: {
-              label: translate('agentCliUpdate.retry', 'Retry'),
-              onClick: () => void runUpdate(group, row, onUpdated)
-            }
+            label: translate('agentCliUpdate.retry', 'Retry'),
+            onClick: () => void runUpdate(group, row, onUpdated)
           }
-        : {})
+        : undefined
     }
   )
 }

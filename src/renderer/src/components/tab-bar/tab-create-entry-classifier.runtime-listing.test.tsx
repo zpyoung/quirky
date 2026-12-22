@@ -17,12 +17,10 @@ import { useRuntimeFileListForWorktree, type RuntimeFileListState } from '../qui
 import { getTabEntryOptions } from './tab-create-entry-classifier'
 
 const listRuntimeFilesMock = vi.hoisted(() => vi.fn())
-const cancelRuntimeFileListMock = vi.hoisted(() => vi.fn())
 const searchRuntimeFilePathsMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/runtime/runtime-file-search-client', () => ({
   listRuntimeFiles: listRuntimeFilesMock,
-  cancelRuntimeFileList: cancelRuntimeFileListMock,
   searchRuntimeFilePaths: searchRuntimeFilePathsMock
 }))
 
@@ -117,7 +115,6 @@ function latestState(states: RuntimeFileListState[]): RuntimeFileListState {
 beforeEach(() => {
   useAppStore.setState(initialAppState, true)
   listRuntimeFilesMock.mockReset().mockResolvedValue(['packages/app/package.json', 'src/main.ts'])
-  cancelRuntimeFileListMock.mockReset()
   searchRuntimeFilePathsMock.mockReset().mockResolvedValue({ files: [], truncated: false })
   seedLocalWorkspace()
 })

@@ -213,7 +213,7 @@ describe('a saved browser tab on a host with no window', () => {
       page: 'page-new'
     })
 
-    // A switch-on build saves the page once main's layout write lands.
+    // The host saves the page once main's layout write lands.
     await vi.waitFor(() => {
       const saved = getSession().browserTabsByWorktree?.[TEST_WORKTREE_ID] ?? []
       expect(saved.map((tab) => [tab.id, tab.url])).toEqual([

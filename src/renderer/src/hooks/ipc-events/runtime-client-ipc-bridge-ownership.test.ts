@@ -10,6 +10,7 @@ import {
   beginWorktreeLineageRefresh,
   isRemoteWorktreeLineageFresh
 } from '../../store/slices/worktrees/metadata/worktree-lineage-readiness'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const initialState = useAppStore.getState()
 
@@ -55,7 +56,7 @@ function createHarness() {
         call: vi.fn(async () => ({ id: 'r', ok: true, result: [] }))
       },
       browser: { sessionClientRouteImportSources: async () => ({}) },
-      linear: { getIssue }
+      runtime: localRuntimeApi({ 'linear.getIssue': getIssue })
     }
   })
   const status = createCompatibleRuntimeStatusResponse()

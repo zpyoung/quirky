@@ -10,7 +10,13 @@ import {
 } from './hosted-review-request-state'
 
 const runtimeRpc = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: runtimeRpc.callRuntimeRpc }))
+// Why: the two routes are counted apart, so this machine's calls go to their own stub.
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: (target: { kind: string }, method: string, params: unknown, options?: unknown) =>
+    target.kind === 'local'
+      ? forBranch(params)
+      : runtimeRpc.callRuntimeRpc(target, method, params, options)
+}))
 
 const forBranch = vi.fn()
 type TestState = Pick<
@@ -63,7 +69,6 @@ beforeEach(() => {
   vi.setSystemTime(1000)
   forBranch.mockReset()
   runtimeRpc.callRuntimeRpc.mockReset()
-  vi.stubGlobal('window', { api: { hostedReview: { forBranch } } })
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 

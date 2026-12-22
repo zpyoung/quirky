@@ -1,24 +1,24 @@
 import { z } from 'zod'
-import { RepoSelector } from './github-repo-target-params'
+import { GitHubRepoSelector, SlugRepo } from './github-repo-target-params'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 
-export const WorkItemsList = RepoSelector.extend({
+export const WorkItemsList = GitHubRepoSelector.extend({
   limit: OptionalFiniteNumber,
   query: OptionalString,
   page: z.number().int().positive().optional(),
   noCache: z.boolean().optional()
 })
 
-export const IssuesList = RepoSelector.extend({
+export const IssuesList = GitHubRepoSelector.extend({
   limit: OptionalFiniteNumber
 })
 
-export const WorkItem = RepoSelector.extend({
+export const WorkItem = GitHubRepoSelector.extend({
   number: z.number().int().positive(),
   type: z.enum(['issue', 'pr']).optional()
 })
 
-export const WorkItemByOwnerRepo = RepoSelector.extend({
+export const WorkItemByOwnerRepo = GitHubRepoSelector.extend({
   owner: requiredString('Missing owner'),
   ownerRepo: requiredString('Missing repo'),
   // Why: Enterprise host identity must survive RPC parsing; Zod strips
@@ -28,9 +28,15 @@ export const WorkItemByOwnerRepo = RepoSelector.extend({
   type: z.enum(['issue', 'pr'])
 })
 
-export const WorkItemDetails = WorkItem.extend({ userRefresh: z.boolean().optional() })
+export const WorkItemDetails = WorkItem.extend({
+  userRefresh: z.boolean().optional(),
+  ownerRepo: SlugRepo.optional()
+})
 
-export const WorkItemsCount = RepoSelector.extend({
+/** Labels and assignees of `ownerRepo` when the item lives outside the repo's own remote. */
+export const RepoMetadata = GitHubRepoSelector.extend({ ownerRepo: SlugRepo.optional() })
+
+export const WorkItemsCount = GitHubRepoSelector.extend({
   query: OptionalString
 })
 

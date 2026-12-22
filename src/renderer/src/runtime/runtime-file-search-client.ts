@@ -1,5 +1,4 @@
-import { createBrowserUuid } from '@/lib/browser-uuid'
-import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
+import { throwIfSignalAborted } from '../../../shared/abort-signal-reason'
 import type { SearchOptions, SearchResult } from '../../../shared/code-search-types'
 import type { RuntimeFileListResult } from '../../../shared/runtime-types'
 import {
@@ -32,30 +31,12 @@ export async function searchRuntimeFiles(
   if (getRuntimeFileSearchRejectedField(options)) {
     return createEmptyRuntimeFileSearchResult()
   }
-  const target = context.target
-  if (target.kind !== 'environment' || !context.worktreeId) {
-    const requestToken = createBrowserUuid()
-    const cancel = (): void => {
-      void window.api.fs.cancelSearch({ requestToken }).catch(() => undefined)
-    }
-    const request = window.api.fs.search({
-      ...options,
-      connectionId: context.connectionId,
-      requestToken
-    })
-    signal?.addEventListener('abort', cancel, { once: true })
-    try {
-      if (signal?.aborted) {
-        cancel()
-      }
-      return await waitForPromiseWithSignal(request, signal)
-    } finally {
-      signal?.removeEventListener('abort', cancel)
-    }
+  if (!context.worktreeId) {
+    throw new Error('Searching files needs a workspace.')
   }
   const { rootPath: _rootPath, ...runtimeOptions } = options
   return callRuntimeRpc<SearchResult>(
-    target,
+    context.target,
     'files.search',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...runtimeOptions },
     { timeoutMs: 15_000, signal }
@@ -71,33 +52,25 @@ export async function listRuntimeFiles(
     allowLegacyIncludeIgnored?: boolean
     followSymlinks?: boolean
     excludePaths?: string[]
-    requestToken?: string
     // Why: naming the cap is what makes a full page readable as "there is more". The host returns
     // the whole listing when no limit is named, so a caller that never states one cannot tell a
     // bound from a total.
     maxResults?: number
-    /** Local hosts only; SSH and runtime hosts list unfiltered. */
+    /** This machine's own workspaces only; SSH and runtime hosts list unfiltered. */
     nameFilter?: string
     signal?: AbortSignal
   }
 ): Promise<string[]> {
   const target = context.target
-  if (target.kind !== 'environment' || !context.worktreeId) {
-    return window.api.fs.listFiles({
-      ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
-      ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
-      ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),
-      rootPath: args.rootPath,
-      ...(args.candidatePaths === undefined ? {} : { candidatePaths: args.candidatePaths }),
-      connectionId: context.connectionId,
-      excludePaths: args.excludePaths,
-      requestToken: args.requestToken,
-      ...(args.maxResults === undefined ? {} : { maxResults: args.maxResults }),
-      ...(args.nameFilter && !context.connectionId ? { nameFilter: args.nameFilter } : {})
-    })
+  if (!context.worktreeId) {
+    throw new Error('Listing files needs a workspace.')
   }
   let includeIgnored = args.includeIgnored
-  if (includeIgnored === false || args.followSymlinks || args.candidatePaths !== undefined) {
+  // this machine's runtime is this build; only a paired host can predate an option
+  if (
+    target.kind === 'environment' &&
+    (includeIgnored === false || args.followSymlinks || args.candidatePaths !== undefined)
+  ) {
     const capability = await callRuntimeRpc<RuntimeFileListResult>(
       target,
       'files.searchPaths',
@@ -150,6 +123,9 @@ export async function listRuntimeFiles(
       ...(args.candidatePaths === undefined ? {} : { candidatePaths: args.candidatePaths }),
       ...(includeIgnored === undefined ? {} : { includeIgnored }),
       ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
+      ...(args.nameFilter && target.kind === 'local' && !context.connectionId
+        ? { nameFilter: args.nameFilter }
+        : {}),
       excludePaths: args.excludePaths,
       // Optional on the host schema since #17954; an older host strips it and keeps its own default.
       ...(args.maxResults === undefined ? {} : { maxResults: args.maxResults })
@@ -167,30 +143,11 @@ export async function searchRuntimeFilePaths(
     allowLegacyIncludeIgnored?: boolean
     followSymlinks?: boolean
     excludePaths?: string[]
-    requestToken?: string
     signal?: AbortSignal
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
-  if (target.kind !== 'environment') {
-    if (!context.connectionId || !context.worktreePath) {
-      return { files: [], truncated: false }
-    }
-    const limit = args.limit ?? 32
-    const files = await window.api.fs.listFiles({
-      rootPath: context.worktreePath,
-      connectionId: context.connectionId,
-      excludePaths: args.excludePaths,
-      requestToken: args.requestToken,
-      maxResults: limit + 1,
-      ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
-      ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
-      ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),
-      searchQuery: args.query
-    })
-    return { files: files.slice(0, limit), truncated: files.length > limit }
-  }
-  if (!context.worktreeId) {
+  if (target.kind !== 'environment' || !context.worktreeId) {
     return { files: [], truncated: false }
   }
   const worktreeSelector = toRuntimeWorktreeSelector(context.worktreeId)
@@ -270,22 +227,4 @@ export async function searchRuntimeFilePaths(
       .filter((relativePath) => !shouldExcludeQuickOpenRelPath(relativePath, excludePrefixes)),
     truncated: result.truncated
   }
-}
-
-/**
- * Best-effort abort of an in-flight listRuntimeFiles call (#7721). Switching
- * workspaces must stop the previous workspace's full-tree scan — over SSH an
- * abandoned scan keeps loading the relay and starves fs.readDir/fs.stat.
- */
-export function cancelRuntimeFileList(
-  context: RuntimeFileOperationArgs,
-  requestToken: string
-): void {
-  const target = context.target
-  if (target.kind !== 'environment' || !context.worktreeId) {
-    void window.api.fs.cancelListFiles({ requestToken }).catch(() => {
-      /* cancellation is advisory; the request path has its own timeouts */
-    })
-  }
-  // Environment runtimes bound files.listAll with their own RPC timeout.
 }

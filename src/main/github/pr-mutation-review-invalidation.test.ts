@@ -2,19 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PRRefreshOutcome } from '../../shared/github/pull-request-refresh-types'
 import type { Repo } from '../../shared/repo-types'
 import type { GitHubRepoContext, LocalGitExecOptions } from './github-repository-identity'
-import type { Store } from '../persistence'
 import { __resetHostedReviewBranchCacheForTests } from '../source-control/hosted-review-branch-cache'
 
 const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),
-  exec: vi.fn(),
-  handlers: new Map<string, (event: unknown, args: unknown) => Promise<unknown>>()
-}))
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (event: unknown, args: unknown) => Promise<unknown>) =>
-      mocks.handlers.set(channel, handler)
-  }
+  exec: vi.fn()
 }))
 vi.mock('./gh-utils', () => ({
   acquire: vi.fn().mockResolvedValue(undefined),
@@ -42,57 +34,37 @@ vi.mock('./client/lookup/pr-number-lookup', () => ({
 vi.mock('./client/lookup/branch-lookup-resolution', () => ({
   resolvePRForBranchOutcome: mocks.resolve
 }))
-vi.mock('../ipc/github-work-item-mutation-events', () => ({
-  broadcastGitHubWorkItemMutation: vi.fn()
-}))
-vi.mock('../project-runtime-git-options', () => ({ getLocalProjectGhExecOptions: () => ({}) }))
 
 import { getPRForBranchOutcome } from './client/lookup/pr-for-branch-outcome'
-import { registerGitHubPRMutationHandlers } from '../ipc/github-pr-mutation-handlers'
 import { RuntimeGitHubReviewMutationCommands } from '../runtime/runtime-github-review-mutation-commands'
 
 const local: Repo = { id: 'local', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }
 const ssh: Repo = { ...local, id: 'ssh', connectionId: 'ssh-1' }
 const otherSsh: Repo = { ...local, id: 'other-ssh', connectionId: 'ssh-2' }
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only call getRepos.
-const store = { getRepos: () => [local, ssh, otherSsh] } as unknown as Store
-registerGitHubPRMutationHandlers(store)
 const runtime = new RuntimeGitHubReviewMutationCommands({
   resolveRepo: async (selector) => [local, ssh, otherSsh].find((repo) => repo.id === selector)!,
-  getLocalGitArgs: () => []
+  getLocalGitArgs: () => [],
+  getNotifier: () => null
 })
 
-function ipc(channel: string, repo: Repo, args: Record<string, unknown>): Promise<unknown> {
-  return mocks.handlers.get(channel)!(
-    { sender: { id: 1 } },
-    { repoPath: repo.path, repoId: repo.id, ...args }
-  )
-}
-
 const mutations: { label: string; run: (repo: Repo) => Promise<unknown> }[] = [
-  { label: 'IPC merge', run: (repo) => ipc('gh:mergePR', repo, { prNumber: 7 }) },
+  { label: 'merge', run: (repo) => runtime.mergeRepoPR(repo.id, 7) },
   {
-    label: 'IPC close',
-    run: (repo) => ipc('gh:updatePRState', repo, { prNumber: 7, updates: { state: 'closed' } })
-  },
-  { label: 'IPC ready', run: (repo) => ipc('gh:markPRReadyForReview', repo, { prNumber: 7 }) },
-  {
-    label: 'IPC auto-merge',
-    run: (repo) => ipc('gh:setPRAutoMerge', repo, { prNumber: 7, enabled: false })
-  },
-  { label: 'IPC title', run: (repo) => ipc('gh:updatePRTitle', repo, { prNumber: 7, title: 'T' }) },
-  {
-    label: 'IPC reviewers',
-    run: (repo) => ipc('gh:requestPRReviewers', repo, { prNumber: 7, reviewers: ['octo'] })
-  },
-  { label: 'RPC merge', run: (repo) => runtime.mergeRepoPR(repo.id, 7) },
-  {
-    label: 'RPC reopen',
+    label: 'reopen',
     run: (repo) => runtime.updateRepoPRState(repo.id, 7, { state: 'open' })
   },
-  { label: 'RPC ready', run: (repo) => runtime.markRepoPRReadyForReview(repo.id, 7) },
-  { label: 'RPC details', run: (repo) => runtime.updateRepoPRDetails(repo.id, 7, { body: 'B' }) },
-  { label: 'RPC reviewers', run: (repo) => runtime.removeRepoPRReviewers(repo.id, 7, ['octo']) }
+  { label: 'ready', run: (repo) => runtime.markRepoPRReadyForReview(repo.id, 7) },
+  { label: 'details', run: (repo) => runtime.updateRepoPRDetails(repo.id, 7, { body: 'B' }) },
+  { label: 'auto-merge', run: (repo) => runtime.setRepoPRAutoMerge(repo.id, 7, false) },
+  { label: 'title', run: (repo) => runtime.updateRepoPRTitle(repo.id, 7, 'T') },
+  {
+    label: 'requested reviewers',
+    run: (repo) => runtime.requestRepoPRReviewers(repo.id, 7, ['octo'])
+  },
+  {
+    label: 'removed reviewers',
+    run: (repo) => runtime.removeRepoPRReviewers(repo.id, 7, ['octo'])
+  }
 ]
 
 let finishHeld: (value: PRRefreshOutcome) => void = () => {}
@@ -149,7 +121,6 @@ describe('PR mutation review-lookup fencing', () => {
     await vi.waitFor(() => expect(mocks.resolve).toHaveBeenCalledTimes(2))
     const finishOther = finishHeld
     await runtime.mergeRepoPR(ssh.id, 7)
-    await ipc('gh:mergePR', ssh, { prNumber: 7 })
     const afterLocal = getPRForBranchOutcome(local.path, 'topic', null, null)
     const afterOther = getPRForBranchOutcome(otherSsh.path, 'topic', null, 'ssh-2')
     finishLocal(stale)

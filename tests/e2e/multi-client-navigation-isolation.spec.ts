@@ -37,6 +37,20 @@ function addGitWorktree(repoPath: string, branchName: string): void {
   })
 }
 
+/** The seeded repo outlives this file, so worktrees left in it show up in other specs' sidebars. */
+function removeGitWorktrees(repoPath: string, branchSuffix: string): void {
+  const git = (...args: string[]): string =>
+    execFileSync('git', args, { cwd: repoPath, encoding: 'utf8', stdio: 'pipe' })
+  for (const entry of git('worktree', 'list', '--porcelain').split('\n\n')) {
+    const worktreePath = /^worktree (.+)$/m.exec(entry)?.[1]
+    const branch = /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1]
+    if (worktreePath && branch?.endsWith(branchSuffix)) {
+      git('worktree', 'remove', '--force', worktreePath)
+      git('branch', '-D', branch)
+    }
+  }
+}
+
 async function loadTestWorktreeIds(
   hostPage: Page,
   branchA: string,
@@ -133,9 +147,11 @@ async function expectActiveWorktree(page: Page, worktreeId: string): Promise<voi
 test('keeps two paired browser clients and the host on independent worktrees', async ({
   quirkyPage,
   electronApp,
-  testRepoPath
+  testRepoPath,
+  registerPostElectronShutdownCleanup
 }) => {
   const suffix = randomUUID().slice(0, 8)
+  registerPostElectronShutdownCleanup(async () => removeGitWorktrees(testRepoPath, suffix))
   const branchA = `e2e-client-a-${suffix}`
   const branchB = `e2e-client-b-${suffix}`
   addGitWorktree(testRepoPath, branchA)
@@ -185,9 +201,11 @@ test('keeps two paired browser clients and the host on independent worktrees', a
 test('keeps a paired client workspace create-with-agent off the other client and the host', async ({
   quirkyPage,
   electronApp,
-  testRepoPath
+  testRepoPath,
+  registerPostElectronShutdownCleanup
 }) => {
   const suffix = randomUUID().slice(0, 8)
+  registerPostElectronShutdownCleanup(async () => removeGitWorktrees(testRepoPath, suffix))
   const branchA = `e2e-create-a-${suffix}`
   const branchB = `e2e-create-b-${suffix}`
   addGitWorktree(testRepoPath, branchA)

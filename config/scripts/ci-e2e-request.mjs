@@ -19,7 +19,7 @@ import { measureLinuxRunnerShare } from './ci-linux-runner-share.mjs'
 const WORKFLOW_PATH = '.github/workflows/e2e.yml'
 const BUILD_JOB = 'build e2e app'
 const PLAN_JOB = 'plan e2e request'
-const FULL_SUITE_SHARDS = 14
+const FULL_SUITE_SHARDS = 16
 const LEAST_PARALLEL = 4
 const LANE_BUDGET_MS = 600_000
 const MAX_LANES = 6
@@ -125,7 +125,6 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
     env.GITHUB_ACTOR !== 'github-actions[bot]'
   const recipe = {
     workflow: createHash('sha256').update(workflowBytes).digest('hex'),
-    layoutOwner: env.LAYOUT_OWNER ?? '',
     profileMobileWeb: env.PROFILE_MOBILE_WEB === 'true'
   }
   const suite = { ...recipe, specs, repeat, sshShards }

@@ -12,7 +12,10 @@ import {
   resetStructuredAgentLaunchRegistryForTests,
   setStructuredLaunchState
 } from '../structured-agent-session-launch-registry'
-import { beginStructuredAgentSessionAuthoritativeInventory } from './structured-agent-session-launch-cancellation'
+import {
+  beginStructuredAgentSessionAuthoritativeInventory,
+  markStructuredAgentLaunchCancellation
+} from './structured-agent-session-launch-cancellation'
 import { resetStructuredAgentLaunchPersistenceForTests } from '../structured-agent-session-launch-persistence'
 import { refreshLocalStructuredSessionTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 
@@ -24,6 +27,8 @@ const layoutOwner: StructuredLaunchSlotOwner = {
 
 const WORKTREE_ID = 'repo-1::worktree-1'
 const SESSION_ID = 'session-close-race'
+const SERVER = { kind: 'environment', environmentId: 'server-1' } as const
+const SERVER_HOST = 'runtime:server-1'
 
 function latePublication(): RuntimeMobileSessionTabsResult {
   return {
@@ -62,7 +67,7 @@ describe('structured launch cancellation retirement', () => {
     })
   })
 
-  it('keeps a late publication suppressed until the cancelled launch settles', async () => {
+  it('keeps a late publication of a paired server suppressed until the cancelled launch settles', async () => {
     let resolveLaunch!: (receipt: { sessionId: string; fence: number }) => void
     const launchPromise = new Promise<{ sessionId: string; fence: number }>((resolve) => {
       resolveLaunch = resolve
@@ -71,8 +76,8 @@ describe('structured launch cancellation retirement', () => {
       identity: `codex:${WORKTREE_ID}`,
       intent: {
         worktreeId: WORKTREE_ID,
-        executionHostId: 'local',
-        target: { kind: 'local' },
+        executionHostId: SERVER_HOST,
+        target: SERVER,
         sessionId: SESSION_ID,
         agent: 'codex',
         params: {
@@ -105,30 +110,30 @@ describe('structured launch cancellation retirement', () => {
       retireAbsentStructuredAgentSessionLaunchCancellationTombstones(
         new Set(),
         beforeCancel,
-        'local'
+        SERVER_HOST
       )
     ).toBe(false)
-    markStructuredAgentSessionLaunchCancelled(WORKTREE_ID, SESSION_ID, 'local', layoutOwner)
+    markStructuredAgentSessionLaunchCancelled(WORKTREE_ID, SESSION_ID, SERVER_HOST, layoutOwner)
     const afterCancel = beginStructuredAgentSessionAuthoritativeInventory()
     expect(
       retireAbsentStructuredAgentSessionLaunchCancellationTombstones(
         new Set(),
         afterCancel,
-        'local'
+        SERVER_HOST
       )
     ).toBe(false)
     expect(hasStructuredAgentSessionLaunchCancellationTombstone(WORKTREE_ID, SESSION_ID)).toBe(true)
 
     resolveLaunch({ sessionId: SESSION_ID, fence: 1 })
     await Promise.resolve()
-    const suppressed = suppressCancelledStructuredSessionTabs(latePublication(), { kind: 'local' })
+    const suppressed = suppressCancelledStructuredSessionTabs(latePublication(), SERVER)
     expect(suppressed.tabs).toEqual([])
     expect(hasStructuredAgentSessionLaunchCancellationTombstone(WORKTREE_ID, SESSION_ID)).toBe(true)
     expect(
       retireAbsentStructuredAgentSessionLaunchCancellationTombstones(
         new Set(),
         beforeCancel,
-        'local'
+        SERVER_HOST
       )
     ).toBe(false)
 
@@ -137,7 +142,7 @@ describe('structured launch cancellation retirement', () => {
       retireAbsentStructuredAgentSessionLaunchCancellationTombstones(
         new Set(),
         afterSettlement,
-        'local'
+        SERVER_HOST
       )
     ).toBe(true)
     expect(hasStructuredAgentSessionLaunchCancellationTombstone(WORKTREE_ID, SESSION_ID)).toBe(
@@ -147,39 +152,8 @@ describe('structured launch cancellation retirement', () => {
 
   // A runtime refused its chats answers with no chat rows; that absence is not the host's answer.
   it('keeps a tombstone through an inventory that cannot list chats', async () => {
-    setStructuredLaunchState({
-      identity: `codex:${WORKTREE_ID}`,
-      intent: {
-        worktreeId: WORKTREE_ID,
-        executionHostId: 'local',
-        target: { kind: 'local' },
-        sessionId: SESSION_ID,
-        agent: 'codex',
-        params: {
-          envelope: {
-            sessionId: SESSION_ID,
-            clientOperationId: 'operation-unverifiable',
-            expectedRuntimeFence: null,
-            payloadFingerprint: 'fingerprint-unverifiable'
-          },
-          worktree: `id:${WORKTREE_ID}`,
-          agent: 'codex'
-        }
-      },
-      promptDelivery: 'auto-submit',
-      callers: {
-        outcome: 'pending',
-        attempt: { kind: 'first', requestId: 'plus-pick', stagedPrompt: null },
-        entries: new Set(),
-        promptDeliveryResults: new Set(),
-        onSettled: () => undefined
-      },
-      promise: Promise.resolve({ sessionId: SESSION_ID, fence: 1 }),
-      visibilityUnknown: false,
-      cancelled: false,
-      selection: { held: {} }
-    } satisfies StructuredLaunchState)
-    markStructuredAgentSessionLaunchCancelled(WORKTREE_ID, SESSION_ID, 'local', layoutOwner)
+    // Main gets a tombstone only when it could not be told of the cancel.
+    markStructuredAgentLaunchCancellation(SESSION_ID, 'local', false, Promise.resolve())
     await new Promise((resolve) => setTimeout(resolve, 0))
     const frame = (unverifiable: boolean): RuntimeMobileSessionTabsResult => ({
       ...latePublication(),
@@ -203,7 +177,7 @@ describe('structured launch cancellation retirement', () => {
   })
 
   it('drains a restored cancellation before a newer inventory retires it', async () => {
-    markStructuredAgentSessionLaunchCancelled(WORKTREE_ID, SESSION_ID, 'local', layoutOwner)
+    markStructuredAgentLaunchCancellation(SESSION_ID, 'local', false)
     resetStructuredAgentLaunchRegistryForTests()
     resetStructuredAgentLaunchPersistenceForTests()
 

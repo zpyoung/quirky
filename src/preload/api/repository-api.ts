@@ -1,12 +1,6 @@
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { GhAccountBinding } from '../../shared/github/account-binding'
-import type {
-  NestedRepoScanResult,
-  ProjectGroup,
-  ProjectGroupUpdate,
-  ProjectGroupImportMode,
-  ProjectGroupImportResult
-} from '../../shared/project-group-types'
+import type { NestedRepoScanResult } from '../../shared/project-group-types'
 import type {
   Project,
   ProjectHostSetup,
@@ -20,7 +14,7 @@ import type {
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
 } from '../../shared/project-types'
-import type { BaseRefDefaultResult, BaseRefSearchResult, Repo } from '../../shared/repo-types'
+import type { Repo } from '../../shared/repo-types'
 
 export type RepositoryApi = {
   list: () => Promise<Repo[]>
@@ -76,7 +70,7 @@ export type RepositoryApi = {
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
     }
-  }) => Promise<Repo>
+  }) => Promise<Repo | null>
   pickFolder: () => Promise<string | null>
   pickFolders: () => Promise<string[]>
   pickDirectory: () => Promise<string | null>
@@ -88,26 +82,9 @@ export type RepositoryApi = {
     name: string
     kind: 'git' | 'folder'
   }) => Promise<{ repo: Repo } | { error: string }>
-  isGitAvailable: () => Promise<boolean>
   getDefaultCreateProjectParent: () => Promise<string>
   onCloneProgress: (callback: (data: { phase: string; percent: number }) => void) => () => void
   getGitUsername: (args: { repoId: string }) => Promise<string>
-  getBaseRefDefault: (args: {
-    repoId: string
-    hostId?: ExecutionHostId
-  }) => Promise<BaseRefDefaultResult>
-  searchBaseRefs: (args: {
-    repoId: string
-    query: string
-    limit?: number
-    hostId?: ExecutionHostId
-  }) => Promise<string[]>
-  searchBaseRefDetails: (args: {
-    repoId: string
-    query: string
-    limit?: number
-    hostId?: ExecutionHostId
-  }) => Promise<BaseRefSearchResult[]>
   onChanged: (callback: () => void) => () => void
 }
 
@@ -122,26 +99,6 @@ export type ProjectsApi = {
 }
 
 export type ProjectGroupsApi = {
-  list: () => Promise<ProjectGroup[]>
-  create: (args: {
-    name: string
-    parentPath?: string | null
-    connectionId?: string | null
-    parentGroupId?: string | null
-    createdFrom?: ProjectGroup['createdFrom']
-  }) => Promise<ProjectGroup>
-  update: (args: { groupId: string; updates: ProjectGroupUpdate }) => Promise<ProjectGroup | null>
-  delete: (args: {
-    groupId: string
-    expectedLedgers?: { ledgerId: string; revision: number }[]
-    removeContainedProjects?: boolean
-  }) => Promise<boolean>
-  moveProject: (args: {
-    projectId: string
-    groupId: string | null
-    order?: number
-    hostId?: string
-  }) => Promise<Repo | null>
   scanNested: (args: {
     path: string
     connectionId?: string
@@ -152,12 +109,4 @@ export type ProjectGroupsApi = {
   onNestedScanProgress: (
     callback: (data: { scanId: string; scan: NestedRepoScanResult }) => void
   ) => () => void
-  importNested: (args: {
-    parentPath: string
-    groupName: string
-    projectPaths: string[]
-    connectionId?: string
-    scanId?: string
-    mode: ProjectGroupImportMode
-  }) => Promise<ProjectGroupImportResult>
 }

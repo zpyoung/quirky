@@ -1,4 +1,5 @@
 import { defineMethod } from '../core'
+import { gitHubRepoSelector } from './github-repo-selector-param'
 import {
   BindableAccounts,
   ValidateAccountBinding
@@ -10,7 +11,7 @@ export const GITHUB_ACCOUNT_BINDING_METHODS = [
     permission: 'workspace',
     params: BindableAccounts,
     handler: async (params, { runtime }) =>
-      runtime.listGitHubBindableAccounts(params.repo, {
+      runtime.listGitHubBindableAccounts(gitHubRepoSelector(params), {
         refreshCapability: params.refreshCapability
       })
   }),
@@ -19,7 +20,7 @@ export const GITHUB_ACCOUNT_BINDING_METHODS = [
     permission: 'workspace',
     params: ValidateAccountBinding,
     handler: async (params, { runtime }) =>
-      runtime.validateGitHubAccountBinding(params.repo, {
+      runtime.validateGitHubAccountBinding(gitHubRepoSelector(params), {
         host: params.host,
         user: params.user
       })

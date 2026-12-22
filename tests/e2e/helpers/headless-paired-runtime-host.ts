@@ -1,7 +1,7 @@
+import { randomInt } from 'node:crypto'
 import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { RmOptions } from 'node:fs'
 import { createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, type ElectronApplication } from '@stablyai/playwright-test'
@@ -75,25 +75,34 @@ async function cleanupHeadlessHostResources(cleanups: HeadlessHostCleanup[]): Pr
   }
 }
 
-/**
- * Loopback port that is free right now, so a serve process can be relaunched onto the
- * same endpoint an already-paired client recorded. `--serve-port 0` cannot: the kernel
- * hands the second process a different port and the paired client keeps dialing the old one.
- */
-async function reserveFreeLoopbackPort(): Promise<number> {
+async function canListenOnEveryAddress(port: number): Promise<boolean> {
   const probe = createServer()
   try {
-    await new Promise<void>((resolve, reject) => {
-      probe.once('error', reject)
-      probe.listen(0, '127.0.0.1', () => {
-        probe.off('error', reject)
-        resolve()
-      })
+    return await new Promise<boolean>((resolve) => {
+      probe.once('error', () => resolve(false))
+      probe.listen(port, '0.0.0.0', () => resolve(true))
     })
-    return (probe.address() as AddressInfo).port
   } finally {
     await new Promise<void>((resolve) => probe.close(() => resolve()))
   }
+}
+
+/**
+ * A port a serve process can start on and be relaunched onto, so a paired client keeps the
+ * endpoint it recorded. `--serve-port 0` cannot: the second process gets a different port.
+ */
+async function pickStableServePort(): Promise<number> {
+  // below every ephemeral range, so no outgoing connection takes it before serve binds
+  const first = 20_000
+  const count = 12_000
+  const offset = randomInt(count)
+  for (let step = 0; step < count; step += 1) {
+    const port = first + ((offset + step) % count)
+    if (await canListenOnEveryAddress(port)) {
+      return port
+    }
+  }
+  throw new Error(`no free port from ${first} to ${first + count - 1}`)
 }
 
 export async function launchHeadlessPairedRuntimeHost(
@@ -108,7 +117,7 @@ export async function launchHeadlessPairedRuntimeHost(
      * offer, so no desktop can pair to such a host: a desktop plus a direct phone is unsupported.
      */
     pairingScope?: 'runtime' | 'mobile'
-    /** Bind a stable loopback port so `restartServeProcess` can reclaim it. */
+    /** Bind a stable port so `restartServeProcess` can reclaim it. */
     pinnedServePort?: boolean
     userDataParent?: string
   } = {}
@@ -116,7 +125,7 @@ export async function launchHeadlessPairedRuntimeHost(
   const userDataDir = mkdtempSync(
     path.join(options.userDataParent ?? os.tmpdir(), 'quirky-e2e-headless-paired-')
   )
-  const servePort = options.pinnedServePort === true ? await reserveFreeLoopbackPort() : 0
+  const servePort = options.pinnedServePort === true ? await pickStableServePort() : 0
   let agentBrowserSocketDir: string | null = null
   let app: ElectronApplication | undefined
   try {

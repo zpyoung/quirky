@@ -1,9 +1,7 @@
-// Layout-owner build, no window: a phone's terminal create on a server answers with the running
+// With no window, a phone's terminal create on a server answers with the running
 // terminal, not terminal_handle_stale, once main's layout lists the new pane.
 import { expect, it, vi } from 'vitest'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-types'
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 // Fragments stay side-effect ordered: mocks, then lifecycle, then fixtures.
 await import('./quirky-runtime-test-mocks.spec')

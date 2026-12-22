@@ -112,27 +112,25 @@ test.describe('Hidden workspace notifications', () => {
       )
     ).toBe(true)
 
-    // Visible: unread and a banner request, as before.
+    // Visible: unread. A bell is an update, so it never requests a banner.
     await setFilterAndSetting(quirkyPage, false, false)
     await ringBellOffScreen(quirkyPage, ptyId, worktreeId, 'hwn-visible')
-    await expect.poll(() => bellRequests(electronApp, worktreeId), { timeout: 5_000 }).toBe(1)
-    expect(await isWorkspaceUnread(quirkyPage, worktreeId)).toBe(true)
+    await expect.poll(() => isWorkspaceUnread(quirkyPage, worktreeId)).toBe(true)
 
-    // Hidden and the setting off: no request, past the bell's 250 ms delay. The window raises no
-    // dot; a switch-on host raises its shared dot, which ignores every client's Filters.
+    // Hidden and the setting off: the window raises no dot; a switch-on host raises its shared
+    // dot, which ignores every client's Filters.
     await setFilterAndSetting(quirkyPage, true, false)
     await ringBellOffScreen(quirkyPage, ptyId, worktreeId, 'hwn-hidden')
     if (SIDEBAR_INPUTS_BUILD) {
       await expect.poll(() => isWorkspaceUnread(quirkyPage, worktreeId)).toBe(true)
     }
     await quirkyPage.waitForTimeout(1_500)
-    expect(await bellRequests(electronApp, worktreeId)).toBe(1)
     expect(await isWorkspaceUnread(quirkyPage, worktreeId)).toBe(SIDEBAR_INPUTS_BUILD)
 
-    // Hidden with "Notify About Hidden Workspaces" on: both come back.
+    // Hidden with "Notify About Hidden Workspaces" on: the dot comes back.
     await setFilterAndSetting(quirkyPage, true, true)
     await ringBellOffScreen(quirkyPage, ptyId, worktreeId, 'hwn-opted-in')
-    await expect.poll(() => bellRequests(electronApp, worktreeId), { timeout: 5_000 }).toBe(2)
-    expect(await isWorkspaceUnread(quirkyPage, worktreeId)).toBe(true)
+    await expect.poll(() => isWorkspaceUnread(quirkyPage, worktreeId)).toBe(true)
+    expect(await bellRequests(electronApp, worktreeId)).toBe(0)
   })
 })

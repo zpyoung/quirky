@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -51,6 +51,7 @@ export function ProjectGroupDeleteDialog({
   const [wasOpen, setWasOpen] = useState(open)
   const mountedRef = useRef(true)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
   const removeProjectsId = useId()
   const removeContainedProjectCopy =
     projectCount === 1
@@ -68,7 +69,18 @@ export function ProjectGroupDeleteDialog({
     // Why: deleting can resolve after the dialog closes; the content ref keeps
     // late completions from mutating stale dialog state without an Effect.
     mountedRef.current = node !== null
+    contentRef.current = node
   }, [])
+
+  // Why: the ledger check keeps confirm disabled at open, so it takes focus once enabled
+  // unless the user has moved to another control.
+  useEffect(() => {
+    const content = contentRef.current
+    const active = document.activeElement
+    if (!ledgerPreviewLoading && content && (active === content || !content.contains(active))) {
+      confirmButtonRef.current?.focus()
+    }
+  }, [ledgerPreviewLoading])
 
   // Why: opening the dialog must clear a stale in-flight state before the
   // destructive button renders; an Effect would leave one disabled frame.
@@ -117,7 +129,9 @@ export function ProjectGroupDeleteDialog({
         showCloseButton={false}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          confirmButtonRef.current?.focus()
+          const confirm = confirmButtonRef.current
+          const target = confirm?.disabled ? contentRef.current : confirm
+          target?.focus()
         }}
       >
         <DialogHeader>

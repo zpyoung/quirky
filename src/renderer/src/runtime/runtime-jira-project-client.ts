@@ -11,9 +11,7 @@ export async function jiraStatusForTarget(
   target: RuntimeClientTarget
 ): Promise<JiraConnectionStatus> {
   return parseJiraConnectionStatus(
-    target.kind === 'environment'
-      ? await callRuntimeRpc<unknown>(target, 'jira.status', undefined, { timeoutMs: 15_000 })
-      : await window.api.jira.status()
+    await callRuntimeRpc<unknown>(target, 'jira.status', undefined, { timeoutMs: 15_000 })
   )
 }
 
@@ -21,9 +19,12 @@ export async function jiraListProjectsForTarget(
   target: RuntimeClientTarget,
   siteId?: JiraSiteSelection | null
 ): Promise<JiraProject[]> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraProject[]>(target, 'jira.listProjects', siteId ? { siteId } : undefined, {
-        timeoutMs: 30_000
-      })
-    : window.api.jira.listProjects(siteId ? { siteId } : undefined)
+  return callRuntimeRpc<JiraProject[]>(
+    target,
+    'jira.listProjects',
+    siteId ? { siteId } : undefined,
+    {
+      timeoutMs: 30_000
+    }
+  )
 }

@@ -14,12 +14,18 @@ import {
 } from './structured-agent-session-launch-registry'
 import { structuredSessionNotices } from '@/components/native-chat/native-chat-structured-session-notices'
 import type { AgentTerminalLaunchCompletion } from './structured-agent-session-launch-admission'
+import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
 import {
   addNativeChatPendingAttachment,
   clearNativeChatPendingAttachmentsForTests
 } from '@/components/native-chat/native-chat-pending-attachment-cache'
 
 const mocks = vi.hoisted(() => ({ text: '', focus: vi.fn(), toast: vi.fn(), launch: vi.fn() }))
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
 vi.mock('./launch-structured-agent-session', async (original) => ({
   ...(await original<typeof launchModule>()),
   launchStructuredAgentSession: mocks.launch
@@ -45,6 +51,7 @@ function planSettlingAs(error: StructuredAgentSessionCreateRefusalError): AgentS
 
 beforeEach(() => {
   vi.clearAllMocks()
+  layoutApplyTestTransport.reset()
   mocks.text = ''
   resetStructuredAgentLaunchRegistryForTests()
   clearNativeChatPendingAttachmentsForTests()
@@ -226,14 +233,21 @@ describe('a provisional structured chat tab', () => {
       expect(state.tabsByWorktree['wt-1'][0].isPinned ?? false).toBe(pinnedSource)
       if (pinnedSource) {
         const replaced = scenario === 'empty'
-        expect(state.getTab(terminal.id)).toMatchObject({
-          customLabel: replaced ? 'My work' : null,
-          color: replaced ? '#ff0000' : null
-        })
-        expect(state.tabsByWorktree['wt-1'][0]).toMatchObject({
-          customTitle: replaced ? 'My work' : null,
-          color: replaced ? '#ff0000' : null
-        })
+        // Main takes the chat's name, pin and color onto the terminal; its frame draws them.
+        expect(
+          [
+            ...layoutApplyTestTransport.sentOfType('renameTab'),
+            ...layoutApplyTestTransport.sentOfType('setTabProps')
+          ].filter((command) => command.tabId === terminal.id)
+        ).toEqual(
+          replaced
+            ? [
+                expect.objectContaining({ kind: 'custom', title: 'My work' }),
+                expect.objectContaining({ isPinned: true }),
+                expect.objectContaining({ color: '#ff0000' })
+              ]
+            : [expect.objectContaining({ isPinned: true })]
+        )
         expect(state.getTab(chat.id)?.customLabel ?? null).toBe(replaced ? null : 'My work')
         expect(state.getTab(chat.id)?.color ?? null).toBe(replaced ? null : '#ff0000')
         expect(state.activeGroupIdByWorktree['wt-1']).toBe(groupId)

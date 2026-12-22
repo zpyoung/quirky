@@ -39,15 +39,12 @@ function mergeFetchedProjectGroupsForHost(
 export async function fetchProjectGroupCatalogForTarget(
   target: RuntimeClientTarget
 ): Promise<FetchedProjectGroupCatalog> {
-  const fetchedGroups =
-    target.kind === 'local'
-      ? await window.api.projectGroups.list()
-      : (
-          await callRuntimeRpc<{ groups: ProjectGroup[] }>(target, 'projectGroup.list', undefined, {
-            timeoutMs: 15_000,
-            reuseRecentCompatibilityFailure: true
-          })
-        ).groups
+  const { groups: fetchedGroups } = await callRuntimeRpc<{ groups: ProjectGroup[] }>(
+    target,
+    'projectGroup.list',
+    undefined,
+    { timeoutMs: 15_000, reuseRecentCompatibilityFailure: true }
+  )
   return {
     projectGroups: fetchedGroups.map((group) =>
       adoptFromEndpoint(target, { kind: 'projectGroup', row: group })

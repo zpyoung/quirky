@@ -1,5 +1,4 @@
 import { getDefaultSettings } from '../../../shared/constants'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store'
@@ -17,7 +16,7 @@ import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.
 import { loadMainLayoutModel } from '@/runtime/main-loaded-layout-frames.test-fixture'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout-frame-sync'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -123,6 +122,8 @@ function orphanTerminalRow(
 function stubInventory(args?: {
   structured?: boolean
   livePtyId?: string
+  /** Main shows the live terminal in this pane before it lists, as `placeUnshownLiveTerminals`. */
+  mainPlacesIn?: { tabId: string; leafId: string }
   /** Host that could not produce a complete census for the workspace it was asked about. */
   unverifiableCensus?: boolean
 }): {
@@ -143,14 +144,30 @@ function stubInventory(args?: {
       return { ok: true, result: { owner: 'native' } }
     }
     if (method === 'terminal.list') {
-      // The host knows this PTY but binds it to no surface, so adoption may mint one.
+      // The host knows this PTY but binds it to no surface, unless main places it first.
+      const placed = args?.mainPlacesIn
+      if (placed && args.livePtyId) {
+        await layoutApplyTestTransport.call({
+          command: {
+            type: 'createTerminalTab',
+            workspace: worktree.id,
+            ...placed,
+            adopt: { ptyId: args.livePtyId }
+          }
+        })
+      }
       return {
         ok: true,
         result: {
           terminals: args?.unverifiableCensus
             ? []
             : args?.livePtyId
-              ? [orphanTerminalRow(worktree, args.livePtyId)]
+              ? [
+                  {
+                    ...orphanTerminalRow(worktree, args.livePtyId),
+                    ...(placed ? { ...placed, orphaned: false } : {})
+                  }
+                ]
               : [],
           truncated: false,
           hostScope: args?.unverifiableCensus
@@ -233,8 +250,14 @@ describe('worktree agent activation seam', () => {
     const livePtyId = `${worktree.id}@@live-codex`
     // Restored with no tabs: frames draw this workspace.
     useAppStore.setState({ ...baseState(), unifiedTabsByWorktree: { [worktree.id]: [] } })
-    stubInventory({ livePtyId })
-    // A switch-on build shows the adopted terminal from main's frame.
+    stubInventory({
+      livePtyId,
+      mainPlacesIn: {
+        tabId: '3359f7c8-9bd8-4931-8104-52b6bdbd108d',
+        leafId: '11111111-1111-4111-8111-111111111111'
+      }
+    })
+    // The window shows the adopted terminal from main's frame.
     layoutApplyTestTransport.answerWith('apply')
     layoutApplyTestTransport.useMainModel(loadMainLayoutModel('local', emptySession()))
     const frames = openWorkspaceLayoutFrameSync(useAppStore)
@@ -246,10 +269,8 @@ describe('worktree agent activation seam', () => {
 
       const tabs = useAppStore.getState().tabsByWorktree[worktree.id] ?? []
       expect(tabs).toHaveLength(1)
-      // Switch-on, the pane binds to the terminal main's frame names; the row keeps no ptyId.
-      const shownPtyId = QUIRKY_LAYOUT_OWNER_IS_MAIN
-        ? frames.terminalTab(worktree.id, tabs[0]!.id)?.terminal?.panes[0]?.ptyId
-        : tabs[0]?.ptyId
+      // The pane binds to the terminal main's frame names; the row keeps no ptyId.
+      const shownPtyId = frames.terminalTab(worktree.id, tabs[0]!.id)?.terminal?.panes[0]?.ptyId
       expect(shownPtyId).toBe(livePtyId)
     } finally {
       frames.close()

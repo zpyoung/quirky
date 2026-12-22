@@ -32,7 +32,7 @@ const REQUEST = {
   direction: 'vertical' as const
 }
 
-describe('a window split in a layout-owner build', () => {
+describe('a window split', () => {
   beforeEach(() => {
     mocks.callRuntimeRpc.mockReset()
     mocks.recordCreatedTerminalPaneSplit.mockReset()

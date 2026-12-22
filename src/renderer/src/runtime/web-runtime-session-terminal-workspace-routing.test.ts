@@ -3,6 +3,11 @@ import type { ExecutionHostId } from '../../../shared/execution-host'
 import { createWebRuntimeSessionTerminal } from './web-runtime-terminal-creation'
 import { resetWebSessionCloseIntentForTests } from './web-session-close-intent'
 import {
+  noteWebSessionTabPick,
+  peekWebSessionFocusIntent,
+  resetWebSessionFocusIntentForTests
+} from './web-session-focus-intent'
+import {
   ENVIRONMENT_ID,
   RUNTIME_EXECUTION_HOST_ID,
   WORKTREE_ID,
@@ -91,7 +96,10 @@ function stubSelectableWorkspaceStore(selection: MutableSelection): void {
   )
 }
 
-afterEach(() => resetWebSessionCloseIntentForTests())
+afterEach(() => {
+  resetWebSessionCloseIntentForTests()
+  resetWebSessionFocusIntentForTests()
+})
 
 describe('web-runtime-session terminal workspace routing', () => {
   beforeEach(() => {
@@ -174,6 +182,29 @@ describe('web-runtime-session terminal workspace routing', () => {
       selector: ENVIRONMENT_ID,
       method: 'session.tabs.createTerminal'
     })
+  })
+
+  it('leaves focus on a tab picked while the host was creating the terminal', async () => {
+    stubSelectableWorkspaceStore({
+      activeWorktreeId: WORKTREE_ID,
+      activeWorkspaceExecutionHostId: RUNTIME_EXECUTION_HOST_ID
+    })
+    const runtimeCall = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        noteWebSessionTabPick(WORKTREE_ID)
+        return {
+          id: 'create',
+          ok: true,
+          result: { tab: { id: 'host-tab-1' }, publicationEpoch: 'epoch-1', snapshotVersion: 2 }
+        }
+      })
+      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
+    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+
+    await createWebRuntimeSessionTerminal({ worktreeId: WORKTREE_ID, activate: true })
+
+    expect(peekWebSessionFocusIntent({ environmentId: ENVIRONMENT_ID }, WORKTREE_ID)).toBeNull()
   })
 
   it('hands the workspace host selection back when the host never accepted the create', async () => {

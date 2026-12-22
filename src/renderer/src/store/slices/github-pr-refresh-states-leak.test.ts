@@ -22,6 +22,7 @@ import type {
   GitHubPRRefreshEvent,
   GitHubPRRefreshReason
 } from '../../../../shared/github/pull-request-refresh-types'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 // MAX_PR_REFRESH_STATE_ENTRIES is module-private; mirror its value here.
 const MAX_ENTRIES = 2000
@@ -45,13 +46,13 @@ function errorState(): SeedState {
 
 const mockApi = {
   gh: {
-    prForBranch: vi.fn().mockResolvedValue(null),
     refreshPRNow: vi.fn(),
     enqueuePRRefresh: vi.fn().mockResolvedValue(undefined),
     issue: vi.fn().mockResolvedValue(null),
     prChecks: vi.fn().mockResolvedValue([])
   },
   hostedReview: { forBranch: vi.fn().mockResolvedValue(null) },
+  runtime: localHostedReviewRuntimeApi((): object => mockApi.hostedReview),
   runtimeEnvironments: { call: vi.fn() },
   cache: {
     getGitHub: vi.fn().mockResolvedValue(null),

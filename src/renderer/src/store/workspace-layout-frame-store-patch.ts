@@ -4,6 +4,7 @@
 // in-flight spawn and recovery state, an open file's editor state, a browser tab's page state).
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../shared/workspace-layout/workspace-layout-beside'
+import { parseRemoteRuntimePtyId } from '../../../shared/remote-runtime-pty-id'
 import { stableJson } from '../../../shared/workspace-layout/workspace-layout-load-report'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import { isEditorTabContentType } from './slices/editor/tabs/editor-tab-content-type'
@@ -281,6 +282,37 @@ export function buildLayoutFrameStorePatch(
     patch.remoteBrowserPageHandlesByPageId = { ...handles, ...Object.fromEntries(addedHandles) }
   }
   return patch
+}
+
+/**
+ * A server's terminal never spawns here, so its row names the terminal its pane shows: parking and
+ * retention read the row. Fills rows that name none, or one their tab no longer binds.
+ */
+export function serverTerminalRowsPatch(
+  state: Pick<LayoutFrameStoreState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
+  keys: readonly string[],
+  environmentId: string
+): Partial<Pick<LayoutFrameStoreState, 'tabsByWorktree'>> {
+  let tabsByWorktree = state.tabsByWorktree
+  for (const key of keys) {
+    const rows = state.tabsByWorktree[key] ?? []
+    const named = rows.map((row) => {
+      const layout = state.terminalLayoutsByTabId[row.id]
+      const bound = layout?.activeLeafId ? layout.ptyIdsByLeafId?.[layout.activeLeafId] : undefined
+      if (
+        !bound ||
+        parseRemoteRuntimePtyId(bound)?.environmentId !== environmentId ||
+        (row.ptyId && Object.values(layout?.ptyIdsByLeafId ?? {}).includes(row.ptyId))
+      ) {
+        return row
+      }
+      return { ...row, ptyId: bound }
+    })
+    if (named.some((row, index) => row !== rows[index])) {
+      tabsByWorktree = { ...tabsByWorktree, [key]: named }
+    }
+  }
+  return tabsByWorktree === state.tabsByWorktree ? {} : { tabsByWorktree }
 }
 
 /** The patch that shows `layouts` as the store's pane trees; empty when they are the store's. */

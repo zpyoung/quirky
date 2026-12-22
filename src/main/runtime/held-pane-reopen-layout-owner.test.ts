@@ -1,11 +1,9 @@
-// Layout-owner build: a paired desktop's Reopen of a pane main holds for a newer build's terminal
+// A paired desktop's Reopen of a pane main holds for a newer build's terminal
 // service stops that service, then starts the pane; its published status clears as it binds.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../shared/newer-daemon-hold'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../shared/execution-host'
 import type * as DaemonHoldModule from '../daemon/daemon-newer-protocol-hold'
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 const daemonHold = vi.hoisted(() => ({ reopen: vi.fn() }))
 vi.mock('../daemon/daemon-newer-protocol-hold', async (importOriginal) => ({
   ...(await importOriginal<typeof DaemonHoldModule>()),
@@ -66,7 +64,7 @@ beforeEach(() => {
   daemonHold.reopen.mockResolvedValue({ reopened: true })
 })
 
-describe("a paired desktop's Reopen of a held pane (layout-owner build)", () => {
+describe("a paired desktop's Reopen of a held pane", () => {
   it('stops the newer build, then starts the pane, whose held status clears', async () => {
     const { runtime, spawn } = await heldPaneRuntime()
     expect(publishedStatus(runtime)).toBe('held')

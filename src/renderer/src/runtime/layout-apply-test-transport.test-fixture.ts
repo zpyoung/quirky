@@ -1,4 +1,4 @@
-// A stand-in for main's `layout.apply` and `layout.subscribe` in switch-on renderer tests. It answers
+// A stand-in for main's `layout.apply` and `layout.subscribe` in renderer tests. It answers
 // each command the window sends (accept, apply to main's model, leave pending, or refuse) and, when
 // applying, emits main's frame at the reply's stream position, as main does.
 //
@@ -12,6 +12,7 @@
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
 import type {
+  GeneratedTabTitle,
   LayoutApplyReply,
   LayoutCommand,
   LayoutCommandResult
@@ -122,6 +123,18 @@ function isLayoutCommand(value: unknown): value is LayoutCommand {
   )
 }
 
+// Shape check only: the window's own sender built it.
+function isRenameBatch(value: unknown): value is { renames: GeneratedTabTitle[] } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    value.type === 'renameTabs' &&
+    'renames' in value &&
+    Array.isArray(value.renames)
+  )
+}
+
 /** The command of a `layout.apply` request's params. */
 function commandOf(params: unknown): unknown {
   return typeof params === 'object' && params !== null && 'command' in params
@@ -216,6 +229,27 @@ function answerCommand(command: LayoutCommand): Promise<LayoutApplyReply> {
   return answered
 }
 
+/** Main's batch of generated titles: one rename each, the refused ones named in the reply. */
+async function answerRenameBatch(renames: readonly GeneratedTabTitle[]): Promise<LayoutApplyReply> {
+  const untitled: NonNullable<LayoutCommandResult['untitled']> = []
+  let frameSeq: number | undefined
+  for (const { workspace, tabId, title, replaceExisting } of renames) {
+    const reply = await answerCommand({
+      type: 'renameTab',
+      workspace,
+      tabId,
+      kind: 'generated',
+      title,
+      ...(replaceExisting ? { replaceExisting } : {})
+    })
+    frameSeq = reply.frameSeq ?? frameSeq
+    if (!reply.ok) {
+      untitled.push({ workspace, tabId, code: reply.code })
+    }
+  }
+  return { ok: true, result: { untitled }, ...(frameSeq === undefined ? {} : { frameSeq }) }
+}
+
 // layout-apply-send.ts's chain (reply, frame wait, handler) runs a few microtasks after the answer.
 const REPLY_CHAIN_TURNS = 5
 
@@ -274,6 +308,11 @@ export const layoutApplyTestTransport = {
   /** Answers one `layout.apply` request's params; the RPC mock below routes here. */
   call(params: unknown): Promise<LayoutApplyReply> {
     const command = commandOf(params)
+    if (isRenameBatch(command)) {
+      const answered = answerRenameBatch(command.renames)
+      state.inFlight.push(answered)
+      return answered
+    }
     if (!isLayoutCommand(command)) {
       return Promise.reject(new Error('layout.apply without a command'))
     }

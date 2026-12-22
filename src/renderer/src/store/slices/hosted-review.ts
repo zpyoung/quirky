@@ -28,7 +28,9 @@ import {
   findHostedReviewRepoByPath,
   findHostedReviewRepoForFetch,
   hasNewerHostedReviewCacheEntry,
-  hostedReviewOwnerIpcArgs,
+  hostedReviewOwnerArgs,
+  localHostedReviewRepoParams,
+  localHostedReviewWorktreeParams,
   hostedReviewBranchLookupArgs,
   isFreshHostedReview,
   isStaleMergedGitHubReviewForHead,
@@ -94,12 +96,24 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         { timeoutMs: 30_000 }
       )
     }
+    const {
+      repoPath: _path,
+      repoId: _repoId,
+      repoOwnerExecutionHostId: _owner,
+      connectionId: _connectionId,
+      worktreePath,
+      ...query
+    } = args
     return withCreationEligibilityTimeout(
-      window.api.hostedReview.getCreationEligibility({
-        ...args,
-        repoId: repo?.id ?? args.repoId,
-        connectionId: repo?.connectionId ?? null
-      })
+      callRuntimeRpc<HostedReviewCreationEligibility>(
+        target,
+        'hostedReview.getCreationEligibility',
+        {
+          ...localHostedReviewRepoParams(repo, args),
+          ...localHostedReviewWorktreeParams(repo, worktreePath),
+          ...query
+        }
+      )
     )
   },
 
@@ -131,11 +145,11 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         { timeoutMs: mightContainGitHubDraftImages(hostedReviewInput.body) ? 120_000 : 60_000 }
       )
     }
-    return window.api.hostedReview.create({
-      repoPath,
-      repoId: repo?.id ?? inputRepoId ?? undefined,
-      connectionId: repo?.connectionId ?? null,
-      ...hostedReviewInput
+    const { worktreePath, ...localInput } = hostedReviewInput
+    return callRuntimeRpc<CreateHostedReviewResult>(target, 'hostedReview.create', {
+      ...localHostedReviewRepoParams(repo, { repoPath, repoId: inputRepoId ?? undefined }),
+      ...localHostedReviewWorktreeParams(repo, worktreePath),
+      ...localInput
     })
   },
 
@@ -165,11 +179,11 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         { timeoutMs: mightContainGitHubDraftImages(hostedReviewInput.body) ? 120_000 : 90_000 }
       )
     }
-    return window.api.hostedReview.createStacked({
-      repoPath,
-      repoId: repo?.id ?? inputRepoId ?? undefined,
-      connectionId: repo?.connectionId ?? null,
-      ...hostedReviewInput
+    const { worktreePath, ...localInput } = hostedReviewInput
+    return callRuntimeRpc<CreateStackedHostedReviewResult>(target, 'hostedReview.createStacked', {
+      ...localHostedReviewRepoParams(repo, { repoPath, repoId: inputRepoId ?? undefined }),
+      ...localHostedReviewWorktreeParams(repo, worktreePath),
+      ...localInput
     })
   },
 
@@ -248,10 +262,16 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
                   // timeout no longer risks a background socket stampede.
                   { timeoutMs: 30_000 }
                 )
-              : await window.api.hostedReview.forBranch({
-                  repoPath,
-                  ...hostedReviewOwnerIpcArgs(options),
-                  ...args
+              : await callRuntimeRpc<HostedReviewInfo | null>(target, 'hostedReview.forBranch', {
+                  ...hostedReviewBranchLookupArgs(branch, {
+                    ...options,
+                    repoId: undefined
+                  }),
+                  ...localHostedReviewRepoParams(repo, {
+                    repoPath,
+                    repoId: options?.repoId,
+                    ...hostedReviewOwnerArgs(options)
+                  })
                 })
           if (requestGenerations.get(cacheKey) === generation) {
             set((state) => {

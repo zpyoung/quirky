@@ -4,7 +4,7 @@ import { createEditorSlice } from './editor'
 import { createTabsSlice } from './tabs'
 import type { AppState } from '../types'
 
-/** The tab-bar maps switch-on editor paths read; a store without the tabs slice needs them too. */
+/** The tab-bar maps editor paths read; a store without the tabs slice needs them too. */
 export function emptyTabLayoutState(): Pick<
   AppState,
   'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'

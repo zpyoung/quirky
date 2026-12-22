@@ -11,16 +11,20 @@ import type { FolderWorkspace } from '../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../shared/project-group-types'
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
 import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
+import { answerLocalCatalogCalls } from '../runtime/local-catalog-runtime.test-fixture'
 
 // Why: marking a folder workspace unread persists through this API; echo the write back.
-Object.assign(createTabsSliceMockApi(), {
-  folderWorkspaces: {
-    update: vi.fn(async ({ updates }: { updates: Partial<FolderWorkspace> }) => ({
-      ...makeFolderWorkspace({ connectionId: 'ssh-1' }),
-      ...updates
-    }))
-  }
-})
+Object.assign(
+  createTabsSliceMockApi(),
+  answerLocalCatalogCalls({
+    folderWorkspaces: {
+      update: vi.fn(async ({ updates }: { updates: Partial<FolderWorkspace> }) => ({
+        ...makeFolderWorkspace({ connectionId: 'ssh-1' }),
+        ...updates
+      }))
+    }
+  })
+)
 
 const BELL_WORKTREE = 'repo1::/path/bell'
 const OTHER_WORKTREE = 'repo1::/path/other'

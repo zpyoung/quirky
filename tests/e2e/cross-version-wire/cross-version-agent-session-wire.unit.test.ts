@@ -20,6 +20,7 @@ import { StructuredAgentSessionHost } from '../../../src/main/native-chat/agent-
 import { emptyAgentSessionBatch } from '../../../src/main/native-chat/agent-session-wire/agent-session-empty-batch'
 import { startsWhenPublished } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-instant-start.test-support'
 import { setStructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-registry'
+import { resetStructuredAgentSessionClosesBeforeCreateForTests } from '../../../src/main/runtime/rpc/methods/structured-agent-session-close-before-create'
 import type { AgentSessionRecordStore } from '../../../src/main/runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../../../src/main/runtime/agent-session-record-store-test-harness'
 import type { AgentSessionSubscribeEvent } from '../../../src/shared/agent-session-wire'
@@ -869,6 +870,8 @@ describe('cross-version structured agent sessions', () => {
 
     beforeEach(async () => {
       resetOperationIds()
+      // Every case reuses one session id, which a launch never does.
+      resetStructuredAgentSessionClosesBeforeCreateForTests()
       startGate = Promise.resolve()
       handshake = Promise.resolve()
       root = await mkdtemp(join(tmpdir(), 'quirky-cross-version-agent-session-'))

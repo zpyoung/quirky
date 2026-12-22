@@ -93,7 +93,7 @@ describe('createGitHubSlice.refreshGitHubForWorktreeIfStale', () => {
     await Promise.resolve()
 
     expect(mockApi.gh.enqueuePRRefresh).toHaveBeenCalledTimes(1)
-    expect(mockApi.gh.prForBranch).not.toHaveBeenCalled()
+    expect(mockApi.gh.refreshPRNow).not.toHaveBeenCalled()
   })
 
   it('keeps a confirmed behind-head merged PR as the refresh fallback number', async () => {
@@ -380,9 +380,8 @@ describe('createGitHubSlice.refreshGitHubForWorktreeIfStale', () => {
     await Promise.resolve()
 
     expect(mockApi.gh.issue).toHaveBeenCalledWith({
-      repoPath,
-      repoId: 'repo-1',
-      repoOwnerExecutionHostId: 'local',
+      repo: `path:${repoPath}`,
+      repoHostId: 'local',
       number: 123
     })
   })

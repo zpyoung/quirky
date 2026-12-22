@@ -15,7 +15,6 @@ import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
 import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { Tab } from '../../../../../../shared/tab-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import {
   previewEditorTabsOf,
@@ -223,9 +222,7 @@ export function createMarkdownPreviewActions(
     makePreviewFilePermanent: (fileId, tabId) => {
       const promoted: Tab[] = []
       set((s) => {
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId, tabId))
-        }
+        promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId, tabId))
         let changed = false
         const openFiles = s.openFiles.map((file) => {
           if (file.id !== fileId || !file.isPreview) {
@@ -246,8 +243,8 @@ export function createMarkdownPreviewActions(
         }
         return changed ? { openFiles, unifiedTabsByWorktree } : s
       })
-      // Switch point: main records the preview tabs the user made permanent.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && promoted.length > 0) {
+      // Main records the preview tabs the user made permanent.
+      if (promoted.length > 0) {
         recordPromotedEditorTabsInLayoutOwner(get(), promoted)
       }
     },

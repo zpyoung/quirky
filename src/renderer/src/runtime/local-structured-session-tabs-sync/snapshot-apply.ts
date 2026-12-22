@@ -34,7 +34,6 @@ import { suppressCancelledStructuredSessionTabs } from '../structured-agent-sess
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../local-structured-session-owner'
 import { closeStructuredAgentSession } from '../structured-agent-session-close'
 import { useAppStore } from '../../store'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { recordSyncedAgentSessionTabsInLayoutOwner } from '../agent-session-tab-layout-owner'
 
 /** The host saying it no longer publishes this worktree at all, rather than publishing an empty one. */
@@ -68,7 +67,7 @@ export function applyStructuredSessionTabSnapshots(
   options: StructuredSessionSnapshotApplyOptions = {}
 ): void {
   const acceptedAgentSessions: { worktreeId: string; sessionId: string }[] = []
-  const before = QUIRKY_LAYOUT_OWNER_IS_MAIN ? useAppStore.getState() : null
+  const before = useAppStore.getState()
   const settleStructuredSessionMirror = applyWebSessionTabsStorePatch(
     (state) =>
       applyLocalStructuredSessionTabSnapshots(state, snapshots, owner, undefined, {
@@ -81,8 +80,8 @@ export function applyStructuredSessionTabSnapshots(
     { frames: [] }
   )
   settleStructuredSessionMirror()
-  // Switch point: main records the chat tabs this listing added to or removed from the tab bars.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && before) {
+  // Main records the chat tabs this listing added to or removed from the tab bars.
+  if (before) {
     recordSyncedAgentSessionTabsInLayoutOwner(
       before,
       useAppStore.getState(),

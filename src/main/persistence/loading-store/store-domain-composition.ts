@@ -6,7 +6,6 @@ import { LoadedStateParsingOperations } from './loaded-state-parsing'
 import { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import { PrimaryStateWriteOperations } from './primary-state-writes'
 import { scheduleSave, WriteSchedulingOperations } from './write-scheduling'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { WriteFlushBarrierOperations } from './write-flush-barriers'
 import { ProfilePreferences } from './profile-preferences'
 import { RepoLifecycleOperations } from './repo-lifecycle-operations'
@@ -175,8 +174,8 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     layoutCommands: new LayoutCommandPersistence(
       runtime,
       sessions,
-      // Switch point: a terminal close kept after a failed write is saved again later.
-      QUIRKY_LAYOUT_OWNER_IS_MAIN ? () => scheduleSave(scheduling) : undefined
+      // A terminal close kept after a failed write is saved again later.
+      () => scheduleSave(scheduling)
     ),
     sshProfiles,
     retiredWorktreeNames,

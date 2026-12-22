@@ -111,7 +111,6 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { structuredSessionNeverStarted } from '../../agent-session-record-founding'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY } from '../../../../shared/protocol-version'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import {
   noteStructuredAgentSessionClose,
   refusingStructuredAgentSessionCreatesClosedFirst
@@ -207,9 +206,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     permission: 'workspace',
     params: CreateParams,
     handler: allocatingAgentMentionHandle(
-      QUIRKY_LAYOUT_OWNER_IS_MAIN
-        ? refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
-        : handleStructuredAgentSessionCreate
+      refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
     )
   }),
   defineMethod({
@@ -239,12 +236,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: OptionsParams,
     handler: async (params, ctx) => {
       const host = requireStructuredCleanupHost(ctx)
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        noteStructuredAgentSessionClose(
-          params.sessionId,
-          host.deps.store.getRecord(params.sessionId) !== null
-        )
-      }
+      noteStructuredAgentSessionClose(
+        params.sessionId,
+        host.deps.store.getRecord(params.sessionId) !== null
+      )
       // Terminal-disposal closes use this RPC without the session-tabs retirement RPC.
       if (typeof host.setSessionTabVisibility === 'function') {
         await host.setSessionTabVisibility(params.sessionId, false)

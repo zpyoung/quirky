@@ -636,38 +636,12 @@ describe('web UI preload API', () => {
     expect(stored.contextualToursSeenIds).toEqual(['tasks', 'browser'])
   })
 
-  it('proxies host skill discovery and computer-use permission APIs for paired web clients', async () => {
+  it('proxies computer-use permission APIs for paired web clients', async () => {
     const calls: { method: string; params: unknown }[] = []
     vi.doMock('./web-runtime-client', () => ({
       WebRuntimeClient: class {
         call(method: string, params: unknown): Promise<RuntimeRpcResponse<unknown>> {
           calls.push({ method, params })
-          if (method === 'skills.discover') {
-            return Promise.resolve({
-              id: method,
-              ok: true,
-              result: {
-                skills: [
-                  {
-                    id: 'home:computer-use',
-                    name: 'computer-use',
-                    description: null,
-                    providers: ['agent-skills'],
-                    sourceKind: 'home',
-                    sourceLabel: 'Home',
-                    rootPath: '/skills',
-                    directoryPath: '/skills/computer-use',
-                    skillFilePath: '/skills/computer-use/SKILL.md',
-                    installed: true,
-                    updatedAt: null
-                  }
-                ],
-                sources: [],
-                scannedAt: 123
-              },
-              _meta: { runtimeId: 'runtime-1' }
-            })
-          }
           if (method === 'computer.permissionsStatus') {
             return Promise.resolve({
               id: method,
@@ -717,12 +691,6 @@ describe('web UI preload API', () => {
     const { installWebPreloadApi } = await import('./web-preload-api')
     installWebPreloadApi()
 
-    await expect(
-      globals.window.api.skills.discover({ cwd: '/repo/worktree' })
-    ).resolves.toMatchObject({
-      skills: [{ name: 'computer-use', installed: true }],
-      scannedAt: 123
-    })
     const permissionsStatus = await globals.window.api.computerUsePermissions.getStatus()
     expect(permissionsStatus.helperUnavailableReason).toBeNull()
     expect(permissionsStatus.permissions).toContainEqual({ id: 'accessibility', status: 'granted' })
@@ -735,7 +703,6 @@ describe('web UI preload API', () => {
     })
     expect(calls).toEqual(
       expect.arrayContaining([
-        { method: 'skills.discover', params: { cwd: '/repo/worktree' } },
         { method: 'computer.permissionsStatus', params: {} },
         { method: 'computer.permissions', params: { id: 'accessibility' } }
       ])
@@ -775,35 +742,6 @@ describe('web UI preload API', () => {
     await expect(
       globals.window.api.ui.setWithAck!({ hideSleepingWorkspaces: true })
     ).rejects.toThrow('runtime disconnected')
-  })
-
-  it('rejects paired web skill discovery failures instead of returning an empty scan', async () => {
-    vi.doMock('./web-runtime-client', () => ({
-      WebRuntimeClient: class {
-        call(method: string): Promise<RuntimeRpcResponse<unknown>> {
-          if (method === 'skills.discover') {
-            return Promise.reject(new Error('runtime disconnected'))
-          }
-          return Promise.resolve({
-            id: method,
-            ok: true,
-            result: {},
-            _meta: { runtimeId: 'runtime-1' }
-          })
-        }
-
-        close(): void {}
-      }
-    }))
-
-    const globals = installBrowserGlobals('Linux')
-    writeStoredRuntimeEnvironment(globals.storage)
-    const { installWebPreloadApi } = await import('./web-preload-api')
-    installWebPreloadApi()
-
-    await expect(globals.window.api.skills.discover({ cwd: '/repo' })).rejects.toThrow(
-      'runtime disconnected'
-    )
   })
 
   it('rejects paired web computer-use status failures instead of marking the helper unavailable', async () => {

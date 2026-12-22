@@ -7,6 +7,7 @@ import { buildWorktreeRenameState } from '@/store/slices/worktrees/session/workt
 import type { SearchResult } from '../../../../../shared/code-search-types'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const initial = useAppStore.getState()
 const pending: {
@@ -36,13 +37,12 @@ beforeEach(() => {
   Object.assign(window, {
     api: {
       ...window.api,
-      fs: {
-        search: (options: { query: string }) =>
+      runtime: localRuntimeApi({
+        'files.search': (options: { query: string }) =>
           new Promise<SearchResult>((resolve, reject) =>
             pending.push({ query: options.query, resolve, reject })
-          ),
-        cancelSearch: async () => undefined
-      }
+          )
+      })
     }
   })
 })

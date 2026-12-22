@@ -23,7 +23,9 @@ export function useResourceSessionInventory(ready: boolean, active = false, loca
     return () => cache.setActive(false)
   }, [cache, ready, active])
   useEffect(() => {
-    const unsubscribeManagement = subscribeDaemonSessionInventoryInvalidated(cache.invalidate)
+    const unsubscribeManagement = subscribeDaemonSessionInventoryInvalidated(
+      cache.managementChanged
+    )
     const unsubscribeSpawn = window.api.pty.onSpawned((event) => cache.spawned(event))
     const unsubscribeExit = window.api.pty.onExit((event) => cache.exited(event))
     return () => {

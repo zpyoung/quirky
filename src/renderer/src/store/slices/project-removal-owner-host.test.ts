@@ -16,6 +16,7 @@ import { purgeOrphanedRuntimeSshProjects } from './worktrees/teardown/orphaned-r
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { Repo } from '../../../../shared/repo-types'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const baseRepo: Repo = {
   id: 'same-repo',
@@ -65,13 +66,13 @@ beforeEach(() => {
   reposRemoveForHost.mockResolvedValue(undefined)
   projectGroupsDelete.mockResolvedValue(true)
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       repos: { remove: reposRemove, removeForHost: reposRemoveForHost },
       projectGroups: { delete: projectGroupsDelete },
       pty: { kill: vi.fn() },
       runtimeEnvironments: { call: runtimeCall },
       ui: { set: vi.fn().mockResolvedValue(undefined) }
-    }
+    })
   })
 })
 

@@ -88,6 +88,9 @@ export function avatarItemNotificationId(itemId: string): string {
 /** An avatar-sourced notice has no id at the offer site; it takes one from its item here. */
 function stampedNotice(item: InboxItem, notice: DirectNotice): DirectNotice {
   const request = notice.request
+  if (request !== null && isDispatchRequest(request) && request.source === 'needs-you') {
+    return { ...notice, request: { ...request, needsYouItemId: item.id } }
+  }
   if (
     request === null ||
     !isDispatchRequest(request) ||

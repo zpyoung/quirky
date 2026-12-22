@@ -12,6 +12,7 @@ vi.mock('electron', () => ({
   }
 }))
 
+import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
 import { getDefaultWorkspaceSession } from '../../shared/constants'
 import { registerSessionHandlers } from './session'
 
@@ -21,14 +22,19 @@ describe('registerSessionHandlers', () => {
       getSshTarget: vi.fn((id: string) =>
         id === 'fenced' ? { quirkydFence: { environmentId: 'env-1' } } : {}
       ),
-      // Read by the switch-on save, which keeps main's own layout.
+      // A save keeps main's own layout.
       getWorkspaceSession: vi.fn(() => getDefaultWorkspaceSession()),
       setWorkspaceSession: vi.fn(),
       patchWorkspaceSession: vi.fn(),
       flushPendingOrThrowAsync: vi.fn(() => Promise.resolve())
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers under test touch only the store methods stubbed above and never the runtime.
-    registerSessionHandlers(store as never, {} as never)
+    const runtime = {
+      shutdownReconnectFactsFor: vi.fn((session: WorkspaceSessionState) => ({
+        activeWorktreeIdsOnShutdown: session.activeWorktreeIdsOnShutdown
+      }))
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers under test touch only the store and runtime methods stubbed above.
+    registerSessionHandlers(store as never, runtime as never)
 
     for (const hostId of ['ssh:fenced', 'ssh:open', undefined]) {
       await handlers.get('session:set')?.({}, {}, hostId)

@@ -92,12 +92,11 @@ for (const theme of ['dark', 'light'] as const) {
       expect(layers.toast, 'dialog overlay covers the project error').toBeGreaterThan(
         layers.overlay
       )
-      expect(layers.pointerEvents).toBe('none')
+      expect(layers.pointerEvents).toBe('auto')
+      await expect(page.locator('[data-toasts-raised]')).toHaveCount(1)
       await pathField.click()
-      // Radix still owns pointer/focus containment; a visible toast must not steal the form.
-      await expect(
-        toast.locator('[data-close-button]').click({ trial: true, timeout: 300 })
-      ).rejects.toThrow()
+      // A toast raised over the dialog is pressable, but being there must not steal the form.
+      await toast.locator('[data-close-button]').click({ trial: true })
       await expect(pathField).toHaveValue(missingPath)
       expect(await pathField.evaluate((input) => input === document.activeElement)).toBe(true)
 
@@ -112,7 +111,7 @@ for (const theme of ['dark', 'light'] as const) {
         .filter({ hasText: 'A device tried to connect but is not paired' })
       const action = actionToast.getByRole('button', { name: 'Open Mobile Settings' })
       await expect(action).toBeVisible()
-      await expect(action.click({ trial: true, timeout: 300 })).rejects.toThrow()
+      await action.click({ trial: true })
       await expect(pathField).toHaveValue(missingPath)
       expect(await pathField.evaluate((input) => input === document.activeElement)).toBe(true)
 
@@ -147,7 +146,10 @@ for (const theme of ['dark', 'light'] as const) {
         .click()
       await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0)
       const toaster = page.locator('[data-sonner-toaster]')
-      await expect(toaster).toHaveCSS('z-index', '40')
+      await expect(toaster).toHaveCSS('z-index', '47')
+      // the newer toast covers this one until the pointer spreads the stack
+      await actionToast.hover()
+      await expect(toast).toHaveAttribute('data-expanded', 'true')
       await toast.locator('[data-close-button]').click()
       await expect(toast).toBeHidden()
 
@@ -157,7 +159,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.evaluate(() => window.__store?.getState().setAgentDashboardDrawerOpen(true))
       await expect(page.locator('[data-agent-dashboard-sheet]')).toBeVisible()
       await expect(page.locator('[data-slot="sheet-overlay"]')).toHaveCount(0)
-      await expect(toaster).toHaveCSS('z-index', '40')
+      await expect(toaster).toHaveCSS('z-index', '47')
       await page.screenshot({
         path: testInfo.outputPath(`nonmodal-drawer-${theme}.png`),
         animations: 'disabled'
@@ -165,7 +167,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.evaluate(() => window.__store?.getState().setAgentDashboardDrawerOpen(false))
       // Scroll-lock is also used by selects and menus and must not by itself lift notifications.
       await page.evaluate(() => document.body.setAttribute('data-scroll-locked', '1'))
-      await expect(toaster).toHaveCSS('z-index', '40')
+      await expect(toaster).toHaveCSS('z-index', '47')
       await page.evaluate(() => document.body.removeAttribute('data-scroll-locked'))
       await action.click()
       await expect(page.getByPlaceholder('Search settings')).toBeVisible()

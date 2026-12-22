@@ -1,4 +1,3 @@
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeTerminalSummary } from '../../../shared/runtime-types'
 import {
@@ -225,8 +224,8 @@ describe('live terminal surface owners', () => {
         limit: 200,
         requireFreshPtyLiveness: true,
         includeVisualLayouts: false,
-        // Layout-owner build: main places the workspace's unshown live terminals first.
-        ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { placeUnshownLiveTerminals: true } : {})
+        // Main places the workspace's unshown live terminals first.
+        placeUnshownLiveTerminals: true
       }
     })
   })

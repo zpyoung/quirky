@@ -10,9 +10,8 @@ import { useAppStore } from '../../store'
 import { useTabDragSplit, type TabDragItemData } from '../tab-group/useTabDragSplit'
 import { isFloatingTerminalDragTarget } from './floating-terminal-titlebar-drag-target'
 import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -112,16 +111,12 @@ function dropTab(from: string, over: string, pointerX: number): void {
   })
 }
 
-/** The reorder the user sees: a layout-owner build sends it to main, whose frame draws it
- *  (tab-moves-drawn-from-frames.test.ts); otherwise the window reorders the group itself. */
+/** The reorder the user sees: sent to main, whose frame draws it
+ *  (tab-moves-drawn-from-frames.test.ts). */
 function expectReorder(tabId: string, order: string[]): void {
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    expect(layoutApplyTestTransport.sentOfType('moveTab')).toEqual([
-      expect.objectContaining({ tabId, toGroupId: GROUP_ID, index: order.indexOf(tabId) })
-    ])
-  } else {
-    expect(floatingTabOrder()).toEqual(order)
-  }
+  expect(layoutApplyTestTransport.sentOfType('moveTab')).toEqual([
+    expect.objectContaining({ tabId, toGroupId: GROUP_ID, index: order.indexOf(tabId) })
+  ])
 }
 
 function floatingTabOrder(): string[] {
@@ -188,17 +183,8 @@ describe('floating workspace tab reorder', () => {
   it('republishes sortOrder so the panel renders the committed order', async () => {
     dropTab('tab-a', 'tab-c', 290)
     await layoutApplyTestTransport.settle()
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      // Main's frame draws the order, sortOrder included.
-      expectReorder('tab-a', ['tab-b', 'tab-c', 'tab-a'])
-      return
-    }
-    const tabs = useAppStore.getState().unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []
-    expect(tabs.map((tab) => [tab.id, tab.sortOrder])).toEqual([
-      ['tab-a', 2],
-      ['tab-b', 0],
-      ['tab-c', 1]
-    ])
+    // Main's frame draws the order, sortOrder included.
+    expectReorder('tab-a', ['tab-b', 'tab-c', 'tab-a'])
   })
 })
 

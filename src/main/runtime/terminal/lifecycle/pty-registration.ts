@@ -11,7 +11,6 @@ import type {
 } from '../../runtime-terminal-state-records'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../../runtime-terminal-contracts'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/runtime-session-contracts'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 
 export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInvalidateAllHandlesForPty {
@@ -163,21 +162,22 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
         currentFence.pendingRegistration = false
       }
     }
-    // Switch point: a pane main binds lists its terminal now, in the same push as the flip below.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      startedMainTerminalSurfaces(this)?.terminalRegistered(ptyId)
+    // Before anything below lists the terminal, or clients are given a handle this one replaces.
+    if (
+      binding &&
+      paneKey &&
+      replacementHandle?.startsWith('term_') &&
+      this.handleByPtyId.get(ptyId) !== replacementHandle
+    ) {
+      this.registerPreAllocatedHandleForPty(ptyId, replacementHandle)
     }
+    // A pane main binds lists its terminal now, in the same push as the flip below.
+    startedMainTerminalSurfaces(this)?.terminalRegistered(ptyId)
     // Why: a listed surface's pending-handle → ready flip must not wait on a later renderer graph change.
     this.touchMobileSessionSnapshotsForPty(ptyId)
     // Why: the renderer's own PTY spawn is the reliable signal that the pending
     // mobile create's tab is live; publish its surface main-side (#7587).
     if (binding && paneKey) {
-      if (
-        replacementHandle?.startsWith('term_') &&
-        this.handleByPtyId.get(ptyId) !== replacementHandle
-      ) {
-        this.registerPreAllocatedHandleForPty(ptyId, replacementHandle)
-      }
       this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, binding.tabId)
     }
   }

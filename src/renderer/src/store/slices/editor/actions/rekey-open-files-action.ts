@@ -5,7 +5,6 @@ import { rekeyFileIdRecord } from '../file-ids/open-file-path-rekey'
 import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
 import { migrateHydratedEditorTabsAndGroups } from '../file-ids/hydrated-editor-file-ids'
 import { recordRenamedEditorFilesInLayoutOwner } from '../tabs/editor-tab-layout-owner'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 
 export function createRekeyOpenFilesAction(
   set: EditorSet,
@@ -17,7 +16,7 @@ export function createRekeyOpenFilesAction(
         return { ok: true }
       }
       let result: RekeyOpenFilesResult = { ok: true }
-      const filesBefore = QUIRKY_LAYOUT_OWNER_IS_MAIN ? get().openFiles : null
+      const filesBefore = get().openFiles
       set((s) => {
         const migrations = new Map<string, string>()
         const rekeyByOldId = new Map<string, OpenFilePathRekey>()
@@ -150,7 +149,7 @@ export function createRekeyOpenFilesAction(
             : {})
         }
       })
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && filesBefore && result.ok) {
+      if (filesBefore && result.ok) {
         recordRenamedEditorFilesInLayoutOwner(get(), filesBefore, rekeys)
       }
       return result

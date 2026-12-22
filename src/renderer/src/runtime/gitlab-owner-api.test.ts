@@ -10,13 +10,9 @@ vi.mock('./runtime-rpc-client', () => ({
 import { gitLabApiFor } from './gitlab-owner-api'
 import { forgeCredentialTarget, forgeOwnerHostIdForWorkspace } from './forge-credential-target'
 
-const glListIssues = vi.fn()
-
 beforeEach(() => {
   rpc.call.mockReset().mockResolvedValue({ items: [] })
   rpc.supports.mockReset().mockResolvedValue(true)
-  glListIssues.mockReset().mockResolvedValue({ items: [] })
-  vi.stubGlobal('window', { api: { gl: { listIssues: glListIssues } } })
 })
 
 describe('gitLabApiFor', () => {
@@ -28,7 +24,6 @@ describe('gitLabApiFor', () => {
     }
     await gitLabApiFor(selector).listIssues({ ...selector, state: 'opened' })
 
-    expect(glListIssues).not.toHaveBeenCalled()
     expect(rpc.call).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'owner-server' },
       'gitlab.listIssues',
@@ -87,15 +82,34 @@ describe('gitLabApiFor', () => {
   })
 
   it.each(['ssh:devbox', 'local'])(
-    'uses this computer for a %s repo',
+    'names a %s repo to this computer by id and owning host',
     async (repoOwnerExecutionHostId) => {
       const selector = { repoPath: '/work/app', repoId: 'repo', repoOwnerExecutionHostId }
       await gitLabApiFor(selector).listIssues(selector)
 
-      expect(rpc.call).not.toHaveBeenCalled()
-      expect(glListIssues).toHaveBeenCalledOnce()
+      expect(rpc.call).toHaveBeenCalledExactlyOnceWith({ kind: 'local' }, 'gitlab.listIssues', {
+        repo: 'id:repo',
+        repoHostId: repoOwnerExecutionHostId
+      })
     }
   )
+
+  it('does not send the owner guard to a paired server', async () => {
+    rpc.call.mockResolvedValue(null)
+    const selector = {
+      repoPath: '/work/app',
+      repoId: 'server-repo',
+      repoOwnerExecutionHostId: 'runtime:owner-server'
+    }
+    await gitLabApiFor(selector).workItemDetails({ ...selector, iid: 42, type: 'mr' })
+
+    expect(rpc.call).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'owner-server' },
+      'gitlab.workItemDetails',
+      { repo: 'id:server-repo', repoId: 'server-repo', repoPath: '/work/app', iid: 42, type: 'mr' },
+      { timeoutMs: 30_000 }
+    )
+  })
 
   it('lets a task source name the host and the server-side repo id', async () => {
     const selector = {
@@ -135,7 +149,6 @@ describe('gitLabApiFor', () => {
     } satisfies Parameters<typeof gitLabApiFor>[0]
     await expect(gitLabApiFor(selector).listIssues(selector)).rejects.toThrow('different machines')
     expect(rpc.call).not.toHaveBeenCalled()
-    expect(glListIssues).not.toHaveBeenCalled()
   })
 
   it('rejects instead of guessing when the owner is unresolved', async () => {
@@ -149,7 +162,6 @@ describe('gitLabApiFor', () => {
       'The machine that owns this repository is not known yet'
     )
     expect(rpc.call).not.toHaveBeenCalled()
-    expect(glListIssues).not.toHaveBeenCalled()
   })
 
   it('rejects a repository row from a different owner than the workspace', () => {

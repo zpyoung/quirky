@@ -6,7 +6,6 @@ import { useAppStore } from '@/store'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileListState } from './quick-open-file-list'
 import {
-  cancelRuntimeFileListMock,
   flushEffects,
   listRuntimeFilesMock,
   makeRemoteWorktree,
@@ -19,7 +18,6 @@ vi.mock('@/runtime/runtime-file-search-client', async () => {
   const mocks = await import('./__mocks__/quick-open-runtime-file-client')
   return {
     listRuntimeFiles: mocks.listRuntimeFilesMock,
-    cancelRuntimeFileList: mocks.cancelRuntimeFileListMock,
     searchRuntimeFilePaths: mocks.searchRuntimeFilePathsMock
   }
 })
@@ -43,7 +41,6 @@ it('keeps a settled inventory through metadata updates', async () => {
   await replaceWorktrees([{ ...makeRemoteWorktree(), head: 'commit-2' }])
 
   expect(listRuntimeFilesMock).toHaveBeenCalledOnce()
-  expect(cancelRuntimeFileListMock).not.toHaveBeenCalled()
   expect(initialRequest?.signal?.aborted).toBe(false)
   expect(states.slice(rendersBeforeUpdates).every((state) => !state.loading)).toBe(true)
   expect(states.at(-1)?.files).toBe(settledFiles)

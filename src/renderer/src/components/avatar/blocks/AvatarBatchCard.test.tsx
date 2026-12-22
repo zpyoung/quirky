@@ -16,6 +16,7 @@ vi.mock('@/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
 }))
 
+import { holdKeyOf } from '../../../../../shared/avatar/avatar-hold-keys'
 import { InAvatarChat, inboxItem } from '../avatar-test-fixtures'
 import { avatarRule, logEntry } from '../avatar.test-fixture'
 import { AvatarBatchCard } from './AvatarBatchCard'
@@ -104,6 +105,34 @@ describe('AvatarBatchCard', () => {
       optionId: 'stop'
     })
     expect(screen.getByText('1 already answered')).toBeInTheDocument()
+  })
+
+  it('keeps the plugin’s decision options answerable in the avatar card', async () => {
+    const refresh = vi.fn()
+    const decision = inboxItem({
+      ...DECISION,
+      source: { kind: 'plugin-choice', id: 'corr-1' },
+      holdKey: holdKeyOf({
+        kind: 'plugin-approval',
+        hostId: 'local',
+        pluginKey: 'quirky.workstreams',
+        projectKey: 'folder:f1',
+        correlationId: 'corr-1'
+      })
+    })
+    render(
+      <InAvatarChat refresh={refresh}>
+        <AvatarBatchCard itemIds={[decision.id]} items={[decision]} />
+      </InAvatarChat>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add decimal.js' }))
+
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'avatar.answer', {
+      itemId: decision.id,
+      optionId: 'add'
+    })
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
   })
 
   it('answers a watcher approval on this machine in place', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { asLoaded, emptyModel, WS } from './workspace-layout-command.test-fixture'
+import { editorFileKey } from './workspace-layout-editor-tab-file'
 import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from './workspace-layout-model'
 import { saveWorkspaceLayout } from './workspace-layout-save'
 import { pruneViewRecord, removeWorkspaceFromView } from './workspace-layout-view-prune'
@@ -76,7 +77,9 @@ function fullRecord(): LayoutViewRecord {
     },
     lastFocusedAt: { [WS]: { t1: 1, t2: 2, t3: 3 } },
     panes: { t1: { activeLeafId: PANE_B, expandedLeafId: PANE_B } },
-    editorDrafts: { [WS]: { '/repo/a.ts': { dirtyDraftContent: 'draft' } } }
+    editorDrafts: {
+      [WS]: { [editorFileKey({ filePath: '/repo/a.ts' })]: { dirtyDraftContent: 'draft' } }
+    }
   }
 }
 

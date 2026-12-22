@@ -12,7 +12,6 @@ import { createTerminalTabNavigationActions } from '../terminals/terminal-tab-na
 import { createTerminalTabPresentationActions } from '../terminals/terminal-tab-presentation'
 import { createTerminalTabAppearanceActions } from '../terminals/terminal-tab-appearance'
 import { routeTerminalTabChangesThroughLayoutOwner } from '../terminals/terminal-tab-layout-owner-actions'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { createTerminalPtyBindingActions } from '../terminals/terminal-pty-bindings'
 import { createTerminalPtyReleaseActions } from '../terminals/terminal-pty-release'
 import { createTerminalUnverifiedPtyLossActions } from '../terminals/terminal-unverified-pty-loss'
@@ -100,11 +99,9 @@ export const createTerminalSlice: StateCreator<AppState, [], [], TerminalSlice> 
   ...createPairedTerminalTabCloseIntentSlice(set)
 })
 
-/** Switch point: a terminal tab's own changes go to main first, from every caller. */
+/** A terminal tab's own changes go to main first, from every caller. */
 function withLayoutOwnerTerminalTabChanges<
   T extends Parameters<typeof routeTerminalTabChangesThroughLayoutOwner>[0]
 >(actions: T, get: TerminalStoreGet): T {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
-    : actions
+  return { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
 }

@@ -3,6 +3,11 @@ import { ExecutionHostNotDispatchableError } from '../../../providers/execution-
 import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
 import { RuntimeFileSearch, type RuntimeFileSearchHost } from './file-search'
 
+const { listQuickOpenFiles } = vi.hoisted(() => ({
+  listQuickOpenFiles: vi.fn(async (..._args: unknown[]): Promise<string[]> => [])
+}))
+vi.mock('../../../ipc/filesystem-list-files', () => ({ listQuickOpenFiles }))
+
 function createSearch(executionHostId: 'local' | 'ssh:unavailable' | 'runtime:other' = 'local') {
   const requireStore = vi.fn(() => {
     throw new Error('Must not access local storage')
@@ -74,5 +79,36 @@ describe('RuntimeFileSearch', () => {
       quickOpenSearchVersion: 0
     })
     expect(requireStore).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['  App   Delegate ', ['app', 'delegate']],
+    ['   ', []]
+  ])(
+    'splits the name filter %j with the Explorer word rule before the cap',
+    async (name, words) => {
+      listQuickOpenFiles.mockClear()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked listing never reads the store.
+      const requireStore = vi.fn(() => ({}) as never)
+      const search = new RuntimeFileSearch({
+        requireStore,
+        resolveRuntimeFileTarget: async () => ({
+          worktree: { id: 'folder-1', path: '/same-root' },
+          executionHostId: 'local'
+        })
+      })
+      await search.listRuntimeFiles('folder-1', { maxResults: 20_001, nameFilter: name })
+      const [rootPath, , , , maxResults, , nameFilterTokens] = listQuickOpenFiles.mock.calls[0]
+      expect([rootPath, maxResults, nameFilterTokens]).toEqual(['/same-root', 20_001, words])
+    }
+  )
+
+  it('lists nothing for an oversized name filter without scanning', async () => {
+    listQuickOpenFiles.mockClear()
+    const { search } = createSearch()
+    await expect(
+      search.listRuntimeFiles('folder-1', { nameFilter: 'x'.repeat(4096) })
+    ).resolves.toEqual([])
+    expect(listQuickOpenFiles).not.toHaveBeenCalled()
   })
 })

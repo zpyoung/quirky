@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 
-const { getIssueMock, listTodosMock } = vi.hoisted(() => ({
+const { getIssueMock, listTodosMock, listWorkItemsMock } = vi.hoisted(() => ({
   getIssueMock: vi.fn(),
-  listTodosMock: vi.fn()
+  listTodosMock: vi.fn(),
+  listWorkItemsMock: vi.fn()
 }))
 vi.mock('../github/client', () => ({
   getIssue: getIssueMock,
@@ -14,7 +15,8 @@ vi.mock('../github/client', () => ({
 vi.mock('../github/work-item-details', () => ({ getPRFileContents: vi.fn() }))
 vi.mock('../gitlab/client', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  listTodos: listTodosMock
+  listTodos: listTodosMock,
+  listWorkItems: listWorkItemsMock
 }))
 
 import { RuntimeGitHubReviewQueryCommands } from './runtime-github-review-query-commands'
@@ -67,5 +69,23 @@ describe('runtime provider commands route an SSH project to its host', () => {
     await commands.listGitLabRepoTodos('id:repo-1')
 
     expect(listTodosMock).toHaveBeenCalledWith('/srv/project', expected)
+  })
+})
+
+describe('GitLab list search', () => {
+  it.each([
+    ['  fix login  ', 'fix login'],
+    ['   ', undefined]
+  ])('passes %j on as %j', async (query, expected) => {
+    listWorkItemsMock.mockReset().mockResolvedValue({ items: [] })
+    const commands = new RuntimeGitLabQueryCommands({
+      resolveRepo: async () => repoOn({ executionHostId: 'local' }),
+      getLocalGitArgs: () => [],
+      recordProjectRecent: () => {}
+    })
+
+    await commands.listGitLabRepoWorkItems('id:repo-1', 'opened', 1, 20, query)
+
+    expect(listWorkItemsMock.mock.calls[0]?.[5]).toBe(expected)
   })
 })

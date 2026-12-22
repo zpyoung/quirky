@@ -106,7 +106,6 @@ require('node:fs').writeFileSync(process.env.ARGV_CAPTURE, JSON.stringify(proces
       RUNNER_TEMP: directory,
       ARGV_CAPTURE: capture,
       SHARD: '1/1',
-      LAYOUT_OWNER: '',
       SHARD_INDEX: '0'
     },
     timeoutMs: 10000

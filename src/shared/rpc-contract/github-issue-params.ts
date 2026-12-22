@@ -1,25 +1,26 @@
 import { z } from 'zod'
-import { RepoSelector, SlugRepo } from './github-repo-target-params'
+import { GitHubRepoSelector, SlugRepo } from './github-repo-target-params'
 import { requiredString } from './rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 
-export const Issue = RepoSelector.extend({
+export const Issue = GitHubRepoSelector.extend({
   number: z.number().int().positive()
 })
 
-export const CreateIssue = RepoSelector.extend({
+export const CreateIssue = GitHubRepoSelector.extend({
   title: requiredString('Missing title'),
   body: z.string(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional()
 })
 
-export const UpdateIssue = RepoSelector.extend({
+export const UpdateIssue = GitHubRepoSelector.extend({
   number: z.number().int().positive(),
-  updates: IssueUpdate
+  updates: IssueUpdate,
+  ownerRepo: SlugRepo.optional()
 })
 
-export const IssueComment = RepoSelector.extend({
+export const IssueComment = GitHubRepoSelector.extend({
   number: z.number().int().positive(),
   body: requiredString('Comment body required'),
   type: z.enum(['issue', 'pr']).optional(),

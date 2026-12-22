@@ -5,8 +5,6 @@ import { createTestStore, makeWorktree, seedStore } from './store-test-helpers'
 import { createStoreCascadesMockApi } from './store-cascades-test-harness'
 
 const mocks = vi.hoisted(() => ({ send: vi.fn<typeof recordLayoutApply>() }))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/layout-apply-send', () => ({ recordLayoutApply: mocks.send }))
 vi.mock('sonner', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() }
@@ -41,7 +39,7 @@ beforeEach(() => {
   mocks.send.mockReset()
 })
 
-describe('browser tabs in a layout-owner build', () => {
+describe('browser tabs', () => {
   it('records an open under the ids and place the window drew it with', () => {
     const store = seeded()
     const first = store.getState().createBrowserTab(WT, 'about:blank', { sessionProfileId: 'p1' })

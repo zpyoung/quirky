@@ -105,7 +105,6 @@ it('identifies equal requests and separates anything that changes the evidence',
   for (const [env, source] of [
     [{ TEST_FILES_JSON: JSON.stringify(specs.slice(1)) }],
     [{ REPEAT_EACH: '3' }],
-    [{ LAYOUT_OWNER: 'main' }],
     [{ PROFILE_MOBILE_WEB: 'true' }],
     [{ MANAGED_SSH_SHARDS: '["1/1"]' }],
     [{}, { sourceSha: 'b'.repeat(40) }],
@@ -114,7 +113,7 @@ it('identifies equal requests and separates anything that changes the evidence',
     expect(plan(env, source).request_key, JSON.stringify([env, source])).not.toBe(base.request_key)
   }
   expect(plan({ REPEAT_EACH: '3' }).build_key).toBe(base.build_key)
-  expect(plan({ LAYOUT_OWNER: 'main' }).build_key).not.toBe(base.build_key)
+  expect(plan({ PROFILE_MOBILE_WEB: 'true' }).build_key).not.toBe(base.build_key)
 })
 
 it.each([
@@ -142,7 +141,7 @@ it.each([
 })
 
 it('gives a background suite at most half of a fair share', () => {
-  expect([40, 28, 20, 10, 1].map(fullSuiteParallelism)).toEqual([14, 14, 10, 5, 4])
+  expect([40, 28, 20, 10, 1].map(fullSuiteParallelism)).toEqual([16, 14, 10, 5, 4])
 })
 
 const env = { GITHUB_REPOSITORY_ID: '5', GITHUB_RUN_ID: '99', GITHUB_WORKFLOW_SHA: 'b'.repeat(40) }

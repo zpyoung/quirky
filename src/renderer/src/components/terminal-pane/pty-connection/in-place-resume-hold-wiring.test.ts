@@ -7,8 +7,6 @@ import { bindDeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
-
-vi.mock('../../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('../terminal-lifecycle-diagnostics', () => ({ warnTerminalLifecycleAnomaly: vi.fn() }))
 vi.mock('./pty-connect-limits', () => ({
   recordPtyConnectDiagnostic: vi.fn(),
@@ -69,7 +67,7 @@ function createSession(connect: () => Promise<unknown>) {
   return fixture as unknown as ConnectPanePtySession
 }
 
-describe('a start that resumes a record marks its pane as resuming in place (layout-owner build)', () => {
+describe('a start that resumes a record marks its pane as resuming in place', () => {
   let bridge: ReturnType<typeof registerAgentStatusStartupSnapshot>
   beforeEach(() => {
     bridge = registerAgentStatusStartupSnapshot()

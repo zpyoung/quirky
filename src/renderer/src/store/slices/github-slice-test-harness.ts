@@ -10,12 +10,14 @@ import {
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { localGitHubRuntimeApi } from '../github/github-runtime-mock.test-fixture'
 import type { TaskSourceContext } from '../../../../shared/task-source-context'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../shared/workspace-attachments'
 import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshReason
 } from '../../../../shared/github/pull-request-refresh-types'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 /** Bare `vi.fn()` infers @vitest/spy's un-nameable `Procedure`, which breaks declaration emit. */
 export type StubMock<TArgs extends unknown[] = never[]> = Mock<(...args: TArgs) => unknown>
@@ -40,7 +42,6 @@ export const runtimeEnvironmentSubscribe: Mock<
 
 export const mockApi = {
   gh: {
-    prForBranch: stubMock().mockResolvedValue(null),
     refreshPRNow:
       stubMock<[{ candidate: GitHubPRRefreshCandidate; reason?: GitHubPRRefreshReason }]>(),
     enqueuePRRefresh:
@@ -65,6 +66,10 @@ export const mockApi = {
     updatePullRequestBySlug: stubMock(),
     updateIssueTypeBySlug: stubMock()
   },
+  runtime: localHostedReviewRuntimeApi(
+    (): object => mockApi.hostedReview,
+    localGitHubRuntimeApi((): object => mockApi.gh)
+  ),
   repos: {
     update: stubMock().mockResolvedValue(undefined)
   },

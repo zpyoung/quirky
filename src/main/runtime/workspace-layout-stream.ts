@@ -3,13 +3,12 @@
 // its partition re-projects only that partition. Each pane's live terminal title is laid over the
 // cached projection, so a title change costs no projection. With no subscriber it does no work.
 //
-// A layout-owner build publishes once per main operation (one durable mutation: a `layout.apply`,
+// Main publishes once per main operation (one durable mutation: a `layout.apply`,
 // a binding write, a repair), as one records frame of what changed; writes no operation scopes
-// (a window save) publish when their task ends. A window-owned build sends a frame per workspace.
+// (a window save) publish when their task ends.
 
 import { randomUUID } from 'node:crypto'
 import type { ExecutionHostId } from '../../shared/execution-host'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import type { LoadedWorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-load-types'
 import type { PublishedWorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-published'
 import {
@@ -18,10 +17,7 @@ import {
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
 } from '../../shared/workspace-layout/workspace-layout-records'
-import type {
-  WorkspaceLayoutEvent,
-  WorkspaceLayoutStreamEvent
-} from '../../shared/workspace-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutStreamEvent } from '../../shared/workspace-layout/workspace-layout-stream-frames'
 import type { RuntimeStore } from './runtime-store-contract'
 import { withLiveTitles } from './published-pane-live-titles'
 import { paneStartFactsOf, withPaneStartFacts, type PaneStartFactOf } from './pane-start-statuses'
@@ -85,7 +81,7 @@ export class WorkspaceLayoutStream {
   /** The last change frame's position; never reset, so a reply's position outlives resubscribes. */
   private seq = 0
   /** Names this stream for the process's life: a reader seeing another one missed frames. */
-  private readonly epoch = QUIRKY_LAYOUT_OWNER_IS_MAIN ? randomUUID() : undefined
+  private readonly epoch = randomUUID()
 
   constructor(
     private readonly deps: {
@@ -105,8 +101,8 @@ export class WorkspaceLayoutStream {
     snapshot: { key: string; layout: PublishedWorkspaceLayout }[]
     /** The position the snapshot holds. */
     seq: number
-    /** A layout-owner build's stream epoch; its records frames carry it. */
-    epoch?: string
+    /** The stream epoch; its records frames carry it. */
+    epoch: string
     unsubscribe: () => void
   } {
     if (!this.projecting) {
@@ -123,7 +119,7 @@ export class WorkspaceLayoutStream {
     return {
       snapshot,
       seq: this.seq,
-      ...(this.epoch ? { epoch: this.epoch } : {}),
+      epoch: this.epoch,
       unsubscribe: () => {
         if (!this.listeners.delete(listener) || this.listeners.size > 0) {
           return
@@ -185,10 +181,7 @@ export class WorkspaceLayoutStream {
     if (wanted && !this.stopWatching) {
       const store = this.deps.store()
       const stopWrites = store?.onWorkspaceSessionWritten?.((hostId) => this.markDirty(hostId))
-      // Switch point: a window-owned build publishes when the writes' task ends, as before.
-      const stopOperations = QUIRKY_LAYOUT_OWNER_IS_MAIN
-        ? store?.onWorkspaceSessionOperationEnded?.(() => this.flush())
-        : undefined
+      const stopOperations = store?.onWorkspaceSessionOperationEnded?.(() => this.flush())
       this.stopWatching =
         stopWrites || stopOperations
           ? () => {
@@ -280,8 +273,8 @@ export class WorkspaceLayoutStream {
     const changed: string[] = []
     for (const [key, { layout, json }] of next) {
       const titles = this.liveTitlesOf(layout)
-      // Switch point: a pane's start status is live state, laid over as its title is.
-      const starts = QUIRKY_LAYOUT_OWNER_IS_MAIN ? paneStartFactsOf(layout, this.deps) : null
+      // A pane's start status is live state, laid over as its title is.
+      const starts = paneStartFactsOf(layout, this.deps)
       const liveTitles = JSON.stringify(starts ? [titles, starts] : titles)
       const previous = before.get(key)
       if (previous?.json === json && previous.liveTitles === liveTitles) {
@@ -294,18 +287,6 @@ export class WorkspaceLayoutStream {
       changed.push(key)
     }
     this.shown = shown
-    // Switch point: a window-owned build sends each workspace whole, one frame each.
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN || !this.epoch) {
-      this.deliverEach([
-        ...removed.map((key): WorkspaceLayoutEvent => ({ type: 'removed', key })),
-        ...changed.map((key): WorkspaceLayoutEvent => ({
-          type: 'workspace',
-          key,
-          layout: shown.get(key)!.layout
-        }))
-      ])
-      return
-    }
     // The first subscriber's own projection reaches no one: its snapshot holds it.
     if (this.listeners.size === 0) {
       return
@@ -341,17 +322,10 @@ export class WorkspaceLayoutStream {
     const fresh = new Map<string, PublishedWorkspaceLayout>()
     for (const [key, { layout }] of this.projection.projectFresh()) {
       const titled = withLiveTitles(layout, this.liveTitlesOf(layout))
-      const starts = QUIRKY_LAYOUT_OWNER_IS_MAIN ? paneStartFactsOf(layout, this.deps) : null
+      const starts = paneStartFactsOf(layout, this.deps)
       fresh.set(key, starts ? withPaneStartFacts(titled, starts) : titled)
     }
     return fresh
-  }
-
-  private deliverEach(events: WorkspaceLayoutEvent[]): void {
-    for (const unsequenced of events) {
-      // Numbered as sent, so a failed projection never skips a position a reply could name.
-      this.deliver({ ...unsequenced, seq: ++this.seq })
-    }
   }
 
   private deliver(event: WorkspaceLayoutStreamEvent): void {

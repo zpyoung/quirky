@@ -58,6 +58,10 @@ export const REPO_METHODS = [
     params: null,
     handler: (_params, context) => {
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
+      // Why only the window: resolving spawns git per repo, and paired clients never asked for it.
+      if (context.caller?.kind === 'desktop') {
+        context.runtime.enrichRepoGitUsernames?.()
+      }
       return {
         repos: context.runtime
           .listVisibleRepos()
@@ -107,10 +111,11 @@ export const REPO_METHODS = [
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
         await context.runtime.moveProjectToGroup(
-          params.repo,
+          hostQualifiedRepoSelector(params.repo, params.repoHostId),
           params.groupId ?? null,
           params.order,
-          params.connectionId
+          // a host id names the row by itself; the SSH target only narrows for older clients
+          params.repoHostId ? undefined : params.connectionId
         ),
         context
       )
@@ -132,9 +137,11 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.sparsePresets',
     permission: 'workspace',
-    params: RepoSelector,
+    params: RepoShow,
     handler: async (params, { runtime }) => ({
-      presets: await runtime.listSparsePresets(params.repo)
+      presets: await runtime.listSparsePresets(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId)
+      )
     })
   }),
   defineMethod({
@@ -142,11 +149,14 @@ export const REPO_METHODS = [
     permission: 'workspace',
     params: RepoSparsePresetSave,
     handler: async (params, { runtime }) => ({
-      preset: await runtime.saveSparsePreset(params.repo, {
-        ...(params.id ? { id: params.id } : {}),
-        name: params.name,
-        directories: params.directories
-      })
+      preset: await runtime.saveSparsePreset(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId),
+        {
+          ...(params.id ? { id: params.id } : {}),
+          name: params.name,
+          directories: params.directories
+        }
+      )
     })
   }),
   defineMethod({
@@ -154,7 +164,10 @@ export const REPO_METHODS = [
     permission: 'workspace',
     params: RepoSparsePresetRemove,
     handler: async (params, { runtime }) => {
-      await runtime.removeSparsePreset(params.repo, params.presetId)
+      await runtime.removeSparsePreset(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId),
+        params.presetId
+      )
       return { removed: true }
     }
   }),
@@ -232,8 +245,10 @@ export const REPO_METHODS = [
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
         await context.runtime.updateRepo(
-          params.repo,
-          params.updates as Parameters<typeof context.runtime.updateRepo>[1]
+          hostQualifiedRepoSelector(params.repo, params.repoHostId),
+          params.updates as Parameters<typeof context.runtime.updateRepo>[1],
+          // only the window's call keeps an `undefined` key; a socket drops it
+          ...(context.caller?.kind === 'desktop' ? [{ clearsOnUndefined: true }] : [])
         ),
         context
       )
@@ -266,8 +281,9 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.baseRefDefault',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.getRepoBaseRefDefault(params.repo)
+    params: RepoShow,
+    handler: async (params, { runtime }) =>
+      runtime.getRepoBaseRefDefault(hostQualifiedRepoSelector(params.repo, params.repoHostId))
   }),
   defineMethod({
     name: 'repo.searchRefs',
@@ -276,7 +292,7 @@ export const REPO_METHODS = [
     handler: async (params, { runtime, clientCapabilities }) =>
       projectRepoSearchRefsForClient(
         await runtime.searchRepoRefs(
-          params.repo,
+          hostQualifiedRepoSelector(params.repo, params.repoHostId),
           params.query,
           params.limit,
           includesQualifiedSearchRefs(clientCapabilities)
@@ -294,25 +310,36 @@ export const REPO_METHODS = [
     name: 'repo.hooksCheck',
     permission: 'workspace',
     params: RepoHooksCheck,
-    handler: async (params, { runtime }) => runtime.checkRepoHooks(params.repo, params.setupBaseRef)
+    handler: async (params, { runtime }) =>
+      runtime.checkRepoHooks(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId),
+        params.setupBaseRef
+      )
   }),
   defineMethod({
     name: 'repo.setupScriptImports',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.inspectRepoSetupScriptImports(params.repo)
+    params: RepoShow,
+    handler: async (params, { runtime }) =>
+      runtime.inspectRepoSetupScriptImports(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId)
+      )
   }),
   defineMethod({
     name: 'repo.issueCommandRead',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.readRepoIssueCommand(params.repo)
+    params: RepoShow,
+    handler: async (params, { runtime }) =>
+      runtime.readRepoIssueCommand(hostQualifiedRepoSelector(params.repo, params.repoHostId))
   }),
   defineMethod({
     name: 'repo.issueCommandWrite',
     permission: 'workspace',
     params: RepoIssueCommandWrite,
     handler: async (params, { runtime }) =>
-      runtime.writeRepoIssueCommand(params.repo, params.content)
+      runtime.writeRepoIssueCommand(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId),
+        params.content
+      )
   })
 ]

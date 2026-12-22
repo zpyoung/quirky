@@ -541,16 +541,16 @@ describe('arch-aware packaging guard', () => {
     expect(() => packHost(HOST_ARCH)).not.toThrow()
   })
 
-  it('refuses to package a dark layout-owner build', () => {
-    const previous = process.env.QUIRKY_LAYOUT_OWNER
-    process.env.QUIRKY_LAYOUT_OWNER = 'main'
+  it('refuses to package a dark build', () => {
+    const previous = process.env.QUIRKY_SIDEBAR_INPUTS
+    process.env.QUIRKY_SIDEBAR_INPUTS = 'main'
     try {
-      expect(() => packHost(HOST_ARCH)).toThrow('QUIRKY_LAYOUT_OWNER=main')
+      expect(() => packHost(HOST_ARCH)).toThrow('QUIRKY_SIDEBAR_INPUTS=main')
     } finally {
       if (previous === undefined) {
-        delete process.env.QUIRKY_LAYOUT_OWNER
+        delete process.env.QUIRKY_SIDEBAR_INPUTS
       } else {
-        process.env.QUIRKY_LAYOUT_OWNER = previous
+        process.env.QUIRKY_SIDEBAR_INPUTS = previous
       }
     }
   })
@@ -558,7 +558,7 @@ describe('arch-aware packaging guard', () => {
   it('refuses to package an quirkyd template marked by a dark test build', async () => {
     const templateDir = join(scratch, 'quirkyd-template')
     await mkdir(templateDir, { recursive: true })
-    await writeFile(join(templateDir, 'QUIRKY_LAYOUT_OWNER_MAIN'), 'dark\n')
+    await writeFile(join(templateDir, 'QUIRKY_SIDEBAR_INPUTS_MAIN'), 'dark\n')
     try {
       expect(() =>
         electronBuilderConfig.beforePack(
@@ -566,7 +566,7 @@ describe('arch-aware packaging guard', () => {
           bundleDir,
           templateDir
         )
-      ).toThrow(`${templateDir} holds an QUIRKY_LAYOUT_OWNER=main build`)
+      ).toThrow(`${templateDir} holds an QUIRKY_SIDEBAR_INPUTS=main build`)
     } finally {
       await rm(templateDir, { recursive: true, force: true })
     }

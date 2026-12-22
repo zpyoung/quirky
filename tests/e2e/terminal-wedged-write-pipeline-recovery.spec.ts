@@ -39,9 +39,12 @@ async function wedgeActivePaneWritePipeline(
     // callbacks with no try/catch; a synchronous throw skips the loop's tail
     // re-schedule and write() only re-arms on an EMPTY buffer, so the pipeline
     // never drains again.
-    pane.terminal.write('', () => {
-      throw new Error('e2e: simulated unguarded write-completion throw')
-    })
+    // xterm writes at once after user input, so the throw must not land in this caller
+    setTimeout(() =>
+      pane.terminal.write('', () => {
+        throw new Error('e2e: simulated unguarded write-completion throw')
+      })
+    )
   })
 }
 

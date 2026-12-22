@@ -143,7 +143,14 @@ test('managed Files drag cannot load a desktop same-path HTML file', async ({
     })
     await page.locator(`[data-worktree-host-identity="${remoteIdentity}"]:visible`).click()
     await openFileExplorer(page)
+    // the floating panel covers the explorer's header, so set it aside to refresh
+    const toggleFloatingPanel = () =>
+      page.evaluate(() => window.dispatchEvent(new Event('quirky-toggle-floating-terminal')))
+    await toggleFloatingPanel()
+    await expect(page.locator('[data-floating-terminal-panel][aria-hidden="false"]')).toHaveCount(0)
     await page.getByRole('button', { name: 'Refresh Explorer', exact: true }).click()
+    await toggleFloatingPanel()
+    await expect(page.locator(`[data-browser-overlay-tab-id="${floatingId}"]`)).toBeVisible()
     await expect(
       page.locator('[data-file-explorer-row]').filter({ hasText: 'REMOTE_DROP_READY.txt' })
     ).toBeVisible()

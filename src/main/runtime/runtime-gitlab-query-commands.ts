@@ -20,15 +20,17 @@ import {
   normalizeGitLabIssueListArgs,
   normalizeGitLabMRListState,
   normalizeGitLabPositiveInteger,
+  normalizeGitLabSearchQuery,
   type GitLabIssueListState
 } from '../gitlab/gitlab-preload-args'
 import { getWorkItemDetails } from '../gitlab/work-item-details'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 
 type LocalGitArgs = [] | [{}]
 
 export type RuntimeGitLabQueryCommandsDeps = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
   recordProjectRecent: (projectRef: GitLabProjectRef) => void
 }
@@ -37,7 +39,7 @@ export class RuntimeGitLabQueryCommands {
   constructor(private readonly deps: RuntimeGitLabQueryCommandsDeps) {}
 
   async listGitLabRepoWorkItems(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     state?: MRListState,
     page?: number,
     perPage?: number,
@@ -46,18 +48,18 @@ export class RuntimeGitLabQueryCommands {
     const repo = await this.deps.resolveRepo(repoSelector)
     return listWorkItems(
       repo.path,
-      state ?? 'opened',
-      page ?? 1,
-      perPage ?? 20,
+      normalizeGitLabMRListState(state),
+      normalizeGitLabPositiveInteger(page, 1, 10_000),
+      normalizeGitLabPositiveInteger(perPage, 20, 100),
       repo.issueSourcePreference,
-      query,
+      normalizeGitLabSearchQuery(query),
       getRepoRoutingConnectionId(repo),
       ...this.deps.getLocalGitArgs(repo)
     )
   }
 
   async listGitLabRepoMRs(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     state?: MRListState,
     page?: number,
     perPage?: number,
@@ -71,7 +73,7 @@ export class RuntimeGitLabQueryCommands {
       normalizeGitLabPositiveInteger(page, 1, 10_000),
       normalizeGitLabPositiveInteger(perPage, 20, 100),
       repo.issueSourcePreference,
-      query,
+      normalizeGitLabSearchQuery(query),
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
       { involvement }
@@ -79,7 +81,7 @@ export class RuntimeGitLabQueryCommands {
   }
 
   async listGitLabRepoIssues(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     state?: GitLabIssueListState,
     assignee?: string,
     limit?: number,
@@ -122,7 +124,9 @@ export class RuntimeGitLabQueryCommands {
     }
   }
 
-  async listGitLabRepoTodos(repoSelector: string): Promise<Awaited<ReturnType<typeof listTodos>>> {
+  async listGitLabRepoTodos(
+    repoSelector: RuntimeRepoSelector
+  ): Promise<Awaited<ReturnType<typeof listTodos>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return listTodos(
       repo.path,
@@ -143,7 +147,7 @@ export class RuntimeGitLabQueryCommands {
   }
 
   async listGitLabRepoLabels(
-    repoSelector: string
+    repoSelector: RuntimeRepoSelector
   ): Promise<Awaited<ReturnType<typeof listLabels>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return listLabels(
@@ -155,7 +159,7 @@ export class RuntimeGitLabQueryCommands {
   }
 
   async listGitLabRepoAssignableUsers(
-    repoSelector: string
+    repoSelector: RuntimeRepoSelector
   ): Promise<Awaited<ReturnType<typeof listAssignableUsers>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return listAssignableUsers(
@@ -167,7 +171,7 @@ export class RuntimeGitLabQueryCommands {
   }
 
   async getGitLabRepoWorkItemDetails(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     iid: number,
     type: 'issue' | 'mr',
     projectRef?: GitLabProjectRef | null,
@@ -187,7 +191,7 @@ export class RuntimeGitLabQueryCommands {
   }
 
   async getGitLabRepoWorkItemByPath(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     projectRef: GitLabProjectRef,
     iid: number,
     type: 'issue' | 'mr'

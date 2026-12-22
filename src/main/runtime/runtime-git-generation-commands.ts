@@ -226,6 +226,9 @@ export class RuntimeGitGenerationCommands {
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }
     }
-    return discoverCommitMessageModelsLocal(typedAgentId, localEnv.env, agentCommandOverride)
+    return discoverCommitMessageModelsLocal(typedAgentId, localEnv.env, agentCommandOverride, {
+      // project-level agent config decides which models the CLI lists
+      cwd: target.worktree.path
+    })
   }
 }

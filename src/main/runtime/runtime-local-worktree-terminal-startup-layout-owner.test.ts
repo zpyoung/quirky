@@ -3,8 +3,6 @@ import type { Repo } from '../../shared/repo-types'
 import type { Worktree } from '../../shared/worktree/types'
 import { startRuntimeLocalWorktreeTerminals } from './runtime-local-worktree-terminal-startup'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const repo: Repo = {
   id: 'repo-1',
   path: '/repo',
@@ -52,7 +50,7 @@ function createPorts() {
   return { createTerminal, ports }
 }
 
-describe('layout-owner build: a create whose agent failed to start', () => {
+describe('a create whose agent failed to start', () => {
   it('still provisions setup and default tabs in main, and hands the window nothing to retry', async () => {
     const { ports, createTerminal } = createPorts()
     createTerminal.mockRejectedValueOnce(new Error('pty unavailable'))
@@ -78,13 +76,7 @@ describe('layout-owner build: a create whose agent failed to start', () => {
       expect.objectContaining({ setup, defaultTabs, hasStartupTerminal: true })
     )
     // Setup did not start here either (the fake spawns nothing), and still stays main's.
-    expect(ports.activate).toHaveBeenCalledWith(
-      repo.id,
-      worktree.id,
-      undefined,
-      undefined,
-      undefined
-    )
+    expect(ports.activate).toHaveBeenCalledWith(repo.id, worktree.id, false)
   })
 
   it('asks main to start the agent even when no terminal service runs', async () => {

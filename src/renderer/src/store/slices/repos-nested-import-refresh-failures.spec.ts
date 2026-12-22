@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposNestedImportRefreshFailureTests(): void {
   const importNested = vi.fn()
@@ -23,11 +24,11 @@ export function registerReposNestedImportRefreshFailureTests(): void {
       listFolders.mockResolvedValue([])
       listRepos.mockResolvedValue([])
       vi.stubGlobal('window', {
-        api: {
+        api: answerLocalCatalogCalls({
           projectGroups: { importNested, list: listGroups },
           folderWorkspaces: { list: listFolders },
           repos: { list: listRepos }
-        }
+        })
       })
     })
 

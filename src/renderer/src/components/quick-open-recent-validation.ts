@@ -1,8 +1,7 @@
 import { debounceRuntimeFileRequest } from '@/runtime/runtime-file-request-debounce'
 import { useEffect, useRef } from 'react'
 import { quickOpenRecentCandidateSet } from '../../../shared/quick-open-recent-candidates'
-import { cancelRuntimeFileList, listRuntimeFiles } from '@/runtime/runtime-file-search-client'
-import { createBrowserUuid } from '@/lib/browser-uuid'
+import { listRuntimeFiles } from '@/runtime/runtime-file-search-client'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
 
@@ -43,20 +42,16 @@ export async function mergeQuickOpenRecentCandidates(args: {
   if (args.cache.current?.key !== args.key) {
     clearQuickOpenRecentCache(args.cache)
     const controller = new AbortController()
-    const requestToken = createBrowserUuid()
     const requested = new Set(candidates)
     let settled = false
-    let started = false
-    const load = debounceRuntimeFileRequest(200, controller.signal, () => {
-      started = true
-      return listRuntimeFiles(args.context, {
+    const load = debounceRuntimeFileRequest(200, controller.signal, () =>
+      listRuntimeFiles(args.context, {
         ...args.options,
         signal: controller.signal,
-        requestToken,
         candidatePaths: candidates,
         maxResults: candidates.length
       })
-    })
+    )
       .then((paths) => ({ paths: paths.filter((path) => requested.has(path)) }))
       .catch((error: unknown) => ({
         paths: [],
@@ -78,9 +73,8 @@ export async function mergeQuickOpenRecentCandidates(args: {
       },
       load,
       dispose: () => {
-        controller.abort()
-        if (!settled && started) {
-          cancelRuntimeFileList(args.context, requestToken)
+        if (!settled) {
+          controller.abort()
         }
       }
     }

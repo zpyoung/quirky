@@ -1,3 +1,4 @@
+import { updateGitHubHostedReviewTitle } from '../hosted-review-github-actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
@@ -307,12 +308,11 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       } else {
         saved =
           pr !== null &&
-          (await window.api.gh.updatePRTitle({
-            repoPath: repo.path,
-            repoId: repo.id,
+          (await updateGitHubHostedReviewTitle({
+            repo,
             prNumber: pr.number,
             title: nextTitle,
-            prRepo: pr.prRepo ?? null
+            prRepo: pr.prRepo
           }))
         if (!saved) {
           toast.error(failedMessage)

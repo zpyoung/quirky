@@ -12,7 +12,7 @@ import { reconcileMountedPanesToLayout } from './terminal-pane-frame-reconciliat
 import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
 /**
- * A layout-owner build's mounted local tab follows main's pane tree, which frames write to the
+ * The mounted local tab follows main's pane tree, which frames write to the
  * store. A paired server's tab keeps the host-authoritative reconciler; a tab the window's own
  * command holds waits for that command's answer.
  */
@@ -23,6 +23,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
     isolatedPaneKey,
     persistLayoutSnapshot,
     restoredLayout,
+    setPaneLayoutRevision,
     tabId,
     terminalManager,
     worktreeId
@@ -72,7 +73,9 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
           manager.closePane(paneId)
         }
       },
-      isExpanded: expandedPaneIdRef.current !== null || zoomed
+      isExpanded: expandedPaneIdRef.current !== null || zoomed,
+      // pane title overlays are placed from a measurement this revision re-runs
+      onGeometryApplied: () => setPaneLayoutRevision((revision) => revision + 1)
     })
     if (changed) {
       persistLayoutSnapshot()

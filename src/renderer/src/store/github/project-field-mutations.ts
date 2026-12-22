@@ -63,22 +63,18 @@ export function createProjectFieldActions(
     try {
       await write.tail?.catch(() => undefined)
       result = value
-        ? target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
-              target,
-              'github.project.updateItemField',
-              { ...args, value },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.updateProjectItemField({ ...args, value })
-        : target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
-              target,
-              'github.project.clearItemField',
-              args,
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.clearProjectItemField(args)
+        ? await callRuntimeRpc<GitHubProjectMutationResult>(
+            target,
+            'github.project.updateItemField',
+            { ...args, value },
+            { timeoutMs: 30_000 }
+          )
+        : await callRuntimeRpc<GitHubProjectMutationResult>(
+            target,
+            'github.project.clearItemField',
+            args,
+            { timeoutMs: 30_000 }
+          )
     } catch (error) {
       result = {
         ok: false,

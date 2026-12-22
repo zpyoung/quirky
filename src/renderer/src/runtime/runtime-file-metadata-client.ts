@@ -8,18 +8,13 @@ import type { PathStat } from '../../../shared/path-stat'
 import { localAccess } from './runtime-file-read-client'
 
 export async function listRuntimeMarkdownDocuments(
-  context: RuntimeFileOperationArgs,
-  rootPath: string
+  context: RuntimeFileOperationArgs
 ): Promise<MarkdownDocument[]> {
-  const target = context.target
-  if (target.kind !== 'environment' || !context.worktreeId) {
-    return window.api.fs.listMarkdownDocuments({
-      rootPath,
-      connectionId: context.connectionId
-    })
+  if (!context.worktreeId) {
+    throw new Error('Listing Markdown documents needs a workspace.')
   }
   return callRuntimeRpc<MarkdownDocument[]>(
-    target,
+    context.target,
     'files.listMarkdownDocuments',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
     { timeoutMs: 15_000 }

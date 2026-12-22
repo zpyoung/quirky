@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-// With QUIRKY_LAYOUT_OWNER=main, a chat tab's open and close reach main as commands, so the window's
+// A chat tab's open and close reach main as commands, so the window's
 // next save changes nothing in main's model (what the save-divergence detector checks).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
@@ -26,23 +26,15 @@ import { createStoreCascadesMockApi } from '@/store/slices/store-cascades-test-h
 type LayoutLoad = ReturnType<typeof loadWorkspaceLayoutWithoutReport>
 
 type Mocks = {
-  layoutOwnerIsMain: boolean
   store: ReturnType<typeof createTestStore> | null
   main: LayoutLoad | null
   sent: LayoutCommand[]
 }
 
 const mocks = vi.hoisted((): Mocks => ({
-  layoutOwnerIsMain: true,
   store: null,
   main: null,
   sent: []
-}))
-
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/store', () => ({
   get useAppStore() {
@@ -154,7 +146,6 @@ function hostListing(version: number, chats: string[]): RuntimeMobileSessionTabs
 }
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.sent = []
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const testStore = createTestStore()
@@ -211,7 +202,7 @@ afterEach(() => {
   resetLocalStructuredSessionVersionForTests()
 })
 
-describe('chat tabs in a layout-owner build', () => {
+describe('chat tabs', () => {
   it('starts with main holding the window’s layout', () => {
     expectSaveTeachesMainNothing()
   })
@@ -320,20 +311,6 @@ describe('chat tabs in a layout-owner build', () => {
     store().getState().closeUnifiedTab(tab.id)
     await settled()
     expect(store().getState().unifiedTabsByWorktree[remote]).toEqual([])
-    expect(mocks.sent).toEqual([])
-  })
-
-  it('sends nothing with the switch off', async () => {
-    mocks.layoutOwnerIsMain = false
-    const tab = openStructuredAgentSessionProvisionalTab({
-      worktreeId: WORKTREE,
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
-      sessionId: 'chat-3',
-      agent: 'codex'
-    })
-    applyStructuredSessionTabSnapshots([hostListing(1, ['chat-3', 'chat-4'])])
-    store().getState().closeUnifiedTab(tab.id)
-    await settled()
     expect(mocks.sent).toEqual([])
   })
 })

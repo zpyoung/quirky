@@ -32,57 +32,40 @@ export type IssueCommandReadResult = {
   localUntracked?: true
 }
 
+function callRepoHooksMethod<T>(
+  hostId: ExecutionHostId,
+  method: string,
+  params: { repo: string; setupBaseRef?: string; content?: string }
+): Promise<T> {
+  const target = getHookInspectionTarget(hostId)
+  // a paired server knows its own repos by its own host ids, so only this machine gets ours
+  const owner = target.kind === 'local' ? { repoHostId: hostId } : {}
+  return callRuntimeRpc<T>(target, method, { ...params, ...owner }, { timeoutMs: 15_000 })
+}
+
 export async function checkRuntimeHooks(
   hostId: ExecutionHostId,
   repoId: string,
   setupBaseRef?: string
 ): Promise<HookCheckResult> {
-  const target = getHookInspectionTarget(hostId)
-  if (target.kind !== 'environment') {
-    return window.api.hooks.check({
-      repoId,
-      hostId,
-      ...(setupBaseRef !== undefined ? { setupBaseRef } : {})
-    })
-  }
-  return callRuntimeRpc<HookCheckResult>(
-    target,
-    'repo.hooksCheck',
-    { repo: repoId, ...(setupBaseRef !== undefined ? { setupBaseRef } : {}) },
-    { timeoutMs: 15_000 }
-  )
+  return callRepoHooksMethod(hostId, 'repo.hooksCheck', {
+    repo: repoId,
+    ...(setupBaseRef !== undefined ? { setupBaseRef } : {})
+  })
 }
 
 export async function inspectRuntimeSetupScriptImports(
   hostId: ExecutionHostId,
   repoId: string
 ): Promise<SetupScriptImportCandidate[]> {
-  const target = getHookInspectionTarget(hostId)
-  if (target.kind !== 'environment') {
-    return window.api.hooks.inspectSetupScriptImports({ repoId, hostId })
-  }
-  return callRuntimeRpc<SetupScriptImportCandidate[]>(
-    target,
-    'repo.setupScriptImports',
-    { repo: repoId },
-    { timeoutMs: 15_000 }
-  )
+  return callRepoHooksMethod(hostId, 'repo.setupScriptImports', { repo: repoId })
 }
 
 export async function readRuntimeIssueCommand(
   hostId: ExecutionHostId,
   repoId: string
 ): Promise<IssueCommandReadResult> {
-  const target = getHookInspectionTarget(hostId)
-  if (target.kind !== 'environment') {
-    return window.api.hooks.readIssueCommand({ repoId, hostId })
-  }
-  return callRuntimeRpc<IssueCommandReadResult>(
-    target,
-    'repo.issueCommandRead',
-    { repo: repoId },
-    { timeoutMs: 15_000 }
-  )
+  return callRepoHooksMethod(hostId, 'repo.issueCommandRead', { repo: repoId })
 }
 
 export async function writeRuntimeIssueCommand(
@@ -90,15 +73,5 @@ export async function writeRuntimeIssueCommand(
   repoId: string,
   content: string
 ): Promise<void> {
-  const target = getHookInspectionTarget(hostId)
-  if (target.kind !== 'environment') {
-    await window.api.hooks.writeIssueCommand({ repoId, content, hostId })
-    return
-  }
-  await callRuntimeRpc(
-    target,
-    'repo.issueCommandWrite',
-    { repo: repoId, content },
-    { timeoutMs: 15_000 }
-  )
+  await callRepoHooksMethod(hostId, 'repo.issueCommandWrite', { repo: repoId, content })
 }

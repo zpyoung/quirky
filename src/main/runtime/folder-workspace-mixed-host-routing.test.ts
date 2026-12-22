@@ -19,13 +19,6 @@ import { QuirkyRuntimeService } from './quirky-runtime'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
 import { collectLayoutEvents } from './workspace-layout-stream-events.test-fixture'
 
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
-
 function runtimeWithMixedFolder(
   folder: FolderWorkspace = MIXED_FOLDER,
   groups: readonly ProjectGroup[] = [MIXED_GROUP]
@@ -57,11 +50,10 @@ const RATIOS = {
 } as const
 
 afterEach(() => {
-  mocks.layoutOwnerIsMain = true
   vi.restoreAllMocks()
 })
 
-describe('a folder whose project group mixes local and SSH repos (layout-owner build)', () => {
+describe('a folder whose project group mixes local and SSH repos', () => {
   it('keeps the layout stream flowing and publishes the folder from the local partition', () => {
     const { runtime } = runtimeWithMixedFolder()
     const { snapshot } = runtime.subscribeWorkspaceLayouts(() => {})
@@ -76,22 +68,12 @@ describe('a folder whose project group mixes local and SSH repos (layout-owner b
   })
 })
 
-describe('every folder kind routes where the window saves it (layout-owner build)', () => {
+describe('every folder kind routes where the window saves it', () => {
   // The window's side of each case runs in workspace-session-folder-host-twin.test.ts.
   it.each(FOLDER_HOST_CASES)('$name', async ({ folder, groups, expected }) => {
     const { runtime, applyLayoutCommand } = runtimeWithMixedFolder(folder, groups)
     await runtime.applyLayoutCommand(RATIOS)
     expect(applyLayoutCommand).toHaveBeenCalledWith(RATIOS, [expected])
-  })
-})
-
-describe('the same folder in a window-owned build', () => {
-  it('keeps refusing to route it', () => {
-    mocks.layoutOwnerIsMain = false
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { runtime } = runtimeWithMixedFolder()
-    // Today's whole-projection failure: no workspace is published.
-    expect(runtime.subscribeWorkspaceLayouts(() => {}).snapshot).toEqual([])
   })
 })
 
@@ -163,11 +145,5 @@ describe('a workspace the router throws on', () => {
       '[workspace-layout] layout stream routing failed:',
       '[workspace-layout] layout stream listener failed:'
     ])
-  })
-
-  it('still fails the whole projection in a window-owned build', () => {
-    mocks.layoutOwnerIsMain = false
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(streamThrowingOn(FOLDER_KEY).stream.subscribe(() => {}).snapshot).toEqual([])
   })
 })

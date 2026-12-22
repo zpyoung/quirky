@@ -25,6 +25,7 @@ import {
   type HostTwinKind,
   type HostTwinSide
 } from './host-twin.test-fixture'
+import { answerLocalCatalogCalls } from '../runtime/local-catalog-runtime.test-fixture'
 
 const appStore = vi.hoisted((): { current: HostTwinFixture['store'] | null } => ({
   current: null
@@ -72,13 +73,16 @@ function answerLikeHost(args: RuntimeEnvironmentCallRequest): unknown {
   }
 }
 
+const folderWorkspaceDelete = vi.fn()
+
 beforeEach(() => {
   clearRuntimeCompatibilityCacheForTests()
+  folderWorkspaceDelete.mockReset().mockResolvedValue(true)
   ptyKill.mockReset()
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       repos: { remove: vi.fn(), removeForHost: vi.fn() },
-      folderWorkspaces: { delete: vi.fn().mockResolvedValue(true) },
+      folderWorkspaces: { delete: folderWorkspaceDelete },
       pty: { kill: ptyKill },
       gh: { enqueuePRRefresh: vi.fn().mockResolvedValue(undefined) },
       runtimeEnvironments: {
@@ -86,7 +90,7 @@ beforeEach(() => {
         list: vi.fn().mockResolvedValue([{ id: TWIN_RUNTIME_ENV }])
       },
       ui: { set: vi.fn().mockResolvedValue(undefined) }
-    }
+    })
   })
 })
 
@@ -269,7 +273,7 @@ describe('a folder action that names no host', () => {
         false
       )
 
-      expect(window.api.folderWorkspaces.delete).not.toHaveBeenCalled()
+      expect(folderWorkspaceDelete).not.toHaveBeenCalled()
       const calls = vi.mocked(window.api.runtimeEnvironments.call).mock.calls
       expect(calls.map(([request]) => request.method)).not.toContain('folderWorkspace.delete')
       const after = [fixture.local, fixture.remote].map((s) => projectHostTwinState(fixture, s))

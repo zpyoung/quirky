@@ -1,4 +1,4 @@
-// A pane rename in a layout-owner build: main applies it and its frame draws the title; the window
+// A pane rename: main applies it and its frame draws the title; the window
 // does not write it again. Main's frames run through the shared transport, whose apply check
 // fails any flush that differs from the full build.
 
@@ -14,9 +14,7 @@ import { layoutApplyTestTransport } from './layout-apply-test-transport.test-fix
 import { loadMainLayoutModel } from './main-loaded-layout-frames.test-fixture'
 import { endLayoutFramePositions } from './layout-frame-position'
 import { openWorkspaceLayoutFrameSync } from './workspace-layout-frame-sync'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-// Main's answer to the window's layout commands and its frames, as a switch-on build sends them.
+// Main's answer to the window's layout commands and its frames.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')

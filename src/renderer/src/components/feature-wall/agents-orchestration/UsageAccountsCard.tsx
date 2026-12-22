@@ -13,6 +13,7 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../../shared/managed-account-types'
 import { getFeatureWallUsageProviderConnection } from '../feature-wall-usage-tracking'
+import { readOwnProviderAccountRosters } from '@/runtime/runtime-provider-accounts-client'
 import { translate } from '@/i18n/i18n'
 
 type ConnectAction = 'idle' | 'adding'
@@ -109,26 +110,18 @@ export function UsageAccountsCard(props: {
   useEffect(() => {
     let stale = false
     void fetchRateLimits()
-    void (async () => {
-      try {
-        const next = await window.api.claudeAccounts.list()
-        if (!stale) {
-          setClaudeAccounts(next)
-        }
-      } catch {
-        // Leave the account state unknown.
+    void readOwnProviderAccountRosters().then(({ claude, codex }) => {
+      if (stale) {
+        return
       }
-    })()
-    void (async () => {
-      try {
-        const next = await window.api.codexAccounts.list()
-        if (!stale) {
-          setCodexAccounts(next)
-        }
-      } catch {
-        // Leave the account state unknown.
+      // Why: an unreadable roster stays unknown rather than looking empty.
+      if (claude) {
+        setClaudeAccounts(claude)
       }
-    })()
+      if (codex) {
+        setCodexAccounts(codex)
+      }
+    })
     return () => {
       stale = true
     }

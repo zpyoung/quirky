@@ -9,12 +9,13 @@ import {
 } from './worktrees-slice-test-harness'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 function installReviewRead() {
   const read = vi.fn<(args: HostedReviewForBranchArgs) => Promise<HostedReviewInfo | null>>()
-  Object.defineProperty(window.api, 'hostedReview', {
+  Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: { forBranch: read }
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: read }))
   })
   return read
 }
@@ -23,11 +24,7 @@ const worktreeId = 'repo1::/path/wt1'
 const url = 'https://github.com/acme/quirky/pull/42'
 const link = { url, slug: { owner: 'acme', repo: 'quirky' }, number: 42 }
 const leaf = '11111111-1111-4111-8111-111111111111'
-const flush = async () => {
-  for (let i = 0; i < 20; i++) {
-    await Promise.resolve()
-  }
-}
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 function setup() {
   const store = createTestStore()
   const readHostedReview = installReviewRead().mockResolvedValue({
@@ -191,9 +188,8 @@ describe('terminal reference evidence', () => {
     await flush()
     expect(readHostedReview).toHaveBeenCalledWith(
       expect.objectContaining({
-        repoPath: repo.path,
-        repoId: repo.id,
-        repoOwnerExecutionHostId: 'local'
+        repo: `id:${repo.id}`,
+        repoHostId: 'local'
       })
     )
     expect(getWorkspaceAttachments(store.getState().worktreesByRepo.repo1[0])[1].origins).toEqual([

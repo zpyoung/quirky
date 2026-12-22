@@ -9,7 +9,6 @@ import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import type { HeldPaneReopenOutcome } from '../newer-daemon-hold-state'
 import { holdForNewerDaemon } from './newer-daemon-hold-pane'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../shared/newer-daemon-hold'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { holdInPlaceResumeUntilSettled } from './in-place-resume-hold'
 import {
   readTerminalSpawnDeferral,
@@ -339,9 +338,7 @@ function connectDeferredSessionReattach(
       session.deps.clearTabPtyId(session.deps.tabId, deferredReattachSessionId)
       return startFreshInstead()
     })
-  // Switch point: main clears the gone terminal's binding before this reattach's fresh start.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    holdInPlaceResumeUntilSettled(() => !session.disposed, coldRestoreStartup, outcome)
-  }
+  // Main clears the gone terminal's binding before this reattach's fresh start.
+  holdInPlaceResumeUntilSettled(() => !session.disposed, coldRestoreStartup, outcome)
   return outcome
 }

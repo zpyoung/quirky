@@ -8,7 +8,6 @@ import type {
   RuntimeSyncedLeaf
 } from '../../../shared/runtime-types'
 import { retireTerminalSurfacesFromSnapshot } from '../mobile-session-terminal-retirement'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 
 export abstract class QuirkyRuntimeWithTouchMobileSessionTabsForWorktree extends QuirkyRuntimeWithPublishPtyBackedMobileSessionTerminal {
@@ -110,10 +109,8 @@ export abstract class QuirkyRuntimeWithTouchMobileSessionTabsForWorktree extends
   protected reconcileMobileSessionRetirementFences(
     leaves: readonly RuntimeSyncedLeaf[]
   ): RuntimeSyncedLeaf[] {
-    // Switch point: main's own panes are the membership record; the window-era fence is not asked.
-    const mainOwns = QUIRKY_LAYOUT_OWNER_IS_MAIN
-      ? startedMainTerminalSurfaces(this)?.ownedWorkspaces()
-      : null
+    // Main's own panes are the membership record; the window-era fence is not asked.
+    const mainOwns = startedMainTerminalSurfaces(this)?.ownedWorkspaces()
     return leaves.filter(
       (leaf) =>
         mainOwns?.has(leaf.worktreeId) ||

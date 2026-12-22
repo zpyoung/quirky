@@ -16,6 +16,7 @@ vi.mock('node:fs', () => ({
   writeFileSync: fixture.write
 }))
 vi.mock('./helpers/docker-ssh-host-image', () => ({ prepareDockerSshHostImage: vi.fn() }))
+vi.mock('./helpers/linux-socket-owner-install', () => ({ installLinuxSocketOwnerHelper: vi.fn() }))
 
 import globalSetup, { workerTestRepositoryPathFile } from './global-setup'
 

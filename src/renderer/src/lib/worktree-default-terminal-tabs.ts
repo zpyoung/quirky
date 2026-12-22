@@ -3,7 +3,6 @@ import type {
   WorktreeSetupLaunch
 } from '../../../shared/worktree/launch-types'
 import { agentKindToTuiAgent } from '../../../shared/agent-kind'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { useAppStore } from '@/store'
 import { recordLayoutApply } from '@/runtime/layout-apply-send'
 import { seedNativeChatAppliedSessionOptions } from '@/components/native-chat/native-chat-session-option-cache'
@@ -31,8 +30,8 @@ export function applyDefaultTerminalTabs(
     return null
   }
   store.markDefaultTerminalTabsApplied(worktreeId)
-  // Switch point: main records the mark too, so zero templates or a crash before the first spawn keep it.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && defaultTabs.tabs.length === 0) {
+  // Main records the mark too, so zero templates or a crash before the first spawn keep it.
+  if (defaultTabs.tabs.length === 0) {
     recordLayoutApply(useAppStore.getState(), worktreeId, { type: 'setDefaultTabsApplied' })
   }
   if (defaultTabs.tabs.length === 0) {
@@ -75,10 +74,8 @@ export function applyDefaultTerminalTabs(
     }
   }
 
-  // Switch point: sent after the tab creates, so main writes the mark only behind their rows.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    recordLayoutApply(useAppStore.getState(), worktreeId, { type: 'setDefaultTabsApplied' })
-  }
+  // Sent after the tab creates, so main writes the mark only behind their rows.
+  recordLayoutApply(useAppStore.getState(), worktreeId, { type: 'setDefaultTabsApplied' })
   if (!firstTabId) {
     return null
   }
