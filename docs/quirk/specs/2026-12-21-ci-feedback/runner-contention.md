@@ -98,14 +98,14 @@ When runners are free, 24 shards still finish up to 80 s sooner. The cost is eve
 
 With three PRs active the planner [measured 11 free slots](https://github.com/zpyoung/quirky/actions/runs/51062753494) and chose 10 shards, which all started within 30 s.
 
-**macOS is still the limit for heavy PRs.** This PR runs every macOS lane, and used 42.8 and about 53 macOS minutes. Its last lane finished 1,000 and 1,114 s after the push. On the second push the iOS WebView job failed and needed a retry.
+**macOS is still the limit for heavy PRs.** This PR runs every macOS lane, and used 42.8 and 53.4 macOS minutes. The first push went green in 1,000 s. The second took 1,535 s, because the iOS WebView job failed once and passed on retry; everything else was done at 1,114 s.
 
-| Target for a heavy PR       | Result                                               |
-| --------------------------- | ---------------------------------------------------- |
-| Linux under 100 min         | Missed: 125.5 and 115.5, against a 138.6 median      |
-| macOS under 25 min          | Missed: 42.8 and about 53, against a 43.3 median     |
-| All green under 600 s       | Missed: 1,000 s and longer, against a 1,396 s median |
-| macOS queue p90 under 120 s | Missed: see the replay below                         |
+| Target for a heavy PR       | Result                                              |
+| --------------------------- | --------------------------------------------------- |
+| Linux under 100 min         | Missed: 125.5 and 115.5, against a 138.6 median     |
+| macOS under 25 min          | Missed: 42.8 and 53.4, against a 43.3 median        |
+| All green under 600 s       | Missed: 1,000 and 1,535 s, against a 1,396 s median |
+| macOS queue p90 under 120 s | Missed: see the replay below                        |
 
 ## What would need more capacity
 
