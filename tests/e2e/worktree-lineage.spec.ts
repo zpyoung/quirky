@@ -216,7 +216,7 @@ test.describe('Worktree Lineage', () => {
     await expect(childRow).toContainText('Active')
 
     await markWorkspaceTerminalSlept(quirkyPage, { worktreeId: childId, tabId: childTabId })
-    await expect(childRow).toContainText('Inactive')
+    await expect(childRow).toContainText('Sleeping')
   })
 
   test('sleeps a workspace and every descendant from the parent context menu', async ({

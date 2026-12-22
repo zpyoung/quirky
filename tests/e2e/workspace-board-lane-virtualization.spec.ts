@@ -20,8 +20,14 @@ test.describe('Workspace board lane virtualization', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
-    // the deferred startup scan would replace the seeded rows
     await waitForStartupWorktreeRefresh(quirkyPage)
+    // any later worktree event would replace the seeded rows with the ones on disk
+    await quirkyPage.evaluate(() =>
+      window.__store?.setState({
+        fetchWorktrees: () => new Promise<never>(() => {}),
+        fetchAllWorktrees: async () => {}
+      })
+    )
   })
 
   test('mounts a window of cards for a large lane and keeps lane indexes', async ({

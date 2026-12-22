@@ -54,7 +54,10 @@ test.describe('Rich markdown link bubble stacking', () => {
 
       await openFileExplorer(quirkyPage)
       // the dock column owns the Explorer's width, so widen it the way a user does
-      const resize = quirkyPage.getByRole('separator', { name: 'Resize right column' })
+      const resize = quirkyPage.getByRole('separator', {
+        name: 'Resize right column',
+        exact: true
+      })
       const handle = await resize.boundingBox()
       const column = Number(await resize.getAttribute('aria-valuenow'))
       expect(handle).not.toBeNull()
