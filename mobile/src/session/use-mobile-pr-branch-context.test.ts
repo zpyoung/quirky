@@ -35,44 +35,35 @@ function branchCompare(headOid: string | null): MobileGitBranchCompareResult {
 }
 
 describe('deriveMobilePrBranchContext', () => {
-  it('uses status.head when present', () => {
-    const result = deriveMobilePrBranchContext(
+  it.each([
+    [
+      'uses status.head when present',
       status({ branch: 'feature', head: 'sha-status' }),
-      branchCompare('sha-compare')
-    )
-    expect(result.headSha).toBe('sha-status')
-    expect(result.branch).toBe('feature')
-  })
-
-  it('falls back to branchCompare headOid when status.head is absent', () => {
-    const result = deriveMobilePrBranchContext(
-      status({ branch: 'feature', head: undefined }),
-      branchCompare('sha-compare')
-    )
-    expect(result.headSha).toBe('sha-compare')
-  })
-
-  it('returns null headSha when both status.head and headOid are absent', () => {
-    const result = deriveMobilePrBranchContext(
-      status({ branch: 'feature', head: undefined }),
-      branchCompare(null)
-    )
-    expect(result.headSha).toBeNull()
-  })
-
-  it('returns null headSha when branchCompare is missing entirely', () => {
-    const result = deriveMobilePrBranchContext(status({ branch: 'feature' }), null)
-    expect(result.headSha).toBeNull()
-  })
-
-  it('derives branch from status.branch', () => {
-    const result = deriveMobilePrBranchContext(status({ branch: 'topic' }), null)
-    expect(result.branch).toBe('topic')
-  })
-
-  it('returns null branch when status.branch is absent', () => {
-    const result = deriveMobilePrBranchContext(status({ branch: undefined }), null)
-    expect(result.branch).toBeNull()
+      branchCompare('sha-compare'),
+      { branch: 'feature', headSha: 'sha-status' }
+    ],
+    [
+      'falls back to branchCompare headOid when status.head is absent',
+      status({ branch: 'feature' }),
+      branchCompare('sha-compare'),
+      { headSha: 'sha-compare' }
+    ],
+    [
+      'returns null headSha when both status.head and headOid are absent',
+      status({ branch: 'feature' }),
+      branchCompare(null),
+      { headSha: null }
+    ],
+    [
+      'returns null headSha when branchCompare is missing entirely',
+      status({ branch: 'feature' }),
+      null,
+      { headSha: null }
+    ],
+    ['derives branch from status.branch', status({ branch: 'topic' }), null, { branch: 'topic' }],
+    ['returns null branch when status.branch is absent', status({}), null, { branch: null }]
+  ])('%s', (_name, gitStatus, compare, expected) => {
+    expect(deriveMobilePrBranchContext(gitStatus, compare)).toMatchObject(expected)
   })
 
   it('does not throw on null status and null branchCompare', () => {

@@ -59,6 +59,7 @@ vi.mock('./MobileSessionTabsSidebar', () => ({ MobileSessionTabsSidebar: () => n
 vi.mock('./session-side-rail', () => ({
   useSessionSideRail: () => ({ backInRail: false, keysInRail: false })
 }))
+import { deferredPromise } from '../test-support/deferred-promise'
 import { useMobileSessionFeedbackCapabilities } from './use-mobile-session-feedback-capabilities'
 import { useMobileSessionAccessorySelection } from './use-mobile-session-accessory-selection'
 import { MobileSessionSurface } from './MobileSessionSurface'
@@ -75,6 +76,32 @@ afterEach(() => {
   boundary.synchronous = false
   vi.restoreAllMocks()
 })
+function completeAnimation(index: number, finished = true): void {
+  act(() => boundary.animationStarts[index].complete({ finished }))
+}
+function completeAllAnimations(): void {
+  for (const animation of boundary.animationStarts) {
+    act(() => animation.complete({ finished: true }))
+  }
+}
+function advance(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+/** Holds the clipboard write open until the test settles it. */
+function gateClipboard() {
+  const clipboard = deferredPromise<void>()
+  boundary.writeText.mockReturnValue(clipboard.promise)
+  return clipboard
+}
+function startCopy(view: ReturnType<typeof mounted>, text = 'original text') {
+  let copying: Promise<void> | undefined
+  act(() => {
+    copying = view.api.handleSelectionCopy('handle', text)
+  })
+  return copying
+}
 function mounted(strict = false) {
   const setToastMessage = vi.fn()
   const clearTerminalCache = vi.fn()
@@ -155,6 +182,7 @@ function mounted(strict = false) {
   const renderer = root
   return {
     root,
+    unmount: () => act(() => renderer.unmount()),
     get api() {
       if (!read.value) {
         throw new Error('real composed hooks did not render')
@@ -178,32 +206,23 @@ it.each([
   'keeps admitted %s copy outcome after unmount without new timers, StrictMode=%s',
   async (outcome, strict) => {
     vi.useFakeTimers()
-    let resolveWrite: (() => void) | undefined
-    let rejectWrite: ((error: Error) => void) | undefined
-    const clipboard = new Promise<void>((resolve, reject) => {
-      resolveWrite = resolve
-      rejectWrite = reject
-    })
-    boundary.writeText.mockReturnValue(clipboard)
+    const clipboard = gateClipboard()
     const view = mounted(strict)
     const baselineClear = view.clearTerminalCache.mock.calls.length
     const baselineSequence = view.scope.toastSeqRef.current
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let copying: Promise<void> | undefined
-    act(() => {
-      copying = view.api.handleSelectionCopy('handle', 'original text')
-    })
+    const copying = startCopy(view)
     expect(boundary.writeText.mock.calls).toEqual([['original text']])
     expect(boundary.animationStarts).toHaveLength(0)
-    act(() => view.root.unmount())
+    view.unmount()
     expect(view.clearTerminalCache).toHaveBeenCalledTimes(baselineClear + 1)
     expect(view.scope.toastSeqRef.current).toBe(baselineSequence + 1)
     expect(vi.getTimerCount()).toBe(0)
     await act(async () => {
       if (outcome === 'success') {
-        resolveWrite?.()
+        clipboard.resolve()
       } else {
-        rejectWrite?.(new Error('clipboard refused'))
+        clipboard.reject(new Error('clipboard refused'))
       }
       await copying
     })
@@ -215,9 +234,7 @@ it.each([
         ? [['[mobile-clip] setString failed', { name: 'Error', message: 'clipboard refused' }]]
         : []
     )
-    for (const animation of boundary.animationStarts) {
-      act(() => animation.complete({ finished: true }))
-    }
+    completeAllAnimations()
     expect(vi.getTimerCount()).toBe(0)
     expect(boundary.animationStarts).toHaveLength(0)
     expect(view.setToastMessage).not.toHaveBeenCalled()
@@ -228,8 +245,8 @@ it('proves existing detach sequence already fences an admitted fade-in', () => {
   const view = mounted()
   act(() => view.api.showToast('already visible'))
   expect(boundary.animationStarts).toHaveLength(1)
-  act(() => view.root.unmount())
-  act(() => boundary.animationStarts[0].complete({ finished: true }))
+  view.unmount()
+  completeAnimation(0)
   expect(vi.getTimerCount()).toBe(0)
   expect(boundary.animationStarts).toHaveLength(1)
 })
@@ -237,9 +254,9 @@ it('proves existing detach cleanup clears a live hide timer', () => {
   vi.useFakeTimers()
   const view = mounted()
   act(() => view.api.showToast('already visible'))
-  act(() => boundary.animationStarts[0].complete({ finished: true }))
+  completeAnimation(0)
   expect(vi.getTimerCount()).toBe(1)
-  act(() => view.root.unmount())
+  view.unmount()
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -247,24 +264,16 @@ it.each([false, true])(
   'preserves late admitted copy after same-hook root replacement, StrictMode=%s',
   async (strict) => {
     vi.useFakeTimers()
-    let finish: (() => void) | undefined
-    boundary.writeText.mockReturnValue(
-      new Promise<void>((resolve) => {
-        finish = resolve
-      })
-    )
+    const clipboard = gateClipboard()
     const view = mounted(strict)
     const originalShow = view.api.showToast
-    let copying: Promise<void> | undefined
-    act(() => {
-      copying = view.api.handleSelectionCopy('handle', 'original text')
-    })
+    const copying = startCopy(view)
     const previousClear = view.clearTerminalCache.mock.calls.length
     view.rerender('replacement')
     expect(view.clearTerminalCache.mock.calls.length).toBeGreaterThan(previousClear)
     expect(view.api.showToast).toBe(originalShow)
     await act(async () => {
-      finish?.()
+      clipboard.resolve()
       await copying
     })
     expect(boundary.writeText.mock.calls).toEqual([['original text']])
@@ -272,38 +281,30 @@ it.each([false, true])(
     expect(view.cancelSelect).toHaveBeenCalledTimes(1)
     expect(view.setToastMessage.mock.calls).toEqual([['Copied']])
     expect(boundary.animationStarts).toHaveLength(1)
-    act(() => boundary.animationStarts[0].complete({ finished: true }))
+    completeAnimation(0)
     expect(vi.getTimerCount()).toBe(1)
-    act(() => view.root.unmount())
+    view.unmount()
     expect(vi.getTimerCount()).toBe(0)
   }
 )
 it('preserves late copy while surface is temporarily detached but hook stays mounted', async () => {
   vi.useFakeTimers()
-  let finish: (() => void) | undefined
-  boundary.writeText.mockReturnValue(
-    new Promise<void>((resolve) => {
-      finish = resolve
-    })
-  )
+  const clipboard = gateClipboard()
   const view = mounted()
-  let copying: Promise<void> | undefined
-  act(() => {
-    copying = view.api.handleSelectionCopy('handle', 'original text')
-  })
+  const copying = startCopy(view)
   view.rerender('inactive', false)
   expect(view.clearTerminalCache).toHaveBeenCalledTimes(1)
   await act(async () => {
-    finish?.()
+    clipboard.resolve()
     await copying
   })
   expect(boundary.success).toHaveBeenCalledTimes(1)
   expect(view.cancelSelect).toHaveBeenCalledTimes(1)
   expect(view.setToastMessage.mock.calls).toEqual([['Copied']])
-  act(() => boundary.animationStarts[0].complete({ finished: true }))
+  completeAnimation(0)
   expect(vi.getTimerCount()).toBe(1)
   view.rerender('active', true)
-  act(() => view.root.unmount())
+  view.unmount()
   expect(vi.getTimerCount()).toBe(0)
 })
 it.each([1200, 1500])('keeps exact live fade-in/hide/fade-out timing at %s ms', (duration) => {
@@ -316,45 +317,39 @@ it.each([1200, 1500])('keeps exact live fade-in/hide/fade-out timing at %s ms', 
     duration: 150,
     useNativeDriver: true
   })
-  act(() => boundary.animationStarts[0].complete({ finished: true }))
+  completeAnimation(0)
   expect(vi.getTimerCount()).toBe(1)
-  act(() => {
-    vi.advanceTimersByTime(duration - 1)
-  })
+  advance(duration - 1)
   expect(boundary.animationStarts).toHaveLength(1)
-  act(() => {
-    vi.advanceTimersByTime(1)
-  })
+  advance(1)
   expect(vi.getTimerCount()).toBe(0)
   expect(boundary.animationStarts[1].options).toEqual({
     toValue: 0,
     duration: 200,
     useNativeDriver: true
   })
-  act(() => boundary.animationStarts[1].complete({ finished: true }))
+  completeAnimation(1)
   expect(view.setToastMessage.mock.calls).toEqual([['message'], [null]])
-  act(() => view.root.unmount())
+  view.unmount()
 })
 it('preserves old unfinished/replaced animation fences and latest toast ownership', () => {
   vi.useFakeTimers()
   const view = mounted()
   act(() => view.api.showToast('first'))
   act(() => view.api.showToast('second', 1500))
-  act(() => boundary.animationStarts[0].complete({ finished: true }))
+  completeAnimation(0)
   expect(vi.getTimerCount()).toBe(0)
-  act(() => boundary.animationStarts[1].complete({ finished: false }))
+  completeAnimation(1, false)
   expect(vi.getTimerCount()).toBe(0)
   act(() => view.api.showToast('third'))
-  act(() => boundary.animationStarts[2].complete({ finished: true }))
+  completeAnimation(2)
   expect(vi.getTimerCount()).toBe(1)
   act(() => view.api.showToast('fourth'))
   expect(vi.getTimerCount()).toBe(0)
-  act(() => boundary.animationStarts[3].complete({ finished: true }))
-  act(() => {
-    vi.advanceTimersByTime(1200)
-  })
+  completeAnimation(3)
+  advance(1200)
   act(() => view.api.showToast('fifth'))
-  act(() => boundary.animationStarts[4].complete({ finished: true }))
+  completeAnimation(4)
   expect(view.setToastMessage.mock.calls).toEqual([
     ['first'],
     ['second'],
@@ -362,25 +357,20 @@ it('preserves old unfinished/replaced animation fences and latest toast ownershi
     ['fourth'],
     ['fifth']
   ])
-  act(() => view.root.unmount())
+  view.unmount()
 })
 it('keeps 64 admitted copies after 64 surface/hook unmounts without new timers', async () => {
   vi.useFakeTimers()
   const releases: (() => void)[] = []
-  const copying: Promise<void>[] = []
+  const copying: (Promise<void> | undefined)[] = []
   const views: ReturnType<typeof mounted>[] = []
   for (let index = 0; index < 64; index++) {
-    boundary.writeText.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        releases.push(resolve)
-      })
-    )
+    const clipboard = gateClipboard()
+    releases.push(() => clipboard.resolve())
     const view = mounted()
     views.push(view)
-    act(() => {
-      copying.push(view.api.handleSelectionCopy('handle', 'copy' + index))
-    })
-    act(() => view.root.unmount())
+    copying.push(startCopy(view, 'copy' + index))
+    view.unmount()
   }
   expect(boundary.writeText.mock.calls).toEqual(
     Array.from({ length: 64 }, (_, index) => ['copy' + index])
@@ -398,9 +388,7 @@ it('keeps 64 admitted copies after 64 surface/hook unmounts without new timers',
     expect(view.cancelSelect).toHaveBeenCalledTimes(1)
     expect(view.clearTerminalCache).toHaveBeenCalledTimes(1)
   }
-  for (const animation of boundary.animationStarts) {
-    act(() => animation.complete({ finished: true }))
-  }
+  completeAllAnimations()
   expect(vi.getTimerCount()).toBe(0)
   expect(boundary.animationStarts).toHaveLength(0)
 })
@@ -411,16 +399,14 @@ it('preserves synchronous native completion and natural hide cleanup', () => {
   const view = mounted()
   act(() => view.api.showToast('sync'))
   expect(vi.getTimerCount()).toBe(1)
-  act(() => {
-    vi.advanceTimersByTime(1200)
-  })
+  advance(1200)
   expect(vi.getTimerCount()).toBe(0)
   expect(view.setToastMessage.mock.calls).toEqual([['sync'], [null]])
   expect(boundary.animationStarts.map((start) => start.options)).toEqual([
     { toValue: 1, duration: 150, useNativeDriver: true },
     { toValue: 0, duration: 200, useNativeDriver: true }
   ])
-  act(() => view.root.unmount())
+  view.unmount()
 })
 it('preserves reentrant newer-toast sequence and animation start order', () => {
   vi.useFakeTimers()
@@ -429,14 +415,12 @@ it('preserves reentrant newer-toast sequence and animation start order', () => {
   act(() => view.api.showToast('outer'))
   expect(view.setToastMessage.mock.calls).toEqual([['outer'], ['inner']])
   expect(boundary.animationStarts).toHaveLength(2)
-  act(() => boundary.animationStarts[0].complete({ finished: true }))
+  completeAnimation(0)
   expect(vi.getTimerCount()).toBe(1)
-  act(() => boundary.animationStarts[1].complete({ finished: true }))
+  completeAnimation(1)
   expect(vi.getTimerCount()).toBe(1)
-  act(() => {
-    vi.advanceTimersByTime(1200)
-  })
-  act(() => boundary.animationStarts[2].complete({ finished: true }))
+  advance(1200)
+  completeAnimation(2)
   expect(view.setToastMessage.mock.calls).toEqual([['outer'], ['inner'], [null]])
-  act(() => view.root.unmount())
+  view.unmount()
 })

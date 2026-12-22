@@ -1,6 +1,5 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type { ForceReconnect } from '../transport/rpc-client-context-contract'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }))
@@ -38,18 +37,7 @@ function present(forceReconnectHost: ForceReconnect): Presentation {
   type Scope = Parameters<typeof useMobileSessionPresentation>[0]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the presentation hook reads only these members of the session scope; the rest of the controller is unreachable from it.
   const sessionScope = scope as unknown as Scope
-  const read: { value: Presentation | null } = { value: null }
-  function Probe(): null {
-    read.value = useMobileSessionPresentation(sessionScope)
-    return null
-  }
-  act(() => {
-    create(createElement(Probe))
-  })
-  if (read.value === null) {
-    throw new Error('the hook did not run')
-  }
-  return read.value
+  return mountHook(useMobileSessionPresentation, sessionScope).current
 }
 
 describe("the session header's tap to retry", () => {
