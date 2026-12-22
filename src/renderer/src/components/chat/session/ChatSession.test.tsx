@@ -1,0 +1,213 @@
+// @vitest-environment happy-dom
+
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type * as StructuredClient from '@/runtime/structured-agent-session-client'
+import { resetStructuredAgentSessionReadOwnersForTests } from '../../native-chat/structured-agent-session-read-owner'
+import {
+  approvalRow,
+  fakeHost,
+  journalRow,
+  replyRow,
+  userRow
+} from '../../native-chat/use-structured-agent-session-fake-host.test-support'
+import type { ComposerProps } from '../composer/composer-types'
+import { ChatSession } from './ChatSession'
+
+vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof StructuredClient>()
+  const fake = await import('../../native-chat/use-structured-agent-session-fake-host.test-support')
+  return { ...actual, ...fake.fakeStructuredSessionClient() }
+})
+// The editor itself has its own tests; here only what the chat hands it is under test.
+vi.mock('../composer/Composer', () => ({
+  Composer: (props: ComposerProps) => (
+    <div data-composer-mode="chat">
+      <button type="button" onClick={() => void props.onSubmit('ship it', [])}>
+        Send
+      </button>
+      {props.onStop ? (
+        <button type="button" onClick={props.onStop}>
+          Stop
+        </button>
+      ) : null}
+      <ul aria-label="queued">
+        {props.queue?.cards.map((card) => (
+          <li key={card.messageId}>{card.text}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}))
+
+// An earlier turn's footer offers a Stop of its own; this is the composer's.
+function composerStop(): HTMLElement | null {
+  const composer = document.querySelector<HTMLElement>('[data-composer-mode]')
+  return composer ? within(composer).queryByRole('button', { name: 'Stop' }) : null
+}
+
+async function findComposerStop(): Promise<HTMLElement> {
+  return waitFor(() => {
+    const stop = composerStop()
+    expect(stop).not.toBeNull()
+    return stop!
+  })
+}
+
+let sessions = 0
+
+function open(): string {
+  sessions += 1
+  const sessionId = `session-${sessions}`
+  render(
+    <TooltipProvider>
+      <ChatSession
+        tabId="tab-1"
+        sessionId={sessionId}
+        target={{ kind: 'local' }}
+        agent="codex"
+        isVisible
+        isFocusedGroup
+      />
+    </TooltipProvider>
+  )
+  return sessionId
+}
+
+const RUNNING = { turnId: 'turn-1', state: 'running', userItemId: 'u1' } as const
+
+const working = {
+  items: [userRow('u1', 1, 'go'), journalRow('turn-1', 2, { kind: 'turn', ...RUNNING })],
+  page: { working: true, latestTurn: { itemId: 'turn-1', observedAt: 1, turn: RUNNING } }
+}
+
+describe('ChatSession', () => {
+  afterEach(() => {
+    cleanup()
+    resetStructuredAgentSessionReadOwnersForTests()
+    localStorage.clear()
+  })
+
+  it('draws the chat it reads: header, turns, composer and the root markers', async () => {
+    fakeHost.start({ items: [userRow('u1', 1, 'the question'), replyRow('a1', 2, 'the answer')] })
+    open()
+
+    expect(await screen.findByText('the answer')).toBeInTheDocument()
+    expect(screen.getByRole('log')).toHaveTextContent('the question')
+    expect(screen.getByRole('heading', { name: /Codex/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
+    const root = document.querySelector('[data-native-chat-root="true"]')
+    expect(root).toHaveAttribute('data-native-chat-working', 'false')
+    expect(root?.querySelector('[data-chat-view]')).toBeInTheDocument()
+
+    await waitFor(() => expect(fakeHost.subscribed()).toBe(true))
+    act(() => fakeHost.batch([replyRow('a2', 3, 'a later word')]))
+    expect(await screen.findByText('a later word')).toBeInTheDocument()
+  })
+
+  it('loads older messages on the button', async () => {
+    const turns = Array.from({ length: 300 }, (_, index) =>
+      journalRow(`t${index}`, index + 10, {
+        kind: 'turn',
+        turnId: `t${index}`,
+        state: 'completed'
+      })
+    )
+    fakeHost.start({
+      items: [userRow('u2', 9, 'newer question'), ...turns],
+      older: [userRow('u1', 1, 'older question')]
+    })
+    open()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load older messages' }))
+
+    expect(await screen.findByText('older question')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load older messages' })).toBeNull()
+    expect(fakeHost.calls('agentSession.history').at(-1)).toMatchObject({ direction: 'before' })
+  })
+
+  it('sends a message from the composer', async () => {
+    fakeHost.start({ items: [userRow('u1', 1, 'go')] })
+    const sessionId = open()
+    await screen.findByText('go')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(fakeHost.calls('agentSession.send')).toHaveLength(1))
+    const [sent] = fakeHost.calls('agentSession.send')
+    expect(JSON.stringify(sent)).toContain('ship it')
+    expect(JSON.stringify(sent)).toContain(sessionId)
+  })
+
+  it('queues a send while the agent works and lists the host’s cards', async () => {
+    fakeHost.start(working)
+    open()
+    await findComposerStop()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(fakeHost.calls('agentSession.send')).toHaveLength(1))
+    expect(JSON.stringify(fakeHost.calls('agentSession.send')[0])).toContain('queue-if-active')
+
+    await waitFor(() => expect(fakeHost.subscribed()).toBe(true))
+    act(() =>
+      fakeHost.batch([], {
+        queuedMessages: [
+          {
+            messageId: 'q1',
+            position: 1,
+            state: 'waiting',
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'later on' }] }
+          }
+        ]
+      })
+    )
+    expect(await screen.findByText('later on')).toBeInTheDocument()
+  })
+
+  it('stops the running turn', async () => {
+    fakeHost.start(working)
+    open()
+
+    fireEvent.click(await findComposerStop())
+
+    await waitFor(() => expect(fakeHost.calls('agentSession.cancel')).toHaveLength(1))
+    expect(document.querySelector('[data-native-chat-root="true"]')).toHaveAttribute(
+      'data-native-chat-working',
+      'true'
+    )
+  })
+
+  it('answers an approval with the option pressed', async () => {
+    fakeHost.start({ items: [userRow('u1', 1, 'go'), approvalRow('ask-1', 2)] })
+    open()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow once' }))
+
+    await waitFor(() => expect(fakeHost.calls('agentSession.respondToApproval')).toHaveLength(1))
+    expect(fakeHost.calls('agentSession.respondToApproval')[0]).toMatchObject({
+      itemId: 'ask-1',
+      expectedRevision: 1,
+      optionId: 'allow'
+    })
+  })
+
+  it('shows a peer session its footer in place of the composer', async () => {
+    fakeHost.start({
+      items: [userRow('u1', 1, 'go')],
+      answer: (method) =>
+        method === 'agentSession.options'
+          ? {
+              models: [],
+              current: {},
+              peer: { name: 'fable', retired: false, peerKey: 'p', leadSessionId: 'lead' }
+            }
+          : undefined
+    })
+    open()
+
+    expect(await screen.findByText(/Read-only peer session/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+  })
+})

@@ -234,6 +234,11 @@ export const STRUCTURED_CALLS: {
     method: TURN_COMPLETION_FEED_METHOD,
     hostMethod: 'subscribeTurnCompletions'
   },
+  // A subagent with nothing to say yet sends no frame, so reaching the host is the only signal.
+  {
+    method: 'agentSession.subscribeSubagentTranscript',
+    hostMethod: 'subscribeSubagentTranscript'
+  },
   // Reading a chat retires the phone alerts its host pushed, through the runtime's own store, so
   // its reply is the only signal that the gate opened.
   {

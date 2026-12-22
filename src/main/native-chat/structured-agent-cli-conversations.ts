@@ -98,6 +98,8 @@ export type StructuredAgentSessionHistory = {
   /** The Session History row agents a chat's conversation lists under (one CLI may list as more);
    *  their CLIs' binaries are what a terminal resume of it runs. */
   rowAgents: readonly AiVaultAgent[]
+  /** Programs besides the row agents' own that resume these conversations, as a plugin agent's. */
+  binaryNames?: readonly string[]
   /** The history row id a link of the chat's handle chain shows as. */
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
   /** The resume the arguments after the binary ask for; null when they resume nothing. */
@@ -118,10 +120,13 @@ export type StructuredAgentCliConversations = {
 /** The command names that run the agent's CLI binaries, lower-case, with and without `.exe`: a
  *  token names one when its path's last name does, in any case. */
 export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory): string[] {
-  return history.rowAgents.flatMap((agent) => {
-    const binary = TUI_AGENT_CONFIG[agent].expectedProcess.toLowerCase()
-    return [binary, `${binary}.exe`]
-  })
+  const names = new Set(
+    [
+      ...history.rowAgents.map((agent) => TUI_AGENT_CONFIG[agent].expectedProcess),
+      ...(history.binaryNames ?? [])
+    ].map((name) => name.toLowerCase())
+  )
+  return [...names].flatMap((binary) => [binary, `${binary}.exe`])
 }
 
 /** The resume a marker flag asks for: the token after it, unless that is another option. Flags

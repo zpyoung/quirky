@@ -45,6 +45,17 @@ export const PLUGIN_COMMAND_SPECS = [
     usage: 'quirky plugin chat <tool|list> [--file <path>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'tool', 'file']
   },
+  {
+    ...command('approve', 'Approve a plugin’s agents and chat views on this host', 'key'),
+    usage: 'quirky plugin approve <plugin key> [--agent <id> | --view <id>]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'agent', 'view'],
+    notes: [
+      'On a host running the desktop app, asks in the app, or in its next window if none is open, and decides nothing here.',
+      'On quirkyd, or quirky serve with no window, shows each part and asks you to type yes, which needs an interactive terminal. No flag skips the question.',
+      'These are guards, not a barrier: an agent running as you on such a host could still call the runtime or edit your settings.',
+      'Chat views are approved only on the desktop that shows them.'
+    ]
+  },
   command('create', 'Create a TypeScript plugin with a local SDK', 'name', true),
   command('pack', 'Publish an immutable plugin release tree', undefined, true),
   command('dev', 'Rebuild a linked plugin in the foreground', undefined, true),
@@ -57,6 +68,14 @@ export const PLUGIN_COMMAND_SPECS = [
   command('pause', 'Pin the current development build', 'key'),
   command('resume', 'Follow the latest completed development build', 'key'),
   command('reload', 'Refresh the plugin catalog', 'key'),
-  command('unlink', 'Remove a development override', 'key'),
+  {
+    ...command('unlink', 'Remove a development override', 'key'),
+    usage: 'quirky plugin unlink <key> [--stop-running] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'stop-running'],
+    booleanFlags: ['stop-running'],
+    notes: [
+      'Refused with plugin_agent_busy while one of the plugin’s agents is running a turn; --stop-running stops the turn.'
+    ]
+  },
   command('rollback', 'Select a retained plugin revision', 'key')
 ]

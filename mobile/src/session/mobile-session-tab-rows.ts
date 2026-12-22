@@ -115,12 +115,13 @@ function tabKindLabel(tab: MobileSessionTab): string {
 
 export function buildMobileSessionTabSummary(
   tab: MobileSessionTab,
-  now: number
+  now: number,
+  agentHostId?: string | null
 ): MobileSessionTabSummary {
   const dotState = mobileSessionTabDotState(tab, now)
   return {
     tab,
-    title: getMobileSessionTabTitle(tab),
+    title: getMobileSessionTabTitle(tab, agentHostId),
     agentId:
       tab.type === 'agent-session'
         ? tab.agent

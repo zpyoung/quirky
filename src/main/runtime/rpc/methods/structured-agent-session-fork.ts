@@ -38,7 +38,7 @@ import {
   segmentOfItem,
   type ItemSegment
 } from '../../../native-chat/harness-switch/segment-attribution'
-import { structuredAgentRuntimeMetadata } from '../../structured-agent-runtime-metadata'
+import { structuredAgentSessionHistory } from '../../structured-agent-roster'
 import { defineMethod, type RpcContext } from '../core'
 import { requireStructuredSessionHost, structuredCallerFor } from './structured-agent-session-gate'
 import {
@@ -315,7 +315,7 @@ function hostPorts(
     isWorking: (sessionId) => host.isWorking(sessionId),
     canCopy: (record) => structuredChatCopiesConversation(host.deps.adapter, record),
     copy: async (record, targetSessionId) => {
-      const history = structuredAgentRuntimeMetadata(record.provider)?.sessionHistory
+      const history = structuredAgentSessionHistory(record.provider)
       const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
       if (!history || !head) {
         throw new Error('The chat has no provider conversation to copy.')
@@ -392,7 +392,9 @@ function hostPorts(
           return true
         case 'rejected':
           return false
-        default:
+        case 'pending':
+        case 'unknown':
+        case undefined:
           return undefined
       }
     },

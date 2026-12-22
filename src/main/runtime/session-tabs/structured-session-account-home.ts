@@ -1,6 +1,6 @@
 import { structuredAgentConfiguredArgs } from '../../native-chat/structured-agent-configured-args'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
-import { structuredAgentRuntimeMetadata } from '../structured-agent-runtime-metadata'
+import { structuredAgentRosterMetadata } from '../structured-agent-roster'
 import { getProfileUserDataPath } from '../../quirky-profiles/profile-storage-paths'
 import { QuirkyRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
 
@@ -13,7 +13,7 @@ export abstract class QuirkyRuntimeWithStructuredSessionAccountHome extends Quir
     purpose: 'launch' | 'read',
     hostLaunchDirectory?: string
   ) {
-    const registration = structuredAgentRuntimeMetadata(agent)
+    const registration = structuredAgentRosterMetadata(agent)
     if (!registration) {
       return null
     }

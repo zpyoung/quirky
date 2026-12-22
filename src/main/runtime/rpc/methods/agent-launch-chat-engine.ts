@@ -3,7 +3,13 @@ import type { TuiAgent } from '../../../../shared/tui-agent'
 import { resolveNewChatEngine, isChatProviderAgent } from '../../../../shared/chat-provider'
 import { isStructuredAgentSessionIdFor } from '../../../../shared/structured-agent-session-create'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { REGISTERED_STRUCTURED_AGENTS } from '../../../agent-launch/agent-launch-mode'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { registeredStructuredAgents } from '../../../agent-launch/agent-launch-mode'
+import {
+  pluginAgentChatOnlyError,
+  requireTerminalLaunchAgent
+} from '../../../agent-launch/agent-launch-terminal-agent'
 import { AgentLaunchSurfaceUnavailableError } from '../../../agent-launch/agent-launch-surface-refusal'
 import type { RuntimeStore } from '../../runtime-store-contract'
 
@@ -14,12 +20,16 @@ import type { RuntimeStore } from '../../runtime-store-contract'
  * launch names its own, so an engine-less chat starts where the user said new chats start.
  *
  * @throws AgentLaunchSurfaceUnavailableError when this host has no engine that can run a chat.
+ * @throws OrchestrationError `plugin_agent_chat_only` for a plugin agent asked for as a terminal.
  */
-export function resolveChatLaunchEngine<T extends AgentLaunchWireParams>(
+export function resolveChatLaunchAgent<T extends AgentLaunchWireParams>(
   params: T,
   runtime: { requireStore(): Pick<RuntimeStore, 'getSettings'> }
-): Omit<T, 'agent'> & { agent: TuiAgent } {
+): Omit<T, 'agent'> & { agent: StructuredAgentId } {
   if (!isChatProviderAgent(params.agent)) {
+    if (isPluginAgentId(params.agent) && params.surface !== 'chat') {
+      throw pluginAgentChatOnlyError()
+    }
     return { ...params, agent: params.agent }
   }
   const { engine, model } = resolveHostChatStart(runtime)
@@ -35,6 +45,15 @@ export function resolveChatLaunchEngine<T extends AgentLaunchWireParams>(
   }
 }
 
+/** `resolveChatLaunchAgent` for a path that can also run a terminal, which a plugin agent can't. */
+export function resolveChatLaunchEngine<T extends AgentLaunchWireParams>(
+  params: T,
+  runtime: { requireStore(): Pick<RuntimeStore, 'getSettings'> }
+): Omit<T, 'agent'> & { agent: TuiAgent } {
+  const resolved = resolveChatLaunchAgent(params, runtime)
+  return { ...resolved, agent: requireTerminalLaunchAgent(resolved.agent) }
+}
+
 /**
  * The engine a chat with none named starts on, from this host's own settings and registrations,
  * plus the model saved beside it when that engine is the one the user saved.
@@ -44,14 +63,17 @@ export function resolveChatLaunchEngine<T extends AgentLaunchWireParams>(
 export function resolveHostChatStart(runtime: {
   requireStore(): Pick<RuntimeStore, 'getSettings'>
 }): {
-  engine: TuiAgent
+  engine: StructuredAgentId
   model?: string
 } {
   const resolved = resolveNewChatEngine({
     settings: readChatEngineSettings(runtime),
-    available: REGISTERED_STRUCTURED_AGENTS
+    available: registeredStructuredAgents()
   })
-  if (resolved.engine === null || !isTuiAgent(resolved.engine)) {
+  if (
+    resolved.engine === null ||
+    !(isTuiAgent(resolved.engine) || isPluginAgentId(resolved.engine))
+  ) {
     throw new AgentLaunchSurfaceUnavailableError('No chat engine is available on this host.')
   }
   return { engine: resolved.engine, ...(resolved.model ? { model: resolved.model } : {}) }

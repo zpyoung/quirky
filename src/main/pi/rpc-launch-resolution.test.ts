@@ -20,7 +20,8 @@ import { agentSessionProviderHandleKey } from '../../shared/agent-session-provid
 import { closeTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import { openTestAgentSessionRecordStore } from '../runtime/agent-session-record-store-test-harness'
 import { buildPiRpcLaunch } from './rpc-launch'
-import { piRpcProviderLink } from './rpc-launch-resolution'
+import { piRpcLaunchPart, piRpcProviderLink } from './rpc-launch-resolution'
+import type { PiRpcAgentProfile } from './rpc-agent-profile'
 
 const probeVersion = vi.fn(async (..._input: unknown[]) => true)
 
@@ -433,4 +434,82 @@ describe('Pi launch skills and visuals', () => {
     const launch = await (await resolverWith({ visuals: false }))(identity)
     expect(launch).not.toHaveProperty('extraArgs')
   })
+})
+
+describe('a plugin agent’s launch', () => {
+  const agent = 'pi-bolt-p0123456789'
+  const profile: PiRpcAgentProfile = {
+    agent,
+    displayName: 'Pi-Bolt',
+    resolveCommand: () => '/host/bin/pi-bolt',
+    extraArgs: ['--verbose'],
+    versionArgs: ['version', '--plain'],
+    checkVersion: (output) => ({ supported: output.startsWith('Pi-Bolt 1.'), found: null }),
+    supportsSkillFlag: () => false
+  }
+
+  async function launchWith(output: string | null, handleAgent = agent) {
+    const h = await setup()
+    const file = join(h.workspace, 'session.jsonl')
+    await writeFile(file, `${JSON.stringify({ type: 'session', cwd: h.workspace })}\n`)
+    const record = h.store.getRecord(identity.sessionId)
+    if (!record) {
+      throw new Error('record missing')
+    }
+    const previous: AgentSessionProviderHandleLink = {
+      linkId: 'previous',
+      handle: { transport: 'jsonl-rpc', agent: handleAgent, nativeId: file },
+      origin: 'created',
+      mintedAtFence: 0,
+      observedAt: 1
+    }
+    const readVersionOutput = vi.fn(async (_input: { args: readonly string[] }) => output)
+    const environment = async () => ({ PATH: '/host/bin', HOME: '/host/home' })
+    const launch = piRpcLaunchPart({ profile, readVersionOutput })(
+      {
+        record: { ...record, providerHandleChain: [previous] },
+        launchDirectory: async () => h.workspace,
+        baseEnvironment: environment,
+        launchEnv: () => ({}),
+        environment,
+        visuals: async () => null,
+        sharedSkills: async () => null,
+        markSharedSkillDeliveryRefused: () => {},
+        commandSettings: () => ({})
+      },
+      identity
+    )
+    return { launch, file, readVersionOutput }
+  }
+
+  it('resumes its own handle and reads the version with the declared arguments', async () => {
+    const { launch, file, readVersionOutput } = await launchWith('Pi-Bolt 1.5.0')
+    await expect(launch).resolves.toMatchObject({
+      launch: {
+        command: '/host/bin/pi-bolt',
+        displayName: 'Pi-Bolt',
+        extraArgs: ['--verbose'],
+        sessionFile: file
+      }
+    })
+    expect(readVersionOutput).toHaveBeenCalledWith(
+      expect.objectContaining({ args: ['version', '--plain'] })
+    )
+    const resolved = { ...(await launch).launch, cwd: '/workspace' }
+    const link = piRpcProviderLink(resolved, file, 2, 'next', 2, agent)
+    expect(link.handle).toMatchObject({ agent })
+  })
+
+  it('refuses built-in Pi’s handle', async () => {
+    const { launch } = await launchWith('Pi-Bolt 1.5.0', 'pi')
+    await expect(launch).rejects.toThrow('Pi-Bolt resume handle')
+  })
+
+  it.each(['Pi-Bolt 0.9.2, Pi 1.10.0', null])(
+    'refuses a release it cannot run: %s',
+    async (out) => {
+      const { launch } = await launchWith(out)
+      await expect(launch).rejects.toThrow('structured_agent_session_unsupported')
+    }
+  )
 })

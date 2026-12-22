@@ -13,8 +13,10 @@ export function useMobileStructuredOptionSurface(args: {
   setStructuredOption: (id: string, value: SessionOptionValue) => Promise<boolean>
   /** The latest option state, which a settled pick's snapshot is read from. */
   optionStateRef: RefObject<StructuredAgentSessionOptionState>
+  /** The chat's host, whose driver decides a plugin agent's permission choices. */
+  executionHostId: string | undefined
 }) {
-  const { optionSnapshot, optionStateRef, setStructuredOption } = args
+  const { optionSnapshot, optionStateRef, setStructuredOption, executionHostId } = args
   const [optionPickerRequest, setOptionPickerRequest] = useState<{
     id: string
     sequence: number
@@ -34,9 +36,10 @@ export function useMobileStructuredOptionSurface(args: {
   const setOption = useCallback(
     async (id: string, value: SessionOptionValue) => {
       await setStructuredOption(id, value)
-      return { snapshot: structuredAgentSessionShownSnapshot(optionStateRef.current) }
+      const onHost = { ...optionStateRef.current, executionHostId }
+      return { snapshot: structuredAgentSessionShownSnapshot(onHost) }
     },
-    [optionStateRef, setStructuredOption]
+    [executionHostId, optionStateRef, setStructuredOption]
   )
 
   const optionSurface = useMemo<SessionOptionsSurface>(

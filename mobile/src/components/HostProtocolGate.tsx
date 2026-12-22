@@ -7,6 +7,7 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
+import { MobileHostAgentsProvider } from '../session/MobileHostAgentsProvider'
 
 type Props = {
   hostId: string | undefined
@@ -68,7 +69,13 @@ export function HostProtocolGate({ hostId, children }: Props) {
           // stack; hide it while pending (Android counterpart of the overlay's iOS modal flag).
           importantForAccessibility={pending ? 'no-hide-descendants' : 'auto'}
         >
-          {children}
+          <MobileHostAgentsProvider
+            hostId={hostId}
+            client={client}
+            hostCapabilities={gates.hostCapabilities}
+          >
+            {children}
+          </MobileHostAgentsProvider>
         </View>
         {pending ? (
           // Why: once the stack is mounted, unmounting it for a pending status.get destroys

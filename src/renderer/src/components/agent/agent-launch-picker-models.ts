@@ -12,13 +12,13 @@ import type {
   SessionOptionSelectChoice
 } from '../../../../shared/native-chat-session-options'
 import { carryEffort } from '../../../../shared/native-chat-picker-rules'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 
 const NO_MODELS: AgentSessionModelOption[] = []
-const seeds = new Map<TuiAgent, AgentSessionModelOption[]>()
+const seeds = new Map<StructuredAgentId, AgentSessionModelOption[]>()
 
 export function launchPickerModels(
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   catalog?: AgentSessionModelCatalogResult
 ): readonly AgentSessionModelOption[] {
   if (catalog && catalog.origin !== 'unknown' && catalog.models.length) {

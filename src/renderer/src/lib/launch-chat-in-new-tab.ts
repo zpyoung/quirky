@@ -18,6 +18,7 @@ import {
 import { loadDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
 import { structuredAgentLaunchSupport } from '@/lib/agent-launch-routing'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
+import { launchPluginAgentChat } from '@/lib/plugin-agent-chat-launch'
 import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
 import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
 import {
@@ -60,12 +61,18 @@ export type LaunchChatInNewTabArgs = {
   pendingActivationSpawn?: boolean
 }
 
+/** What a chat launch opened; a plugin agent's chat has no terminal startup plan. */
+export type ChatTabLaunch = Omit<
+  NonNullable<LaunchAgentInNewTabResult>,
+  'startupPlan' | 'pasteDraftAfterLaunch'
+>
+
 export type LaunchChatResult =
   | {
       kind: 'opened'
       /** Null while the chat's tab waits on its host, as a chat opened with a prompt does. */
       tabId: string | null
-      launch: NonNullable<LaunchAgentInNewTabResult>
+      launch: ChatTabLaunch
     }
   | { kind: 'refused'; reason: ChatLaunchRefusal }
 
@@ -94,7 +101,11 @@ export function chatLaunchRefusalText(reason: ChatLaunchRefusal): string {
         'auto.lib.launchChatInNewTab.refusedClient',
         "Chat can't start here: this client can't open chats on that host."
       )
-    default:
+    case 'agent-without-structured-session':
+    case 'custom-start-directory':
+    case 'reused-terminal':
+    case 'runtime-capability':
+    case 'runtime-capability-unknown':
       return translate(
         'auto.lib.launchChatInNewTab.refusedHost',
         "Chat can't start here: this host doesn't run chats."
@@ -123,10 +134,7 @@ export function openChatTab(
   resolved: { engine: StructuredAgentId | null; model?: string }
 ): LaunchChatResult {
   const { worktreeId, focusIntent } = args
-  const agent: TuiAgent =
-    resolved.engine !== null && isTuiAgent(resolved.engine)
-      ? resolved.engine
-      : NO_ENGINE_PLACEHOLDER
+  const agent: StructuredAgentId = resolved.engine ?? NO_ENGINE_PLACEHOLDER
   const refusal = chatRefusalFor(agent, worktreeId)
   if (refusal) {
     focusIntent?.cancel()
@@ -141,10 +149,8 @@ export function openChatTab(
   if (resolved.engine !== null && picks) {
     holdStructuredLaunchPicksForRequest(requestId, picks)
   }
-  const launch = launchAgentInNewTab({
+  const request = {
     requestId,
-    requestedSurface: 'chat',
-    agent,
     worktreeId,
     ...(focusIntent ? { focusIntent } : {}),
     ...(draft ? { draft: true as const } : {}),
@@ -159,7 +165,10 @@ export function openChatTab(
     ...(args.promptKeptByCaller ? { promptKeptByCaller: args.promptKeptByCaller } : {}),
     ...(args.activate === false ? { activate: false as const } : {}),
     ...(args.pendingActivationSpawn ? { pendingActivationSpawn: true } : {})
-  })
+  }
+  const launch = isTuiAgent(agent)
+    ? launchAgentInNewTab({ ...request, requestedSurface: 'chat', agent })
+    : launchPluginAgentChat({ ...request, agent })
   if (!launch) {
     dropStructuredLaunchPicksForRequest(requestId)
     return { kind: 'refused', reason: 'runtime-capability' }
@@ -190,7 +199,10 @@ async function resolveChatEngine(
   })
 }
 
-function chatRefusalFor(agent: TuiAgent, worktreeId: string): StructuredNativeChatBlocker | null {
+function chatRefusalFor(
+  agent: StructuredAgentId,
+  worktreeId: string
+): StructuredNativeChatBlocker | null {
   if (isWebClientLocation()) {
     return 'client-capability'
   }

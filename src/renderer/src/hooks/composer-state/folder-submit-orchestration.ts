@@ -26,10 +26,11 @@ type FolderSubmitOrchestrationInput = Pick<
 >
 
 import { useCallback } from 'react'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import { settleComposerSubmit } from '@/lib/composer-submit-cancellation'
-import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
+import { isChatAgentEnabled } from '@/lib/plugin-agent-chat-engines'
 import { submitFolderWorkspaceCreate } from '@/components/sidebar/folder-workspace-composer-submit'
 import {
   resolveTuiAgentLaunchArgs,
@@ -69,7 +70,10 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
   const { canResolveFolderSmartGitHubSubmit } = decisions
 
   const submitFolderTarget = useCallback(
-    async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
+    async (
+      requestedAgent: StructuredAgentId | null,
+      options?: QuickSubmitOptions
+    ): Promise<void> => {
       if (!selectedProjectGroup?.parentPath || folderCreateDisabled) {
         return
       }
@@ -93,9 +97,10 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           smartGitHubResolution.kind === 'none' ? null : smartGitHubResolution
         const submitLinkedWorkItem = smartGitHubMetadata?.linkedWorkItem ?? linkedWorkItem
         const agent =
-          requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
+          requestedAgent && isChatAgentEnabled(requestedAgent, disabledTuiAgents)
             ? requestedAgent
             : null
+        const terminalAgent = isTuiAgent(agent) ? agent : null
         if (isSubmissionCancelled()) {
           return
         }
@@ -110,15 +115,17 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           requestedSurface: options?.requestedSurface,
           launchOverrides: options?.launchOverrides,
           launchDefault:
-            agent && !folderTargetRuntimeEnvironmentId
-              ? settings?.agentLaunchDefaults?.[agent]
+            terminalAgent && !folderTargetRuntimeEnvironmentId
+              ? settings?.agentLaunchDefaults?.[terminalAgent]
               : undefined,
           autoRenameBranchFromWork: settings?.autoRenameBranchFromWork,
           agentCmdOverrides: settings?.agentCmdOverrides,
-          agentArgs: agent
-            ? resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs)
+          agentArgs: terminalAgent
+            ? resolveTuiAgentLaunchArgs(terminalAgent, settings?.agentDefaultArgs)
             : undefined,
-          agentEnv: agent ? resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv) : undefined,
+          agentEnv: terminalAgent
+            ? resolveTuiAgentLaunchEnv(terminalAgent, settings?.agentDefaultEnv)
+            : undefined,
           terminalWindowsShell: settings?.terminalWindowsShell,
           isRemote: folderTargetIsRemote,
           launchSource: 'new_workspace_composer',

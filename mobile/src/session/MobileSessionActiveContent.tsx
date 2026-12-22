@@ -6,6 +6,8 @@ import { TerminalPaneView } from './TerminalPaneView'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { MobileChatHostMcp } from './MobileChatHostMcp'
+import { mobileChatAgentHasMcp } from './mobile-chat-host-mcp-offer'
+import { useMobileAgentHostId, useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import { CHAT_HOST_MCP_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers-capability'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
@@ -111,10 +113,13 @@ export function MobileSessionActiveContent({
   const usageLimitContinuation = nativeChatController.nativeChatUsageLimitContinuation
   const openAccounts = useOpenMobileAccounts()
   const [mcpRequest, setMcpRequest] = useState<{ sessionId: string } | null>(null)
+  const agentHostId = useMobileAgentHostId(hostId)
+  // The driver that decides this can be read after the chat is drawn.
+  useMobileHostAgentsVersion()
   const canOpenMcp =
     connState === 'connected' &&
     activeTab?.type === 'agent-session' &&
-    activeTab.agent !== 'pi' &&
+    mobileChatAgentHasMcp(activeTab.agent, agentHostId) &&
     !nativeChatController.nativeChatConsult?.peerSession &&
     controller.hostCapabilities.includes(CHAT_HOST_MCP_RUNTIME_CAPABILITY)
   const chatMcp =

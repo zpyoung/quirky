@@ -1,3 +1,4 @@
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { useAppStore } from '@/store'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '@/lib/repo-runtime-owner'
@@ -22,7 +23,7 @@ export function buildWorktreeCreationStartupOpt(
     ...(plan.env ? { env: plan.env } : {}),
     launchConfig: plan.launchConfig,
     ...(plan.launchToken ? { launchToken: plan.launchToken } : {}),
-    ...(request.agent ? { launchAgent: request.agent } : {}),
+    ...(isTuiAgent(request.agent) ? { launchAgent: request.agent } : {}),
     ...(plan.draftPrompt ? { draftPrompt: plan.draftPrompt } : {}),
     // Why: view-mode only. An argv-prefill plan sets no draftPrompt, so this is
     // the sole signal that this launch starts with unsent context in the TUI.

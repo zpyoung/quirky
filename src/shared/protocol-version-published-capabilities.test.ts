@@ -183,7 +183,9 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'hosted-review-verbs.v1',
   'avatar-inbox.v1',
   'needs-you.v1',
-  'needs-you.chat-prompts.v1'
+  'needs-you.chat-prompts.v1',
+  'plugins.agents.v1',
+  'plugins.agents.client.v1'
 ]
 
 describe('RUNTIME_CAPABILITIES', () => {

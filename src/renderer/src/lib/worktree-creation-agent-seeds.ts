@@ -6,6 +6,7 @@ import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree
 import { toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
 import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 
 type AppStoreSnapshot = ReturnType<typeof useAppStore.getState>
 
@@ -71,7 +72,7 @@ export function seedAgentTabStateAfterWorktreeCreate(args: {
 }): void {
   const { request, worktreeId, backendSpawned } = args
   const agent = request.agent
-  if (!request.startupPlan || !agent) {
+  if (!request.startupPlan || !isTuiAgent(agent)) {
     return
   }
   const state = useAppStore.getState()

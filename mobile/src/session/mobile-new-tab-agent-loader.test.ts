@@ -313,6 +313,30 @@ describe('mobile new-tab Chat engines from the host registry', () => {
     expect(client.sendRequest.mock.calls.map(([method]) => method)).toContain('agentSession.agents')
   })
 
+  it("keeps a plugin agent's name from the list it reads", async () => {
+    const agent = 'pi-bolt-p0123456789'
+    const client = registryClient(async () => ({
+      ok: true,
+      result: {
+        agents: [
+          { agent: 'claude', capabilities: {} },
+          { agent, capabilities: {}, displayName: 'Pi-Bolt' }
+        ]
+      }
+    }))
+
+    const options = await loadEntries({
+      client,
+      worktreeId: 'repo-1::/work/tree',
+      hostCapabilities: HOST_WITH_REGISTRY
+    })
+
+    expect(options[0]).toMatchObject({
+      engines: ['claude', agent],
+      pluginAgents: [{ agent, name: 'Pi-Bolt' }]
+    })
+  })
+
   it('does not ask a host that does not advertise its registry', async () => {
     const client = registryClient(registered)
 

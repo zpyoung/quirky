@@ -15,6 +15,10 @@ export type PluginConsentLists = {
   disabledPlugins: readonly string[]
 }
 
+/** Marks the fingerprint of a plugin whose every part is approved on its own, so base consent
+ *  would grant nothing. */
+export const PARTS_ONLY_CONSENT_PREFIX = 'parts-only:'
+
 export function getPluginActivationState(
   qualifiedKey: string,
   currentConsentFingerprint: string,
@@ -22,6 +26,9 @@ export function getPluginActivationState(
 ): PluginActivationState {
   if (lists.disabledPlugins.includes(qualifiedKey)) {
     return 'disabled'
+  }
+  if (currentConsentFingerprint.startsWith(PARTS_ONLY_CONSENT_PREFIX)) {
+    return 'approved'
   }
   return lists.pluginConsents[qualifiedKey] === currentConsentFingerprint ? 'approved' : 'pending'
 }
@@ -34,7 +41,11 @@ export function needsReconsent(
   lists: PluginConsentLists
 ): boolean {
   const recorded = lists.pluginConsents[qualifiedKey]
-  return recorded !== undefined && recorded !== currentConsentFingerprint
+  return (
+    recorded !== undefined &&
+    recorded !== currentConsentFingerprint &&
+    !currentConsentFingerprint.startsWith(PARTS_ONLY_CONSENT_PREFIX)
+  )
 }
 
 export function normalizePluginConsents(value: unknown): Record<string, string> {

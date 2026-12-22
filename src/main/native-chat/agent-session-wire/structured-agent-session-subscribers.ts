@@ -46,12 +46,15 @@ export type AgentSessionSubscribeInput = {
   projectQueuePublication?: SubscriberFieldState['projectQueuePublication']
   readsCurrentRequests?: boolean
   readsPromptSuggestions?: boolean
+  readsAgentData?: boolean
   /** False for desktops that need exact replay to keep send echoes and current requests. */
   snapshotCatchUp?: boolean
 }
 
 export type Subscriber = CurrentRequestsSubscriber & {
   readsPromptSuggestions?: true
+  readsAgentData?: true
+  agentData?: SubscriberFieldState['agentData']
   id: string
   sessionId: string
   emit: AgentSessionSubscriberEmit
@@ -116,6 +119,7 @@ export class AgentSessionSubscribers {
       projectQueuePublication: input.projectQueuePublication,
       readsCurrentRequests: input.readsCurrentRequests === true,
       ...(input.readsPromptSuggestions ? { readsPromptSuggestions: true as const } : {}),
+      ...(input.readsAgentData ? { readsAgentData: true as const } : {}),
       snapshotCatchUp: input.snapshotCatchUp !== false
     }
     const session = this.bySession.get(input.sessionId) ?? new Map<string, Subscriber>()
@@ -152,7 +156,7 @@ export class AgentSessionSubscribers {
           hostNow,
           ...this.activityField(input.sessionId)
         },
-        { currentWork: work }
+        { currentWork: work, journal: input.journal }
       )
       subscriber.cursor = page.liveCursor ?? page.window.nextCursor
       refreshPublishedWork(this.deliveryPort(), subscriber, input.journal, work, { hostNow })
@@ -281,7 +285,7 @@ export class AgentSessionSubscribers {
           hostNow,
           ...this.activityField(sessionId)
         },
-        { currentWork: work }
+        { currentWork: work, journal }
       )
       subscriber.cursor = page.liveCursor ?? page.window.nextCursor
       subscriber.fence = fence

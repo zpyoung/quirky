@@ -227,7 +227,8 @@
         "antigravityAccount": "账户",
         "antigravitySignInNeeded": "聊天需要单独的 Antigravity 登录，与终端中的 agy 帐户分开。",
         "description": "聊天选择器中提供的引擎。不会改变各智能体自身条目所打开的内容。",
-        "toggleLabel": "在聊天中提供 {{value0}}"
+        "toggleLabel": "在聊天中提供 {{value0}}",
+        "fromPlugin": "来自 {{value0}} 插件"
       },
       "newChatEngine": {
         "title": "新聊天的起始引擎",
@@ -11759,7 +11760,9 @@
             "storage": "在插件自己的存储文件夹中存储数据",
             "secrets": "在插件自己的加密保险库中存储和读取密钥",
             "eventsSubscribe": "在工作树创建或移除以及智能体状态更改时获得通知",
-            "settingsOwn": "读取和更改插件自己的设置"
+            "settingsOwn": "读取和更改插件自己的设置",
+            "agentHarnessRun": "在您允许后，添加一个在此计算机上运行程序的聊天智能体",
+            "chatViewAppCode": "在您允许后，添加一个以 Quirky 应用代码身份、拥有完全访问权限运行的聊天视图"
           },
           "decisionFailed": "无法保存权限决定。请重试。"
         },
@@ -11998,7 +12001,10 @@
             "install": "安装插件",
             "permissions": "插件权限",
             "logs": "插件日志",
-            "development": "开发插件"
+            "development": "开发插件",
+            "chatViews": "聊天视图",
+            "chatViewsDescription": "选择用哪个视图绘制每个智能体的聊天标签页。",
+            "chatView": "聊天视图"
           }
         },
         "LinearAgentSkillGuide": {
@@ -12783,6 +12789,88 @@
         "SettingsSearchableSelect": {
           "noMatches": "没有匹配项",
           "searchLanguages": "搜索语言…"
+        },
+        "PluginApproval": {
+          "agentChangedTitle": "{{value0}} 要运行另一条命令",
+          "agentRow": "智能体：{{value0}}",
+          "agentTitle": "允许 {{value0}} 运行智能体？",
+          "allowAgent": "允许智能体",
+          "allowNewCommand": "允许新命令",
+          "allowView": "允许视图",
+          "allowed": "已允许",
+          "alreadyAllowed": "您已经允许过此项。",
+          "alsoUses": "它还会使用",
+          "baseConsent": "还需要在“插件”中启用 {{value0}}，此项才会生效。",
+          "before": "之前：{{value0}}",
+          "bundled": "随 Quirky 附带",
+          "changed": "已更改",
+          "changedNote": "自您上次做出决定后，此项已更改。请重新检查。",
+          "close": "关闭",
+          "command": "将启动此程序",
+          "declined": "已拒绝",
+          "errorFailed": "未能保存您的选择。请重试。",
+          "errorGone": "插件已关闭、移除或不再声明此项，因此未保存您的选择。",
+          "errorStale": "打开此窗口期间插件发生了更改，因此未保存您的选择。请重新检查。",
+          "errorUnavailable": "此项目前无法允许，因此未保存您的选择。",
+          "foundAt": "位于 {{value0}}。如果此命令更改，Quirky 会再次询问。",
+          "fromFolder": "从本地文件夹安装",
+          "fromGit": "从 Git 仓库安装",
+          "fromLinkedFolder": "从您链接的文件夹运行",
+          "fromMarketplace": "从插件市场安装",
+          "fullAccess": "可完全访问这台 Mac。",
+          "fullAccessDetail": "{{value0}} 会像 Pi 一样不经询问直接运行工具。Quirky 无法限制它读取、更改或发送的内容。",
+          "install": "请自行安装，然后重新检查",
+          "keepDisabled": "保持停用",
+          "loadFailed": "无法加载插件批准信息。",
+          "newCommand": "新命令",
+          "newVersionCommand": "新的版本检查命令",
+          "piFolder": "您的 Pi 文件夹 {{value0}}：登录信息、设置、扩展和会话。",
+          "processAccess": "{{value0}} 会按照其权限模式在使用工具前询问。但它仍是以您的身份运行的程序，因此 Quirky 无法限制它读取、更改或发送的内容。",
+          "programMissing": "Quirky 在这台 Mac 上找不到此程序，因此暂时无法允许。",
+          "review": "检查",
+          "reviewLabel": "检查 {{value0}}",
+          "stopAllowing": "停止允许",
+          "subtitle": "{{value0}} 插件 {{value1}}",
+          "useBuiltin": "使用内置视图",
+          "versionCommand": "检查版本时将运行",
+          "viewAcknowledgement": "我信任此插件作为 Quirky 应用代码运行",
+          "viewAppCode": "此代码作为 Quirky 应用的一部分运行。",
+          "viewAppCodeDetail": "它不在沙盒中运行。它可以读取所有打开的聊天和工作区，并执行 Quirky 能在这台 Mac 上执行的任何操作。只有当您像信任 Quirky 一样信任作者时才允许。",
+          "viewAsksAgain": "如果视图代码更改，Quirky 会再次询问。",
+          "viewBundledReact": "此视图打包了自己的 React 副本，因此无法运行。在插件修复之前，{{value0}} 将使用内置视图。",
+          "viewFilesMissing": "此视图的文件缺失或无法读取。在插件修复之前，{{value0}} 将使用内置视图。",
+          "viewLinked": "此文件夹是您自己链接的，因此 Quirky 只询问一次。任何能写入该文件夹的人都可以更改运行的代码。",
+          "viewRow": "聊天视图：{{value0}}",
+          "viewScopeAgents": "这台 Mac 上的 {{value0}} 聊天标签页。",
+          "viewScopeChosen": "这台 Mac 上您为其选择此视图的聊天标签页。",
+          "viewScopeOthers": "Avatar 和手机保留各自的视图。您可以在设置中更改。",
+          "viewSeparate": "这与智能体是分开的，智能体在 Quirky 的内置聊天视图中工作。",
+          "viewTitle": "允许 {{value0}} 绘制自己的聊天界面吗？",
+          "viewWhere": "显示位置",
+          "waiting": "等待中",
+          "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。"
+        },
+        "PluginStopChatsDialog": {
+          "title": "要停止正在运行的聊天吗？",
+          "description": "这些聊天中有正在运行的回合，此操作会将其停止。您仍可阅读这些聊天。",
+          "untitled": "未命名聊天",
+          "keep": "继续运行",
+          "stopAndTurnOff": "停止并关闭",
+          "stopAndRemove": "停止并移除",
+          "stopAndUnlink": "停止并取消链接",
+          "stopAndDisallow": "停止并取消允许"
+        },
+        "PluginChatViews": {
+          "ownView": "除非您更改，否则使用自己的视图",
+          "title": "聊天视图",
+          "description": "选择在这台 Mac 上用哪个视图绘制每个智能体的聊天标签页，包括远程主机上的聊天。",
+          "empty": "这台 Mac 上没有插件添加聊天视图。所有聊天都使用内置视图。",
+          "browse": "浏览插件",
+          "plugin": "插件",
+          "viewFor": "{{agent}} 的聊天视图",
+          "pluginOption": "{{title}}（插件）",
+          "others": "Avatar 和已配对的手机始终使用各自的视图。",
+          "onComputer": "位于 {{computer}}"
         }
       },
       "right": {
@@ -20106,7 +20194,38 @@
       },
       "turn": {
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
-        "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方"
+        "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方",
+        "continuedOnItsOwn": "{{agent}} 自行继续"
+      },
+      "pluginAgent": {
+        "approval": "{{agent}} 需要您在 {{host}} 上批准后才能运行。",
+        "approvalSummary": "需要您的批准",
+        "askingModels": "正在向 {{agent}} 查询模型…",
+        "checkAgain": "重新检查",
+        "checking": "检查中…",
+        "continue": "换用其他智能体继续",
+        "copied": "已复制",
+        "copy": "复制",
+        "installNote": "此命令由插件提供。Quirky 不会替您运行。",
+        "installTitle": "在 {{host}} 上安装 {{agent}}",
+        "noModels": "暂无模型",
+        "notInstalled": "{{host}} 上未安装 {{agent}}。",
+        "notInstalledSummary": "未安装在 {{host}} 上",
+        "off": "{{agent}} 插件在 {{host}} 上已关闭或移除。",
+        "offSummary": "其插件已关闭",
+        "openPlugins": "打开插件",
+        "remoteCopy": "{{host}} 拥有自己的插件和 {{agent}} 副本。",
+        "review": "在“插件”中检查",
+        "signedOut": "{{agent}} 没有已登录的提供商。请在终端中登录 {{agent}}，然后重新检查。",
+        "stillReadable": "您仍可阅读此聊天。",
+        "tag": "插件",
+        "turnOn": "开启插件",
+        "unknownVersion": "{{host}} 上的此 {{agent}} 版本不受支持。",
+        "unknownVersionSummary": "不支持此版本",
+        "updateTitle": "更新 {{agent}}",
+        "version": "{{host}} 上的 {{agent}} {{version}} 不受支持；此插件需要 {{supported}}。",
+        "versionRange": "{{from}} 至 {{to}}（不含）",
+        "versionSummary": "不支持版本 {{version}}"
       }
     },
     "terminalPaneHeader": {
@@ -20124,6 +20243,41 @@
         "timedOut": "整理超时，已按原文插入"
       },
       "stoppedAfterSilenceSeconds": "静音 {{seconds}} 秒后已停止"
+    },
+    "chatViewKit": {
+      "optionOn": "开启",
+      "optionOff": "关闭"
+    },
+    "chatPlugin": {
+      "pluginView": {
+        "menu": "视图：{{name}}",
+        "builtIn": "内置",
+        "builtInForChat": "此聊天使用内置视图",
+        "chooseForAgent": "为所有 {{agent}} 聊天选择…",
+        "tryAgain": "重试",
+        "review": "检查",
+        "turnOn": "开启视图",
+        "details": "详细信息",
+        "opening": "正在打开 {{name}} 的聊天视图…",
+        "loadError": "{{name}} 的视图无法加载",
+        "needsNewerQuirky": "{{name}} 的视图需要更新版本的 Quirky",
+        "bundledReact": "{{name}} 的视图打包了自己的 React 副本",
+        "filesMissing": "{{name}} 的视图缺少文件",
+        "notAllowed": "{{name}} 的视图尚未获得允许",
+        "declined": "您未允许 {{name}} 的视图",
+        "changed": "{{name}} 的视图在您允许之后发生了更改",
+        "pluginOff": "{{name}} 插件已关闭",
+        "crashed": "{{name}} 的聊天视图停止工作，因此此聊天已切换到内置视图。没有丢失任何内容。",
+        "froze": "打开 {{name}} 的聊天视图时窗口无响应，因此 Quirky 关闭了该视图。",
+        "crashedWindow": "打开 {{name}} 的聊天视图时窗口意外停止，因此 Quirky 关闭了该视图。",
+        "thisChatBuiltIn": "{{cause}}，因此此聊天使用内置视图。",
+        "theseChatsBuiltIn": "{{cause}}，因此这些聊天使用内置视图。",
+        "removed": "{{name}} 的视图已不再安装",
+        "chosenViewRemoved": "所选视图已不再安装",
+        "unchecked": "无法检查 {{name}} 的视图",
+        "viewsUnchecked": "无法检查聊天视图",
+        "recovery": "Quirky 处于插件恢复模式，因此聊天使用内置视图。"
+      }
     }
   },
   "dashboardPopout": {

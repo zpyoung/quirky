@@ -6,6 +6,11 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import type { ComposerHarnessRow, ComposerHarnessSwitch } from './composer-types'
 import { harnessRowSummary } from './harness-row-summary'
+import {
+  pluginAgentHidesModels,
+  PluginAgentPickerDetails,
+  PluginAgentTag
+} from './PluginAgentPickerDetails'
 
 const ROW_CLASS =
   'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent'
@@ -30,12 +35,14 @@ function HarnessRowButton({
       data-looking={looking ? 'true' : undefined}
       className={cn(ROW_CLASS, looking && !row.isCurrent && 'bg-accent text-accent-foreground')}
       onClick={() => {
-        if (!unavailable && !row.isCurrent) {
+        // A plugin agent that can't run is still looked at, to say what to do about it.
+        if ((!unavailable || row.plugin) && !row.isCurrent) {
           onLook()
         }
       }}
     >
       <span className="shrink-0">{row.label}</span>
+      {row.plugin ? <PluginAgentTag /> : null}
       {summary ? (
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{summary}</span>
       ) : (
@@ -76,7 +83,8 @@ export function HarnessSection({
   const row = harness.harnesses.find(
     (candidate) => candidate.agent === lookingAt && !candidate.isCurrent
   )
-  const choices = row ? harness.choicesFor(row.agent) : null
+  const hidesModels = row?.plugin ? pluginAgentHidesModels(row.plugin) : false
+  const choices = row && !hidesModels ? harness.choicesFor(row.agent) : null
   return (
     <div data-option="harness">
       <p className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
@@ -95,6 +103,7 @@ export function HarnessSection({
           />
         ))}
       </div>
+      {row?.plugin ? <PluginAgentPickerDetails agentName={row.label} plugin={row.plugin} /> : null}
       {row && choices ? (
         <div role="group" aria-label={harnessModelsLabel(row.label)} className="mt-1">
           <p className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
@@ -145,7 +154,7 @@ export function HarnessSection({
           )}
         </div>
       ) : null}
-      {row ? (
+      {row && row.unavailableReason === null ? (
         <p className="px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
           {harness.footerFor(row.agent)}
         </p>

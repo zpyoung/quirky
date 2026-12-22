@@ -18,6 +18,7 @@ import {
   type MobileComposerStructuredCatalog,
   type MobilePeerModels
 } from './mobile-native-chat-composer-menu'
+import { useMobileHostAgentsVersion, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import { composerMenuInsertText, type ComposerMenuRow } from './MobileNativeChatComposerMenu'
 
 type Selection = { start: number; end: number }
@@ -92,6 +93,7 @@ export function useMobileNativeChatComposerMenu(input: {
   focusField: () => void
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths } = input
+  const agentHostId = useMobileScreenAgentHostId()
   const [cursor, setCursor] = useState(0)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
   // manual caret placement in React Native.
@@ -158,12 +160,13 @@ export function useMobileNativeChatComposerMenu(input: {
     structuredCatalog
   ])
 
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   const notes = useMemo(
     () =>
       menuMode === 'slash'
-        ? mobileComposerMenuNotes({ agent, structured: structuredCatalog, rows })
+        ? mobileComposerMenuNotes({ agent, agentHostId, structured: structuredCatalog, rows })
         : undefined,
-    [agent, menuMode, rows, structuredCatalog]
+    [agent, agentHostId, hostAgentsVersion, menuMode, rows, structuredCatalog]
   )
 
   const { onNeedFiles, onSlashMenuOpen } = input

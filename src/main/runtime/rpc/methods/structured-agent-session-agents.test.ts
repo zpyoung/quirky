@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
+import {
+  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+} from '../../../../shared/protocol-version'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from '../../structured-agent-runtime-registrations'
+import { PLUGIN_AGENTS_CLIENT_CAPABILITY } from '../../../../shared/structured-agent-session-surface-capabilities'
+import { structuredAgentRoster } from '../../structured-agent-roster'
+import { testPluginRegistration } from '../../structured-agent-roster.test-support'
+import type { StructuredAgentAvailabilityReader } from '../../structured-agent-availability'
 import type { RpcContext } from '../core'
 import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-agent-session-agents'
 
-const [method] = STRUCTURED_AGENT_SESSION_AGENTS_METHODS
+const [method, availability] = STRUCTURED_AGENT_SESSION_AGENTS_METHODS
 
 const ensureStructuredAgentSessionHost = vi.fn(async () => {
   throw new Error('the journal would not open')
@@ -41,5 +49,72 @@ describe('agentSession.agents', () => {
         })
       )
     ).resolves.toMatchObject({ agents: expect.any(Array) })
+  })
+})
+
+describe('plugin agent rows', () => {
+  const AGENT = 'pi-bolt-p0123456789'
+  const ICON = 'data:image/png;base64,AAAA'
+  // What a client needs to open a plugin's pi-rpc chat at all.
+  const reader = [
+    STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+    STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+    PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
+  ]
+
+  async function frameFor(clientCapabilities: string[]) {
+    const read = (publish: StructuredAgentAvailabilityReader) => {
+      publish([{ agent: AGENT, state: 'refused', detail: { kind: 'program-missing' } }])
+      return () => {}
+    }
+    const emit = vi.fn()
+    await availability.handler(
+      {},
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stream reaches only the subscription and cleanup registration.
+      {
+        runtime: {
+          subscribeStructuredAgentAvailability: read,
+          registerSubscriptionCleanup: () => {}
+        },
+        clientKind: 'mobile',
+        clientCapabilities
+      } as unknown as RpcContext,
+      emit
+    )
+    return emit.mock.calls[0]?.[0]
+  }
+
+  it('carry the name and plugin, and the icon only to a client that draws it', async () => {
+    structuredAgentRoster.add(testPluginRegistration(AGENT, { icon: ICON }))
+    try {
+      const row = async (context_: Partial<RpcContext>) =>
+        (await method.handler({}, context(context_))).agents.find(({ agent }) => agent === AGENT)
+
+      expect(await row({})).toMatchObject({
+        displayName: 'Pi-Bolt',
+        icon: ICON,
+        plugin: { key: 'acme.bolt', name: 'Bolt' },
+        driver: 'pi-rpc',
+        fullAccessOnly: true
+      })
+      const older = await row({ clientKind: 'mobile', clientCapabilities: reader })
+      expect(older?.displayName).toBe('Pi-Bolt')
+      expect(older?.icon).toBeUndefined()
+    } finally {
+      await structuredAgentRoster.remove(AGENT)
+    }
+  })
+
+  it('send the roster revision, and why it cannot start only to a client that reads it', async () => {
+    const revision = structuredAgentRoster.revision()
+
+    expect(await frameFor(reader)).toEqual({
+      type: 'availability',
+      agents: [{ agent: AGENT, state: 'refused' }],
+      rosterRevision: revision
+    })
+    expect(await frameFor([...reader, PLUGIN_AGENTS_CLIENT_CAPABILITY])).toMatchObject({
+      agents: [{ detail: { kind: 'program-missing' } }]
+    })
   })
 })

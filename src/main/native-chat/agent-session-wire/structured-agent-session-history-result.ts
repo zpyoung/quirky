@@ -10,6 +10,7 @@ import {
   readAgentSessionHistory,
   type AgentSessionHistoryScope
 } from './agent-session-history-page'
+import { agentDataValues, readAgentDataRows } from './structured-agent-session-agent-data'
 import {
   withPublishedWorkResult,
   type AgentSessionPublishedWork
@@ -30,10 +31,12 @@ export function readStructuredAgentSessionHistoryResult(input: {
   /** The host's current-work projection, which the page's turn and prompt fields state. */
   work?: AgentSessionPublishedWork
 }): AgentSessionHistoryResult {
-  const result = withPublishedWorkResult(
+  const read = withPublishedWorkResult(
     readAgentSessionHistory(input.journal, input.request, { scope: input.scope }),
     input.work
   )
+  const agentData = agentDataValues(readAgentDataRows(input.journal))
+  const result = { ...read, page: { ...read.page, agentData } }
   const fence = input.record?.lease.runtimeFence
   const providerSession = structuredAgentSessionProviderSessionMetadata(input.record)
   if (fence === undefined) {

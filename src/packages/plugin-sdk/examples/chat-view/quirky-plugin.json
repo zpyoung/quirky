@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "example",
+  "id": "chat-view-starter",
+  "name": "Chat view starter",
+  "version": "1.0.0",
+  "description": "A starting point for a plugin's own chat view.",
+  "engines": {
+    "quirky": ">=2026.1221.0"
+  },
+  "requires": {
+    "chatView": 1
+  },
+  "capabilities": [{ "kind": "chatView:appCode" }],
+  "contributes": {
+    "chatViews": [
+      {
+        "id": "starter",
+        "title": "Starter",
+        "entry": "view/index.mjs",
+        "style": "view/index.css",
+        "defaultFor": []
+      }
+    ]
+  }
+}

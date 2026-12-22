@@ -15,6 +15,9 @@ function bypassCoalescing(event: AgentSessionSubscribeEvent): boolean {
     event.queuedMessages !== undefined ||
     event.currentRequests !== undefined ||
     event.promptSuggestion !== undefined ||
+    // Merging frames would drop one of two changes, and they are too rare to need holding.
+    event.agentData !== undefined ||
+    event.agentDataChange !== undefined ||
     event.batch.items.some((item) => item.body.kind !== 'message' || item.body.role !== 'assistant')
   )
 }

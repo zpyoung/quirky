@@ -33,6 +33,22 @@ describe('per-launch structured feasibility', () => {
     expect(support({ agent })).toEqual({ supported: true })
   })
 
+  it("supports a plugin's agent the host listed, and no other", () => {
+    const hostCapabilities = [
+      STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+      STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+    ]
+    const agent = 'pi-bolt-p0123456789'
+
+    expect(support({ agent, hostCapabilities, hostStructuredAgents: [agent] })).toEqual({
+      supported: true
+    })
+    expect(support({ agent, hostCapabilities, hostStructuredAgents: [] })).toEqual({
+      supported: false,
+      blocker: 'agent-without-structured-session'
+    })
+  })
+
   const blockerCases: [string, Partial<StructuredNativeChatSupportInput>, string][] = [
     ['a reused PTY agent', { reusesTerminal: true }, 'reused-terminal'],
     ['grok', { agent: 'grok' }, 'agent-without-structured-session'],

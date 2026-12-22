@@ -3,6 +3,7 @@ import { useClipboardWriter } from '../platform/clipboard'
 import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
 import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
 import { MobileNewChatComposer } from './MobileNewChatComposer'
+import { PLUGIN_AGENTS_RUNTIME_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import { MobileTerminalLaunchPicker } from './MobileTerminalLaunchPicker'
 import { QuickCommandsSheet } from './QuickCommandsSheet'
 import { triggerSuccess, triggerError } from '../platform/haptics'
@@ -39,6 +40,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     setShowCreateTabDrawer,
     newChatComposerStart,
     setNewChatComposerStart,
+    hostCapabilities,
     terminalLaunchDraft,
     setTerminalLaunchDraft,
     showQuickCommands,
@@ -231,6 +233,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       </ActionSheetModal>
       <MobileNewChatComposer
         start={newChatComposerStart}
+        pluginAgentsSupported={hostCapabilities?.includes(PLUGIN_AGENTS_RUNTIME_CAPABILITY)}
         client={client}
         worktreeId={worktreeId}
         onClose={() => setNewChatComposerStart(null)}

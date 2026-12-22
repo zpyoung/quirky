@@ -168,7 +168,7 @@ export function rejectedAcpDispatch(
     state: 'rejected',
     ...agentSessionFailureWords(
       agentSessionFailureFact('providerExited', { neverReachedAgent: true }),
-      { surface: 'rejection', agentName: acpAgentName(session.spec.agent) }
+      { surface: 'rejection', agentName: acpAgentName(session.spec) }
     )
   }
 }

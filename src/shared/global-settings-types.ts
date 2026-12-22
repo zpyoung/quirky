@@ -53,6 +53,11 @@ import type { WorktreeVisibilityDefaults } from './repo-types'
 import type { WorkspaceCleanupRules } from './workspace-cleanup-policy'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
 import type { SavedPeer } from './consult/consult-saved-peer'
+import type {
+  ChatViewChoice,
+  PluginApprovalSettings,
+  PluginViewOff
+} from './plugins/plugin-approval'
 
 export type { WorktreeVisibilityDefaults } from './repo-types'
 
@@ -436,6 +441,12 @@ export type GlobalSettings = GlobalSettingsBase & {
   pluginConsents: Record<string, string>
   /** What the user last approved per plugin, so a reconsent dialog can show only what changed. */
   pluginConsentSnapshots: Record<string, PluginConsentSnapshot>
+  /** Decisions on plugin agents and chat views. Main-owned: renderer writes are dropped. */
+  pluginApprovals: PluginApprovalSettings
+  /** The chat view picked for each agent id; absent means the default. */
+  chatViewByAgent: Record<string, ChatViewChoice>
+  /** Plugin views turned off after a hang or crash, by `<grantKey>/<viewId>`. Main-owned. */
+  pluginViewsOff: Record<string, PluginViewOff>
   /** Local directories loaded as dev-mode plugins (manifest hot-reload). */
   devPluginPaths: string[]
   /** One-shot guard: start Claude Agent Teams hidden for existing profiles without overriding later opt-ins. */

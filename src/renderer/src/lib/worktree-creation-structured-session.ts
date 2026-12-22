@@ -4,6 +4,7 @@ import {
   holdStructuredLaunchPicksForRequest,
   dropStructuredLaunchPicksForRequest
 } from '@/lib/structured-agent-session-launch-registry-request-picks'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree, type ActivateAndRevealResult } from '@/lib/worktree-activation'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session-launch-plan'
@@ -48,7 +49,7 @@ function openBackgroundDeclinedTerminal(
   if (host.kind === 'environment') {
     ensureWebRuntimeWorktreeTerminalAfterWake(args.worktreeId, {
       startup,
-      agent: args.request.agent,
+      agent: isTuiAgent(args.request.agent) ? args.request.agent : null,
       activate: false
     })
     return { opened: true }

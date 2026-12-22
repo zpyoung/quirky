@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store'
 import { reserveStructuredLaunchSlot } from './structured-agent-session-launch-surface'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import {
   abandonStructuredAgentSessionLaunchIntent,
@@ -179,7 +179,7 @@ function promptOwner(options: StructuredAgentLaunchOptions): { callerKeepsText?:
 
 function joinStructuredLaunchState(
   existing: StructuredLaunchState,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   options: StructuredAgentLaunchOptions
 ): StructuredLaunchStateResult | undefined {
   // A re-delivery of the same action shares the text it staged, so it is sent once.
@@ -215,7 +215,7 @@ function joinStructuredLaunchState(
 
 function structuredAgentLaunchState(
   worktreeId: string,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   options: StructuredAgentLaunchOptions
 ): StructuredLaunchStateResult {
   const identity = structuredLaunchIdentity(worktreeId, agent, options.resumeFrom)
@@ -365,7 +365,7 @@ export function restoreStructuredDraftLaunch(
 
 export function startStructuredAgentLaunch(
   worktreeId: string,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   options: StructuredAgentLaunchOptions
 ): StructuredAgentLaunchResult {
   const { state, caller, joined } = structuredAgentLaunchState(worktreeId, agent, options)

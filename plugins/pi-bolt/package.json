@@ -1,0 +1,18 @@
+{
+  "name": "quirky-pi-bolt",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "quirky plugin pack",
+    "dev": "quirky plugin dev",
+    "test": "node --test manifest.test.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@quirky/plugin-sdk": "file:./sdk",
+    "@types/react": "~19.2.18",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

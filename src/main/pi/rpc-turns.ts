@@ -11,7 +11,9 @@ import { PiRpcMessages } from './rpc-messages'
 import { PiRpcPromptDelivery, piRpcFailureFact } from './rpc-prompt-delivery'
 import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity } from './rpc-retry-activity'
-import { piRpcMessageSchema } from './rpc-protocol'
+import { isMalformedPiRpcCustomMessage, piRpcMessageSchema } from './rpc-protocol'
+import type { PiRpcAgentData } from './rpc-agent-data'
+import type { PiRpcSubagents } from './rpc-subagents'
 
 export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
@@ -26,7 +28,16 @@ export type PiRpcTurnDeps = {
   idle: () => void
   failed: (error: Error) => void
   diagnostic?: (error: unknown) => void
+  /** Says what the agent sent that was left out of the chat. */
+  dropped?: (reason: string) => void
+  /** Names the agent in failures; absent, Pi. */
+  agentName?: string
+  data?: PiRpcAgentData
+  subagents?: PiRpcSubagents
 }
+
+/** Whose turn is open: Quirky's send, the agent's own, or not yet told apart. */
+type TurnOrigin = 'send' | 'agent' | 'undecided'
 
 /** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
 export class PiRpcTurns {
@@ -37,7 +48,13 @@ export class PiRpcTurns {
   private revision = 0
   private turn = 0
   private active?: string
+  private origin: TurnOrigin = 'undecided'
+  private readonly agentName: string
   private settling = false
+  /** Pi said the open turn's run is over: the turn ends unless that same run goes on. */
+  private runSettled = false
+  /** A send written after the run settled, which Pi has not answered yet. */
+  private sendUnanswered = false
   private compacting = false
   private stopped = false
   private ended = false
@@ -45,11 +62,17 @@ export class PiRpcTurns {
   private lastStopReason?: string
 
   constructor(private readonly deps: PiRpcTurnDeps) {
-    this.messages = new PiRpcMessages(deps.generation, this.context)
+    this.agentName = deps.agentName ?? 'Pi'
+    this.messages = new PiRpcMessages(deps.generation, this.context, this.agentName)
     this.idleCheck = new PiRpcIdleCheck({
       request: () => deps.request('get_state'),
       current: (revision) =>
-        !this.ended && this.settling && !this.compacting && revision === this.revision,
+        !this.ended &&
+        this.settling &&
+        !this.compacting &&
+        !this.sendUnanswered &&
+        revision === this.revision,
+      recheckBusy: () => this.runSettled,
       settled: (state) => {
         this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
         this.finish()
@@ -57,24 +80,33 @@ export class PiRpcTurns {
       failed: deps.failed
     })
     this.delivery = new PiRpcPromptDelivery({
+      agentName: this.agentName,
       send: (frame) =>
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
       settled: deps.settled,
       failed: deps.failed,
       accepted: (id, at) => {
-        this.open(at)
-        this.deps.lane.apply([{ type: 'input.accepted', clientMessageId: id, requestedAt: at }])
+        this.open(at, 'send')
+        // A command answered during a turn it didn't start must not claim that turn.
+        const join = this.origin === 'send' ? {} : { join: { turn: `handled:${id}` } }
+        this.deps.lane.apply([
+          { type: 'input.accepted', clientMessageId: id, requestedAt: at, ...join }
+        ])
       },
       commandOnly: () => {
-        this.skipInitialUserEcho = false
         this.settling = true
         this.probe()
       },
       rejectedAfterAcceptance: (error) => {
         this.failure = error
       },
-      beforeWrite: () => this.touch(),
+      beforeWrite: () => {
+        // Asking before Pi answers could end the turn under a dialog this send raises.
+        this.sendUnanswered = this.runSettled
+        this.touch()
+      },
       refused: () => {
+        this.sendUnanswered = false
         if (this.active) {
           this.settling = true
           this.probe()
@@ -97,7 +129,7 @@ export class PiRpcTurns {
     before?: () => Promise<void>
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
-      throw new Error('Pi session ended before dispatch')
+      throw new Error(`${this.agentName} session ended before dispatch`)
     }
     return this.delivery.submit(id, at, frame, before)
   }
@@ -111,35 +143,41 @@ export class PiRpcTurns {
       case 'response':
         if (frame.command === 'prompt') {
           this.delivery.reply(frame)
+          if (this.sendUnanswered) {
+            this.sendUnanswered = false
+            this.probe()
+          }
         }
         return
       case 'agent_start':
-        if (!this.active && !this.delivery.holdsDispatch) {
-          throw new Error('Pi started an unsolicited agent run')
+        // The idle check may not have answered yet; the settled run still keeps its own turn.
+        if (this.runSettled) {
+          this.finish()
         }
         this.touch()
         this.open(at)
-        this.skipInitialUserEcho = this.delivery.consumeNext()
         return
       case 'message_start':
       case 'message_update':
       case 'message_end': {
+        if (isMalformedPiRpcCustomMessage(frame)) {
+          this.deps.dropped?.('Dropped a malformed custom message from an extension')
+          return
+        }
         this.touch()
         const message = piRpcMessageSchema.safeParse(frame.message)
-        if (message.success && message.data.role === 'user' && frame.type === 'message_end') {
-          // agent_start already accepted the first prompt; user echoes consume queued inputs.
-          if (this.skipInitialUserEcho) {
-            this.skipInitialUserEcho = false
-          } else {
-            this.delivery.consumeNext()
+        if (message.success && frame.type === 'message_end') {
+          if (message.data.role === 'user') {
+            this.userMessage(at)
+          } else if (message.data.role === 'custom') {
+            this.customMessage(frame.message, at)
+          } else if (message.data.role === 'assistant') {
+            this.lastStopReason = message.data.stopReason
+            this.failure =
+              message.data.stopReason === 'error'
+                ? (message.data.errorMessage ?? `${this.agentName} request failed`)
+                : undefined
           }
-        }
-        if (message.success && message.data.role === 'assistant' && frame.type === 'message_end') {
-          this.lastStopReason = message.data.stopReason
-          this.failure =
-            message.data.stopReason === 'error'
-              ? (message.data.errorMessage ?? 'Pi request failed')
-              : undefined
         }
         this.deps.lane.apply(this.messages.message(frame, at))
         return
@@ -149,6 +187,8 @@ export class PiRpcTurns {
       case 'tool_execution_end':
         this.touch()
         this.deps.lane.apply(this.messages.tool(frame))
+        this.deps.data?.tool(frame)
+        this.deps.subagents?.tool(frame, this.active, at)
         return
       case 'turn_end':
         this.refreshUsage()
@@ -157,6 +197,7 @@ export class PiRpcTurns {
         // This can precede automatic retry or detached compaction.
         break
       case 'agent_settled':
+        this.runSettled = true
         this.settling = true
         this.probe()
         return
@@ -171,6 +212,10 @@ export class PiRpcTurns {
         this.compacting = false
         this.context.compacted(frame.result)
         if (frame.willRetry === true) {
+          if (this.runSettled) {
+            this.runSettled = false
+            this.settling = false
+          }
           this.failure = undefined
           this.lastStopReason = undefined
         }
@@ -180,17 +225,20 @@ export class PiRpcTurns {
         }
         return
       case 'auto_retry_start':
+        this.runSettled = false
         this.touch()
-        this.deps.lane.apply([piRpcRetryActivity(frame)])
+        this.deps.lane.apply([piRpcRetryActivity(frame, this.agentName)])
         return
       case 'auto_retry_end':
-        this.deps.lane.apply([piRpcRetryActivity(frame)])
+        this.deps.lane.apply([piRpcRetryActivity(frame, this.agentName)])
         if (frame.success === true) {
           this.failure = undefined
           this.lastStopReason = undefined
         } else {
           this.failure =
-            typeof frame.finalError === 'string' ? frame.finalError : 'Pi auto-retry failed'
+            typeof frame.finalError === 'string'
+              ? frame.finalError
+              : `${this.agentName} auto-retry failed`
         }
         break
     }
@@ -202,10 +250,13 @@ export class PiRpcTurns {
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {
     if (this.active) {
-      throw new Error('Pi is still working')
+      throw new Error(`${this.agentName} is still working`)
     }
     this.deps.lane.beginCommand(command)
     this.active = command.turnId
+    this.origin = 'send'
+    this.runSettled = false
+    this.sendUnanswered = false
     this.failure = undefined
     this.lastStopReason = undefined
     this.stopped = false
@@ -233,17 +284,52 @@ export class PiRpcTurns {
     this.delivery.end()
   }
 
-  private skipInitialUserEcho = false
-  private open(at: number): void {
+  private open(at: number, origin: TurnOrigin = 'undecided'): void {
     if (this.active) {
       return
     }
     this.active = `run:${this.deps.generation}:${++this.turn}`
+    this.origin = origin
+    this.settling = false
+    this.runSettled = false
+    this.sendUnanswered = false
     this.failure = undefined
     this.lastStopReason = undefined
     this.stopped = false
-    this.skipInitialUserEcho = true
     this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])
+  }
+
+  /** A run's first user or custom message says whose turn it is; a later user message consumes the
+   *  next waiting send, which first ends a turn the agent started. */
+  private userMessage(at: number): void {
+    if (this.active && this.origin === 'undecided') {
+      if (!this.delivery.awaitsEcho) {
+        this.markSelfStarted()
+        return
+      }
+      this.origin = 'send'
+    } else if (this.active && this.origin === 'agent' && this.delivery.awaitsEcho) {
+      // Pi's dialogs outlive this split: only the run that was on screen ends.
+      this.deps.lane.apply(this.endEvents(true))
+      this.active = undefined
+      this.open(at, 'send')
+    }
+    this.delivery.consumeNext()
+  }
+
+  private customMessage(message: unknown, at: number): void {
+    if (this.active && this.origin === 'undecided') {
+      this.markSelfStarted()
+    }
+    this.deps.data?.customMessage(message)
+    this.deps.subagents?.message(message, at)
+  }
+
+  private markSelfStarted(): void {
+    if (this.active) {
+      this.origin = 'agent'
+      this.deps.lane.apply([{ type: 'turn.revise', turn: this.active, startedBy: 'agent' }])
+    }
   }
 
   private probe(): void {
@@ -251,10 +337,22 @@ export class PiRpcTurns {
   }
 
   private finish(): void {
+    this.runSettled = false
+    this.sendUnanswered = false
     if (!this.active) {
       this.settling = false
       return
     }
+    this.deps.lane.apply(this.endEvents())
+    this.active = undefined
+    this.settling = false
+    this.messages.reset()
+    this.deps.idle()
+  }
+
+  /** What ends the open turn: the agent data it owes, its error row, then the turn itself. */
+  private endEvents(requestsStayOpen?: true): ProviderTimelineEvent[] {
+    this.deps.data?.flush()
     const outcome = this.stopped
       ? 'cancellation'
       : this.failure || this.lastStopReason === 'error'
@@ -269,7 +367,7 @@ export class PiRpcTurns {
         body: {
           kind: 'status',
           tone: 'error',
-          ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'row' })
+          ...agentSessionFailureWords(fact, { agentName: this.agentName, surface: 'row' })
         }
       })
     }
@@ -277,13 +375,10 @@ export class PiRpcTurns {
       type: 'turn.end',
       at: Date.now(),
       state: this.stopped ? 'interrupted' : 'completed',
-      outcome
+      outcome,
+      ...(requestsStayOpen ? { requestsStayOpen } : {})
     })
-    this.deps.lane.apply(events)
-    this.active = undefined
-    this.settling = false
-    this.messages.reset()
-    this.deps.idle()
+    return events
   }
 
   private refreshUsage(): void {
@@ -296,8 +391,12 @@ export class PiRpcTurns {
       })
       .catch((error: unknown) => this.deps.diagnostic?.(error))
   }
+  /** Makes an idle answer on its way stale. A settled run's check is asked again, never dropped. */
   private touch(): void {
     this.revision++
-    this.settling = false
+    this.settling = this.runSettled
+    if (this.runSettled) {
+      this.probe()
+    }
   }
 }

@@ -70,8 +70,10 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   catalog: AgentSessionOptionCatalog | null
   record: StructuredAgentSessionOptionRecord
   permissionMode: string | null
+  /** The chat's host; absent, this computer. */
+  executionHostId?: string
 }): SessionOptionDescriptor | null {
-  const support = agentChatPermissionModes(state.record.agent)
+  const support = agentChatPermissionModes(state.record.agent, state.executionHostId)
   const current = support?.modes.find((mode) => mode === state.permissionMode)
   if (!support || !current) {
     return null

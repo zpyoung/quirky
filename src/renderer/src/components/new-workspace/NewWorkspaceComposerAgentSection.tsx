@@ -17,6 +17,7 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onLaunchPickChange'
   | 'selectedRepoExecutionHostId'
   | 'selectedRepoConnectionId'
+  | 'selectedEphemeralVmRecipeId'
   | 'quickSetupOnly'
   | 'onQuickSetupOnlySelect'
   | 'onOpenAgentSettings'
@@ -35,6 +36,7 @@ export function NewWorkspaceComposerAgentSection({
   onLaunchPickChange,
   selectedRepoExecutionHostId,
   selectedRepoConnectionId,
+  selectedEphemeralVmRecipeId,
   quickSetupOnly = false,
   onQuickSetupOnlySelect,
   onOpenAgentSettings,
@@ -96,6 +98,8 @@ export function NewWorkspaceComposerAgentSection({
           }}
           allowChat={Boolean(onLaunchPickChange)}
           inheritChatDefaults
+          // A VM recipe runs on a new machine, where nobody has approved a plugin.
+          builtInEnginesOnly={Boolean(selectedEphemeralVmRecipeId)}
           allowBlankTerminal
           onOpenManageAgents={onOpenAgentSettings}
           clearSelection={

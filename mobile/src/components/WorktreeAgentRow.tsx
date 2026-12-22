@@ -15,6 +15,7 @@ import {
 import { AgentStateDot } from './AgentStateDot'
 import { MobileAgentIcon, MobileChatAgentIcon } from './MobileAgentIcon'
 import { mobileChatIdentityOf, mobileChatIdentityText } from './mobile-chat-provider-identity'
+import { useMobilePluginAgentName } from '../session/use-mobile-plugin-agent'
 import type { AgentChildRowModel } from '../../../src/shared/agent-child-row-model'
 import { mobileAgentChildRowText } from '../session/mobile-agent-child-row-text'
 
@@ -57,6 +58,7 @@ function WorktreeAgentRowComponent({
     now
   )
   const chat = mobileChatIdentityOf(agent)
+  const pluginName = useMobilePluginAgentName(chat?.engine)
   const childText = childRow ? mobileAgentChildRowText(childRow, now) : null
   const timeAt = childRow ? childRow.firstObservedAt : agentRowTimeAt(agent)
   // Like desktop, a silent row reports how long since its last update, not when its turn began.
@@ -73,7 +75,7 @@ function WorktreeAgentRowComponent({
       {/* Agent identity logo (Claude/Codex/…), matching the desktop sidebar's
           agent icons instead of a two-letter text code. */}
       {!childRow && chat ? (
-        <View accessible accessibilityLabel={mobileChatIdentityText(chat)}>
+        <View accessible accessibilityLabel={mobileChatIdentityText(chat, pluginName)}>
           <MobileChatAgentIcon engine={chat.engine} size={13} />
         </View>
       ) : !childRow && agent.agentType ? (
