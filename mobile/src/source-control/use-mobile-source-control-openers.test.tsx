@@ -1,9 +1,9 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act, createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host'
 import { WorkspaceExecutionHostContext } from '../navigation/workspace-execution-host'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 
 const route = vi.hoisted(() => {
@@ -25,7 +25,7 @@ import { useMobileSourceControlOpeners } from './use-mobile-source-control-opene
 
 const ENTRY = { path: 'src/app.ts', status: 'modified', area: 'unstaged' } as const
 
-const META = { runtimeId: 'runtime-1' }
+const RENDERER_UNAVAILABLE = rpcFail('renderer_unavailable', 'runtime_error')
 
 async function tapChangedFile(args: {
   executionHost?: string
@@ -33,19 +33,15 @@ async function tapChangedFile(args: {
   unmountDuringOpen?: boolean
 }): Promise<{ methods: string[]; actionErrors: (string | null)[]; openedDiffs: string[] }> {
   route.opened.length = 0
-  const methods: string[] = []
   const actionErrors: (string | null)[] = []
   const openedDiffs: string[] = []
   const mountedRef = { current: true }
-  const sendRequest = async (method: string): Promise<RpcResponse> => {
-    methods.push(method)
+  const client = rpcTestClient(() => {
     if (args.unmountDuringOpen) {
       mountedRef.current = false
     }
     return args.openDiffReply
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener reaches `sendRequest` and nothing else on the client.
-  const client = { sendRequest } as RpcClient
+  })
   const held: { openFile: ((entry: typeof ENTRY) => Promise<void>) | null } = { openFile: null }
   function Probe(): null {
     held.openFile = useMobileSourceControlOpeners({
@@ -64,18 +60,17 @@ async function tapChangedFile(args: {
     }).openFile
     return null
   }
-  await act(async () => {
-    create(
-      createElement(
-        WorkspaceExecutionHostContext.Provider,
-        { value: normalizeExecutionHostId(args.executionHost) ?? undefined },
-        createElement(Probe)
-      )
+  await mountTreeAsync(
+    createElement(
+      WorkspaceExecutionHostContext.Provider,
+      { value: normalizeExecutionHostId(args.executionHost) ?? undefined },
+      createElement(Probe)
     )
-  })
+  )
   await act(async () => {
     await held.openFile?.(ENTRY)
   })
+  const methods = client.sendRequest.mock.calls.map(([method]) => method)
   return { methods, actionErrors, openedDiffs }
 }
 
@@ -83,12 +78,7 @@ describe('tapping a changed file from the session', () => {
   it("opens a server workspace's diff on the review screen when its host has no desktop window", async () => {
     const result = await tapChangedFile({
       executionHost: 'runtime:vm',
-      openDiffReply: {
-        id: 'call',
-        ok: false,
-        error: { code: 'runtime_error', message: 'renderer_unavailable' },
-        _meta: META
-      }
+      openDiffReply: RENDERER_UNAVAILABLE
     })
     expect(result.methods).toEqual(['files.openDiff'])
     expect(route.opened).toEqual([
@@ -105,12 +95,7 @@ describe('tapping a changed file from the session', () => {
     const result = await tapChangedFile({
       executionHost: 'runtime:vm',
       unmountDuringOpen: true,
-      openDiffReply: {
-        id: 'call',
-        ok: false,
-        error: { code: 'runtime_error', message: 'renderer_unavailable' },
-        _meta: META
-      }
+      openDiffReply: RENDERER_UNAVAILABLE
     })
     expect(result.methods).toEqual(['files.openDiff'])
     expect(route.opened).toEqual([])
@@ -118,7 +103,7 @@ describe('tapping a changed file from the session', () => {
 
   it("opens a local workspace's diff as a desktop tab", async () => {
     const result = await tapChangedFile({
-      openDiffReply: { id: 'call', ok: true, result: {}, _meta: META }
+      openDiffReply: rpcOk({})
     })
     expect(result.methods).toEqual(['files.openDiff'])
     expect(result.openedDiffs).toEqual(['src/app.ts'])

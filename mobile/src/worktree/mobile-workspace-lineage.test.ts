@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
 import {
   applyMobileWorkspaceLineage,
   getMobileWorkspaceLineageGroupKey
@@ -9,25 +10,17 @@ import {
   NO_PROJECT_SECTION_CATALOG,
   type Worktree
 } from './workspace-list-sections'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 
 function worktree(overrides: Partial<Worktree> = {}): Worktree {
-  return {
+  return mobileWorktree({
     workspaceKind: 'git',
     worktreeId: 'worktree',
-    repoId: 'repo-1',
-    repo: 'quirky',
-    branch: 'feature/mobile-parity',
     displayName: 'worktree',
-    path: '/tmp/worktree',
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    unread: false,
-    isPinned: false,
-    linkedPR: null,
     status: 'inactive',
     agents: [],
     ...overrides
-  }
+  })
 }
 
 describe('applyMobileWorkspaceLineage', () => {
@@ -42,17 +35,7 @@ describe('applyMobileWorkspaceLineage', () => {
         parentWorktreeId: parent.worktreeId
       })
       const grandchild = { ...child, worktreeId: 'grandchild', parentWorktreeId: child.worktreeId }
-      const filters = {
-        hideSleepingWorkspaces: false,
-        alwaysShowDefaultBranchWorkspace: true,
-        hideDefaultBranchWorkspace: false,
-        hideAutomationGeneratedWorkspaces: false,
-        hideCliCreatedWorkspaces: false,
-        hideDetachedHeadWorkspaces: false,
-        hideWorkspacesFromOtherDevices: false,
-        filterRepoIds: [],
-        visibleHostIds: null
-      }
+      const filters = NO_WORKSPACE_ROW_FILTERS
       const plan = buildMobileWorkspacePlan(
         [grandchild, child, parent],
         'name',

@@ -1,7 +1,6 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
-
+import { describe, expect, it } from 'vitest'
+import { mountTree } from '../../test-support/mounted-react'
 import type { LoopWorktreeSummary, PauseReason } from '../../../../src/shared/fork-loops/loop-types'
 import { LoopWorktreeLabel, formatLoopWorktreeLabel } from './loop-worktree-label'
 
@@ -13,30 +12,36 @@ function summary(primary: Partial<LoopWorktreeSummary['primary']>): LoopWorktree
 }
 
 describe('formatLoopWorktreeLabel', () => {
-  it('shows the iteration against the cap when one is set', () => {
-    expect(formatLoopWorktreeLabel(summary({ iterationsCompleted: 3, maxIterations: 10 }))).toBe(
+  it.each<[string, Partial<LoopWorktreeSummary['primary']>, string]>([
+    [
+      'shows the iteration against the cap when one is set',
+      { iterationsCompleted: 3, maxIterations: 10 },
       'Loop 3/10 · running'
-    )
-  })
-
-  it('shows the bare iteration count without a cap', () => {
-    expect(formatLoopWorktreeLabel(summary({ iterationsCompleted: 3 }))).toBe('Loop 3 · running')
-  })
-
-  it('spells needs-you with a space', () => {
-    expect(formatLoopWorktreeLabel(summary({ state: 'needs-you' }))).toBe('Loop 0 · needs you')
-  })
-
-  it('names the pause reason', () => {
-    expect(
-      formatLoopWorktreeLabel(summary({ state: 'paused', pauseReason: 'cap-iterations' }))
-    ).toBe('Loop 0 · paused: iteration cap reached')
-  })
-
-  it('writes hyphenated pause reasons as plain words', () => {
-    expect(formatLoopWorktreeLabel(summary({ state: 'paused', pauseReason: 'no-progress' }))).toBe(
+    ],
+    [
+      'shows the bare iteration count without a cap',
+      { iterationsCompleted: 3 },
+      'Loop 3 · running'
+    ],
+    ['spells needs-you with a space', { state: 'needs-you' }, 'Loop 0 · needs you'],
+    [
+      'names the pause reason',
+      { state: 'paused', pauseReason: 'cap-iterations' },
+      'Loop 0 · paused: iteration cap reached'
+    ],
+    [
+      'writes hyphenated pause reasons as plain words',
+      { state: 'paused', pauseReason: 'no-progress' },
       'Loop 0 · paused: no progress'
-    )
+    ],
+    [
+      'unhyphenates a reason this client does not know',
+      { state: 'paused', pauseReason: JSON.parse('"cap-future-thing"') },
+      'Loop 0 · paused: cap future thing'
+    ],
+    ['falls back to bare paused without a reason', { state: 'paused' }, 'Loop 0 · paused']
+  ])('%s', (_name, primary, label) => {
+    expect(formatLoopWorktreeLabel(summary(primary))).toBe(label)
   })
 
   it('maps every pause reason to text without hyphens', () => {
@@ -63,17 +68,6 @@ describe('formatLoopWorktreeLabel', () => {
     }
   })
 
-  it('unhyphenates a reason this client does not know', () => {
-    const unknown = JSON.parse('"cap-future-thing"')
-    expect(formatLoopWorktreeLabel(summary({ state: 'paused', pauseReason: unknown }))).toBe(
-      'Loop 0 · paused: cap future thing'
-    )
-  })
-
-  it('falls back to bare paused without a reason', () => {
-    expect(formatLoopWorktreeLabel(summary({ state: 'paused' }))).toBe('Loop 0 · paused')
-  })
-
   it('labels ended loops by their state', () => {
     expect(formatLoopWorktreeLabel(summary({ state: 'completed', iterationsCompleted: 5 }))).toBe(
       'Loop 5 · completed'
@@ -83,29 +77,15 @@ describe('formatLoopWorktreeLabel', () => {
 })
 
 describe('LoopWorktreeLabel', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function render(loop: LoopWorktreeSummary | undefined): ReactTestRenderer {
-    act(() => {
-      renderer = create(createElement(LoopWorktreeLabel, { loop }))
-    })
-    if (!renderer) {
-      throw new Error('renderer was not created')
-    }
-    return renderer
-  }
+  const render = (loop: LoopWorktreeSummary | undefined) =>
+    mountTree(createElement(LoopWorktreeLabel, { loop })).toJSON()
 
   it('renders nothing when the host sent no loop', () => {
-    expect(render(undefined).toJSON()).toBeNull()
+    expect(render(undefined)).toBeNull()
   })
 
   it('renders the label text', () => {
-    const tree = render(summary({ iterationsCompleted: 2, maxIterations: 8 })).toJSON()
+    const tree = render(summary({ iterationsCompleted: 2, maxIterations: 8 }))
     expect(JSON.stringify(tree)).toContain('Loop 2/8 · running')
   })
 })

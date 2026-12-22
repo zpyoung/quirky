@@ -5,22 +5,10 @@ import {
   phoneNeedsYouReasons
 } from './phone-needs-you'
 import type { Section, Worktree } from './workspace-list-types'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 
 function row(overrides: Partial<Worktree> = {}): Worktree {
-  return {
-    worktreeId: 'wt',
-    repoId: 'r',
-    repo: 'quirky',
-    branch: 'main',
-    displayName: 'wt',
-    path: '/tmp/wt',
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    unread: false,
-    isPinned: false,
-    linkedPR: null,
-    ...overrides
-  }
+  return mobileWorktree({ worktreeId: 'wt', repoId: 'r', displayName: 'wt', ...overrides })
 }
 
 describe('the phone Needs you rows', () => {

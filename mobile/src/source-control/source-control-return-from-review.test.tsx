@@ -1,7 +1,7 @@
-import { createElement, useEffect } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, useEffect } from 'react'
 import { expect, it, vi } from 'vitest'
 import { createFakeRpcClient, rpcSuccess } from '../mobile-web-shell/bridge-host-test-fakes'
+import { mountHookAsync } from '../test-support/mounted-react'
 import { useMobileSourceControlLoaders } from './use-mobile-source-control-loaders'
 
 const focus = vi.hoisted(() => ({ current: true }))
@@ -17,22 +17,20 @@ vi.mock('expo-router', () => ({
 it('refreshes the staging area when returning from review without remounting the screen', async () => {
   const client = createFakeRpcClient()
   const clearError = () => {}
-  let tree: ReactTestRenderer | null = null
-  const read: { loaders: ReturnType<typeof useMobileSourceControlLoaders> | null } = {
-    loaders: null
-  }
-  function Screen() {
-    read.loaders = useMobileSourceControlLoaders({
-      client,
-      connState: 'connected',
-      statusIdentityKey: 'host:wt',
-      worktreeId: 'wt',
-      setActionError: clearError
-    })
-    return null
-  }
+  const statusRequests = () => client.requests.filter((request) => request.method === 'git.status')
+  const screen = await mountHookAsync(
+    () =>
+      useMobileSourceControlLoaders({
+        client,
+        connState: 'connected',
+        statusIdentityKey: 'host:wt',
+        worktreeId: 'wt',
+        setActionError: clearError
+      }),
+    undefined
+  )
   async function resolveStatus(area: string) {
-    const request = client.requests.findLast((request) => request.method === 'git.status')
+    const request = statusRequests().at(-1)
     if (!request) {
       throw new Error('Expected status refresh')
     }
@@ -41,36 +39,18 @@ it('refreshes the staging area when returning from review without remounting the
         rpcSuccess('status', { entries: [{ path: 'app.ts', status: 'modified', area }] })
       )
     )
-  }
-  try {
-    await act(async () => {
-      tree = create(createElement(Screen))
-    })
-    await resolveStatus('unstaged')
-    expect(read.loaders?.screenState).toMatchObject({
+    expect(screen.current.screenState).toMatchObject({
       kind: 'ready',
-      status: { entries: [{ area: 'unstaged' }] }
-    })
-    focus.current = false
-    await act(async () => {
-      tree?.update(createElement(Screen))
-    })
-    const beforeReturn = client.requests.filter((request) => request.method === 'git.status').length
-    focus.current = true
-    await act(async () => {
-      tree?.update(createElement(Screen))
-    })
-    expect(client.requests.filter((request) => request.method === 'git.status')).toHaveLength(
-      beforeReturn + 1
-    )
-    await resolveStatus('staged')
-    expect(read.loaders?.screenState).toMatchObject({
-      kind: 'ready',
-      status: { entries: [{ area: 'staged' }] }
-    })
-  } finally {
-    await act(async () => {
-      tree?.unmount()
+      status: { entries: [{ area }] }
     })
   }
+
+  await resolveStatus('unstaged')
+  focus.current = false
+  await screen.rerenderAsync(undefined)
+  const beforeReturn = statusRequests().length
+  focus.current = true
+  await screen.rerenderAsync(undefined)
+  expect(statusRequests()).toHaveLength(beforeReturn + 1)
+  await resolveStatus('staged')
 })

@@ -1,6 +1,6 @@
-import { createElement, startTransition, Suspense, useRef, useState } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, createElement, startTransition, Suspense, useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileGenerateCommitMessageResult } from './mobile-commit-message-ai'
 
@@ -25,31 +25,24 @@ import { useMobileCommitMessageGeneration } from './use-mobile-commit-message-ge
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked request module never reaches the client.
 const client = {} as RpcClient
-const view: {
+type Box = ReturnType<typeof useMobileCommitMessageGeneration> & {
   generating: boolean
   message: string
   error: string | null
-  type: ((next: string) => void) | null
-  generate: (() => Promise<void>) | null
-  cancel: (() => void) | null
-} = { generating: false, message: '', error: null, type: null, generate: null, cancel: null }
+  type: (next: string) => void
+}
+let view: Box
 
 const suspended = new Promise<void>(() => {})
 const suspendedRender = vi.fn()
 
-function Harness({
-  worktreeId = 'wt-1',
-  suspend
-}: {
-  worktreeId?: string
-  suspend?: boolean
-}): null {
+function Harness({ worktreeId = 'wt-1', suspend }: { worktreeId?: string; suspend?: boolean }) {
   const [message, setMessage] = useState('')
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mountedRef = useRef(true)
   const busyActionRef = useRef<string | null>(null)
-  const { generateCommitMessage, cancelGenerateCommitMessage } = useMobileCommitMessageGeneration({
+  const generation = useMobileCommitMessageGeneration({
     client,
     worktreeId,
     generatingMessage: generating,
@@ -63,35 +56,30 @@ function Harness({
     suspendedRender()
     throw suspended
   }
-  view.generating = generating
-  view.message = message
-  view.error = error
-  view.cancel = cancelGenerateCommitMessage
-  view.type = setMessage
-  view.generate = generateCommitMessage
+  view = { ...generation, generating, message, error, type: setMessage }
   return null
 }
 
-let renderer: ReactTestRenderer | null = null
-
 afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
   reply.resolve = null
   reply.reject = null
   reply.cancel = async () => {}
 })
 
+/** Starts a generation and hands back its promise without waiting for the reply. */
+function startGeneration(): Promise<void> {
+  let pending!: Promise<void>
+  act(() => {
+    pending = view.generateCommitMessage()
+  })
+  return pending
+}
+
 async function generateThen(typed: string | null): Promise<void> {
-  act(() => {
-    renderer = create(createElement(Harness))
-  })
-  let pending: Promise<void> | undefined
-  act(() => {
-    pending = view.generate?.()
-  })
+  mountTree(createElement(Harness))
+  const pending = startGeneration()
   if (typed !== null) {
-    act(() => view.type?.(typed))
+    act(() => view.type(typed))
   }
   await act(async () => {
     reply.resolve?.({ success: true, message: 'feat: generated' })
@@ -113,20 +101,12 @@ describe('useMobileCommitMessageGeneration', () => {
   it.each(['success', 'failure'])(
     'does not publish the previous workspace generation %s into the new workspace',
     async (outcome) => {
-      act(() => {
-        renderer = create(createElement(Harness))
-      })
-      let oldPending: Promise<void> | undefined
-      act(() => {
-        oldPending = view.generate?.()
-      })
+      const tree = mountTree(createElement(Harness))
+      const oldPending = startGeneration()
       const settleOld = reply.resolve
-      act(() => renderer?.update(createElement(Harness, { worktreeId: 'wt-2' })))
+      act(() => tree.update(createElement(Harness, { worktreeId: 'wt-2' })))
       expect(view.generating).toBe(false)
-      let newPending: Promise<void> | undefined
-      act(() => {
-        newPending = view.generate?.()
-      })
+      const newPending = startGeneration()
       const settleNew = reply.resolve
       await act(async () => {
         settleOld?.(
@@ -149,16 +129,14 @@ describe('useMobileCommitMessageGeneration', () => {
   )
 
   it('admits only one generation before React has rendered the loading state', async () => {
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
+    mountTree(createElement(Harness))
     let first: Promise<void> | undefined
     let second: Promise<void> | undefined
     let settleFirst: typeof reply.resolve = null
     act(() => {
-      first = view.generate?.()
+      first = view.generateCommitMessage()
       settleFirst = reply.resolve
-      second = view.generate?.()
+      second = view.generateCommitMessage()
     })
     expect(reply.resolve).toBe(settleFirst)
     await act(async () => {
@@ -178,16 +156,11 @@ describe('useMobileCommitMessageGeneration', () => {
           suspend
         })
       )
-    act(() => {
-      renderer = create(render())
-    })
-    let pending: Promise<void> | undefined
-    act(() => {
-      pending = view.generate?.()
-    })
+    const tree = mountTree(render())
+    const pending = startGeneration()
     suspendedRender.mockClear()
     act(() => {
-      startTransition(() => renderer?.update(render(true)))
+      startTransition(() => tree.update(render(true)))
     })
     expect(suspendedRender).toHaveBeenCalled()
     expect(view.generating).toBe(true)
@@ -203,14 +176,9 @@ describe('useMobileCommitMessageGeneration', () => {
     reply.cancel = () => Promise.reject(new Error('transport closed'))
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
-    let pending: Promise<void> | undefined
-    act(() => {
-      pending = view.generate?.()
-    })
-    act(() => view.cancel?.())
+    mountTree(createElement(Harness))
+    const pending = startGeneration()
+    act(() => view.cancelGenerateCommitMessage())
     await act(async () => {
       reply.reject?.(new Error('transport closed'))
       await pending
