@@ -520,6 +520,30 @@ main.quick > header,
 main.quick > nav {
   display: none;
 }
+main.quirky-panel.quick {
+  padding-bottom: 0;
+}
+html:has(main.quick) {
+  scroll-padding-bottom: 8rem;
+}
+.quick .even label {
+  flex: 1 1 12rem;
+}
+.quick-footer {
+  position: sticky;
+  bottom: 0;
+  padding-block: 0.75rem;
+  background: var(--background);
+  border-top: 1px solid var(--border);
+}
+.quick-footer > [role='status']:empty,
+.matches:empty {
+  display: none;
+}
+.matches {
+  max-height: 40vh;
+  overflow: auto;
+}
 @media (pointer: coarse), (max-width: 34rem) {
   .quirky-panel button,
   .quirky-panel summary,

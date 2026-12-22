@@ -11,8 +11,7 @@ import {
   primary,
   priorities,
   split,
-  t,
-  title
+  t
 } from './controls.js'
 
 const draftKey = (projectKey) => JSON.stringify([projectKey, 'Quick', ''])
@@ -31,7 +30,7 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
   if (selection.editor && !draft.title && !draft.location) {
     draft.location = [selection.editor.path, selection.editor.line].filter(Boolean).join(':')
   }
-  const warnings = element('div', { class: 'stack', 'aria-live': 'polite' })
+  const warnings = element('div', { class: 'stack matches', 'aria-live': 'polite' })
   const status = element('p', { role: 'status' })
   let busy = false
 
@@ -124,21 +123,31 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
     }),
     field('description', t('Description'), draft.description, { lines: 4 }),
     group(
-      'fields',
+      'fields even',
       field('kind', t('Kind'), draft.kind, { choices: kinds }),
       field('priority', t('Priority'), draft.priority, { choices: priorities })
     ),
-    field('labels', t('Labels'), draft.labels, { placeholder: t('Separate with commas') }),
-    field('location', t('Location'), draft.location, { placeholder: t('path or path:line') }),
+    group(
+      'fields even',
+      field('labels', t('Labels'), draft.labels, { placeholder: t('Separate with commas') }),
+      field('location', t('Location'), draft.location, { placeholder: t('path or path:line') })
+    ),
     note(t('Starts in Backlog')),
     group(
-      'actions',
-      primary(t('Create')),
-      button(t('Create and open'), () => void submit('open')),
-      button(t('Create more'), () => void submit('more')),
-      button(t('Cancel'), close)
+      'stack quick-footer',
+      status,
+      warnings,
+      group(
+        'actions',
+        primary(t('Create')),
+        button(t('Create and open'), () => void submit('open')),
+        button(t('Create more'), () => void submit('more')),
+        button(t('Cancel'), close)
+      )
     )
   )
+  // The host dialog already shows the title, so it only names the form.
+  editor.setAttribute('aria-label', t('New issue'))
   editor.addEventListener('input', (event) => {
     const { name, value } = event.target
     if (fields.includes(name)) {
@@ -162,5 +171,5 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
   if (draft.title || draft.description) {
     keep()
   }
-  return [title(t('New issue')), editor, status, warnings]
+  return [editor]
 }
