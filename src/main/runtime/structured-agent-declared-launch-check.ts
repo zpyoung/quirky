@@ -4,7 +4,7 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import { runProcess } from '@quirky/process-host'
 import type { AgentSessionAvailabilityDetail } from '../../shared/agent-session-agent-availability'
-import { compareAppVersions, parseCliVersion } from '../../shared/app-version'
+import { compareSemverVersions, parseCliVersion } from '../../shared/app-version'
 import type { ApprovedPluginAgent } from '../../shared/plugins/plugin-approval'
 import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 
@@ -48,7 +48,7 @@ export function satisfiesDeclaredVersionRange(version: string, range: string): b
     return false
   }
   return comparators.every(({ operator, target }) => {
-    const order = compareAppVersions(version, target)
+    const order = compareSemverVersions(version, target)
     switch (operator) {
       case '>=':
         return order >= 0

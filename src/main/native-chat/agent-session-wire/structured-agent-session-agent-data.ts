@@ -13,7 +13,7 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session-journ
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { jsonBytes } from './json-string-shortening'
 
-/** The live row of each key. A revision replaces its row object, which is how a change is seen. */
+/** The latest written live row of each key. A revision replaces its row object, which is how a change is seen. */
 export type AgentDataRows = ReadonlyMap<string, AgentJournalRenderItem>
 
 export function withoutAgentDataItems<T extends Pick<AgentJournalRenderItem, 'body'>>(
@@ -26,12 +26,15 @@ export function readAgentDataRows(
   journal: Pick<AgentSessionJournal, 'visitItems' | 'item'>
 ): AgentDataRows {
   const newest = new Map<string, AgentJournalRenderItem>()
-  journal.visitItems((itemId, sequence, body) => {
-    if (body.kind !== 'agent-data' || (newest.get(body.key)?.sequence ?? -1) > sequence) {
+  // each agent has its own row for a key, so the row created last may hold an older write
+  const writtenAt = (row: AgentJournalRenderItem) => row.writtenSequence ?? row.sequence
+  journal.visitItems((itemId, _sequence, body) => {
+    const row = body.kind === 'agent-data' ? journal.item(itemId) : null
+    if (body.kind !== 'agent-data' || !row) {
       return
     }
-    const row = journal.item(itemId)
-    if (row) {
+    const other = newest.get(body.key)
+    if (!other || writtenAt(row) > writtenAt(other)) {
       newest.set(body.key, row)
     }
   })

@@ -108,6 +108,9 @@ const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'remote_update_not_available',
   'remote_update_not_downloaded',
   'runtime_busy',
+  'plugin_approval_stale',
+  'plugin_approval_unavailable',
+  'scope_denied',
   ...AGENT_SESSION_RPC_ERROR_CODES
 ])
 
@@ -152,6 +155,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'capability_unsupported',
   // Its `data.chats` names what the change would stop.
   'plugin_agent_busy',
+  'plugin_agent_chat_only',
   'relay_quota_exceeded',
   'dispatch_capability_invalid',
   'agent_unconfigured',

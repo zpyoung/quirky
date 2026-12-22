@@ -93,7 +93,7 @@ describe('subagent transcript client', () => {
 
   it('drops the oldest messages once their text passes the size limit', () => {
     const { seen } = open()
-    const half = SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH / 2
+    const half = SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH / 2 - 'assistant'.length
     entries(['a'.repeat(half), 'b'.repeat(half)], true)
     expect(seen.at(-1)?.messages).toHaveLength(2)
 
@@ -110,12 +110,28 @@ describe('subagent transcript client', () => {
     const [only, ...rest] = seen.at(-1)?.messages ?? []
 
     expect(rest).toEqual([])
-    expect(only?.text).toHaveLength(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH)
+    const room = SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH - 'assistant'.length
+    expect(only?.text).toHaveLength(room)
     expect(only?.text.endsWith('end')).toBe(true)
 
     handlers.onEvent({ type: 'streaming', text: long })
     expect(seen.at(-1)?.messages).toHaveLength(1)
-    expect(seen.at(-1)?.messages[0]?.text).toHaveLength(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH)
+    expect(seen.at(-1)?.messages[0]?.text).toHaveLength(room)
+  })
+
+  it('counts roles toward the size limit, each cut short', () => {
+    const { seen } = open()
+    const messages = Array.from({ length: 3 }, () => ({
+      role: 'r'.repeat(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH),
+      text: 'x'.repeat(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH / 2 - 1)
+    }))
+
+    handlers.onEvent({ type: 'entries', reset: true, messages })
+
+    const kept = seen.at(-1)?.messages ?? []
+    const length = kept.reduce((sum, { role, text }) => sum + role.length + text.length, 0)
+    expect(kept).toHaveLength(1)
+    expect(length).toBeLessThanOrEqual(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH)
   })
 
   it('ignores a frame it cannot read', () => {

@@ -98,6 +98,49 @@ describe('Pi subagent transcripts', () => {
     }
   })
 
+  it('closes at the agent a subscribe that failed, ahead of a new one for the run', async () => {
+    const h = harness()
+    h.request
+      .mockRejectedValueOnce(new Error('Agent did not answer subagent_subscribe in time'))
+      .mockRejectedValueOnce(new Error('unsubscribe unanswered'))
+    let again: Promise<unknown> | undefined
+
+    await h.transcripts.subscribe('call_1', vi.fn()).catch(() => {
+      again = h.transcripts.subscribe('call_1', h.listen)
+    })
+    await again
+    h.transcripts.receive(entries)
+
+    expect(h.request.mock.calls.map(([command]) => command)).toEqual([
+      'subagent_subscribe',
+      'subagent_unsubscribe',
+      'subagent_subscribe'
+    ])
+    expect(h.frames.map((frame) => frame.type)).toEqual(['entries'])
+  })
+
+  it('leaves the stream open at the agent while another listener holds it', async () => {
+    const h = harness()
+    let fail = (_error: Error): void => {}
+    h.request.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject
+        })
+    )
+    const slow = h.transcripts.subscribe('call_1', vi.fn())
+    await h.transcripts.subscribe('call_1', h.listen)
+
+    fail(new Error('Agent did not answer subagent_subscribe in time'))
+    await expect(slow).rejects.toThrow('in time')
+
+    expect(h.request.mock.calls.map(([command]) => command)).toEqual([
+      'subagent_subscribe',
+      'subagent_unsubscribe',
+      'subagent_subscribe'
+    ])
+  })
+
   it('tells subscribers a settled run ended, after its entries', async () => {
     vi.useFakeTimers()
     const h = harness(true)

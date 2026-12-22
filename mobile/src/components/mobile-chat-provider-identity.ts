@@ -33,9 +33,6 @@ export function mobileChatIdentityText(
 ): string {
   const { engine, model } = identity
   return engine
-    ? chatIdentityLabel({
-        engine: pluginName ?? mobilePluginAgentName(engine) ?? engine,
-        model
-      })
+    ? chatIdentityLabel({ engine, model }, undefined, pluginName ?? mobilePluginAgentName(engine))
     : 'Chat'
 }

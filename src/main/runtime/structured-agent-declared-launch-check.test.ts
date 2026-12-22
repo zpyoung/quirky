@@ -67,6 +67,14 @@ describe('the version a declared agent prints', () => {
   )
 })
 
+describe('pre-release words in a supported range', () => {
+  it('are compared in ASCII order, as SemVer says', () => {
+    expect(satisfiesDeclaredVersionRange('1.5.0-BETA', '>=1.5.0-alpha')).toBe(false)
+    expect(satisfiesDeclaredVersionRange('1.5.0-alpha', '>=1.5.0-BETA')).toBe(true)
+    expect(satisfiesDeclaredVersionRange('1.5.0-beta', '>=1.5.0-alpha')).toBe(true)
+  })
+})
+
 describe('checks before a declared agent starts', () => {
   it('names the program first, then the approval, then the release', async () => {
     const old = program('old', OLD)

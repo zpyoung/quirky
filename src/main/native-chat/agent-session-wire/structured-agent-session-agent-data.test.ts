@@ -21,6 +21,7 @@ import type { AgentSessionJournal } from '../agent-session-journal/journal-store
 import { createLegacyProviderTimelineIdentityScheme } from '../agent-session-timeline/provider-timeline-identity'
 import { readAgentSessionHistory } from './agent-session-history-page'
 import { jsonBytes } from './json-string-shortening'
+import { agentDataValues, readAgentDataRows } from './structured-agent-session-agent-data'
 import { readStructuredAgentSessionHistoryResult } from './structured-agent-session-history-result'
 import { QUEUED_MESSAGES_PUBLISHED_MAX_BYTES } from './structured-agent-session-queued-published-bytes'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
@@ -159,8 +160,8 @@ function subscribe(
 }
 
 /** Writes what a Pi agent publishes through its own limits, under the row ids its host gives. */
-async function publishFromPi(statuses: readonly [string, string][]) {
-  const scheme = createLegacyProviderTimelineIdentityScheme({ agent: 'pi', sessionId: SESSION })
+async function publishFromPi(statuses: readonly [string, string][], agent = 'pi') {
+  const scheme = createLegacyProviderTimelineIdentityScheme({ agent, sessionId: SESSION })
   const writes: Promise<unknown>[] = []
   const pi = new PiRpcAgentData({
     apply: (events) => {
@@ -184,7 +185,39 @@ async function publishFromPi(statuses: readonly [string, string][]) {
   }
   pi.flush()
   await Promise.all(writes)
+  return writes.length
 }
+
+const currentValues = () =>
+  agentDataValues(readAgentDataRows(journal)).map(({ key, payload }) => [key, payload.head])
+
+async function reopenJournal() {
+  await journals.closeAll()
+  journal = await openJournal()
+}
+
+describe('a key two agents publish', () => {
+  it('holds the latest write, whichever agent’s row is newer, across a restart too', async () => {
+    await publishFromPi([['todo', 'first']], 'first-agent')
+    await publishFromPi([['todo', 'second']], 'second-agent')
+    await publishFromPi([['todo', 'third']], 'first-agent')
+
+    expect(currentValues()).toEqual([['status:todo', 'third']])
+    await reopenJournal()
+    expect(currentValues()).toEqual([['status:todo', 'third']])
+  })
+
+  it('stays removed when the agent with the older row removes it last', async () => {
+    await publishFromPi([['todo', 'first']], 'first-agent')
+    await publishFromPi([['todo', 'second']], 'second-agent')
+    await publishFromPi([['todo', '']], 'first-agent')
+
+    expect(currentValues()).toEqual([])
+    await reopenJournal()
+    expect(currentValues()).toEqual([])
+    expect(await publishFromPi([['todo', '']], 'second-agent')).toBe(0)
+  })
+})
 
 describe('agent data beside history pages', () => {
   it.each([600, 4_000])(

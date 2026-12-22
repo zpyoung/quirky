@@ -459,6 +459,8 @@ export type AgentJournalRenderItem = AgentJournalProducerLinkage & {
   /** Place among the writes of the row at `sequence`, which one lifecycle batch
    *  shares across every item it creates. Absent ⇒ 0, and on a host that predates it. */
   sequenceIndex?: number
+  /** Host-only, on revised `agent-data` rows: the latest write's sequence. */
+  writtenSequence?: number
   observedAt: number
   /** Set when the row was appended by crash reconciliation rather than live. */
   recovered?: true

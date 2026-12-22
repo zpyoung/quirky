@@ -24,14 +24,16 @@ function newestWithinLimits(messages: readonly TranscriptMessage[]): TranscriptM
   const kept: TranscriptMessage[] = []
   let room = SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH
   for (const message of messages.slice(-SUBAGENT_TRANSCRIPT_MAX_MESSAGES).toReversed()) {
-    if (message.text.length > room) {
+    const length = message.role.length + message.text.length
+    if (length > room) {
       if (kept.length === 0) {
-        kept.push({ role: message.role, text: sliceTailAtCodeUnitLimit(message.text, room) })
+        const text = sliceTailAtCodeUnitLimit(message.text, room - message.role.length)
+        kept.push({ role: message.role, text })
       }
       break
     }
     kept.push(message)
-    room -= message.text.length
+    room -= length
   }
   return kept.toReversed()
 }
@@ -93,7 +95,7 @@ export function openStructuredSubagentTranscript(args: {
       const messages = frame.messages.map(({ role, text }) => ({ role, text }))
       settled = newestWithinLimits(frame.reset ? messages : [...settled, ...messages])
     } else {
-      streaming = frame.text
+      streaming = sliceTailAtCodeUnitLimit(frame.text, SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH)
     }
     publish('live')
   }

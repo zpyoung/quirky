@@ -10,6 +10,7 @@ import {
   nestedWorkerDepthExceededMessage
 } from '../../../shared/nested-worker-depth'
 import { OrchestrationError } from '../orchestration/orchestration-error'
+import { pluginAgentChatOnlyError } from '../../agent-launch/agent-launch-terminal-agent'
 import {
   AgentSessionRefusalError,
   agentSessionRefusalError,
@@ -48,6 +49,25 @@ describe('mapRuntimeError', () => {
     expect(
       mapRuntimeError('req_1', { runtimeId: 'runtime-1' }, new PluginAgentBusyError(chats)).error
     ).toMatchObject({ code: 'plugin_agent_busy', data: { chats } })
+  })
+
+  it('answers a terminal launch of a plugin agent with its own code', () => {
+    expect(
+      mapRuntimeError('req_1', { runtimeId: 'runtime-1' }, pluginAgentChatOnlyError())
+    ).toMatchObject({ ok: false, error: { code: 'plugin_agent_chat_only' } })
+  })
+
+  it.each([
+    'plugin_approval_stale',
+    'plugin_approval_unavailable',
+    'scope_denied',
+    'subagent_stream_limit',
+    'subagent_stream_unsupported'
+  ])('preserves the plugin agent refusal %s', (code) => {
+    expect(mapRuntimeError('req_1', { runtimeId: 'runtime-1' }, new Error(code))).toMatchObject({
+      ok: false,
+      error: { code, message: code }
+    })
   })
 
   it('names a deferred fork with its own code and reason', () => {
