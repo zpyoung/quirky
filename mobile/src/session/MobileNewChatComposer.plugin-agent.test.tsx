@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { MobileNewChatComposer } from './MobileNewChatComposer'
 import type { MobileNewTabChatOption } from './mobile-new-tab-agent-options'
 
@@ -45,6 +46,19 @@ vi.mock('./use-mobile-host-agent-feed', () => ({
     return enabled ? feed.snapshot : null
   }
 }))
+
+/** A relayed server's client, whose status answers only when told to. */
+function serverNamed(machineName: string) {
+  const status = Promise.withResolvers<void>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only status.get is sent through it.
+  const client = {
+    sendRequest: async () => {
+      await status.promise
+      return { id: 'rpc-1', ok: true, result: { machineName }, _meta: { runtimeId: 'server' } }
+    }
+  } as unknown as RpcClient
+  return { client, answer: () => status.resolve() }
+}
 
 const START: MobileNewTabChatOption = {
   kind: 'chat',
@@ -121,7 +135,30 @@ describe('a new chat on a plugin agent', () => {
     act(() => byType('TextInput')[0]!.props.onChangeText('hello'))
     expect(send().props.disabled).toBe(true)
     expect(byType('TextInput')[0]!.props.value).toBe('hello')
-    expect(texts()).toContain("Pi-Bolt isn't installed on studio.")
+    expect(texts()).toContain('Pi-Bolt isn’t installed on studio.')
+  })
+
+  it("names the server a relayed chat runs on, not the paired desktop, once it's known", async () => {
+    feed.snapshot = {
+      agents: new Map(),
+      availability: new Map([
+        [AGENT, { agent: AGENT, state: 'refused', detail: { kind: 'program-missing' } }]
+      ]),
+      rosterChanges: 0
+    }
+    const server = serverNamed('build-box')
+    act(() => {
+      renderer = create(
+        createElement(
+          WorkspaceServerContext.Provider,
+          { value: { client: server.client, state: 'connected' } },
+          createElement(MobileNewChatComposer, { ...props })
+        )
+      )
+    })
+    expect(texts()).toContain('Pi-Bolt isn’t installed.')
+    await act(async () => server.answer())
+    expect(texts()).toContain('Pi-Bolt isn’t installed on build-box.')
   })
 
   it('gains an agent the host lists while open, keeping the draft and the selected one', () => {
@@ -171,7 +208,7 @@ describe('a new chat on a plugin agent', () => {
       { label: 'Pi-Bolt', selected: true },
       { label: 'Claude', selected: false }
     ])
-    expect(texts()).toContain("Pi-Bolt isn't available on studio.")
+    expect(texts()).toContain('The Pi-Bolt plugin is off or removed on studio.')
     expect(byType('TextInput')[0]!.props.value).toBe('hello')
     expect(send().props.disabled).toBe(true)
   })

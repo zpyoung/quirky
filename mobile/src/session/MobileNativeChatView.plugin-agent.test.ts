@@ -59,6 +59,20 @@ describe("MobileNativeChatView: a plugin agent that can't run", () => {
     expect(drawn).toContain('brew install pi-bolt')
   })
 
+  it('says where to act on what the phone can’t', async () => {
+    await render({
+      agentUnavailable: {
+        reason: 'Pi-Bolt needs your approval on studio before it can run.',
+        remedy: 'To approve it, open Settings, Plugins on studio.'
+      }
+    })
+
+    const drawn = root()
+      .findAll((node) => hostType(node) === 'Text')
+      .map((node) => node.props.children)
+    expect(drawn).toContain('To approve it, open Settings, Plugins on studio.')
+  })
+
   it('leaves Send alone otherwise', async () => {
     await render({ composerText: 'hello' })
     expect(composer().props.sendDisabled).toBe(false)

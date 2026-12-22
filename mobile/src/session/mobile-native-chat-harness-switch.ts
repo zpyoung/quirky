@@ -154,7 +154,22 @@ export type MobileHarnessSwitchOutcome =
   | { status: 'refused'; message: string }
   | { status: 'failed'; message: string }
 
-type Settlement = { fromLabel: string; toLabel: string; hostName: string }
+type Settlement = {
+  fromLabel: string
+  toLabel: string
+  hostName: string
+  /** The server a relayed chat runs on; null while it has no name, absent when not relayed. */
+  relayedHostName?: string | null
+}
+
+function agentUnavailableText({ toLabel, hostName, relayedHostName }: Settlement): string {
+  const host = relayedHostName === undefined ? hostName : relayedHostName
+  return host === null
+    ? translate('session.chat.switch.agentUnavailableNoHost', "{{agent}} isn't available.", {
+        agent: toLabel
+      })
+    : `${toLabel} isn't available on ${host}.`
+}
 
 function refusalText(
   result: Extract<AgentSessionSwitchHarnessResult, { status: 'refused' }>,
@@ -165,7 +180,7 @@ function refusalText(
     case 'same-agent':
       return `This chat is already on ${toLabel}.`
     case 'agent-unavailable':
-      return `${toLabel} isn't available on ${hostName}.`
+      return agentUnavailableText(context)
     case 'not-signed-in':
       return `${toLabel} is signed out. Sign in in Accounts on ${hostName}.`
     case 'not-installed':
@@ -244,6 +259,7 @@ export async function requestMobileHarnessSwitch(args: {
   /** Null when the chat's own harness is not known yet; the copy then names no source. */
   currentAgent: string | null
   hostName: string
+  relayedHostName?: string | null
   agentHostId?: string | null
   mode: MobileHarnessSwitchMode
 }): Promise<MobileHarnessSwitchOutcome> {
@@ -256,7 +272,8 @@ export async function requestMobileHarnessSwitch(args: {
       ? mobileHarnessLabel(args.currentAgent, args.agentHostId)
       : 'This chat',
     toLabel: mobileHarnessLabel(agent, args.agentHostId),
-    hostName: args.hostName
+    hostName: args.hostName,
+    relayedHostName: args.relayedHostName
   }
   const fields = { agent, ...mobileHarnessSwitchFlags(args.mode) }
   try {
