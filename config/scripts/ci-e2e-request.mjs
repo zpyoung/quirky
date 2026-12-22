@@ -6,10 +6,9 @@ import { readActionsApi } from './ci-actions-api.mjs'
 import {
   LAYOUT_ORACLE_HEADLESS_E2E_SPEC,
   MANAGED_SSH_E2E_SPEC_PREFIX,
-  NATIVE_IME_E2E_SPEC,
   NODE_NETWORK_E2E_SPEC,
   QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC,
-  WINDOWS_COPY_FILE_E2E_SPEC,
+  isDedicatedE2eSpec,
   managedSshShards,
   parseE2eSpecs,
   selectGeneralE2eSpecs
@@ -106,7 +105,16 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
     markdown: full || specs.includes('tests/e2e/headless-serve-mobile-markdown.spec.ts')
   }
   const serve = routes.mode || routes.oracle || routes.markdown
-  if (specs.includes(NATIVE_IME_E2E_SPEC) || specs.includes(WINDOWS_COPY_FILE_E2E_SPEC)) {
+  if (
+    specs.some(
+      (spec) =>
+        isDedicatedE2eSpec(spec) &&
+        !spec.startsWith(MANAGED_SSH_E2E_SPEC_PREFIX) &&
+        spec !== NODE_NETWORK_E2E_SPEC &&
+        spec !== QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC &&
+        spec !== LAYOUT_ORACLE_HEADLESS_E2E_SPEC
+    )
+  ) {
     throw new Error('Requested dedicated spec has no E2E job in this workflow')
   }
   const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.CALLED_WORKFLOW !== 'true'
