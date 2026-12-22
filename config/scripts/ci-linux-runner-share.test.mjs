@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest'
 import { fairRunnerShare, measureLinuxRunnerShare } from './ci-linux-runner-share.mjs'
 
-const job = (name, status = 'queued', label = 'ubuntu-latest') => ({ name, status, labels: [label] })
+const job = (name, status = 'queued', label = 'ubuntu-latest') => ({
+  name,
+  status,
+  labels: [label]
+})
 
 function api(runs) {
   return async (path) => {
@@ -38,8 +42,15 @@ it('counts unfinished Linux jobs by PR revision and manual run, without its own'
   const share = await measureLinuxRunnerShare({
     env: { GITHUB_RUN_ID: '1', QUIRKY_HEAD_SHA: 'mine' },
     request: api([
-      run(1, Array(30).fill(job('own run'))),
-      run(2, Array(30).fill(job('own revision')), { head_sha: 'mine' }),
+      run(
+        1,
+        Array.from({ length: 30 }, () => job('own run'))
+      ),
+      run(
+        2,
+        Array.from({ length: 30 }, () => job('own revision')),
+        { head_sha: 'mine' }
+      ),
       run(3, [job('a'), job('b', 'in_progress'), job('done', 'completed')], { head_sha: 'other' }),
       run(4, [job('c'), job('mac', 'queued', 'macos-15')], { head_sha: 'other', status: 'queued' }),
       run(5, [job('e2e 1-of-14')], { event: 'workflow_dispatch', head_sha: 'other' })

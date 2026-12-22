@@ -19,7 +19,10 @@ const manual = {
   TEST_FILES_JSON: JSON.stringify(specs)
 }
 const plan = (env = {}, source = {}) =>
-  planE2eRequest({ ...manual, ...env }, { sourceSha, workflowBytes: 'e2e', timings: minutes(1), ...source })
+  planE2eRequest(
+    { ...manual, ...env },
+    { sourceSha, workflowBytes: 'e2e', timings: minutes(1), ...source }
+  )
 
 it('splits long requests without losing or repeating a spec', () => {
   expect(planChangedLanes(specs, minutes(1))).toEqual([{ index: 1, count: 1, specs, repeat: 1 }])
@@ -55,7 +58,7 @@ it('keeps dedicated specs out of the changed lanes and sizes their SSH shards', 
 
 it('identifies equal requests and separates anything that changes the evidence', () => {
   const base = plan()
-  expect(plan({ TEST_FILES_JSON: JSON.stringify([...specs].reverse()) }).request_key).toBe(
+  expect(plan({ TEST_FILES_JSON: JSON.stringify(specs.toReversed()) }).request_key).toBe(
     base.request_key
   )
   for (const [env, source] of [
@@ -132,9 +135,7 @@ const api =
     if (path.startsWith('actions/artifacts')) {
       return { artifacts: [item] }
     }
-    return path.includes('/jobs')
-      ? { jobs: [{ name: 'build e2e app', conclusion: build }] }
-      : run
+    return path.includes('/jobs') ? { jobs: [{ name: 'build e2e app', conclusion: build }] } : run
   }
 
 it('reuses only a complete, unexpired build from this repository’s own manual runs', async () => {
