@@ -210,7 +210,7 @@ describe('getPRForBranch', () => {
       pr: {
         number: 42,
         title: 'Hydrated retry branch PR',
-        prRepo: QUIRKY
+        prRepo: { owner: 'stablyai', repo: 'quirky' }
       }
     })
   })
@@ -363,7 +363,7 @@ describe('getPRForBranch', () => {
     expect(pr).toMatchObject({
       number: 42,
       title: 'Open fallback PR',
-      headRepo: ORIGIN_FORK
+      headRepo: { owner: 'origin-owner', repo: 'quirky' }
     })
   })
 

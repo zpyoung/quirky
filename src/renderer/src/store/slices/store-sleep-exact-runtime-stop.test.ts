@@ -176,7 +176,10 @@ describe('shutdownWorktreeTerminals (sleep) — exact runtime stop', () => {
     await store.getState().shutdownWorktreeTerminals(WT1, { expectedRuntimePtyIds: ['terminal-1'] })
 
     expect(mockApi.pty.kill).toHaveBeenCalledWith('terminal-1', { keepHistory: false })
-    expect(unregisterPtyDataHandlers).toHaveBeenCalledWith(ptyIds)
+    expect(unregisterPtyDataHandlers).toHaveBeenCalledWith([
+      'remote:runtime-1@@terminal-1',
+      'terminal-1'
+    ])
   })
 
   it('does not consume a colliding raw PTY guard when a scoped remote PTY wakes', () => {
@@ -221,7 +224,10 @@ describe('shutdownWorktreeTerminals (sleep) — exact runtime stop', () => {
     expect(state.suppressedPtyExitIds[legacyPtyId]).toBeUndefined()
     expect(state.suppressedPtyExitIds[scopedPtyId]).toBeUndefined()
     expect(state.pendingPaneAccountRestarts).toEqual({ [scopedPtyId]: 'codex' })
-    expect(state.codexRestartNoticeByPtyId[scopedPtyId]).toEqual(notice)
+    expect(state.codexRestartNoticeByPtyId[scopedPtyId]).toEqual({
+      previousAccountLabel: 'old',
+      nextAccountLabel: 'new'
+    })
     expect(state.migrationUnsupportedByPtyId[scopedPtyId]?.ptyId).toBe(scopedPtyId)
   })
 

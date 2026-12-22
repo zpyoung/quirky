@@ -147,7 +147,10 @@ describe('getPRForBranch', () => {
     )
 
     // Why: the suite bridge returns getOwnerRepoForRemote fixtures as-is (no host pin).
-    await expect(getRepoUpstream('/repo-root')).resolves.toEqual(QUIRKY)
+    await expect(getRepoUpstream('/repo-root')).resolves.toEqual({
+      owner: 'stablyai',
+      repo: 'quirky'
+    })
 
     expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
   })

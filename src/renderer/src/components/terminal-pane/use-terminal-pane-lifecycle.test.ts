@@ -253,7 +253,7 @@ describe('createQueuedStartupConsumer', () => {
 
 describe('splitPaneWithOneShotStartup', () => {
   type Deps = { startup?: { command: string; env?: Record<string, string> } | null }
-  const setup = { command: 'quirky setup', env: { QUIRKY_ROLE: 'setup' } }
+  const setup = () => ({ command: 'quirky setup', env: { QUIRKY_ROLE: 'setup' } })
 
   function observeSplit(deps: Deps, startup: NonNullable<Deps['startup']>, id: number) {
     const seen: Deps['startup'][] = []
@@ -267,21 +267,21 @@ describe('splitPaneWithOneShotStartup', () => {
   it('only exposes startup to the intentional split and clears it afterwards', () => {
     const deps: Deps = { startup: null }
 
-    const { pane, seen } = observeSplit(deps, setup, 2)
+    const { pane, seen } = observeSplit(deps, setup(), 2)
 
     expect(pane).toEqual({ id: 2 })
-    expect(seen).toEqual([setup])
+    expect(seen).toEqual([setup()])
     expect(deps.startup).toBeNull()
   })
 
   it('isolates startup payloads across sequential calls (setup then issue)', () => {
     const deps: Deps = { startup: null }
 
-    const first = observeSplit(deps, setup, 2)
+    const first = observeSplit(deps, setup(), 2)
     expect(deps.startup).toBeNull()
     const second = observeSplit(deps, { command: 'quirky issue' }, 3)
 
-    expect([...first.seen, ...second.seen]).toEqual([setup, { command: 'quirky issue' }])
+    expect([...first.seen, ...second.seen]).toEqual([setup(), { command: 'quirky issue' }])
     expect(deps.startup).toBeNull()
 
     const userSplitObservedStartup = ((splitPane: () => { id: number }) => {

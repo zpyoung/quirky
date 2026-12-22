@@ -60,7 +60,7 @@ describe('omittedHostIds selector annotation', () => {
     await run('terminal list --json')
 
     const { hostScope } = loggedJson().result
-    expect(hostScope.omittedHostIds).toEqual(RUNTIME_GAPS)
+    expect(hostScope.omittedHostIds).toEqual(['runtime:env-paired', 'runtime:env-retired'])
     expect(hostScope.omittedHostSelectors).toEqual([
       { hostId: 'runtime:env-paired', selector: '--environment m4air' },
       { hostId: 'runtime:env-retired', selector: null }

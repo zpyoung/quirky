@@ -153,8 +153,8 @@ describe('getPRForBranch', () => {
     expect(pr?.number).toBe(42)
     expect(pr?.state).toBe('open')
     expect(pr?.mergeable).toBe('MERGEABLE')
-    expect(pr?.prRepo).toEqual(ACME)
-    expect(pr?.headRepo).toEqual(ACME)
+    expect(pr?.prRepo).toEqual({ owner: 'acme', repo: 'widgets' })
+    expect(pr?.headRepo).toEqual({ owner: 'acme', repo: 'widgets' })
   })
 
   it('resolves fork PRs from the upstream PR repo with the origin head owner', async () => {
@@ -179,7 +179,7 @@ describe('getPRForBranch', () => {
     )
     expect(pr).toMatchObject({
       number: 1738,
-      prRepo: QUIRKY,
+      prRepo: { owner: 'stablyai', repo: 'quirky' },
       headRepo: { owner: 'fork', repo: 'quirky' }
     })
   })
@@ -389,7 +389,7 @@ describe('getPRForBranch with a tracked upstream remote', () => {
     expect(pr).toMatchObject({
       number: fork.number,
       title: fork.title,
-      prRepo: QUIRKY,
+      prRepo: { owner: 'stablyai', repo: 'quirky' },
       headRepo: { owner: fork.forkOwner, repo: 'quirky' }
     })
   })

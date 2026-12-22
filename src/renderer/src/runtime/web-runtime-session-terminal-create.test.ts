@@ -512,7 +512,7 @@ describe('createWebRuntimeSessionTerminal legacy create', () => {
 
   it('preserves the opaque legacy resume payload on an old host', async () => {
     const runtimeCall = host([], { 'session.tabs.createTerminal': () => legacyCreated() })
-    const launch = {
+    const launch = () => ({
       command: "codex resume 'session-1'",
       env: { CODEX_PROFILE: 'captured' },
       launchConfig: {
@@ -521,11 +521,11 @@ describe('createWebRuntimeSessionTerminal legacy create', () => {
         agentEnv: { CODEX_PROFILE: 'captured' }
       },
       launchAgent: 'codex' as const
-    }
+    })
 
     await expect(
       create({
-        ...launch,
+        ...launch(),
         agentSessionKind: 'resume',
         providerSession: { key: 'session_id', id: 'session-1' }
       })
@@ -533,7 +533,7 @@ describe('createWebRuntimeSessionTerminal legacy create', () => {
 
     expect(runtimeCall).toHaveBeenNthCalledWith(
       2,
-      sessionRequest('session.tabs.createTerminal', legacyParams(launch))
+      sessionRequest('session.tabs.createTerminal', legacyParams(launch()))
     )
   })
 

@@ -147,7 +147,11 @@ describe('quirky cli terminal commands', () => {
     await run('terminal read --terminal term_worker --limit 120 --json')
 
     expect(callMock).toHaveBeenCalledWith('terminal.read', { terminal: 'term_worker', limit: 120 })
-    expect(loggedJson().result.terminal.tail).toEqual(tail)
+    expect(loggedJson().result.terminal.tail).toEqual([
+      'Claude Code',
+      'Checking files',
+      'Waiting for input'
+    ])
   })
 
   it('uses the resolved enclosing worktree for terminal consumers', async () => {

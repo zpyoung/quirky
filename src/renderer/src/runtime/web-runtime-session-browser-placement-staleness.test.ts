@@ -50,7 +50,9 @@ describe('browser placement against a stale capability cache', () => {
     expect(preparePlacement).toHaveBeenCalledWith(
       expect.objectContaining({ selector: ENVIRONMENT_ID, preference: 'auto' })
     )
-    expect(runtimeCall.mock.calls[0]?.[0].params).toMatchObject({ placement: CLIENT })
+    expect(runtimeCall.mock.calls[0]?.[0].params).toMatchObject({
+      placement: { kind: 'client', browserHostClientId: 'browser-client-a' }
+    })
   })
 
   it('re-marks the staged pane client-hosted once the live placement outvotes the cache', async () => {

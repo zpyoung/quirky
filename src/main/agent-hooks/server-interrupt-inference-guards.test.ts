@@ -38,17 +38,20 @@ describe('what an inferred interrupt accepts and refuses', () => {
   it('keeps Codex lead state terminal after a confirmed interrupt', () => {
     const listener = vi.fn()
     server.setListener(listener)
-    const providerSession = { key: 'session_id' as const, id: 'codex-interrupt-session-1' }
+    const providerSession = () => ({
+      key: 'session_id' as const,
+      id: 'codex-interrupt-session-1'
+    })
     relayStatus(
       server,
       { state: 'working', prompt: 'long task', agentType: 'codex', model: 'gpt-5.6-sol' },
-      { providerSession, hookEventName: 'UserPromptSubmit' }
+      { providerSession: providerSession(), hookEventName: 'UserPromptSubmit' }
     )
     at(1_500)
     relayStatus(
       server,
       { state: 'done', prompt: 'long task', agentType: 'codex', interrupted: true },
-      { providerSession, hookEventName: 'Interrupt' }
+      { providerSession: providerSession(), hookEventName: 'Interrupt' }
     )
 
     expect(server.getStatusSnapshot()).toEqual([
@@ -57,7 +60,7 @@ describe('what an inferred interrupt accepts and refuses', () => {
         state: 'done',
         prompt: 'long task',
         agentType: 'codex',
-        providerSession,
+        providerSession: providerSession(),
         interrupted: true,
         receivedAt: 1_500,
         stateStartedAt: 1_500
@@ -66,7 +69,7 @@ describe('what an inferred interrupt accepts and refuses', () => {
     expect(listener).toHaveBeenLastCalledWith(
       expect.objectContaining({
         paneKey: PANE,
-        providerSession,
+        providerSession: providerSession(),
         payload: expect.objectContaining({ state: 'done', interrupted: true })
       })
     )
