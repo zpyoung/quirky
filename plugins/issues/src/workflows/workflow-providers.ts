@@ -100,14 +100,23 @@ export async function workflowProviders(
     }
     return response.result
   }
+  const unavailable: Record<string, string> = {}
+  const missing =
+    <T>(fallback: T, ...names: string[]) =>
+    (error: unknown) => {
+      for (const name of names) {
+        unavailable[name] = error instanceof Error ? error.message : String(error)
+      }
+      return fallback
+    }
   const [library, plan, bots] = await Promise.all([
     send(pipelines, 'workflows.catalog', {})
       .then((data) => z.strictObject({ items: z.array(pipeline) }).parse(data).items)
-      .catch(() => null),
+      .catch(missing(null, 'pipelines')),
     send(provider, 'workflows.catalog', {})
       .then((data) => planning.parse(data))
-      .catch(() => null),
-    context.botItems.list({ projectKey }).catch(() => [])
+      .catch(missing(null, 'repos', 'workstreams')),
+    context.botItems.list({ projectKey }).catch(missing([], 'bots'))
   ])
   const repos = projectIdentityFor(projectKey, catalog)?.sourceRepoIds ?? []
   const repo = (id: string) =>
@@ -235,5 +244,12 @@ export async function workflowProviders(
     attention: (scope) => workflowAttention(scope, projectKey),
     review: workflowRepository(context.repositoryReviews, projectKey, repos, check)
   }
-  return { ports, validation }
+  const listing = {
+    pipelines: library ?? [],
+    repos: repos.flatMap((id) => repo(id) ?? []),
+    workstreams: plan?.workstreams ?? [],
+    bots,
+    unavailable
+  }
+  return { ports, validation, listing }
 }

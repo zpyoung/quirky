@@ -15,14 +15,18 @@ Those pilots use one explicitly chosen project. Changing the project requires re
 the host and reviewing permissions again.
 
 For a worker that needs several projects, declare `projects@1` and `projects:read`.
-On the owning host, set the exact project and folder keys for each plugin before
-starting Quirky. For example, a notebook plugin could use the following grant.
+The owner then selects them in Settings → Plugins → Choose projects, or on a headless host with
+`quirky plugin grant lab.notebook --project project:p1 --project folder:f1`. Until a project is
+selected, the plugin stays listed but none of its code runs. If the owner changes only the
+selection of an approved plugin, the approval carries over.
+
+An environment variable set before starting Quirky fixes the grant and overrides Settings.
 
 ```sh
 export QUIRKY_PLUGIN_PROJECT_SCOPES='{"lab.notebook":["project:p1","folder:f1"]}'
 ```
 
-Review and enable the plugin after every grant change. A missing, empty or invalid
+Review and enable the plugin after changing the variable. A missing, empty or invalid
 grant fails closed, even when the single-project development variable is set.
 `await ctx.projects.catalog()` returns the approved keys, matching project, repository,
 folder and worktree identities, their group ancestry and any explicitly granted keys

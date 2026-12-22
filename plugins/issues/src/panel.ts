@@ -103,6 +103,7 @@ const ownerProject = new Set([
   'start.cancel',
   'start.pending',
   'agent.options',
+  'workflow.options',
   'agent.start'
 ])
 const ownerRule = new Set([

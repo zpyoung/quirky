@@ -42,12 +42,13 @@ function fakeApprovals() {
 
 it('starts the run whose offer the owner approved from their inbox', async () => {
   const h = workflowHarness()
+  installExchange(h.store.connection())
   const host = fakeApprovals()
   h.saveWorkflow(hotBugs())
   const issue = await h.fileIssue('Lock leak', { priority: 'urgent' })
   await h.settle()
 
-  await publishOwnerRequests(h.store, host.context, QUIRKY_KEY, check)
+  expect(await publishOwnerRequests(h.store, host.context, QUIRKY_KEY, check)).toBe(0)
   host.answer(host.submit.mock.calls[0]?.[0].correlationId ?? '', 'approve')
   await applyOwnerAnswers(h.store, host.context, QUIRKY_KEY, h.engine, check)
   await h.settle()
@@ -58,6 +59,7 @@ it('starts the run whose offer the owner approved from their inbox', async () =>
 
 it('drops an answer to rule text that has since been replaced', async () => {
   const h = workflowHarness()
+  installExchange(h.store.connection())
   const host = fakeApprovals()
   const uid = h.saveWorkflow(hotBugs())
   const propose = (name: string) =>
@@ -72,7 +74,7 @@ it('drops an answer to rule text that has since been replaced', async () => {
       HUMAN
     )
   propose('First')
-  await publishOwnerRequests(h.store, host.context, QUIRKY_KEY, check)
+  expect(await publishOwnerRequests(h.store, host.context, QUIRKY_KEY, check)).toBe(0)
   const stale = host.submit.mock.calls[0]?.[0]
   propose('Second')
 

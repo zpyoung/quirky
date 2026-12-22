@@ -8,6 +8,8 @@ import type { IssueActor, IssueRecord } from './issue-types'
 import { beginWork, releaseIssueStart, reserveIssueStart } from './issues-claim'
 import { IssuesError } from './issues-error'
 import { upsertLink } from './issues-relations'
+import { writeActivity } from './issues-activity'
+import { RELEASED_START_NOTE } from './issue-start-prompt'
 import { requireIssue } from './issues-row-mapping'
 import { digest } from './profile.mjs'
 import type { ProjectCatalog } from './projects'
@@ -16,11 +18,14 @@ import { withLiveMarker } from './live-markers'
 type StartHost = Pick<Context, 'contracts' | 'sessions' | 'workspaces'>
 
 const actor: IssueActor = { kind: 'human' }
+const PROMPT_MISSED =
+  'The agent started but did not receive the prompt. Open the session and send it.'
+const RELEASED = 'The owner released this start. Start the issue again to try once more.'
 const inFlight = new Set<string>()
 
 type Refusal = { status: 'refused'; reason: string; code?: string }
 type Outcome =
-  | { status: 'applied'; issue: IssueRecord }
+  | { status: 'applied'; issue: IssueRecord; notice?: string }
   | Refusal
   | { status: 'uncertain'; reason: string }
 
@@ -74,7 +79,7 @@ function leftoverWorktree(scope: IssueWriteScope, uid: string, catalog: ProjectC
   const rows = scope.db
     .prepare(
       `SELECT workspace_id, host_id, branch FROM agent_starts
-       WHERE issue_uid=? AND status='refused' AND branch IS NOT NULL ORDER BY updated_at DESC`
+       WHERE issue_uid=? AND status IN ('refused','canceled') AND branch IS NOT NULL ORDER BY updated_at DESC`
     )
     .all(uid)
   return rows.find((row) => catalog.worktrees.some((tree) => tree.id === row.workspace_id))
@@ -151,7 +156,12 @@ function release(store: IssueStore, request: StartRequest, refusal: Refusal): Re
   return refusal
 }
 
-function commit(store: IssueStore, request: StartRequest, sessionId: string): IssueRecord {
+function commit(
+  store: IssueStore,
+  request: StartRequest,
+  sessionId: string,
+  promptMissed = false
+): IssueRecord {
   const { projectKey, uid, operationId, mode } = request
   return store.write(Date.now(), (scope) => {
     const row = readStart(scope.db, projectKey, operationId)
@@ -192,10 +202,11 @@ function commit(store: IssueStore, request: StartRequest, sessionId: string): Is
     )
     scope.db
       .prepare(
-        `UPDATE agent_starts SET status='applied', reservation=NULL, session_id=?, updated_at=?
+        `UPDATE agent_starts
+         SET status='applied', reservation=NULL, session_id=?, prompt_missed=?, updated_at=?
          WHERE project_key=? AND operation=?`
       )
-      .run(sessionId, scope.now, projectKey, operationId)
+      .run(sessionId, promptMissed ? 1 : 0, scope.now, projectKey, operationId)
     scope.touch(projectKey)
     return requireIssue(scope.db, uid)
   }).value
@@ -275,11 +286,11 @@ async function dispatch(
     ...(row.host_id ? { hostId: row.host_id } : {}),
     agent: row.agent ?? '',
     title: `${issue.id} ${issue.title}`.slice(0, 200),
-    prompt,
-    interactive: true
+    prompt
   })
   if (launched.status === 'started') {
-    return { status: 'applied', issue: commit(store, request, launched.sessionId) }
+    const missed = launched.promptDelivered === false
+    return { status: 'applied', issue: commit(store, request, launched.sessionId, missed) }
   }
   const kept = created || (request.mode === 'worktree' && row.branch)
   return settle(
@@ -320,10 +331,16 @@ export async function startAgent(
       issue: withLiveMarker(
         store.connection(),
         scopedIssue(store.connection(), projectKey, request.uid)
-      )
+      ),
+      ...(readStart(store.connection(), projectKey, operationId)?.prompt_missed
+        ? { notice: PROMPT_MISSED }
+        : {})
     })
     if (prior?.status === 'applied') {
       return applied()
+    }
+    if (prior?.status === 'canceled') {
+      return refused('canceled', RELEASED)
     }
     const retry = prior?.status === 'uncertain'
     if (!retry) {
@@ -347,4 +364,38 @@ export async function startAgent(
   } finally {
     inFlight.delete(key)
   }
+}
+
+/**
+ * Frees an issue held by a start the host can never account for, on the owner's word that no
+ * agent is running. The operation stays spent, so replaying it starts nothing.
+ */
+export function releaseAgentStart(store: IssueStore, input: unknown): Refusal {
+  const { projectKey, uid, operationId } = startRequest.parse(input)
+  if (inFlight.has(JSON.stringify([projectKey, operationId]))) {
+    throw new IssuesError('conflict', 'This start is still running. Wait for it to finish.')
+  }
+  return store.write(Date.now(), (scope) => {
+    const row = readStart(scope.db, projectKey, operationId)
+    if (row?.status !== 'uncertain') {
+      throw new IssuesError('conflict', 'Only an unconfirmed start can be released')
+    }
+    if (row.reservation) {
+      releaseIssueStart(scope, row.reservation)
+    }
+    scope.db
+      .prepare(
+        `UPDATE agent_starts SET status='canceled', reservation=NULL, updated_at=?
+         WHERE project_key=? AND operation=?`
+      )
+      .run(scope.now, projectKey, operationId)
+    writeActivity(scope, {
+      subjectUid: scopedIssue(scope.db, projectKey, uid).uid,
+      actor,
+      type: 'comment',
+      body: RELEASED_START_NOTE
+    })
+    scope.touch(projectKey)
+    return refused('canceled', RELEASED)
+  }).value
 }

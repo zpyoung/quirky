@@ -161,24 +161,23 @@ test('opens a project draft with the current editor location and protects existi
       { filePath: join(repo, relativePath), relativePath, line, mac: process.platform === 'darwin' }
     )
   expect(await compose('README.md', 3)).toBe(true)
-  const frame = page.frameLocator('iframe[title="Issues"]')
+  const dialog = page.getByRole('dialog', { name: 'New issue' })
+  const frame = dialog.frameLocator('iframe[title="Issues"]')
   const title = frame.getByLabel('Title', { exact: true })
   const location = frame.getByLabel('Location', { exact: true })
-  await expect(frame.getByLabel('Project or folder', { exact: true })).toHaveValue(
-    `project:repo:${repoId}`,
-    { timeout: 15000 }
-  )
-  await expect(location).toHaveValue('README.md:3')
+  await expect(location).toHaveValue('README.md:3', { timeout: 15000 })
+  // The active project is already chosen, so the form offers no chooser.
+  await expect(frame.getByLabel('File in', { exact: true })).toHaveCount(0)
   await title.fill('Explain this paragraph')
   await location.fill('README.md:2')
-  await frame.getByRole('button', { name: 'Issues', exact: true }).dispatchEvent('click')
-  await expect(title).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
   expect(await compose('CLAUDE.md', 1)).toBe(true)
   await expect(title).toHaveValue('Explain this paragraph')
   await expect(location).toHaveValue('README.md:2')
   const capture = await page.context().newCDPSession(page)
   try {
-    await captureIssuePanel(page, capture, 'issues-editor-reference')
+    await captureIssuePanel(page, capture, 'issues-editor-reference', frame)
   } finally {
     await capture.detach()
   }

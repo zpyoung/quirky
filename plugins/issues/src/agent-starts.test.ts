@@ -1,7 +1,8 @@
 import type { SessionsContext, WorkspacesContext } from '@quirky/plugin-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { pendingAgentStarts } from './agent-start-records'
-import { startAgent } from './agent-starts'
+import { releaseAgentStart, startAgent } from './agent-starts'
+import { buildIssueStartPrompt } from './issue-start-prompt'
 import { IssueStore } from './issue-store'
 import { fixtureCatalog, HUMAN, memoryStore, QUIRKY_KEY } from './issues-fixtures'
 import { IssuesService } from './issues-service'
@@ -107,6 +108,10 @@ describe('agent starts', () => {
     expect(host.createWorktree).toHaveBeenCalledTimes(row.worktrees)
     expect(host.launch).toHaveBeenCalledTimes(row.launches)
     expect(host.send).toHaveBeenCalledTimes(row.sends)
+    if (row.launches) {
+      // Left out so the host picks chat or terminal from the owner's default.
+      expect(host.launch.mock.calls[0]?.[0]).not.toHaveProperty('interactive')
+    }
     const { issue } = await service.get({ id })
     expect(issue.status).toBe('in_progress')
     expect(issue.linkedWork.filter((work) => work.kind === 'session')).toHaveLength(1)
@@ -181,6 +186,54 @@ describe('agent starts', () => {
     expect(lost?.operationId).not.toBe(refusedCall?.operationId)
     expect(retried).toEqual(lost)
     expect(retried?.branch).toBe('fresh')
+  })
+
+  it('applies a start whose prompt never arrived, and says so again on replay', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    host.launch.mockResolvedValueOnce({
+      status: 'started',
+      sessionId: 'session-1',
+      surface: 'chat',
+      agent: 'claude',
+      model: null,
+      startedAt: '2026-12-21T00:00:00.000Z',
+      promptDelivered: false
+    })
+    const input = { ...request, mode: 'worktree' }
+
+    const first = await startAgent(store, host.context, catalog, input)
+    const replay = await startAgent(store, host.context, catalog, input)
+
+    const notice = expect.stringContaining('did not receive the prompt')
+    expect(first).toMatchObject({ status: 'applied', notice })
+    expect(replay).toMatchObject({ status: 'applied', notice })
+    const { issue } = await service.get({ id })
+    expect(issue.linkedWork.some((work) => work.kind === 'session')).toBe(true)
+  })
+
+  it('lets the owner release an unconfirmed start, but not while it runs', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    const input = { ...request, mode: 'worktree' }
+    host.launch.mockImplementationOnce(async () => {
+      expect(() => releaseAgentStart(store, input)).toThrow('still running')
+      throw new Error('reply lost')
+    })
+    await startAgent(store, host.context, catalog, input)
+
+    expect(releaseAgentStart(store, input)).toMatchObject({ code: 'canceled' })
+
+    expect(await startAgent(store, host.context, catalog, input)).toMatchObject({
+      status: 'refused',
+      code: 'canceled'
+    })
+    expect(host.launch).toHaveBeenCalledTimes(1)
+    const { activity } = await service.get({ id })
+    expect(activity.at(-1)?.body).toContain('no agent is running')
+    const { issue } = await service.get({ id })
+    expect(buildIssueStartPrompt(issue, activity)).not.toContain('no agent is running')
+    await expect(service.reserveStart({ id }, HUMAN)).resolves.toHaveProperty('reservationId')
   })
 
   it('clears the marker when the session ends, and not when the host fails to answer', async () => {

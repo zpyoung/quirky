@@ -1,3 +1,4 @@
+import { liveMarker } from './live-marker.js'
 import { panelMessages } from './messages.js'
 
 export const { t, language } = panelMessages(document.documentElement.lang || navigator.language)
@@ -105,7 +106,7 @@ export const priorities = ['none', 'low', 'medium', 'high', 'urgent']
 export const kinds = ['bug', 'task', 'test_gap', 'idea']
 export const reasons = ['wont_do', 'duplicate', 'already_fixed', 'cannot_reproduce']
 export function issueRow(item, open, description) {
-  return button(
+  const row = button(
     [
       element('span', { class: 'mono muted' }, item.id),
       element(
@@ -116,6 +117,7 @@ export function issueRow(item, open, description) {
           item.kind && words(item.kind),
           item.priority && item.priority !== 'none' ? words(item.priority) : null,
           Array.isArray(item.labels) ? item.labels.map((l) => l.name).join(', ') : item.labels,
+          liveMarker(item.live),
           description
         )
       ),
@@ -124,4 +126,9 @@ export function issueRow(item, open, description) {
     () => open(item.id),
     'row'
   )
+  if (item.uid) {
+    row.dataset.issue = item.uid
+    row.dataset.id = item.id
+  }
+  return row
 }

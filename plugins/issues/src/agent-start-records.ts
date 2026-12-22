@@ -21,7 +21,7 @@ const startRow = z.object({
   digest: z.string(),
   issue_uid: z.string(),
   request: z.string(),
-  status: z.enum(['uncertain', 'applied', 'refused']),
+  status: z.enum(['uncertain', 'applied', 'refused', 'canceled']),
   attempt: z.number(),
   reservation: nullableText,
   agent: nullableText,
@@ -29,6 +29,7 @@ const startRow = z.object({
   host_id: nullableText,
   branch: nullableText,
   session_id: nullableText,
+  prompt_missed: z.number(),
   updated_at: z.number()
 })
 export type StartRow = z.infer<typeof startRow>
@@ -40,10 +41,12 @@ export function readStart(db: DatabaseSync, projectKey: string, operationId: str
   return row ? startRow.parse(row) : null
 }
 
-/** The request behind an uncertain start the owner is checking from Reviews. */
+/** The request behind a start Reviews listed, unless the host has since refused it. */
 export function uncertainStartRequest(db: DatabaseSync, projectKey: string, digest: string) {
   const row = db
-    .prepare('SELECT request FROM agent_starts WHERE project_key=? AND digest=?')
+    .prepare(
+      "SELECT request FROM agent_starts WHERE project_key=? AND digest=? AND status<>'refused'"
+    )
     .get(projectKey, digest)
   return row ? startRequest.parse(JSON.parse(String(row.request))) : null
 }

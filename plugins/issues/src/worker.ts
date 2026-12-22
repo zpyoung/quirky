@@ -1,6 +1,6 @@
 import { agentOptions } from './agent-start-options'
 import { pendingAgentStarts, uncertainStartRequest } from './agent-start-records'
-import { startAgent } from './agent-starts'
+import { releaseAgentStart, startAgent } from './agent-starts'
 import { withLiveMarker, withRowMarkers } from './live-markers'
 import { recordConsult } from './consult-decisions'
 import { inspectHolds, resolveHold } from './import-holds'
@@ -10,6 +10,7 @@ import { inbox, notices } from './panel-inbox'
 import { avatarActionResult, avatarExport } from './avatar-exports'
 import { runTool } from './tools'
 import { automationJob } from './workflows/workflow-job'
+import { workflowOptions } from './workflows/workflow-options'
 import { workflowProviders } from './workflows/workflow-providers'
 import { IssueTargetSchema } from './issues-params'
 import { z } from 'zod'
@@ -70,12 +71,12 @@ const actions: Record<string, Action> = {
 
 let disposed = false
 
-/** `start.approve` on an agent start's digest is how Reviews checks its outcome. */
+/** Reviews checks or releases an agent start through the calls it uses for work requests. */
 function agentStartInput(store: IssueStore, id: string, input: unknown) {
   if (id === 'agent.start') {
     return z.record(z.string(), z.unknown()).parse(input)
   }
-  if (id !== 'start.approve') {
+  if (id !== 'start.approve' && id !== 'start.cancel') {
     return null
   }
   const { projectKey, digest } = z
@@ -189,7 +190,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       }
     }
     const agentStart = agentStartInput(store, id, input)
-    if (id === 'agent.options' || agentStart) {
+    if (id === 'agent.options' || id === 'workflow.options' || agentStart) {
       const key = caller.projectKeys[0]
       if (!tool || caller.kind !== 'desktop' || caller.projectKeys.length !== 1 || !key) {
         throw new Error('scope_denied')
@@ -199,7 +200,10 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       }
       if (agentStart) {
         const { projectKey } = z.object({ projectKey: z.literal(key) }).parse(agentStart)
-        const value = await startAgent(store, context, catalog, { ...agentStart, projectKey })
+        const value =
+          id === 'start.cancel'
+            ? releaseAgentStart(store, agentStart)
+            : await startAgent(store, context, catalog, { ...agentStart, projectKey })
         return { ok: true, value }
       }
     }
@@ -217,6 +221,10 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
     if (id === 'agent.options') {
       const value = await agentOptions(context, service, catalog, caller.projectKeys[0], input)
       return { ok: true, value }
+    }
+    if (id === 'workflow.options') {
+      const [key] = caller.projectKeys
+      return { ok: true, value: await workflowOptions(store, context, catalog, key, input) }
     }
     const actor = toolActor(caller, catalog)
     const workflow = workflowCommands.find((command) => command.id === id)

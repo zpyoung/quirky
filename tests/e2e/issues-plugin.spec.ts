@@ -171,18 +171,22 @@ for (const disable of ['tracker', 'all plugins']) {
         decision: 'approve'
       })
     }, key)
-    const frame = page.frameLocator('iframe[title="Issues"]')
+    const dialog = page.getByRole('dialog', { name: 'New issue' })
+    const compose = dialog.frameLocator('iframe[title="Issues"]')
     await expect.poll(() => press('n')).toBe(true)
-    const title = frame.getByLabel('Title', { exact: true })
+    const title = compose.getByLabel('Title', { exact: true })
     await expect(title).toBeEditable({ timeout: 20000 })
     await title.fill('Keep this draft when I return to the list')
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
     expect(await press('y')).toBe(true)
-    await expect(frame.getByText('No issues here.', { exact: false })).toBeVisible()
+    const list = page.frameLocator('iframe[title="Issues"]')
+    await expect(list.getByText('No issues here.', { exact: false })).toBeVisible()
     expect(await press('n')).toBe(true)
     await expect(title).toHaveValue('Keep this draft when I return to the list')
     const cdp = await page.context().newCDPSession(page)
     try {
-      await captureIssuePanel(page, cdp, 'issues-shortcut-draft')
+      await captureIssuePanel(page, cdp, 'issues-shortcut-draft', compose)
     } finally {
       await cdp.detach()
     }

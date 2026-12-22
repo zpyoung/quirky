@@ -335,7 +335,7 @@ CREATE TABLE agent_starts (
   project_key TEXT NOT NULL, operation TEXT NOT NULL, digest TEXT NOT NULL,
   issue_uid TEXT NOT NULL, request TEXT NOT NULL, status TEXT NOT NULL, attempt INTEGER NOT NULL,
   reservation TEXT, agent TEXT, workspace_id TEXT, host_id TEXT, branch TEXT,
-  session_id TEXT, session_ended INTEGER NOT NULL DEFAULT 0, checked_at INTEGER NOT NULL DEFAULT 0,
+  session_id TEXT, session_ended INTEGER NOT NULL DEFAULT 0, prompt_missed INTEGER NOT NULL DEFAULT 0, checked_at INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (project_key, operation)
 ) STRICT;
