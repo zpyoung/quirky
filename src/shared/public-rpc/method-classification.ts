@@ -220,6 +220,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'runtime.clientEvents.': internal('desktop and mobile client event stream'),
   'sidebarInputs.': internal('sidebar input feed'),
   'sidebarSession.': internal('sidebar input feed'),
+  'unsavedText.': internal('unsaved editor text from open windows before a revert'),
   'updater.': internal('desktop app updater'),
 
   // Reachable only through `quirky rpc`.

@@ -51,6 +51,7 @@ import { SPEECH_METHODS } from './speech/speech'
 import { CLIENT_FOCUS_METHODS } from './client-focus'
 import { CLIENT_UI_METHODS } from './client-ui'
 import { CLIENT_EVENT_METHODS } from './client-events'
+import { UNSAVED_TEXT_METHODS } from '../../../native-chat/turn-review/unsaved-text/unsaved-text-rpc-methods'
 import { WORKSPACE_PORT_METHODS } from './workspace-ports'
 import { WORKSPACE_CLEANUP_METHODS } from './workspace-cleanup'
 import { PLUGIN_METHODS } from './plugins'
@@ -199,6 +200,7 @@ const RPC_METHOD_GROUPS = [
   MOBILE_WEB_BUNDLE_METHODS,
   RUNTIME_CLIENT_CAPABILITY_METHODS,
   CLIENT_EVENT_METHODS,
+  UNSAVED_TEXT_METHODS,
   CLIENT_FOCUS_METHODS,
   CLIENT_UI_METHODS,
   UI_ACTION_METHODS,
