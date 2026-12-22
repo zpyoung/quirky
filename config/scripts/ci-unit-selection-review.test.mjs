@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { balanceFiles } from './ci-shard-assignment.mjs'
-import { UNIT_PLAN_VERSION, unitPlanDigest, unitShardMatrix } from './ci-unit-plan-evidence.mjs'
+import { UNIT_PLAN_VERSION, unitPlanDigest } from './ci-unit-plan-evidence.mjs'
 import { reviewUnitSelection } from './ci-unit-selection-review.mjs'
 
 const run = { sourceSha: 'sha', runId: '1', runAttempt: '2' }
@@ -8,9 +8,17 @@ const baselineSha256 = 'a'.repeat(64)
 
 function evidence(
   mode,
-  { files = ['a', 'b'], count = mode === 'selected' ? 1 : 2, failing, planned = true } = {}
+  {
+    files = ['a', 'b'],
+    count = mode === 'selected' ? 1 : 2,
+    failing,
+    planned = true,
+    integration = false,
+    candidates,
+    arches
+  } = {}
 ) {
-  const candidateFiles = mode === 'full' ? files : files.slice(0, 1)
+  const candidateFiles = candidates ?? (mode === 'full' ? files : files.slice(0, 1))
   const executionFiles = mode === 'selected' ? candidateFiles : files
   const baseSha = planned ? 'base' : null
   const planBytes = planned
@@ -25,7 +33,11 @@ function evidence(
         candidateFiles,
         executionFiles,
         files,
-        shards: unitShardMatrix(count)
+        shards: Array.from({ length: count }, (_, index) => ({
+          index: index + 1,
+          count,
+          ...(integration && index === 0 ? { lane: 'integration' } : {})
+        }))
       })
     : null
   const assignment = balanceFiles(executionFiles, count, {})
@@ -47,7 +59,7 @@ function evidence(
       bunVersion: '1.4.3',
       vitestVersion: '5.1.0',
       platform: 'linux',
-      arch: 'x64',
+      arch: arches?.[index] ?? 'x64',
       metric: 'module-duration-v1',
       selectionMode: mode,
       status: shard.files.includes(failing) ? 'failed' : 'passed',
@@ -134,5 +146,76 @@ it('compares a verified selected run with its same-source, same-runtime full ref
   const otherDiscovery = evidence('full', { files: ['a', 'c'], planned: false })
   for (const mismatched of [otherBun, otherDiscovery, reference.slice(0, -1)]) {
     expect(reviewUnitSelection(selected, { reference: mismatched })[0].matchedReference).toBe(false)
+  }
+})
+
+it('keeps mixed ARM ordinary and x64 integration shadow shards in one verified run', () => {
+  const records = evidence('shadow', { integration: true, failing: 'b', arches: ['x64', 'arm64'] })
+  for (const rows of [records, records.toReversed()]) {
+    const review = reviewUnitSelection(rows)
+    expect(review).toHaveLength(1)
+    expect(review[0]).toMatchObject({
+      executionVerified: true,
+      completeFullRun: true,
+      selectionEvaluated: true,
+      missedFailures: ['b'],
+      potentiallyOmittedWorkerMs: 100
+    })
+  }
+})
+
+it('verifies a complete mixed-arch selected plan', () => {
+  const records = evidence('selected', {
+    files: ['a', 'b', 'c'],
+    candidates: ['a', 'b'],
+    count: 2,
+    integration: true,
+    arches: ['x64', 'arm64']
+  })
+  expect(reviewUnitSelection(records)).toHaveLength(1)
+  expect(reviewUnitSelection(records)[0]).toMatchObject({
+    executionVerified: true,
+    completeFullRun: false,
+    selectionEvaluated: false
+  })
+})
+
+it('rejects mixed runs with mismatched roles, runtimes or missing shards', () => {
+  const mixed = evidence('shadow', { integration: true, arches: ['x64', 'arm64'] })
+  const cases = [
+    evidence('shadow', { integration: true, arches: ['arm64', 'arm64'] }),
+    evidence('shadow', {
+      integration: true,
+      files: ['a', 'b', 'c'],
+      count: 3,
+      arches: ['x64', 'arm64', 'x64']
+    }),
+    mixed.slice(0, -1),
+    [mixed[0], mixed[0]],
+    mixed.map((row, index) =>
+      index === 0 ? { ...row, timing: { ...row.timing, bunVersion: '9.9.9' } } : row
+    )
+  ]
+  for (const rows of cases) {
+    expect(
+      reviewUnitSelection(rows).every((row) => !row.executionVerified && !row.selectionEvaluated)
+    ).toBe(true)
+  }
+  expect(reviewUnitSelection(mixed.slice(0, -1))[0]).toMatchObject({ partial: true })
+})
+
+it('does not match a mixed selected run against a differently laid out reference', () => {
+  const selected = evidence('selected', {
+    files: ['a', 'b', 'c'],
+    candidates: ['a', 'b'],
+    count: 2,
+    integration: true,
+    arches: ['x64', 'arm64']
+  })
+  const files = ['a', 'b', 'c']
+  const homogeneous = evidence('full', { files, planned: false })
+  const mixedReference = evidence('full', { files, integration: true, arches: ['x64', 'arm64'] })
+  for (const reference of [homogeneous, mixedReference]) {
+    expect(reviewUnitSelection(selected, { reference })[0].matchedReference).toBe(false)
   }
 })

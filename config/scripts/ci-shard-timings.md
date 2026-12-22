@@ -59,10 +59,12 @@ planner pins the weights alongside the plan, so retrying a shard after a nightly
 refresh cannot move tests between jobs. Without a usable snapshot the planner
 uses the checked-in fallback.
 
-A full run defaults to 14 Linux shards, and pull requests use 24. One runs
+A full run defaults to 14 Linux shards. Pull requests plan 8, 10 or 14 from the hosted
+Linux jobs other work leaves free, and use 14 when that can't be measured. Their ordinary
+shards run on ARM; the nightly full run and both integration lanes stay on x64. One shard runs
 failure-prone integrations separately so a manual retry doesn't repeat an entire
-ordinary shard. Set `QUIRKY_UNIT_FULL_SHARD_COUNT` to `5`, `10` or `14` in
-repository variables to reduce concurrency everywhere. Affected runs size their matrix from estimated worker time, capped
+ordinary shard. Set `QUIRKY_UNIT_FULL_SHARD_COUNT` to `5`, `8`, `10`, `14`, `20`, `22` or `24` in
+repository variables to pin the width everywhere. Affected runs size their matrix from estimated worker time, capped
 at the full count. The same test discovery and coverage checks apply at every width.
 
 ## Current E2E weights

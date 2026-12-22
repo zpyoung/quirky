@@ -27,30 +27,22 @@ afterEach(() => {
 })
 
 it('uses one PR shard for at most two selected files and preserves the full default', () => {
-  // This fork's PR workflow has no e2e caller, so the lane takes the selector's output directly.
   expect(prWorkflow.jobs.e2e).toBeUndefined()
-  const matrix = compileAggregateExpression(lane.strategy.matrix.shard, ['inputs'])
-  for (const [specs, expected] of [
-    [[small[0]], ['1/1']],
-    [small, ['1/1']],
-    [
-      [...small, 'tests/e2e/ssh-quirkyd-workspace-tools.spec.ts'],
-      ['1/2', '2/2']
-    ],
-    [[MANAGED_SSH_E2E_SPEC_PREFIX], ['1/2', '2/2']]
+  const matrix = compileAggregateExpression(lane.strategy.matrix.shard, ['needs'])
+  for (const [testFiles, expected] of [
+    [JSON.stringify([small[0]]), ['1/1']],
+    [JSON.stringify(small), ['1/1']],
+    [JSON.stringify([...small, 'tests/e2e/ssh-quirkyd-workspace-tools.spec.ts']), ['1/2', '2/2']],
+    [JSON.stringify([MANAGED_SSH_E2E_SPEC_PREFIX]), ['1/2', '2/2']],
+    ['', ['1/2', '2/2']]
   ]) {
-    const shards = JSON.stringify(managedSshShards(JSON.stringify(specs)))
+    const shards = JSON.stringify(managedSshShards(testFiles))
     expect(
-      matrix({ inputs: { managed_ssh_shards: shards } })
+      matrix({ needs: { plan: { outputs: { managed_ssh_shards: shards } } } })
         .values()
         .map((item) => item.value)
     ).toEqual(expected)
   }
-  expect(
-    matrix({ inputs: {} })
-      .values()
-      .map((item) => item.value)
-  ).toEqual(['1/2', '2/2'])
 })
 
 it('keeps shared SSH fixtures on the full suite but excludes the experimental sidebar spec', () => {

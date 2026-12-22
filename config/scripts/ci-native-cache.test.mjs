@@ -228,7 +228,7 @@ describe('CI native cache ownership', () => {
           (candidate) => candidate.name === 'Prepare Electron natives for older refs'
         )
         expect(fallback.if).toBe(
-          "steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == ''"
+          "steps.borrow.outcome != 'success' && (steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == '')"
         )
         expect(fallback.uses).toBe('./.github/actions/install-node-dependencies')
         expect(fallback.with['native-runtime']).toBe('electron')

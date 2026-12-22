@@ -5,6 +5,7 @@ import {
   aggregateWorkflow as pr,
   compileAggregateExpression
 } from './pr-aggregate-gate-context.mjs'
+import { UNIT_SHARDS_PLANNED_MARKER } from './ci-linux-runner-share.mjs'
 import { classifyPrJobs, requestedPrUnitMode } from './pr-code-change-scope.mjs'
 
 const workflow = (name) => parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'))
@@ -87,6 +88,19 @@ it('defaults eligible ready PRs to affected tests while retaining stable full sh
   expect(value(code_paths.if, context)).toBe('false')
 })
 
+it('marks preflight only when routing will fan out unit shards, keeping required names', () => {
+  const { preflight, verify } = pr.jobs
+  expect(verify.name).toBe('PR checks passed')
+  expect(preflight.name.startsWith('static analysis and typecheck')).toBe(true)
+  const expression = preflight.name.match(/\$\{\{.*\}\}/s)[0]
+  const contextFor = (outputs) => ({ needs: { code_paths: { result: 'success', outputs } } })
+  expect(value(expression, contextFor({ test: 'true', mobile_ci_tools: 'false' }))).toContain(
+    UNIT_SHARDS_PLANNED_MARKER
+  )
+  expect(value(expression, contextFor({ test: 'true', mobile_ci_tools: 'true' }))).toBe('')
+  expect(value(expression, contextFor({ test: 'false', mobile_ci_tools: 'false' }))).toBe('')
+})
+
 it.each([
   { change: 'Darwin inputs', run_macos: 'true', selected: 'true' },
   { change: 'a proven Darwin exclusion', run_macos: 'false', selected: 'false' },
@@ -128,6 +142,17 @@ it('runs Darwin-only suites once per nightly and never inside the unit matrix', 
   expect(
     Object.values(units.jobs).filter((job) => String(job['runs-on']).startsWith('macos'))
   ).toEqual([])
+})
+
+it('runs ordinary PR shards on ARM while integration lanes and the nightly run stay on x64', () => {
+  const runner = (caller, lane) => {
+    const inputs = inputsFor(caller, { needs: {}, inputs: {}, github: {} })
+    return value(units.jobs.test['runs-on'], { inputs, matrix: { shard: { lane } } })
+  }
+  expect(runner(pr.jobs.test)).toBe('ubuntu-24.04-arm')
+  expect(runner(pr.jobs.test, 'integration')).toBe('ubuntu-latest')
+  expect(units.jobs.relay_integration['runs-on']).toBe('ubuntu-latest')
+  expect(runner(nightly.jobs.full)).toBe('ubuntu-latest')
 })
 
 it('gives re-run shards the same plan artifact and provenance as their successful planner', () => {
