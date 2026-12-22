@@ -42,18 +42,6 @@ function collectLeafIdsInReplayCreationOrder(
   return leafIdsInReplayCreationOrder
 }
 
-export function collectRuntimePaneLeafIds(
-  node: TerminalPaneLayoutNode | null | undefined
-): string[] {
-  if (!node) {
-    return []
-  }
-  if (node.type === 'leaf') {
-    return [node.leafId]
-  }
-  return [...collectRuntimePaneLeafIds(node.first), ...collectRuntimePaneLeafIds(node.second)]
-}
-
 export function resolveRuntimePaneTitleLeafId(
   tabLayout: { root?: TerminalLayoutSnapshot['root'] } | undefined,
   runtimePaneId: string

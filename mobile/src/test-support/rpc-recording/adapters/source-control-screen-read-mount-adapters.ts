@@ -14,6 +14,7 @@ import type {
   MobileGitBranchChangeEntry,
   MobileGitBranchCompareReply
 } from '../../../source-control/git-compare-reply-schema'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 const WORKTREE = 'repo42::/p'
@@ -23,12 +24,7 @@ export const sourceControlScreenReadMountExposures: readonly OperationExposure[]
   hostClientContextExposure
 ]
 
-/**
- * The four source-control reads whose replies no other adapter observes: the Changes screen's
- * status and branch compare, the history list's per-commit file list, and the committed-diff
- * preview. Each is mounted through the hook or screen that owns it rather than through the sender,
- * because the reply these operations return is only visible in what the owner then publishes.
- */
+/** Mounted through the owning hook or screen, where each reply becomes visible. */
 export function sourceControlScreenReadMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -40,8 +36,7 @@ export function sourceControlScreenReadMountAdapters(
         'mobile/src/source-control/use-mobile-source-control-loaders.ts'
       ).useMobileSourceControlLoaders
       let loaders: ReturnType<typeof useLoaders>
-      // Stable across renders: the hook's mount effect keys on the callbacks it was handed, so a
-      // fresh closure per render would re-send the status load and hide the settled state.
+      // Stable across renders: the mount effect keys on these callbacks.
       const reportActionError = (message: string | null): void =>
         effect('source-control.action-error', { message })
       const reportStatusLoadSuccess = (): void => effect('source-control.status-load-success', {})
@@ -56,20 +51,13 @@ export function sourceControlScreenReadMountAdapters(
         })
       })
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'load') {
-            return performHookAction(() => loaders.loadStatus())
-          }
-          throw new Error(`Unknown changes load action: ${name}`)
-        },
-        // The branch compare is loaded by the status load, not by an action, so both states are
-        // projected together: a status reply the reader rejects never reaches the compare at all.
+        action: actionTable('changes load action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          load: () => performHookAction(() => loaders.loadStatus())
+        }),
+        // The status load also loads the branch compare, so project both.
         state: () => ({
           screenState: loaders?.screenState ?? 'unmounted',
           branchCompareState: loaders?.branchCompareState ?? 'unmounted'
@@ -108,25 +96,17 @@ export function sourceControlScreenReadMountAdapters(
         effect
       )
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return screen.mount()
-          }
-          if (name === 'unmount') {
-            return screen.unmount()
-          }
-          if (name === 'expand') {
-            // An inert FlatList never calls `renderItem`, so expanding a commit means rendering one
-            // row through the screen's own callback and calling the handler it put on it.
-            return performHookAction(() => pressFirstCommit(screen.tree()))
-          }
-          throw new Error(`Unknown history commit action: ${name}`)
-        },
+        action: actionTable('history commit action', {
+          mount: () => screen.mount(),
+          remount: () => screen.mount(),
+          unmount: () => screen.unmount(),
+          expand: () =>
+            // An inert FlatList never calls `renderItem`, so render one row and press it.
+            performHookAction(() => pressFirstCommit(screen.tree()))
+        }),
         state: () => ({
           ...projectMountedScreen(screen),
-          // The commit-compare reply is only ever drawn inside a row, so the row is rendered
-          // through the screen's own callback and read back. Without it the file list is
-          // unobservable and the operation has no oracle.
+          // The commit-compare reply is only drawn inside a row, so render the row to observe it.
           commitRow: projectFirstCommitRow(screen.tree())
         }),
         dispose: screen.unmount
@@ -158,20 +138,13 @@ export function sourceControlScreenReadMountAdapters(
         })
       })
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'open') {
-            return performHookAction(() => openers.openBranchDiff(BRANCH_ENTRY))
-          }
-          throw new Error(`Unknown branch diff action: ${name}`)
-        },
-        // The highlighted lines are a rendering of the diff, not an observation of the reply, so the
-        // preview is projected by what it is and how much it carried.
+        action: actionTable('branch diff action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          open: () => performHookAction(() => openers.openBranchDiff(BRANCH_ENTRY))
+        }),
+        // Highlighted lines render the diff and say nothing about the reply.
         state: () => ({ preview: projectBranchDiffPreview(openers?.branchDiffPreview) }),
         dispose: hook.unmount
       }
@@ -238,10 +211,7 @@ function pressFirstCommit(tree: unknown): void {
   press()
 }
 
-/**
- * One row, built by the list's own `renderItem`. An inert FlatList never calls it, so this is the
- * only way either to reach a row's handler or to read what it drew.
- */
+/** An inert FlatList never calls `renderItem`. */
 function renderFirstCommit(tree: unknown): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both members are read back optionally and guarded below; FlatList props are whatever the screen passed.
   const list = renderedElementProps(tree, 'FlatList')[0] as CommitList | undefined

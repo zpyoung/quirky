@@ -75,16 +75,6 @@ export function resolveDefaultSmartMode(input: SmartModeAvailabilityInput): Smar
   return available[0] ?? 'text'
 }
 
-// Keeps a chosen mode valid as availability changes (e.g. the repo switches to a
-// non-git folder), mirroring desktop's snap-to-available effect.
-export function normalizeSmartMode(
-  mode: SmartNameMode,
-  input: SmartModeAvailabilityInput
-): SmartNameMode {
-  const available = resolveAvailableSmartModes(input)
-  return available.includes(mode) ? mode : resolveDefaultSmartMode(input)
-}
-
 export type MrStateFilterOption = { id: MrStateFilter; label: string }
 
 // Desktop getMrStateFilters(): Open · Merged · Closed · All, default 'opened'.
@@ -94,5 +84,3 @@ export const MR_STATE_FILTER_OPTIONS: readonly MrStateFilterOption[] = [
   { id: 'closed', label: 'Closed' },
   { id: 'all', label: 'All' }
 ]
-
-export const DEFAULT_MR_STATE_FILTER: MrStateFilter = 'opened'

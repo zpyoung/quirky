@@ -9,19 +9,6 @@ import {
 } from './mobile-native-chat-row-overlays'
 import type { MobileNativeChatConversation } from './use-mobile-native-chat-conversation-state'
 
-vi.mock('react-native', () => ({
-  Image: 'Image',
-  Modal: 'Modal',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  View: 'View',
-  StyleSheet: { create: (styles: unknown) => styles }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
-vi.mock('lucide-react-native', () => ({ X: 'X' }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
 }))

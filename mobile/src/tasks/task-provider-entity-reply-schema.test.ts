@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { z } from 'zod'
 import {
   assignableUserListSchema,
   detailCheckListSchema,
@@ -10,21 +9,10 @@ import {
   taskCommentWriteEnvelopeSchema,
   taskMutationEnvelopeSchema
 } from './task-provider-entity-reply-schema'
+import { reads, refuses } from './reply-schema-parse.test-fixture'
 
 // The entity claims the four tasks schema modules are built on: which member a row is identified
 // by, which arm sets are closed, and which members keep an explicit null.
-
-function reads<T>(schema: z.ZodType<T, unknown>, value: unknown): T {
-  const parsed = schema.safeParse(value)
-  if (!parsed.success) {
-    throw new Error(`expected a readable reply: ${parsed.error.message}`)
-  }
-  return parsed.data
-}
-
-function refuses(schema: z.ZodType<unknown, unknown>, value: unknown): boolean {
-  return !schema.safeParse(value).success
-}
 
 const COMMENT = { id: 902, author: 'You', body: 'a comment', createdAt: '2020-01-01T00:00:00.000Z' }
 

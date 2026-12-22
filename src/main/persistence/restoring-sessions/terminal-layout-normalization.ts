@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/terminal-tab-types'
 import { isTerminalLeafId } from '../../../shared/stable-pane-id'
 import {
+  collectLayoutLeafCounts,
   collectLayoutLeafIdsInOrder,
   firstLayoutLeafId
 } from '../../../shared/workspace-layout/terminal-pane-tree'
@@ -19,19 +20,6 @@ export type LayoutLeafNormalization = {
   snapshot: TerminalLayoutSnapshot
   changed: boolean
   leafIdByInputLeafId: Map<string, string>
-}
-
-export function collectLayoutLeafCounts(
-  node: TerminalPaneLayoutNode,
-  counts = new Map<string, number>()
-): Map<string, number> {
-  if (node.type === 'leaf') {
-    counts.set(node.leafId, (counts.get(node.leafId) ?? 0) + 1)
-    return counts
-  }
-  collectLayoutLeafCounts(node.first, counts)
-  collectLayoutLeafCounts(node.second, counts)
-  return counts
 }
 
 export function cloneLayoutNode(node: TerminalPaneLayoutNode): TerminalPaneLayoutNode {

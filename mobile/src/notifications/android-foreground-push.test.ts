@@ -1,9 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type {
-  FirebaseRemoteMessageNotification,
-  Notification,
-  NotificationTrigger
-} from 'expo-notifications'
+import type { Notification, NotificationTrigger } from 'expo-notifications'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { startAndroidForegroundPushPresentation } from './android-foreground-push'
 
 const mocks = vi.hoisted(() => ({
@@ -23,54 +20,9 @@ vi.mock('expo-notifications', () => ({
   scheduleNotificationAsync: mocks.schedule
 }))
 
-// Expo's remote-message types are wide and fully required; the two builders below fill them once
-// so the fixtures below can be plain `Notification` values rather than assertions.
-const REMOTE_NOTIFICATION: FirebaseRemoteMessageNotification = {
-  body: null,
-  bodyLocalizationArgs: null,
-  bodyLocalizationKey: null,
-  channelId: null,
-  clickAction: null,
-  color: null,
-  eventTime: null,
-  icon: null,
-  imageUrl: null,
-  lightSettings: null,
-  link: null,
-  localOnly: false,
-  notificationCount: null,
-  notificationPriority: null,
-  sound: null,
-  sticky: false,
-  tag: null,
-  ticker: null,
-  title: null,
-  titleLocalizationArgs: null,
-  titleLocalizationKey: null,
-  usesDefaultLightSettings: false,
-  usesDefaultSound: false,
-  usesDefaultVibrateSettings: false,
-  vibrateTimings: null,
-  visibility: null
-}
-
-function pushTrigger(remote: FirebaseRemoteMessageNotification | null): NotificationTrigger {
-  return {
-    type: 'push',
-    remoteMessage: {
-      collapseKey: null,
-      data: {},
-      from: null,
-      messageId: 'message-1',
-      messageType: null,
-      notification: remote,
-      originalPriority: 1,
-      priority: 1,
-      sentTime: 0,
-      to: null,
-      ttl: 0
-    }
-  }
+function pushTrigger(remote: Record<string, unknown> | null): NotificationTrigger {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the presenter only reads whether the trigger carries a provider notification.
+  return { type: 'push', remoteMessage: { notification: remote } } as unknown as NotificationTrigger
 }
 
 const QUIRKY_PUSH_DATA: Record<string, unknown> = {
@@ -114,8 +66,6 @@ it('presents a title-only data push with its original identity, routing and chan
   const incoming = notification()
   mocks.receive(incoming)
   await vi.waitFor(() => expect(mocks.schedule).toHaveBeenCalledOnce())
-  // The four members the presenter forwards, named: it rebuilds content rather than passing the
-  // arriving object through, so comparing against the whole fixture would only hold by accident.
   expect(mocks.schedule).toHaveBeenCalledWith({
     identifier: incoming.request.identifier,
     content: {
@@ -134,7 +84,7 @@ it('does not reschedule its own local notification or normal provider notificati
   startAndroidForegroundPushPresentation()
   mocks.receive(notification(null))
   mocks.receive(notification({ channelId: 'quirky-desktop' }))
-  mocks.receive(notification(pushTrigger({ ...REMOTE_NOTIFICATION, title: 'Test' })))
+  mocks.receive(notification(pushTrigger({ title: 'Test' })))
   expect(mocks.schedule).not.toHaveBeenCalled()
 })
 
@@ -152,17 +102,13 @@ it('leaves iOS delivery unchanged', () => {
 })
 
 it('waits for eligibility before scheduling, even if native presentation will bypass JS', async () => {
-  let resolve!: (eligible: boolean) => void
-  mocks.eligible.mockReturnValue(
-    new Promise<boolean>((done) => {
-      resolve = done
-    })
-  )
+  const eligibility = deferredPromise<boolean>()
+  mocks.eligible.mockReturnValue(eligibility.promise)
   startAndroidForegroundPushPresentation()
   mocks.receive(notification())
   expect(mocks.schedule).not.toHaveBeenCalled()
   // Model a dismissal arriving while the eligibility reads are in flight.
-  resolve(false)
+  eligibility.resolve(false)
   await Promise.resolve()
   expect(mocks.schedule).not.toHaveBeenCalled()
 })

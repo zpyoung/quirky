@@ -5,23 +5,15 @@ import {
   buildWorkspaceOrigin,
   workspaceNotes
 } from './workspace-details-model'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 
 function row(overrides: Partial<Worktree> = {}): Worktree {
-  return {
-    worktreeId: 'repo::/src/app',
-    repoId: 'repo',
-    repo: 'quirky',
-    branch: 'feat/x',
-    displayName: 'x',
-    path: '/src/app',
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    unread: false,
-    isPinned: false,
-    linkedPR: null,
-    ...overrides
-  }
+  return mobileWorktree({ repoId: 'repo', worktreeId: 'repo::/src/app', ...overrides })
 }
+
+const PR_URL = 'https://github.com/o/r/pull/12'
+const branchPR = (state: 'open' | 'merged') =>
+  ({ number: 12, state, title: 'Branch PR', url: PR_URL }) as const
 
 describe('buildWorkspaceDetailLinks', () => {
   it("lists reviews first, then tasks in the host's order, as the desktop hover card does", () => {
@@ -95,21 +87,8 @@ describe('buildWorkspaceDetailLinks', () => {
   it('enriches a linked entry for the same repo and PR', () => {
     const links = buildWorkspaceDetailLinks(
       row({
-        linkedItems: [
-          {
-            provider: 'github',
-            type: 'pr',
-            number: 12,
-            repoId: 'repo',
-            url: 'https://github.com/o/r/pull/12'
-          }
-        ],
-        linkedPR: {
-          number: 12,
-          state: 'open',
-          title: 'Branch PR',
-          url: 'https://github.com/o/r/pull/12'
-        }
+        linkedItems: [{ provider: 'github', type: 'pr', number: 12, repoId: 'repo', url: PR_URL }],
+        linkedPR: branchPR('open')
       })
     )
     expect(links).toEqual([
@@ -130,12 +109,7 @@ describe('buildWorkspaceDetailLinks', () => {
           },
           { provider: 'github', type: 'pr', number: 12, title: 'Other id', repoId: 'other-repo' }
         ],
-        linkedPR: {
-          number: 12,
-          state: 'merged',
-          title: 'Branch PR',
-          url: 'https://github.com/o/r/pull/12'
-        }
+        linkedPR: branchPR('merged')
       })
     )
     expect(links.map((link) => [link.title, link.url, link.state])).toEqual([

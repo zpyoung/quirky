@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from './rpc-client'
 import type { RpcResponse } from './types'
 import { sendSingleFlightRequest } from './request-single-flight'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 function makeResponse(id: string): RpcResponse {
   return { id, ok: true, result: {}, _meta: { runtimeId: 'runtime-1' } }
@@ -9,24 +10,14 @@ function makeResponse(id: string): RpcResponse {
 
 const response = makeResponse('request-1')
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-  return { promise, resolve, reject }
-}
-
 function rpcClient(sendRequest: RpcClient['sendRequest']): RpcClient {
   return { sendRequest } as RpcClient
 }
 
 describe('sendSingleFlightRequest', () => {
   it('coalesces triggers that arrive during an in-flight read into one trailing follow-up', async () => {
-    const leading = deferred<RpcResponse>()
-    const trailing = deferred<RpcResponse>()
+    const leading = deferredPromise<RpcResponse>()
+    const trailing = deferredPromise<RpcResponse>()
     const leadingResponse = makeResponse('leading')
     const trailingResponse = makeResponse('trailing')
     const sendRequest = vi
@@ -56,7 +47,7 @@ describe('sendSingleFlightRequest', () => {
   })
 
   it('starts a fresh request once nothing is in flight', async () => {
-    const leading = deferred<RpcResponse>()
+    const leading = deferredPromise<RpcResponse>()
     const sendRequest = vi
       .fn<() => Promise<RpcResponse>>()
       .mockReturnValueOnce(leading.promise)
@@ -74,7 +65,7 @@ describe('sendSingleFlightRequest', () => {
   })
 
   it('rejects the leading caller on failure but still runs a queued follow-up', async () => {
-    const leading = deferred<RpcResponse>()
+    const leading = deferredPromise<RpcResponse>()
     const failure = new Error('request failed')
     const sendRequest = vi
       .fn<() => Promise<RpcResponse>>()
@@ -106,7 +97,7 @@ describe('sendSingleFlightRequest', () => {
   })
 
   it('does not share requests across clients, hosts, or request kinds', async () => {
-    const pending = deferred<RpcResponse>()
+    const pending = deferredPromise<RpcResponse>()
     const firstSend = vi.fn(() => pending.promise)
     const secondSend = vi.fn(() => pending.promise)
     const firstClient = rpcClient(firstSend)

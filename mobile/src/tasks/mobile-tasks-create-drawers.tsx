@@ -27,6 +27,7 @@ import {
   GitHubDraftClipboardImages,
   useGitHubDraftClipboardImages
 } from '../components/GitHubDraftClipboardImages'
+import { IssueSourceSegment } from './mobile-tasks-issue-source-segment'
 
 export function renderMobileTasksCreateDrawer(model: ConnectionPresentationModel) {
   return <MobileTasksCreateDrawer model={model} />
@@ -125,40 +126,14 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
                 ? issueSourceSlug(selectedCreateGitHubSources?.prs)
                 : issueSourceSlug(selectedCreateGitHubSources?.upstreamCandidate)}
             </Text>
-            <View style={styles.issueSourceSegment}>
-              {(['upstream', 'origin'] as const).map((preference) => {
-                const selected = selectedCreateIssuePreference === preference
-                const slug =
-                  preference === 'upstream'
-                    ? issueSourceSlug(selectedCreateGitHubSources?.upstreamCandidate)
-                    : issueSourceSlug(selectedCreateGitHubSources?.prs)
-                return (
-                  <Pressable
-                    key={preference}
-                    style={[
-                      styles.issueSourceSegmentButton,
-                      selected && styles.issueSourceSegmentButtonActive
-                    ]}
-                    accessibilityState={{ selected }}
-                    onPress={() =>
-                      void setGitHubIssueSourcePreference(selectedCreateRepo, preference)
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.issueSourceSegmentText,
-                        selected && styles.issueSourceSegmentTextActive
-                      ]}
-                    >
-                      {preference === 'upstream' ? 'Upstream' : 'Origin'}
-                    </Text>
-                    <Text style={styles.issueSourceSlug} numberOfLines={1}>
-                      {slug}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
+            <IssueSourceSegment
+              selected={selectedCreateIssuePreference}
+              upstream={selectedCreateGitHubSources?.upstreamCandidate}
+              origin={selectedCreateGitHubSources?.prs}
+              onSelect={(preference) =>
+                void setGitHubIssueSourcePreference(selectedCreateRepo, preference)
+              }
+            />
           </View>
         ) : null}
 

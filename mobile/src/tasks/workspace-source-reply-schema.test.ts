@@ -9,9 +9,8 @@ import {
   repoSparsePresetSaveSchema,
   sshConnectionStateSchema
 } from './workspace-source-reply-schema'
+import { reads, refuses } from './reply-schema-parse.test-fixture'
 import { SSH_CONNECTION_STATUS } from '../transport/ssh-connection-status-arms'
-
-// Pins the SSH status degrade, the error tri-state beside it, and the preset requirement.
 
 const connected = {
   targetId: 'ssh-1',
@@ -19,88 +18,63 @@ const connected = {
   error: null,
   reconnectAttempt: 0
 }
+const readState = (state: unknown) => reads(sshConnectionStateSchema, { state })
 
 describe('the SSH connection record', () => {
   it('reads the recorded connected state whole', () => {
-    expect(sshConnectionStateSchema.safeParse({ state: connected })).toMatchObject({
-      success: true,
-      data: connected
-    })
+    expect(readState(connected)).toMatchObject(connected)
   })
 
   it('keeps the connectionGeneration the file-mutation owner check reads', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { ...connected, connectionGeneration: 3 }
+    expect(readState({ ...connected, connectionGeneration: 3 })).toMatchObject({
+      connectionGeneration: 3
     })
-    expect(parsed.success && parsed.data).toMatchObject({ connectionGeneration: 3 })
   })
 
   it('forwards members no consumer in this domain declares', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { ...connected, providerEpoch: 'epoch-1', remotePlatform: 'linux' }
-    })
-    expect(parsed.success && parsed.data).toMatchObject({
-      providerEpoch: 'epoch-1',
-      remotePlatform: 'linux'
-    })
+    const extra = { providerEpoch: 'epoch-1', remotePlatform: 'linux' }
+    expect(readState({ ...connected, ...extra })).toMatchObject(extra)
   })
 
   it('keeps the record when its managed-server note is malformed', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { ...connected, managedServer: { serving: { detail: 7 } } }
-    })
-    expect(parsed.success && parsed.data).toMatchObject({ status: 'connected' })
-    expect(parsed.success && parsed.data?.managedServer?.serving?.detail).toBeUndefined()
+    const data = readState({ ...connected, managedServer: { serving: { detail: 7 } } })
+    expect(data).toMatchObject({ status: 'connected' })
+    expect(data?.managedServer?.serving?.detail).toBeUndefined()
   })
 
   it('answers undefined for a payload with no state member', () => {
-    expect(sshConnectionStateSchema.safeParse({})).toMatchObject({ success: true, data: undefined })
+    expect(reads(sshConnectionStateSchema, {})).toBeUndefined()
   })
 
   it('keeps an explicit null state, which the drawer falls back from', () => {
-    expect(sshConnectionStateSchema.safeParse({ state: null })).toMatchObject({
-      success: true,
-      data: null
-    })
+    expect(readState(null)).toBeNull()
   })
 })
 
 describe('status is an open enum that degrades to disconnected', () => {
-  // The arm list is pinned to SshConnectionStatus in the schema module, where tsc looks; this loop
-  // proves every pinned arm survives the parse rather than degrading.
   it('takes every arm the host declares, so nothing it sends today degrades', () => {
     for (const status of SSH_CONNECTION_STATUS) {
-      const parsed = sshConnectionStateSchema.safeParse({ state: { ...connected, status } })
-      expect(parsed.success && parsed.data).toMatchObject({ status })
+      expect(readState({ ...connected, status })).toMatchObject({ status })
     }
   })
 
   it('degrades an arm it has never heard of, keeping the record and the Connect affordance', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { ...connected, status: 'handshaking-v2' }
-    })
-    expect(parsed.success && parsed.data).toMatchObject({
+    expect(readState({ ...connected, status: 'handshaking-v2' })).toMatchObject({
       targetId: 'ssh-1',
       status: 'disconnected'
     })
   })
 
   it('never degrades a newer arm to connected', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { ...connected, status: 'whatever' }
-    })
-    expect(parsed.success ? parsed.data?.status : 'unparsed').not.toBe('connected')
+    expect(readState({ ...connected, status: 'whatever' })?.status).not.toBe('connected')
   })
 
   it('stays fatal for a non-string status, which is the wrong type and not a newer arm', () => {
-    const parsed = sshConnectionStateSchema.safeParse({ state: { ...connected, status: 7 } })
-    expect(parsed.success && parsed.data).toBeUndefined()
+    expect(readState({ ...connected, status: 7 })).toBeUndefined()
   })
 })
 
-// The degrade above is only allowed because it is invisible to every reader. Main passed an arm it
-// did not know straight through as a string; these pin that the degraded value reaches the same
-// verdict, so a newer host's arm renders what main rendered.
+// The degrade is only allowed because no reader can tell it from the string a newer host sent.
 describe('the degrade is inert at the gate that reads status', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: models the status arm a newer host sends, which is precisely what SshConnectionStatus cannot express: the union names every arm this build knows, so the value under test has to enter as one the compiler would reject.
   const newerArm = 'handshaking-v2' as SshConnectionStatus
@@ -112,15 +86,9 @@ describe('the degrade is inert at the gate that reads status', () => {
 
   it('gates a newer arm and the degraded value identically', () => {
     const gateArgs = { connectionId: 'ssh-1', connecting: false }
-    const asMainSawIt = deriveWorkspaceSshGate({
-      ...gateArgs,
-      state: { ...connected, status: newerArm, error: null }
-    })
-    const parsed = sshConnectionStateSchema.safeParse({ state: { ...connected, status: newerArm } })
-    const afterDegrade = deriveWorkspaceSshGate({
-      ...gateArgs,
-      state: parsed.success ? (parsed.data ?? null) : null
-    })
+    const sent = { ...connected, status: newerArm, error: null }
+    const asMainSawIt = deriveWorkspaceSshGate({ ...gateArgs, state: sent })
+    const afterDegrade = deriveWorkspaceSshGate({ ...gateArgs, state: readState(sent) ?? null })
     expect(afterDegrade.requiresConnection).toBe(asMainSawIt.requiresConnection)
     expect(afterDegrade.connectInProgress).toBe(asMainSawIt.connectInProgress)
     expect(afterDegrade.error).toBe(asMainSawIt.error)
@@ -132,163 +100,123 @@ describe('the degrade is inert at the gate that reads status', () => {
 
 describe('error is a tri-state the drawer renders', () => {
   it('keeps an explicit null', () => {
-    const parsed = sshConnectionStateSchema.safeParse({ state: connected })
-    expect(parsed.success ? parsed.data?.error : 'unparsed').toBeNull()
+    expect(readState(connected)?.error).toBeNull()
   })
 
   it('keeps the host message', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { ...connected, status: 'error', error: 'auth failed' }
-    })
-    expect(parsed.success && parsed.data).toMatchObject({ error: 'auth failed' })
+    const failed = { ...connected, status: 'error', error: 'auth failed' }
+    expect(readState(failed)).toMatchObject({ error: 'auth failed' })
   })
 
   it('keeps a record that omits error, because no reader needs it', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { targetId: 'ssh-1', status: 'auth-failed', reconnectAttempt: 0 }
-    })
-    expect(parsed.success && parsed.data).toMatchObject({ status: 'auth-failed' })
+    const state = { targetId: 'ssh-1', status: 'auth-failed', reconnectAttempt: 0 }
+    expect(readState(state)).toMatchObject({ status: 'auth-failed' })
   })
 })
 
-// The record is a salvagedOptional, so any fatal member drops the WHOLE record, and the connect
-// path's fallback for a dropped record is `fallbackSshState(connectionId, 'connected', null)`.
-// Requiring a member nothing reads would therefore turn a partial reply into a connected drawer.
+// A dropped record falls back to 'connected' on the connect path, so requiring a member nothing
+// reads would turn a partial reply into a connected drawer.
 describe('a partial record survives with the status it came with', () => {
+  const partial = { targetId: 'ssh-1', status: 'auth-failed', error: 'bad key' }
+
   it('keeps a record that omits reconnectAttempt, which nothing reads', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { targetId: 'ssh-1', status: 'auth-failed', error: 'bad key' }
-    })
-    expect(parsed.success && parsed.data).toMatchObject({
-      targetId: 'ssh-1',
-      status: 'auth-failed',
-      error: 'bad key'
-    })
+    expect(readState(partial)).toMatchObject(partial)
   })
 
   it('never lets a partial record reach the gate as connected', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { targetId: 'ssh-1', status: 'auth-failed', error: 'bad key' }
-    })
     const gate = deriveWorkspaceSshGate({
       connectionId: 'ssh-1',
       connecting: false,
-      state: parsed.success ? (parsed.data ?? null) : null
+      state: readState(partial) ?? null
     })
     expect(gate.status).toBe('auth-failed')
     expect(gate.requiresConnection).toBe(true)
   })
 
   it('still drops the record for a member the gate does read', () => {
-    const parsed = sshConnectionStateSchema.safeParse({
-      state: { status: 'connected', error: null, reconnectAttempt: 0 }
-    })
-    expect(parsed.success && parsed.data).toBeUndefined()
+    expect(readState({ status: 'connected', error: null, reconnectAttempt: 0 })).toBeUndefined()
   })
 })
 
 describe('a sparse preset requires what the drawer sorts and joins', () => {
   const preset = { id: 'p1', name: 'docs', directories: ['docs'] }
+  const { name: _name, ...noName } = preset
+  const { directories: _directories, ...noDirectories } = preset
 
   it('reads the recorded preset whole', () => {
-    expect(repoSparsePresetListSchema.safeParse({ presets: [preset] })).toMatchObject({
-      success: true,
-      data: [preset]
-    })
+    expect(reads(repoSparsePresetListSchema, { presets: [preset] })).toMatchObject([preset])
   })
 
-  it('drops a preset with no name, which the list sorts with localeCompare', () => {
-    const { name: _name, ...noName } = preset
-    const parsed = repoSparsePresetListSchema.safeParse({ presets: [preset, noName] })
-    expect(parsed.success && parsed.data).toEqual([preset])
-  })
-
-  it('drops a preset with no directories, which the picker joins', () => {
-    const { directories: _directories, ...noDirectories } = preset
-    const parsed = repoSparsePresetListSchema.safeParse({ presets: [preset, noDirectories] })
-    expect(parsed.success && parsed.data).toEqual([preset])
-  })
-
-  it('drops a non-string directory and keeps the preset', () => {
-    const parsed = repoSparsePresetListSchema.safeParse({
-      presets: [{ ...preset, directories: ['docs', 7] }]
-    })
-    expect(parsed.success && parsed.data).toEqual([preset])
+  it.each([
+    ['drops a preset with no name, which the list sorts with localeCompare', [preset, noName]],
+    ['drops a preset with no directories, which the picker joins', [preset, noDirectories]],
+    ['drops a non-string directory and keeps the preset', [{ ...preset, directories: ['docs', 7] }]]
+  ])('%s', (_title, presets) => {
+    expect(reads(repoSparsePresetListSchema, { presets })).toEqual([preset])
   })
 })
 
 describe('detected agent ids', () => {
   it('reads the recorded probe answers', () => {
-    expect(detectedAgentIdsSchema.safeParse(['codex', 'claude'])).toMatchObject({
-      success: true,
-      data: ['codex', 'claude']
-    })
+    expect(reads(detectedAgentIdsSchema, ['codex', 'claude'])).toEqual(['codex', 'claude'])
   })
 
   it('drops a non-string id, which no agent comparison could have matched', () => {
-    expect(detectedAgentIdsSchema.safeParse(['codex', 7])).toMatchObject({ data: ['codex'] })
+    expect(reads(detectedAgentIdsSchema, ['codex', 7])).toEqual(['codex'])
   })
 
   it('names a payload the drawer would have built a Set from', () => {
-    expect(detectedAgentIdsSchema.safeParse(7).success).toBe(false)
-    expect(detectedAgentIdsSchema.safeParse({ agents: [] }).success).toBe(false)
+    expect(refuses(detectedAgentIdsSchema, 7)).toBe(true)
+    expect(refuses(detectedAgentIdsSchema, { agents: [] })).toBe(true)
   })
 })
 
 describe('the quirky.yaml hooks require nothing', () => {
   it('reads the recorded reply for a repo with no setup script and no source', () => {
-    expect(repoSetupHooksSchema.safeParse({ hooks: { scripts: {} } }).success).toBe(true)
+    expect(refuses(repoSetupHooksSchema, { hooks: { scripts: {} } })).toBe(false)
   })
 
   it('reads the recorded reply with an explicit null setupTrust', () => {
-    const parsed = repoSetupHooksSchema.safeParse({
+    const reply = {
       hooks: { scripts: { setup: 'pnpm install' } },
       source: 'repo',
       setupRunPolicy: 'ask',
       setupTrust: null
-    })
-    expect(parsed.success && parsed.data).toMatchObject({ setupTrust: null })
+    }
+    expect(reads(repoSetupHooksSchema, reply)).toMatchObject({ setupTrust: null })
   })
 
   it('keeps a setupRunPolicy this build has never heard of on the skip arm', () => {
-    const parsed = repoSetupHooksSchema.safeParse({ setupRunPolicy: 'prompt-twice' })
-    expect(parsed.success && parsed.data).toMatchObject({ setupRunPolicy: 'prompt-twice' })
+    const reply = { setupRunPolicy: 'prompt-twice' }
+    expect(reads(repoSetupHooksSchema, reply)).toMatchObject(reply)
   })
 
   it('keeps the untrimmed setup script the recorded reply carries', () => {
-    const parsed = repoSetupHooksSchema.safeParse({ hooks: { scripts: { setup: '  pnpm i  ' } } })
-    expect(parsed.success && parsed.data).toMatchObject({
-      hooks: { scripts: { setup: '  pnpm i  ' } }
-    })
+    const reply = { hooks: { scripts: { setup: '  pnpm i  ' } } }
+    expect(reads(repoSetupHooksSchema, reply)).toMatchObject(reply)
   })
 })
 
 describe('sparse presets', () => {
   it('drops a preset with no id, which the picker could not select', () => {
-    const parsed = repoSparsePresetListSchema.safeParse({ presets: [{ name: 'docs' }] })
-    expect(parsed.success && parsed.data).toEqual([])
+    expect(reads(repoSparsePresetListSchema, { presets: [{ name: 'docs' }] })).toEqual([])
   })
 
   it('keeps the save path that answers no preset at all', () => {
-    expect(repoSparsePresetSaveSchema.safeParse({})).toMatchObject({
-      success: true,
-      data: undefined
-    })
+    expect(reads(repoSparsePresetSaveSchema, {})).toBeUndefined()
   })
 })
 
 describe('base-ref search requires neither member', () => {
   it('reads both recorded shapes', () => {
-    expect(repoBaseRefSearchSchema.safeParse({ refs: ['main'] }).success).toBe(true)
-    expect(
-      repoBaseRefSearchSchema.safeParse({
-        refDetails: [{ refName: 'origin/main', localBranchName: 'main' }]
-      }).success
-    ).toBe(true)
+    const refDetails = [{ refName: 'origin/main', localBranchName: 'main' }]
+    expect(refuses(repoBaseRefSearchSchema, { refs: ['main'] })).toBe(false)
+    expect(refuses(repoBaseRefSearchSchema, { refDetails })).toBe(false)
   })
 
   it('drops a non-string ref rather than rendering it as a branch row', () => {
-    const parsed = repoBaseRefSearchSchema.safeParse({ refs: ['main', 7] })
-    expect(parsed.success && parsed.data).toMatchObject({ refs: ['main'] })
+    expect(reads(repoBaseRefSearchSchema, { refs: ['main', 7] })).toMatchObject({
+      refs: ['main']
+    })
   })
 })

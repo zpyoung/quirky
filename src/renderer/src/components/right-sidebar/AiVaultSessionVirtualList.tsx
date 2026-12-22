@@ -30,6 +30,7 @@ import {
   useAiVaultSessionSelection,
   type AiVaultSessionListKeyboard
 } from './use-ai-vault-session-keyboard-navigation'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 const VAULT_ROW_OVERSCAN = 8
 const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
@@ -176,15 +177,7 @@ export function AiVaultSessionVirtualList({
   })
 
   const toggleSessionDetails = useCallback((sessionId: string) => {
-    setExpandedSessionIds((current) => {
-      const next = new Set(current)
-      if (next.has(sessionId)) {
-        next.delete(sessionId)
-      } else {
-        next.add(sessionId)
-      }
-      return next
-    })
+    setExpandedSessionIds((current) => toggleSetMember(current, sessionId))
   }, [])
 
   // Why: the dialog stays up until the picked chat opens, and a second pick meanwhile would start

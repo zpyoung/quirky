@@ -1,7 +1,6 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-route-types'
 import { launchedSelection, type PendingSessionSelection } from './pending-session-selection'
 import { useMobileSessionTabApplication } from './use-mobile-session-tab-application'
@@ -51,13 +50,8 @@ function mutableRef<T>(current: T): { current: T } {
 }
 
 function scope(pending: PendingSessionSelection | null) {
-  const sendRequest = vi.fn(async () => ({
-    id: 'x',
-    ok: true as const,
-    result: {},
-    _meta: { runtimeId: 'r' }
-  }))
-  const client: Pick<RpcClient, 'sendRequest'> = { sendRequest }
+  const client = rpcTestClient(() => rpcOk({}))
+  const { sendRequest } = client
   return {
     sendRequest,
     state: {
@@ -93,23 +87,13 @@ function scope(pending: PendingSessionSelection | null) {
   }
 }
 
-let renderer: ReactTestRenderer | undefined
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = undefined
-})
-
 function mount(state: ReturnType<typeof scope>['state']) {
-  let model: ReturnType<typeof useMobileSessionTabApplication> | undefined
-  function Harness() {
+  const hook = mountHook(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope carries every member applySessionTabs reads; a missing one throws on use.
-    model = useMobileSessionTabApplication(state as never)
-    return null
-  }
-  act(() => {
-    renderer = create(createElement(Harness))
-  })
-  return (result: SessionTabsResult) => model!.applySessionTabs(result)
+    () => useMobileSessionTabApplication(state as never),
+    undefined
+  )
+  return (result: SessionTabsResult) => hook.current.applySessionTabs(result)
 }
 
 function activations(sendRequest: ReturnType<typeof scope>['sendRequest']): unknown[] {

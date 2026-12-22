@@ -34,6 +34,22 @@ function rootLayoutScopedState(inner: HostStackNavigationState): HostStackNaviga
   return { key: 'internal', index: 0, routes: [{ key: '__root', name: '__root', state: inner }] }
 }
 
+const INDEX = { name: 'index' }
+type Target = NonNullable<ReturnType<typeof getNotificationNavigationTarget>>
+
+/** A host stack already showing one workspace of the target's host. */
+function onWorkspace(target: Target, key: string, worktreeId: string) {
+  const params = { hostId: 'host', worktreeId }
+  return {
+    name: 'h',
+    state: {
+      key: 'host-stack',
+      index: 0,
+      routes: [{ key, name: target.sessionTarget!.name, params }]
+    }
+  }
+}
+
 describe('notification route coordination', () => {
   it('mounts the host before replacing it with the notification session, from a cold navigator', () => {
     const target = getNotificationNavigationTarget({
@@ -54,36 +70,20 @@ describe('notification route coordination', () => {
     expect(push).toHaveBeenCalledWith(hostStackHostRoute('host/one'))
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
 
-    harness.setState(rootLayoutScopedState({ index: 0, routes: [{ name: 'index' }] }))
+    harness.setState(rootLayoutScopedState({ index: 0, routes: [INDEX] }))
     harness.setState(
-      rootLayoutScopedState({
-        index: 1,
-        routes: [{ name: 'index' }, { name: 'h', state: undefined }]
-      })
+      rootLayoutScopedState({ index: 1, routes: [INDEX, { name: 'h', state: undefined }] })
     )
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
 
+    const params = { hostId: encodeURIComponent('host/one') }
+    const hostStack = {
+      key: '/h',
+      index: 0,
+      routes: [{ key: 'host-index', name: '[hostId]/index', params }]
+    }
     harness.setState(
-      rootLayoutScopedState({
-        index: 1,
-        routes: [
-          { name: 'index' },
-          {
-            name: 'h',
-            state: {
-              key: '/h',
-              index: 0,
-              routes: [
-                {
-                  key: 'host-index',
-                  name: '[hostId]/index',
-                  params: { hostId: encodeURIComponent('host/one') }
-                }
-              ]
-            }
-          }
-        ]
-      })
+      rootLayoutScopedState({ index: 1, routes: [INDEX, { name: 'h', state: hostStack }] })
     )
 
     expect(harness.navigation.dispatch).toHaveBeenCalledWith({
@@ -105,28 +105,8 @@ it('reuses the current workspace screen and targets the notification pane withou
     worktreeId: 'folder::/workspace',
     paneKey: 'agent-tab:leaf'
   })!
-  const harness = navigationHarness(
-    rootLayoutScopedState({
-      index: 1,
-      routes: [
-        { name: 'index' },
-        {
-          name: 'h',
-          state: {
-            key: 'host-stack',
-            index: 0,
-            routes: [
-              {
-                key: 'existing-workspace',
-                name: target.sessionTarget!.name,
-                params: { hostId: 'host', worktreeId: 'folder::/workspace' }
-              }
-            ]
-          }
-        }
-      ]
-    })
-  )
+  const workspace = onWorkspace(target, 'existing-workspace', 'folder::/workspace')
+  const harness = navigationHarness(rootLayoutScopedState({ index: 1, routes: [INDEX, workspace] }))
   const router = { push: vi.fn(), replace: vi.fn() }
   const controller = navigateToHostStackRoute(
     harness.navigation,
@@ -147,27 +127,8 @@ it('reuses the current workspace screen and targets the notification pane withou
 
 it('does not reuse a different workspace on the same host', () => {
   const target = getNotificationNavigationTarget({ hostId: 'host', worktreeId: 'workspace-b' })!
-  const harness = navigationHarness(
-    rootLayoutScopedState({
-      index: 0,
-      routes: [
-        {
-          name: 'h',
-          state: {
-            key: 'host-stack',
-            index: 0,
-            routes: [
-              {
-                key: 'workspace-a',
-                name: target.sessionTarget!.name,
-                params: { hostId: 'host', worktreeId: 'workspace-a' }
-              }
-            ]
-          }
-        }
-      ]
-    })
-  )
+  const workspace = onWorkspace(target, 'workspace-a', 'workspace-a')
+  const harness = navigationHarness(rootLayoutScopedState({ index: 0, routes: [workspace] }))
   const router = { push: vi.fn(), replace: vi.fn() }
   navigateToHostStackRoute(harness.navigation, router, target.hostId, target.sessionTarget!)
   expect(router.push).toHaveBeenCalledOnce()

@@ -1,34 +1,25 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createTerminalDocument } from './create-terminal-document'
-import { terminalDocumentDouble } from './document-terminal-double.test-support'
-import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html'
-
-/** One host element carrying the document's markup, as the page's mount plants it. */
-function plantHost(id: string) {
-  const host = document.createElement('div')
-  host.id = id
-  host.innerHTML = TERMINAL_DOCUMENT_MARKUP
-  document.body.appendChild(host)
-  return host
-}
+import {
+  inertDocumentHost,
+  nextFrames,
+  plantDocumentHost,
+  scaledCell,
+  terminalDocumentDouble,
+  terminalGridDouble
+} from './document-terminal-double.test-support'
 
 function startDocumentIn(host: HTMLElement) {
   const engine = terminalDocumentDouble()
   const posted: Array<Record<string, unknown>> = []
-  const started = createTerminalDocument({
-    root: host,
-    postToHost: (message) => {
-      posted.push(message)
-    },
-    hasEngine: () => true,
-    installHostTransport: () => () => {},
-    installErrorReporter: () => () => {},
-    paintDocumentBackground: () => {},
-    createTerminal: () => engine.terminal,
-    createUnicode11Addon: () => null,
-    createWebglAddon: () => null
-  })
+  const started = createTerminalDocument(
+    inertDocumentHost({
+      root: host,
+      postToHost: (message) => posted.push(message),
+      createTerminal: () => engine.terminal
+    })
+  )
   started.send({ type: 'init', cols: 80, rows: 24, initialData: '', preserveScroll: false })
   return { started, openedOn: engine.openedOn, posted }
 }
@@ -37,13 +28,8 @@ function startDocumentIn(host: HTMLElement) {
 type PlantedFinger = { surface: HTMLElement; identifier: number; x?: number; y?: number }
 
 /**
- * A touch event as the page's dispatcher sees it: every finger on the screen, not just this
- * document's.
- *
- * Dispatched on `document`, because the dispatcher's four listeners are document-level — which is
- * why a touch in one host reaches the other host's document at all. `touches` carries each finger's
- * own target, which is what says whose it is; the event's own target is the surface the gesture is
- * on.
+ * A touch with every finger on the screen, dispatched on `document`: the dispatcher's listeners are
+ * document-level, which is how a touch in one host reaches the other host's document at all.
  */
 function fireTouch(type: string, fingers: PlantedFinger[], target: HTMLElement) {
   const event = new Event(type, { bubbles: true, cancelable: true })
@@ -80,136 +66,95 @@ function elementOf(host: HTMLElement, id: string) {
 
 const surfaceOf = (host: HTMLElement) => elementOf(host, 'terminal-surface')
 
-/** Both documents in select mode, with what they posted getting there discarded. */
-function selectAllInBoth(...documents: Array<ReturnType<typeof startDocumentIn>>) {
-  for (const started of documents) {
-    started.started.send({ type: 'do-select-all' })
-    expect(started.posted.map((message) => message.type)).toContain('set-select-mode')
-    started.posted.length = 0
+/** Two hosts carrying the same element ids, and a started document in each. */
+function startTwoDocuments() {
+  const first = plantDocumentHost('first-host')
+  const second = plantDocumentHost('second-host')
+  return { first, second, one: startDocumentIn(first), two: startDocumentIn(second) }
+}
+
+/** Puts documents in select mode, discarding what they posted getting there. */
+function selectAllIn(...documents: Array<ReturnType<typeof startDocumentIn>>) {
+  for (const { started, posted } of documents) {
+    started.send({ type: 'do-select-all' })
+    expect(posted.map((message) => message.type)).toContain('set-select-mode')
+    posted.length = 0
   }
 }
 
 const pinchCancels = (posted: Array<Record<string, unknown>>) =>
   posted.filter((message) => message.type === 'mobile-clip-cancel-by-pinch')
 
-/**
- * Two documents on one page read their own elements.
- *
- * Ruling 22 gave each call its own scope, which left the element reads as the last thing two
- * documents shared: they were `document.getElementById`, and the ids are in the markup every host
- * plants, so the second document's start sequence found the first host's surface, overlay, handles
- * and menu. Both documents then drove one terminal, and the second host stayed empty.
- *
- * It is reachable rather than theoretical. expo-router keeps the outgoing screen mounted for the
- * length of a stack transition, so two routes that both hold a terminal have two live documents on
- * the page while the animation runs.
- *
- * The oracle is where the engine opens. `term.open(element)` is the one call that says which
- * surface a document is actually driving, and it is read off the seam rather than off the scope,
- * which no caller can reach.
- */
+// Expo-router keeps the outgoing screen mounted through a stack transition, so two live documents
+// share a page. Which surface a document drives is read off `term.open`.
 describe('two terminal documents on one page', () => {
+  const stops: Array<() => void> = []
+
   beforeEach(() => {
     document.body.innerHTML = ''
   })
 
-  it('opens each engine on the surface inside its own host', () => {
-    const first = plantHost('first-host')
-    const second = plantHost('second-host')
-
-    // The precondition, read before either document starts: both hosts carry a surface under the
-    // same id, which is the shape that made a page-wide read wrong. A page with one surface on it
-    // would agree with the assertions below for no reason.
-    expect(first.querySelector('#terminal-surface')).not.toBe(null)
-    expect(second.querySelector('#terminal-surface')).not.toBe(null)
-
-    const one = startDocumentIn(first)
-    const two = startDocumentIn(second)
-
-    expect(first.contains(one.openedOn() ?? null)).toBe(true)
-    expect(second.contains(two.openedOn() ?? null)).toBe(true)
-
-    one.started.stop()
-    two.started.stop()
+  afterEach(() => {
+    stops.splice(0).forEach((stop) => stop())
   })
 
-  /**
-   * The reviewer's repro (round 1, H1): the dispatcher's four listeners are on `document`, and the
-   * two-finger branch acts before it looks at the target, so a pinch anywhere on the page dropped
-   * the selection of every document on it.
-   */
+  function twoDocuments() {
+    const documents = startTwoDocuments()
+    stops.push(documents.one.started.stop, documents.two.started.stop)
+    return documents
+  }
+
+  it('opens each engine on the surface inside its own host', () => {
+    const { first, second, one, two } = twoDocuments()
+
+    // Both hosts carry a surface under the same id, the shape that made a page-wide read wrong.
+    expect(first.querySelector('#terminal-surface')).not.toBe(null)
+    expect(second.querySelector('#terminal-surface')).not.toBe(null)
+    expect(first.contains(one.openedOn() ?? null)).toBe(true)
+    expect(second.contains(two.openedOn() ?? null)).toBe(true)
+  })
+
   it('leaves the other document alone when two fingers land in that other host', () => {
-    const first = plantHost('first-host')
-    const second = plantHost('second-host')
-    const one = startDocumentIn(first)
-    const two = startDocumentIn(second)
-    selectAllInBoth(one, two)
+    const { second, one, two } = twoDocuments()
+    selectAllIn(one, two)
 
     fireTwoFingerTouchStart(surfaceOf(second))
 
     expect(pinchCancels(one.posted)).toHaveLength(0)
     expect(one.posted).toEqual([])
     expect(pinchCancels(two.posted)).toHaveLength(1)
-
-    one.started.stop()
-    two.started.stop()
   })
 
-  // The control: the same event inside the document's own host still reaches it. Without this the
-  // assertion above passes for a dispatcher that ignores every touch.
+  // The control: without it the case above passes for a dispatcher that ignores every touch.
   it('cancels its own selection when the two fingers land in its own host', () => {
-    const first = plantHost('first-host')
-    const second = plantHost('second-host')
-    const one = startDocumentIn(first)
-    const two = startDocumentIn(second)
-    selectAllInBoth(one, two)
+    const { first, one, two } = twoDocuments()
+    selectAllIn(one, two)
 
     fireTwoFingerTouchStart(surfaceOf(first))
 
     expect(pinchCancels(one.posted)).toHaveLength(1)
     expect(pinchCancels(two.posted)).toHaveLength(0)
-
-    one.started.stop()
-    two.started.stop()
   })
 
-  /**
-   * Round 2's residual, the same defect one level in: `eventTargetInRoot` settles whose event it is,
-   * and then every branch counts `e.touches`, which is every finger on the screen. A finger resting
-   * in the other terminal is therefore this one's second finger.
-   */
+  // `e.touches` counts every finger on the screen, not only this document's.
   it("does not read another host's finger as its own second one", () => {
-    const first = plantHost('first-host')
-    const second = plantHost('second-host')
-    const one = startDocumentIn(first)
-    const two = startDocumentIn(second)
-    selectAllInBoth(two)
+    const { first, second, one, two } = twoDocuments()
+    selectAllIn(two)
     const held = { surface: surfaceOf(first), identifier: 0 }
-    // B's menu pill rather than its surface: a touch there is the one place a single finger leaves
-    // the selection alone, so "B keeps it" is the whole assertion rather than a choice between two
-    // ways of losing it (a tap on the surface dismisses it, by design).
+    // The overlay, because a single finger on the surface itself dismisses a selection by design.
     const pill = elementOf(second, 'selection-overlay')
 
     fireTouch('touchstart', [held], held.surface)
     one.posted.length = 0
     two.posted.length = 0
-    // One finger, on B's own overlay, while A's is still down.
     fireTouch('touchstart', [held, { surface: pill, identifier: 1 }], pill)
 
     expect(pinchCancels(two.posted)).toHaveLength(0)
     expect(two.posted).toEqual([])
-
-    one.started.stop()
-    two.started.stop()
   })
 
-  // The other side of the same read: on touchend the tap fires only when the last finger lifts, and
-  // a finger resting in A made B's count non-zero forever.
   it('fires its own surface tap while the other host still has a finger down', () => {
-    const first = plantHost('first-host')
-    const second = plantHost('second-host')
-    const one = startDocumentIn(first)
-    const two = startDocumentIn(second)
+    const { first, second, two } = twoDocuments()
     const held = { surface: surfaceOf(first), identifier: 0 }
     const tapping = { surface: surfaceOf(second), identifier: 1, x: 20, y: 5 }
 
@@ -219,53 +164,28 @@ describe('two terminal documents on one page', () => {
     fireTouch('touchend', [held], tapping.surface)
 
     expect(two.posted.map((message) => message.type)).toContain('terminal-tap')
-
-    one.started.stop()
-    two.started.stop()
   })
 })
 
 /** A started document over a measured grid whose cells scale with the font, as xterm's do. */
 function startMeasuredDocument() {
   document.body.innerHTML = ''
-  const host = plantHost('pinch-host')
-  const engine = terminalDocumentDouble()
+  const host = plantDocumentHost('pinch-host')
   const parsedWrites: Array<() => void> = []
-  const grid = Object.assign(engine.terminal, {
-    cols: 80,
-    rows: 24,
-    _core: {
-      _renderService: {
-        get dimensions() {
-          const k = grid.options.fontSize / 13
-          return { css: { cell: { width: 7.5 * k, height: 15 * k } } }
-        }
-      }
-    }
-  })
-  grid.resize = (cols: number, rows: number) => {
-    grid.cols = cols
-    grid.rows = rows
-  }
+  const grid = terminalGridDouble({ cols: 80, rows: 24 }, scaledCell({ width: 7.5, height: 15 }))
   grid.onWriteParsed = (listener: () => void) => {
     parsedWrites.push(listener)
     return { dispose() {} }
   }
   const posted: Array<Record<string, unknown>> = []
-  const started = createTerminalDocument({
-    root: host,
-    postToHost: (message) => {
-      posted.push(message)
-    },
-    hasEngine: () => true,
-    installHostTransport: () => () => {},
-    installErrorReporter: () => () => {},
-    paintDocumentBackground: () => {},
-    viewportRect: () => ({ left: 0, top: 0, width: 412, height: 600 }),
-    createTerminal: () => grid,
-    createUnicode11Addon: () => null,
-    createWebglAddon: () => null
-  })
+  const started = createTerminalDocument(
+    inertDocumentHost({
+      root: host,
+      postToHost: (message) => posted.push(message),
+      viewportRect: () => ({ left: 0, top: 0, width: 412, height: 600 }),
+      createTerminal: () => grid
+    })
+  )
   // The app's init carries the frame it laid out.
   started.send({
     type: 'init',
@@ -279,12 +199,7 @@ function startMeasuredDocument() {
   return { started, posted, surface: surfaceOf(host), write }
 }
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-async function settle() {
-  for (let frame = 0; frame < 10; frame++) {
-    await nextFrame()
-  }
-}
+const settle = () => nextFrames(10)
 
 const metricsOf = (posted: Array<Record<string, unknown>>) =>
   posted.filter((message) => message.type === 'keyboard-avoidance-metrics')

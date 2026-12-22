@@ -6,15 +6,12 @@ import { z } from 'zod'
 import { expect, it, vi } from 'vitest'
 import { NotificationGetMissedSinceParams } from '../../../src/shared/rpc-contract/notifications-params'
 import { dismissHostPushNotification } from './push-socket-dismissal'
-import { deriveHostFingerprint } from './push-host-fingerprint'
+import { HOST_A, presentedPush } from './push-world.test-fixture'
 const native = vi.hoisted(() => ({ catalog: vi.fn(), presented: vi.fn(), dismiss: vi.fn() }))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: native.catalog }))
 vi.mock('expo-notifications', () => ({
   getPresentedNotificationsAsync: native.presented,
   dismissNotificationAsync: native.dismiss
-}))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} }
 }))
 
 const deliveryIdentity = NotificationGetMissedSinceParams.shape.deliveredPushes.unwrap().element
@@ -51,28 +48,20 @@ async function captureHostRetirement(directory: string) {
 it('a restarted host socket withdrawal removes the original native alert and preserves newer identities', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'quirky-phone-retirement-'))
   try {
-    const publicKeyB64 = Buffer.alloc(32, 1).toString('base64')
-    native.catalog.mockResolvedValue([{ id: 'host-a', publicKeyB64 }])
+    native.catalog.mockResolvedValue([{ id: 'host-a', publicKeyB64: HOST_A.publicKeyB64 }])
     const { originalEpoch, restartedEpoch, event } = await captureHostRetirement(directory)
-    const hostFingerprint = deriveHostFingerprint(publicKeyB64)
     const presented = (
       identifier: string,
       notificationEpoch: string,
       notificationSeq: number,
-      fingerprint = hostFingerprint
-    ) => ({
-      request: {
-        identifier,
-        content: {
-          data: {
-            hostFingerprint: fingerprint,
-            notificationId: 'same',
-            notificationEpoch,
-            notificationSeq
-          }
-        }
-      }
-    })
+      hostFingerprint = HOST_A.fingerprint
+    ) =>
+      presentedPush(identifier, {
+        hostFingerprint,
+        notificationId: 'same',
+        notificationEpoch,
+        notificationSeq
+      })
     native.presented.mockResolvedValue([
       presented('original', originalEpoch, 1),
       presented('newer', originalEpoch, 2),

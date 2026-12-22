@@ -3,10 +3,7 @@ import type { MountAdapter } from '../recording-scenario'
 
 const HOST = 'host-1'
 
-/**
- * The Home card's per-host accounts read. Its decoder is re-exported through `AccountUsage.tsx`,
- * so this recording is also what proves that screen module loads under the mount loader.
- */
+/** The Home card's accounts read; also proves `AccountUsage.tsx` loads under the mount loader. */
 export function homeAccountsMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {

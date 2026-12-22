@@ -1,7 +1,8 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import MobileOnboardingScreen from '../../app/mobile-onboarding'
+import { mountWithoutConsoleErrors } from './onboarding-mount.test-fixture'
 
 const mocks = vi.hoisted(() => ({
   params: { hostId: 'paired-host', steps: 'session-view,notifications' },
@@ -14,28 +15,24 @@ const mocks = vi.hoisted(() => ({
   setRemotePushEnabled: vi.fn()
 }))
 
-vi.mock('react-native', () => ({
-  AccessibilityInfo: {
-    addEventListener: vi.fn(() => ({ remove: vi.fn() })),
-    isReduceMotionEnabled: vi.fn(() => Promise.resolve(mocks.reducedMotionEnabled))
-  },
-  Animated: {
-    Value: class {
-      constructor(public current: number) {}
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    AccessibilityInfo: {
+      addEventListener: vi.fn(() => ({ remove: vi.fn() })),
+      isReduceMotionEnabled: vi.fn(() => Promise.resolve(mocks.reducedMotionEnabled))
     },
-    View: 'AnimatedView',
-    // Lazy like a real Animated node, so translateX tracks later timing updates.
-    multiply: (value: { current: number }, factor: number) => ({ value, factor }),
-    timing: mocks.animatedTiming
-  },
-  BackHandler: {
-    addEventListener: vi.fn(() => ({ remove: vi.fn() }))
-  },
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View',
-  useWindowDimensions: () => ({ width: mocks.windowWidth, height: 844 })
-}))
+    Animated: {
+      Value: class {
+        constructor(public current: number) {}
+      },
+      View: 'AnimatedView',
+      // Lazy like a real Animated node, so translateX tracks later timing updates.
+      multiply: (value: { current: number }, factor: number) => ({ value, factor }),
+      timing: mocks.animatedTiming
+    },
+    useWindowDimensions: () => ({ width: mocks.windowWidth, height: 844 })
+  })
+)
 
 vi.mock('expo-router', () => ({
   useFocusEffect: vi.fn(),
@@ -43,7 +40,6 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ replace: mocks.replace })
 }))
 
-vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }))
 vi.mock('../components/QuirkyLogo', () => ({ QuirkyLogo: 'QuirkyLogo' }))
 vi.mock('./MobileOnboardingPage', () => ({ MobileOnboardingPage: 'MobileOnboardingPage' }))
 vi.mock('../notifications/mobile-notifications', () => ({
@@ -57,7 +53,7 @@ vi.mock('../notifications/push-registration', () => ({
 }))
 
 describe('MobileOnboardingScreen', () => {
-  let renderer: ReactTestRenderer | null = null
+  let renderer: ReactTestRenderer
 
   beforeEach(() => {
     mocks.params = { hostId: 'paired-host', steps: 'session-view,notifications' }
@@ -78,57 +74,49 @@ describe('MobileOnboardingScreen', () => {
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.restoreAllMocks()
   })
 
   async function renderScreen(viewportWidth = 390) {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
-      if (typeof args[0] !== 'string' || !args[0].includes('react-test-renderer is deprecated')) {
-        throw new Error(String(args[0]))
-      }
-    })
-    await act(async () => {
-      renderer = create(createElement(MobileOnboardingScreen))
-    })
+    renderer = await mountWithoutConsoleErrors(createElement(MobileOnboardingScreen))
     await layoutViewport(viewportWidth)
-    consoleError.mockRestore()
   }
 
   async function layoutViewport(width: number) {
-    const viewport = renderer!.root.findAll((node) => node.props.onLayout !== undefined)[0]
+    const viewport = renderer.root.findAll((node) => node.props.onLayout !== undefined)[0]
     await act(async () => viewport?.props.onLayout({ nativeEvent: { layout: { width } } }))
   }
 
   function trackStyle() {
-    return renderer!.root.findByType('AnimatedView').props.style[1]
+    return renderer.root.findByType('AnimatedView').props.style[1]
   }
 
-  function trackWidth(): number {
-    return trackStyle().width
-  }
+  const trackWidth = (): number => trackStyle().width
 
   function translateX(): number {
     const { value, factor } = trackStyle().transform[0].translateX
-    // + 0 normalises -0 on the first slide.
+    // + 0 normalises -0 on the first slide
     return value.current * factor + 0
   }
 
-  function pages() {
-    return renderer!.root.findAllByType('MobileOnboardingPage')
-  }
+  const pages = () => renderer.root.findAllByType('MobileOnboardingPage')
+  const activePages = () => pages().map((page) => page.props.active)
+  const widths = () => pages().map((page) => page.props.width)
+  const chooseSession = (choice: string) =>
+    act(async () => pages()[0].props.onSessionChoice(choice))
+  const chooseNotification = (choice: string, page = 0) =>
+    act(async () => pages()[page].props.onNotificationChoice(choice))
 
   it('advances from session view to notifications before opening the paired host', async () => {
     await renderScreen()
-    expect(pages().map((page) => page.props.active)).toEqual([true, false])
+    expect(activePages()).toEqual([true, false])
 
-    await act(async () => pages()[0].props.onSessionChoice('chat'))
+    await chooseSession('chat')
     expect(mocks.saveDefaultSessionView).toHaveBeenCalledWith('chat')
-    expect(pages().map((page) => page.props.active)).toEqual([false, true])
+    expect(activePages()).toEqual([false, true])
     expect(mocks.replace).not.toHaveBeenCalled()
 
-    await act(async () => pages()[1].props.onNotificationChoice('skip'))
+    await chooseNotification('skip', 1)
     expect(mocks.ensureNotificationPermissions).not.toHaveBeenCalled()
     expect(mocks.setRemotePushEnabled).toHaveBeenCalledWith(false)
     expect(mocks.replace).toHaveBeenCalledWith('/h/paired-host')
@@ -140,7 +128,7 @@ describe('MobileOnboardingScreen', () => {
       mocks.params = { hostId: 'paired-host', steps: 'notifications' }
       mocks.ensureNotificationPermissions.mockResolvedValue(granted)
       await renderScreen()
-      await act(async () => pages()[0].props.onNotificationChoice('enable'))
+      await chooseNotification('enable')
       expect(mocks.setRemotePushEnabled).toHaveBeenCalledExactlyOnceWith(granted)
       expect(mocks.replace).toHaveBeenCalledWith('/h/paired-host')
     }
@@ -150,10 +138,10 @@ describe('MobileOnboardingScreen', () => {
     mocks.params = { hostId: 'paired-host', steps: 'notifications' }
     mocks.setRemotePushEnabled.mockRejectedValueOnce(new Error('disk full'))
     await renderScreen()
-    await act(async () => pages()[0].props.onNotificationChoice('enable'))
+    await chooseNotification('enable')
     expect(pages()[0].props.error).toBe('Notification settings could not be updated. Try again.')
     expect(mocks.replace).not.toHaveBeenCalled()
-    await act(async () => pages()[0].props.onNotificationChoice('enable'))
+    await chooseNotification('enable')
     expect(mocks.setRemotePushEnabled).toHaveBeenCalledTimes(2)
     expect(mocks.setRemotePushEnabled).toHaveBeenLastCalledWith(true)
     expect(mocks.replace).toHaveBeenCalledWith('/h/paired-host')
@@ -163,7 +151,7 @@ describe('MobileOnboardingScreen', () => {
     mocks.params = { hostId: 'paired-host', steps: 'session-view' }
     await renderScreen()
 
-    await act(async () => pages()[0].props.onSessionChoice('terminal'))
+    await chooseSession('terminal')
     expect(mocks.replace).toHaveBeenCalledWith('/h/paired-host')
   })
 
@@ -174,21 +162,21 @@ describe('MobileOnboardingScreen', () => {
       .mockResolvedValueOnce(undefined)
     await renderScreen()
 
-    await act(async () => pages()[0].props.onSessionChoice('chat'))
+    await chooseSession('chat')
     expect(pages()[0].props.error).toBe('Your choice could not be saved. Try again.')
 
-    await act(async () => pages()[0].props.onSessionChoice('chat'))
+    await chooseSession('chat')
     expect(mocks.saveDefaultSessionView).toHaveBeenCalledTimes(2)
     expect(mocks.replace).toHaveBeenCalledWith('/h/paired-host')
   })
 
   it('resets carousel state when the route supplies a new onboarding plan', async () => {
     await renderScreen()
-    await act(async () => pages()[0].props.onSessionChoice('chat'))
-    expect(pages().map((page) => page.props.active)).toEqual([false, true])
+    await chooseSession('chat')
+    expect(activePages()).toEqual([false, true])
 
     mocks.params = { hostId: 'paired-host', steps: 'notifications' }
-    await act(async () => renderer!.update(createElement(MobileOnboardingScreen)))
+    await act(async () => renderer.update(createElement(MobileOnboardingScreen)))
     await layoutViewport(390)
 
     expect(pages()).toHaveLength(1)
@@ -199,7 +187,7 @@ describe('MobileOnboardingScreen', () => {
     mocks.reducedMotionEnabled = true
     await renderScreen()
 
-    await act(async () => pages()[0].props.onSessionChoice('chat'))
+    await chooseSession('chat')
 
     expect(mocks.animatedTiming).toHaveBeenCalledWith(
       expect.anything(),
@@ -213,7 +201,7 @@ describe('MobileOnboardingScreen', () => {
     })
     await renderScreen()
 
-    await act(async () => pages()[0].props.onSessionChoice('chat'))
+    await chooseSession('chat')
 
     expect(pages()[1].props).toMatchObject({ active: true, busyChoice: null })
   })
@@ -223,15 +211,15 @@ describe('MobileOnboardingScreen', () => {
     mocks.windowWidth = 1024
     await renderScreen(540)
 
-    expect(pages().map((page) => page.props.width)).toEqual([540, 540])
+    expect(widths()).toEqual([540, 540])
     expect(trackWidth()).toBe(1080)
     expect(translateX()).toBe(0)
 
-    await act(async () => pages()[0].props.onSessionChoice('chat'))
+    await chooseSession('chat')
     expect(translateX()).toBe(-540)
 
     await layoutViewport(700)
-    expect(pages().map((page) => page.props.width)).toEqual([700, 700])
+    expect(widths()).toEqual([700, 700])
     expect(trackWidth()).toBe(1400)
     expect(translateX()).toBe(-700)
   })
@@ -241,6 +229,6 @@ describe('MobileOnboardingScreen', () => {
     expect(pages()).toHaveLength(0)
 
     await layoutViewport(540)
-    expect(pages().map((page) => page.props.width)).toEqual([540, 540])
+    expect(widths()).toEqual([540, 540])
   })
 })

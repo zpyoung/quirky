@@ -1,13 +1,6 @@
-/** The native form of the seam: the app's own `Linking`, and nothing between a screen and it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * `openURL` validates synchronously before it returns a promise, so an empty string throws past
- * any `.catch` attached to the result: `Linking.openURL` calls `_validateURL`, which is
- * `invariant(url, 'Invalid URL: cannot be empty')` (react-native 0.83.10,
- * `Libraries/Linking/Linking.js:117-123`). The double mirrors that, because a mock that only
- * rejects cannot reproduce the one failure that escapes a tap handler.
- */
+// The real `openURL` validates synchronously, so an empty string throws past any `.catch`.
 const linking = vi.hoisted(() => {
   const validatingOpen = (url: string): Promise<boolean> => {
     if (url === '') {
@@ -24,8 +17,6 @@ import { openExternalLink } from './external-link'
 
 beforeEach(() => {
   linking.openURL.mockReset()
-  // Restored, not replaced with a plain resolve: a double that skips the synchronous validation
-  // cannot reproduce the one failure that escapes a tap handler.
   linking.openURL.mockImplementation(linking.validatingOpen)
 })
 
@@ -42,7 +33,6 @@ describe('opening a URL from a phone screen', () => {
   it('does not throw out of a tap handler when nothing can open the URL', async () => {
     linking.openURL.mockImplementation(() => Promise.reject(new Error('no activity found')))
     expect(() => openExternalLink('mailto:someone@example.com')).not.toThrow()
-    // The rejection is settled rather than left to the unhandled-rejection handler.
     await Promise.resolve()
   })
 
@@ -61,6 +51,5 @@ describe('a URL the platform refuses before it returns a promise', () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     openExternalLink('')
     expect(warned).toHaveBeenCalled()
-    warned.mockRestore()
   })
 })

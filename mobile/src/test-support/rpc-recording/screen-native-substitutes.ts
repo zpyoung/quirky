@@ -2,23 +2,7 @@ import { useEffect } from 'react'
 import { inertIconModule, inertNativeElements } from './inert-native-elements'
 import { partialNativeModule } from './native-module-traps'
 
-/**
- * The view packages a mounted screen imports, and what it gets instead.
- *
- * Every element here is inert (see `inert-native-elements.ts`) and every member follows the table's
- * rule: only what a recording is known to read is listed, and the rest throws — `native-module-traps.ts`
- * has the refusal and the `__esModule` exemption. A screen is mounted to observe the requests it
- * sends and the state it publishes, so nothing below simulates a device: no layout is measured and
- * no navigation happens. What a recording needs from any of them is that the render completes.
- *
- * Nothing is provisioned ahead of a reader, which is the point. A member listed before a recording
- * reads it turns a refusal that would have forced a decision into a silent stand-in, so a screen
- * reaching for an animation, a gesture or another primitive gets the named refusal instead, and
- * whoever mounts it adds the member here together with the recording that reads it.
- *
- * `hairlineWidth` is the one device input pinned rather than refused, for the same reason the window
- * size is: a pixel density is a pixel density, and a recording fixes it instead of reading it.
- */
+/** List a member only together with the recording that reads it. */
 export function screenNativeSubstitutes(): Map<string, unknown> {
   return new Map<string, unknown>([
     [
@@ -46,22 +30,12 @@ function constantRouter(): typeof ROUTER {
   return ROUTER
 }
 
-/**
- * Focus as mount. The real hook runs its effect on focus and re-runs it when the callback identity
- * changes, which is what a mounted-and-focused screen does here — so a route's focus cleanup is
- * recorded at unmount. Blur is not: nothing drives this substitute, so an unsubscribe that only a
- * blur would reach stays unrecorded, and the README says so rather than a listener implying it.
- */
+/** Focus is mount, so focus cleanup records at unmount and blur is never recorded. */
 function useFocusEffect(effect: () => (() => void) | void): void {
   useEffect(effect, [effect])
 }
 
-/**
- * The route one recording runs on, pinned for the same reason the window size is: a screen's own
- * address is not a device reading, and for a route screen it is what the props are for a panel an
- * adapter mounts directly. It shapes no recorded parameter — the one screen that reads it sends
- * `repo.list`, which takes none (`tasks.route-repo-list`).
- */
+/** A pinned route; only `tasks.route-repo-list` reads it. */
 const ROUTE = { hostId: 'host-1' }
 function constantRoute(): typeof ROUTE {
   return ROUTE

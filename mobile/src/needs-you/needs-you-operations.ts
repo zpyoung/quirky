@@ -4,7 +4,7 @@ import type { NeedsYouChatPromptSelector } from '../../../src/shared/rpc-contrac
 import { needsYouItemView } from '../../../src/shared/needs-you/needs-you-types'
 import { readHostMethodReply } from '../host-screen/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcResponse } from '../transport/types'
 import {
@@ -16,45 +16,29 @@ import {
 
 // A host without the ledger answers method_not_found, or forbidden from an older mobile allowlist;
 // either means "older host", never an error.
-const snapshotRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'needsYou.snapshot-or-skip',
-    method: 'needsYou.snapshot',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('needs-you-snapshot', needsYouSnapshotResultSchema)
-  })
-)
+const snapshotRead = rpcResultOrSkip({
+  name: 'needsYou.snapshot-or-skip',
+  method: 'needsYou.snapshot',
+  read: rpcResultVariant('needs-you-snapshot', needsYouSnapshotResultSchema)
+})
 
-const answerRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'needsYou.answer-or-skip',
-    method: 'needsYou.answer',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('needs-you-answer', needsYouItemResultSchema)
-  })
-)
+const answerRun = rpcResultOrSkip({
+  name: 'needsYou.answer-or-skip',
+  method: 'needsYou.answer',
+  read: rpcResultVariant('needs-you-answer', needsYouItemResultSchema)
+})
 
-const cancelRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'needsYou.cancel-or-skip',
-    method: 'needsYou.cancel',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('needs-you-cancel', needsYouItemResultSchema)
-  })
-)
+const cancelRun = rpcResultOrSkip({
+  name: 'needsYou.cancel-or-skip',
+  method: 'needsYou.cancel',
+  read: rpcResultVariant('needs-you-cancel', needsYouItemResultSchema)
+})
 
-const clearRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'needsYou.clear-or-skip',
-    method: 'needsYou.clear',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('needs-you-clear', needsYouClearResultSchema)
-  })
-)
+const clearRun = rpcResultOrSkip({
+  name: 'needsYou.clear-or-skip',
+  method: 'needsYou.clear',
+  read: rpcResultVariant('needs-you-clear', needsYouClearResultSchema)
+})
 
 export type NeedsYouSnapshotRead =
   | { kind: 'answered'; items: readonly NeedsYouItem[]; hostLabel: string | null }

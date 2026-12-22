@@ -7,63 +7,61 @@ import {
 } from './opened-mobile-session-tab'
 
 describe('findOpenedMobileSessionTab', () => {
-  it('matches a file tab by relative path', () => {
-    const tabs: OpenedMobileSessionTabCandidate[] = [
-      { type: 'terminal', id: 'term' },
-      { type: 'file', id: 'file-1', relativePath: 'src/app.ts' }
-    ]
-
-    expect(findOpenedMobileSessionTab(tabs, 'src/app.ts')?.id).toBe('file-1')
+  const file = (id: string, relativePath: string, mode?: string) => ({
+    type: 'file',
+    id,
+    relativePath,
+    ...(mode ? { mode } : {})
   })
 
-  it('matches a markdown tab by relative path', () => {
-    const tabs: OpenedMobileSessionTabCandidate[] = [
-      { type: 'file', id: 'file-1', relativePath: 'src/app.ts' },
-      { type: 'markdown', id: 'md-1', relativePath: 'README.md' }
+  it.each<[string, OpenedMobileSessionTabCandidate[], string, string | null]>([
+    [
+      'matches a file tab by relative path',
+      [{ type: 'terminal', id: 'term' }, file('file-1', 'src/app.ts')],
+      'src/app.ts',
+      'file-1'
+    ],
+    [
+      'matches a markdown tab by relative path',
+      [file('file-1', 'src/app.ts'), { type: 'markdown', id: 'md-1', relativePath: 'README.md' }],
+      'README.md',
+      'md-1'
+    ],
+    [
+      'ignores non-openable tabs even if they carry path-shaped data',
+      [
+        { type: 'browser', id: 'browser-1', relativePath: 'README.md' },
+        { type: 'terminal', id: 'term-1', relativePath: 'README.md' }
+      ],
+      'README.md',
+      null
+    ],
+    [
+      'matches future file-like tab types that carry a relative path',
+      [{ type: 'image', id: 'image-1', relativePath: 'assets/logo.png' }],
+      'assets/logo.png',
+      'image-1'
+    ],
+    [
+      'matches a diff tab opened from mobile source control',
+      [{ type: 'terminal', id: 'term' }, file('diff-1', 'src/app.ts', 'diff')],
+      'src/app.ts',
+      'diff-1'
+    ],
+    [
+      'skips diff tabs when an edit tab has the same relative path',
+      [file('diff-1', 'src/app.ts', 'diff'), file('edit-1', 'src/app.ts', 'edit')],
+      'src/app.ts',
+      'edit-1'
     ]
-
-    expect(findOpenedMobileSessionTab(tabs, 'README.md')?.id).toBe('md-1')
-  })
-
-  it('ignores non-openable tabs even if they carry path-shaped data', () => {
-    const tabs: OpenedMobileSessionTabCandidate[] = [
-      { type: 'browser', id: 'browser-1', relativePath: 'README.md' },
-      { type: 'terminal', id: 'term-1', relativePath: 'README.md' }
-    ]
-
-    expect(findOpenedMobileSessionTab(tabs, 'README.md')).toBeNull()
-  })
-
-  it('matches future file-like tab types that carry a relative path', () => {
-    const tabs: OpenedMobileSessionTabCandidate[] = [
-      { type: 'image', id: 'image-1', relativePath: 'assets/logo.png' }
-    ]
-
-    expect(findOpenedMobileSessionTab(tabs, 'assets/logo.png')?.id).toBe('image-1')
-  })
-
-  it('matches a diff tab opened from mobile source control', () => {
-    const tabs: OpenedMobileSessionTabCandidate[] = [
-      { type: 'terminal', id: 'term' },
-      { type: 'file', id: 'diff-1', mode: 'diff', relativePath: 'src/app.ts' }
-    ]
-
-    expect(findOpenedMobileSessionTab(tabs, 'src/app.ts')?.id).toBe('diff-1')
-  })
-
-  it('skips diff tabs when an edit tab has the same relative path', () => {
-    const tabs: OpenedMobileSessionTabCandidate[] = [
-      { type: 'file', id: 'diff-1', mode: 'diff', relativePath: 'src/app.ts' },
-      { type: 'file', id: 'edit-1', mode: 'edit', relativePath: 'src/app.ts' }
-    ]
-
-    expect(findOpenedMobileSessionTab(tabs, 'src/app.ts')?.id).toBe('edit-1')
+  ])('%s', (_name, tabs, path, expected) => {
+    expect(findOpenedMobileSessionTab(tabs, path)?.id ?? null).toBe(expected)
   })
 
   it('can prefer a diff tab when source control just opened one', () => {
-    const tabs: OpenedMobileSessionTabCandidate[] = [
+    const tabs = [
       { type: 'markdown', id: 'edit-1', relativePath: 'README.md' },
-      { type: 'file', id: 'diff-1', mode: 'diff', relativePath: 'README.md' }
+      file('diff-1', 'README.md', 'diff')
     ]
 
     expect(findOpenedMobileSessionTab(tabs, 'README.md', { preferMode: 'diff' })?.id).toBe('diff-1')
@@ -111,72 +109,58 @@ describe('activateOpenedSourceControlDiffTab', () => {
     }
   }
 
-  it('refreshes tabs and switches to the opened diff tab', async () => {
-    const harness = createSourceControlHarness()
+  type Harness = ReturnType<typeof createSourceControlHarness>
+  const editTab = { type: 'markdown', id: 'edit-1', relativePath: 'src/app.ts' }
 
-    const settled = await activateOpenedSourceControlDiffTab(
-      harness.options(async () => {
-        harness.setTabs([diffTab])
-      })
-    )
-
-    expect(settled).toBe(true)
-    expect(harness.switched).toEqual(['diff-1'])
-  })
-
-  it('prefers the opened diff over an existing edit tab for the same path', async () => {
-    const harness = createSourceControlHarness()
-
-    const settled = await activateOpenedSourceControlDiffTab(
-      harness.options(async () => {
-        harness.setTabs([{ type: 'markdown', id: 'edit-1', relativePath: 'src/app.ts' }, diffTab])
-      })
-    )
-
-    expect(settled).toBe(true)
-    expect(harness.switched).toEqual(['diff-1'])
-  })
-
-  it('settles without switching when the snapshot already made the diff active', async () => {
-    const harness = createSourceControlHarness()
-
-    const settled = await activateOpenedSourceControlDiffTab(
-      harness.options(async () => {
+  it.each<[string, (harness: Harness) => void, boolean, string[]]>([
+    [
+      'refreshes tabs and switches to the opened diff tab',
+      (harness) => harness.setTabs([diffTab]),
+      true,
+      ['diff-1']
+    ],
+    [
+      'prefers the opened diff over an existing edit tab for the same path',
+      (harness) => harness.setTabs([editTab, diffTab]),
+      true,
+      ['diff-1']
+    ],
+    [
+      'settles without switching when the snapshot already made the diff active',
+      (harness) => {
         harness.setTabs([diffTab])
         harness.setActiveTabId('diff-1')
-      })
-    )
-
-    expect(settled).toBe(true)
-    expect(harness.switched).toEqual([])
-  })
-
-  it('does not steal focus when the user moved to a different tab after the tap', async () => {
-    const harness = createSourceControlHarness()
-
-    const settled = await activateOpenedSourceControlDiffTab(
-      harness.options(async () => {
+      },
+      true,
+      []
+    ],
+    [
+      'does not steal focus when the user moved to a different tab after the tap',
+      (harness) => {
         harness.setTabs([diffTab])
         harness.setActiveTabId('terminal-2')
-      })
-    )
-
-    expect(settled).toBe(false)
-    expect(harness.switched).toEqual([])
-  })
-
-  it('does not switch when a newer tap supersedes this attempt during refresh', async () => {
+      },
+      false,
+      []
+    ],
+    [
+      'does not switch when a newer tap supersedes this attempt during refresh',
+      (harness) => {
+        harness.setTabs([diffTab])
+        harness.supersedeActivation()
+      },
+      false,
+      []
+    ]
+  ])('%s', async (_name, refresh, expected, switched) => {
     const harness = createSourceControlHarness()
 
     const settled = await activateOpenedSourceControlDiffTab(
-      harness.options(async () => {
-        harness.setTabs([diffTab])
-        harness.supersedeActivation()
-      })
+      harness.options(async () => refresh(harness))
     )
 
-    expect(settled).toBe(false)
-    expect(harness.switched).toEqual([])
+    expect(settled).toBe(expected)
+    expect(harness.switched).toEqual(switched)
   })
 
   it('stops retrying after an earlier attempt already activated the tab', async () => {
@@ -184,9 +168,7 @@ describe('activateOpenedSourceControlDiffTab', () => {
     harness.markActivated()
 
     const settled = await activateOpenedSourceControlDiffTab(
-      harness.options(async () => {
-        harness.setTabs([diffTab])
-      })
+      harness.options(async () => harness.setTabs([diffTab]))
     )
 
     expect(settled).toBe(false)
@@ -196,6 +178,7 @@ describe('activateOpenedSourceControlDiffTab', () => {
 
 describe('shouldActivateOpenedMobileSessionTab', () => {
   const currentTerminalState = {
+    activated: false,
     activationSeq: 2,
     latestActivationSeq: 2,
     sourceTerminalHandle: 'pty-1',
@@ -203,57 +186,29 @@ describe('shouldActivateOpenedMobileSessionTab', () => {
     activeTabType: 'terminal'
   }
 
-  it('allows the latest tap while the source terminal is still active', () => {
-    expect(
-      shouldActivateOpenedMobileSessionTab({
-        ...currentTerminalState,
-        activated: false
-      })
-    ).toBe(true)
-  })
-
-  it('stops later retries after the first successful activation', () => {
-    expect(
-      shouldActivateOpenedMobileSessionTab({
-        ...currentTerminalState,
-        activated: true
-      })
-    ).toBe(false)
-  })
-
-  it('prevents an older tap from stealing focus from a newer tap', () => {
-    expect(
-      shouldActivateOpenedMobileSessionTab({
-        ...currentTerminalState,
-        activated: false,
-        activationSeq: 1
-      })
-    ).toBe(false)
-  })
-
-  it('does not activate after the user leaves the source terminal', () => {
-    expect(
-      shouldActivateOpenedMobileSessionTab({
-        ...currentTerminalState,
-        activated: false,
-        activeTabType: 'file',
-        activeTerminalHandle: null
-      })
-    ).toBe(false)
-  })
-
-  it('allows a structured agent-session tab to anchor chat file activation', () => {
-    expect(
-      shouldActivateOpenedMobileSessionTab({
-        activated: false,
-        activationSeq: 2,
-        latestActivationSeq: 2,
+  it.each<[string, Partial<Parameters<typeof shouldActivateOpenedMobileSessionTab>[0]>, boolean]>([
+    ['allows the latest tap while the source terminal is still active', {}, true],
+    ['stops later retries after the first successful activation', { activated: true }, false],
+    ['prevents an older tap from stealing focus from a newer tap', { activationSeq: 1 }, false],
+    [
+      'does not activate after the user leaves the source terminal',
+      { activeTabType: 'file', activeTerminalHandle: null },
+      false
+    ],
+    [
+      'allows a structured agent-session tab to anchor chat file activation',
+      {
         sourceTerminalHandle: null,
         activeTerminalHandle: null,
         sourceSessionTabId: 'agent-tab-1',
         activeSessionTabId: 'agent-tab-1',
         activeTabType: 'agent-session'
-      })
-    ).toBe(true)
+      },
+      true
+    ]
+  ])('%s', (_name, overrides, expected) => {
+    expect(shouldActivateOpenedMobileSessionTab({ ...currentTerminalState, ...overrides })).toBe(
+      expected
+    )
   })
 })

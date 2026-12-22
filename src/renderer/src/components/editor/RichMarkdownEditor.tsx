@@ -8,7 +8,7 @@ import { useLocalImagePick } from './useLocalImagePick'
 import { useRichMarkdownSearch } from './useRichMarkdownSearch'
 import type { LinkBubbleState } from './RichMarkdownLinkBubble'
 import { useLinkBubble } from './useLinkBubble'
-import { useEditorScrollRestore } from './useEditorScrollRestore'
+import { useRestoreScrollPosition, useSaveScrollPosition } from './use-cached-scroll-position'
 import { useRichMarkdownViewport } from './useRichMarkdownViewport'
 import { useModifierHeldClass } from './useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from './use-rich-markdown-table-of-contents'
@@ -261,7 +261,10 @@ export default function RichMarkdownEditor({
   })
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
-  useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
+  useSaveScrollPosition(scrollContainerRef, scrollCacheKey)
+  // Why `editor` is the content: it is null on the first render, and retrying before Tiptap
+  // hydrates would use up every frame.
+  useRestoreScrollPosition(scrollContainerRef, scrollCacheKey, editor)
 
   useModifierHeldClass(rootRef, isMac)
 

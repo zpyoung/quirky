@@ -5,6 +5,7 @@ import { hostClientContextExposure, loadHostClientContext } from '../host-client
 import type { OperationExposure, operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
 import type { RpcClientContextValue } from '../../../transport/rpc-client-context-contract'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 const WORKTREE = 'wt-history'
@@ -44,15 +45,11 @@ export function agentHistoryScreenMountAdapters(
         effect
       )
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return screen.mount()
-          }
-          if (name === 'unmount') {
-            return screen.unmount()
-          }
-          throw new Error(`Unknown agent history screen action: ${name}`)
-        },
+        action: actionTable('agent history screen action', {
+          mount: () => screen.mount(),
+          remount: () => screen.mount(),
+          unmount: () => screen.unmount()
+        }),
         state: () => projectMountedScreen(screen),
         dispose: screen.unmount
       }

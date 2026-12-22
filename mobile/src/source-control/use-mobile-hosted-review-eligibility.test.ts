@@ -1,325 +1,149 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HostedReviewCreationEligibility } from '../../../src/shared/hosted-review'
+import { act } from 'react'
+import { describe, expect, it } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
+import type { MobileCreatePrEligibilityState } from './mobile-create-pr-action'
+import { reviewEligibility } from './mobile-hosted-review.test-fixture'
 import {
   buildMobileHostedReviewEligibilityLoadKey,
   renderedMobileHostedReviewEligibilityState,
   shouldFetchMobileHostedReviewEligibility,
-  useMobileHostedReviewEligibility,
-  type MobileHostedReviewEligibilityLoadKey,
-  type MobileHostedReviewEligibilityLoadSnapshot
+  useMobileHostedReviewEligibility
 } from './use-mobile-hosted-review-eligibility'
-import type { MobileCreatePrEligibilityState } from './mobile-create-pr-action'
 
-function eligibility(
-  overrides: Partial<HostedReviewCreationEligibility> = {}
-): HostedReviewCreationEligibility {
-  return {
-    provider: 'github',
-    review: null,
-    canCreate: true,
-    blockedReason: null,
-    nextAction: null,
-    defaultBaseRef: 'main',
-    title: 'feature',
-    body: '',
-    ...overrides
-  }
+const branchState = {
+  hostId: 'host-1',
+  worktreeId: 'wt-1',
+  branch: 'feature',
+  hasUpstream: true,
+  ahead: 0,
+  behind: 0,
+  hasUncommittedChanges: false
 }
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise
-  })
-  return { promise, resolve }
-}
-
-function loadSnapshot(
-  key: MobileHostedReviewEligibilityLoadKey,
-  state: MobileCreatePrEligibilityState
-): MobileHostedReviewEligibilityLoadSnapshot {
-  return { key, state }
-}
+const loadKey = (overrides: Partial<typeof branchState> = {}) =>
+  buildMobileHostedReviewEligibilityLoadKey({ ...branchState, ...overrides })
 
 describe('mobile hosted review eligibility loader core', () => {
   it('does not fetch while disconnected or detached', () => {
+    const client = rpcTestClient([])
     expect(
       shouldFetchMobileHostedReviewEligibility({
-        client: { sendRequest: async () => ({ ok: true }) } as never,
+        client,
         connState: 'disconnected',
         branch: 'feature'
       })
     ).toBe(false)
     expect(
-      shouldFetchMobileHostedReviewEligibility({
-        client: { sendRequest: async () => ({ ok: true }) } as never,
-        connState: 'connected',
-        branch: null
-      })
+      shouldFetchMobileHostedReviewEligibility({ client, connState: 'connected', branch: null })
     ).toBe(false)
   })
 
-  it('builds distinct keys for different branches', () => {
-    const first = buildMobileHostedReviewEligibilityLoadKey({
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      branch: 'feature-a',
-      hasUpstream: true,
-      ahead: 0,
-      behind: 0,
-      hasUncommittedChanges: false
-    })
-    const second = buildMobileHostedReviewEligibilityLoadKey({
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      branch: 'feature-b',
-      hasUpstream: true,
-      ahead: 0,
-      behind: 0,
-      hasUncommittedChanges: false
-    })
+  it.each([
+    [
+      'builds distinct keys for different branches',
+      { branch: 'feature-a' },
+      { branch: 'feature-b' }
+    ],
+    ['scopes load identity to the paired host', { hostId: 'local' }, { hostId: 'ssh-builder' }]
+  ])('%s', (_name, one, other) => {
+    const first = loadKey(one)
+    const second = loadKey(other)
 
     expect(first.identity).not.toBe(second.identity)
     expect(first.fetch).not.toBe(second.fetch)
   })
-
-  it('scopes load identity to the paired host', () => {
-    const input = {
-      worktreeId: 'repo-1::/workspace',
-      branch: 'feature',
-      hasUpstream: true,
-      ahead: 0,
-      behind: 0,
-      hasUncommittedChanges: false
-    }
-    const local = buildMobileHostedReviewEligibilityLoadKey({ ...input, hostId: 'local' })
-    const ssh = buildMobileHostedReviewEligibilityLoadKey({ ...input, hostId: 'ssh-builder' })
-
-    expect(local.identity).not.toBe(ssh.identity)
-    expect(local.fetch).not.toBe(ssh.fetch)
-  })
 })
 
-// #8411: what the hook returns is what paints. A fetch-imminent frame must not
-// render as `idle` (hidden row) or the Create PR row pops in a frame later.
+// A fetch-imminent frame must not paint as `idle`, or the Create PR row pops in a frame later.
 describe('rendered eligibility state', () => {
+  const key = loadKey()
+  const rendered = (state: MobileCreatePrEligibilityState, shouldFetch = true) =>
+    renderedMobileHostedReviewEligibilityState({ snapshot: { key, state }, key, shouldFetch })
+
   it('renders fetch-imminent idle as an in-flight load', () => {
-    const key = buildMobileHostedReviewEligibilityLoadKey({
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      branch: 'feature',
-      hasUpstream: true,
-      ahead: 0,
-      behind: 0,
-      hasUncommittedChanges: false
-    })
-    expect(
-      renderedMobileHostedReviewEligibilityState({
-        snapshot: loadSnapshot(key, { kind: 'idle' }),
-        key,
-        shouldFetch: true
-      })
-    ).toEqual({ kind: 'loading', eligibility: null })
+    expect(rendered({ kind: 'idle' })).toEqual({ kind: 'loading', eligibility: null })
   })
 
   it('passes resolved and refetch states through untouched', () => {
-    const key = buildMobileHostedReviewEligibilityLoadKey({
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      branch: 'feature',
-      hasUpstream: true,
-      ahead: 0,
-      behind: 0,
-      hasUncommittedChanges: false
-    })
-    const ready = { kind: 'ready', eligibility: eligibility() } as const
-    const refetch = { kind: 'loading', eligibility: eligibility() } as const
-    const error = { kind: 'error' } as const
-
-    for (const state of [ready, refetch, error]) {
-      expect(
-        renderedMobileHostedReviewEligibilityState({
-          snapshot: loadSnapshot(key, state),
-          key,
-          shouldFetch: true
-        })
-      ).toBe(state)
+    const eligibility = { ...reviewEligibility(), reviewLookupOutcome: 'not_found' } as const
+    const states: MobileCreatePrEligibilityState[] = [
+      { kind: 'ready', eligibility },
+      { kind: 'loading', eligibility },
+      { kind: 'error' }
+    ]
+    for (const state of states) {
+      expect(rendered(state)).toBe(state)
     }
   })
 
   it('renders idle when a fetch is not possible, hiding stale snapshots in the same render', () => {
-    const key = buildMobileHostedReviewEligibilityLoadKey({
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      branch: 'feature',
-      hasUpstream: true,
-      ahead: 0,
-      behind: 0,
-      hasUncommittedChanges: false
-    })
-    expect(
-      renderedMobileHostedReviewEligibilityState({
-        snapshot: loadSnapshot(key, { kind: 'ready', eligibility: eligibility() }),
-        key,
-        shouldFetch: false
-      })
-    ).toEqual({ kind: 'idle' })
+    const eligibility = { ...reviewEligibility(), reviewLookupOutcome: 'not_found' } as const
+    expect(rendered({ kind: 'ready', eligibility }, false)).toEqual({ kind: 'idle' })
   })
 })
 
 describe('eligibility request ordering', () => {
-  let renderer: ReactTestRenderer | null = null
-  let renderedState: MobileCreatePrEligibilityState = { kind: 'idle' }
+  const newest = reviewEligibility({ canCreate: false, blockedReason: 'existing_review' })
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
+  function deferredClient() {
+    const requests: ReturnType<typeof deferredPromise<RpcResponse>>[] = []
+    const client = rpcTestClient(() => {
+      const request = deferredPromise<RpcResponse>()
+      requests.push(request)
+      return request.promise
+    })
+    const mount = () =>
+      mountHookAsync<boolean, MobileCreatePrEligibilityState>(
+        (hasUncommittedChanges) =>
+          useMobileHostedReviewEligibility({
+            ...branchState,
+            client,
+            connState: 'connected',
+            hasUncommittedChanges
+          }),
+        false
+      )
+    const resolve = (index: number, result: unknown) =>
+      act(async () => requests[index]!.resolve(rpcOk(result)))
+    return { requests, mount, resolve }
+  }
 
   it('does not let an older response overwrite the newest state', async () => {
-    type Response = { ok: true; result: HostedReviewCreationEligibility }
-    const requests: ReturnType<typeof deferred<Response>>[] = []
-    const client = {
-      sendRequest: vi.fn(() => {
-        const request = deferred<Response>()
-        requests.push(request)
-        return request.promise
-      })
-    }
-    const newest = eligibility({ canCreate: false, blockedReason: 'existing_review' })
-    const older = eligibility()
-
-    function Harness({ dirty }: { dirty: boolean }): null {
-      renderedState = useMobileHostedReviewEligibility({
-        client: client as never,
-        connState: 'connected',
-        hostId: 'host-1',
-        worktreeId: 'wt-1',
-        branch: 'feature',
-        hasUpstream: true,
-        ahead: 0,
-        behind: 0,
-        hasUncommittedChanges: dirty
-      })
-      return null
-    }
-
-    await act(async () => {
-      renderer = create(createElement(Harness, { dirty: false }))
-      await Promise.resolve()
-    })
-    await act(async () => {
-      renderer?.update(createElement(Harness, { dirty: true }))
-      await Promise.resolve()
-    })
+    const { requests, mount, resolve } = deferredClient()
+    const hook = await mount()
+    await hook.rerenderAsync(true)
     expect(requests).toHaveLength(2)
 
-    await act(async () => {
-      requests[1]!.resolve({ ok: true, result: newest })
-      await Promise.resolve()
-    })
-    await act(async () => {
-      requests[0]!.resolve({ ok: true, result: older })
-      await Promise.resolve()
-    })
+    await resolve(1, newest)
+    await resolve(0, reviewEligibility())
 
-    expect(renderedState).toMatchObject({ kind: 'ready', eligibility: newest })
+    expect(hook.current).toMatchObject({ kind: 'ready', eligibility: newest })
   })
 
   it('disables a ready snapshot in the render that changes its fetch key', async () => {
-    type Response = { ok: true; result: HostedReviewCreationEligibility }
-    const requests: ReturnType<typeof deferred<Response>>[] = []
-    const client = {
-      sendRequest: vi.fn(() => {
-        const request = deferred<Response>()
-        requests.push(request)
-        return request.promise
-      })
-    }
-    const ready = eligibility()
+    const { mount, resolve } = deferredClient()
+    const ready = reviewEligibility()
+    const hook = await mount()
+    await resolve(0, ready)
+    expect(hook.current).toMatchObject({ kind: 'ready', eligibility: ready })
 
-    function Harness({ dirty }: { dirty: boolean }): null {
-      renderedState = useMobileHostedReviewEligibility({
-        client: client as never,
-        connState: 'connected',
-        hostId: 'host-1',
-        worktreeId: 'wt-1',
-        branch: 'feature',
-        hasUpstream: true,
-        ahead: 0,
-        behind: 0,
-        hasUncommittedChanges: dirty
-      })
-      return null
-    }
-
-    await act(async () => {
-      renderer = create(createElement(Harness, { dirty: false }))
-      await Promise.resolve()
-    })
-    await act(async () => {
-      requests[0]!.resolve({ ok: true, result: ready })
-      await Promise.resolve()
-    })
-    expect(renderedState).toMatchObject({ kind: 'ready', eligibility: ready })
-
-    await act(async () => {
-      renderer?.update(createElement(Harness, { dirty: true }))
-      await Promise.resolve()
-    })
-    expect(renderedState).toMatchObject({ kind: 'loading', eligibility: ready })
+    await hook.rerenderAsync(true)
+    expect(hook.current).toMatchObject({ kind: 'loading', eligibility: ready })
   })
 
   it('invalidates a request when its hook instance unmounts', async () => {
-    type Response = { ok: true; result: HostedReviewCreationEligibility }
-    const requests: ReturnType<typeof deferred<Response>>[] = []
-    const client = {
-      sendRequest: vi.fn(() => {
-        const request = deferred<Response>()
-        requests.push(request)
-        return request.promise
-      })
-    }
-    const newest = eligibility({ canCreate: false, blockedReason: 'existing_review' })
-
-    function Harness(): null {
-      renderedState = useMobileHostedReviewEligibility({
-        client: client as never,
-        connState: 'connected',
-        hostId: 'host-1',
-        worktreeId: 'wt-1',
-        branch: 'feature',
-        hasUpstream: true,
-        ahead: 0,
-        behind: 0,
-        hasUncommittedChanges: false
-      })
-      return null
-    }
-
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-    })
-    act(() => renderer?.unmount())
-    renderer = null
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-    })
+    const { requests, mount, resolve } = deferredClient()
+    const first = await mount()
+    first.unmount()
+    const second = await mount()
     expect(requests).toHaveLength(2)
 
-    await act(async () => {
-      requests[1]!.resolve({ ok: true, result: newest })
-      await Promise.resolve()
-    })
-    await act(async () => {
-      requests[0]!.resolve({ ok: true, result: eligibility() })
-      await Promise.resolve()
-    })
+    await resolve(1, newest)
+    await resolve(0, reviewEligibility())
 
-    expect(renderedState).toMatchObject({ kind: 'ready', eligibility: newest })
+    expect(second.current).toMatchObject({ kind: 'ready', eligibility: newest })
   })
 })

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
-import { MOBILE_WEB_BUNDLE_SCHEMA_VERSION } from '../../../src/shared/mobile-web-bundle/manifest-contract'
+import {
+  MOBILE_WEB_BUNDLE_SCHEMA_VERSION,
+  MOBILE_WEB_PAGE_VERSION
+} from '../../../src/shared/mobile-web-bundle/manifest-contract'
 import {
   evaluateMobileWebBundleCompat,
+  MOBILE_WEB_PAGE_VERSION_FLOOR,
   SUPPORTED_MOBILE_WEB_BUNDLE_SCHEMA_VERSIONS,
   type MobileWebBundleCompatManifest,
   type MobileWebBundleCompatVerdict,
@@ -30,6 +34,16 @@ function manifest(
   }
 }
 
+const OK = { kind: 'ok', manifestChecked: true }
+const host = (protocolVersion: number, minCompatibleMobileVersion: number) => ({
+  protocolVersion,
+  minCompatibleMobileVersion
+})
+const protocolWindow = (
+  runtimeProtocolVersion: number,
+  minCompatibleRuntimeProtocolVersion: number
+) => manifest({ runtimeProtocolVersion, minCompatibleRuntimeProtocolVersion })
+
 function evaluate(input: {
   hostCapabilities?: readonly string[]
   hostStatus?: MobileWebBundleHostStatus
@@ -44,7 +58,7 @@ function evaluate(input: {
 
 describe('evaluateMobileWebBundleCompat', () => {
   it('opens a bundle whose window contains the host', () => {
-    expect(evaluate({})).toEqual({ kind: 'ok', manifestChecked: true })
+    expect(evaluate({})).toEqual(OK)
   })
 
   it('answers the capability question before a manifest exists', () => {
@@ -55,6 +69,10 @@ describe('evaluateMobileWebBundleCompat', () => {
     })
   })
 
+  it('never requires a page newer than the one built beside this shell', () => {
+    expect(MOBILE_WEB_PAGE_VERSION_FLOOR).toBeLessThanOrEqual(MOBILE_WEB_PAGE_VERSION)
+  })
+
   it('blocks a host that ships no bundle', () => {
     expect(evaluate({ hostCapabilities: ['browser.screencast.v1'] })).toEqual({
       kind: 'blocked',
@@ -62,23 +80,19 @@ describe('evaluateMobileWebBundleCompat', () => {
     })
   })
 
-  it('blocks a manifest schema this shell does not know', () => {
-    expect(evaluate({ manifest: manifest({ schemaVersion: 2 }) })).toMatchObject({
+  // A schema below the known one is just as unreadable as one above it.
+  it.each([2, 0])('blocks manifest schema %i, which this shell does not know', (schemaVersion) => {
+    expect(evaluate({ manifest: manifest({ schemaVersion }) })).toMatchObject({
       kind: 'blocked',
       reason: 'bundle-shell-too-old',
-      schemaVersion: 2
-    })
-    // A schema below the known one is just as unreadable as one above it.
-    expect(evaluate({ manifest: manifest({ schemaVersion: 0 }) })).toMatchObject({
-      reason: 'bundle-shell-too-old',
-      schemaVersion: 0
+      schemaVersion
     })
   })
 
   it('blocks a host older than the bundle it serves', () => {
     expect(
       evaluate({
-        hostStatus: { protocolVersion: 1, minCompatibleMobileVersion: 0 },
+        hostStatus: host(1, 0),
         manifest: manifest({ minCompatibleRuntimeProtocolVersion: 2 })
       })
     ).toEqual({
@@ -91,12 +105,7 @@ describe('evaluateMobileWebBundleCompat', () => {
   })
 
   it('blocks a bundle older than the host expects', () => {
-    expect(
-      evaluate({
-        hostStatus: { protocolVersion: 9, minCompatibleMobileVersion: 4 },
-        manifest: manifest({ runtimeProtocolVersion: 3, minCompatibleRuntimeProtocolVersion: 0 })
-      })
-    ).toEqual({
+    expect(evaluate({ hostStatus: host(9, 4), manifest: protocolWindow(3, 0) })).toEqual({
       kind: 'blocked',
       reason: 'bundle-incompatible',
       side: 'mobile',
@@ -109,7 +118,7 @@ describe('evaluateMobileWebBundleCompat', () => {
     expect(
       evaluate({
         hostCapabilities: [],
-        hostStatus: { protocolVersion: 0, minCompatibleMobileVersion: 99 },
+        hostStatus: host(0, 99),
         manifest: manifest({ schemaVersion: 7, minCompatibleRuntimeProtocolVersion: 5 })
       })
     ).toEqual({ kind: 'blocked', reason: 'bundle-unavailable' })
@@ -118,19 +127,17 @@ describe('evaluateMobileWebBundleCompat', () => {
   it('reports an unknown schema before reading the protocol window inside it', () => {
     expect(
       evaluate({
-        hostStatus: { protocolVersion: 0, minCompatibleMobileVersion: 99 },
+        hostStatus: host(0, 99),
         manifest: manifest({ schemaVersion: 2, minCompatibleRuntimeProtocolVersion: 5 })
       })
     ).toMatchObject({ reason: 'bundle-shell-too-old' })
   })
 
   it('reports the desktop side before the mobile side when both windows miss', () => {
-    expect(
-      evaluate({
-        hostStatus: { protocolVersion: 1, minCompatibleMobileVersion: 99 },
-        manifest: manifest({ runtimeProtocolVersion: 3, minCompatibleRuntimeProtocolVersion: 5 })
-      })
-    ).toMatchObject({ reason: 'bundle-incompatible', side: 'desktop' })
+    expect(evaluate({ hostStatus: host(1, 99), manifest: protocolWindow(3, 5) })).toMatchObject({
+      reason: 'bundle-incompatible',
+      side: 'desktop'
+    })
   })
 
   it('treats an omitted host protocolVersion as the oldest host that could have answered', () => {
@@ -149,38 +156,23 @@ describe('evaluateMobileWebBundleCompat', () => {
   })
 
   it('treats an omitted host minCompatibleMobileVersion as no floor at all', () => {
-    expect(
-      evaluate({
-        hostStatus: ANSWERED_NEITHER,
-        manifest: manifest({ runtimeProtocolVersion: 0, minCompatibleRuntimeProtocolVersion: 0 })
-      })
-    ).toEqual({ kind: 'ok', manifestChecked: true })
+    expect(evaluate({ hostStatus: ANSWERED_NEITHER, manifest: protocolWindow(0, 0) })).toEqual(OK)
   })
 
   it('opens at the boundary of both windows, so equality is not a block', () => {
-    expect(
-      evaluate({
-        hostStatus: { protocolVersion: 2, minCompatibleMobileVersion: 3 },
-        manifest: manifest({ runtimeProtocolVersion: 3, minCompatibleRuntimeProtocolVersion: 2 })
-      })
-    ).toEqual({ kind: 'ok', manifestChecked: true })
+    expect(evaluate({ hostStatus: host(2, 3), manifest: protocolWindow(3, 2) })).toEqual(OK)
     // One below either boundary is the block the equality case sits next to.
-    expect(
-      evaluate({
-        hostStatus: { protocolVersion: 1, minCompatibleMobileVersion: 3 },
-        manifest: manifest({ runtimeProtocolVersion: 3, minCompatibleRuntimeProtocolVersion: 2 })
-      })
-    ).toMatchObject({ reason: 'bundle-incompatible', side: 'desktop' })
-    expect(
-      evaluate({
-        hostStatus: { protocolVersion: 2, minCompatibleMobileVersion: 4 },
-        manifest: manifest({ runtimeProtocolVersion: 3, minCompatibleRuntimeProtocolVersion: 2 })
-      })
-    ).toMatchObject({ reason: 'bundle-incompatible', side: 'mobile' })
+    expect(evaluate({ hostStatus: host(1, 3), manifest: protocolWindow(3, 2) })).toMatchObject({
+      reason: 'bundle-incompatible',
+      side: 'desktop'
+    })
+    expect(evaluate({ hostStatus: host(2, 4), manifest: protocolWindow(3, 2) })).toMatchObject({
+      reason: 'bundle-incompatible',
+      side: 'mobile'
+    })
   })
 
   it('supports the schema the desktop writes today, so a current bundle opens', () => {
-    // The only claim worth pinning: a contract bump this shell has not adopted becomes a wall.
     expect(SUPPORTED_MOBILE_WEB_BUNDLE_SCHEMA_VERSIONS).toContain(MOBILE_WEB_BUNDLE_SCHEMA_VERSION)
   })
 })
@@ -200,24 +192,11 @@ describe('the page floor', () => {
   })
 
   it('reads a manifest with no page version as older than the floor', () => {
-    const { schemaVersion, runtimeProtocolVersion, minCompatibleRuntimeProtocolVersion } =
-      manifest()
-    const unversioned = {
-      schemaVersion,
-      runtimeProtocolVersion,
-      minCompatibleRuntimeProtocolVersion
-    }
+    const { pageVersion: _omitted, ...unversioned } = manifest()
     expect(evaluate({ manifest: unversioned })).toEqual(tooOld(0))
   })
 
-  it('opens a page at the floor and one above it', () => {
-    expect(evaluate({ manifest: manifest({ pageVersion: 1 }) })).toEqual({
-      kind: 'ok',
-      manifestChecked: true
-    })
-    expect(evaluate({ manifest: manifest({ pageVersion: 7 }) })).toEqual({
-      kind: 'ok',
-      manifestChecked: true
-    })
+  it.each([1, 7])('opens page version %i, at or above the floor', (pageVersion) => {
+    expect(evaluate({ manifest: manifest({ pageVersion }) })).toEqual(OK)
   })
 })

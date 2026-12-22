@@ -10,8 +10,6 @@ import {
 } from 'react'
 import type { editor } from 'monaco-editor'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
-import { useAppStore } from '@/store'
-import { selectWorktreeDiffComments } from '@/store/worktree-diff-comments-selector'
 import { isMarkdownComment } from '@/lib/diff-comment-compat'
 import { formatMarkdownReviewNotes, type MarkdownReviewNote } from '@/lib/markdown-review-notes'
 import { useDiffCommentDecorator } from '../diff-comments/useDiffCommentDecorator'
@@ -23,6 +21,7 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from './monaco-markdown-selection-annotation'
+import { useFileReviewComments } from './use-file-review-comments'
 
 export type MarkdownCommentPopoverState = Omit<
   MonacoMarkdownSelectionAnnotationTarget,
@@ -63,20 +62,14 @@ export function useMonacoMarkdownAnnotations(params: {
     markdownAnnotationsEnabled
   } = params
 
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
-  const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
-  const allDiffComments = useAppStore((s): DiffComment[] | undefined =>
-    selectWorktreeDiffComments(s, worktreeId)
-  )
-
-  const markdownComments = useMemo(
-    () =>
-      (allDiffComments ?? []).filter((c) => c.filePath === relativePath && isMarkdownComment(c)),
-    [allDiffComments, relativePath]
-  )
+  const {
+    comments: markdownComments,
+    addDiffComment,
+    deleteDiffComment,
+    updateDiffComment,
+    scrollToDiffCommentId,
+    setScrollToDiffCommentId
+  } = useFileReviewComments(worktreeId, relativePath, isMarkdownComment)
 
   const [commentPopover, setCommentPopover] = useState<MarkdownCommentPopoverState | null>(null)
   const [selectionAnnotationTarget, setSelectionAnnotationTarget] =

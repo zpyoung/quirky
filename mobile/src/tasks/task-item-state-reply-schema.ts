@@ -1,9 +1,13 @@
 import { z } from 'zod'
-import { prCount, prFlag, prText } from '../session/github-pr-entity-reply-schema'
 import {
   detailCheckListSchema,
   taskMutationEnvelopeSchema
 } from './task-provider-entity-reply-schema'
+import {
+  salvagedFiniteNumber,
+  salvagedFlag,
+  salvagedText
+} from '../transport/salvaged-reply-fields'
 
 // What a task item's writes answer with, plus the two PR reads that go with them. Checked against
 // the handlers in src/main/runtime/rpc/methods/ — github-issue-methods.ts:16-33,
@@ -22,10 +26,10 @@ import {
  * and silently reported success, and off a `null` one it threw a property-read TypeError.
  */
 export const hostedIssueCreatedSchema = z.looseObject({
-  ok: prFlag('ok'),
-  error: prText('error'),
-  number: prCount('number'),
-  url: prText('url')
+  ok: salvagedFlag('ok'),
+  error: salvagedText('error'),
+  number: salvagedFiniteNumber('number'),
+  url: salvagedText('url')
 })
 
 /**
@@ -38,12 +42,12 @@ export const hostedIssueCreatedSchema = z.looseObject({
  * already words, not a decode failure.
  */
 export const linearIssueCreatedSchema = z.looseObject({
-  ok: prFlag('ok'),
-  error: prText('error'),
-  id: prText('id'),
-  identifier: prText('identifier'),
-  title: prText('title'),
-  url: prText('url')
+  ok: salvagedFlag('ok'),
+  error: salvagedText('error'),
+  id: salvagedText('id'),
+  identifier: salvagedText('identifier'),
+  title: salvagedText('title'),
+  url: salvagedText('url')
 })
 
 /**
@@ -80,12 +84,12 @@ export const githubPullRequestChecksSchema = detailCheckListSchema
  * What the schema adds is the container: a string or a `null` reply is now named.
  */
 export const githubPullRequestFileContentsSchema = z.looseObject({
-  original: prText('original'),
-  modified: prText('modified'),
-  originalIsBinary: prFlag('originalIsBinary'),
-  modifiedIsBinary: prFlag('modifiedIsBinary'),
-  originalTooLarge: prFlag('originalTooLarge'),
-  modifiedTooLarge: prFlag('modifiedTooLarge')
+  original: salvagedText('original'),
+  modified: salvagedText('modified'),
+  originalIsBinary: salvagedFlag('originalIsBinary'),
+  modifiedIsBinary: salvagedFlag('modifiedIsBinary'),
+  originalTooLarge: salvagedFlag('originalTooLarge'),
+  modifiedTooLarge: salvagedFlag('modifiedTooLarge')
 })
 
 /**

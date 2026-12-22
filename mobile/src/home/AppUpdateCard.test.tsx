@@ -1,30 +1,16 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import { AppUpdateCard } from './AppUpdateCard'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({ ArrowUpFromLine: 'ArrowUpFromLine', X: 'X' }))
-
 describe('AppUpdateCard', () => {
-  let renderer: ReactTestRenderer | null = null
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   function render() {
     const onPress = vi.fn()
     const onDismiss = vi.fn()
-    act(() => {
-      renderer = create(createElement(AppUpdateCard, { version: '0.0.51', onPress, onDismiss }))
-    })
-    const root = renderer!.root
+    const { root } = mountTree(
+      createElement(AppUpdateCard, { version: '0.0.51', onPress, onDismiss })
+    )
     const texts = root
       .findAll((node) => String(node.type) === 'Text')
       .flatMap((node) => node.children.filter((child) => typeof child === 'string'))

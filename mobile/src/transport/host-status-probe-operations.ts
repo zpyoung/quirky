@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from './rpc-operation'
+import { rpcResultOrSkip } from './rpc-operation'
 import { rpcResultVariant } from './rpc-operation-result-reader'
 import { hostStatusSchema, type HostStatusReply } from './host-status-reply-schema'
 import type { RpcResponse } from './types'
@@ -20,15 +20,11 @@ import type { RpcResponse } from './types'
  * instead of reaching their rejection handler — the probe would latch capability-gated UI hidden
  * with no retry, and the race would never count the candidate at all.
  */
-export const hostStatusProbe = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'status.transport-probe-or-skip',
-    method: 'status.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('host-status', hostStatusSchema)
-  })
-)
+export const hostStatusProbe = rpcResultOrSkip({
+  name: 'status.transport-probe-or-skip',
+  method: 'status.get',
+  read: rpcResultVariant('host-status', hostStatusSchema)
+})
 
 /**
  * The status the retrying probe delivers, or `null` for a refusal it should back off from.

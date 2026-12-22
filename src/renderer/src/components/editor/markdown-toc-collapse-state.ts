@@ -49,19 +49,6 @@ export function pruneMarkdownTocCollapsedIds(
   return next
 }
 
-export function toggleMarkdownTocCollapsedId(
-  collapsedIds: ReadonlySet<string>,
-  id: string
-): Set<string> {
-  const next = new Set(collapsedIds)
-  if (next.has(id)) {
-    next.delete(id)
-  } else {
-    next.add(id)
-  }
-  return next
-}
-
 export function isMarkdownTocItemExpanded(
   collapsedIds: ReadonlySet<string>,
   item: MarkdownTocItem

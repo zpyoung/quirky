@@ -1,31 +1,21 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 
 const push = vi.fn()
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }))
-vi.mock('../platform/haptics', () => ({ triggerSelection: vi.fn() }))
-
-type Handlers = ReturnType<typeof useMobileFileTapHandlers>
 
 function ok(result: unknown) {
   return { ok: true, result, _meta: { runtimeId: 'runtime-1' } }
 }
 
-describe('useMobileFileTapHandlers', () => {
-  let renderer: ReactTestRenderer | null = null
-  let handlers: Handlers | null = null
+const missingFile = () => vi.fn(async () => ok({ exists: false, isDirectory: false }))
 
+describe('useMobileFileTapHandlers', () => {
   beforeEach(() => {
     push.mockClear()
-  })
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    handlers = null
   })
 
   function createOptions(sendRequest: ReturnType<typeof vi.fn>) {
@@ -48,52 +38,52 @@ describe('useMobileFileTapHandlers', () => {
     }
   }
 
-  function Harness({ options }: { options: ReturnType<typeof createOptions> }): null {
-    handlers = useMobileFileTapHandlers(options)
-    return null
+  const mount = (options: ReturnType<typeof createOptions>) =>
+    mountHook<ReturnType<typeof createOptions>, ReturnType<typeof useMobileFileTapHandlers>>(
+      useMobileFileTapHandlers,
+      options
+    )
+
+  function chatResolution(pathText: string, tabId: string) {
+    return [
+      'files.resolveTerminalPath',
+      {
+        worktree: 'id:wt-1',
+        pathText,
+        crossWorkspace: true,
+        nativeChatContext: { tabId, sessionId: 'session-1' }
+      },
+      { timeoutMs: 10_000 }
+    ]
   }
 
   it('keeps handler identities stable across rerenders', () => {
     const options = createOptions(vi.fn())
-    act(() => {
-      renderer = create(createElement(Harness, { options }))
-    })
-    const first = handlers
-    act(() => {
-      renderer!.update(createElement(Harness, { options: { ...options } }))
-    })
-    expect(handlers!.handleFileTap).toBe(first!.handleFileTap)
-    expect(handlers!.handleNativeChatFileTap).toBe(first!.handleNativeChatFileTap)
+    const hook = mount(options)
+    const first = hook.current
+    hook.rerender({ ...options })
+    expect(hook.current.handleFileTap).toBe(first.handleFileTap)
+    expect(hook.current.handleNativeChatFileTap).toBe(first.handleNativeChatFileTap)
   })
 
   it('dispatches through the latest options after a rerender', () => {
     const firstSendRequest = vi.fn()
     const firstOptions = createOptions(firstSendRequest)
-    act(() => {
-      renderer = create(createElement(Harness, { options: firstOptions }))
-    })
+    const hook = mount(firstOptions)
 
-    const latestSendRequest = vi.fn(async () => ok({ exists: false, isDirectory: false }))
-    act(() => {
-      renderer!.update(
-        createElement(Harness, {
-          options: { ...firstOptions, client: { sendRequest: latestSendRequest } }
-        })
-      )
-    })
-    handlers!.handleFileTap('terminal-1', 'index.ts', null, null)
+    const latestSendRequest = missingFile()
+    hook.rerender({ ...firstOptions, client: { sendRequest: latestSendRequest } })
+    hook.current.handleFileTap('terminal-1', 'index.ts', null, null)
 
     expect(firstSendRequest).not.toHaveBeenCalled()
     expect(latestSendRequest).toHaveBeenCalledTimes(1)
   })
 
   it('resolves terminal taps with the terminal handle and cwd', async () => {
-    const sendRequest = vi.fn(async () => ok({ exists: false, isDirectory: false }))
-    act(() => {
-      renderer = create(createElement(Harness, { options: createOptions(sendRequest) }))
-    })
+    const sendRequest = missingFile()
+    const hook = mount(createOptions(sendRequest))
 
-    handlers!.handleFileTap('terminal-1', 'index.ts', null, null)
+    hook.current.handleFileTap('terminal-1', 'index.ts', null, null)
     await act(async () => {})
 
     expect(sendRequest).toHaveBeenCalledWith(
@@ -111,62 +101,37 @@ describe('useMobileFileTapHandlers', () => {
 
   it('ignores terminal taps from a non-active handle', () => {
     const sendRequest = vi.fn()
-    act(() => {
-      renderer = create(createElement(Harness, { options: createOptions(sendRequest) }))
-    })
+    const hook = mount(createOptions(sendRequest))
 
-    handlers!.handleFileTap('terminal-2', 'index.ts', null, null)
+    hook.current.handleFileTap('terminal-2', 'index.ts', null, null)
 
     expect(sendRequest).not.toHaveBeenCalled()
   })
 
   it('resolves chat taps against the worktree root and reports a miss', async () => {
-    const sendRequest = vi.fn(async () => ok({ exists: false, isDirectory: false }))
+    const sendRequest = missingFile()
     const options = createOptions(sendRequest)
-    act(() => {
-      renderer = create(createElement(Harness, { options }))
-    })
+    const hook = mount(options)
 
-    handlers!.handleNativeChatFileTap('mobile/src/x.ts:12')
+    hook.current.handleNativeChatFileTap('mobile/src/x.ts:12')
     await act(async () => {})
 
-    expect(sendRequest).toHaveBeenCalledWith(
-      'files.resolveTerminalPath',
-      {
-        worktree: 'id:wt-1',
-        pathText: 'mobile/src/x.ts',
-        crossWorkspace: true,
-        nativeChatContext: { tabId: 'terminal-tab', sessionId: 'session-1' }
-      },
-      { timeoutMs: 10_000 }
-    )
+    expect(sendRequest).toHaveBeenCalledWith(...chatResolution('mobile/src/x.ts', 'terminal-tab'))
     expect(options.reportChatTapFailure).toHaveBeenCalledWith("Couldn't open mobile/src/x.ts:12")
   })
 
   it('lets structured chat file taps resolve without a backing terminal handle', async () => {
-    const sendRequest = vi.fn(async () => ok({ exists: false, isDirectory: false }))
-    const options = {
+    const sendRequest = missingFile()
+    const hook = mount({
       ...createOptions(sendRequest),
-      activeHandleRef: { current: null as string | null },
+      activeHandleRef: { current: null },
       getActiveSessionTabId: () => 'agent-tab-1',
       getActiveSessionTabType: () => 'agent-session'
-    }
-    act(() => {
-      renderer = create(createElement(Harness, { options }))
     })
 
-    handlers!.handleNativeChatFileTap('src/app.ts')
+    hook.current.handleNativeChatFileTap('src/app.ts')
     await act(async () => {})
 
-    expect(sendRequest).toHaveBeenCalledWith(
-      'files.resolveTerminalPath',
-      {
-        worktree: 'id:wt-1',
-        pathText: 'src/app.ts',
-        crossWorkspace: true,
-        nativeChatContext: { tabId: 'agent-tab-1', sessionId: 'session-1' }
-      },
-      { timeoutMs: 10_000 }
-    )
+    expect(sendRequest).toHaveBeenCalledWith(...chatResolution('src/app.ts', 'agent-tab-1'))
   })
 })

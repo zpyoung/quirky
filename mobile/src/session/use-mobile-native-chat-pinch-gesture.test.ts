@@ -1,6 +1,6 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHook, type MountedHook } from '../test-support/mounted-react'
 import { FONT_SCALE_STEP, quantizeFontScale } from './mobile-native-chat-message-text'
 
 const handlers: { start?: () => void; update?: (e: { scale: number }) => void } = {}
@@ -26,13 +26,8 @@ import { useMobileNativeChatPinchGesture } from './use-mobile-native-chat-pinch-
 
 describe('quantizeFontScale', () => {
   it('snaps to the commit step and stays inside the supported range', () => {
-    expect(quantizeFontScale(1)).toBe(1)
-    expect(quantizeFontScale(1.01)).toBe(1)
-    expect(quantizeFontScale(1.024)).toBe(1)
-    expect(quantizeFontScale(1.03)).toBe(1.05)
-    expect(quantizeFontScale(5)).toBe(1.8)
-    expect(quantizeFontScale(0.1)).toBe(0.8)
-    expect(quantizeFontScale(Number.NaN)).toBe(1)
+    const inputs = [1, 1.01, 1.024, 1.03, 5, 0.1, Number.NaN]
+    expect(inputs.map((scale) => quantizeFontScale(scale))).toEqual([1, 1, 1, 1.05, 1.8, 0.8, 1])
   })
 
   it('collapses a full-range pinch to at most one commit per step', () => {
@@ -45,47 +40,28 @@ describe('quantizeFontScale', () => {
 })
 
 describe('useMobileNativeChatPinchGesture', () => {
-  let renderer: { unmount: () => void } | null = null
-  let latest = 1
-
-  function Probe(): null {
-    latest = useMobileNativeChatPinchGesture().fontScale
-    return null
-  }
+  let hook: MountedHook<void, number>
 
   beforeEach(() => {
-    latest = 1
-    act(() => {
-      renderer = create(createElement(Probe))
-    })
+    hook = mountHook<void, number>(() => useMobileNativeChatPinchGesture().fontScale, undefined)
   })
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  // Why this matters: `renderItem` closes over `fontScale`, so each committed
-  // value re-measures every message in the list. Committing raw gesture scales
-  // drives hundreds of whole-list re-measures per pinch, and a stray second
-  // finger during an ordinary scroll starts that storm at scales the user cannot
-  // even see. Those re-measures are what expose the recycled-paragraph repaint
-  // that silently drops the tail of a long message.
+  // Each committed value re-measures every message, which can drop the tail of a long one.
   it('commits nothing for gesture noise the user cannot see', () => {
     act(() => handlers.start?.())
     for (const scale of [1.001, 0.995, 1.008, 1.02, 0.982]) {
       act(() => handlers.update?.({ scale }))
     }
-    expect(latest).toBe(1)
+    expect(hook.current).toBe(1)
   })
 
   it('commits a real pinch, on the step grid', () => {
     act(() => handlers.start?.())
     act(() => handlers.update?.({ scale: 1.34 }))
-    expect(latest).toBe(1.35)
+    expect(hook.current).toBe(1.35)
     act(() => handlers.update?.({ scale: 1.37 }))
-    expect(latest).toBe(1.35)
+    expect(hook.current).toBe(1.35)
     act(() => handlers.update?.({ scale: 1.42 }))
-    expect(latest).toBe(1.4)
+    expect(hook.current).toBe(1.4)
   })
 })

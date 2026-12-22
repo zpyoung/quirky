@@ -6,14 +6,7 @@ import { RICH_MARKDOWN_EDITOR_MARKUP } from './document-markup'
 import type { MobileRichMarkdownEditorMessage } from '../mobile-rich-markdown-editor-contract'
 import type { RichMarkdownEditorDocument } from './document-host-seams'
 
-/**
- * What the host sets, what it gets back, and the generation that tells the two apart.
- *
- * The host replaces the content while the user is typing into it, so every change carries the
- * generation the content was set under and a reply from before a replacement is one the host can
- * drop. The document's own rewrites are not changes at all, which is what makes a replacement
- * silent rather than a change the host would apply back to itself.
- */
+// A change carries its content's generation, so the host can drop replies from before a replace.
 const started: RichMarkdownEditorDocument[] = []
 
 function editorDocument() {

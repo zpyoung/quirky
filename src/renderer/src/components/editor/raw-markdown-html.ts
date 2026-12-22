@@ -1,20 +1,12 @@
 import { createDetailsMatcher, isEditableDetailsHtmlBlock } from './details-markdown-html'
 import { formatMarkdownDocLinkBody, parseMarkdownDocLink } from './markdown-doc-links'
-import { normalizeMarkdownReferenceLinks } from './markdown-reference-link-normalization'
+import { isEscaped, normalizeMarkdownReferenceLinks } from './markdown-reference-link-normalization'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from './rich-markdown-source-transport'
 import { matchHtmlSuperscriptLinkSource } from './rich-markdown-html-superscript-link-source'
 import { hasBacktick, hasClosingFenceSuffix, skipMarkdownLineBreak } from './markdown-fence-scanner'
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
-
-function isEscaped(content: string, index: number): boolean {
-  let backslashCount = 0
-  for (let i = index - 1; i >= 0 && content[i] === '\\'; i -= 1) {
-    backslashCount += 1
-  }
-  return backslashCount % 2 === 1
-}
 
 function findLineEnd(content: string, start: number): number {
   const newlineIndex = content.indexOf('\n', start)

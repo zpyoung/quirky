@@ -9,13 +9,7 @@ import {
 } from './schedule-driver'
 import type { RecordingScenario } from './recording-scenario'
 
-/**
- * One golden and the scenarios it is recorded from. Derived here rather than inside the suites so
- * the census and `rpc:record --prune` read the same derivation that records the file: a restated
- * expansion could agree with itself while disagreeing with what was recorded.
- *
- * Every `title` starts with the golden id, so `rpc:record <id>` can select it by test name.
- */
+/** Every `title` starts with the golden id so `rpc:record <id>` can select it. */
 export type DerivedGolden = {
   id: string
   title: string

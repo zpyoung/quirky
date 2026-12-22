@@ -4,6 +4,7 @@ import type { MountAdapter } from '../recording-scenario'
 import { hookMount } from '../hook-mount'
 import { observableModel, projectObservable } from '../observable-model'
 import { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 export const settingsMountExposures: readonly OperationExposure[] = []
 
@@ -21,22 +22,18 @@ export function settingsMountAdapters(
         state = useOverrides(client, 'connected', revision)
       })
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'reset') {
+        action: actionTable('overrides action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          reset: () => {
             revision++
             return hook.update()
-          }
-          if (name === 'blur') {
+          },
+          blur: () => {
             return
           }
-          throw new Error(`Unknown overrides action: ${name}`)
-        },
+        }),
         state: () => [...state],
         dispose: hook.unmount
       }
@@ -51,23 +48,19 @@ export function settingsMountAdapters(
         state = useContext(client, visible, 'host-1')
       })
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'blur') {
+        action: actionTable('context action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          blur: () => {
             visible = false
             return hook.update()
-          }
-          if (name === 'reset') {
+          },
+          reset: () => {
             visible = true
             return hook.update()
           }
-          throw new Error(`Unknown context action: ${name}`)
-        },
+        }),
         state: () => ({
           settings: state?.runtimeSettings,
           trust: state?.trustedQuirkyHooks,
@@ -169,15 +162,11 @@ export function settingsMountAdapters(
         useHydration(model as unknown as Parameters<typeof useHydration>[0])
       })
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          throw new Error(`Unknown hydration action: ${name}`)
-        },
+        action: actionTable('hydration action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount
+        }),
         state: () =>
           projectObservable({
             settings: model.runtimeTaskSettings,

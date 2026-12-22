@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import type { ConnectionState } from '../transport/types'
 import type * as MobileClipboardImage from './mobile-clipboard-image'
 import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
@@ -29,18 +29,8 @@ vi.mock('./mobile-clipboard-image', async (importOriginal) => ({
 }))
 
 function setup() {
-  const sendRequest = vi.fn()
-  const client: RpcClient = {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
+  const client = rpcTestClient([])
+  const { sendRequest } = client
   const activeHandleRef = { current: 'term-1' }
   const connStateRef: { current: ConnectionState } = { current: 'connected' }
   const onError = vi.fn()
@@ -83,45 +73,43 @@ describe('mobile terminal paste that sends nothing', () => {
     pasteboard.image = { data: 'png' }
   })
 
-  it('says so when the clipboard image read comes back empty', async () => {
-    pasteboard.image = null
-    const { options, sendRequest, onError, showToast } = setup()
-    await useMobileTerminalPaste(options)()
-    expect(sendRequest).not.toHaveBeenCalled()
-    expect(onError).toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalledWith("Couldn't read the clipboard", 1500)
-  })
-
-  it('says so when the connection drops while the image uploads', async () => {
-    const { options, sendRequest, onError, showToast, connStateRef, setBeforeSend } = setup()
-    setBeforeSend(() => {
-      connStateRef.current = 'reconnecting'
-      return false
-    })
-    await useMobileTerminalPaste(options)()
-    expect(sendRequest).not.toHaveBeenCalled()
-    expect(onError).toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalledWith('Paste failed (disconnected)', 1500)
-  })
-
-  it('says so when the terminal changes while the image uploads', async () => {
-    const { options, sendRequest, onError, showToast, activeHandleRef, setBeforeSend } = setup()
-    setBeforeSend(() => {
-      activeHandleRef.current = 'term-2'
-      return false
-    })
-    await useMobileTerminalPaste(options)()
-    expect(sendRequest).not.toHaveBeenCalled()
-    expect(onError).toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalledWith('Paste canceled (terminal changed)', 1500)
-  })
-
-  it('says so when typed input queued ahead of the paste fails to send', async () => {
-    const { options, sendRequest, onError, showToast, setBeforeSend } = setup()
-    setBeforeSend(() => false)
-    await useMobileTerminalPaste(options)()
-    expect(sendRequest).not.toHaveBeenCalled()
-    expect(onError).toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalledWith('Paste failed', 1500)
+  it.each<[string, (screen: ReturnType<typeof setup>) => void, string]>([
+    [
+      'the clipboard image read comes back empty',
+      () => {
+        pasteboard.image = null
+      },
+      "Couldn't read the clipboard"
+    ],
+    [
+      'the connection drops while the image uploads',
+      (screen) =>
+        screen.setBeforeSend(() => {
+          screen.connStateRef.current = 'reconnecting'
+          return false
+        }),
+      'Paste failed (disconnected)'
+    ],
+    [
+      'the terminal changes while the image uploads',
+      (screen) =>
+        screen.setBeforeSend(() => {
+          screen.activeHandleRef.current = 'term-2'
+          return false
+        }),
+      'Paste canceled (terminal changed)'
+    ],
+    [
+      'typed input queued ahead of the paste fails to send',
+      (screen) => screen.setBeforeSend(() => false),
+      'Paste failed'
+    ]
+  ])('says so when %s', async (_name, arrange, toast) => {
+    const screen = setup()
+    arrange(screen)
+    await useMobileTerminalPaste(screen.options)()
+    expect(screen.sendRequest).not.toHaveBeenCalled()
+    expect(screen.onError).toHaveBeenCalled()
+    expect(screen.showToast).toHaveBeenCalledWith(toast, 1500)
   })
 })

@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   githubPullRequestChecksSchema,
@@ -31,175 +31,107 @@ import {
  */
 const taskItemMutationReader = rpcResultVariant('task-item-mutation', taskItemMutationSchema)
 
-export const githubIssueCreate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.create-issue',
-    method: 'github.createIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-created-issue', hostedIssueCreatedSchema)
-  })
-)
+export const githubIssueCreate = rpcResultOrThrowMessage({
+  name: 'github.create-issue',
+  method: 'github.createIssue',
+  read: rpcResultVariant('github-created-issue', hostedIssueCreatedSchema)
+})
 
-export const gitlabIssueCreate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.create-issue',
-    method: 'gitlab.createIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('gitlab-created-issue', hostedIssueCreatedSchema)
-  })
-)
+export const gitlabIssueCreate = rpcResultOrThrowMessage({
+  name: 'gitlab.create-issue',
+  method: 'gitlab.createIssue',
+  read: rpcResultVariant('gitlab-created-issue', hostedIssueCreatedSchema)
+})
 
 /** The composer and the sub-issue field both create through this; each keeps its own copy. */
-export const linearIssueCreate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'linear.create-issue',
-    method: 'linear.createIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('linear-created-issue', linearIssueCreatedSchema)
-  })
-)
+export const linearIssueCreate = rpcResultOrThrowMessage({
+  name: 'linear.create-issue',
+  method: 'linear.createIssue',
+  read: rpcResultVariant('linear-created-issue', linearIssueCreatedSchema)
+})
 
-export const githubIssueUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.update-issue',
-    method: 'github.updateIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const githubIssueUpdate = rpcResultOrThrowMessage({
+  name: 'github.update-issue',
+  method: 'github.updateIssue',
+  read: taskItemMutationReader
+})
 
-export const githubPullRequestUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.update-pull-request',
-    method: 'github.updatePR',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const githubPullRequestUpdate = rpcResultOrThrowMessage({
+  name: 'github.update-pull-request',
+  method: 'github.updatePR',
+  read: taskItemMutationReader
+})
 
-export const githubPullRequestStateUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.update-pull-request-state',
-    method: 'github.updatePRState',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const githubPullRequestStateUpdate = rpcResultOrThrowMessage({
+  name: 'github.update-pull-request-state',
+  method: 'github.updatePRState',
+  read: taskItemMutationReader
+})
 
-export const gitlabIssueUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.update-issue',
-    method: 'gitlab.updateIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const gitlabIssueUpdate = rpcResultOrThrowMessage({
+  name: 'gitlab.update-issue',
+  method: 'gitlab.updateIssue',
+  read: taskItemMutationReader
+})
 
-export const gitlabMergeRequestUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.update-merge-request',
-    method: 'gitlab.updateMR',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const gitlabMergeRequestUpdate = rpcResultOrThrowMessage({
+  name: 'gitlab.update-merge-request',
+  method: 'gitlab.updateMR',
+  read: taskItemMutationReader
+})
 
-export const gitlabMergeRequestStateUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.update-merge-request-state',
-    method: 'gitlab.updateMRState',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const gitlabMergeRequestStateUpdate = rpcResultOrThrowMessage({
+  name: 'gitlab.update-merge-request-state',
+  method: 'gitlab.updateMRState',
+  read: taskItemMutationReader
+})
 
-export const linearIssueUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'linear.update-issue',
-    method: 'linear.updateIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('linear-updated-issue', linearIssueUpdatedSchema)
-  })
-)
+export const linearIssueUpdate = rpcResultOrThrowMessage({
+  name: 'linear.update-issue',
+  method: 'linear.updateIssue',
+  read: rpcResultVariant('linear-updated-issue', linearIssueUpdatedSchema)
+})
 
-export const githubReviewerRequest = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.request-pr-reviewers',
-    method: 'github.requestPRReviewers',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const githubReviewerRequest = rpcResultOrThrowMessage({
+  name: 'github.request-pr-reviewers',
+  method: 'github.requestPRReviewers',
+  read: taskItemMutationReader
+})
 
 /** Both readers of this reply require an array and raise their own copy otherwise. */
-export const githubPullRequestChecksRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.pr-checks',
-    method: 'github.prChecks',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-pr-checks', githubPullRequestChecksSchema)
-  })
-)
+export const githubPullRequestChecksRead = rpcResultOrThrowMessage({
+  name: 'github.pr-checks',
+  method: 'github.prChecks',
+  read: rpcResultVariant('github-pr-checks', githubPullRequestChecksSchema)
+})
 
-export const githubPullRequestChecksRerun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.rerun-pr-checks',
-    method: 'github.rerunPRChecks',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const githubPullRequestChecksRerun = rpcResultOrThrowMessage({
+  name: 'github.rerun-pr-checks',
+  method: 'github.rerunPRChecks',
+  read: taskItemMutationReader
+})
 
-export const githubPullRequestFileContentsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.pr-file-contents',
-    method: 'github.prFileContents',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-pr-file-contents', githubPullRequestFileContentsSchema)
-  })
-)
+export const githubPullRequestFileContentsRead = rpcResultOrThrowMessage({
+  name: 'github.pr-file-contents',
+  method: 'github.prFileContents',
+  read: rpcResultVariant('github-pr-file-contents', githubPullRequestFileContentsSchema)
+})
 
 /** Syncing one file's viewed state. Like the thread toggle, the reply is `true` or nothing ran. */
-export const githubPullRequestFileViewedWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.set-pr-file-viewed',
-    method: 'github.setPRFileViewed',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-pr-file-viewed', taskMutationConfirmationSchema)
-  })
-)
+export const githubPullRequestFileViewedWrite = rpcResultOrThrowMessage({
+  name: 'github.set-pr-file-viewed',
+  method: 'github.setPRFileViewed',
+  read: rpcResultVariant('github-pr-file-viewed', taskMutationConfirmationSchema)
+})
 
-export const githubPullRequestMerge = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.merge-pull-request',
-    method: 'github.mergePR',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const githubPullRequestMerge = rpcResultOrThrowMessage({
+  name: 'github.merge-pull-request',
+  method: 'github.mergePR',
+  read: taskItemMutationReader
+})
 
-export const gitlabMergeRequestMerge = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.merge-merge-request',
-    method: 'gitlab.mergeMR',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
+export const gitlabMergeRequestMerge = rpcResultOrThrowMessage({
+  name: 'gitlab.merge-merge-request',
+  method: 'gitlab.mergeMR',
+  read: taskItemMutationReader
+})

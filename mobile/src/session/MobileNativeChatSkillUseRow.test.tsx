@@ -9,22 +9,11 @@ import { MobileNativeChatSkillFileSheet } from './MobileNativeChatSkillFileSheet
 import { MobileNativeChatSkillFileSheetContext } from './mobile-native-chat-skill-file-sheet-context'
 import { MobileNativeChatSkillUseRow } from './MobileNativeChatSkillUseRow'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Modal: 'Modal',
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1, absoluteFillObject: {} },
-  Text: 'Text',
-  View: 'View',
-  useWindowDimensions: () => ({ width: 390, height: 800 })
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ChevronRight: 'ChevronRight',
-  Sparkles: 'Sparkles',
-  X: 'X'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    useWindowDimensions: () => ({ width: 390, height: 800 })
+  })
+)
 
 vi.mock('../layout/side-safe-area', () => ({
   useWindowSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 })

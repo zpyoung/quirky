@@ -2,13 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { getHostListActionSheetActions } from './host-list-action-sheet-actions'
 import type { ConnectionState, HostProfile } from './transport/types'
 
-vi.mock('lucide-react-native', () => ({
-  Activity: vi.fn(),
-  Edit3: vi.fn(),
-  PowerOff: vi.fn(),
-  RefreshCw: vi.fn()
-}))
-
 const HOST: HostProfile = {
   id: 'host-1',
   name: 'Host 1',
@@ -33,47 +26,41 @@ function build(overrides: { state?: ConnectionState; hasEverConnected?: boolean 
     hasEverConnected: overrides.hasEverConnected ?? true,
     ...spies
   })
-  return { actions, spies }
+  const find = (label: string) => actions.find((action) => action.label === label)
+  return { actions, spies, find }
 }
 
 describe('getHostListActionSheetActions', () => {
-  // Why: these navigate or open a second drawer. Presenting while this sheet's native
-  // Modal is still up freezes the whole screen on iOS — issue #8791.
+  // Presenting a second drawer while this sheet's native Modal is up freezes the screen on iOS.
   it.each(['Network diagnostics', 'Edit host', 'Remove'])(
     'defers %s until the action sheet has closed',
     (label) => {
-      const { actions } = build()
-      expect(actions.find((action) => action.label === label)).toMatchObject({
-        closeBeforePress: true
-      })
+      expect(build().find(label)).toMatchObject({ closeBeforePress: true })
     }
   )
 
   it('leaves the in-place actions undeferred so they fire on tap', () => {
-    const { actions, spies } = build()
-    const disconnect = actions.find((action) => action.label === 'Disconnect')
+    const { spies, find } = build()
+    const disconnect = find('Disconnect')
     expect(disconnect?.closeBeforePress).toBeUndefined()
     disconnect?.onPress()
     expect(spies.onDisconnect).toHaveBeenCalledWith(HOST.id)
     expect(spies.onDismiss).toHaveBeenCalled()
   })
 
-  it('hands Remove the whole host so the confirm sheet can name it', () => {
-    const { actions, spies } = build()
-    actions.find((action) => action.label === 'Remove')?.onPress()
-    expect(spies.onRemove).toHaveBeenCalledWith(HOST)
-  })
-
-  it('routes Edit host to the edit screen', () => {
-    const { actions, spies } = build()
-    actions.find((action) => action.label === 'Edit host')?.onPress()
-    expect(spies.onEdit).toHaveBeenCalledWith(HOST.id)
-  })
-
-  it('routes Network diagnostics with the selected host', () => {
-    const { actions, spies } = build()
-    actions.find((action) => action.label === 'Network diagnostics')?.onPress()
-    expect(spies.onDiagnostics).toHaveBeenCalledWith(HOST.id)
+  it.each([
+    ['hands Remove the whole host so the confirm sheet can name it', 'Remove', 'onRemove', HOST],
+    ['routes Edit host to the edit screen', 'Edit host', 'onEdit', HOST.id],
+    [
+      'routes Network diagnostics with the selected host',
+      'Network diagnostics',
+      'onDiagnostics',
+      HOST.id
+    ]
+  ] as const)('%s', (_name, label, spy, argument) => {
+    const { spies, find } = build()
+    find(label)?.onPress()
+    expect(spies[spy]).toHaveBeenCalledWith(argument)
   })
 
   it('offers Disconnect only while the socket is live', () => {

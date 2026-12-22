@@ -1,6 +1,6 @@
 import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host'
 import { WorkspaceExecutionHostContext } from '../navigation/workspace-execution-host'
 import { mountFixture } from '../test-support/rpc-recording/recorder-fixture-shape'
@@ -11,24 +11,6 @@ const sheet = vi.hoisted(() => {
   return state
 })
 
-vi.mock('react-native', () => ({
-  KeyboardAvoidingView: 'KeyboardAvoidingView',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Icon',
-  Copy: 'Icon',
-  FileText: 'Icon',
-  Plus: 'Icon',
-  Send: 'Icon',
-  Trash2: 'Icon',
-  X: 'Icon'
-}))
 vi.mock('./ActionSheetModal', () => ({
   ActionSheetContent: ({ actions }: { actions: ActionSheetAction[] }) => {
     sheet.labels = actions.map((action) => action.label)
@@ -58,15 +40,13 @@ async function reviewActionLabels(executionHost?: string): Promise<string[]> {
     busyAction: null,
     unsentComments: []
   })
-  await act(async () => {
-    create(
-      createElement(
-        WorkspaceExecutionHostContext.Provider,
-        { value: normalizeExecutionHostId(executionHost) ?? undefined },
-        createElement(MobileDiffReviewDrawers, { controller })
-      )
+  await mountTreeAsync(
+    createElement(
+      WorkspaceExecutionHostContext.Provider,
+      { value: normalizeExecutionHostId(executionHost) ?? undefined },
+      createElement(MobileDiffReviewDrawers, { controller })
     )
-  })
+  )
   return sheet.labels
 }
 

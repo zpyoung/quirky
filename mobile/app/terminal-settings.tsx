@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Text } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
@@ -8,7 +8,7 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
-import { ChevronLeft, ChevronRight, Smartphone, Type } from 'lucide-react-native'
+import { Smartphone, Type } from 'lucide-react-native'
 import { colors, spacing } from '../src/theme/mobile-theme'
 import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { loadHosts } from '../src/transport/host-store'
@@ -19,6 +19,8 @@ import { PickerModal, type PickerOption } from '../src/components/PickerModal'
 import { TerminalShortcutSettings } from '../src/components/TerminalShortcutSettings'
 import { setTerminalAutoRestoreFitMsForHost } from '../src/terminal/terminal-auto-restore-fit-state'
 import { terminalSettingsScreenStyles as styles } from '../src/terminal/terminal-settings-screen-styles'
+import { SettingsNavRow } from '../src/settings/SettingsNavRow'
+import { SettingsScreenHeader } from '../src/settings/SettingsScreenHeader'
 import { setTerminalSettingsScrollEnabled } from '../src/terminal/terminal-settings-scroll-lock'
 import { useTerminalTextScaleSetting } from '../src/terminal/use-terminal-text-scale-setting'
 import {
@@ -115,18 +117,13 @@ function HostFitRow({
 }): React.JSX.Element {
   useMobileColorScheme()
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+    <SettingsNavRow
+      icon={<Smartphone size={16} color={colors.textSecondary} />}
+      label={hostName}
+      value={autoRestoreSummary(ms)}
       onPress={onPress}
       disabled={!client}
-    >
-      <Smartphone size={16} color={colors.textSecondary} />
-      <View style={styles.rowContent}>
-        <Text style={styles.rowLabel}>{hostName}</Text>
-        <Text style={styles.rowSublabel}>{autoRestoreSummary(ms)}</Text>
-      </View>
-      <ChevronRight size={16} color={colors.textMuted} />
-    </Pressable>
+    />
   )
 }
 
@@ -246,18 +243,7 @@ export default function TerminalSettingsScreen() {
 
   return (
     <GestureHandlerRootView style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <View style={styles.topRow}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={styles.heading}>Terminal</Text>
-      </View>
+      <SettingsScreenHeader title="Terminal" onBack={() => router.back()} hitSlop={8} />
 
       <Animated.ScrollView
         ref={scrollRef}
@@ -320,17 +306,12 @@ export default function TerminalSettingsScreen() {
           >
             {'$ git status\nOn branch main'}
           </Text>
-          <Pressable
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          <SettingsNavRow
+            icon={<Type size={16} color={colors.textSecondary} />}
+            label="Text size"
+            value={<>{points} pt</>}
             onPress={() => setFontPicker('size')}
-          >
-            <Type size={16} color={colors.textSecondary} />
-            <View style={styles.rowContent}>
-              <Text style={styles.rowLabel}>Text size</Text>
-              <Text style={styles.rowSublabel}>{points} pt</Text>
-            </View>
-            <ChevronRight size={16} color={colors.textMuted} />
-          </Pressable>
+          />
           {(
             [
               ['family', 'Font family', font.family],
@@ -338,17 +319,12 @@ export default function TerminalSettingsScreen() {
               ['weight', 'Font weight', fontWeight?.label]
             ] as const
           ).map(([id, label, value]) => (
-            <Pressable
+            <SettingsNavRow
               key={id}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              label={label}
+              value={value}
               onPress={() => setFontPicker(id)}
-            >
-              <View style={styles.rowContent}>
-                <Text style={styles.rowLabel}>{label}</Text>
-                <Text style={styles.rowSublabel}>{value}</Text>
-              </View>
-              <ChevronRight size={16} color={colors.textMuted} />
-            </Pressable>
+            />
           ))}
         </View>
         {saveFontError && (

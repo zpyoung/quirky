@@ -13,68 +13,43 @@ import {
   startPushTokenSync
 } from './push-registration'
 import { getDevicePushToken } from './push-token'
+import { deviceStorage, IOS_TOKEN, pushHostClient } from './push-world.test-fixture'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcOk } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 
-const mocks = vi.hoisted(() => ({ storage: new Map<string, string>(), replace: vi.fn() }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn(async (key: string) => mocks.storage.get(key) ?? null),
-    setItem: vi.fn(async (key: string, value: string) => {
-      mocks.storage.set(key, value)
-    })
-  }
+const mocks = vi.hoisted(() => ({ replace: vi.fn() }))
+const permissions = vi.hoisted(() => () => ({
+  ensureNotificationPermissions: async () => true,
+  getNotificationPermissionState: async () => ({
+    granted: true,
+    status: 'granted',
+    canAskAgain: true,
+    authorizationReflectsUserChoice: true
+  })
 }))
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
-  AccessibilityInfo: {
-    addEventListener: () => ({ remove: vi.fn() }),
-    isReduceMotionEnabled: async () => false
-  },
-  Animated: { Value: class {}, View: 'View', multiply: () => 0 },
-  BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View',
-  Switch: 'Switch',
-  ScrollView: 'ScrollView',
-  Pressable: 'Pressable',
-  Alert: { alert: vi.fn() },
-  Linking: { openSettings: vi.fn() },
-  useWindowDimensions: () => ({ width: 390, height: 844 })
-}))
+vi.mock('@react-native-async-storage/async-storage', async () =>
+  (await import('./push-world.test-fixture')).deviceStorageStub()
+)
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Animated: { Value: class {}, View: 'View', multiply: () => 0 },
+    Linking: { openSettings: vi.fn() }
+  })
+)
 vi.mock('expo-router', () => ({
   useFocusEffect: vi.fn(),
   useLocalSearchParams: () => ({ hostId: 'host', steps: 'notifications' }),
   useRouter: () => ({ replace: mocks.replace })
 }))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'View',
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 })
-}))
-vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon' }))
 vi.mock('../components/QuirkyLogo', () => ({ QuirkyLogo: 'Logo' }))
 vi.mock('../onboarding/MobileOnboardingPage', () => ({ MobileOnboardingPage: 'Page' }))
 vi.mock('../transport/use-all-host-clients', () => ({ useAllHostClients: () => [] }))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: async () => [] }))
 vi.mock('./NotificationDeliverySection', () => ({ NotificationDeliverySection: 'Delivery' }))
 vi.mock('./use-remote-push-capable-hosts', () => ({ useRemotePushCapableHosts: () => [] }))
-vi.mock('./notification-permissions', () => ({
-  ensureNotificationPermissions: async () => true,
-  getNotificationPermissionState: async () => ({
-    granted: true,
-    status: 'granted',
-    canAskAgain: true,
-    authorizationReflectsUserChoice: true
-  })
-}))
-vi.mock('./mobile-notifications', () => ({
-  ensureNotificationPermissions: async () => true,
-  getNotificationPermissionState: async () => ({
-    granted: true,
-    status: 'granted',
-    canAskAgain: true,
-    authorizationReflectsUserChoice: true
-  })
-}))
+vi.mock('./notification-permissions', permissions)
+vi.mock('./mobile-notifications', permissions)
 vi.mock('./desktop-notification-channel', () => ({
   ensureDesktopNotificationChannel: async () => {}
 }))
@@ -83,36 +58,13 @@ vi.mock('./push-token', () => ({
   addPushTokenListener: () => () => {}
 }))
 
-const token = {
-  platform: 'ios' as const,
-  token: 'a'.repeat(64),
-  apnsEnvironment: 'sandbox' as const
-}
 let renderer: ReactTestRenderer | undefined
 let stopSync: () => void
-const records = () => JSON.parse(mocks.storage.get('quirky:remotePushHostRegistrations') ?? '{}')
+const records = () => JSON.parse(deviceStorage.get('quirky:remotePushHostRegistrations') ?? '{}')
 const drain = () => vi.advanceTimersByTimeAsync(0)
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
-function connection() {
-  return {
-    sendRequest: vi.fn(async (method: string): Promise<unknown> => ({
-      ok: true,
-      result:
-        method === 'status.get'
-          ? { capabilities: [NOTIFICATIONS_REMOTE_PUSH_CAPABILITY] }
-          : { registered: true, unregistered: true }
-    }))
-  }
-}
 async function connectedHost() {
-  const client = connection()
-  attachPushRegistration('host', client as never)
+  const client = pushHostClient([NOTIFICATIONS_REMOTE_PUSH_CAPABILITY])
+  attachPushRegistration('host', client)
   await drain()
   client.sendRequest.mockClear()
   return client
@@ -139,7 +91,7 @@ async function choose(entry: string) {
   })
 }
 function expectChoiceComplete(entry: string) {
-  expect(mocks.storage.get('quirky:pushServiceNotificationsEnabled')).toBe('true')
+  expect(deviceStorage.get('quirky:pushServiceNotificationsEnabled')).toBe('true')
   if (entry === 'settings') {
     expect(renderer!.root.findByType('Switch').props).toMatchObject({
       value: true,
@@ -153,9 +105,9 @@ function expectChoiceComplete(entry: string) {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
-  mocks.storage.clear()
+  deviceStorage.clear()
   resetPushRegistrationForTests()
-  vi.mocked(getDevicePushToken).mockResolvedValue(token)
+  vi.mocked(getDevicePushToken).mockResolvedValue(IOS_TOKEN)
   stopSync = startPushTokenSync()
 })
 afterEach(async () => {
@@ -169,7 +121,7 @@ afterEach(async () => {
 it.each(['true', 'false'])(
   'requires consent before registering a legacy %s user',
   async (legacy) => {
-    mocks.storage.set('quirky:pushNotificationsEnabled', legacy)
+    deviceStorage.set('quirky:pushNotificationsEnabled', legacy)
     const client = await connectedHost()
     await expect(shouldPresentNotificationOptIn()).resolves.toBe(true)
     await drain()
@@ -178,14 +130,12 @@ it.each(['true', 'false'])(
     await choose('onboarding')
     await drain()
     await expect(shouldPresentNotificationOptIn()).resolves.toBe(false)
-    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'notifications.registerPush'
-    ])
+    expect(client.methods()).toEqual(['notifications.registerPush'])
   }
 )
 
 it('remembers Not now without registering and does not ask again', async () => {
-  mocks.storage.set('quirky:pushNotificationsEnabled', 'true')
+  deviceStorage.set('quirky:pushNotificationsEnabled', 'true')
   const client = await connectedHost()
   await act(async () => {
     renderer = create(createElement(MobileOnboardingScreen))
@@ -196,79 +146,69 @@ it('remembers Not now without registering and does not ask again', async () => {
   })
   await drain()
   await expect(shouldPresentNotificationOptIn()).resolves.toBe(false)
-  expect(mocks.storage.get('quirky:pushServiceNotificationsEnabled')).toBe('false')
+  expect(deviceStorage.get('quirky:pushServiceNotificationsEnabled')).toBe('false')
   expect(getDevicePushToken).not.toHaveBeenCalled()
-  expect(
-    client.sendRequest.mock.calls.some(([method]) => method === 'notifications.registerPush')
-  ).toBe(false)
+  expect(client.methods()).not.toContain('notifications.registerPush')
 })
 
-it.each(['settings', 'onboarding'])(
-  '%s schedules exactly one registration with token sync running',
-  async (entry) => {
-    const client = await connectedHost()
-    await choose(entry)
-    await drain()
-    expectChoiceComplete(entry)
-    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'notifications.registerPush'
-    ])
-    expect(records().registeredHostIds).toEqual(['host'])
-  }
-)
+const ENTRIES = ['settings', 'onboarding']
 
-it.each(['settings', 'onboarding'])(
+it.each(ENTRIES)('%s schedules exactly one registration with token sync running', async (entry) => {
+  const client = await connectedHost()
+  await choose(entry)
+  await drain()
+  expectChoiceComplete(entry)
+  expect(client.methods()).toEqual(['notifications.registerPush'])
+  expect(records().registeredHostIds).toEqual(['host'])
+})
+
+it.each(ENTRIES)(
   '%s finishes local consent while native token acquisition is pending',
   async (entry) => {
     const client = await connectedHost()
-    const pending = deferred<typeof token>()
+    const pending = deferredPromise<typeof IOS_TOKEN>()
     vi.mocked(getDevicePushToken).mockReturnValue(pending.promise)
     await choose(entry)
     await drain()
     expectChoiceComplete(entry)
     expect(getDevicePushToken).toHaveBeenCalledOnce()
     expect(client.sendRequest).not.toHaveBeenCalled()
-    pending.resolve(token)
+    pending.resolve(IOS_TOKEN)
     await drain()
-    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'notifications.registerPush'
-    ])
+    expect(client.methods()).toEqual(['notifications.registerPush'])
   }
 )
 
-it.each(['settings', 'onboarding'])(
-  '%s finishes local consent while registration RPC is pending',
-  async (entry) => {
-    const client = await connectedHost()
-    const pending = deferred<unknown>()
-    client.sendRequest.mockImplementationOnce(() => pending.promise)
-    await choose(entry)
-    await drain()
-    expectChoiceComplete(entry)
-    expect(client.sendRequest).toHaveBeenCalledOnce()
-    expect(records().registeredHostIds).toEqual([])
-    pending.resolve({ ok: true, result: { registered: true } })
-    await drain()
-    expect(records().registeredHostIds).toEqual(['host'])
-    expect(client.sendRequest).toHaveBeenCalledOnce()
-  }
-)
+it.each(ENTRIES)('%s finishes local consent while registration RPC is pending', async (entry) => {
+  const client = await connectedHost()
+  const pending = deferredPromise<RpcResponse>()
+  client.sendRequest.mockImplementationOnce(() => pending.promise)
+  await choose(entry)
+  await drain()
+  expectChoiceComplete(entry)
+  expect(client.sendRequest).toHaveBeenCalledOnce()
+  expect(records().registeredHostIds).toEqual([])
+  pending.resolve(rpcOk({ registered: true }))
+  await drain()
+  expect(records().registeredHostIds).toEqual(['host'])
+  expect(client.sendRequest).toHaveBeenCalledOnce()
+})
 
 it('waits for durable local records and schedules one unregister without waiting for its RPC', async () => {
   const client = await connectedHost()
   await setRemotePushEnabled(true)
   await drain()
   client.sendRequest.mockClear()
-  const write = deferred<void>()
+  const write = deferredPromise<void>()
   vi.mocked(AsyncStorage.setItem)
     .mockImplementationOnce(async (key, value) => {
-      mocks.storage.set(key, value)
+      deviceStorage.set(key, value)
     })
     .mockImplementationOnce(async (key, value) => {
       await write.promise
-      mocks.storage.set(key, value)
+      deviceStorage.set(key, value)
     })
-  const rpc = deferred<unknown>()
+  const rpc = deferredPromise<RpcResponse>()
   client.sendRequest.mockImplementationOnce(() => rpc.promise)
   const completed = vi.fn()
   const disable = setRemotePushEnabled(false).then(completed)
@@ -280,10 +220,8 @@ it('waits for durable local records and schedules one unregister without waiting
   await drain()
   expect(completed).toHaveBeenCalledOnce()
   expect(records().pendingUnregisterHostIds).toEqual(['host'])
-  expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-    'notifications.unregisterPush'
-  ])
-  rpc.resolve({ ok: true })
+  expect(client.methods()).toEqual(['notifications.unregisterPush'])
+  rpc.resolve(rpcOk(undefined))
   await drain()
   expect(records()).toEqual({ registeredHostIds: [], pendingUnregisterHostIds: [] })
   expect(client.sendRequest).toHaveBeenCalledOnce()
@@ -294,7 +232,7 @@ it('exposes a failed consent write without scheduling or changing durable consen
   vi.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('consent write failed'))
   await expect(setRemotePushEnabled(true)).rejects.toThrow('consent write failed')
   await drain()
-  expect(mocks.storage.has('quirky:pushServiceNotificationsEnabled')).toBe(false)
+  expect(deviceStorage.has('quirky:pushServiceNotificationsEnabled')).toBe(false)
   expect(client.sendRequest).not.toHaveBeenCalled()
 })
 
@@ -305,14 +243,12 @@ it('exposes a failed records write and still schedules exactly one cleanup', asy
   client.sendRequest.mockClear()
   vi.mocked(AsyncStorage.setItem)
     .mockImplementationOnce(async (key, value) => {
-      mocks.storage.set(key, value)
+      deviceStorage.set(key, value)
     })
     .mockRejectedValueOnce(new Error('records write failed'))
   await expect(setRemotePushEnabled(false)).rejects.toThrow('records write failed')
   await drain()
-  expect(mocks.storage.get('quirky:pushServiceNotificationsEnabled')).toBe('false')
-  expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-    'notifications.unregisterPush'
-  ])
+  expect(deviceStorage.get('quirky:pushServiceNotificationsEnabled')).toBe('false')
+  expect(client.methods()).toEqual(['notifications.unregisterPush'])
   expect(records()).toEqual({ registeredHostIds: [], pendingUnregisterHostIds: [] })
 })

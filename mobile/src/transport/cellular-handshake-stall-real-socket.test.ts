@@ -3,32 +3,11 @@ import { WebSocketServer, type WebSocket as ServerWebSocket } from 'ws'
 import { connect } from './rpc-client'
 import { classifyConnection, verdictDisplayLabel } from './connection-health'
 
-// Issue #10119 verification over a REAL socket, real timers, real WebSocket
-// upgrade — guards the fake-timer suite in
-// cellular-connecting-label-stall.test.ts against mock drift.
-//
-// The desktop is up and listening. The only thing wrong is that its E2EE
-// handshake reply lands later than HANDSHAKE_TIMEOUT_MS (5s) — the condition a
-// high-latency / lossy cellular link produces on a handshake that needs two
-// round trips (e2ee_hello → e2ee_ready → e2ee_auth → e2ee_authenticated).
-//
-// The client must escalate past "Connecting…" and stay escalated. On the parent
-// commit ws.onopen reset reconnectAttempt to 0 before the handshake succeeded,
-// so getReconnectAttempt() never passed the connection-health gates and the
-// label looped "Connecting…" forever.
-//
-// Opt-in like rpc-client-live-recovery.test.ts — needs ~22s wall-clock:
-//   QUIRKY_MOBILE_LIVE_REPRO=1 pnpm vitest run src/transport/cellular-handshake-stall-real-socket.test.ts
+// Real-socket guard against mock drift in cellular-connecting-label-stall.test.ts: the desktop is
+// up, but its handshake reply lands after the client's 5s budget.
+// Opt-in (~22s wall-clock): QUIRKY_MOBILE_LIVE_REPRO=1 pnpm vitest run <this file>
 
-vi.mock('./e2ee', () => ({
-  generateKeyPair: () => ({ publicKey: new Uint8Array(32), secretKey: new Uint8Array(32) }),
-  deriveSharedKey: () => new Uint8Array(32),
-  publicKeyFromBase64: () => new Uint8Array(32),
-  publicKeyToBase64: () => 'client-public-key',
-  encrypt: (plaintext: string) => plaintext,
-  decrypt: (raw: string) => raw,
-  decryptBytes: (bytes: Uint8Array) => bytes
-}))
+vi.mock('./e2ee', () => import('./prefixed-e2ee.test-fixture'))
 
 const RUN_LIVE =
   process.env.QUIRKY_MOBILE_LIVE_REPRO === '1' || !!process.env.QUIRKY_MOBILE_LIVE_REPRO_FULL

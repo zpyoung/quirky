@@ -1,7 +1,6 @@
 /** The native form of the clipboard seam: the app's own `expo-clipboard`, and what it answers. */
-import { act, create } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ClipboardReader, ClipboardWriter } from './clipboard'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 
 const clipboard = vi.hoisted(() => ({
   setStringAsync: vi.fn(() => Promise.resolve(true)),
@@ -15,55 +14,16 @@ vi.mock('expo-clipboard', () => clipboard)
 
 import { useClipboardReader, useClipboardWriter } from './clipboard'
 
-/** The hook as a screen holds it; `react-test-renderer` is what every other seam test here uses. */
-function mountWriter(): ClipboardWriter {
-  const held: { writer: ClipboardWriter | null } = { writer: null }
-  function Screen(): null {
-    held.writer = useClipboardWriter()
-    return null
-  }
-  act(() => {
-    create(<Screen />)
-  })
-  const writer = held.writer
-  if (writer === null) {
-    throw new Error('nothing mounted')
-  }
-  return writer
-}
-
-/** The reader as a screen holds it, mounted the same way. */
-function mountReader(): ClipboardReader {
-  const held: { reader: ClipboardReader | null } = { reader: null }
-  function Screen(): null {
-    held.reader = useClipboardReader()
-    return null
-  }
-  act(() => {
-    create(<Screen />)
-  })
-  const reader = held.reader
-  if (reader === null) {
-    throw new Error('nothing mounted')
-  }
-  return reader
-}
+const mountWriter = () => mountHook(() => useClipboardWriter(), undefined).current
+const mountReader = () => mountHook(() => useClipboardReader(), undefined).current
 
 beforeEach(() => {
-  clipboard.setStringAsync.mockReset()
-  clipboard.setStringAsync.mockImplementation(() => Promise.resolve(true))
-  clipboard.getStringAsync.mockReset()
-  clipboard.getStringAsync.mockImplementation(() => Promise.resolve(''))
-  clipboard.getImageAsync.mockReset()
-  clipboard.getImageAsync.mockImplementation(() => Promise.resolve(null))
-  clipboard.hasStringAsync.mockReset()
-  clipboard.hasStringAsync.mockImplementation(() => Promise.resolve(false))
-  clipboard.hasImageAsync.mockReset()
-  clipboard.hasImageAsync.mockImplementation(() => Promise.resolve(false))
-})
-
-afterEach(() => {
-  vi.restoreAllMocks()
+  vi.resetAllMocks()
+  clipboard.setStringAsync.mockResolvedValue(true)
+  clipboard.getStringAsync.mockResolvedValue('')
+  clipboard.getImageAsync.mockResolvedValue(null)
+  clipboard.hasStringAsync.mockResolvedValue(false)
+  clipboard.hasImageAsync.mockResolvedValue(false)
 })
 
 describe('writing the clipboard on a phone', () => {
@@ -76,7 +36,7 @@ describe('writing the clipboard on a phone', () => {
   it('rejects when the pasteboard refused it, rather than reporting a copy', async () => {
     // `setStringAsync` answers whether the write landed, and a caller showing "Copied" over a
     // write that did not is the failure this seam exists to avoid.
-    clipboard.setStringAsync.mockImplementation(() => Promise.resolve(false))
+    clipboard.setStringAsync.mockResolvedValue(false)
     const writer = mountWriter()
     await expect(writer.writeText('copied')).rejects.toThrow(/did not accept/)
   })
@@ -84,7 +44,7 @@ describe('writing the clipboard on a phone', () => {
 
 describe('reading the clipboard on a phone', () => {
   it('hands back the text the app has', async () => {
-    clipboard.getStringAsync.mockImplementation(() => Promise.resolve('pasted'))
+    clipboard.getStringAsync.mockResolvedValue('pasted')
     await expect(mountReader().readText()).resolves.toBe('pasted')
   })
 
@@ -118,7 +78,7 @@ describe('reading the clipboard on a phone', () => {
   })
 
   it('probes both kinds without reading either', async () => {
-    clipboard.hasImageAsync.mockImplementation(() => Promise.resolve(true))
+    clipboard.hasImageAsync.mockResolvedValue(true)
     await expect(mountReader().contents()).resolves.toEqual({ text: false, image: true })
     // The probe is the whole point on iOS: reading to find out raises the paste-consent prompt.
     expect(clipboard.getStringAsync).not.toHaveBeenCalled()
@@ -126,7 +86,7 @@ describe('reading the clipboard on a phone', () => {
   })
 
   it('reads a probe that threw as absent, rather than disabling paste on a rejection', async () => {
-    clipboard.hasStringAsync.mockImplementation(() => Promise.reject(new Error('no pasteboard')))
+    clipboard.hasStringAsync.mockRejectedValue(new Error('no pasteboard'))
     await expect(mountReader().contents()).resolves.toEqual({ text: false, image: false })
   })
 })

@@ -2,22 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { RpcClient } from '../../transport/rpc-client'
 import type { RpcResponse } from '../../transport/types'
 import { createBridgePortPair, createFakeBridgePortPair } from './bridge-port-pair-test-harness'
+import { createFakeRpcClient } from '../bridge-host-test-fakes'
 
-/** Every member of the contract, none of them a fake anything: the pair must carry a plain client. */
+/** A plain object rather than the recording fake, which the pair must carry just the same. */
 function plainShellClient(record: string[]): RpcClient {
   return {
+    ...createFakeRpcClient(),
     sendRequest: (method: string) => {
       record.push(method)
       return new Promise<RpcResponse>(() => {})
-    },
-    subscribe: () => () => undefined,
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 0,
-    onStateChange: () => () => undefined,
-    notifyForeground: () => {},
-    close: () => {}
+    }
   }
 }
 
@@ -33,8 +27,6 @@ describe('the bridge port pair', () => {
       sessionId: 'session-a',
       buildId: 'build-a',
       grants: expect.anything(),
-      // The screen the shell says this page stands in for, and the routes it keeps for itself; the
-      // pair names both so the session it hands back is the shape a page on a route actually holds.
       route: expect.objectContaining({ pathname: expect.any(String) }),
       pageRoutes: expect.any(Array),
       pageRouteGrants: null,
@@ -51,9 +43,7 @@ describe('the bridge port pair', () => {
   it('reports how many frames it moved, and moves none once both lanes are empty', () => {
     const pair = createFakeBridgePortPair()
     expect(pair.drainNow()).toBeGreaterThan(0)
-    while (pair.drainNow() > 0) {
-      // the handshake is more than one frame; drain until it settles
-    }
+    while (pair.drainNow() > 0) {}
     expect(pair.drainNow()).toBe(0)
   })
 

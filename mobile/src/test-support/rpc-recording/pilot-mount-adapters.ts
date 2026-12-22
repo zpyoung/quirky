@@ -5,12 +5,7 @@ import { bindSalvageObserver } from './salvage-observation'
 import type { MountOptions } from './mounted-operation-module'
 import type { MountAdapter } from './recording-scenario'
 
-/**
- * The mount table one recording runs against: every registered domain module, merged.
- *
- * Each module gets its own loader, carrying its own exposures. One recording mounts one adapter, so
- * a golden is only ever influenced by the exposures its own module declares.
- */
+/** Every registered module merged, each with its own loader and exposures. */
 export function pilotMountAdapters(
   root: string,
   options: MountOptions & { mutation?: OperationMutation; device?: DeclaredDeviceState } = {}

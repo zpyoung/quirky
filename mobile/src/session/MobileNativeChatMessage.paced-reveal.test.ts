@@ -1,7 +1,6 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import {
   createNativeChatReplyRevealTracker,
   trackNativeChatReplyRows
@@ -11,16 +10,9 @@ import {
   MobileNativeChatReplyRevealsContext,
   type MobileNativeChatReplyReveals
 } from './mobile-native-chat-reply-reveals'
+import { mountTree } from '../test-support/mounted-react'
+import { chatMessage, hostNodes } from './mobile-native-chat-message-row.test-fixture'
 
-vi.mock('react-native', () => ({
-  Image: 'Image',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('lucide-react-native', () => ({ Copy: 'Copy', Check: 'Check' }))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText: vi.fn() }) }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
@@ -41,16 +33,10 @@ describe('a growing reply on the phone', () => {
   let chat: MobileNativeChatReplyReveals
 
   function render(text: string | string[], working = true, runningTool = false): void {
-    const message: NativeChatMessage = {
-      id: 'a1',
-      role: 'assistant',
-      source: 'transcript',
-      timestamp: null,
-      blocks: (typeof text === 'string' ? [text] : text).map((part) => ({
-        type: 'text',
-        text: part
-      }))
-    }
+    const message = chatMessage(
+      'assistant',
+      [text].flat().map((part) => ({ type: 'text', text: part }))
+    )
     if (runningTool) {
       message.blocks.push({ type: 'tool-call', name: 'Read', input: {}, state: 'running' })
     }
@@ -60,18 +46,14 @@ describe('a growing reply on the phone', () => {
       activeTurnIsWorking: true
     })
     const tree = createElement(MobileNativeChatReplyRevealsContext.Provider, { value: chat }, row)
-    act(() => {
-      if (renderer) {
-        renderer.update(tree)
-      } else {
-        renderer = create(tree)
-      }
-    })
+    if (renderer) {
+      act(() => renderer!.update(tree))
+    } else {
+      renderer = mountTree(tree)
+    }
   }
   function contents(): string[] {
-    return renderer!.root
-      .findAll((node) => String(node.type) === 'MobileMarkdown')
-      .map((node) => String(node.props.content))
+    return hostNodes(renderer!.root, 'MobileMarkdown').map((node) => String(node.props.content))
   }
   function drawn(): number {
     return contents().join('').length
@@ -81,9 +63,12 @@ describe('a growing reply on the phone', () => {
       vi.advanceTimersByTime(ms)
     })
   }
-  function remount(text: string | string[]): void {
+  function unmount(): void {
     act(() => renderer?.unmount())
     renderer = undefined
+  }
+  function remount(text: string | string[]): void {
+    unmount()
     render(text)
   }
 
@@ -98,9 +83,9 @@ describe('a growing reply on the phone', () => {
     const reveals = trackNativeChatReplyRows(tracker, ['u1', 'a1'], new Set(['u1', 'a1']))
     chat = { ...reveals, reducedMotion: false }
   })
+  // Unmount first: the row cancels its frame through the stubbed global.
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = undefined
+    unmount()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     vi.useRealTimers()
@@ -152,8 +137,7 @@ describe('a growing reply on the phone', () => {
     advance(DELAY)
     render(first, false)
     expect(chat.drawn.has('a1')).toBe(false)
-    act(() => renderer?.unmount())
-    renderer = undefined
+    unmount()
     // The question clears while the row remains outside the virtualized window.
     render(first)
     expect(drawn()).toBe(first.length)

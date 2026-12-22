@@ -6,13 +6,11 @@ import { hostClientContextExposure, loadHostClientContext } from '../host-client
 import type { OperationExposure, operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
 import type { RpcClientContextValue } from '../../../transport/rpc-client-context-contract'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 
-/**
- * `useAllHostClients` reads the shared context through the module-private handle in
- * `client-context.tsx`, so exposing it mounts the real acquire/release cycle over a scripted client.
- */
+/** Exposing the module-private context mounts the real acquire/release cycle. */
 export const notificationTestScreenMountExposures: readonly OperationExposure[] = [
   hostClientContextExposure
 ]
@@ -48,16 +46,12 @@ export function notificationTestScreenMountAdapters(
         effect
       )
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return screen.mount()
-          }
-          if (name === 'unmount') {
-            return screen.unmount()
-          }
-          if (name === 'send-test') {
-            // An inert Pressable never fires, so the scripted press is the adapter reading back the
-            // handler the screen rendered and calling it.
+        action: actionTable('notification test action', {
+          mount: () => screen.mount(),
+          remount: () => screen.mount(),
+          unmount: () => screen.unmount(),
+          'send-test': () => {
+            // An inert Pressable never fires, so call the handler the screen rendered.
             const button = renderedElementProps(screen.tree(), 'Pressable').find(
               (props) => props.accessibilityRole === 'button'
             )
@@ -67,8 +61,7 @@ export function notificationTestScreenMountAdapters(
             }
             return performHookAction(() => press())
           }
-          throw new Error(`Unknown notification test action: ${name}`)
-        },
+        }),
         state: () => projectMountedScreen(screen),
         dispose: screen.unmount
       }

@@ -118,19 +118,21 @@ describe('mobile terminal records', () => {
     ).toEqual([])
   })
 
+  const claudeTab: MobileTerminalSessionTab = {
+    type: 'terminal',
+    id: 'term-1::leaf-1',
+    parentTabId: 'term-1',
+    leafId: 'leaf-1',
+    title: 'Claude',
+    status: 'ready',
+    terminal: 'pty-1',
+    isActive: true
+  }
+
   it('treats a launch draft appearing or retracting as a session-tab change', () => {
     // The route keeps `prev` when these compare equal, so a frame whose only
     // delta is the draft would never reach the chat composer.
-    const base: MobileTerminalSessionTab = {
-      type: 'terminal',
-      id: 'term-1::leaf-1',
-      parentTabId: 'term-1',
-      leafId: 'leaf-1',
-      title: 'Claude',
-      status: 'ready',
-      terminal: 'pty-1',
-      isActive: true
-    }
+    const base = claudeTab
     const seeded: MobileTerminalSessionTab = {
       ...base,
       launchDraft: 'https://github.com/o/r/issues/12',
@@ -169,14 +171,7 @@ describe('mobile terminal records', () => {
 
   it('treats terminal agent-status changes as session-tab changes', () => {
     const base: MobileTerminalSessionTab = {
-      type: 'terminal',
-      id: 'term-1::leaf-1',
-      parentTabId: 'term-1',
-      leafId: 'leaf-1',
-      title: 'Claude',
-      status: 'ready',
-      terminal: 'pty-1',
-      isActive: true,
+      ...claudeTab,
       agentStatus: {
         state: 'working',
         prompt: '',
@@ -239,55 +234,49 @@ describe('mobile terminal records', () => {
     isActive: false
   })
 
+  const connected = (handle: string) => record({ handle, connected: true })
+
   it('reports a connected terminal the tab snapshot dropped', () => {
-    const held = [
-      record({ handle: 'pty-1', connected: true }),
-      record({ handle: 'pty-2', connected: true })
-    ]
+    const held = [connected('pty-1'), connected('pty-2')]
 
     expect(hasConnectedTerminalAbsentFromSessionTabs(held, [terminalTab('pty-1')])).toBe(true)
   })
 
-  it('ignores parked handles that tabs never carry', () => {
-    const parked = [
-      record({ handle: 'pty-1', connected: false }),
-      record({ handle: 'pty-2', connected: false })
+  it.each([
+    // Treating parked leaves as absent would pin the caller to the fast cadence forever.
+    [
+      'ignores parked handles that tabs never carry',
+      [
+        record({ handle: 'pty-1', connected: false }),
+        record({ handle: 'pty-2', connected: false })
+      ],
+      []
+    ],
+    [
+      'ignores orphaned PTYs, which have no leaf and so never appear as a tab',
+      [record({ handle: 'pty-1', connected: true, orphaned: true })],
+      []
+    ],
+    [
+      'ignores a host that omits connected rather than assuming liveness',
+      [record({ handle: 'pty-1' })],
+      []
+    ],
+    [
+      'clears once the snapshot covers every connected terminal',
+      [connected('pty-1')],
+      [terminalTab('pty-1'), terminalTab('pty-2')]
     ]
-
-    // A worktree with no live PTY lists every parked leaf while tabs publish none;
-    // treating that as absence would pin the caller to the fast cadence forever.
-    expect(hasConnectedTerminalAbsentFromSessionTabs(parked, [])).toBe(false)
-  })
-
-  it('ignores orphaned PTYs, which have no leaf and so never appear as a tab', () => {
-    const orphan = [record({ handle: 'pty-1', connected: true, orphaned: true })]
-
-    expect(hasConnectedTerminalAbsentFromSessionTabs(orphan, [])).toBe(false)
-  })
-
-  it('ignores a host that omits connected rather than assuming liveness', () => {
-    expect(hasConnectedTerminalAbsentFromSessionTabs([record({ handle: 'pty-1' })], [])).toBe(false)
-  })
-
-  it('clears once the snapshot covers every connected terminal', () => {
-    const held = [record({ handle: 'pty-1', connected: true })]
-
-    expect(
-      hasConnectedTerminalAbsentFromSessionTabs(held, [terminalTab('pty-1'), terminalTab('pty-2')])
-    ).toBe(false)
+  ])('%s', (_name, held, tabs) => {
+    expect(hasConnectedTerminalAbsentFromSessionTabs(held, tabs)).toBe(false)
   })
 
   it('keeps the merge additive so absence only schedules the sweep', () => {
-    const held = [
-      record({ handle: 'pty-1', connected: true }),
-      record({ handle: 'pty-2', connected: true })
-    ]
-    const tabs = [terminalTab('pty-1')]
+    const held = [connected('pty-1'), connected('pty-2')]
+    const swept = getTerminalRecordsFromSessionTabs([terminalTab('pty-1')])
 
     expect(
-      mergeTerminalRecordsByCurrentOrder(getTerminalRecordsFromSessionTabs(tabs), held).map(
-        (terminal) => terminal.handle
-      )
+      mergeTerminalRecordsByCurrentOrder(swept, held).map((terminal) => terminal.handle)
     ).toEqual(['pty-1', 'pty-2'])
   })
 })

@@ -1,40 +1,13 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => {
-  const icons = [
-    'CalendarClock',
-    'CircleDot',
-    'ExternalLink',
-    'GitMerge',
-    'GitPullRequest',
-    'GitPullRequestClosed',
-    'GitPullRequestDraft',
-    'SquareTerminal',
-    'StickyNote',
-    'ChevronRight'
-  ]
-  return Object.fromEntries(icons.map((name) => [name, name]))
-})
 vi.mock('../components/TaskProviderLogo', () => ({ TaskProviderLogo: 'TaskProviderLogo' }))
 vi.mock('../components/MobileSwitch', () => ({ MobileSwitch: 'MobileSwitch' }))
 
+import { mountTree } from '../test-support/mounted-react'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
-
-let renderer: ReactTestRenderer | null = null
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
 
 function render(overrides: Partial<Worktree>) {
   const onOpenLink = vi.fn()
@@ -52,10 +25,8 @@ function render(overrides: Partial<Worktree>) {
     linkedPR: null,
     ...overrides
   }
-  act(() => {
-    renderer = create(createElement(WorkspaceDetailsSheet, { row, onOpenLink }))
-  })
-  return { root: renderer!.root, onOpenLink }
+  const { root } = mountTree(createElement(WorkspaceDetailsSheet, { row, onOpenLink }))
+  return { root, onOpenLink }
 }
 
 function texts(node: ReactTestInstance): string[] {
@@ -122,9 +93,7 @@ describe('the long-press details sheet', () => {
     expect(
       texts(render({ automationCreated: true, automationName: 'Nightly dependency bump' }).root)
     ).toEqual(['jira-sync', 'feat/x', 'Created by automation \u201cNightly dependency bump\u201d'])
-    act(() => renderer?.unmount())
     expect(texts(render({ automationCreated: true }).root)[2]).toBe('Created by automation')
-    act(() => renderer?.unmount())
     expect(texts(render({ cliCreated: true }).root)[2]).toBe('Created from Quirky CLI')
   })
 })

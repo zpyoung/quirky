@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   agentHistoryHostStatusSchema,
@@ -16,25 +16,17 @@ import {
  * own error state while that one fails a hydration barrier, so the two are not one family. The
  * reader is the same unchecked payload read, so the method still has one decoding.
  */
-export const agentHistoryHostStatusRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'status.agent-history',
-    method: 'status.get',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('host-status', agentHistoryHostStatusSchema)
-  })
-)
+export const agentHistoryHostStatusRead = rpcResultOrThrowMessage({
+  name: 'status.agent-history',
+  method: 'status.get',
+  read: rpcResultVariant('host-status', agentHistoryHostStatusSchema)
+})
 
-export const agentHistorySessionScan = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'aiVault.session-scan',
-    method: 'aiVault.listSessions',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-sessions', agentHistorySessionScanSchema)
-  })
-)
+export const agentHistorySessionScan = rpcResultOrThrowMessage({
+  name: 'aiVault.session-scan',
+  method: 'aiVault.listSessions',
+  read: rpcResultVariant('agent-sessions', agentHistorySessionScanSchema)
+})
 
 /**
  * Repo identities, the one resume read whose refusal fails the sheet. The member read stays at the
@@ -42,46 +34,30 @@ export const agentHistorySessionScan = bindDeferredRpcOperation(
  * a raw TypeError there, and a reader throw would instead be caught by the refusal fallback below
  * and re-thrown as a plain Error.
  */
-export const resumeRepoListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'repo.resume-metadata',
-    method: 'repo.list',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('resume-repos', resumeRepoListSchema)
-  })
-)
+export const resumeRepoListRead = rpcResultOrThrowMessage({
+  name: 'repo.resume-metadata',
+  method: 'repo.list',
+  read: rpcResultVariant('resume-repos', resumeRepoListSchema)
+})
 
 // The rest of the resume metadata is enrichment: each degrades to an empty list, so a refusal is a
 // skip and the member read stays at the call site, where main's optional chaining tolerated a null
 // result instead of throwing on it.
 
-export const resumeFolderWorkspaceListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.resume-metadata-or-skip',
-    method: 'folderWorkspace.list',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('resume-folder-workspaces', resumeMetadataListSchema)
-  })
-)
+export const resumeFolderWorkspaceListRead = rpcResultOrSkip({
+  name: 'folderWorkspace.resume-metadata-or-skip',
+  method: 'folderWorkspace.list',
+  read: rpcResultVariant('resume-folder-workspaces', resumeMetadataListSchema)
+})
 
-export const resumeProjectGroupListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'projectGroup.resume-metadata-or-skip',
-    method: 'projectGroup.list',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('resume-project-groups', resumeMetadataListSchema)
-  })
-)
+export const resumeProjectGroupListRead = rpcResultOrSkip({
+  name: 'projectGroup.resume-metadata-or-skip',
+  method: 'projectGroup.list',
+  read: rpcResultVariant('resume-project-groups', resumeMetadataListSchema)
+})
 
-export const resumeWorktreeListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.resume-metadata-or-skip',
-    method: 'worktree.ps',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('resume-worktrees', resumeMetadataListSchema)
-  })
-)
+export const resumeWorktreeListRead = rpcResultOrSkip({
+  name: 'worktree.resume-metadata-or-skip',
+  method: 'worktree.ps',
+  read: rpcResultVariant('resume-worktrees', resumeMetadataListSchema)
+})

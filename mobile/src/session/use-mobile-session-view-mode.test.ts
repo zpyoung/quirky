@@ -1,34 +1,18 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   loadDefaultSessionView,
   readSessionViewOverridesPreference,
   updateSessionViewOverride,
   type MobileSessionView
 } from '../storage/session-view-preferences'
-import {
-  useMobileSessionViewMode,
-  type MobileSessionViewModeController
-} from './use-mobile-session-view-mode'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { useMobileSessionViewMode } from './use-mobile-session-view-mode'
 
 const focusEffectRuntime = vi.hoisted(() => ({
   callback: null as null | (() => undefined | (() => void))
 }))
-
-function deferred<T>(): {
-  promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (reason?: unknown) => void
-} {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-  return { promise, resolve, reject }
-}
 
 vi.mock('expo-router', async () => {
   const react = await import('react')
@@ -47,10 +31,42 @@ vi.mock('../storage/session-view-preferences', () => ({
   updateSessionViewOverride: vi.fn()
 }))
 
-describe('useMobileSessionViewMode', () => {
-  let renderer: ReactTestRenderer | null = null
-  let controller: MobileSessionViewModeController | null = null
+type Overrides = Map<string, MobileSessionView>
 
+function overridesOf(...entries: [string, MobileSessionView][]): Overrides {
+  return new Map(entries)
+}
+
+async function settle(run: () => void = () => {}): Promise<void> {
+  await act(async () => {
+    run()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+async function mountViewMode(hostId = 'h', worktreeId = 'w') {
+  const hook = await mountHookAsync(useMobileSessionViewMode, { hostId, worktreeId })
+  await settle()
+  return hook
+}
+
+async function mount(defaultView: MobileSessionView, overrides: Overrides = overridesOf()) {
+  vi.mocked(loadDefaultSessionView).mockResolvedValue(defaultView)
+  vi.mocked(readSessionViewOverridesPreference).mockResolvedValue({ overrides, loaded: true })
+  return mountViewMode()
+}
+
+/** Holds the overrides read open until the test resolves it. */
+function gateOverrides() {
+  const load = deferredPromise<Overrides>()
+  vi.mocked(readSessionViewOverridesPreference).mockReturnValue(
+    load.promise.then((overrides) => ({ overrides, loaded: true }))
+  )
+  return load
+}
+
+describe('useMobileSessionViewMode', () => {
   beforeEach(() => {
     vi.mocked(loadDefaultSessionView).mockReset().mockResolvedValue('terminal')
     vi.mocked(readSessionViewOverridesPreference)
@@ -60,184 +76,93 @@ describe('useMobileSessionViewMode', () => {
     focusEffectRuntime.callback = null
   })
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    controller = null
-  })
-
-  async function mount(args: {
-    defaultView: MobileSessionView
-    overrides?: Map<string, MobileSessionView>
-  }): Promise<void> {
-    vi.mocked(loadDefaultSessionView).mockResolvedValue(args.defaultView)
-    vi.mocked(readSessionViewOverridesPreference).mockResolvedValue({
-      overrides: args.overrides ?? new Map(),
-      loaded: true
-    })
-    function Harness(): null {
-      controller = useMobileSessionViewMode({ hostId: 'h', worktreeId: 'w' })
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-  }
-
   it('follows the default when a tab has no override', async () => {
-    await mount({ defaultView: 'terminal' })
-    expect(controller?.isTabChatView('t1')).toBe(false)
+    const terminalDefault = await mount('terminal')
+    expect(terminalDefault.current.isTabChatView('t1')).toBe(false)
+    terminalDefault.unmount()
 
-    act(() => renderer?.unmount())
-    renderer = null
-    await mount({ defaultView: 'chat' })
-    expect(controller?.isTabChatView('t1')).toBe(true)
+    const chatDefault = await mount('chat')
+    expect(chatDefault.current.isTabChatView('t1')).toBe(true)
   })
 
   it('lets a per-tab override win over the default', async () => {
-    await mount({
-      defaultView: 'chat',
-      overrides: new Map<string, MobileSessionView>([['t1', 'terminal']])
-    })
-    expect(controller?.isTabChatView('t1')).toBe(false)
-    expect(controller?.isTabChatView('t2')).toBe(true)
+    const hook = await mount('chat', overridesOf(['t1', 'terminal']))
+    expect(hook.current.isTabChatView('t1')).toBe(false)
+    expect(hook.current.isTabChatView('t2')).toBe(true)
   })
 
   it('reloads the default on refocus after Settings changes it', async () => {
-    await mount({ defaultView: 'terminal' })
-    expect(controller?.isTabChatView('t1')).toBe(false)
+    const hook = await mount('terminal')
+    expect(hook.current.isTabChatView('t1')).toBe(false)
     vi.mocked(loadDefaultSessionView).mockResolvedValue('chat')
 
-    await act(async () => {
-      focusEffectRuntime.callback?.()
-      await Promise.resolve()
-    })
+    await settle(() => focusEffectRuntime.callback?.())
 
-    expect(controller?.isTabChatView('t1')).toBe(true)
+    expect(hook.current.isTabChatView('t1')).toBe(true)
   })
 
-  it('toggles from the effective view and persists the override', async () => {
-    await mount({ defaultView: 'chat' })
+  it.each([
+    ['toggles from the effective view and persists the override', 'chat', 'terminal', false],
+    ['toggles a terminal-default tab into chat', 'terminal', 'chat', true]
+  ] as const)('%s', async (_name, defaultView, persisted, chatAfter) => {
+    const hook = await mount(defaultView)
 
-    await act(async () => {
-      controller?.toggleTabChatView('t1')
-      await Promise.resolve()
-    })
+    await settle(() => hook.current.toggleTabChatView('t1'))
 
-    expect(updateSessionViewOverride).toHaveBeenLastCalledWith('h', 'w', 't1', 'terminal')
-    expect(controller?.isTabChatView('t1')).toBe(false)
+    expect(updateSessionViewOverride).toHaveBeenLastCalledWith('h', 'w', 't1', persisted)
+    expect(hook.current.isTabChatView('t1')).toBe(chatAfter)
     expect(readSessionViewOverridesPreference).toHaveBeenCalledTimes(1)
   })
 
-  it('toggles a terminal-default tab into chat', async () => {
-    await mount({ defaultView: 'terminal' })
-
-    await act(async () => {
-      controller?.toggleTabChatView('t1')
-      await Promise.resolve()
-    })
-
-    expect(updateSessionViewOverride).toHaveBeenLastCalledWith('h', 'w', 't1', 'chat')
-    expect(controller?.isTabChatView('t1')).toBe(true)
-  })
-
   it('does not expose overrides from the previous host while the next scope loads', async () => {
-    const nextScopeLoad = deferred<Map<string, MobileSessionView>>()
+    const nextScopeLoad = deferredPromise<Overrides>()
     vi.mocked(readSessionViewOverridesPreference).mockImplementation((hostId) =>
       hostId === 'h1'
-        ? Promise.resolve({
-            overrides: new Map([['same-tab-id', 'chat' as const]]),
-            loaded: true
-          })
+        ? Promise.resolve({ overrides: overridesOf(['same-tab-id', 'chat']), loaded: true })
         : nextScopeLoad.promise.then((overrides) => ({ overrides, loaded: true }))
     )
-    function Harness(props: { hostId: string; worktreeId: string }): null {
-      controller = useMobileSessionViewMode(props)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness, { hostId: 'h1', worktreeId: 'w1' }))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(controller?.isTabChatView('same-tab-id')).toBe(true)
+    const hook = await mountViewMode('h1', 'w1')
+    expect(hook.current.isTabChatView('same-tab-id')).toBe(true)
 
-    await act(async () => {
-      renderer?.update(createElement(Harness, { hostId: 'h2', worktreeId: 'w2' }))
-      await Promise.resolve()
-    })
-    expect(controller?.isTabChatView('same-tab-id')).toBe(false)
+    await settle(() => hook.rerender({ hostId: 'h2', worktreeId: 'w2' }))
+    expect(hook.current.isTabChatView('same-tab-id')).toBe(false)
 
-    await act(async () => {
-      nextScopeLoad.resolve(new Map())
-      await Promise.resolve()
-    })
+    await settle(() => nextScopeLoad.resolve(new Map()))
   })
 
   it('merges an explicit terminal choice made during load with the other persisted overrides', async () => {
     vi.mocked(loadDefaultSessionView).mockResolvedValue('chat')
-    const overridesLoad = deferred<Map<string, MobileSessionView>>()
-    vi.mocked(readSessionViewOverridesPreference).mockReturnValue(
-      overridesLoad.promise.then((overrides) => ({ overrides, loaded: true }))
-    )
-    function Harness(): null {
-      controller = useMobileSessionViewMode({ hostId: 'h', worktreeId: 'w' })
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-    })
+    const overridesLoad = gateOverrides()
+    const hook = await mountViewMode()
 
-    act(() => controller?.setTabView('new-tab', 'terminal'))
-    expect(controller?.isTabChatView('new-tab')).toBe(false)
+    act(() => hook.current.setTabView('new-tab', 'terminal'))
+    expect(hook.current.isTabChatView('new-tab')).toBe(false)
     expect(updateSessionViewOverride).toHaveBeenCalledWith('h', 'w', 'new-tab', 'terminal')
 
-    await act(async () => {
-      overridesLoad.resolve(new Map([['saved-tab', 'chat']]))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    await settle(() => overridesLoad.resolve(overridesOf(['saved-tab', 'chat'])))
 
-    expect(controller?.isTabChatView('saved-tab')).toBe(true)
-    expect(controller?.isTabChatView('new-tab')).toBe(false)
+    expect(hook.current.isTabChatView('saved-tab')).toBe(true)
+    expect(hook.current.isTabChatView('new-tab')).toBe(false)
   })
 
   it('toggles from the fail-closed view while overrides load under a chat default', async () => {
-    const overridesLoad = deferred<Map<string, MobileSessionView>>()
     vi.mocked(loadDefaultSessionView).mockResolvedValue('chat')
-    vi.mocked(readSessionViewOverridesPreference).mockReturnValue(
-      overridesLoad.promise.then((overrides) => ({ overrides, loaded: true }))
-    )
-    function Harness(): null {
-      controller = useMobileSessionViewMode({ hostId: 'h', worktreeId: 'w' })
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    const overridesLoad = gateOverrides()
+    const hook = await mountViewMode()
 
-    expect(controller?.isTabChatView('new-tab')).toBe(false)
-    act(() => controller?.toggleTabChatView('new-tab'))
+    expect(hook.current.isTabChatView('new-tab')).toBe(false)
+    act(() => hook.current.toggleTabChatView('new-tab'))
 
     expect(updateSessionViewOverride).toHaveBeenCalledWith('h', 'w', 'new-tab', 'chat')
-    expect(controller?.isTabChatView('new-tab')).toBe(true)
+    expect(hook.current.isTabChatView('new-tab')).toBe(true)
 
-    await act(async () => {
-      overridesLoad.resolve(new Map())
-      await overridesLoad.promise
-      await Promise.resolve()
-    })
+    await settle(() => overridesLoad.resolve(new Map()))
   })
 
   it('submits rapid mutations in event order', async () => {
-    await mount({ defaultView: 'terminal' })
-    act(() => controller?.toggleTabChatView('t1'))
-    act(() => controller?.toggleTabChatView('t2'))
+    const hook = await mount('terminal')
+    act(() => hook.current.toggleTabChatView('t1'))
+    act(() => hook.current.toggleTabChatView('t2'))
 
     expect(updateSessionViewOverride).toHaveBeenNthCalledWith(1, 'h', 'w', 't1', 'chat')
     expect(updateSessionViewOverride).toHaveBeenNthCalledWith(2, 'h', 'w', 't2', 'chat')
@@ -245,119 +170,66 @@ describe('useMobileSessionViewMode', () => {
 
   it('reconciles the latest optimistic override when persistence fails', async () => {
     vi.mocked(updateSessionViewOverride).mockRejectedValue(new Error('storage unavailable'))
-    vi.mocked(readSessionViewOverridesPreference)
-      .mockResolvedValueOnce({
-        overrides: new Map<string, MobileSessionView>([['t1', 'terminal']]),
-        loaded: true
-      })
-      .mockResolvedValueOnce({
-        overrides: new Map<string, MobileSessionView>([['t1', 'terminal']]),
-        loaded: true
-      })
-    await mount({
-      defaultView: 'terminal',
-      overrides: new Map<string, MobileSessionView>([['t1', 'terminal']])
-    })
+    const hook = await mount('terminal', overridesOf(['t1', 'terminal']))
 
-    await act(async () => {
-      controller?.toggleTabChatView('t1')
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    await settle(() => hook.current.toggleTabChatView('t1'))
 
-    expect(controller?.isTabChatView('t1')).toBe(false)
+    expect(hook.current.isTabChatView('t1')).toBe(false)
     expect(readSessionViewOverridesPreference).toHaveBeenCalledTimes(2)
   })
 
   it('does not let an older failed override roll back a newer choice', async () => {
-    const recoveryLoad = deferred<Map<string, MobileSessionView>>()
+    const recoveryLoad = deferredPromise<Overrides>()
     vi.mocked(updateSessionViewOverride)
       .mockRejectedValueOnce(new Error('storage unavailable'))
       .mockResolvedValueOnce(undefined)
-    await mount({ defaultView: 'terminal' })
+    const hook = await mount('terminal')
     vi.mocked(readSessionViewOverridesPreference).mockReturnValueOnce(
       recoveryLoad.promise.then((overrides) => ({ overrides, loaded: true }))
     )
 
-    await act(async () => {
-      controller?.toggleTabChatView('t1')
-      await Promise.resolve()
-    })
-    act(() => controller?.toggleTabChatView('t1'))
+    await settle(() => hook.current.toggleTabChatView('t1'))
+    act(() => hook.current.toggleTabChatView('t1'))
 
-    await act(async () => {
-      recoveryLoad.resolve(new Map([['t1', 'chat']]))
-      await recoveryLoad.promise
-      await Promise.resolve()
-    })
+    await settle(() => recoveryLoad.resolve(overridesOf(['t1', 'chat'])))
 
-    expect(controller?.isTabChatView('t1')).toBe(false)
+    expect(hook.current.isTabChatView('t1')).toBe(false)
     expect(updateSessionViewOverride).toHaveBeenNthCalledWith(2, 'h', 'w', 't1', 'terminal')
   })
 
   it('fails closed when both an override write and its recovery read fail', async () => {
-    vi.mocked(loadDefaultSessionView).mockResolvedValue('chat')
     vi.mocked(updateSessionViewOverride).mockRejectedValue(new Error('storage unavailable'))
-    vi.mocked(readSessionViewOverridesPreference)
-      .mockResolvedValueOnce({
-        overrides: new Map<string, MobileSessionView>([['t1', 'terminal']]),
-        loaded: true
-      })
-      .mockResolvedValueOnce({ overrides: new Map(), loaded: false })
-    await mount({
-      defaultView: 'chat',
-      overrides: new Map<string, MobileSessionView>([['t1', 'terminal']])
+    const hook = await mount('chat', overridesOf(['t1', 'terminal']))
+    vi.mocked(readSessionViewOverridesPreference).mockResolvedValueOnce({
+      overrides: new Map(),
+      loaded: false
     })
 
-    await act(async () => {
-      controller?.toggleTabChatView('t1')
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    await settle(() => hook.current.toggleTabChatView('t1'))
 
-    expect(controller?.isTabChatView('t1')).toBe(false)
+    expect(hook.current.isTabChatView('t1')).toBe(false)
     expect(readSessionViewOverridesPreference).toHaveBeenCalledTimes(2)
   })
 
   it('finishes an early toggle save after the route unmounts', async () => {
-    const overridesLoad = deferred<Map<string, MobileSessionView>>()
-    vi.mocked(readSessionViewOverridesPreference).mockReturnValue(
-      overridesLoad.promise.then((overrides) => ({ overrides, loaded: true }))
-    )
-    function Harness(): null {
-      controller = useMobileSessionViewMode({ hostId: 'h', worktreeId: 'w' })
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-    })
-    act(() => controller?.toggleTabChatView('new-tab'))
-    act(() => renderer?.unmount())
-    renderer = null
+    const overridesLoad = gateOverrides()
+    const hook = await mountViewMode()
+    act(() => hook.current.toggleTabChatView('new-tab'))
+    hook.unmount()
 
-    await act(async () => {
-      overridesLoad.resolve(new Map([['saved-tab', 'terminal']]))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    await settle(() => overridesLoad.resolve(overridesOf(['saved-tab', 'terminal'])))
 
     expect(updateSessionViewOverride).toHaveBeenCalledWith('h', 'w', 'new-tab', 'chat')
   })
 
   it('does not reload a failed override after the route unmounts', async () => {
-    const failedWrite = deferred<void>()
+    const failedWrite = deferredPromise<void>()
     vi.mocked(updateSessionViewOverride).mockReturnValue(failedWrite.promise)
-    await mount({ defaultView: 'terminal' })
+    const hook = await mount('terminal')
 
-    act(() => controller?.toggleTabChatView('t1'))
-    act(() => renderer?.unmount())
-    renderer = null
-    await act(async () => {
-      failedWrite.reject(new Error('storage unavailable'))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    act(() => hook.current.toggleTabChatView('t1'))
+    hook.unmount()
+    await settle(() => failedWrite.reject(new Error('storage unavailable')))
 
     expect(readSessionViewOverridesPreference).toHaveBeenCalledTimes(1)
   })
@@ -369,16 +241,8 @@ describe('useMobileSessionViewMode', () => {
       loaded: false
     })
 
-    function Harness(): null {
-      controller = useMobileSessionViewMode({ hostId: 'h', worktreeId: 'w' })
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    const hook = await mountViewMode()
 
-    expect(controller?.isTabChatView('t1')).toBe(false)
+    expect(hook.current.isTabChatView('t1')).toBe(false)
   })
 })

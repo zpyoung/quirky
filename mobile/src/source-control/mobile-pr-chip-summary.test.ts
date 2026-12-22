@@ -45,90 +45,62 @@ describe('buildMobilePrChipSummary', () => {
   })
 
   it('surfaces the PR number and state badge', () => {
-    const summary = buildMobilePrChipSummary(ready(pr({ state: 'draft' }), [check('success')]))
-    expect(summary.kind).toBe('ready')
-    if (summary.kind !== 'ready') {
-      return
-    }
-    expect(summary.number).toBe(7701)
-    expect(summary.stateLabel).toBe('Draft')
+    expect(
+      buildMobilePrChipSummary(ready(pr({ state: 'draft' }), [check('success')]))
+    ).toMatchObject({ kind: 'ready', number: 7701, stateLabel: 'Draft' })
   })
 
-  // Why: a skipped job is a deliberate "not applicable" — desktop and the tasks grid call this 3/3.
-  it('rolls up passed checks as passed/total, counting skipped as passed', () => {
-    const summary = buildMobilePrChipSummary(
-      ready(pr(), [check('success'), check('success'), check('skipped')])
-    )
+  function readySummary(prInfo: PRInfo, checks: PRCheckDetail[], commentCount?: number) {
+    const summary = buildMobilePrChipSummary(ready(prInfo, checks), commentCount)
     if (summary.kind !== 'ready') {
       throw new Error('expected ready')
     }
-    expect(summary.rollup).toEqual({ kind: 'passed', text: '3/3', token: 'statusGreen' })
-  })
+    return summary
+  }
 
-  it('treats a merge-blocking action_required gate as waiting, not passing', () => {
-    const summary = buildMobilePrChipSummary(
-      ready(pr(), [check('success'), check('action_required')])
-    )
-    if (summary.kind !== 'ready') {
-      throw new Error('expected ready')
-    }
-    expect(summary.rollup).toEqual({ kind: 'running', text: '1 running', token: 'statusAmber' })
-  })
-
-  it('distinguishes checks that resolved to nothing actionable from having no checks', () => {
-    const summary = buildMobilePrChipSummary(ready(pr(), [check('neutral')]))
-    if (summary.kind !== 'ready') {
-      throw new Error('expected ready')
-    }
-    expect(summary.rollup).toEqual({
-      kind: 'none',
-      text: 'Unresolved checks',
-      token: 'textSecondary'
-    })
-  })
-
-  it('prefers failing over running and passing', () => {
-    const summary = buildMobilePrChipSummary(
-      ready(pr(), [check('success'), check('failure'), check(null, 'in_progress')])
-    )
-    if (summary.kind !== 'ready') {
-      throw new Error('expected ready')
-    }
-    expect(summary.rollup).toEqual({ kind: 'failing', text: '1 failing', token: 'statusRed' })
-  })
-
-  it('shows running when nothing has failed yet', () => {
-    const summary = buildMobilePrChipSummary(ready(pr(), [check('success'), check(null, 'queued')]))
-    if (summary.kind !== 'ready') {
-      throw new Error('expected ready')
-    }
-    expect(summary.rollup).toEqual({ kind: 'running', text: '1 running', token: 'statusAmber' })
+  it.each<[string, PRCheckDetail[], Record<string, string>]>([
+    [
+      // A skipped job is a deliberate "not applicable", as desktop counts it.
+      'rolls up passed checks as passed/total, counting skipped as passed',
+      [check('success'), check('success'), check('skipped')],
+      { kind: 'passed', text: '3/3', token: 'statusGreen' }
+    ],
+    [
+      'treats a merge-blocking action_required gate as waiting, not passing',
+      [check('success'), check('action_required')],
+      { kind: 'running', text: '1 running', token: 'statusAmber' }
+    ],
+    [
+      'distinguishes checks that resolved to nothing actionable from having no checks',
+      [check('neutral')],
+      { kind: 'none', text: 'Unresolved checks', token: 'textSecondary' }
+    ],
+    [
+      'prefers failing over running and passing',
+      [check('success'), check('failure'), check(null, 'in_progress')],
+      { kind: 'failing', text: '1 failing', token: 'statusRed' }
+    ],
+    [
+      'shows running when nothing has failed yet',
+      [check('success'), check(null, 'queued')],
+      { kind: 'running', text: '1 running', token: 'statusAmber' }
+    ],
+    [
+      'reports no checks when the list is empty',
+      [],
+      { kind: 'none', text: 'No checks', token: 'textSecondary' }
+    ]
+  ])('%s', (_name, checks, rollup) => {
+    expect(readySummary(pr(), checks).rollup).toEqual(rollup)
   })
 
   it('lets a merge conflict win over green checks', () => {
-    const summary = buildMobilePrChipSummary(
-      ready(pr({ mergeable: 'CONFLICTING' }), [check('success')])
-    )
-    if (summary.kind !== 'ready') {
-      throw new Error('expected ready')
-    }
+    const summary = readySummary(pr({ mergeable: 'CONFLICTING' }), [check('success')])
     expect(summary.rollup.kind).toBe('conflict')
   })
 
-  it('reports no checks when the list is empty', () => {
-    const summary = buildMobilePrChipSummary(ready(pr(), []))
-    if (summary.kind !== 'ready') {
-      throw new Error('expected ready')
-    }
-    expect(summary.rollup).toEqual({ kind: 'none', text: 'No checks', token: 'textSecondary' })
-  })
-
   it('passes through the unresolved comment count', () => {
-    const summary = buildMobilePrChipSummary(ready(pr(), [check('success')]), 3)
-    if (summary.kind !== 'ready') {
-      throw new Error('expected ready')
-    }
-    expect(summary.commentCount).toBe(3)
+    expect(readySummary(pr(), [check('success')], 3).commentCount).toBe(3)
   })
 })
 

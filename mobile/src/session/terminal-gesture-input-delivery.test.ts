@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { mountHook } from '../test-support/mounted-react'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { useMobileSessionTerminalInput } from './use-mobile-session-terminal-input'
 import { terminalInputSend } from '../terminal/mobile-terminal-operations'
 import type { ConnectionState } from '../transport/types'
@@ -20,9 +20,10 @@ vi.mock('../terminal/worker-terminal-takeover-report', () => ({
 const handle = 'term-gesture'
 const up = '\x1b[A'
 const down = '\x1b[B'
+// A tap's press and release as the WebView reports it to an SGR-tracking TUI.
+const click = '\x1b[<0;9;31M\x1b[<0;9;31m'
 const ref = <T>(current: T) => ({ current })
 const request = vi.mocked(terminalInputSend.request)
-const renderers: ReactTestRenderer[] = []
 const accepted: Awaited<ReturnType<typeof terminalInputSend.request>> = {
   id: 'synthetic-rpc',
   ok: true,
@@ -31,6 +32,7 @@ const accepted: Awaited<ReturnType<typeof terminalInputSend.request>> = {
 
 function fixture() {
   const client = {}
+  const sendLiveInputClick = vi.fn(async () => true)
   const scope = {
     client,
     clientRef: ref<object | null>(client),
@@ -43,29 +45,21 @@ function fixture() {
     terminalGestureInputBucketsRef: ref(new Map()),
     terminalGestureInputQueuesRef: ref(new Map()),
     terminalGestureInputInFlightRef: ref(new Set()),
-    deviceTokenRef: ref('synthetic-device')
+    deviceTokenRef: ref('synthetic-device'),
+    sendLiveInputClick
   }
-  let actions!: ReturnType<typeof useMobileSessionTerminalInput>
-  function Harness() {
-    actions = useMobileSessionTerminalInput(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies every field reached by the gesture path; unrelated controller capabilities are not invoked.
-      scope as unknown as Parameters<typeof useMobileSessionTerminalInput>[0]
-    )
-    return null
-  }
-  act(() => {
-    renderers.push(create(createElement(Harness)))
-  })
-  return { actions, scope }
+  const hook = mountHook(
+    useMobileSessionTerminalInput,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies every field reached by the gesture and click paths; unrelated controller capabilities are not invoked.
+    scope as unknown as Parameters<typeof useMobileSessionTerminalInput>[0]
+  )
+  return { actions: hook.current, scope, sendLiveInputClick }
 }
 
 function holdFirstRequest() {
-  let release!: () => void
-  const pending = new Promise<typeof accepted>((resolve) => {
-    release = () => resolve(accepted)
-  })
-  request.mockReturnValueOnce(pending)
-  return release
+  const pending = deferredPromise<typeof accepted>()
+  request.mockReturnValueOnce(pending.promise)
+  return () => pending.resolve(accepted)
 }
 
 async function settle() {
@@ -78,7 +72,6 @@ beforeEach(() => {
   request.mockResolvedValue(accepted)
 })
 afterEach(() => {
-  act(() => renderers.splice(0).forEach((renderer) => renderer.unmount()))
   vi.clearAllTimers()
   vi.useRealTimers()
 })
@@ -149,4 +142,28 @@ it('retains gesture validation and the per-sequence rate limit', async () => {
   await settle()
   expect(request).toHaveBeenCalledTimes(2)
   expect(request.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ text: down.repeat(32) }))
+})
+
+it('sends a tap click through the live field queue even after a fling drained the bucket', async () => {
+  const release = holdFirstRequest()
+  const { actions, sendLiveInputClick } = fixture()
+  await actions.handleTerminalInput(handle, up.repeat(32))
+  await actions.handleTerminalInput(handle, down.repeat(32))
+  await actions.handleTerminalInput(handle, click, { click: true })
+  expect(sendLiveInputClick).toHaveBeenCalledWith(handle, click)
+  release()
+  await settle()
+  await vi.advanceTimersByTimeAsync(16)
+  expect(request.mock.calls.map((call) => call[1])).not.toContainEqual(
+    expect.objectContaining({ text: expect.stringContaining('[<0;') })
+  )
+})
+
+it('keeps the gesture validation in front of a click', async () => {
+  const { actions, sendLiveInputClick } = fixture()
+  await actions.handleTerminalInput(handle, 'plain text', { click: true })
+  await actions.handleTerminalInput('another-terminal', click, { click: true })
+  await vi.advanceTimersByTimeAsync(16)
+  expect(sendLiveInputClick).not.toHaveBeenCalled()
+  expect(request).not.toHaveBeenCalled()
 })

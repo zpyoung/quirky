@@ -1,11 +1,9 @@
-/**
- * When a tap's `browser.mouseClick` fails, the pane replays it as move/down/up. That is only safe
- * when the host definitely did not run the click: a timed-out one is still queued there, and
- * replaying it lands a second tap on whatever the first one opened.
- */
+// Replaying a failed click is safe only when the host definitely did not run it.
 import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
@@ -13,7 +11,7 @@ import { useMobileBrowserCommands } from './use-mobile-browser-commands'
 import { useMobileBrowserRequest } from './use-mobile-browser-request'
 
 const sent: string[] = []
-const accepted: RpcResponse = { id: 'reply', ok: true, result: {} }
+const accepted: RpcResponse = rpcOk({})
 let clickFailure: Error | null
 let clickReply: RpcResponse
 
@@ -64,13 +62,18 @@ function mountCommands(
     })
     return null
   }
-  act(() => {
-    create(createElement(Screen))
-  })
+  mountTree(createElement(Screen))
   if (!held.commands) {
     throw new Error('nothing mounted')
   }
   return held.commands
+}
+
+async function tap(button: 'left' | 'right', options?: Parameters<typeof mountCommands>[0]) {
+  const commands = mountCommands(options)
+  await act(async () => {
+    await commands.sendPointerClick({ x: 10, y: 20 }, button)
+  })
 }
 
 describe('tap fallback', () => {
@@ -82,57 +85,29 @@ describe('tap fallback', () => {
 
   it('does not replay a click whose delivery is unknown', async () => {
     clickFailure = markRpcDeliveryUnknown(new Error('Request timed out: browser.mouseClick'))
-    const commands = mountCommands()
-
-    await act(async () => {
-      await commands.sendPointerClick({ x: 10, y: 20 }, 'left')
-    })
-
+    await tap('left')
     expect(sent).toEqual(['browser.mouseClick'])
   })
 
-  // The external-Chromium provider answers a delivered click with agent-browser's `data`, which can be null.
+  // The external-Chromium provider answers a delivered click with `data`, which can be null.
   it('does not replay a click the host answered, whatever the answer', async () => {
-    clickReply = { id: 'reply', ok: true, result: null }
-    const commands = mountCommands()
-
-    await act(async () => {
-      await commands.sendPointerClick({ x: 10, y: 20 }, 'right')
-    })
-
+    clickReply = rpcOk(null)
+    await tap('right')
     expect(sent).toEqual(['browser.mouseClick'])
   })
 
   it('tells the viewer the host refused a native picker without replaying the click', async () => {
     const message = 'This phone cannot answer the browser file picker.'
-    clickReply = {
-      id: 'reply',
-      ok: false,
-      error: { code: 'browser_file_chooser_opened', message }
-    }
+    clickReply = rpcFail(message, 'browser_file_chooser_opened')
     const onToast = vi.fn()
-    const commands = mountCommands({ supportsFileChooserNotice: true, onToast })
-
-    await act(async () => {
-      await commands.sendPointerClick({ x: 10, y: 20 }, 'left')
-    })
-
+    await tap('left', { supportsFileChooserNotice: true, onToast })
     expect(onToast).toHaveBeenCalledWith(message, 3000)
     expect(sent).toEqual(['browser.mouseClick'])
   })
 
   it('replays a click the host refused as move, down and up', async () => {
-    clickReply = {
-      id: 'reply',
-      ok: false,
-      error: { code: 'method_not_found', message: 'Unknown method: browser.mouseClick' }
-    }
-    const commands = mountCommands()
-
-    await act(async () => {
-      await commands.sendPointerClick({ x: 10, y: 20 }, 'left')
-    })
-
+    clickReply = rpcFail('Unknown method: browser.mouseClick', 'method_not_found')
+    await tap('left')
     expect(sent).toEqual([
       'browser.mouseClick',
       'browser.mouseMove',

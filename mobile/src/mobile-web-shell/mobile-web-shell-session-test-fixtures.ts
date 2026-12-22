@@ -2,6 +2,7 @@
  *  by subject: one session, one set of gates, and the steps that get it to each state. */
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
 export { createMobileWebShellSession } from './mobile-web-shell-session'
+import type { GenerationStore } from './generation-store'
 import {
   createMobileWebShellSession,
   reduceMobileWebShellSession
@@ -11,12 +12,30 @@ import type {
   CachedGeneration,
   MobileWebShellGates,
   MobileWebShellManifestFacts,
+  MobileWebShellReportedFailure,
   MobileWebShellSession,
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent,
   MobileWebShellStep
 } from './mobile-web-shell-session-contract'
 import type { MobileWebShellUpdateFailureCause } from './mobile-web-shell-update-failure'
+
+/** A store that holds nothing and accepts every write, for a test to override what it drives. */
+export function inertGenerationStore(overrides: Partial<GenerationStore> = {}): GenerationStore {
+  const active = { buildId: MANIFEST_WIRE.buildId, directory: 'd', manifest: MANIFEST_WIRE }
+  return {
+    readActiveGeneration: async () => null,
+    stageGeneration: async () => ({ ...active, hostKey: 'host-key' }),
+    commitGeneration: async () => active,
+    abortStagedGeneration: async () => undefined,
+    sweepStagedGenerations: async () => undefined,
+    deleteHostCache: async () => undefined,
+    recordUpdateFailure: async () => undefined,
+    readUpdateFailures: async () => [],
+    forgetHostUpdateFailures: async () => undefined,
+    ...overrides
+  }
+}
 
 export function gates(overrides: Partial<MobileWebShellGates> = {}): MobileWebShellGates {
   return {
@@ -115,6 +134,36 @@ export const CACHED_BELOW_HOST_FLOOR: CachedGeneration = {
   compat: { ...CACHED.compat, runtimeProtocolVersion: 0 }
 }
 
+export function gatesChanged(overrides: Partial<MobileWebShellGates> = {}) {
+  return { type: 'gates-changed', gates: gates(overrides) } as const
+}
+
+export function shellFailed(reason: MobileWebShellReportedFailure) {
+  return { type: 'shell-failed', reason } as const
+}
+
+export const OPEN_CACHED = {
+  kind: 'open-generation',
+  directory: CACHED.directory,
+  buildId: CACHED.buildId,
+  totalBytes: CACHED.totalBytes
+} as const
+
+/** The view mounting a generation: the cached one unless a test says otherwise. */
+export function activated(
+  overrides: Partial<Extract<PendingEvent, { type: 'activated' }>> = {}
+): PendingEvent {
+  return {
+    type: 'activated',
+    generationDirectory: CACHED.directory,
+    sessionId: 'session-one',
+    buildId: MANIFEST.buildId,
+    totalBytes: MANIFEST.totalBytes,
+    elapsedMs: 12,
+    ...overrides
+  }
+}
+
 /** An event as a test writes it. An effect result is stamped with the flow the session is on, which
  *  is what an in-order runner does; a test replaying a superseded run pins the flow itself. */
 type PendingEvent<E = MobileWebShellSessionEvent> = E extends { flow: number }
@@ -170,14 +219,7 @@ export function readySession(): MobileWebShellStep {
   return run(
     afterCacheRead(CACHED).session,
     { type: 'manifest-read', manifest: MANIFEST },
-    {
-      type: 'activated',
-      generationDirectory: CACHED.directory,
-      sessionId: 'session-one',
-      buildId: MANIFEST.buildId,
-      totalBytes: MANIFEST.totalBytes,
-      elapsedMs: 12
-    }
+    activated()
   )
 }
 
@@ -188,13 +230,6 @@ export function readyAgain(session: MobileWebShellSession, sessionId: string): M
     { type: 'cache-read', generation: null },
     { type: 'manifest-read', manifest: MANIFEST },
     { type: 'download-staged' },
-    {
-      type: 'activated',
-      generationDirectory: '/cache/gen',
-      sessionId,
-      buildId: MANIFEST.buildId,
-      totalBytes: MANIFEST.totalBytes,
-      elapsedMs: 7
-    }
+    activated({ generationDirectory: '/cache/gen', sessionId, elapsedMs: 7 })
   )
 }

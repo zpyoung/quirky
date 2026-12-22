@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import { RpcIncompatibleReplyError } from '../transport/rpc-incompatible-reply-error'
 import {
@@ -80,19 +81,15 @@ describe('admitWorktreeCatalogResponse', () => {
   })
 })
 
-function clientWithResults(...results: unknown[]): RpcClient {
-  return {
-    sendRequest: vi.fn(
-      async () =>
-        ({
-          id: 'request',
-          ok: true,
-          result: results.shift(),
-          _meta: { runtimeId: 'runtime' }
-        }) as const
-    )
-  } as unknown as RpcClient
+function clientWithResults(...results: unknown[]) {
+  return rpcTestClient(() => rpcOk(results.shift()))
 }
+
+const catalogAsk = (afterSnapshotId: string | null) => ({
+  limit: WORKTREE_PS_FULL_LIMIT,
+  afterSnapshotId,
+  acceptRowDelta: true
+})
 
 describe('WorktreeCatalogSnapshotClient', () => {
   it('returns the confirmed rows on unchanged responses so callers can reassert them', async () => {
@@ -145,11 +142,7 @@ describe('WorktreeCatalogSnapshotClient', () => {
     await snapshots.fetch(client, 'host-1')
     admitFetched(snapshots, await snapshots.fetch(client, 'host-1'))
 
-    expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'worktree.ps', {
-      limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: null,
-      acceptRowDelta: true
-    })
+    expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'worktree.ps', catalogAsk(null))
   })
 
   it('preserves the last admitted token across transport failures', async () => {
@@ -160,15 +153,11 @@ describe('WorktreeCatalogSnapshotClient', () => {
     const snapshots = new WorktreeCatalogSnapshotClient()
 
     admitFetched(snapshots, await snapshots.fetch(client, 'host-1'))
-    vi.mocked(client.sendRequest).mockRejectedValueOnce(new Error('connection lost'))
+    client.sendRequest.mockRejectedValueOnce(new Error('connection lost'))
     await expect(snapshots.fetch(client, 'host-1')).rejects.toThrow('connection lost')
     await snapshots.fetch(client, 'host-1')
 
-    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'worktree.ps', {
-      limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: 'snapshot-1',
-      acceptRowDelta: true
-    })
+    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'worktree.ps', catalogAsk('snapshot-1'))
   })
 
   it('clears snapshot ownership after a mismatched unchanged response', async () => {
@@ -183,11 +172,7 @@ describe('WorktreeCatalogSnapshotClient', () => {
     admitFetched(snapshots, await snapshots.fetch(client, 'host-1'))
     await snapshots.fetch(client, 'host-1')
 
-    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'worktree.ps', {
-      limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: null,
-      acceptRowDelta: true
-    })
+    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'worktree.ps', catalogAsk(null))
   })
 
   it('resets snapshot ownership when the client or host changes', async () => {
@@ -198,11 +183,7 @@ describe('WorktreeCatalogSnapshotClient', () => {
     admitFetched(snapshots, await snapshots.fetch(firstClient, 'host-1'))
     await snapshots.fetch(secondClient, 'host-2')
 
-    expect(secondClient.sendRequest).toHaveBeenCalledWith('worktree.ps', {
-      limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: null,
-      acceptRowDelta: true
-    })
+    expect(secondClient.sendRequest).toHaveBeenCalledWith('worktree.ps', catalogAsk(null))
   })
 
   it('drops a superseded host response without invalidating the current token', async () => {
@@ -219,24 +200,20 @@ describe('WorktreeCatalogSnapshotClient', () => {
     expect(admitFetched(snapshots, stale)).toBeNull()
 
     await snapshots.fetch(secondClient, 'host-2')
-    expect(secondClient.sendRequest).toHaveBeenNthCalledWith(2, 'worktree.ps', {
-      limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: 'snapshot-2',
-      acceptRowDelta: true
-    })
+    expect(secondClient.sendRequest).toHaveBeenNthCalledWith(
+      2,
+      'worktree.ps',
+      catalogAsk('snapshot-2')
+    )
   })
 
-  // Why (STA-3123): a failed worktree.ps rendered as "0 worktrees"; callers need the
-  // failure code to show an error state instead of an empty host.
+  // Callers need the failure code to show an error state instead of an empty host.
   it('surfaces the RPC error code on failure and keeps the admitted token', async () => {
-    const responses: unknown[] = [
-      { id: 'request', ok: true, result: { worktrees: [], snapshotId: 'snapshot-1' } },
-      { id: 'request', ok: false, error: { code: 'forbidden', message: 'nope' } },
-      { id: 'request', ok: true, result: { unchanged: true, snapshotId: 'snapshot-1' } }
-    ]
-    const client = {
-      sendRequest: vi.fn(async () => responses.shift())
-    } as unknown as RpcClient
+    const client = rpcTestClient([
+      rpcOk({ worktrees: [], snapshotId: 'snapshot-1' }),
+      rpcFail('nope', 'forbidden'),
+      rpcOk({ unchanged: true, snapshotId: 'snapshot-1' })
+    ])
     const snapshots = new WorktreeCatalogSnapshotClient()
 
     admitFetched(snapshots, await snapshots.fetch(client, 'host-1'))
@@ -244,16 +221,10 @@ describe('WorktreeCatalogSnapshotClient', () => {
     expect(failed).toEqual({ kind: 'request_failed', code: 'forbidden' })
 
     await snapshots.fetch(client, 'host-1')
-    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'worktree.ps', {
-      limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: 'snapshot-1',
-      acceptRowDelta: true
-    })
+    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'worktree.ps', catalogAsk('snapshot-1'))
   })
 
-  // Why this belongs here: `use-host-worktree-catalog.ts:125` keys its `invalid_response` state on
-  // the error *class*, and no adapter mounts that screen, so this is the only place the class is
-  // pinned. Deleting the reader leaves a host-payload defect reported to the user as a network one.
+  // The screen keys its `invalid_response` state on the error class.
   it('rejects with RpcIncompatibleReplyError when the host answers a result the reader refuses', async () => {
     const client = clientWithResults('all')
     const snapshots = new WorktreeCatalogSnapshotClient()

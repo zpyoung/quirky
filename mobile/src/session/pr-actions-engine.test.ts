@@ -1,41 +1,37 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PrActionsEngine, type PrActionMutations } from './pr-actions-engine'
+import { deferredPromise } from '../test-support/deferred-promise'
 import type { GitHubPrMutationOutcome } from './github-pr-mutations'
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
+type Config = ConstructorParameters<typeof PrActionsEngine>[0]
 
-function makeEngine(mutations: Partial<PrActionMutations>) {
-  const ok = async (): Promise<GitHubPrMutationOutcome> => ({ ok: true })
-  return new PrActionsEngine({
+const succeed = async (): Promise<GitHubPrMutationOutcome> => ({ ok: true })
+
+function engineConfig(
+  mutations: Partial<PrActionMutations> = {},
+  overrides: Partial<Config> = {}
+): Config {
+  return {
     mutations: {
-      mergePR: ok,
-      setPRAutoMerge: ok,
-      updatePRState: ok,
-      requestReviewers: ok,
-      removeReviewers: ok,
-      rerunChecks: ok,
+      mergePR: succeed,
+      setPRAutoMerge: succeed,
+      updatePRState: succeed,
+      requestReviewers: succeed,
+      removeReviewers: succeed,
+      rerunChecks: succeed,
       ...mutations
     },
     prNumber: 1,
     refetch: () => {},
-    onChange: () => {}
-  })
+    onChange: () => {},
+    ...overrides
+  }
 }
 
 describe('PrActionsEngine — scoped busy clear (overlapping actions)', () => {
   it('a late-resolving action does not clear a newer action busy state', async () => {
-    const slow = deferred<GitHubPrMutationOutcome>()
-    const engine = makeEngine({
-      // merge resolves slowly; state resolves immediately.
-      mergePR: () => slow.promise,
-      updatePRState: async () => ({ ok: true })
-    })
+    const slow = deferredPromise<GitHubPrMutationOutcome>()
+    const engine = new PrActionsEngine(engineConfig({ mergePR: () => slow.promise }))
 
     // Start merge (sets busy = merge) but don't let it resolve yet.
     const mergePromise = engine.merge()
@@ -54,7 +50,7 @@ describe('PrActionsEngine — scoped busy clear (overlapping actions)', () => {
   })
 
   it('clears its own busy when it is still the owner', async () => {
-    const engine = makeEngine({})
+    const engine = new PrActionsEngine(engineConfig())
     await engine.merge()
     expect(engine.busy).toBeNull()
   })
@@ -62,41 +58,19 @@ describe('PrActionsEngine — scoped busy clear (overlapping actions)', () => {
 
 describe('PrActionsEngine — transport-rejection-normalized outcomes settle cleanly', () => {
   it('routes a { ok:false } outcome to error and clears busy', async () => {
-    const onChange = vi.fn()
-    const engine = new PrActionsEngine({
-      mutations: {
-        mergePR: async () => ({ ok: false, error: 'socket hung up' }),
-        setPRAutoMerge: async () => ({ ok: true }),
-        updatePRState: async () => ({ ok: true }),
-        requestReviewers: async () => ({ ok: true }),
-        removeReviewers: async () => ({ ok: true }),
-        rerunChecks: async () => ({ ok: true })
-      },
-      prNumber: 1,
-      refetch: () => {},
-      onChange
-    })
+    const engine = new PrActionsEngine(
+      engineConfig({ mergePR: async () => ({ ok: false, error: 'socket hung up' }) })
+    )
     await engine.merge()
     expect(engine.error).toBe('socket hung up')
     expect(engine.busy).toBeNull()
   })
 
   it('surfaces a refetch throw as error without rejecting the action promise', async () => {
-    const engine = new PrActionsEngine({
-      mutations: {
-        mergePR: async () => ({ ok: true }),
-        setPRAutoMerge: async () => ({ ok: true }),
-        updatePRState: async () => ({ ok: true }),
-        requestReviewers: async () => ({ ok: true }),
-        removeReviewers: async () => ({ ok: true }),
-        rerunChecks: async () => ({ ok: true })
-      },
-      prNumber: 1,
-      refetch: async () => {
-        throw new Error('refresh failed')
-      },
-      onChange: () => {}
-    })
+    const refetch = async () => {
+      throw new Error('refresh failed')
+    }
+    const engine = new PrActionsEngine(engineConfig({}, { refetch }))
     await expect(engine.merge()).resolves.toBeUndefined()
     expect(engine.error).toBe('refresh failed')
     expect(engine.busy).toBeNull()
@@ -104,58 +78,35 @@ describe('PrActionsEngine — transport-rejection-normalized outcomes settle cle
 
   it('does not notify on no-op setError(null) at action start', async () => {
     const onChange = vi.fn()
-    const engine = new PrActionsEngine({
-      mutations: {
-        mergePR: async () => ({ ok: true }),
-        setPRAutoMerge: async () => ({ ok: true }),
-        updatePRState: async () => ({ ok: true }),
-        requestReviewers: async () => ({ ok: true }),
-        removeReviewers: async () => ({ ok: true }),
-        rerunChecks: async () => ({ ok: true })
-      },
-      prNumber: 1,
-      refetch: () => {},
-      onChange
-    })
-    // Idle: error is already null. Action start must only notify for busy, not a
-    // redundant clearError path.
-    onChange.mockClear()
-    const p = engine.merge()
-    // First notify is setBusy only (setError(null) no-ops).
+    const engine = new PrActionsEngine(engineConfig({}, { onChange }))
+    const pending = engine.merge()
+    // The one notify is setBusy: clearing an already-null error is silent.
     expect(onChange).toHaveBeenCalledTimes(1)
-    await p
+    await pending
   })
 })
 
 describe('PrActionsEngine — PR identity changes', () => {
-  it('clears optimistic state when the engine points at a different PR', async () => {
-    const slow = deferred<GitHubPrMutationOutcome>()
-    const mutations: PrActionMutations = {
-      mergePR: async () => ({ ok: true }),
-      setPRAutoMerge: async () => slow.promise,
-      updatePRState: async () => ({ ok: true }),
-      requestReviewers: async () => ({ ok: true }),
-      removeReviewers: async () => ({ ok: true }),
-      rerunChecks: async () => ({ ok: true })
-    }
+  function startSlow(
+    mutation: 'setPRAutoMerge' | 'requestReviewers',
+    overrides: Partial<Config> = {}
+  ) {
+    const slow = deferredPromise<GitHubPrMutationOutcome>()
     const refetch = vi.fn()
-    const onChange = vi.fn()
-    const engine = new PrActionsEngine({
-      mutations,
-      prNumber: 1,
-      refetch,
-      onChange
-    })
+    const config = engineConfig(
+      { [mutation]: () => slow.promise },
+      { refetch, onChange: vi.fn(), ...overrides }
+    )
+    return { slow, refetch, config, engine: new PrActionsEngine(config) }
+  }
+
+  it('clears optimistic state when the engine points at a different PR', async () => {
+    const { slow, refetch, config, engine } = startSlow('setPRAutoMerge')
 
     const action = engine.setAutoMerge(true)
     expect(engine.resolveAutoMerge(false)).toBe(true)
 
-    engine.updateConfig({
-      mutations,
-      prNumber: 2,
-      refetch,
-      onChange
-    })
+    engine.updateConfig({ ...config, prNumber: 2 })
     expect(engine.resolveAutoMerge(false)).toBe(false)
     expect(engine.busy).toBeNull()
 
@@ -165,33 +116,12 @@ describe('PrActionsEngine — PR identity changes', () => {
   })
 
   it('clears reviewer optimism when switching PR identity', async () => {
-    const slow = deferred<GitHubPrMutationOutcome>()
-    const mutations: PrActionMutations = {
-      mergePR: async () => ({ ok: true }),
-      setPRAutoMerge: async () => ({ ok: true }),
-      updatePRState: async () => ({ ok: true }),
-      requestReviewers: async () => slow.promise,
-      removeReviewers: async () => ({ ok: true }),
-      rerunChecks: async () => ({ ok: true })
-    }
-    const refetch = vi.fn()
-    const onChange = vi.fn()
-    const engine = new PrActionsEngine({
-      mutations,
-      prNumber: 1,
-      refetch,
-      onChange
-    })
+    const { slow, refetch, config, engine } = startSlow('requestReviewers')
 
     const action = engine.requestReviewer('alice')
     expect(engine.resolveReviewerRequested('alice', false)).toBe(true)
 
-    engine.updateConfig({
-      mutations,
-      prNumber: 2,
-      refetch,
-      onChange
-    })
+    engine.updateConfig({ ...config, prNumber: 2 })
     expect(engine.resolveReviewerRequested('alice', false)).toBe(false)
 
     slow.resolve({ ok: true })
@@ -200,36 +130,14 @@ describe('PrActionsEngine — PR identity changes', () => {
   })
 
   it('clears in-flight state when only the GitHub host changes', async () => {
-    const slow = deferred<GitHubPrMutationOutcome>()
-    const mutations: PrActionMutations = {
-      mergePR: async () => ({ ok: true }),
-      setPRAutoMerge: async () => slow.promise,
-      updatePRState: async () => ({ ok: true }),
-      requestReviewers: async () => ({ ok: true }),
-      removeReviewers: async () => ({ ok: true }),
-      rerunChecks: async () => ({ ok: true })
-    }
-    const refetch = vi.fn()
-    const onChange = vi.fn()
-    const baseConfig = {
-      mutations,
-      prNumber: 1,
-      refetch,
-      onChange
-    }
-    const engine = new PrActionsEngine({
-      ...baseConfig,
-      prRepo: { owner: 'acme', repo: 'widgets' }
-    })
+    const prRepo = { owner: 'acme', repo: 'widgets' }
+    const { slow, refetch, config, engine } = startSlow('setPRAutoMerge', { prRepo })
 
     const action = engine.setAutoMerge(true)
     expect(engine.resolveAutoMerge(false)).toBe(true)
     expect(engine.isBusy({ kind: 'autoMerge' })).toBe(true)
 
-    engine.updateConfig({
-      ...baseConfig,
-      prRepo: { owner: 'acme', repo: 'widgets', host: 'github.acme.test' }
-    })
+    engine.updateConfig({ ...config, prRepo: { ...prRepo, host: 'github.acme.test' } })
     expect(engine.resolveAutoMerge(false)).toBe(false)
     expect(engine.busy).toBeNull()
 

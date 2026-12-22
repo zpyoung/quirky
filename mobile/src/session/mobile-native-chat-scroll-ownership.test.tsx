@@ -58,15 +58,13 @@ vi.mock('react-native', async () => {
     )
   })
   const animation = () => ({ start() {}, stop() {} })
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     View,
     Text: View,
     Pressable: View,
     ScrollView,
     Image: View,
     Platform: { OS: 'web' },
-    StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1 },
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     Animated: {
       Text: View,
@@ -77,7 +75,7 @@ vi.mock('react-native', async () => {
       sequence: animation,
       timing: animation
     }
-  }
+  })
 })
 vi.mock('lucide-react-native', () =>
   Object.fromEntries(

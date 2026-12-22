@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 import type { Worktree } from './workspace-list-types'
 import {
   applyWorktreeHostContextLabels,
@@ -9,21 +10,12 @@ import {
 } from './worktree-host-context-labels'
 
 function worktree(overrides: Partial<Worktree> = {}): Worktree {
-  return {
-    workspaceKind: 'git',
-    worktreeId: 'repo-1::/home/me/quirky',
-    repoId: 'repo-1',
-    repo: 'quirky',
-    branch: 'main',
-    displayName: 'main',
-    path: '/home/me/quirky',
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    unread: false,
-    isPinned: false,
-    linkedPR: null,
-    ...overrides
-  }
+  return mobileWorktree({ workspaceKind: 'git', ...overrides })
+}
+
+/** One row per host id, keyed `a`, `b`, … */
+function onHosts(...hostIds: NonNullable<Worktree['hostId']>[]): Worktree[] {
+  return hostIds.map((hostId, index) => worktree({ hostId, worktreeId: 'abcd'[index] }))
 }
 
 const sshHostId = 'ssh:ssh-1785104650217-eduhep' as const
@@ -118,12 +110,7 @@ describe('getWorktreeHostContextLabels', () => {
   })
 
   it('names every row by host once the list spans hosts', () => {
-    const rows = [
-      worktree({ hostId: 'local', worktreeId: 'a' }),
-      worktree({ hostId: sshHostId, worktreeId: 'b' }),
-      worktree({ hostId: 'ssh:unlabeled', worktreeId: 'c' }),
-      worktree({ hostId: 'runtime:env-1', worktreeId: 'd' })
-    ]
+    const rows = onHosts('local', sshHostId, 'ssh:unlabeled', 'runtime:env-1')
     const labeled = applyWorktreeHostContextLabels(rows, sources)
     expect(labeled.map((row) => row.hostContextLabel)).toEqual([
       'Local Mac',
@@ -162,15 +149,21 @@ describe('getWorktreeHostContextLabels', () => {
   })
 
   it('names the local host from the paired host platform, not the phone', () => {
-    const rows = [
-      worktree({ hostId: 'local', worktreeId: 'a' }),
-      worktree({ hostId: sshHostId, worktreeId: 'b' })
-    ]
+    const rows = onHosts('local', sshHostId)
     const linux = applyWorktreeHostContextLabels(rows, { ...sources, hostPlatform: 'linux' })
     expect(linux[0].hostContextLabel).toBe('Local Linux')
     const unknown = applyWorktreeHostContextLabels(rows, { ...sources, hostPlatform: null })
     expect(unknown[0].hostContextLabel).toBe('This computer')
   })
+
+  const repoHostIdByRepoId = buildRepoHostIdByRepoId([
+    { id: 'repo-local' },
+    { id: 'repo-ssh', connectionId: 'ssh-1785104650217-eduhep' }
+  ])
+  const legacyRows = (first: string, second: string) => [
+    worktree({ repoId: 'repo-local', worktreeId: first }),
+    worktree({ repoId: 'repo-ssh', worktreeId: second })
+  ]
 
   it('keys labels by host-qualified identity so a shared id on two hosts gets two labels', () => {
     const rows = [
@@ -182,32 +175,18 @@ describe('getWorktreeHostContextLabels', () => {
   })
 
   it('falls back to the repo host for rows from hosts that predate hostId stamping', () => {
-    const rows = [
-      worktree({ repoId: 'repo-local', worktreeId: 'a' }),
-      worktree({ repoId: 'repo-ssh', worktreeId: 'b' })
-    ]
-    const labeled = applyWorktreeHostContextLabels(rows, {
+    const labeled = applyWorktreeHostContextLabels(legacyRows('a', 'b'), {
       ...sources,
-      repoHostIdByRepoId: buildRepoHostIdByRepoId([
-        { id: 'repo-local' },
-        { id: 'repo-ssh', connectionId: 'ssh-1785104650217-eduhep' }
-      ])
+      repoHostIdByRepoId
     })
     expect(labeled.map((row) => row.hostContextLabel)).toEqual(['Local Mac', 'openclaw'])
     expect(labeled.map((row) => row.hostContextHostId)).toEqual(['local', sshHostId])
   })
 
   it('keeps labels distinct when legacy rows reuse an id across hosts', () => {
-    const rows = [
-      worktree({ repoId: 'repo-local', worktreeId: 'same' }),
-      worktree({ repoId: 'repo-ssh', worktreeId: 'same' })
-    ]
-    const labeled = applyWorktreeHostContextLabels(rows, {
+    const labeled = applyWorktreeHostContextLabels(legacyRows('same', 'same'), {
       ...sources,
-      repoHostIdByRepoId: buildRepoHostIdByRepoId([
-        { id: 'repo-local' },
-        { id: 'repo-ssh', connectionId: 'ssh-1785104650217-eduhep' }
-      ])
+      repoHostIdByRepoId
     })
     expect(labeled.map((row) => row.hostContextLabel)).toEqual(['Local Mac', 'openclaw'])
   })

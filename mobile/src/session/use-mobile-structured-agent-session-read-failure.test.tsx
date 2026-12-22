@@ -1,54 +1,8 @@
-// A refused read of a chat's history: the phone keeps the refusal beside its words, so a failure no
-// retry gets past (damage, a newer Quirky's chat) shows no composer under it.
+// A failure no retry gets past (damage, a newer Quirky's chat) shows no composer under it.
 
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
-import { CAPABLE, SESSION_ID, ok } from './use-mobile-structured-agent-session-queued.test-fixture'
-
-const asyncStorage = vi.hoisted(() => ({
-  getItem: vi.fn(async () => null),
-  setItem: vi.fn(async () => undefined),
-  removeItem: vi.fn(async () => undefined)
-}))
-
-vi.mock('@react-native-async-storage/async-storage', () => ({ default: asyncStorage }))
-
-let renderer: ReactTestRenderer | null = null
-let hook: ReturnType<typeof useMobileStructuredAgentSession> | null = null
-let listener: ((value: unknown) => void) | null = null
-const sendRequest = vi.fn<RpcClient['sendRequest']>()
-const client: RpcClient = {
-  sendRequest,
-  subscribe: vi.fn<RpcClient['subscribe']>((_method, _params, onData) => {
-    listener = onData
-    return vi.fn()
-  }),
-  updateTerminalSubscriptionViewport: () => {},
-  getState: () => 'connected',
-  getReconnectAttempt: () => 0,
-  getLastConnectedAt: () => null,
-  onStateChange: () => () => {},
-  notifyForeground: () => {},
-  close: () => {}
-}
-
-function Harness(): null {
-  hook = useMobileStructuredAgentSession({
-    client,
-    sessionId: SESSION_ID,
-    sourceIdentity: 'host-a\0workspace-a',
-    enabled: true,
-    connected: true,
-    agent: 'claude',
-    hostSupport: CAPABLE,
-    appendComposerText: () => true,
-    onSendError: vi.fn()
-  })
-  return null
-}
+import { expect, it } from 'vitest'
+import { structuredSessionHost } from './mobile-structured-session.test-fixture'
+import { CAPABLE } from './use-mobile-structured-agent-session-queued.test-fixture'
 
 /** The stream's error frame for a refused read, as the RPC client hands it over. */
 function refusedRead(reason: string) {
@@ -61,28 +15,11 @@ function refusedRead(reason: string) {
 }
 
 async function readFailedWith(reason: string) {
-  act(() => {
-    renderer = create(createElement(Harness))
-  })
-  await vi.waitFor(() => expect(listener).toEqual(expect.any(Function)))
-  act(() => listener?.(refusedRead(reason)))
-  return hook!.session
+  const host = structuredSessionHost()
+  const hook = await host.mount({ agent: 'claude', hostSupport: CAPABLE })
+  host.emit(refusedRead(reason))
+  return hook.current.session
 }
-
-beforeEach(() => {
-  vi.clearAllMocks()
-
-  sendRequest.mockImplementation(async (method) =>
-    method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-  )
-})
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-  hook = null
-  listener = null
-})
 
 it.each([
   ['journalCorrupt', 'Unable to load this chat.'],

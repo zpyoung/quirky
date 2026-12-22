@@ -38,21 +38,14 @@ describe('terminal live accessory raw send', () => {
     )
   })
 
-  it('drops the bytes instead of sending while disconnected', async () => {
+  it.each([
+    ['while disconnected', { connState: 'reconnecting' as const }],
+    ['when the terminal selection went stale mid-flush', { activeHandle: 'terminal-b' }]
+  ])('drops the bytes %s', async (_name, changed) => {
     const { client, sendRequest } = captureClient()
 
     await expect(
-      sendTerminalLiveAccessoryRawBytes({ ...BASE_ARGS, client, connState: 'reconnecting' })
-    ).resolves.toBe(false)
-
-    expect(sendRequest).not.toHaveBeenCalled()
-  })
-
-  it('drops the bytes when the terminal selection went stale mid-flush', async () => {
-    const { client, sendRequest } = captureClient()
-
-    await expect(
-      sendTerminalLiveAccessoryRawBytes({ ...BASE_ARGS, client, activeHandle: 'terminal-b' })
+      sendTerminalLiveAccessoryRawBytes({ ...BASE_ARGS, client, ...changed })
     ).resolves.toBe(false)
 
     expect(sendRequest).not.toHaveBeenCalled()

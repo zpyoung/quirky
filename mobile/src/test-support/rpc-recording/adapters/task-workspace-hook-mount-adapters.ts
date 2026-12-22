@@ -2,14 +2,11 @@ import type { MountAdapter } from '../recording-scenario'
 import { hookMount, performHookAction } from '../hook-mount'
 import { observableModel, projectObservable } from '../observable-model'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const REPO = 'repo-1'
 
-/**
- * The workspace-create drawer's three model-chained hooks, mounted the way the settings adapters
- * mount theirs: a fixture model supplying only the members the hook destructures, with every setter
- * recorded as an effect.
- */
+/** The workspace-create drawer's hooks over fixture models. */
 export function taskWorkspaceHookMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -43,21 +40,16 @@ export function taskWorkspaceHookMountAdapters(
       })
       let setup: unknown = 'unresolved'
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'connect') {
-            return performHookAction(() => actions.connectWorkspaceSshRepo())
-          }
-          if (name === 'ensure-ready') {
-            return actions.ensureWorkspaceSshReady(
+        action: actionTable('workspace ssh action', {
+          mount: hook.mount,
+          connect: () => performHookAction(() => actions.connectWorkspaceSshRepo()),
+          'ensure-ready': () =>
+            actions.ensureWorkspaceSshReady(
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only id, displayName and connectionId.
               repo as Parameters<typeof actions.ensureWorkspaceSshReady>[0]
-            )
-          }
-          if (name === 'resolve-setup') {
-            return actions
+            ),
+          'resolve-setup': () =>
+            actions
               .resolveCreateSetupDecision(
                 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
                 repo as Parameters<typeof actions.resolveCreateSetupDecision>[0]
@@ -66,9 +58,7 @@ export function taskWorkspaceHookMountAdapters(
                 setup = value
                 return value
               })
-          }
-          throw new Error(`Unknown workspace ssh action: ${name}`)
-        },
+        }),
         state: () =>
           projectObservable({
             ssh: model.workspaceSshState,
@@ -112,17 +102,14 @@ export function taskWorkspaceHookMountAdapters(
         useEffects(model as unknown as Parameters<typeof useEffects>[0])
       })
       return {
-        action(name, args) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'branch-query') {
+        action: actionTable('workspace source action', {
+          mount: hook.mount,
+          'branch-query': (args) => {
             model.showWorkspaceBaseBranchPicker = true
             model.workspaceBaseBranchQuery = String(args.query ?? 'main')
             return hook.update()
           }
-          throw new Error(`Unknown workspace source action: ${name}`)
-        },
+        }),
         state: () =>
           projectObservable({
             presets: model.workspaceSparsePresets,
@@ -167,15 +154,10 @@ export function taskWorkspaceHookMountAdapters(
         actions = useSparse(model as unknown as Parameters<typeof useSparse>[0])
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'save-preset') {
-            return performHookAction(() => actions.saveWorkspaceSparsePreset())
-          }
-          throw new Error(`Unknown workspace sparse action: ${name}`)
-        },
+        action: actionTable('workspace sparse action', {
+          mount: hook.mount,
+          'save-preset': () => performHookAction(() => actions.saveWorkspaceSparsePreset())
+        }),
         state: () =>
           projectObservable({
             presets: model.workspaceSparsePresets,

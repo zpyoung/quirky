@@ -1,11 +1,12 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import type { JiraIssue } from '../../../src/shared/jira-types'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHook } from '../test-support/mounted-react'
 import { mountFixture } from '../test-support/rpc-recording/recorder-fixture-shape'
 import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { RepoSummary } from './mobile-tasks-provider-detail-types'
-import { useHostRepoList, type HostRepoListResource } from './use-host-repo-list'
+import { useHostRepoList } from './use-host-repo-list'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
 
 vi.mock('./mobile-tasks-dependencies', async () => {
@@ -29,31 +30,15 @@ const issue: JiraIssue = {
   createdAt: '2026-01-01T00:00:00Z'
 }
 const repo: RepoSummary = { id: 'repo-a', displayName: 'App', path: '/app', kind: 'folder' }
-const mounted: ReactTestRenderer[] = []
-
-afterEach(() => {
-  act(() => {
-    for (const renderer of mounted.splice(0)) {
-      renderer.unmount()
-    }
-  })
-})
-
 function mountJira(fetchRepos: () => Promise<RepoSummary[]>) {
   const client = new FakeSession('connected')
   client.sendRequest.mockResolvedValue({ id: 'jira-test', ok: true, result: [issue] })
   const setItems = vi.fn()
   const setError = vi.fn()
   const effectiveRepoIds = new Set<string>()
-  const holder: {
-    repos?: HostRepoListResource<RepoSummary>
-    load?: () => Promise<void>
-  } = {}
-
-  function Probe() {
+  const hook = mountHook(() => {
     const repos = useHostRepoList(client, fetchRepos)
-    holder.repos = repos
-    holder.load = useMobileTasksTaskListLoading(
+    const { loadTasks } = useMobileTasksTaskListLoading(
       mountFixture<Parameters<typeof useMobileTasksTaskListLoading>[0]>({
         appliedQuery: '',
         client,
@@ -77,28 +62,18 @@ function mountJira(fetchRepos: () => Promise<RepoSummary[]>) {
         taskStateHydrated: true,
         tasksSupported: true
       })
-    ).loadTasks
-    return null
-  }
-
-  act(() => {
-    mounted.push(create(createElement(Probe)))
-  })
+    )
+    return { repos, loadTasks }
+  }, undefined)
   return {
     setItems,
     setError,
     get repos() {
-      if (!holder.repos) {
-        throw new Error('Repository resource did not render')
-      }
-      return holder.repos.state
+      return hook.current.repos.state
     },
     async load() {
       await act(async () => {
-        if (!holder.load) {
-          throw new Error('Jira load did not render')
-        }
-        await holder.load()
+        await hook.current.loadTasks()
       })
     }
   }
@@ -106,13 +81,8 @@ function mountJira(fetchRepos: () => Promise<RepoSummary[]>) {
 
 describe('direct mobile Jira entry', () => {
   it('loads workspace repositories without delaying the Jira issue list', async () => {
-    let answer: (repos: RepoSummary[]) => void = () => {
-      throw new Error('Repository request is not ready')
-    }
-    const response = new Promise<RepoSummary[]>((resolve) => {
-      answer = resolve
-    })
-    const fetchRepos = vi.fn(() => response)
+    const response = deferredPromise<RepoSummary[]>()
+    const fetchRepos = vi.fn(() => response.promise)
     const fixture = mountJira(fetchRepos)
     expect(fixture.repos.status).toBe('idle')
 
@@ -123,7 +93,7 @@ describe('direct mobile Jira entry', () => {
     expect(fetchRepos).toHaveBeenCalledTimes(1)
     expect(fixture.repos.status).toBe('loading')
 
-    await act(async () => answer([repo]))
+    await act(async () => response.resolve([repo]))
     expect(fixture.repos).toMatchObject({ status: 'loaded', repos: [repo] })
   })
 

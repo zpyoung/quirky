@@ -5,48 +5,40 @@ import { salvagingArray } from '../../../src/shared/zod-salvage'
 import { rankSuggestions } from '../session/mobile-native-chat-autocomplete'
 import type { RpcClient } from '../transport/rpc-client'
 import { isMobileMethodUnavailableError } from '../transport/mobile-method-unavailable'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { legacyFileListSchema } from './file-explorer-reply-schema'
 import { legacyFileListRead } from './mobile-file-explorer-operations'
 import { getMobileFileKind, type FileExplorerRow } from './file-tree'
 
-const pathSearch = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-search-paths',
-    method: 'files.searchPaths',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('workspace-file-names', legacyFileListSchema)
-  })
-)
+const pathSearch = rpcResultOrSkip({
+  name: 'files.explorer-search-paths',
+  method: 'files.searchPaths',
+  read: rpcResultVariant('workspace-file-names', legacyFileListSchema)
+})
 
-const contentSearch = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-search-contents',
-    method: 'files.search',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'workspace-file-hits',
-      z.looseObject({
-        files: salvagingArray(
-          z.looseObject({
-            relativePath: z.string(),
-            matches: salvagingArray(
-              z.looseObject({
-                line: z.number().int().positive(),
-                column: z.number().int().positive(),
-                lineContent: z.string()
-              })
-            )
-          })
-        ),
-        truncated: z.boolean()
-      })
-    )
-  })
-)
+const contentSearch = rpcResultOrThrowMessage({
+  name: 'files.explorer-search-contents',
+  method: 'files.search',
+  read: rpcResultVariant(
+    'workspace-file-hits',
+    z.looseObject({
+      files: salvagingArray(
+        z.looseObject({
+          relativePath: z.string(),
+          matches: salvagingArray(
+            z.looseObject({
+              line: z.number().int().positive(),
+              column: z.number().int().positive(),
+              lineContent: z.string()
+            })
+          )
+        })
+      ),
+      truncated: z.boolean()
+    })
+  )
+})
 
 const FILE_LIMIT = 32
 const CONTENT_LIMIT = 100

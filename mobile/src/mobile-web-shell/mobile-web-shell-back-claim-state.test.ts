@@ -3,12 +3,7 @@ import { readySession, run } from './mobile-web-shell-session-test-fixtures'
 import { shellPageBackClaimed } from './shell-page-back-claim'
 import type { MobileWebShellStep } from './mobile-web-shell-session-contract'
 
-/**
- * The device Back key, which the shell hands over only while the page is holding it.
- *
- * A claim that outlived its document would have Back go to a page with nothing to do with it, so
- * every reset path is a case here and the reader is gated on the generation still being on screen.
- */
+// A claim that outlived its document would send Back to a page with nothing to do with it.
 describe('the page claiming the device Back key', () => {
   function claimed(): MobileWebShellStep {
     return run(
@@ -26,20 +21,18 @@ describe('the page claiming the device Back key', () => {
     ).toBe(false)
   })
 
-  it('drops it when a replacement document starts inside this mount', () => {
-    expect(shellPageBackClaimed(run(claimed().session, { type: 'document-started' }).session)).toBe(
-      false
-    )
-  })
-
-  it('drops it when the view is remounted under a new session id', () => {
-    const remounted = run(claimed().session, { type: 'remounted', sessionId: 'session-two' })
-    expect(shellPageBackClaimed(remounted.session)).toBe(false)
-  })
-
-  it('drops it when the document asks for a session again, so the page has to claim again', () => {
-    const reasked = run(claimed().session, { type: 'page-ready' })
-    expect(shellPageBackClaimed(reasked.session)).toBe(false)
+  it.each([
+    ['drops it when a replacement document starts inside this mount', { type: 'document-started' }],
+    [
+      'drops it when the view is remounted under a new session id',
+      { type: 'remounted', sessionId: 'session-two' }
+    ],
+    [
+      'drops it when the document asks for a session again, so the page has to claim again',
+      { type: 'page-ready' }
+    ]
+  ] as const)('%s', (_name, event) => {
+    expect(shellPageBackClaimed(run(claimed().session, event).session)).toBe(false)
   })
 
   it('drops it when a page fault takes the generation off screen', () => {

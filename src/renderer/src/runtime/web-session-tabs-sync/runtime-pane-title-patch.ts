@@ -1,5 +1,4 @@
 import {
-  collectRuntimePaneLeafIds,
   isRuntimePaneTitleOrphan,
   resolveRuntimePaneTitleLeafId,
   resolveRuntimePaneTitleLeafIdFromSparseSlots
@@ -17,6 +16,7 @@ import type {
   WebSessionTabsBatchContext,
   WebSessionTabsSyncState
 } from './state'
+import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-pane-tree'
 
 /** Reconcile saved pane titles with the accepted host inventory, including inactive tabs. */
 export function buildMirroredRuntimePaneTitlePatch(
@@ -45,7 +45,7 @@ export function buildMirroredRuntimePaneTitlePatch(
   }
   let nextTitles = titles
   for (const { tab, hostTabId, layout, retainedSurfaceByPrunedLeafId, paneTitles } of titledTabs) {
-    const leaves = new Set(collectRuntimePaneLeafIds(layout.root))
+    const leaves = new Set(collectLayoutLeafIdsInOrder(layout.root))
     const liveSlotIds = Object.keys(paneTitles)
       .map(Number)
       .filter((id) => Number.isInteger(id) && id >= FIRST_PANE_ID)

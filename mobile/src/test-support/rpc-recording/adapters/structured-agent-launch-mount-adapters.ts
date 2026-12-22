@@ -1,16 +1,10 @@
 import type { MountAdapter } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { recordedOutcome } from '../recorded-sender'
 
 const WORKSPACE = 'workspace-1'
 
-/**
- * Opening a structured agent chat: the support probe, its bounded selector retry, and the durable
- * create the phone replays exactly once when the transport drops.
- *
- * Recorded rather than reasoned about because every failure here has to stay `unknown` rather than
- * `failed` unless the host names the refusal definitive — a create that may have committed must not
- * grow a sibling terminal. The replay makes that visible as two sends for one action.
- */
+/** Structured agent chat: a create that may have committed must stay `unknown`, not `failed`. */
 export function structuredAgentLaunchMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -21,18 +15,9 @@ export function structuredAgentLaunchMountAdapters(
       >(
         'mobile/src/session/mobile-structured-agent-session-launch.ts'
       ).createMobileStructuredAgentSession
-      let launched: unknown = 'unlaunched'
-      return {
-        action: (name) =>
-          create(client, WORKSPACE, name === 'codex' ? 'codex' : 'claude').then(
-            (value: unknown) => {
-              launched = value
-              return value
-            }
-          ),
-        state: () => ({ launched }),
-        dispose: () => {}
-      }
+      return recordedOutcome('launched', 'unlaunched', (args, name) =>
+        create(client, WORKSPACE, name === 'codex' ? 'codex' : 'claude')
+      )
     }
   }
 }

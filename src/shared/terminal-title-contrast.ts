@@ -1,3 +1,5 @@
+import { isWhitespaceCode } from './whitespace-code'
+
 export type RgbaColor = { r: number; g: number; b: number; a: number }
 
 const APP_SURFACE_COLORS: Record<'dark' | 'light', RgbaColor> = {
@@ -133,20 +135,7 @@ function getCssRgbFunctionWhitespaceParts(body: string, maxParts: number): strin
 }
 
 function isCssRgbFunctionWhitespaceSeparator(code: number): boolean {
-  return (
-    code === 47 ||
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
+  return code === 47 || isWhitespaceCode(code)
 }
 
 function parseCssRgbChannel(channel: string): number | null {

@@ -3,13 +3,15 @@ vi.mock('../terminal/worker-terminal-takeover-report', () => ({
   reportWorkerTerminalUserInput: vi.fn()
 }))
 
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskPrompt } from '../../../src/shared/native-chat-ask'
+import type { AskAnswerSelection, AskPrompt } from '../../../src/shared/native-chat-ask'
 import type { AgentType } from '../../../src/shared/native-chat-types'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import type { RpcResponse } from '../transport/types'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { MOBILE_NATIVE_CHAT_QUESTION_STEP_MS } from './mobile-native-chat-answer-stepping'
 import {
   isMobileNativeChatInputStale,
@@ -24,16 +26,9 @@ import {
 import { useMobileNativeChatAnswerSend } from './use-mobile-native-chat-answer-send'
 import { useNativeChatAcceptedAction } from './use-native-chat-action-outcomes'
 
-type AnswerSend = ReturnType<typeof useMobileNativeChatAnswerSend>
-
-function acceptedResponse() {
-  return {
-    id: 'send',
-    ok: true as const,
-    result: { send: { accepted: true } },
-    _meta: { runtimeId: 'runtime' }
-  }
-}
+const ACCEPTED = rpcOk({ send: { accepted: true } })
+const REJECTED = rpcOk({ send: { accepted: false } })
+const UNVERIFIED_FENCE = 'Answer not sent — check chat before retrying'
 
 const TABS_OR_SPACES: AskPrompt = {
   questions: [
@@ -44,91 +39,141 @@ const TABS_OR_SPACES: AskPrompt = {
     }
   ]
 }
+const TWO_QUESTIONS: AskPrompt = {
+  questions: [
+    { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
+    { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
+  ]
+}
+const SECOND_THEN_FIRST = [{ indices: [1] }, { indices: [0] }]
+
+async function mount(agent: AgentType = 'claude') {
+  const client = rpcTestClient([])
+  client.sendRequest.mockResolvedValue(ACCEPTED)
+  const onSendError = vi.fn()
+  const onAccepted = vi.fn()
+  const hook = await mountHookAsync(
+    ({ enabled }: { enabled: boolean }) => {
+      const send = useMobileNativeChatAnswerSend({
+        client,
+        enabled,
+        handleRef: { current: 'terminal' },
+        deviceTokenRef: { current: 'device' },
+        agentRef: { current: agent },
+        sessionId: 'session',
+        streamIdentity: 'host\0worktree\0tab\0session',
+        onSendError
+      })
+      // The route sends through this wrapper, whose accepted callback retires the error banner.
+      const acceptedAnswerAsk = useNativeChatAcceptedAction(send.answerAsk, onAccepted)
+      return { ...send, acceptedAnswerAsk }
+    },
+    { enabled: true }
+  )
+  return {
+    sendRequest: client.sendRequest,
+    onSendError,
+    onAccepted,
+    hook,
+    answer: (selections: AskAnswerSelection[], prompt: AskPrompt = TABS_OR_SPACES) =>
+      hook.current.answerAsk(prompt, selections),
+    pick: (index: number) => hook.current.answerAsk(TABS_OR_SPACES, [{ indices: [index] }]),
+    pickAccepted: (index: number) =>
+      hook.current.acceptedAnswerAsk(TABS_OR_SPACES, [{ indices: [index] }]),
+    writes: () => client.sendRequest.mock.calls.map((call) => call[1])
+  }
+}
+
+/** Every send stays on the wire until the test settles it. */
+function holdSends(sendRequest: Awaited<ReturnType<typeof mount>>['sendRequest']) {
+  const sends: ReturnType<typeof deferredPromise<RpcResponse>>[] = []
+  sendRequest.mockImplementation(() => {
+    const send = deferredPromise<RpcResponse>()
+    sends.push(send)
+    return send.promise
+  })
+  return sends
+}
+
+/** Starts an answer without awaiting its verdict. */
+async function issue(run: () => Promise<boolean>): Promise<{ result: Promise<boolean> }> {
+  let result!: Promise<boolean>
+  await act(async () => {
+    result = run()
+    await Promise.resolve()
+  })
+  return { result }
+}
+
+async function settle(run: () => void): Promise<void> {
+  await act(async () => {
+    run()
+    await Promise.resolve()
+  })
+}
+
+async function runAllTimers(): Promise<void> {
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+}
+
+async function advanceOneStep(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(MOBILE_NATIVE_CHAT_QUESTION_STEP_MS)
+  })
+}
+
+function expectTerminalFree(): void {
+  expect(acquireMobileNativeChatTerminalWrite('terminal')).toBe(true)
+  releaseMobileNativeChatTerminalWrite('terminal')
+}
 
 describe('useMobileNativeChatAnswerSend', () => {
-  let renderer: ReactTestRenderer | null = null
-  let answerSend: AnswerSend | null = null
-  let mountedClient: RpcClient | null = null
-  let mountedOnSendError: ((message: string) => void) | null = null
-  let mountedAgent: AgentType = 'claude'
-  // The route sends through useNativeChatAcceptedAction, whose accepted callback
-  // retires the shared send-error banner (use-mobile-native-chat-controller.ts).
-  let acceptedAnswerAsk: AnswerSend['answerAsk'] | null = null
-  let onAccepted = vi.fn()
-
   beforeEach(() => {
-    onAccepted = vi.fn()
     vi.useFakeTimers()
     resetMobileNativeChatStaleInputForTests()
     resetMobileNativeChatTerminalWritesForTests()
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    answerSend = null
-    acceptedAnswerAsk = null
-    mountedClient = null
-    mountedOnSendError = null
-    mountedAgent = 'claude'
     vi.useRealTimers()
   })
 
-  function Harness({ enabled }: { enabled: boolean }): null {
-    answerSend = useMobileNativeChatAnswerSend({
-      client: mountedClient,
-      enabled,
-      handleRef: { current: 'terminal' },
-      deviceTokenRef: { current: 'device' },
-      agentRef: { current: mountedAgent },
-      sessionId: 'session',
-      streamIdentity: 'host\0worktree\0tab\0session',
-      onSendError: mountedOnSendError!
-    })
-    acceptedAnswerAsk = useNativeChatAcceptedAction(answerSend.answerAsk, onAccepted)
-    return null
-  }
-
-  async function mount(
-    client: RpcClient,
-    onSendError: (message: string) => void,
-    agent: AgentType = 'claude'
-  ): Promise<void> {
-    mountedClient = client
-    mountedOnSendError = onSendError
-    mountedAgent = agent
-    await act(async () => {
-      renderer = create(createElement(Harness, { enabled: true }))
-    })
-  }
-
-  async function setEnabled(enabled: boolean): Promise<void> {
-    await act(async () => {
-      renderer?.update(createElement(Harness, { enabled }))
-    })
-  }
-
+  // Spaces is option 2: label text committed Tabs.
   it.each(['claude', 'opencode', 'opencode2'] as const)(
     '%s single-select: sends the picked option number without a trailing Enter',
     async (agent) => {
-      const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fixture exercises only the scripted sendRequest port.
-      await mount({ sendRequest } as unknown as RpcClient, vi.fn(), agent)
+      const chat = await mount(agent)
 
-      // Spaces is option 2 — the STA-1860 case where label text committed Tabs.
-      await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
-      expect(sendRequest).toHaveBeenCalledTimes(1)
-      expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '2', enter: false })
+      await expect(chat.pick(1)).resolves.toBe(true)
+      expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+      expect(chat.writes()[0]).toMatchObject({ text: '2', enter: false })
     }
   )
+
+  // Codex ignores pasted labels, while Grok commits them.
+  it.each<[string, AgentType, string, boolean]>([
+    ['answers OpenClaude asks with Claude selector keystrokes', 'openclaude', '2', false],
+    ['submits a Codex answer by option-number keystroke like Claude', 'codex', '2', false],
+    [
+      'submits a non-selector answer as pasted label text with a single Enter',
+      'grok',
+      'Spaces',
+      true
+    ]
+  ])('%s', async (_name, agent, text, enter) => {
+    const chat = await mount(agent)
+
+    await expect(chat.pick(1)).resolves.toBe(true)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    expect(chat.writes()[0]).toMatchObject({ text, enter })
+  })
 
   it.each(['claude', 'opencode', 'opencode2'] as const)(
     '%s multi-select: toggles option numbers and confirms in paced steps',
     async (agent) => {
-      const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fixture exercises only the scripted sendRequest port.
-      await mount({ sendRequest } as unknown as RpcClient, vi.fn(), agent)
-
+      const chat = await mount(agent)
       const prompt: AskPrompt = {
         questions: [
           {
@@ -138,812 +183,352 @@ describe('useMobileNativeChatAnswerSend', () => {
           }
         ]
       }
-      let result: Promise<boolean> | undefined
-      await act(async () => {
-        result = answerSend?.answerAsk(prompt, [{ indices: [0, 2] }])
-      })
-      expect(sendRequest).toHaveBeenCalledTimes(1)
-      expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '1', enter: false })
+      const { result } = await issue(() => chat.answer([{ indices: [0, 2] }], prompt))
+      expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+      expect(chat.writes()[0]).toMatchObject({ text: '1', enter: false })
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(MOBILE_NATIVE_CHAT_QUESTION_STEP_MS)
-      })
-      expect(sendRequest.mock.calls[1]?.[1]).toMatchObject({ text: '3', enter: false })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(MOBILE_NATIVE_CHAT_QUESTION_STEP_MS)
-      })
-      expect(sendRequest.mock.calls[2]?.[1]).toMatchObject({ text: '\x1b[C', enter: false })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(MOBILE_NATIVE_CHAT_QUESTION_STEP_MS)
-      })
+      for (const [index, text] of ['3', '\x1b[C', '\r'].entries()) {
+        await advanceOneStep()
+        expect(chat.writes()[index + 1]).toMatchObject({ text, enter: false })
+      }
       await expect(result).resolves.toBe(true)
-      expect(sendRequest.mock.calls[3]?.[1]).toMatchObject({ text: '\r', enter: false })
     }
   )
 
-  it('multi-question: option numbers auto-advance, one final submit Enter', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
-
-    const prompt: AskPrompt = {
-      questions: [
-        { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
-        { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
-      ]
-    }
-    let result: Promise<boolean> | undefined
-    await act(async () => {
-      result = answerSend?.answerAsk(prompt, [{ indices: [1] }, { indices: [0] }])
-    })
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
+  it.each<[string, AgentType, AskPrompt, AskAnswerSelection[], string[]]>([
+    [
+      'multi-question: option numbers auto-advance, one final submit Enter',
+      'claude',
+      TWO_QUESTIONS,
+      SECOND_THEN_FIRST,
+      ['2', '1', '\r']
+    ],
+    [
+      'free text: opens "Type something", types the sanitized answer, then Enter',
+      'claude',
+      TABS_OR_SPACES,
+      // A newline in raw keystrokes would submit early — must collapse to space.
+      [{ indices: [], other: 'zeta\nspaces' }],
+      ['3', 'zeta spaces', '\r']
+    ],
+    [
+      'does not send a trailing Enter after Codex submits a multi-question answer',
+      'codex',
+      TWO_QUESTIONS,
+      SECOND_THEN_FIRST,
+      ['2', '1']
+    ]
+  ])('%s', async (_name, agent, prompt, selections, texts) => {
+    const chat = await mount(agent)
+    const { result } = await issue(() => chat.answer(selections, prompt))
+    await runAllTimers()
 
     await expect(result).resolves.toBe(true)
-    expect(sendRequest.mock.calls.map((call) => call[1])).toEqual([
-      expect.objectContaining({ text: '2', enter: false }),
-      expect.objectContaining({ text: '1', enter: false }),
-      expect.objectContaining({ text: '\r', enter: false })
-    ])
+    expect(chat.writes()).toEqual(
+      texts.map((text) => expect.objectContaining({ text, enter: false }))
+    )
   })
 
   it('bounds a stepped answer with one shared budget, crediting back the pacing waits', async () => {
-    const timeouts: number[] = []
-    const sendRequest = vi.fn(async (_method: string, _params?: unknown, options?: unknown) => {
-      timeouts.push((options as { timeoutMs: number }).timeoutMs)
+    const chat = await mount()
+    chat.sendRequest.mockImplementation(async () => {
       // A slow write must eat into what the rest of the answer has left.
       vi.advanceTimersByTime(6_000)
-      return acceptedResponse()
+      return ACCEPTED
     })
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
 
-    const prompt: AskPrompt = {
-      questions: [
-        { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
-        { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
-      ]
-    }
-    let result: Promise<boolean> | undefined
-    await act(async () => {
-      result = answerSend?.answerAsk(prompt, [{ indices: [1] }, { indices: [0] }])
-    })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(MOBILE_NATIVE_CHAT_QUESTION_STEP_MS)
-    })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(MOBILE_NATIVE_CHAT_QUESTION_STEP_MS)
-    })
+    const { result } = await issue(() => chat.answer(SECOND_THEN_FIRST, TWO_QUESTIONS))
+    await advanceOneStep()
+    await advanceOneStep()
 
     await expect(result).resolves.toBe(true)
-    // 15s total transport, minus 6s per completed write; the 1s pacing steps are
-    // deliberate and are added back, so they never shrink the budget.
-    expect(timeouts).toEqual([15_000, 9_000, 3_000])
-  })
-
-  it('free text: opens "Type something", types the sanitized answer, then Enter', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
-
-    let result: Promise<boolean> | undefined
-    await act(async () => {
-      // A newline in raw keystrokes would submit early — must collapse to space.
-      result = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [], other: 'zeta\nspaces' }])
-    })
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-
-    await expect(result).resolves.toBe(true)
-    expect(sendRequest.mock.calls.map((call) => call[1])).toEqual([
-      expect.objectContaining({ text: '3', enter: false }),
-      expect.objectContaining({ text: 'zeta spaces', enter: false }),
-      expect.objectContaining({ text: '\r', enter: false })
-    ])
-  })
-
-  it('answers OpenClaude asks with Claude selector keystrokes', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn(), 'openclaude')
-
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '2', enter: false })
-  })
-
-  it('submits a Codex answer by option-number keystroke like Claude', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn(), 'codex')
-
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
-    // Codex's request_user_input card ignores pasted labels; the digit selects AND commits.
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '2', enter: false })
-  })
-
-  it('does not send a trailing Enter after Codex submits a multi-question answer', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn(), 'codex')
-    const prompt: AskPrompt = {
-      questions: [
-        { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
-        { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
-      ]
-    }
-
-    let result: Promise<boolean> | undefined
-    await act(async () => {
-      result = answerSend?.answerAsk(prompt, [{ indices: [1] }, { indices: [0] }])
-    })
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-
-    await expect(result).resolves.toBe(true)
-    expect(sendRequest.mock.calls.map((call) => call[1])).toEqual([
-      expect.objectContaining({ text: '2', enter: false }),
-      expect.objectContaining({ text: '1', enter: false })
-    ])
-  })
-
-  it('submits a non-selector answer as pasted label text with a single Enter', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn(), 'grok')
-
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
-    // Grok's question tool commits the pasted answer: label text + one Enter.
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: 'Spaces', enter: true })
+    // 15s total transport minus 6s per write; the 1s pacing steps are added back.
+    expect(chat.sendRequest.mock.calls.map((call) => call[2])).toEqual(
+      [15_000, 9_000, 3_000].map((timeoutMs) => expect.objectContaining({ timeoutMs }))
+    )
   })
 
   it('clears an orphaned image paste before an answer that commits with Enter (#10228)', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn(), 'grok')
+    const chat = await mount('grok')
     // An earlier image send left its path on this terminal's composer line.
     markMobileNativeChatInputStale('terminal')
 
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
-    // Without the leading clear, the pasted label + Enter would submit
-    // "<image path>Spaces" as one prompt.
-    expect(sendRequest).toHaveBeenCalledTimes(2)
-    expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '\x15', enter: false })
-    expect(sendRequest.mock.calls[1]?.[1]).toMatchObject({ text: 'Spaces', enter: true })
+    await expect(chat.pick(1)).resolves.toBe(true)
+    expect(chat.writes()).toEqual([
+      expect.objectContaining({ text: '\x15', enter: false }),
+      expect.objectContaining({ text: 'Spaces', enter: true })
+    ])
     expect(isMobileNativeChatInputStale('terminal')).toBe(false)
   })
 
   it('keeps the marker for a selector answer, which cannot submit the composer', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn(), 'claude')
+    const chat = await mount('claude')
     markMobileNativeChatInputStale('terminal')
 
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
-    // A single-select answer is a bare option digit against a live overlay: the
-    // clear would be swallowed but still acked, burning the marker and leaving the
-    // paste to corrupt the next real message. Only the digit may go.
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '2', enter: false })
+    await expect(chat.pick(1)).resolves.toBe(true)
+    // A live overlay would swallow the clear yet ack it, burning the marker.
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    expect(chat.writes()[0]).toMatchObject({ text: '2', enter: false })
     expect(isMobileNativeChatInputStale('terminal')).toBe(true)
   })
 
   it('does not answer when the healing clear is rejected, keeping the marker', async () => {
-    const onSendError = vi.fn()
-    const sendRequest = vi.fn().mockResolvedValue({
-      id: 'send',
-      ok: true as const,
-      result: { send: { accepted: false } },
-      _meta: { runtimeId: 'runtime' }
-    })
-    await mount({ sendRequest } as unknown as RpcClient, onSendError, 'grok')
+    const chat = await mount('grok')
+    chat.sendRequest.mockResolvedValue(REJECTED)
     markMobileNativeChatInputStale('terminal')
 
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(false)
+    await expect(chat.pick(1)).resolves.toBe(false)
     // Only the clear was attempted; the answer must not ride on a dirty line.
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '\x15', enter: false })
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent')
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    expect(chat.writes()[0]).toMatchObject({ text: '\x15', enter: false })
+    expect(chat.onSendError).toHaveBeenCalledWith('Answer not sent')
     expect(isMobileNativeChatInputStale('terminal')).toBe(true)
   })
 
-  it('stops at the first rejected write and reports failure', async () => {
-    const onSendError = vi.fn()
-    const sendRequest = vi.fn().mockResolvedValue({
-      id: 'send',
-      ok: true,
-      result: { send: { accepted: false } },
-      _meta: { runtimeId: 'runtime' }
-    })
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
+  it.each([
+    {
+      name: 'stops at the first rejected write and reports failure',
+      reply: async () => REJECTED,
+      message: 'Answer not sent'
+    },
+    {
+      name: 'reports an ambiguous write as unconfirmed instead of a definite failure',
+      reply: async () => {
+        throw markRpcDeliveryUnknown(new Error('Connection closed'))
+      },
+      message: 'Answer unconfirmed — check chat before retrying'
+    }
+  ])('$name', async ({ reply, message }) => {
+    const chat = await mount()
+    chat.sendRequest.mockImplementation(reply)
 
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(false)
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent')
+    await expect(chat.pick(1)).resolves.toBe(false)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    expect(chat.onSendError).toHaveBeenCalledWith(message)
   })
 
   it('does not call a budget-truncated multi-question answer a definite non-send', async () => {
-    const onSendError = vi.fn()
-    const sendRequest = vi.fn(async () => {
-      // A slow relay: the first group lands, then the shared budget is gone and the
-      // next write short-circuits to 'rejected' without reaching the wire.
+    const chat = await mount()
+    chat.sendRequest.mockImplementation(async () => {
+      // The first group lands, then the shared budget is gone before the next write.
       vi.advanceTimersByTime(16_000)
-      return acceptedResponse()
+      return ACCEPTED
     })
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
 
-    const prompt: AskPrompt = {
-      questions: [
-        { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
-        { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
-      ]
-    }
-    let result: Promise<boolean> | undefined
-    await act(async () => {
-      result = answerSend?.answerAsk(prompt, [{ indices: [1] }, { indices: [0] }])
-    })
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
+    const { result } = await issue(() => chat.answer(SECOND_THEN_FIRST, TWO_QUESTIONS))
+    await runAllTimers()
 
     await expect(result).resolves.toBe(false)
-    // The first group DID land, so the remote selector is half-stepped — telling the
-    // user nothing was sent invites a retry on top of the advanced state.
-    expect(onSendError).toHaveBeenCalledWith('Answer partly sent — check chat before retrying')
-  })
-
-  it('reports an ambiguous write as unconfirmed instead of a definite failure', async () => {
-    const onSendError = vi.fn()
-    const sendRequest = vi
-      .fn()
-      .mockRejectedValue(markRpcDeliveryUnknown(new Error('Connection closed')))
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
-
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(false)
-    expect(onSendError).toHaveBeenCalledWith('Answer unconfirmed — check chat before retrying')
+    expect(chat.onSendError).toHaveBeenCalledWith('Answer partly sent — check chat before retrying')
   })
 
   it('rejects an empty selection without writing anything', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
+    const chat = await mount()
 
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [] }])).resolves.toBe(false)
-    expect(sendRequest).not.toHaveBeenCalled()
+    await expect(chat.answer([{ indices: [] }])).resolves.toBe(false)
+    expect(chat.sendRequest).not.toHaveBeenCalled()
   })
 
   it('cancels delayed keystrokes when the acknowledged input lease is lost', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
+    const chat = await mount()
+    const { result } = await issue(() => chat.answer(SECOND_THEN_FIRST, TWO_QUESTIONS))
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
 
-    const prompt: AskPrompt = {
-      questions: [
-        { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
-        { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
-      ]
-    }
-    let result: Promise<boolean> | undefined
-    await act(async () => {
-      result = answerSend?.answerAsk(prompt, [{ indices: [1] }, { indices: [0] }])
-    })
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-
-    await setEnabled(false)
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
+    await chat.hook.rerenderAsync({ enabled: false })
+    await runAllTimers()
 
     await expect(result).resolves.toBe(false)
-    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
   })
 
   it('rejects an answer while another composed write holds the terminal', async () => {
-    const onSendError = vi.fn()
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
+    const chat = await mount()
 
     // An image paste sequence is mid-flight into the same PTY.
     expect(acquireMobileNativeChatTerminalWrite('terminal')).toBe(true)
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(false)
-    expect(sendRequest).not.toHaveBeenCalled()
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent')
+    await expect(chat.pick(1)).resolves.toBe(false)
+    expect(chat.sendRequest).not.toHaveBeenCalled()
+    expect(chat.onSendError).toHaveBeenCalledWith('Answer not sent')
 
-    // Once that sequence releases, answers flow again.
     releaseMobileNativeChatTerminalWrite('terminal')
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
+    await expect(chat.pick(1)).resolves.toBe(true)
   })
 
   it('answers again on the same handle after an earlier answer already landed', async () => {
-    const onSendError = vi.fn()
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
+    const chat = await mount()
 
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])).resolves.toBe(true)
-    // A landed answer resolves its turn FALSE — correct for a queued successor,
-    // fatal if the turn outlives the chain. Leaving it parked in the slot fences
-    // every later answer on this handle for the life of the hook, not just an
-    // overlapping one, so the ask card dies after its first use.
-    await expect(answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])).resolves.toBe(true)
-    expect(sendRequest).toHaveBeenCalledTimes(2)
-    expect(onSendError).not.toHaveBeenCalled()
+    await expect(chat.pick(0)).resolves.toBe(true)
+    // A landed turn resolves false; left in its slot it would fence every later answer.
+    await expect(chat.pick(1)).resolves.toBe(true)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(2)
+    expect(chat.onSendError).not.toHaveBeenCalled()
   })
 
   it('fences a superseding answer after the cancelled chain moved the selector', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
+    const chat = await mount()
+    const first = await issue(() =>
+      chat.answer([{ indices: [0] }, { indices: [0] }], TWO_QUESTIONS)
+    )
+    // The first digit already advanced Claude to q2.
+    const second = await issue(() => chat.pick(1))
+    await runAllTimers()
 
-    const prompt: AskPrompt = {
-      questions: [
-        { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
-        { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
-      ]
-    }
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(prompt, [{ indices: [0] }, { indices: [0] }])
-    })
-    // The first digit already advanced Claude to q2. Replaying a from-q1 key
-    // plan now would answer the wrong question.
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-    })
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    // Both chains unwound: the terminal is free for the next composed write.
-    expect(acquireMobileNativeChatTerminalWrite('terminal')).toBe(true)
-    releaseMobileNativeChatTerminalWrite('terminal')
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(false)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    expectTerminalFree()
   })
 
   it('does not write a successor after the prior in-flight key is accepted', async () => {
-    let resolveFirst: (response: unknown) => void = () => undefined
-    const sendRequest = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveFirst = resolve
-          })
-      )
-      .mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
-
-    const prompt: AskPrompt = {
-      questions: [
-        { question: 'q1', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] },
-        { question: 'q2', multiSelect: false, options: [{ label: 'C' }, { label: 'D' }] }
-      ]
-    }
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(prompt, [{ indices: [0] }, { indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
+    const chat = await mount()
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() =>
+      chat.answer([{ indices: [0] }, { indices: [0] }], TWO_QUESTIONS)
+    )
+    const second = await issue(() => chat.pick(1))
 
     // The successor is queued behind the in-flight key, not racing it.
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    await act(async () => {
-      resolveFirst(acceptedResponse())
-      await Promise.resolve()
-    })
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    await settle(() => sends[0]!.resolve(ACCEPTED))
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(false)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
   })
 
-  it('lets a queued successor continue after the prior key is definitely rejected', async () => {
-    let resolveFirst: (response: unknown) => void = () => undefined
-    const sendRequest = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveFirst = resolve
-          })
-      )
-      .mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
-
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      resolveFirst({
-        ...acceptedResponse(),
-        result: { send: { accepted: false } }
-      })
-      await Promise.resolve()
-    })
-
-    // Nothing landed, so the selector never moved — the successor is safe.
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(true)
-    expect(sendRequest).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not write a successor after the prior delivery becomes ambiguous', async () => {
-    let rejectFirst: (error: Error) => void = () => undefined
-    const sendRequest = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise((_resolve, reject) => {
-            rejectFirst = reject
-          })
-      )
-      .mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
-
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      rejectFirst(markRpcDeliveryUnknown(new Error('Connection closed')))
-      await Promise.resolve()
-    })
+  it.each([
+    'does not write a successor after the prior delivery becomes ambiguous',
+    'tells the user when a queued answer is fenced instead of dropping it silently'
+  ])('%s', async () => {
+    const chat = await mount()
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() => chat.pick(0))
+    const second = await issue(() => chat.pick(1))
+    await settle(() => sends[0]!.reject(markRpcDeliveryUnknown(new Error('Connection closed'))))
 
     // The key may have landed; a blind successor could double-step the selector.
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-  })
-
-  it('tells the user when a queued answer is fenced instead of dropping it silently', async () => {
-    const onSendError = vi.fn()
-    let rejectFirst: (error: Error) => void = () => undefined
-    const sendRequest = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise((_resolve, reject) => {
-            rejectFirst = reject
-          })
-      )
-      .mockResolvedValue(acceptedResponse())
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
-
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      rejectFirst(markRpcDeliveryUnknown(new Error('Connection closed')))
-      await Promise.resolve()
-    })
-
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    // The card re-enables on a false result, so an unreported fence looks exactly
-    // like a dead button. The superseded chain stays quiet — the newest answer
-    // owns the error surface, and it is the one the user is waiting on.
-    expect(onSendError).toHaveBeenCalledTimes(1)
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent — check chat before retrying')
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(false)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    // Only the newest answer owns the error surface; silence would look like a dead button.
+    expect(chat.onSendError).toHaveBeenCalledTimes(1)
+    expect(chat.onSendError).toHaveBeenCalledWith(UNVERIFIED_FENCE)
   })
 
   it('tells the user when a dropped lease fences a queued answer whose predecessor landed', async () => {
-    const onSendError = vi.fn()
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
+    const chat = await mount()
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() => chat.pick(1))
+    const second = await issue(() => chat.pick(0))
+    // Unlike Stop and ask-cancel, a lost input lease writes no Escape, so the card stays up.
+    await chat.hook.rerenderAsync({ enabled: false })
+    await settle(() => sends[0]!.resolve(ACCEPTED))
 
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    // A transport blip, not a user cancel: unlike Stop and ask-cancel, the lost
-    // input lease writes no Escape, so the card stays up with Submit re-enabled.
-    await setEnabled(false)
-    await act(async () => {
-      settle[0]!(acceptedResponse())
-      await Promise.resolve()
-    })
-
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    // The first option key LANDED, so the live selector already moved. Reporting
-    // nothing invites a retry that double-steps it.
-    expect(onSendError).toHaveBeenCalledTimes(1)
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent — check chat before retrying')
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(false)
+    expect(chat.onSendError).toHaveBeenCalledTimes(1)
+    expect(chat.onSendError).toHaveBeenCalledWith(UNVERIFIED_FENCE)
   })
 
-  it('keeps the terminal locked while a queued successor writes', async () => {
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
-
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    expect(sendRequest).toHaveBeenCalledTimes(1)
+  it.each([
+    'lets a queued successor continue after the prior key is definitely rejected',
+    'keeps the terminal locked while a queued successor writes'
+  ])('%s', async () => {
+    const chat = await mount()
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() => chat.pick(0))
+    const second = await issue(() => chat.pick(1))
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
 
     // Nothing landed, so the successor is cleared to write.
-    await act(async () => {
-      settle[0]!({ ...acceptedResponse(), result: { send: { accepted: false } } })
-      await Promise.resolve()
-    })
-    expect(sendRequest).toHaveBeenCalledTimes(2)
-    // The successor's key is on the wire. The superseded chain unwinding behind it
-    // must NOT free the terminal, or an image paste interleaves into this sequence.
+    await settle(() => sends[0]!.resolve(REJECTED))
+    expect(chat.sendRequest).toHaveBeenCalledTimes(2)
+    // The superseded chain unwinding behind it must not free the terminal.
     expect(acquireMobileNativeChatTerminalWrite('terminal')).toBe(false)
 
-    await act(async () => {
-      settle[1]!(acceptedResponse())
-      await Promise.resolve()
-    })
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(true)
-    expect(acquireMobileNativeChatTerminalWrite('terminal')).toBe(true)
-    releaseMobileNativeChatTerminalWrite('terminal')
+    await settle(() => sends[1]!.resolve(ACCEPTED))
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(true)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(2)
+    expectTerminalFree()
   })
 
-  it('does not retire the fence banner when the superseded answer lands', async () => {
-    const onSendError = vi.fn()
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
+  it.each<[string, AgentType]>([
+    ['does not retire the fence banner when the superseded answer lands', 'claude'],
+    ['does not retire the fence banner when a superseded pasted answer lands', 'grok']
+  ])('%s', async (_name, agent) => {
+    const chat = await mount(agent)
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() => chat.pickAccepted(0))
+    const second = await issue(() => chat.pickAccepted(1))
+    await settle(() => sends[0]!.resolve(ACCEPTED))
 
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = acceptedAnswerAsk?.(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = acceptedAnswerAsk?.(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    // The healthy path: the first answer LANDS, which is also the case that fences
-    // hardest — its key moved the live selector.
-    await act(async () => {
-      settle[0]!(acceptedResponse())
-      await Promise.resolve()
-    })
-
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent — check chat before retrying')
-    // A superseded chain reporting success would clear the banner it just raised —
-    // the accepted hook runs after the fence, so the user would see nothing at all.
-    expect(onAccepted).not.toHaveBeenCalled()
-    expect(sendRequest).toHaveBeenCalledTimes(1)
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(false)
+    expect(chat.onSendError).toHaveBeenCalledWith(UNVERIFIED_FENCE)
+    // The accepted hook runs after the fence and would clear the banner just raised.
+    expect(chat.onAccepted).not.toHaveBeenCalled()
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
   })
 
-  it('does not retire the fence banner when a superseded pasted answer lands', async () => {
-    const onSendError = vi.fn()
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, onSendError, 'grok')
-
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    await act(async () => {
-      first = acceptedAnswerAsk?.(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = acceptedAnswerAsk?.(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      settle[0]!(acceptedResponse())
-      await Promise.resolve()
+  it.each<[string, AgentType]>([
+    ['reports a landed answer that Stop cancelled with no successor waiting', 'claude'],
+    ['reports a landed pasted answer that Stop cancelled with no successor', 'grok']
+  ])('%s', async (_name, agent) => {
+    const chat = await mount(agent)
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() => chat.pickAccepted(1))
+    // Stop, an ask cancel, and a dropped lease bump the generation with no successor.
+    await settle(() => {
+      chat.hook.current.cancelPending()
+      sends[0]!.resolve(ACCEPTED)
     })
 
-    // The pasted shape commits with Enter, so a superseded chain is doubly unsafe
-    // to report as accepted — the answer it committed is not the one on screen.
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    expect(onAccepted).not.toHaveBeenCalled()
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent — check chat before retrying')
-  })
-
-  it('reports a landed answer that Stop cancelled with no successor waiting', async () => {
-    const onSendError = vi.fn()
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
-
-    let first: Promise<boolean> | undefined
-    await act(async () => {
-      first = acceptedAnswerAsk?.(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    // Stop, an ask cancel, and a dropped input lease all bump the generation with
-    // NO successor chain behind them.
-    await act(async () => {
-      answerSend?.cancelPending()
-      settle[0]!(acceptedResponse())
-      await Promise.resolve()
-    })
-
-    // The key is on the PTY and nobody else owns the surface. Calling that a
-    // non-send leaves the card up and silent (fail() never runs on an accepted
-    // write), and the retry double-steps the selector this key already moved.
-    await expect(first).resolves.toBe(true)
-    expect(onAccepted).toHaveBeenCalledTimes(1)
-    expect(onSendError).not.toHaveBeenCalled()
-  })
-
-  it('reports a landed pasted answer that Stop cancelled with no successor', async () => {
-    const onSendError = vi.fn()
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, onSendError, 'grok')
-
-    let first: Promise<boolean> | undefined
-    await act(async () => {
-      first = acceptedAnswerAsk?.(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      answerSend?.cancelPending()
-      settle[0]!(acceptedResponse())
-      await Promise.resolve()
-    })
-
-    // The pasted shape already committed with Enter, so suppressing the success
-    // strands an answered card the user is invited to submit a second time.
-    await expect(first).resolves.toBe(true)
-    expect(onAccepted).toHaveBeenCalledTimes(1)
-    expect(onSendError).not.toHaveBeenCalled()
+    // Calling a landed write a non-send invites a retry that double-steps or double-submits.
+    await expect(first.result).resolves.toBe(true)
+    expect(chat.onAccepted).toHaveBeenCalledTimes(1)
+    expect(chat.onSendError).not.toHaveBeenCalled()
   })
 
   it('fences a third answer behind an already-fenced successor, reporting once', async () => {
-    const onSendError = vi.fn()
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, onSendError)
+    const chat = await mount()
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() => chat.pick(0))
+    const second = await issue(() => chat.pick(1))
+    const third = await issue(() => chat.pick(0))
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
 
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    let third: Promise<boolean> | undefined
-    await act(async () => {
-      first = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    await act(async () => {
-      third = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-    })
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      settle[0]!(acceptedResponse())
-      await Promise.resolve()
-    })
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
-    await expect(third).resolves.toBe(false)
-    // The middle chain sent nothing, so only the verdict it INHERITED can stop the
-    // third from replaying a from-scratch plan onto the advanced selector.
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-    // Only the newest chain owns the error surface.
-    expect(onSendError).toHaveBeenCalledTimes(1)
-    expect(onSendError).toHaveBeenCalledWith('Answer not sent — check chat before retrying')
+    await settle(() => sends[0]!.resolve(ACCEPTED))
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(false)
+    await expect(third.result).resolves.toBe(false)
+    // The middle chain sent nothing, so only its inherited verdict can stop the third.
+    expect(chat.sendRequest).toHaveBeenCalledTimes(1)
+    expect(chat.onSendError).toHaveBeenCalledTimes(1)
+    expect(chat.onSendError).toHaveBeenCalledWith(UNVERIFIED_FENCE)
   })
 
   it('queues a late third answer behind the successor already on the wire', async () => {
-    const settle: Array<(response: unknown) => void> = []
-    const sendRequest = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settle.push(resolve)
-        })
-    )
-    await mount({ sendRequest } as unknown as RpcClient, vi.fn())
+    const chat = await mount()
+    const sends = holdSends(chat.sendRequest)
+    const first = await issue(() => chat.pick(0))
+    const second = await issue(() => chat.pick(1))
+    await settle(() => sends[0]!.resolve(REJECTED))
+    expect(chat.sendRequest).toHaveBeenCalledTimes(2)
 
-    let first: Promise<boolean> | undefined
-    let second: Promise<boolean> | undefined
-    let third: Promise<boolean> | undefined
+    let third!: Promise<boolean>
     await act(async () => {
-      first = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
+      third = chat.pick(0)
+      await Promise.resolve()
       await Promise.resolve()
     })
-    await act(async () => {
-      second = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [1] }])
-      await Promise.resolve()
-    })
-    // Nothing landed, so the successor is cleared and puts its own key on the wire.
-    await act(async () => {
-      settle[0]!({ ...acceptedResponse(), result: { send: { accepted: false } } })
-      await Promise.resolve()
-    })
-    expect(sendRequest).toHaveBeenCalledTimes(2)
+    // The first chain's unwind must not have dropped the second's turn.
+    expect(chat.sendRequest).toHaveBeenCalledTimes(2)
 
-    await act(async () => {
-      third = answerSend?.answerAsk(TABS_OR_SPACES, [{ indices: [0] }])
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    // The first chain unwound while the second was mid-write: it must not have
-    // dropped the second's turn, or this one writes into the same PTY concurrently.
-    expect(sendRequest).toHaveBeenCalledTimes(2)
-
-    await act(async () => {
-      settle[1]!(acceptedResponse())
-      await Promise.resolve()
-    })
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
+    await settle(() => sends[1]!.resolve(ACCEPTED))
+    await expect(first.result).resolves.toBe(false)
+    await expect(second.result).resolves.toBe(false)
     await expect(third).resolves.toBe(false)
-    expect(sendRequest).toHaveBeenCalledTimes(2)
+    expect(chat.sendRequest).toHaveBeenCalledTimes(2)
   })
 })

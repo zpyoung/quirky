@@ -14,12 +14,10 @@ import { startFixChecksAgent } from '@/fork-hosted-review-sitter/fix-checks-agen
 import { readSourceControlLaunchRecipeAgentId } from '../../../../shared/source-control-launch-agent-selection'
 import { resolveRepoWorktreeLaunchPlatform } from '@/lib/execution-host-facts'
 import { useAppStore } from '@/store'
+import { useSaveLaunchActionDefault } from '@/components/right-sidebar/source-control/ai/use-save-launch-action-default'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control-ai'
-import {
-  saveSourceControlActionRecipe,
-  type SourceControlAiWriteTarget
-} from '../../../../shared/source-control-ai-recipe-save'
+import type { SourceControlAiWriteTarget } from '../../../../shared/source-control-ai-recipe-save'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
@@ -122,8 +120,6 @@ export function useCheckRunDetailsFixWithAI(args: {
 } {
   const [isFixing, setIsFixing] = useState(false)
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const updateRepo = useAppStore((state) => state.updateRepo)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const repo = useMemo(() => resolveCheckRunDetailsFixRepo(args.worktreeId), [args.worktreeId])
@@ -166,36 +162,7 @@ export function useCheckRunDetailsFixWithAI(args: {
       }),
     [repo, settings]
   )
-  const saveLaunchActionDefault = useCallback(
-    async (
-      target: SourceControlAiWriteTarget,
-      actionId: SourceControlLaunchActionId,
-      recipe: SourceControlActionRecipe
-    ): Promise<void> => {
-      const state = useAppStore.getState()
-      const latestSettings = state.settings
-      if (!latestSettings) {
-        throw new Error('Settings are not loaded.')
-      }
-      const latestRepo =
-        target.type === 'repo'
-          ? (state.repos.find((candidate) => candidate.id === target.repoId) ?? null)
-          : null
-      const result = saveSourceControlActionRecipe({
-        target,
-        settings: latestSettings,
-        repo: latestRepo,
-        actionId,
-        recipe
-      })
-      if ('sourceControlAi' in result) {
-        await updateSettings({ sourceControlAi: result.sourceControlAi })
-        return
-      }
-      await updateRepo(result.target.repoId, result.update)
-    },
-    [updateRepo, updateSettings]
-  )
+  const saveLaunchActionDefault = useSaveLaunchActionDefault()
   const openSourceControlAiSettings = useCallback((): void => {
     openSourceControlAiSettingsTarget({
       activeRepo: repo,

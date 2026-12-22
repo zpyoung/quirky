@@ -19,7 +19,6 @@ import {
   getRichMarkdownAnnotationTarget,
   getRichMarkdownCommentAtPos
 } from './rich-markdown-review-annotations'
-import { getRichMarkdownReviewRailBlocks } from './rich-markdown-review-rail-blocks'
 
 const editors: Editor[] = []
 const SOURCE = 'First paragraph\n\n```ts\none\n\ntwo\n```\n\nLast paragraph'
@@ -150,7 +149,6 @@ describe('Markdown review source block reuse', () => {
         selectedText: 'Last',
         lineNumber: 9
       })
-      expect(getRichMarkdownReviewRailBlocks(editor)).toBe(getRichMarkdownCommentBlocks(editor))
     }
     expect(serialize).not.toHaveBeenCalled()
     expect(json).not.toHaveBeenCalled()

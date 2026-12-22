@@ -7,18 +7,37 @@ import { requestStructuredAgentSessionMutation } from './mobile-structured-agent
 
 type SentParams = { envelope: { clientOperationId: string } }
 
-function operationRefusedAsUnknown() {
-  return {
-    ok: true,
-    result: {
-      ok: false,
-      refusal: {
-        code: 'agent_session_operation_unknown',
-        message: 'The outcome of operation X is unknown; it was not run again.'
-      }
-    },
-    _meta: { runtimeId: 'runtime-1' }
-  }
+/** A success reply carrying `result`, as the host's mutation envelope arrives. */
+function answered(result: unknown) {
+  return { ok: true, result, _meta: { runtimeId: 'runtime-1' } }
+}
+
+const refusedWith = (refusal: Record<string, unknown>) => answered({ ok: false, refusal })
+const operationRefusedAsUnknown = () =>
+  refusedWith({
+    code: 'agent_session_operation_unknown',
+    message: 'The outcome of operation X is unknown; it was not run again.'
+  })
+const cancelledTurn = (cancelled: boolean) =>
+  answered({ ok: true, value: { turnId: 'turn-1', cancelled } })
+
+/** One mutation request against `client`; `digit` makes its operation id. */
+function mutate(
+  client: RpcClient,
+  method: 'agentSession.cancel' | 'agentSession.send',
+  digit: string,
+  expectedRuntimeFence: number,
+  fields: Record<string, unknown>
+) {
+  return requestStructuredAgentSessionMutation({
+    client,
+    method,
+    fingerprintMethod: method,
+    sessionId: 'session-1',
+    expectedRuntimeFence,
+    fields,
+    clientOperationId: `1900000000000-${digit.repeat(32)}`
+  })
 }
 
 function fakeClient(
@@ -64,33 +83,21 @@ function cancelArgs(client: RpcClient, hostAnswersRepeatedStops: boolean | null 
 }
 
 describe('structured mutation id retirement', () => {
-  it('reports a host that cannot say what became of the id as unknown', async () => {
-    const result = await requestStructuredAgentSessionMutation({
-      client: fakeClient(async () => operationRefusedAsUnknown()),
-      method: 'agentSession.cancel',
-      fingerprintMethod: 'agentSession.cancel',
-      sessionId: 'session-1',
-      expectedRuntimeFence: 3,
-      fields: { turnId: 'turn-1' },
-      clientOperationId: `1900000000000-${'a'.repeat(32)}`
-    })
-
-    expect(result).toEqual({ status: 'unknown' })
-  })
-
-  it('reports doubt about the transport as unknown', async () => {
-    const result = await requestStructuredAgentSessionMutation({
-      client: fakeClient(async () => {
+  it.each([
+    [
+      'reports a host that cannot say what became of the id as unknown',
+      async () => operationRefusedAsUnknown()
+    ],
+    [
+      'reports doubt about the transport as unknown',
+      async () => {
         throw markRpcDeliveryUnknown(new Error('Connection closed'))
-      }),
-      method: 'agentSession.cancel',
-      fingerprintMethod: 'agentSession.cancel',
-      sessionId: 'session-1',
-      expectedRuntimeFence: 3,
-      fields: { turnId: 'turn-1' },
-      clientOperationId: `1900000000000-${'b'.repeat(32)}`
+      }
+    ]
+  ])('%s', async (_name, reply) => {
+    const result = await mutate(fakeClient(reply), 'agentSession.cancel', 'a', 3, {
+      turnId: 'turn-1'
     })
-
     expect(result).toEqual({ status: 'unknown' })
   })
 })
@@ -124,11 +131,7 @@ describe('structured Stop after an unknown outcome', () => {
         lostAnswers -= 1
         throw markRpcDeliveryUnknown(new Error('Connection closed'))
       }
-      return {
-        ok: true,
-        result: { ok: true, value: { turnId: 'turn-1', cancelled } },
-        _meta: { runtimeId: 'runtime-1' }
-      }
+      return cancelledTurn(cancelled)
     })
     const args = cancelArgs(client)
 
@@ -145,15 +148,7 @@ describe('a phone Stop pressed again', () => {
     const sent: string[] = []
     const client = fakeClient((_method, params) => {
       sent.push(params.envelope.clientOperationId)
-      return new Promise((resolve) =>
-        answers.push(() =>
-          resolve({
-            ok: true,
-            result: { ok: true, value: { turnId: 'turn-1', cancelled: true } },
-            _meta: { runtimeId: 'runtime-1' }
-          })
-        )
-      )
+      return new Promise((resolve) => answers.push(() => resolve(cancelledTurn(true))))
     })
     return { client, sent, answerAll: () => answers.splice(0).forEach((answer) => answer()) }
   }
@@ -205,97 +200,52 @@ describe('a phone Stop pressed again', () => {
 })
 
 describe('what a structured refusal says on the phone', () => {
-  it("replaces the host's diagnostic with words a person can act on", async () => {
-    const result = await requestStructuredAgentSessionMutation({
-      client: fakeClient(async () => ({
-        ok: true,
-        result: {
-          ok: false,
-          refusal: {
-            code: 'agent_session_checkpoint_stale',
-            message: 'Expected runtime fence 1; the session is at 3.'
-          }
-        },
-        _meta: { runtimeId: 'runtime-1' }
-      })),
-      method: 'agentSession.send',
-      fingerprintMethod: 'agentSession.send',
-      sessionId: 'session-1',
-      expectedRuntimeFence: 1,
-      fields: { body: 'hello' },
-      clientOperationId: `1900000000000-${'c'.repeat(32)}`
-    })
+  const send = (refusal: Record<string, unknown>) =>
+    mutate(
+      fakeClient(async () => refusedWith(refusal)),
+      'agentSession.send',
+      'c',
+      1,
+      { body: 'hello' }
+    )
+  const stop = (reply: () => Promise<unknown>) =>
+    mutate(fakeClient(reply), 'agentSession.cancel', 'd', 1, { turnId: 'turn-1' })
 
-    expect(result).toEqual({
-      status: 'refused',
-      code: 'agent_session_checkpoint_stale',
-      message: 'Your message was not sent. Send it again.'
-    })
+  it.each([
+    [
+      "replaces the host's diagnostic with words a person can act on",
+      {
+        code: 'agent_session_checkpoint_stale',
+        message: 'Expected runtime fence 1; the session is at 3.'
+      },
+      'Your message was not sent. Send it again.'
+    ],
+    [
+      'says what the host named as the reason, in the same words as desktop',
+      {
+        code: 'agent_session_operation_invalid',
+        message: 'This conversation has been cleared. Use the current conversation.',
+        details: { reason: 'conversationCleared' }
+      },
+      'This conversation has been cleared. Your message was not sent. Open the current conversation to continue.'
+    ]
+  ])('%s', async (_name, refusal, message) => {
+    expect(await send(refusal)).toEqual({ status: 'refused', code: refusal.code, message })
   })
-
-  it('says what the host named as the reason, in the same words as desktop', async () => {
-    const result = await requestStructuredAgentSessionMutation({
-      client: fakeClient(async () => ({
-        ok: true,
-        result: {
-          ok: false,
-          refusal: {
-            code: 'agent_session_operation_invalid',
-            message: 'This conversation has been cleared. Use the current conversation.',
-            details: { reason: 'conversationCleared' }
-          }
-        },
-        _meta: { runtimeId: 'runtime-1' }
-      })),
-      method: 'agentSession.send',
-      fingerprintMethod: 'agentSession.send',
-      sessionId: 'session-1',
-      expectedRuntimeFence: 1,
-      fields: { body: 'hello' },
-      clientOperationId: `1900000000000-${'e'.repeat(32)}`
-    })
-
-    expect(result).toEqual({
-      status: 'refused',
-      code: 'agent_session_operation_invalid',
-      message:
-        'This conversation has been cleared. Your message was not sent. Open the current conversation to continue.'
-    })
-  })
-
-  const stop = {
-    method: 'agentSession.cancel',
-    fingerprintMethod: 'agentSession.cancel',
-    sessionId: 'session-1',
-    expectedRuntimeFence: 1,
-    fields: { turnId: 'turn-1' },
-    clientOperationId: `1900000000000-${'d'.repeat(32)}`
-  }
 
   it("keeps a failed request's transport text off the screen", async () => {
-    const result = await requestStructuredAgentSessionMutation({
-      ...stop,
-      client: fakeClient(async () => {
-        throw new Error('ECONNRESET 10.0.0.2:443')
-      })
+    const result = await stop(async () => {
+      throw new Error('ECONNRESET 10.0.0.2:443')
     })
-
-    expect(result).toEqual({
-      status: 'failed',
-      message: "The agent wasn't stopped."
-    })
+    expect(result).toEqual({ status: 'failed', message: "The agent wasn't stopped." })
   })
 
   it("keeps the host's text off the screen when it turns the request away unrun", async () => {
-    const result = await requestStructuredAgentSessionMutation({
-      ...stop,
-      client: fakeClient(async () => ({
-        ok: false,
-        error: { code: 'method_not_found', message: 'Unknown method: agentSession.cancel' },
-        _meta: { runtimeId: 'runtime-1' }
-      }))
-    })
-
+    const result = await stop(async () => ({
+      ok: false,
+      error: { code: 'method_not_found', message: 'Unknown method: agentSession.cancel' },
+      _meta: { runtimeId: 'runtime-1' }
+    }))
     expect(result).toEqual({
       status: 'failed',
       message:

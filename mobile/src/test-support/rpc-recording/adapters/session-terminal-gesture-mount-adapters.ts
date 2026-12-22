@@ -8,6 +8,7 @@ import type {
   TerminalGestureInputBucket,
   TerminalGestureInputQueue
 } from '../../../session/mobile-session-route-types'
+import { actionTable } from '../action-table'
 
 const HANDLE = 'terminal-1'
 const DEVICE_TOKEN = 'device-token-1'
@@ -25,21 +26,7 @@ const PTY_MODES: TerminalModes = {
   modifyOtherKeys: 0
 }
 
-/**
- * The two sends the session screen's gesture surface makes: the debounced flush of buffered wheel
- * and arrow reports, and the clear-buffer the terminal menu issues.
- *
- * Neither rides a subscription. The flush reads refs — client, connection state, PTY modes, the
- * gesture buckets, the active handle and tab type — and the clear optional-chains the webview, so a
- * mount holding no terminal ref reaches both. The webview is absent rather than substituted: the
- * local `clear()` on it is a device call this oracle has no observation of, and the send after it is
- * what the recording is evidence of.
- *
- * State is the queue accounting the hook owns — what is buffered, what is in flight, and what the
- * rate limiter has left — because that is the hook's own value; it returns callbacks and nothing
- * else. What each reply decided lands in the other two lists: an accepted send is a takeover report
- * in the sender list, and a refused clear is a toast in the effects.
- */
+/** No webview ref is substituted; state is the hook's queue accounting. */
 export function sessionTerminalGestureMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -84,19 +71,14 @@ export function sessionTerminalGestureMountAdapters(
       }, effect)
 
       return {
-        action(name, args) {
-          if (name === 'mount') {
-            return screen.mount()
-          }
-          if (name === 'gesture') {
-            return input!.handleTerminalInput(HANDLE, String(args.bytes ?? WHEEL_REPORT))
-          }
-          if (name === 'clear') {
+        action: actionTable('terminal gesture action', {
+          mount: () => screen.mount(),
+          gesture: (args) => input!.handleTerminalInput(HANDLE, String(args.bytes ?? WHEEL_REPORT)),
+          clear: () => {
             const target: Terminal = { handle: HANDLE, title: 'zsh', isActive: true }
             return input!.handleClearTerminal(target)
           }
-          throw new Error(`Unknown terminal gesture action: ${name}`)
-        },
+        }),
         state: () => ({
           queuedSequences: queues.current.get(HANDLE)?.sequenceCount ?? null,
           queuedBytes: queues.current.get(HANDLE)?.bytes ?? null,

@@ -1,7 +1,8 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 
 const transport = vi.hoisted(() => ({
   heal: vi.fn<() => Promise<boolean>>(),
@@ -28,126 +29,122 @@ import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 import { useMobileNativeChatMessageSend } from './use-mobile-native-chat-message-send'
 import { resetMobileNativeChatDraftStoreForTests } from './mobile-native-chat-draft-store'
 
-function deferred<T>() {
-  let resolve: ((value: T) => void) | undefined
-  const promise = new Promise<T>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve: (value: T) => resolve!(value) }
-}
-
 type HookState = {
   drafts: ReturnType<typeof useMobileNativeChatDrafts>
   sender: ReturnType<typeof useMobileNativeChatMessageSend>
 }
 
-const client: RpcClient = {
-  sendRequest: async () => {
-    throw new Error('Unexpected RPC: transport is mocked')
-  },
-  subscribe: () => () => {},
-  updateTerminalSubscriptionViewport: () => {},
-  getState: () => 'connected',
-  getReconnectAttempt: () => 0,
-  getLastConnectedAt: () => 1,
-  onStateChange: () => () => {},
-  notifyForeground: () => {},
-  close: () => {}
-}
+// The transport is mocked, so any request is unscripted and rejects.
+const client = rpcTestClient([])
 
 describe('mobile native-chat send across screen lifetimes', () => {
-  let renderer: ReactTestRenderer | null = null
-  let latest: HookState | null = null
+  let screen: MountedHook<string, HookState>
 
-  afterEach(async () => {
-    await act(async () => renderer?.unmount())
-    renderer = null
-    latest = null
+  afterEach(() => {
     resetMobileNativeChatDraftStoreForTests()
     vi.clearAllMocks()
   })
 
-  async function mount(scope: string) {
-    function SessionScreen() {
-      const drafts = useMobileNativeChatDrafts({
-        hostId: 'r1-host',
-        worktreeId: 'r1-workspace',
-        tabId: scope,
-        sessionId: 'r1-session',
-        messages: [],
-        chatActive: true,
-        transcriptLoading: false,
-        transcriptSettled: true
-      })
-      const sender = useMobileNativeChatMessageSend({
-        client,
-        enabled: true,
-        handleRef: { current: 'r1-terminal' },
-        deviceTokenRef: { current: 'r1-device' },
-        agentRef: { current: 'claude' },
-        commandSendRef: { current: () => {} },
-        captureSendOrigin: drafts.captureSendOrigin,
-        readSeededLaunchDraftSeed: drafts.readSeededLaunchDraftSeed,
-        clearDraftForSend: drafts.clearDraftForSend,
-        restoreRejectedDraft: drafts.restoreRejectedDraft,
-        acceptSend: drafts.acceptSend,
-        holdUnconfirmedSend: drafts.holdUnconfirmedSend,
-        onSendError: transport.error
-      })
-      latest = { drafts, sender }
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(SessionScreen))
+  function useSessionScreen(scope: string): HookState {
+    const drafts = useMobileNativeChatDrafts({
+      hostId: 'r1-host',
+      worktreeId: 'r1-workspace',
+      tabId: scope,
+      sessionId: 'r1-session',
+      messages: [],
+      chatActive: true,
+      transcriptLoading: false,
+      transcriptSettled: true
     })
+    const sender = useMobileNativeChatMessageSend({
+      client,
+      enabled: true,
+      handleRef: { current: 'r1-terminal' },
+      deviceTokenRef: { current: 'r1-device' },
+      agentRef: { current: 'claude' },
+      commandSendRef: { current: () => {} },
+      captureSendOrigin: drafts.captureSendOrigin,
+      readSeededLaunchDraftSeed: drafts.readSeededLaunchDraftSeed,
+      clearDraftForSend: drafts.clearDraftForSend,
+      restoreRejectedDraft: drafts.restoreRejectedDraft,
+      acceptSend: drafts.acceptSend,
+      holdUnconfirmedSend: drafts.holdUnconfirmedSend,
+      onSendError: transport.error
+    })
+    return { drafts, sender }
   }
 
-  function current(): HookState {
-    if (!latest) {
-      throw new Error('No mounted screen')
-    }
-    return latest
+  async function mount(scope: string) {
+    screen = await mountHookAsync(useSessionScreen, scope)
   }
 
-  async function edit(text: string) {
-    await act(async () => current().drafts.setComposerText(text))
-  }
+  const current = () => screen.current
+  const composerText = () => current().drafts.composerText
+  const edit = (text: string) => act(async () => current().drafts.setComposerText(text))
 
   async function remount(scope: string) {
-    await act(async () => renderer?.unmount())
-    renderer = null
-    latest = null
+    screen.unmount()
     await mount(scope)
     expect(current().drafts.getComposerEditGeneration()).toBe(0)
   }
 
-  async function scenario(scope: string, shouldRemount: boolean, replacement: string) {
-    const heal = deferred<boolean>()
-    const delivery = deferred<'accepted'>()
+  /** Holds the stale-input heal and the body write until the test settles them. */
+  function holdTransport() {
+    const heal = deferredPromise<boolean>()
+    const delivery = deferredPromise<'accepted' | 'rejected'>()
     transport.heal.mockImplementation(() => heal.promise)
     transport.clearInput.mockResolvedValue(true)
     transport.send.mockImplementation(() => delivery.promise)
+    return { heal, delivery }
+  }
+
+  /** Starts a composer send without awaiting it. */
+  async function startSend(text: string): Promise<{ result: Promise<boolean> }> {
+    let result!: Promise<boolean>
+    await act(async () => {
+      result = current().sender.send(text)
+    })
+    return { result }
+  }
+
+  it.each([
+    {
+      name: 'preserves deliberately retyped same text after Back/unmount and same-scope remount',
+      scope: 'remount-same-text',
+      shouldRemount: true,
+      replacement: 'ping'
+    },
+    {
+      name: 'preserves deliberately retyped same text when the original screen stays mounted',
+      scope: 'same-mount-same-text',
+      shouldRemount: false,
+      replacement: 'ping'
+    },
+    {
+      name: 'preserves different new text after Back/unmount and same-scope remount',
+      scope: 'remount-different-text',
+      shouldRemount: true,
+      replacement: 'new draft'
+    }
+  ])('$name', async ({ scope, shouldRemount, replacement }) => {
+    const { heal, delivery } = holdTransport()
     await mount(scope)
     await edit('ping')
     const oldMount = current()
-    const origin = oldMount.drafts.captureSendOrigin('ping')
-    expect(origin?.draftEditGeneration).toBe(1)
-    let originalSend: Promise<boolean> | undefined
-    await act(async () => {
-      originalSend = oldMount.sender.send('ping')
-    })
+    expect(oldMount.drafts.captureSendOrigin('ping')?.draftEditGeneration).toBe(1)
+    const original = await startSend('ping')
     expect(transport.heal).toHaveBeenCalledTimes(1)
     expect(transport.send).not.toHaveBeenCalled()
-    expect(current().drafts.composerText).toBe('ping')
+    expect(composerText()).toBe('ping')
 
     if (shouldRemount) {
       await remount(scope)
       expect(current()).not.toBe(oldMount)
-      expect(current().drafts.composerText).toBe('ping')
+      expect(composerText()).toBe('ping')
     }
     await edit('replacement in progress')
     await edit(replacement)
-    expect(current().drafts.composerText).toBe(replacement)
+    expect(composerText()).toBe(replacement)
     const currentGeneration = current().drafts.getComposerEditGeneration()
 
     await act(async () => heal.resolve(true))
@@ -156,37 +153,22 @@ describe('mobile native-chat send across screen lifetimes', () => {
     expect(transport.send).toHaveBeenCalledWith(
       expect.objectContaining({ text: 'ping', terminal: 'r1-terminal' })
     )
-    const afterHeal = current().drafts.composerText
+    const afterHeal = composerText()
 
     await act(async () => {
       delivery.resolve('accepted')
-      expect(await originalSend).toBe(true)
+      expect(await original.result).toBe(true)
     })
-    const afterDelivery = current().drafts.composerText
     expect(current().drafts.getComposerEditGeneration()).toBe(currentGeneration)
-    expect({ afterHeal, afterDelivery }).toEqual({
+    expect({ afterHeal, afterDelivery: composerText() }).toEqual({
       afterHeal: replacement,
       afterDelivery: replacement
     })
-  }
-
-  it('preserves deliberately retyped same text after Back/unmount and same-scope remount', async () => {
-    await scenario('remount-same-text', true, 'ping')
-  })
-
-  it('preserves deliberately retyped same text when the original screen stays mounted', async () => {
-    await scenario('same-mount-same-text', false, 'ping')
-  })
-
-  it('preserves different new text after Back/unmount and same-scope remount', async () => {
-    await scenario('remount-different-text', true, 'new draft')
   })
 
   it('times the echo at the press it is given, not when the host took the send', async () => {
-    const delivery = deferred<'accepted'>()
-    transport.heal.mockResolvedValue(true)
-    transport.clearInput.mockResolvedValue(true)
-    transport.send.mockImplementation(() => delivery.promise)
+    const { heal, delivery } = holdTransport()
+    heal.resolve(true)
     await mount('press-time')
     const pressedAt = Date.now() - 10_000
     let sending: Promise<unknown> | undefined
@@ -201,50 +183,38 @@ describe('mobile native-chat send across screen lifetimes', () => {
   })
 
   it('clears an unchanged remounted draft when the original send finishes healing', async () => {
-    const heal = deferred<boolean>()
-    const delivery = deferred<'accepted'>()
-    transport.heal.mockImplementation(() => heal.promise)
-    transport.clearInput.mockResolvedValue(true)
-    transport.send.mockImplementation(() => delivery.promise)
+    const { heal, delivery } = holdTransport()
     await mount('unchanged')
     await edit('ping')
-    let sending: Promise<boolean> | undefined
-    await act(async () => {
-      sending = current().sender.send('ping')
-    })
+    const original = await startSend('ping')
     await remount('unchanged')
-    expect(current().drafts.composerText).toBe('ping')
+    expect(composerText()).toBe('ping')
 
     await act(async () => heal.resolve(true))
-    expect(current().drafts.composerText).toBe('')
+    expect(composerText()).toBe('')
     expect(current().drafts.getComposerEditGeneration()).toBe(0)
     await act(async () => {
       delivery.resolve('accepted')
-      expect(await sending).toBe(true)
+      expect(await original.result).toBe(true)
     })
-    expect(current().drafts.composerText).toBe('')
+    expect(composerText()).toBe('')
   })
 
   it('restores a definitely rejected send after newer typing on a remounted screen', async () => {
-    const delivery = deferred<'rejected'>()
-    transport.heal.mockResolvedValue(true)
-    transport.clearInput.mockResolvedValue(true)
-    transport.send.mockImplementation(() => delivery.promise)
+    const { heal, delivery } = holdTransport()
+    heal.resolve(true)
     await mount('rejected')
     await edit('ping')
-    let sending: Promise<boolean> | undefined
-    await act(async () => {
-      sending = current().sender.send('ping')
-    })
-    expect(current().drafts.composerText).toBe('')
+    const original = await startSend('ping')
+    expect(composerText()).toBe('')
     await remount('rejected')
     await edit('new draft')
 
     await act(async () => {
       delivery.resolve('rejected')
-      expect(await sending).toBe(false)
+      expect(await original.result).toBe(false)
     })
-    expect(current().drafts.composerText).toBe('new draft\n\nping')
+    expect(composerText()).toBe('new draft\n\nping')
     expect(transport.error).toHaveBeenCalledTimes(1)
   })
 })

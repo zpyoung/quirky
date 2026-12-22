@@ -4,7 +4,7 @@ import type { Editor } from '@tiptap/react'
  * Auto-focuses the rich markdown editor on mount so users can start typing
  * immediately (matching MonacoEditor's behavior). Guards against focus theft
  * from modals/dialogs and skips scrollIntoView to avoid racing with
- * useEditorScrollRestore.
+ * useRestoreScrollPosition.
  *
  * `force` marks an explicit user handoff (Explorer open): it bypasses the theft
  * guard and claims DOM focus in this tick, because `commands.focus()` defers the
@@ -51,7 +51,7 @@ export function autoFocusRichEditor(
     //
     // Why: `scrollIntoView: false` prevents Tiptap's focus command from
     // scrolling the cursor into view, which would otherwise race with
-    // useEditorScrollRestore's RAF retry loop and clobber the cached
+    // useRestoreScrollPosition's RAF retry loop and clobber the cached
     // scroll position on every tab switch.
     nextEditor.commands.focus(position, { scrollIntoView: false })
   })

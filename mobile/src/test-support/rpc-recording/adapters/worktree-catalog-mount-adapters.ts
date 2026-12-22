@@ -2,14 +2,12 @@ import type { MountAdapter } from '../recording-scenario'
 import { hookMount } from '../hook-mount'
 import { projectObservable } from '../observable-model'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 const REPO = 'repo-1'
 
-/**
- * The workspace catalog reads: the Home card's per-host summary, the snapshot client the host
- * screen polls with, and the retired-name registry the create sheet asks for per repo.
- */
+/** The workspace catalog reads. */
 export function worktreeCatalogMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -72,16 +70,13 @@ export function worktreeCatalogMountAdapters(
         registry = useRetired(client, REPO, refreshKey)
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'refresh') {
+        action: actionTable('retired names action', {
+          mount: hook.mount,
+          refresh: () => {
             refreshKey++
             return hook.update()
           }
-          throw new Error(`Unknown retired names action: ${name}`)
-        },
+        }),
         state: () => projectObservable({ registry }),
         dispose: hook.unmount
       }

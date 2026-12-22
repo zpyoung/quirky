@@ -369,10 +369,6 @@ export type ShutdownIfIdleResult = {
 
 export type SystemResolverHealth = 'healthy' | 'unhealthy' | 'unknown'
 
-export type SystemResolverHealthResult = {
-  health: SystemResolverHealth
-}
-
 export type SessionInfo = {
   foregroundProcess?: string
   sessionId: string

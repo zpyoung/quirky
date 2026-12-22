@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RpcResponse } from '../transport/types'
+import { framesAfterInit, request } from './bridge-host-exchange.test-fixture'
 import { harness, ID, OTHER, subscribeFrame, type Harness } from './bridge-host-test-harness'
 import { BRIDGE_MAX_UNACKED_BYTES, BRIDGE_MAX_UNACKED_FRAMES } from './bridge-host-subscriptions'
 import {
@@ -15,28 +16,38 @@ import {
   BRIDGE_MAX_REPLY_BYTES,
   BRIDGE_MAX_SUBSCRIPTIONS
 } from './bridge/bridge-caps'
-import type { BridgeHostMessage } from './bridge/bridge-envelope'
 import { BridgeReplyAssembler } from './bridge/bridge-reply-chunking'
+
+const OK = rpcSuccess('wire-1', 'ok')
+
+function cancel(bridge: Harness, id: string, target: 'request' | 'subscription'): void {
+  bridge.host.receive(clientFrame({ type: 'cancel', id, target }))
+}
+
+function fillRequests(bridge: Harness, offset = 0): void {
+  for (let index = 0; index < BRIDGE_MAX_PENDING_REQUESTS; index += 1) {
+    request(bridge, bridgeId(offset + index))
+  }
+}
+
+function fillStreams(bridge: Harness): void {
+  for (let index = 0; index < BRIDGE_MAX_SUBSCRIPTIONS; index += 1) {
+    bridge.host.receive(subscribeFrame(bridgeId(index)))
+  }
+}
+
+function eventsOf(bridge: Harness) {
+  return bridge.frames().filter((frame) => frame.type === 'event')
+}
 
 describe('requests', () => {
   it('replays the arity the page used', () => {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    bridge.host.receive(
-      clientFrame({ type: 'request', id: OTHER, method: 'status.get', params: undefined })
-    )
-    bridge.host.receive(
-      clientFrame({ type: 'request', id: bridgeId(3), method: 'status.get', params: { a: 1 } })
-    )
-    bridge.host.receive(
-      clientFrame({
-        type: 'request',
-        id: bridgeId(4),
-        method: 'status.get',
-        options: { timeoutMs: 50 }
-      })
-    )
-    expect(bridge.client.requests.map((request) => request.args)).toEqual([
+    request(bridge, ID)
+    request(bridge, OTHER, 'status.get', { params: undefined })
+    request(bridge, bridgeId(3), 'status.get', { params: { a: 1 } })
+    request(bridge, bridgeId(4), 'status.get', { options: { timeoutMs: 50 } })
+    expect(bridge.client.requests.map((sent) => sent.args)).toEqual([
       ['status.get'],
       ['status.get'],
       ['status.get', { a: 1 }],
@@ -46,7 +57,7 @@ describe('requests', () => {
 
   it('carries a host failure through as data, _meta and error.data included', async () => {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
+    request(bridge, ID)
     const failure: RpcResponse = {
       id: 'wire-1',
       ok: false,
@@ -60,10 +71,9 @@ describe('requests', () => {
 
   it('turns a rejection into the five-field capture, delivery mark and cause included', async () => {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    const cause = new Error('socket closed')
+    request(bridge, ID)
     const error = new TypeError('send failed')
-    error.cause = cause
+    error.cause = new Error('socket closed')
     bridge.client.requests[0]?.reject(error)
     await flushBridge()
     expect(bridge.last()).toEqual({
@@ -80,125 +90,103 @@ describe('requests', () => {
   })
 
   it('answers a synchronous throw from the client and frees the slot', () => {
-    const client = createFakeRpcClient()
     const bridge = harness({
       ready: true,
       client: {
-        ...client,
+        ...createFakeRpcClient(),
         sendRequest: () => {
           throw new Error('no socket')
         }
       }
     })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    const errors = bridge.frames().filter((frame) => frame.type === 'error')
-    expect(errors).toHaveLength(2)
-    expect(
-      errors.every((frame) => frame.type === 'error' && frame.error.category === 'Error')
-    ).toBe(true)
+    request(bridge, ID)
+    request(bridge, ID)
+    const thrown = { type: 'error', error: expect.objectContaining({ category: 'Error' }) }
+    expect(framesAfterInit(bridge)).toEqual([
+      expect.objectContaining(thrown),
+      expect.objectContaining(thrown)
+    ])
   })
 
   it('refuses an id already in flight without settling the exchange it collided with', async () => {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'other.get' }))
+    request(bridge, ID)
+    request(bridge, ID, 'other.get')
     expect(bridge.client.requests).toHaveLength(1)
     expect(bridge.last().type).toBe('error')
-    bridge.client.requests[0]?.resolve(rpcSuccess('wire-1', 'ok'))
+    bridge.client.requests[0]?.resolve(OK)
     await flushBridge()
-    expect(bridge.last()).toEqual({
-      v: 1,
-      type: 'reply',
-      id: ID,
-      payload: rpcSuccess('wire-1', 'ok')
-    })
+    expect(bridge.last()).toEqual({ v: 1, type: 'reply', id: ID, payload: OK })
   })
 
   it('refuses a subscription id as a request id, because one ledger answers for both', () => {
     const bridge = harness()
     bridge.host.receive(subscribeFrame(ID))
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
+    request(bridge, ID)
     expect(bridge.client.requests).toHaveLength(0)
     expect(bridge.last().type).toBe('error')
   })
 
   it('admits exactly the in-flight cap and refuses the next', () => {
     const bridge = harness({ ready: true })
-    for (let index = 0; index < BRIDGE_MAX_PENDING_REQUESTS; index += 1) {
-      bridge.host.receive(
-        clientFrame({ type: 'request', id: bridgeId(index), method: 'status.get' })
-      )
-    }
+    fillRequests(bridge)
     expect(bridge.client.requests).toHaveLength(BRIDGE_MAX_PENDING_REQUESTS)
-    // The `init` this page's session opened with, and nothing else: none of these was refused.
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([])
-    bridge.host.receive(
-      clientFrame({ type: 'request', id: bridgeId(BRIDGE_MAX_PENDING_REQUESTS), method: 'x.get' })
-    )
+    expect(framesAfterInit(bridge)).toEqual([])
+    request(bridge, bridgeId(BRIDGE_MAX_PENDING_REQUESTS), 'x.get')
     expect(bridge.client.requests).toHaveLength(BRIDGE_MAX_PENDING_REQUESTS)
     expect(bridge.last().type).toBe('error')
   })
 
   it('reopens a slot when a request settles', async () => {
     const bridge = harness({ ready: true })
-    for (let index = 0; index < BRIDGE_MAX_PENDING_REQUESTS; index += 1) {
-      bridge.host.receive(
-        clientFrame({ type: 'request', id: bridgeId(index), method: 'status.get' })
-      )
-    }
-    bridge.client.requests[0]?.resolve(rpcSuccess('wire-1', 'ok'))
+    fillRequests(bridge)
+    bridge.client.requests[0]?.resolve(OK)
     await flushBridge()
-    bridge.host.receive(
-      clientFrame({ type: 'request', id: bridgeId(BRIDGE_MAX_PENDING_REQUESTS), method: 'x.get' })
-    )
+    request(bridge, bridgeId(BRIDGE_MAX_PENDING_REQUESTS), 'x.get')
     expect(bridge.client.requests).toHaveLength(BRIDGE_MAX_PENDING_REQUESTS + 1)
   })
 
+  // `sendRequest` has no cancel, so the desktop still runs what a closed page asked for
   it('holds the cap against a page that closes between batches', async () => {
     const bridge = harness()
-    const fill = (offset: number): void => {
-      for (let index = 0; index < BRIDGE_MAX_PENDING_REQUESTS; index += 1) {
-        bridge.host.receive(
-          clientFrame({ type: 'request', id: bridgeId(offset + index), method: 'status.get' })
-        )
-      }
-    }
-    fill(0)
-    // `close` empties the page's ledger, but the desktop is still running all 64 and `sendRequest`
-    // has no cancel: counting the ledger would hand the cap over again to the next document.
+    fillRequests(bridge)
     bridge.host.receive(clientFrame({ type: 'close' }))
     bridge.host.receive(clientFrame({ type: 'ready' }))
-    fill(100)
+    fillRequests(bridge, 100)
     expect(bridge.client.requests).toHaveLength(BRIDGE_MAX_PENDING_REQUESTS)
     expect(bridge.frames().filter((frame) => frame.type === 'error')).toHaveLength(
       BRIDGE_MAX_PENDING_REQUESTS
     )
-    for (const request of bridge.client.requests) {
-      request.resolve(rpcSuccess('wire-1', 'ok'))
+    for (const sent of bridge.client.requests) {
+      sent.resolve(OK)
     }
     await flushBridge()
-    fill(200)
+    fillRequests(bridge, 200)
     expect(bridge.client.requests).toHaveLength(BRIDGE_MAX_PENDING_REQUESTS * 2)
   })
 
   it('stops answering a cancelled request without pretending the desktop stopped running it', async () => {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    bridge.host.receive(clientFrame({ type: 'cancel', id: ID, target: 'request' }))
-    bridge.client.requests[0]?.resolve(rpcSuccess('wire-1', 'ok'))
+    request(bridge, ID)
+    cancel(bridge, ID, 'request')
+    bridge.client.requests[0]?.resolve(OK)
     await flushBridge()
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([])
+    expect(framesAfterInit(bridge)).toEqual([])
   })
 })
 
 describe('replies too big for one frame', () => {
-  it('chunks and reassembles to the same payload', async () => {
+  async function replyTo(result: string) {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'worktree.list' }))
-    const payload = rpcSuccess('wire-1', 'y'.repeat(BRIDGE_MAX_MESSAGE_BYTES * 2))
+    request(bridge, ID, 'worktree.list')
+    const payload = rpcSuccess('wire-1', result)
     bridge.client.requests[0]?.resolve(payload)
     await flushBridge()
+    return { bridge, payload }
+  }
+
+  it('chunks and reassembles to the same payload', async () => {
+    const { bridge, payload } = await replyTo('y'.repeat(BRIDGE_MAX_MESSAGE_BYTES * 2))
     const replies = bridge.frames()
     expect(replies.length).toBeGreaterThan(1)
     const assembler = new BridgeReplyAssembler()
@@ -209,10 +197,7 @@ describe('replies too big for one frame', () => {
   })
 
   it('aborts the request over the reply ceiling rather than truncating an answer', async () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'worktree.list' }))
-    bridge.client.requests[0]?.resolve(rpcSuccess('wire-1', 'y'.repeat(BRIDGE_MAX_REPLY_BYTES + 1)))
-    await flushBridge()
+    const { bridge } = await replyTo('y'.repeat(BRIDGE_MAX_REPLY_BYTES + 1))
     const frame = bridge.last()
     expect(frame.type === 'error' && frame.error).toMatchObject({
       category: 'BridgeReplyUndeliverableError',
@@ -228,7 +213,7 @@ describe('subscriptions', () => {
     expect(bridge.client.streams[0]?.method).toBe('terminal.subscribe')
     bridge.client.streams[0]?.emit({ chunk: 'a' })
     bridge.client.streams[0]?.emit({ chunk: 'b' })
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([
+    expect(framesAfterInit(bridge)).toEqual([
       { v: 1, type: 'event', id: ID, seq: 1, payload: { chunk: 'a' } },
       { v: 1, type: 'event', id: ID, seq: 2, payload: { chunk: 'b' } }
     ])
@@ -236,11 +221,9 @@ describe('subscriptions', () => {
 
   it('admits exactly the subscription cap and refuses the next', () => {
     const bridge = harness({ ready: true })
-    for (let index = 0; index < BRIDGE_MAX_SUBSCRIPTIONS; index += 1) {
-      bridge.host.receive(subscribeFrame(bridgeId(index)))
-    }
+    fillStreams(bridge)
     expect(bridge.client.streams).toHaveLength(BRIDGE_MAX_SUBSCRIPTIONS)
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([])
+    expect(framesAfterInit(bridge)).toEqual([])
     bridge.host.receive(subscribeFrame(bridgeId(BRIDGE_MAX_SUBSCRIPTIONS)))
     expect(bridge.client.streams).toHaveLength(BRIDGE_MAX_SUBSCRIPTIONS)
     expect(bridge.last().type).toBe('error')
@@ -248,10 +231,8 @@ describe('subscriptions', () => {
 
   it('reopens a slot when a stream is cancelled', () => {
     const bridge = harness({ ready: true })
-    for (let index = 0; index < BRIDGE_MAX_SUBSCRIPTIONS; index += 1) {
-      bridge.host.receive(subscribeFrame(bridgeId(index)))
-    }
-    bridge.host.receive(clientFrame({ type: 'cancel', id: bridgeId(0), target: 'subscription' }))
+    fillStreams(bridge)
+    cancel(bridge, bridgeId(0), 'subscription')
     bridge.host.receive(subscribeFrame(bridgeId(BRIDGE_MAX_SUBSCRIPTIONS)))
     expect(bridge.client.streams).toHaveLength(BRIDGE_MAX_SUBSCRIPTIONS + 1)
   })
@@ -260,18 +241,17 @@ describe('subscriptions', () => {
     const bridge = harness({ ready: true })
     bridge.host.receive(subscribeFrame(ID))
     bridge.client.streams[0]?.emit({ chunk: 'a' })
-    bridge.host.receive(clientFrame({ type: 'cancel', id: ID, target: 'subscription' }))
+    cancel(bridge, ID, 'subscription')
     expect(bridge.client.streams[0]?.unsubscribes).toBe(1)
     expect(bridge.last()).toEqual({ v: 1, type: 'end', id: ID, reason: 'unsubscribed' })
     bridge.client.streams[0]?.emit({ chunk: 'b' })
-    expect(bridge.frames().filter((frame) => frame.type === 'event')).toHaveLength(1)
+    expect(eventsOf(bridge)).toHaveLength(1)
   })
 
   it('answers a client whose subscribe throws and holds no slot', () => {
-    const client = createFakeRpcClient()
     const bridge = harness({
       client: {
-        ...client,
+        ...createFakeRpcClient(),
         subscribe: () => {
           throw new Error('no socket')
         }
@@ -284,12 +264,11 @@ describe('subscriptions', () => {
   })
 
   it('unsubscribes a stream that overflowed inside subscribe, exactly once', () => {
-    const client = createFakeRpcClient()
     let unsubscribes = 0
     const bridge = harness({
       ready: true,
       client: {
-        ...client,
+        ...createFakeRpcClient(),
         subscribe: (_method, _params, onData) => {
           onData('z'.repeat(BRIDGE_MAX_MESSAGE_BYTES))
           return () => {
@@ -299,136 +278,118 @@ describe('subscriptions', () => {
       }
     })
     bridge.host.receive(subscribeFrame(ID))
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([
-      { v: 1, type: 'end', id: ID, reason: 'overflow' }
-    ])
-    // The stream was already retired when its unsubscribe arrived, so storing it on the record
-    // would leak the client's stream with nothing left to read it.
+    expect(framesAfterInit(bridge)).toEqual([{ v: 1, type: 'end', id: ID, reason: 'overflow' }])
     expect(unsubscribes).toBe(1)
   })
 })
 
 describe('backpressure', () => {
-  /**
-   * A stream on the byte window, which after C7.3 means any stream but a terminal's.
-   *
-   * Named rather than left to `subscribeFrame`'s default: that default is `terminal.subscribe`, and
-   * a terminal's output is held and coalesced rather than ending the stream. These cases are about
-   * the window itself, so they subscribe to something the window still governs; the terminal's
-   * exception has its own file, and neither should be read off the other.
-   */
+  // not a terminal method: terminal output is coalesced instead of ending at the window
   const WINDOWED = 'session.tabs.subscribe'
+  const CHUNK = 'z'.repeat(BRIDGE_MAX_MESSAGE_BYTES - 1024)
+  const OVERFLOW = { v: 1, type: 'end', id: ID, reason: 'overflow' }
 
-  function fill(bridge: Harness, frames: number): void {
-    for (let index = 0; index < frames; index += 1) {
-      bridge.client.streams[0]?.emit({ n: index })
+  function windowed(): Harness {
+    const bridge = harness({ ready: true })
+    bridge.host.receive(subscribeFrame(ID, WINDOWED))
+    return bridge
+  }
+
+  function emit(bridge: Harness, times: number, chunk?: string): void {
+    for (let index = 0; index < times; index += 1) {
+      bridge.client.streams[0]?.emit(chunk ?? { n: index })
     }
   }
 
+  function ack(bridge: Harness, seq: number): void {
+    bridge.host.receive(clientFrame({ type: 'ack', id: ID, seq }))
+  }
+
   it('sends exactly the unacked frame window and then ends with overflow', () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(subscribeFrame(ID, WINDOWED))
-    fill(bridge, BRIDGE_MAX_UNACKED_FRAMES)
-    expect(bridge.frames().filter((frame) => frame.type === 'event')).toHaveLength(
-      BRIDGE_MAX_UNACKED_FRAMES
-    )
-    fill(bridge, 1)
-    expect(bridge.last()).toEqual({ v: 1, type: 'end', id: ID, reason: 'overflow' })
+    const bridge = windowed()
+    emit(bridge, BRIDGE_MAX_UNACKED_FRAMES)
+    expect(eventsOf(bridge)).toHaveLength(BRIDGE_MAX_UNACKED_FRAMES)
+    emit(bridge, 1)
+    expect(bridge.last()).toEqual(OVERFLOW)
     expect(bridge.client.streams[0]?.unsubscribes).toBe(1)
   })
 
   it('reopens the window on ack', () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(subscribeFrame(ID, WINDOWED))
-    fill(bridge, BRIDGE_MAX_UNACKED_FRAMES)
-    bridge.host.receive(clientFrame({ type: 'ack', id: ID, seq: BRIDGE_MAX_UNACKED_FRAMES }))
-    fill(bridge, 1)
-    const events = bridge.frames().filter((frame) => frame.type === 'event')
-    expect(events).toHaveLength(BRIDGE_MAX_UNACKED_FRAMES + 1)
-    expect(events.at(-1)).toMatchObject({ seq: BRIDGE_MAX_UNACKED_FRAMES + 1 })
+    const bridge = windowed()
+    emit(bridge, BRIDGE_MAX_UNACKED_FRAMES)
+    ack(bridge, BRIDGE_MAX_UNACKED_FRAMES)
+    emit(bridge, 1)
+    expect(eventsOf(bridge)).toHaveLength(BRIDGE_MAX_UNACKED_FRAMES + 1)
+    expect(eventsOf(bridge).at(-1)).toMatchObject({ seq: BRIDGE_MAX_UNACKED_FRAMES + 1 })
   })
 
   it('acks only up to the seq it was given', () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(subscribeFrame(ID, WINDOWED))
-    fill(bridge, BRIDGE_MAX_UNACKED_FRAMES)
-    bridge.host.receive(clientFrame({ type: 'ack', id: ID, seq: 1 }))
-    fill(bridge, 1)
-    expect(bridge.frames().filter((frame) => frame.type === 'event')).toHaveLength(
-      BRIDGE_MAX_UNACKED_FRAMES + 1
-    )
-    fill(bridge, 1)
-    expect(bridge.last()).toEqual({ v: 1, type: 'end', id: ID, reason: 'overflow' })
+    const bridge = windowed()
+    emit(bridge, BRIDGE_MAX_UNACKED_FRAMES)
+    ack(bridge, 1)
+    emit(bridge, 1)
+    expect(eventsOf(bridge)).toHaveLength(BRIDGE_MAX_UNACKED_FRAMES + 1)
+    emit(bridge, 1)
+    expect(bridge.last()).toEqual(OVERFLOW)
   })
 
   it('ends on the unacked byte window well before the frame window is reached', () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(subscribeFrame(ID, WINDOWED))
-    const chunk = 'z'.repeat(BRIDGE_MAX_MESSAGE_BYTES - 1024)
+    const bridge = windowed()
     const ended = (): boolean => (bridge.posted.at(-1) ?? '').includes('"type":"end"')
     for (let index = 0; index < BRIDGE_MAX_UNACKED_FRAMES && !ended(); index += 1) {
-      bridge.client.streams[0]?.emit(chunk)
+      emit(bridge, 1, CHUNK)
     }
     const events = bridge.posted.length - 1
     expect(events).toBeLessThan(BRIDGE_MAX_UNACKED_FRAMES)
     const eventBytes = bridge.posted
       .slice(0, events)
       .reduce((total, json) => total + json.length, 0)
-    // Brackets the window: everything sent fits under it, and one more frame would not have.
+    // brackets the window: what was sent fits, and one more frame would not have
     expect(eventBytes).toBeLessThanOrEqual(BRIDGE_MAX_UNACKED_BYTES)
-    expect(eventBytes + chunk.length).toBeGreaterThan(BRIDGE_MAX_UNACKED_BYTES)
-    expect(bridge.last()).toEqual({ v: 1, type: 'end', id: ID, reason: 'overflow' })
+    expect(eventBytes + CHUNK.length).toBeGreaterThan(BRIDGE_MAX_UNACKED_BYTES)
+    expect(bridge.last()).toEqual(OVERFLOW)
   })
 
   it('reopens the byte window on ack, not just the frame window', () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(subscribeFrame(ID, WINDOWED))
-    const chunk = 'z'.repeat(BRIDGE_MAX_MESSAGE_BYTES - 1024)
-    // What fits under the byte window, which leaves the next frame of this size to overflow it.
-    const fits = Math.floor(BRIDGE_MAX_UNACKED_BYTES / (chunk.length + 128))
-    const events = (): BridgeHostMessage[] => bridge.frames().filter((f) => f.type === 'event')
-    const emit = (times: number): void => {
-      for (let index = 0; index < times; index += 1) {
-        bridge.client.streams[0]?.emit(chunk)
-      }
-    }
-    emit(fits)
-    expect(events()).toHaveLength(fits)
-    bridge.host.receive(clientFrame({ type: 'ack', id: ID, seq: fits }))
-    emit(fits)
-    // The frame window is nowhere near full, so releasing the acked bytes is the only thing that
-    // can let the second batch through.
+    const bridge = windowed()
+    const fits = Math.floor(BRIDGE_MAX_UNACKED_BYTES / (CHUNK.length + 128))
+    emit(bridge, fits, CHUNK)
+    expect(eventsOf(bridge)).toHaveLength(fits)
+    ack(bridge, fits)
+    emit(bridge, fits, CHUNK)
+    // the frame window stays far off, so only releasing the acked bytes lets batch two through
     expect(fits * 2).toBeLessThan(BRIDGE_MAX_UNACKED_FRAMES)
-    expect(events()).toHaveLength(fits * 2)
+    expect(eventsOf(bridge)).toHaveLength(fits * 2)
     expect(bridge.frames().some((frame) => frame.type === 'end')).toBe(false)
   })
 
   it('ends rather than posting an event the page would refuse as oversized', () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(subscribeFrame(ID, WINDOWED))
-    bridge.client.streams[0]?.emit('z'.repeat(BRIDGE_MAX_MESSAGE_BYTES))
-    expect(bridge.last()).toEqual({ v: 1, type: 'end', id: ID, reason: 'overflow' })
+    const bridge = windowed()
+    emit(bridge, 1, 'z'.repeat(BRIDGE_MAX_MESSAGE_BYTES))
+    expect(bridge.last()).toEqual(OVERFLOW)
   })
 
   it('keeps each stream on its own window', () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(subscribeFrame(ID, WINDOWED))
+    const bridge = windowed()
     bridge.host.receive(subscribeFrame(OTHER, WINDOWED))
-    for (let index = 0; index <= BRIDGE_MAX_UNACKED_FRAMES; index += 1) {
-      bridge.client.streams[0]?.emit({ n: index })
-    }
+    emit(bridge, BRIDGE_MAX_UNACKED_FRAMES + 1)
     bridge.client.streams[1]?.emit({ n: 0 })
     expect(bridge.last()).toEqual({ v: 1, type: 'event', id: OTHER, seq: 1, payload: { n: 0 } })
   })
 })
 
 describe('teardown', () => {
-  it('rejects every pending as delivery-unknown, ends every stream, and refuses later frames', async () => {
+  function busy(): Harness {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
+    request(bridge, ID)
     bridge.host.receive(subscribeFrame(OTHER))
+    return bridge
+  }
+
+  it('rejects every pending as delivery-unknown, ends every stream, and refuses later frames', async () => {
+    const bridge = busy()
     bridge.host.dispose()
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([
+    expect(framesAfterInit(bridge)).toEqual([
       {
         v: 1,
         type: 'error',
@@ -443,20 +404,17 @@ describe('teardown', () => {
       { v: 1, type: 'end', id: OTHER, reason: 'closed' }
     ])
     expect(bridge.client.streams[0]?.unsubscribes).toBe(1)
-    bridge.client.requests[0]?.resolve(rpcSuccess('wire-1', 'ok'))
+    bridge.client.requests[0]?.resolve(OK)
     bridge.client.streams[0]?.emit({ chunk: 'a' })
-    // Nothing reaches the client either: a page that outlived its host is a page the fence is for.
-    bridge.host.receive(clientFrame({ type: 'request', id: bridgeId(9), method: 'status.get' }))
+    request(bridge, bridgeId(9))
     bridge.host.receive(subscribeFrame(bridgeId(10)))
     bridge.host.receive(clientFrame({ type: 'notify', name: 'foreground' }))
     bridge.host.receive(clientFrame({ type: 'ready' }))
     await flushBridge()
-    // The `init` this session opened with, plus the two the disposal settled, and nothing since.
     expect(bridge.frames()).toHaveLength(3)
     expect(bridge.client.requests).toHaveLength(1)
     expect(bridge.client.streams).toHaveLength(1)
     expect(bridge.client.foregroundCalls).toEqual([])
-    // A view still posting into a disposed host is a leak, and the diagnostic is how it is found.
     expect(bridge.diagnostics).toEqual(
       Array.from({ length: 4 }, () => ({ kind: 'frame-after-dispose' }))
     )
@@ -472,29 +430,24 @@ describe('teardown', () => {
   })
 
   it('settles what the page owned on close without answering a page that said goodbye', async () => {
-    const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    bridge.host.receive(subscribeFrame(OTHER))
+    const bridge = busy()
     bridge.host.receive(clientFrame({ type: 'close' }))
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([])
+    expect(framesAfterInit(bridge)).toEqual([])
     expect(bridge.client.streams[0]?.unsubscribes).toBe(1)
-    bridge.client.requests[0]?.resolve(rpcSuccess('wire-1', 'ok'))
+    bridge.client.requests[0]?.resolve(OK)
     bridge.client.streams[0]?.emit({ chunk: 'a' })
     await flushBridge()
-    expect(bridge.frames().filter((frame) => frame.type !== 'init')).toEqual([])
+    expect(framesAfterInit(bridge)).toEqual([])
   })
 
   it('answers the document that loads in after a close, rather than latching shut', () => {
     const bridge = harness()
     bridge.host.receive(clientFrame({ type: 'close' }))
-    // The next page shares this host, and a host that had shut itself would leave its `ready`
-    // retrying forever with nothing posted and nothing logged.
     bridge.host.receive(clientFrame({ type: 'ready' }))
     expect(bridge.last().type).toBe('init')
     expect(bridge.client.stateListeners()).toBe(1)
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
+    request(bridge, ID)
     expect(bridge.client.requests).toHaveLength(1)
-    // Full service, not just an answered `ready`: the state fan-out reaches this document too.
     bridge.client.pushState('reconnecting')
     expect(bridge.last()).toMatchObject({ type: 'state', connection: { state: 'reconnecting' } })
     expect(bridge.diagnostics).toEqual([])
@@ -503,9 +456,7 @@ describe('teardown', () => {
   it('forwards no straggler from the document that said goodbye', () => {
     const bridge = harness()
     bridge.host.receive(clientFrame({ type: 'close' }))
-    // Frames the closed document posted before it went away. Forwarding one now would answer it
-    // into whichever document loads in next.
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
+    request(bridge, ID)
     bridge.host.receive(subscribeFrame(OTHER))
     bridge.host.receive(clientFrame({ type: 'notify', name: 'foreground' }))
     expect(bridge.client.requests).toHaveLength(0)
@@ -517,11 +468,10 @@ describe('teardown', () => {
     )
   })
 
+  // a `state` posted here would reach the replacement document before its own `init`
   it('posts nothing into a view that belongs to no document yet', () => {
     const bridge = harness()
     bridge.host.receive(clientFrame({ type: 'close' }))
-    // The client keeps running between documents, and this listener is still attached: a `state`
-    // posted now arrives in the replacement document before its own `init`.
     bridge.client.pushState('reconnecting')
     bridge.client.pushState('connected')
     expect(bridge.posted).toHaveLength(0)

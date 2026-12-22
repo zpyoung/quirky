@@ -12,13 +12,6 @@ import type {
 const DARK_FLOOR = 3
 const LIGHT_FLOOR = 4.5
 
-/**
- * A scope with the theme's two inputs and nothing else.
- *
- * The module is imported rather than evaluated: it is ordinary TypeScript, and the state it reads
- * is the scope handed to it, so a case builds the state it wants and passes it. The paint seam is a
- * no-op because what these cases read is the contrast decision, not the page's background.
- */
 function themeScope(term: TerminalDocumentThemeTarget | null = null) {
   const scope = createTerminalDocumentScope({ paintDocumentBackground: () => {} })
   scope.defaultTheme = { background: '#16171b', foreground: '#eceef2' }

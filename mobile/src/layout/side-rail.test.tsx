@@ -1,12 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { SideRailOnTopContext, SideRailProvider, useSideRailClaim } from './side-rail'
-
-vi.mock('react-native', () => ({
-  View: 'View',
-  StyleSheet: { create: (styles: unknown) => styles }
-}))
 
 function RailLabel(_props: { text: string }) {
   return null

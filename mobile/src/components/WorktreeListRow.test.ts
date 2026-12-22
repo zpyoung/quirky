@@ -1,15 +1,16 @@
 import {
   createElement,
   Fragment,
-  useCallback,
   useState,
+  type ComponentProps,
   type Dispatch,
   type SetStateAction
 } from 'react'
 import { Text } from 'react-native'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { WorktreeAgentRow } from './WorktreeAgentRow'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { WorktreeListRow } from './WorktreeListRow'
@@ -25,24 +26,6 @@ const { agentSpinnerRender, agentStateDotRender, metaGlyphsRender } = vi.hoisted
   metaGlyphsRender: vi.fn()
 }))
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Bell: 'Bell',
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight',
-  GitBranch: 'GitBranch',
-  GitPullRequest: 'GitPullRequest',
-  Monitor: 'Monitor',
-  Server: 'Server'
-}))
-
-vi.mock('../platform/haptics', () => ({ triggerMediumImpact: vi.fn() }))
 vi.mock('./AgentSpinner', () => ({
   AgentSpinner: (props: unknown) => {
     agentSpinnerRender(props)
@@ -69,49 +52,77 @@ vi.mock('./WorktreeMetaGlyphs', () => ({
 type TestItem = Worktree & { status: NonNullable<Worktree['status']> }
 
 const stableRepoIcon = { type: 'emoji', emoji: 'o' } as const
-let updateSibling: Dispatch<SetStateAction<number>> = () => undefined
+const noop = () => undefined
+let updateSibling: Dispatch<SetStateAction<number>> = noop
 
 const detailsFor = (compactWorktreeCards: boolean, newCardStyle: boolean) =>
   getWorktreeCardDetails(DEFAULT_WORKTREE_CARD_PROPERTIES, { compactWorktreeCards, newCardStyle })
 const ALL_DETAILS = detailsFor(false, false)
 const COMPACT = detailsFor(true, false)
 const NEW_CARD_STYLE = detailsFor(false, true)
+const STATUS_AND_UNREAD_ONLY = getWorktreeCardDetails(['status', 'unread'], {
+  compactWorktreeCards: false,
+  newCardStyle: false
+})
 
-function ListRowHarness({
-  item,
-  cardDetails = ALL_DETAILS,
-  hideRepo = false
-}: {
-  item: TestItem
-  cardDetails?: WorktreeCardDetails
-  hideRepo?: boolean
-}) {
+type RowProps = ComponentProps<typeof WorktreeListRow>
+
+function listRow(item: TestItem, props: Partial<RowProps> = {}) {
+  return createElement(WorktreeListRow, {
+    item,
+    isReadOnly: false,
+    repoColor: '#000000',
+    cardDetails: ALL_DETAILS,
+    agentActivityDisplayMode: 'compact',
+    status: item.status,
+    onPress: noop,
+    ...props
+  })
+}
+
+type HarnessProps = { item?: TestItem; cardDetails?: WorktreeCardDetails; hideRepo?: boolean }
+
+// Sibling state changes re-render the harness without changing the row's props,
+// exercising the row's React.memo bailout.
+function ListRowHarness({ item = baseItem, cardDetails, hideRepo = false }: HarnessProps) {
   const [sibling, setSibling] = useState(0)
   updateSibling = setSibling
-  const onPress = useCallback(() => undefined, [])
-  const onLongPress = useCallback(() => undefined, [])
-  const onToggleLineage = useCallback(() => undefined, [])
-
-  // Sibling state changes re-render the harness without changing the row's props,
-  // exercising the row's React.memo bailout.
   return createElement(
     Fragment,
     null,
     createElement(Text, null, sibling),
-    createElement(WorktreeListRow, {
-      item,
-      isReadOnly: false,
-      repoColor: '#000000',
+    listRow(item, {
       repoIcon: stableRepoIcon,
       hideRepo,
-      cardDetails,
-      agentActivityDisplayMode: 'compact',
-      status: item.status,
-      onPress,
-      onLongPress,
-      onToggleLineage
+      cardDetails: cardDetails ?? ALL_DETAILS,
+      onLongPress: noop,
+      onToggleLineage: noop
     })
   )
+}
+
+const ofType = (renderer: ReactTestRenderer, type: string) =>
+  renderer.root.findAll((node) => String(node.type) === type)
+const labelled = (renderer: ReactTestRenderer, label: string) =>
+  renderer.root.findAll((node) => node.props.accessibilityLabel === label)
+const textChildren = (renderer: ReactTestRenderer) =>
+  ofType(renderer, 'Text').map((node) => node.props.children)
+
+async function mountHarness(props: HarnessProps = {}) {
+  const renderer = await mountTreeAsync(createElement(ListRowHarness, props))
+  return {
+    rerender: (next: HarnessProps = {}) =>
+      act(async () => renderer.update(createElement(ListRowHarness, next))),
+    texts: () =>
+      textChildren(renderer)
+        .flat()
+        .filter((child): child is string => typeof child === 'string'),
+    joinedTexts: () => textChildren(renderer).map((children) => [children].flat().join('')),
+    ofType: (type: string) => ofType(renderer, type),
+    labelled: (label: string) => labelled(renderer, label),
+    textNode: (children: string) =>
+      ofType(renderer, 'Text').find((node) => node.props.children === children)
+  }
 }
 
 function agent(overrides: Partial<RuntimeWorktreeAgentRow> = {}): RuntimeWorktreeAgentRow {
@@ -133,6 +144,10 @@ function agent(overrides: Partial<RuntimeWorktreeAgentRow> = {}): RuntimeWorktre
   }
 }
 
+function agentRow(rowAgent: RuntimeWorktreeAgentRow, now = 2_000) {
+  return createElement(WorktreeAgentRow, { agent: rowAgent, depth: 0, now, unvisited: false })
+}
+
 const baseItem: TestItem = {
   worktreeId: 'worktree-1',
   repoId: 'repo-1',
@@ -151,45 +166,21 @@ const baseItem: TestItem = {
 }
 
 describe('memoized worktree rows', () => {
-  let renderer: ReactTestRenderer | null = null
-
   beforeEach(() => {
     agentSpinnerRender.mockClear()
     agentStateDotRender.mockClear()
     metaGlyphsRender.mockClear()
   })
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   it.each([false, true])('names the owner once (Project mode: %s)', async (hideRepo) => {
-    await act(async () => {
-      renderer = create(
-        createElement(WorktreeListRow, {
-          item: { ...baseItem, showProjectName: true, lineageDepth: 1 },
-          isReadOnly: false,
-          repoColor: '#000000',
-          hideRepo,
-          cardDetails: ALL_DETAILS,
-          agentActivityDisplayMode: 'compact',
-          status: 'active',
-          onPress: () => undefined
-        })
-      )
-    })
-    const ownerNames = renderer!.root
-      .findAllByType(Text)
-      .map((node) => node.props.children)
-      .filter((text) => text === baseItem.repo)
+    const item: TestItem = { ...baseItem, showProjectName: true, lineageDepth: 1 }
+    const renderer = await mountTreeAsync(listRow(item, { hideRepo }))
+    const ownerNames = textChildren(renderer).filter((text) => text === baseItem.repo)
     expect(ownerNames).toEqual([baseItem.repo])
   })
 
   it('skips an unrelated parent render but updates for live item fields', async () => {
-    await act(async () => {
-      renderer = create(createElement(ListRowHarness, { item: baseItem }))
-    })
+    const view = await mountHarness({ item: baseItem })
     expect(agentSpinnerRender).toHaveBeenCalledTimes(1)
 
     await act(async () => updateSibling((value) => value + 1))
@@ -203,111 +194,62 @@ describe('memoized worktree rows', () => {
       { ...baseItem, status: 'working' }
     ]
     for (const liveUpdate of liveUpdates) {
-      await act(async () => renderer!.update(createElement(ListRowHarness, { item: liveUpdate })))
+      await view.rerender({ item: liveUpdate })
       expect(agentSpinnerRender).toHaveBeenCalledTimes(++expectedRenders)
-      await act(async () => renderer!.update(createElement(ListRowHarness, { item: baseItem })))
+      await view.rerender({ item: baseItem })
       expect(agentSpinnerRender).toHaveBeenCalledTimes(++expectedRenders)
     }
   })
 
   it('skips a value-equal item and re-renders for callbacks and nested agent fields', async () => {
-    const onPress = () => undefined
-    const row = (item: TestItem, press = onPress) =>
-      createElement(WorktreeListRow, {
-        item,
-        isReadOnly: false,
-        repoColor: '#000000',
+    const row = (item: TestItem, onPress = noop) =>
+      listRow(item, {
         repoIcon: { type: 'emoji', emoji: 'o' },
         // A fresh but equal details object each render, as a parent re-render makes.
         cardDetails: { ...ALL_DETAILS },
-        agentActivityDisplayMode: 'compact',
-        status: item.status,
-        onPress: press
+        onPress
       })
-    await act(async () => {
-      renderer = create(row(baseItem))
-    })
+    const renderer = await mountTreeAsync(row(baseItem))
     expect(agentSpinnerRender).toHaveBeenCalledTimes(1)
 
     // A fresh parse of the same row, with a fresh repo icon object, is not a change.
-    await act(async () => renderer!.update(row(structuredClone(baseItem))))
+    await act(async () => renderer.update(row(structuredClone(baseItem))))
     expect(agentSpinnerRender).toHaveBeenCalledTimes(1)
 
     const nestedChange = structuredClone(baseItem)
     nestedChange.agents![0]!.lastAssistantMessage = 'Tests pass'
-    await act(async () => renderer!.update(row(nestedChange)))
+    await act(async () => renderer.update(row(nestedChange)))
     expect(agentSpinnerRender).toHaveBeenCalledTimes(2)
 
-    await act(async () => renderer!.update(row(nestedChange, () => undefined)))
+    await act(async () => renderer.update(row(nestedChange, () => undefined)))
     expect(agentSpinnerRender).toHaveBeenCalledTimes(3)
   })
 
   it('memoizes agent rows without hiding agent updates', async () => {
     const firstAgent = agent()
-    await act(async () => {
-      renderer = create(
-        createElement(WorktreeAgentRow, {
-          agent: firstAgent,
-          depth: 0,
-          now: 2_000,
-          unvisited: false
-        })
-      )
-    })
+    const renderer = await mountTreeAsync(agentRow(firstAgent))
     expect(agentStateDotRender).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      renderer!.update(
-        createElement(WorktreeAgentRow, {
-          agent: firstAgent,
-          depth: 0,
-          now: 2_000,
-          unvisited: false
-        })
-      )
-    })
+    await act(async () => renderer.update(agentRow(firstAgent)))
     expect(agentStateDotRender).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      renderer!.update(
-        createElement(WorktreeAgentRow, {
-          agent: agent({ state: 'working', workingMode: 'monitoring', updatedAt: 2_000 }),
-          depth: 0,
-          now: 2_000,
-          unvisited: false
-        })
-      )
-    })
+    const monitoring = agent({ state: 'working', workingMode: 'monitoring', updatedAt: 2_000 })
+    await act(async () => renderer.update(agentRow(monitoring)))
     expect(agentStateDotRender).toHaveBeenCalledTimes(2)
     expect(agentStateDotRender).toHaveBeenLastCalledWith({ state: 'monitoring' })
   })
 
   it('shows how long a silent agent row has gone without an update, keeping its task', async () => {
     const minute = 60_000
-    await act(async () => {
-      renderer = create(
-        createElement(WorktreeAgentRow, {
-          agent: agent({ stateStartedAt: 0, updatedAt: 200 * minute, hasLivePty: true }),
-          depth: 0,
-          now: 240 * minute,
-          unvisited: false
-        })
-      )
-    })
-    const texts = renderer!.root
-      .findAll((node) => String(node.type) === 'Text')
-      .map((node) => node.props.children)
-    expect(texts).toEqual(expect.arrayContaining(['Fix the list', 'No update in 40m']))
+    const silent = agent({ stateStartedAt: 0, updatedAt: 200 * minute, hasLivePty: true })
+    const renderer = await mountTreeAsync(agentRow(silent, 240 * minute))
+    expect(textChildren(renderer)).toEqual(
+      expect.arrayContaining(['Fix the list', 'No update in 40m'])
+    )
   })
 
   it('passes workspace monitoring mode to the status indicator', async () => {
-    await act(async () => {
-      renderer = create(
-        createElement(ListRowHarness, {
-          item: { ...baseItem, status: 'working', workingMode: 'monitoring' }
-        })
-      )
-    })
+    await mountHarness({ item: { ...baseItem, status: 'working', workingMode: 'monitoring' } })
 
     expect(agentSpinnerRender).toHaveBeenLastCalledWith({
       status: 'working',
@@ -316,60 +258,26 @@ describe('memoized worktree rows', () => {
   })
 
   it('names the host with a glyph that matches the host kind', async () => {
-    const textNodes = (): string[] =>
-      renderer!.root
-        .findAllByType('Text' as never)
-        .flatMap((node) => node.props.children)
-        .filter((child): child is string => typeof child === 'string')
+    const remote: TestItem = { ...baseItem, hostId: 'ssh:ssh-1', hostContextLabel: 'openclaw' }
+    const view = await mountHarness({ item: remote })
+    expect(view.texts()).toContain('openclaw')
+    expect(view.texts().some((text) => text.includes('Disconnected'))).toBe(false)
+    expect(view.ofType('Server')).toHaveLength(1)
 
-    await act(async () => {
-      renderer = create(
-        createElement(ListRowHarness, {
-          item: { ...baseItem, hostId: 'ssh:ssh-1', hostContextLabel: 'openclaw' }
-        })
-      )
-    })
-    expect(textNodes()).toContain('openclaw')
-    expect(textNodes().some((text) => text.includes('Disconnected'))).toBe(false)
-    expect(renderer!.root.findAllByType('Server' as never)).toHaveLength(1)
-
-    await act(async () =>
-      renderer!.update(
-        createElement(ListRowHarness, {
-          item: {
-            ...baseItem,
-            hostId: 'ssh:ssh-1',
-            hostContextLabel: 'openclaw',
-            hostContextHealthLabel: 'Disconnected'
-          }
-        })
-      )
-    )
+    await view.rerender({ item: { ...remote, hostContextHealthLabel: 'Disconnected' } })
     // Separate nodes: the name truncates while the health word stays whole.
-    expect(textNodes()).toEqual(expect.arrayContaining(['openclaw', '· Disconnected']))
-    const healthText = renderer!.root
-      .findAllByType('Text' as never)
-      .find((node) => node.props.children === '· Disconnected')
-    expect([healthText?.props.style].flat()).toContainEqual({ flexShrink: 0 })
-    const announcedBadges = renderer!.root.findAll(
-      (node) => node.props.accessibilityLabel === 'openclaw, Disconnected'
-    )
-    expect(announcedBadges).toHaveLength(1)
-    expect(renderer!.root.findAllByType('Monitor' as never)).toHaveLength(0)
+    expect(view.texts()).toEqual(expect.arrayContaining(['openclaw', '· Disconnected']))
+    expect([view.textNode('· Disconnected')?.props.style].flat()).toContainEqual({ flexShrink: 0 })
+    expect(view.labelled('openclaw, Disconnected')).toHaveLength(1)
+    expect(view.ofType('Monitor')).toHaveLength(0)
 
-    await act(async () =>
-      renderer!.update(
-        createElement(ListRowHarness, {
-          item: { ...baseItem, hostContextLabel: 'Local Mac' }
-        })
-      )
-    )
-    expect(textNodes()).toContain('Local Mac')
-    expect(renderer!.root.findAllByType('Monitor' as never)).toHaveLength(1)
+    await view.rerender({ item: { ...baseItem, hostContextLabel: 'Local Mac' } })
+    expect(view.texts()).toContain('Local Mac')
+    expect(view.ofType('Monitor')).toHaveLength(1)
 
-    await act(async () => renderer!.update(createElement(ListRowHarness, { item: baseItem })))
-    expect(textNodes()).not.toContain('Local Mac')
-    expect(renderer!.root.findAllByType('Monitor' as never)).toHaveLength(0)
+    await view.rerender({ item: baseItem })
+    expect(view.texts()).not.toContain('Local Mac')
+    expect(view.ofType('Monitor')).toHaveLength(0)
   })
 
   it("leaves out the PR, host and agents the desktop's card properties turn off", async () => {
@@ -379,64 +287,28 @@ describe('memoized worktree rows', () => {
       hostContextLabel: 'openclaw',
       linkedPR: { number: 7, state: 'open' }
     }
+    const view = await mountHarness({ item })
     const shown = () => ({
-      pr: renderer!.root.findAll((node) => String(node.type) === 'GitPullRequest').length,
-      host: renderer!.root.findAll((node) => String(node.type) === 'Server').length
-    })
-    await act(async () => {
-      renderer = create(createElement(ListRowHarness, { item }))
+      pr: view.ofType('GitPullRequest').length,
+      host: view.ofType('Server').length
     })
     expect(shown()).toEqual({ pr: 1, host: 1 })
 
-    await act(async () =>
-      renderer!.update(
-        createElement(ListRowHarness, {
-          item,
-          cardDetails: getWorktreeCardDetails(['status', 'unread'], {
-            compactWorktreeCards: false,
-            newCardStyle: false
-          })
-        })
-      )
-    )
+    await view.rerender({ item, cardDetails: STATUS_AND_UNREAD_ONLY })
     expect(shown()).toEqual({ pr: 0, host: 0 })
   })
 
   describe('Compact', () => {
-    const texts = (): string[] =>
-      renderer!.root
-        .findAllByType('Text' as never)
-        .flatMap((node) => node.props.children)
-        .filter((child): child is string => typeof child === 'string')
-    const repoChips = () =>
-      renderer!.root.findAll((node) => node.props.accessibilityLabel === 'Project quirky')
-    const render = async (
-      props: Partial<{
-        item: TestItem
-        cardDetails: WorktreeCardDetails
-        hideRepo: boolean
-      }> = {}
-    ) => {
-      const element = createElement(ListRowHarness, { item: baseItem, ...props })
-      await act(async () => {
-        if (renderer) {
-          renderer.update(element)
-        } else {
-          renderer = create(element)
-        }
-      })
-    }
-
     it('moves the repo into a title chip and drops the branch line, as the desktop does', async () => {
-      await render()
-      expect(texts()).toEqual(expect.arrayContaining(['quirky', 'feature/mobile-list']))
-      expect(repoChips()).toHaveLength(0)
+      const view = await mountHarness()
+      expect(view.texts()).toEqual(expect.arrayContaining(['quirky', 'feature/mobile-list']))
+      expect(view.labelled('Project quirky')).toHaveLength(0)
 
-      await render({ cardDetails: COMPACT })
-      expect(texts()).not.toContain('quirky')
-      expect(texts()).not.toContain('feature/mobile-list')
-      expect(texts()).toContain('mobile-list')
-      expect(repoChips()).toHaveLength(1)
+      await view.rerender({ cardDetails: COMPACT })
+      expect(view.texts()).not.toContain('quirky')
+      expect(view.texts()).not.toContain('feature/mobile-list')
+      expect(view.texts()).toContain('mobile-list')
+      expect(view.labelled('Project quirky')).toHaveLength(1)
     })
 
     it('drops the host and child badges with the meta row, keeping a remote host glyph', async () => {
@@ -446,75 +318,68 @@ describe('memoized worktree rows', () => {
         hostContextLabel: 'openclaw',
         lineageDepth: 1
       }
-      await render({ item })
-      expect(texts()).toEqual(expect.arrayContaining(['openclaw', 'Child']))
+      const view = await mountHarness({ item })
+      expect(view.texts()).toEqual(expect.arrayContaining(['openclaw', 'Child']))
 
-      await render({ item, cardDetails: COMPACT })
-      expect(texts()).not.toContain('openclaw')
-      expect(texts()).not.toContain('Child')
-      const glyphs = () => renderer!.root.findAll((node) => String(node.type) === 'Server')
-      expect(glyphs()).toHaveLength(1)
-      expect(
-        renderer!.root.findAll((node) => node.props.accessibilityLabel === 'openclaw')
-      ).toHaveLength(1)
+      await view.rerender({ item, cardDetails: COMPACT })
+      expect(view.texts()).not.toContain('openclaw')
+      expect(view.texts()).not.toContain('Child')
+      expect(view.ofType('Server')).toHaveLength(1)
+      expect(view.labelled('openclaw')).toHaveLength(1)
 
       // A remote row with no host label still gets the glyph, named generically.
-      await render({ item: { ...item, hostContextLabel: undefined }, cardDetails: COMPACT })
-      expect(glyphs()).toHaveLength(1)
-      expect(
-        renderer!.root.findAll((node) => node.props.accessibilityLabel === 'Remote host')
-      ).toHaveLength(1)
+      await view.rerender({
+        item: { ...item, hostContextLabel: undefined },
+        cardDetails: COMPACT
+      })
+      expect(view.ofType('Server')).toHaveLength(1)
+      expect(view.labelled('Remote host')).toHaveLength(1)
 
       // An older host's row carries only the resolved host the label pass stamped.
-      await render({
+      await view.rerender({
         item: { ...item, hostId: undefined, hostContextHostId: 'ssh:ssh-1' },
         cardDetails: COMPACT
       })
-      expect(glyphs()).toHaveLength(1)
+      expect(view.ofType('Server')).toHaveLength(1)
 
       // The new card style keeps the host badge in its meta row: one server icon, the badge's.
-      await render({ item, cardDetails: NEW_CARD_STYLE })
-      expect(glyphs()).toHaveLength(1)
-      expect(texts()).toContain('openclaw')
+      await view.rerender({ item, cardDetails: NEW_CARD_STYLE })
+      expect(view.ofType('Server')).toHaveLength(1)
+      expect(view.texts()).toContain('openclaw')
 
       // Local rows get no glyph, as the desktop shows none for local projects.
-      await render({ item: { ...item, hostId: 'local' }, cardDetails: COMPACT })
-      expect(glyphs()).toHaveLength(0)
-      expect(renderer!.root.findAll((node) => String(node.type) === 'Monitor')).toHaveLength(0)
+      await view.rerender({ item: { ...item, hostId: 'local' }, cardDetails: COMPACT })
+      expect(view.ofType('Server')).toHaveLength(0)
+      expect(view.ofType('Monitor')).toHaveLength(0)
     })
 
     it('leaves the chip out when the list is grouped by repo or the row is a folder', async () => {
-      await render({ cardDetails: COMPACT, hideRepo: true })
-      expect(repoChips()).toHaveLength(0)
+      const view = await mountHarness({ cardDetails: COMPACT, hideRepo: true })
+      expect(view.labelled('Project quirky')).toHaveLength(0)
 
-      await render({
+      await view.rerender({
         cardDetails: COMPACT,
         item: { ...baseItem, workspaceKind: 'folder-workspace' }
       })
-      expect(repoChips()).toHaveLength(0)
-      expect(texts()).toContain('Folder')
+      expect(view.labelled('Project quirky')).toHaveLength(0)
+      expect(view.texts()).toContain('Folder')
     })
 
     it('keeps the PR badge next to the repo chip', async () => {
-      await render({
+      const view = await mountHarness({
         cardDetails: COMPACT,
         item: { ...baseItem, linkedPR: { number: 7, state: 'open' } }
       })
-      expect(repoChips()).toHaveLength(1)
-      expect(renderer!.root.findAll((node) => String(node.type) === 'GitPullRequest')).toHaveLength(
-        1
-      )
-      const badgeTexts = renderer!.root
-        .findAllByType('Text' as never)
-        .map((node) => [node.props.children].flat().join(''))
-      expect(badgeTexts).toContain('#7')
+      expect(view.labelled('Project quirky')).toHaveLength(1)
+      expect(view.ofType('GitPullRequest')).toHaveLength(1)
+      expect(view.joinedTexts()).toContain('#7')
     })
 
     it('uses the chip under the new card style but keeps the branch line', async () => {
-      await render({ cardDetails: NEW_CARD_STYLE })
-      expect(repoChips()).toHaveLength(1)
-      expect(texts()).not.toContain('quirky')
-      expect(texts()).toContain('feature/mobile-list')
+      const view = await mountHarness({ cardDetails: NEW_CARD_STYLE })
+      expect(view.labelled('Project quirky')).toHaveLength(1)
+      expect(view.texts()).not.toContain('quirky')
+      expect(view.texts()).toContain('feature/mobile-list')
     })
   })
 
@@ -526,22 +391,20 @@ describe('memoized worktree rows', () => {
       linkedItems: [{ provider: 'jira', type: 'issue', number: 12, jiraIdentifier: 'QUIRKY-12' }]
     }
     const lastPresence = () => metaGlyphsRender.mock.lastCall?.[0].presence
-    await act(async () => {
-      renderer = create(createElement(ListRowHarness, { item }))
-    })
+    const view = await mountHarness({ item })
     expect(lastPresence()).toMatchObject({ jira: true, automation: true, cli: true })
 
-    await act(async () =>
-      renderer!.update(
-        createElement(ListRowHarness, {
-          item,
-          cardDetails: getWorktreeCardDetails(['status', 'unread'], {
-            compactWorktreeCards: false,
-            newCardStyle: false
-          })
-        })
-      )
-    )
+    await view.rerender({ item, cardDetails: STATUS_AND_UNREAD_ONLY })
     expect(lastPresence()).toMatchObject({ jira: false, automation: false, cli: false })
+  })
+
+  it.each([
+    { children: undefined, copy: null },
+    { children: 0, copy: null },
+    { children: 1, copy: '1 child' },
+    { children: 2, copy: '2 children' }
+  ])('offers the lineage toggle only with children: $children', async ({ children, copy }) => {
+    const row = await mountHarness({ item: { ...baseItem, lineageChildCount: children } })
+    expect(row.joinedTexts().filter((text) => /child/.test(text))).toEqual(copy ? [copy] : [])
   })
 })

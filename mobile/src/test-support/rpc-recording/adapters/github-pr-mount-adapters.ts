@@ -1,16 +1,14 @@
 import type { MountAdapter } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
+import { recordedResults } from '../recorded-sender'
 
 const WORKTREE = 'repo-9::/w'
 const PR_NUMBER = 12
 const FORK_REPO = { owner: 'fork-owner', repo: 'fork-repo', host: 'github.enterprise.test' }
+const forkRepo = (args: Record<string, unknown>) => (args.fork === true ? FORK_REPO : null)
 
-/**
- * The PR sidebar's `github.*` surface: seven reads and twelve mutations, all exported async
- * functions taking a client, so no React host is needed and the recorded state is each wrapper's
- * own `{ ok }` outcome. `fork` picks the arm that forwards a `prRepo` slug, which only the
- * allow-listed methods accept.
- */
+/** The PR sidebar's `github.*` senders. `fork` picks the arm that forwards a `prRepo` slug. */
 export function githubPrMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -19,154 +17,108 @@ export function githubPrMountAdapters(
       const reads = modules.load<typeof import('../../../session/github-pr-rpc')>(
         'mobile/src/session/github-pr-rpc.ts'
       )
-      const results: Record<string, unknown> = {}
-      function send(name: string, args: Record<string, unknown>): Promise<unknown> {
-        const prRepo = args.fork === true ? FORK_REPO : null
-        if (name === 'repo-slug') {
-          return reads.fetchGithubRepoSlug(client, WORKTREE)
-        }
-        if (name === 'hosted-review') {
-          return reads.fetchHostedReviewForBranch(client, WORKTREE, {
+      const send = actionTable<Promise<unknown>>('pr read action', {
+        'repo-slug': () => reads.fetchGithubRepoSlug(client, WORKTREE),
+        'hosted-review': () =>
+          reads.fetchHostedReviewForBranch(client, WORKTREE, {
             branch: 'feature',
             linkedGitHubPR: PR_NUMBER
-          })
-        }
-        if (name === 'pr-for-branch') {
-          return reads.fetchPRForBranch(client, WORKTREE, { branch: 'feature' })
-        }
-        if (name === 'work-item') {
-          return reads.fetchWorkItemDetails(client, WORKTREE, { prNumber: PR_NUMBER })
-        }
-        if (name === 'checks') {
-          return reads.fetchPRChecks(client, WORKTREE, {
+          }),
+        'pr-for-branch': () => reads.fetchPRForBranch(client, WORKTREE, { branch: 'feature' }),
+        'work-item': () => reads.fetchWorkItemDetails(client, WORKTREE, { prNumber: PR_NUMBER }),
+        checks: (args) =>
+          reads.fetchPRChecks(client, WORKTREE, {
             prNumber: PR_NUMBER,
             headSha: args.headSha === null ? null : 'head-sha-1',
-            prRepo
-          })
-        }
-        if (name === 'check-details') {
-          return reads.fetchPRCheckDetails(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'check-details': (args) =>
+          reads.fetchPRCheckDetails(client, WORKTREE, {
             checkRunId: 7,
             checkName: 'build',
             url: null,
-            prRepo
-          })
-        }
-        if (name === 'assignable') {
-          return reads.fetchAssignableUsers(client, WORKTREE)
-        }
-        throw new Error(`Unknown pr read action: ${name}`)
-      }
-      return {
-        action: (name, args) =>
-          send(name, args).then((value) => {
-            results[name] = value
-            return value
+            prRepo: forkRepo(args)
           }),
-        state: () => ({ ...results }),
-        dispose: () => {}
-      }
+        assignable: () => reads.fetchAssignableUsers(client, WORKTREE)
+      })
+      return recordedResults((args, name) => send(name, args))
     },
     'session.pr-mutations': ({ client }) => {
       const mutations = modules.load<typeof import('../../../session/github-pr-mutations')>(
         'mobile/src/session/github-pr-mutations.ts'
       )
-      const results: Record<string, unknown> = {}
-      function send(name: string, args: Record<string, unknown>): Promise<unknown> {
-        const prRepo = args.fork === true ? FORK_REPO : null
-        const slug = { owner: 'owner', repo: 'repo', commentId: 55 }
-        if (name === 'merge') {
-          return mutations.fetchMergePR(client, WORKTREE, {
+      const slug = { owner: 'owner', repo: 'repo', commentId: 55 }
+      const send = actionTable<Promise<unknown>>('pr mutation action', {
+        merge: (args) =>
+          mutations.fetchMergePR(client, WORKTREE, {
             prNumber: PR_NUMBER,
             method: 'squash',
-            prRepo
-          })
-        }
-        if (name === 'auto-merge') {
-          return mutations.fetchSetPRAutoMerge(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'auto-merge': (args) =>
+          mutations.fetchSetPRAutoMerge(client, WORKTREE, {
             prNumber: PR_NUMBER,
             enabled: true,
-            prRepo
-          })
-        }
-        if (name === 'close') {
-          return mutations.fetchUpdatePRState(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        close: (args) =>
+          mutations.fetchUpdatePRState(client, WORKTREE, {
             prNumber: PR_NUMBER,
             state: 'closed',
-            prRepo
-          })
-        }
-        if (name === 'request-reviewers') {
-          return mutations.fetchRequestPRReviewers(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'request-reviewers': (args) =>
+          mutations.fetchRequestPRReviewers(client, WORKTREE, {
             prNumber: PR_NUMBER,
             reviewers: ['octocat'],
-            prRepo
-          })
-        }
-        if (name === 'remove-reviewers') {
-          return mutations.fetchRemovePRReviewers(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'remove-reviewers': (args) =>
+          mutations.fetchRemovePRReviewers(client, WORKTREE, {
             prNumber: PR_NUMBER,
             reviewers: ['octocat'],
-            prRepo
-          })
-        }
-        if (name === 'rerun-checks') {
-          return mutations.fetchRerunPRChecks(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'rerun-checks': (args) =>
+          mutations.fetchRerunPRChecks(client, WORKTREE, {
             prNumber: PR_NUMBER,
             headSha: 'head-sha-1',
             failedOnly: true,
-            prRepo
-          })
-        }
-        if (name === 'reply') {
-          return mutations.fetchAddPRReviewCommentReply(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        reply: (args) =>
+          mutations.fetchAddPRReviewCommentReply(client, WORKTREE, {
             prNumber: PR_NUMBER,
             commentId: 55,
             body: 'recorded reply',
             threadId: 'thread-1',
             path: 'src/app.ts',
             line: 3,
-            prRepo
-          })
-        }
-        if (name === 'root-comment') {
-          return mutations.fetchAddIssueComment(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'root-comment': (args) =>
+          mutations.fetchAddIssueComment(client, WORKTREE, {
             prNumber: PR_NUMBER,
             body: 'recorded comment',
-            prRepo
-          })
-        }
-        if (name === 'resolve-thread') {
-          return mutations.fetchResolveReviewThread(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'resolve-thread': (args) =>
+          mutations.fetchResolveReviewThread(client, WORKTREE, {
             threadId: 'thread-1',
             resolve: true,
-            prRepo
-          })
-        }
-        if (name === 'edit-comment') {
-          return mutations.fetchUpdateIssueComment(client, { ...slug, body: 'edited' })
-        }
-        if (name === 'delete-comment') {
-          return mutations.fetchDeleteIssueComment(client, slug)
-        }
-        if (name === 'title') {
-          return mutations.fetchUpdatePRTitle(client, WORKTREE, {
+            prRepo: forkRepo(args)
+          }),
+        'edit-comment': () =>
+          mutations.fetchUpdateIssueComment(client, { ...slug, body: 'edited' }),
+        'delete-comment': () => mutations.fetchDeleteIssueComment(client, slug),
+        title: (args) =>
+          mutations.fetchUpdatePRTitle(client, WORKTREE, {
             prNumber: PR_NUMBER,
             title: 'Recorded title',
-            prRepo
+            prRepo: forkRepo(args)
           })
-        }
-        throw new Error(`Unknown pr mutation action: ${name}`)
-      }
-      return {
-        action: (name, args) =>
-          send(name, args).then((value) => {
-            results[name] = value
-            return value
-          }),
-        state: () => ({ ...results }),
-        dispose: () => {}
-      }
+      })
+      return recordedResults((args, name) => send(name, args))
     },
     'session.pr-triage-launch': ({ client }) => {
       const launch = modules.load<typeof import('../../../session/pr-ai-triage-launch')>(
@@ -200,21 +152,18 @@ export function githubPrMountAdapters(
       let repoContext: unknown = 'unread'
       let identity: unknown = 'unread'
       return {
-        action(name) {
-          if (name === 'repo-context') {
-            return context.loadMobilePrRepoContext(client, WORKTREE).then((value) => {
+        action: actionTable('pr branch context action', {
+          'repo-context': () =>
+            context.loadMobilePrRepoContext(client, WORKTREE).then((value) => {
               repoContext = value
               return value
-            })
-          }
-          if (name === 'identity') {
-            return context.loadMobilePrBranchIdentity(client, WORKTREE).then((value) => {
+            }),
+          identity: () =>
+            context.loadMobilePrBranchIdentity(client, WORKTREE).then((value) => {
               identity = value
               return value
             })
-          }
-          throw new Error(`Unknown pr branch context action: ${name}`)
-        },
+        }),
         state: () => ({ repoContext, identity }),
         dispose: () => {}
       }

@@ -108,10 +108,7 @@ function goldenPath(directory: string, id: string): string {
   }
   return join(directory, `${id}.json`)
 }
-/**
- * Replay passes only if the committed file is exactly what `rpc:record` would write for this run, so
- * nothing the file carries (a leftover key, a stale pool entry, a hand edit) goes uncompared.
- */
+/** Exact text, so nothing in the file goes uncompared. */
 export async function expectGoldenFile(
   directory: string,
   id: string,

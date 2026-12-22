@@ -94,46 +94,13 @@ const DEFAULT_ANSI_PALETTE: readonly TerminalViewRgb[] = buildDefaultAnsiPalette
  *  hand-edited settings value like `background: 'darkslategray'` renders on
  *  a visible pane but falls back to the slot default in the hidden reply. */
 export function parseCssColor(css: string): ParsedCssColor | null {
-  if (/^#[\da-f]{3,8}$/i.test(css)) {
-    switch (css.length) {
-      case 4:
-        return {
-          rgb: [
-            Number.parseInt(css.slice(1, 2).repeat(2), 16),
-            Number.parseInt(css.slice(2, 3).repeat(2), 16),
-            Number.parseInt(css.slice(3, 4).repeat(2), 16)
-          ],
-          alpha: 0xff
-        }
-      case 5:
-        return {
-          rgb: [
-            Number.parseInt(css.slice(1, 2).repeat(2), 16),
-            Number.parseInt(css.slice(2, 3).repeat(2), 16),
-            Number.parseInt(css.slice(3, 4).repeat(2), 16)
-          ],
-          alpha: Number.parseInt(css.slice(4, 5).repeat(2), 16)
-        }
-      case 7:
-        return {
-          rgb: [
-            Number.parseInt(css.slice(1, 3), 16),
-            Number.parseInt(css.slice(3, 5), 16),
-            Number.parseInt(css.slice(5, 7), 16)
-          ],
-          alpha: 0xff
-        }
-      case 9:
-        return {
-          rgb: [
-            Number.parseInt(css.slice(1, 3), 16),
-            Number.parseInt(css.slice(3, 5), 16),
-            Number.parseInt(css.slice(5, 7), 16)
-          ],
-          alpha: Number.parseInt(css.slice(7, 9), 16)
-        }
-      default:
-        return null
+  if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(css)) {
+    const digits = css.length <= 5 ? css.slice(1).replace(/./g, '$&$&') : css.slice(1)
+    const channel = (index: number): number =>
+      Number.parseInt(digits.slice(index * 2, index * 2 + 2), 16)
+    return {
+      rgb: [channel(0), channel(1), channel(2)],
+      alpha: digits.length === 8 ? channel(3) : 0xff
     }
   }
   const rgbaMatch = css.match(

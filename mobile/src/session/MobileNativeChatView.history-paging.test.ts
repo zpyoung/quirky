@@ -2,46 +2,19 @@ import { act } from 'react-test-renderer'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import {
   installChatViewHooks,
+  advance,
   assistantTurn,
-  hostType,
+  hosts,
+  labelled,
   list,
   pageScroller,
   platform,
   render,
-  root,
   scrollEvent,
   scrollToEnd,
   scrollToOffset,
   update
 } from './MobileNativeChatView.harness.test-fixture'
-
-vi.mock('react-native', async () => {
-  const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return reactNativeStub()
-})
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
-vi.mock('react-native-gesture-handler', async () => {
-  const { gestureHandlerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return gestureHandlerStub()
-})
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: 'ArrowDown',
-  ChevronsDownUp: 'ChevronsDownUp',
-  ChevronsUpDown: 'ChevronsUpDown',
-  Square: 'Square'
-}))
-vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
-vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
-vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
-vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'ChatPermission' }))
-vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'ChatQuestion' }))
-vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
-vi.mock('./MobileNativeChatComposer', async () => {
-  const { composerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return composerStub()
-})
 
 describe('MobileNativeChatView: history paging and anchoring', () => {
   installChatViewHooks()
@@ -54,13 +27,7 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
 
     act(() => {
       list().props.onScrollBeginDrag?.({})
-      list().props.onScroll({
-        nativeEvent: {
-          contentOffset: { y: 40 },
-          contentSize: { height: 1_200 },
-          layoutMeasurement: { height: 500 }
-        }
-      })
+      list().props.onScroll(scrollEvent(40, 1_200))
       list().props.onContentSizeChange(320, 950)
     })
 
@@ -71,47 +38,29 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
 
   it('resumes following when the drag that paged in history ends at the tail', async () => {
     vi.useFakeTimers()
-    try {
-      // A chat shorter than the screen: its top and its tail are the same place.
-      const shortChat = {
-        contentOffset: { y: 0 },
-        contentSize: { height: 400 },
-        layoutMeasurement: { height: 500 }
-      }
-      const folded = [assistantTurn('a1', 'Short history')]
-      const onLoadEarlier = vi.fn()
-      await render({ folded, hasMore: true, onLoadEarlier })
+    // A chat shorter than the screen: its top and its tail are the same place.
+    const shortChat = scrollEvent(0, 400)
+    const folded = [assistantTurn('a1', 'Short history')]
+    const onLoadEarlier = vi.fn()
+    await render({ folded, hasMore: true, onLoadEarlier })
 
-      act(() => {
-        list().props.onScrollBeginDrag?.({})
-        list().props.onScroll({ nativeEvent: shortChat })
-        list().props.onScrollEndDrag?.({ nativeEvent: shortChat })
-      })
-      await act(async () => {
-        vi.advanceTimersByTime(200)
-      })
-      act(() => list().props.onContentSizeChange(320, 950))
+    act(() => {
+      list().props.onScrollBeginDrag?.({})
+      list().props.onScroll(shortChat)
+      list().props.onScrollEndDrag?.(shortChat)
+    })
+    await advance(200)
+    act(() => list().props.onContentSizeChange(320, 950))
 
-      expect(onLoadEarlier).toHaveBeenCalledOnce()
-      expect(scrollToOffset).toHaveBeenLastCalledWith({ animated: false, offset: 950 })
-      expect(
-        root().findAll((node) => node.props.accessibilityLabel === 'Scroll to latest')
-      ).toHaveLength(0)
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(onLoadEarlier).toHaveBeenCalledOnce()
+    expect(scrollToOffset).toHaveBeenLastCalledWith({ animated: false, offset: 950 })
+    expect(labelled('Scroll to latest')).toHaveLength(0)
   })
 
   it('pages in history only from a scroll the reader made', async () => {
     const onLoadEarlier = vi.fn()
     await render({ folded: [assistantTurn('a1', 'Latest')], hasMore: true, onLoadEarlier })
-    const nearTop = {
-      nativeEvent: {
-        contentOffset: { y: 40 },
-        contentSize: { height: 520 },
-        layoutMeasurement: { height: 500 }
-      }
-    }
+    const nearTop = scrollEvent(40, 520)
 
     // The tail pin of a chat barely taller than the screen reports an offset near the top too.
     act(() => list().props.onScroll(nearTop))
@@ -137,13 +86,17 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
     const observers = new Set<(entries: unknown[]) => void>()
     // The browser's resize step, before paint; RN Web's size report comes a task later.
     const resized = () => act(() => observers.forEach((deliver) => deliver([])))
-    const page = () => root().find((node) => hostType(node) === 'ScrollView')
+    const page = () => hosts('ScrollView')[0]!
     const loadEarlier = () =>
-      root().find(
-        (node) =>
-          hostType(node) === 'Pressable' &&
-          node.findAll((text) => text.props.children === 'Load earlier messages').length > 0
-      )
+      hosts('Pressable').find(
+        (node) => node.findAll((text) => text.props.children === 'Load earlier messages').length > 0
+      )!
+    const threeTurns = () => ({ folded: ['a1', 'a2', 'a3'].map((id) => assistantTurn(id, id)) })
+    const stubSafari = () =>
+      vi.stubGlobal('navigator', {
+        userAgent:
+          'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/604.1'
+      })
 
     beforeEach(() => {
       platform.OS = 'web'
@@ -213,9 +166,7 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
       pageScroller.scrollHeight = 6_000
       resized()
       expect(scrollToOffset).toHaveBeenCalledTimes(3)
-      expect(
-        root().findAll((node) => node.props.accessibilityLabel === 'Scroll to latest')
-      ).toHaveLength(1)
+      expect(labelled('Scroll to latest')).toHaveLength(1)
 
       // Back at the end it follows again, and a smaller viewport pins to the live end.
       scrollTo(5_500, 6_000)
@@ -232,7 +183,7 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
       const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
       vi.stubGlobal('navigator', { userAgent: 'Chrome' })
       const browserHolds = () => pageScroller.style.overflowAnchor === 'auto'
-      await render({ folded: ['a1', 'a2', 'a3'].map((id) => assistantTurn(id, id)) })
+      await render(threeTurns())
       scrollTo(500, 1_000)
       resized()
       pageScroller.input('wheel')
@@ -260,11 +211,8 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
 
     it('detaches a following reader who drags up slowly, one pixel per scroll event', async () => {
       // iOS, where it happened: WebKit has no anchoring, so every move that isn't a clamp is the reader's.
-      vi.stubGlobal('navigator', {
-        userAgent:
-          'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/604.1'
-      })
-      await render({ folded: ['a1', 'a2', 'a3'].map((id) => assistantTurn(id, id)) })
+      stubSafari()
+      await render(threeTurns())
       scrollTo(500, 1_000)
       resized()
       const pins = scrollToOffset.mock.calls.length
@@ -280,11 +228,8 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
     })
 
     it('resumes following after a slow one-pixel return to the end on Safari', async () => {
-      vi.stubGlobal('navigator', {
-        userAgent:
-          'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/604.1'
-      })
-      await render({ folded: ['a1', 'a2', 'a3'].map((id) => assistantTurn(id, id)) })
+      stubSafari()
+      await render(threeTurns())
       scrollTo(500, 1_000)
       resized()
       // Deliver the initial pin's own scroll before the reader moves.
@@ -309,7 +254,7 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
     it.each([false, true])(
       'leaves a parked reader parked when a collapse below them clamps the page onto its end (finger down: %s)',
       async (fingerDown) => {
-        await render({ folded: ['a1', 'a2', 'a3'].map((id) => assistantTurn(id, id)) })
+        await render(threeTurns())
         scrollTo(500, 1_000)
         resized()
         // Parked 29 px short of the end by the reader's own wheel.

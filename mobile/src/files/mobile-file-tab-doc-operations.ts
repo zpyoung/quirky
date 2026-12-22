@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant, rpcResultVariants } from '../transport/rpc-operation-result-reader'
 import {
   fileTabBinaryDiffSchema,
@@ -30,38 +30,26 @@ import {
  * whose arm set is a wire surface: a `kind` this build has not heard of takes the binary arm, which
  * is the branch main's `kind !== 'text'` already sent it down.
  */
-export const fileTabDiffRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.file-tab-diff',
-    method: 'git.diff',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariants<'file-tab-text-diff' | 'file-tab-binary-diff', MobileFileTabDiff>([
-      rpcResultVariant('file-tab-text-diff', fileTabTextDiffSchema),
-      rpcResultVariant('file-tab-binary-diff', fileTabBinaryDiffSchema)
-    ])
-  })
-)
+export const fileTabDiffRead = rpcResultOrThrowMessage({
+  name: 'git.file-tab-diff',
+  method: 'git.diff',
+  read: rpcResultVariants<'file-tab-text-diff' | 'file-tab-binary-diff', MobileFileTabDiff>([
+    rpcResultVariant('file-tab-text-diff', fileTabTextDiffSchema),
+    rpcResultVariant('file-tab-binary-diff', fileTabBinaryDiffSchema)
+  ])
+})
 
-export const fileTabTextRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.file-tab-text',
-    method: 'files.read',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('file-tab-text', fileTabTextSchema)
-  })
-)
+export const fileTabTextRead = rpcResultOrThrowMessage({
+  name: 'files.file-tab-text',
+  method: 'files.read',
+  read: rpcResultVariant('file-tab-text', fileTabTextSchema)
+})
 
-export const fileTabImageRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.file-tab-image',
-    method: 'files.readPreview',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('file-tab-image', fileTabImageSchema)
-  })
-)
+export const fileTabImageRead = rpcResultOrThrowMessage({
+  name: 'files.file-tab-image',
+  method: 'files.readPreview',
+  read: rpcResultVariant('file-tab-image', fileTabImageSchema)
+})
 
 /** What a file tab reads with, named from an operation so no module names the raw port. */
 export type MobileFileTabDocRpcSender = Parameters<typeof fileTabTextRead.request>[0]

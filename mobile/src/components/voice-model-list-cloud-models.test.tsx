@@ -1,26 +1,7 @@
-import { createElement, type ReactNode } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  const host =
-    (name: string) =>
-    ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement(name, props, children)
-  return {
-    ActivityIndicator: host('ActivityIndicator'),
-    Pressable: host('Pressable'),
-    Text: host('Text'),
-    View: host('View'),
-    StyleSheet: { create: (styles: unknown) => styles }
-  }
-})
-vi.mock('lucide-react-native', () => ({
-  Check: () => null,
-  Download: () => null,
-  Trash2: () => null
-}))
+import { createElement } from 'react'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 
 import { VoiceModelList } from './VoiceModelList'
 import { cloudModelNeedsKey, type MobileSpeechModel } from '../dictation/mobile-dictation-setup'
@@ -33,32 +14,23 @@ function cloud(id: string, status: MobileSpeechModel['status']): MobileSpeechMod
 
 // #31174: a cloud-only host (a managed SSH server) lists only OpenAI rows.
 describe('VoiceModelList cloud models', () => {
-  let renderer: ReactTestRenderer | null = null
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   function render(models: MobileSpeechModel[], selectedModelId = '') {
     const onUseModel = vi.fn<(model: MobileSpeechModel) => void>()
-    act(() => {
-      renderer = create(
-        createElement(VoiceModelList, {
-          setup: dictationSetupSchema.parse({
-            enabled: true,
-            dictationMode: 'toggle',
-            selectedModelId,
-            models
-          }),
-          disabled: false,
-          busyAction: null,
-          onUseModel,
-          onDownload: vi.fn(),
-          onDelete: vi.fn()
-        })
-      )
-    })
-    const root = renderer!.root
+    const { root } = mountTree(
+      createElement(VoiceModelList, {
+        setup: dictationSetupSchema.parse({
+          enabled: true,
+          dictationMode: 'toggle',
+          selectedModelId,
+          models
+        }),
+        disabled: false,
+        busyAction: null,
+        onUseModel,
+        onDownload: vi.fn(),
+        onDelete: vi.fn()
+      })
+    )
     const texts = root.findAll((n) => String(n.type) === 'Text').map((n) => n.props.children)
     const pressables = root.findAll((n) => String(n.type) === 'Pressable')
     return { texts, pressables, onUseModel }

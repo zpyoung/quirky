@@ -31,7 +31,10 @@ export function firstLayoutLeafId(node: TerminalPaneLayoutNode | null): string |
   return node.type === 'leaf' ? node.leafId : firstLayoutLeafId(node.first)
 }
 
-export function layoutContainsLeafId(node: TerminalPaneLayoutNode | null, leafId: string): boolean {
+export function layoutContainsLeafId(
+  node: TerminalPaneLayoutNode | null | undefined,
+  leafId: string
+): boolean {
   if (!node) {
     return false
   }
@@ -39,6 +42,20 @@ export function layoutContainsLeafId(node: TerminalPaneLayoutNode | null, leafId
     return node.leafId === leafId
   }
   return layoutContainsLeafId(node.first, leafId) || layoutContainsLeafId(node.second, leafId)
+}
+
+/** How often each leaf id appears; a count above one marks a corrupt layout. */
+export function collectLayoutLeafCounts(
+  node: TerminalPaneLayoutNode,
+  counts = new Map<string, number>()
+): Map<string, number> {
+  if (node.type === 'leaf') {
+    counts.set(node.leafId, (counts.get(node.leafId) ?? 0) + 1)
+    return counts
+  }
+  collectLayoutLeafCounts(node.first, counts)
+  collectLayoutLeafCounts(node.second, counts)
+  return counts
 }
 
 /** The tree without `leafId`; its parent split collapses into the sibling. */

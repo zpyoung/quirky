@@ -3,6 +3,7 @@ import { mountFixture } from '../recorder-fixture-shape'
 import type { operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter, MountContext } from '../recording-scenario'
 import type { TerminalModes } from '../../../terminal/terminal-webview-contract'
+import { actionTable } from '../action-table'
 
 const HANDLE = 'terminal-1'
 const DEVICE_TOKEN = 'device-token-1'
@@ -19,25 +20,7 @@ const PTY_MODES: TerminalModes = {
   modifyOtherKeys: 0
 }
 
-/**
- * What the session screen's terminal input surface puts on the wire: the composed draft send, the
- * live keystroke send, the clipboard paste that rides on the same method, and the repo read that
- * resolves which connection a workspace's terminal lives on.
- *
- * The device state these hooks read is real rather than declared. The pasteboard is the engine's
- * per-recording fixture, so the bytes a paste reads are the bytes a recorded copy put there one
- * action earlier — the same sequence a phone performs. The draft store is the product's own
- * `useBufferedTerminalDrafts`, mounted in the same tree, so the text a send clears and a refusal
- * restores is state the recording drove rather than a stand-in.
- *
- * Only the clipboard's text path is driven. Its image path decodes a raster on a canvas and stages
- * it on expo-file-system, and neither is substituted: recording it would mean inventing image and
- * file-system behaviour, which is not what this oracle
- * is evidence of. The send both paths reach is the same expression, and the text path reaches it.
- *
- * Mounted through `hookScreenMount` for its crash boundary: a reply partition that takes a hook's
- * effect down is the recording, not a suite failure.
- */
+/** Only the clipboard text path: the image path needs a canvas. */
 export function sessionTerminalInputMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -119,18 +102,12 @@ function mountTerminalClipboard(
   }, effect)
 
   return {
-    action(name: string, args: Record<string, unknown>) {
-      if (name === 'mount') {
-        return screen.mount()
-      }
-      if (name === 'copy') {
-        return selection!.handleSelectionCopy(HANDLE, String(args.text ?? 'echo hi'))
-      }
-      if (name === 'paste') {
-        return paste!()
-      }
-      if (name === 'connection') {
-        return selection!.getActiveWorktreeConnectionId().then(
+    action: actionTable('terminal clipboard action', {
+      mount: () => screen.mount(),
+      copy: (args) => selection!.handleSelectionCopy(HANDLE, String(args.text ?? 'echo hi')),
+      paste: () => paste!(),
+      connection: () =>
+        selection!.getActiveWorktreeConnectionId().then(
           (value: unknown) => {
             connectionId = value
             return value
@@ -140,9 +117,7 @@ function mountTerminalClipboard(
             throw error
           }
         )
-      }
-      throw new Error(`Unknown terminal clipboard action: ${name}`)
-    },
+    }),
     state: () => ({ connectionId, pasteOutcome, crash: screen.crash() }),
     dispose: () => {
       takeover.resetWorkerTerminalTakeoverReportsForTest()
@@ -215,27 +190,21 @@ function mountTerminalInputSend(
   }, effect)
 
   return {
-    action(name: string, args: Record<string, unknown>) {
-      if (name === 'mount') {
-        return screen.mount()
-      }
-      if (name === 'type') {
+    action: actionTable('terminal input send action', {
+      mount: () => screen.mount(),
+      type: (args) => {
         drafts!.setInput(String(args.text ?? 'ls -la'))
         return screen.update()
-      }
-      if (name === 'send') {
-        return actions!.handleSend()
-      }
-      if (name === 'live') {
-        return actions!
+      },
+      send: () => actions!.handleSend(),
+      live: (args) =>
+        actions!
           .sendLiveTerminalInput(HANDLE, String(args.bytes ?? 'ls'))
           .then((value: unknown) => {
             liveAccepted = value
             return value
           })
-      }
-      throw new Error(`Unknown terminal input send action: ${name}`)
-    },
+    }),
     state: () => ({
       input: drafts?.input ?? null,
       sending: sendingRef.current,

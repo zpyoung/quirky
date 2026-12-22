@@ -1,56 +1,24 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import { MobileOnboardingPage } from './MobileOnboardingPage'
+import { mountWithoutConsoleErrors } from './onboarding-mount.test-fixture'
 
 vi.mock('react-native', async () => {
-  const React = await import('react')
-  class AnimatedValue {
-    interpolate() {
-      return 0
-    }
-    setValue() {}
-  }
-  return {
+  const { onboardingAnimationStub } = await import('./onboarding-mount.test-fixture')
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     AccessibilityInfo: {
       addEventListener: vi.fn(() => ({ remove: vi.fn() })),
       isReduceMotionEnabled: vi.fn(() => Promise.resolve(true))
     },
-    ActivityIndicator: 'ActivityIndicator',
-    Animated: {
-      Value: AnimatedValue,
-      View: 'AnimatedView',
-      delay: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
-      loop: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
-      parallel: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
-      sequence: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
-      timing: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() }))
-    },
-    Easing: { cubic: (t: number) => t, in: (e: unknown) => e, out: (e: unknown) => e },
-    Image: 'Image',
-    Pressable: 'Pressable',
-    ScrollView: ({ children, ...props }: { children?: unknown }) =>
-      React.createElement('ScrollView', props, children),
-    StyleSheet: { create: (styles: unknown) => styles },
-    Text: 'Text',
-    View: 'View'
-  }
+    ...onboardingAnimationStub()
+  })
 })
-
-vi.mock('lucide-react-native', () => ({
-  MessageSquare: 'MessageSquare'
-}))
 
 vi.mock('../components/QuirkyLogo', () => ({ QuirkyLogo: 'QuirkyLogo' }))
 
 describe('MobileOnboardingPage', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    vi.restoreAllMocks()
-  })
+  let renderer: ReactTestRenderer
 
   async function renderPage(
     step: 'session-view' | 'notifications',
@@ -58,36 +26,28 @@ describe('MobileOnboardingPage', () => {
   ) {
     const onSessionChoice = vi.fn()
     const onNotificationChoice = vi.fn()
-    const consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
-      if (typeof args[0] !== 'string' || !args[0].includes('react-test-renderer is deprecated')) {
-        throw new Error(String(args[0]))
-      }
-    })
-    await act(async () => {
-      renderer = create(
-        createElement(MobileOnboardingPage, {
-          step,
-          width: 390,
-          active: options.active ?? true,
-          busyChoice: options.busyChoice ?? null,
-          error: null,
-          onSessionChoice,
-          onNotificationChoice
-        })
-      )
-    })
-    consoleError.mockRestore()
+    renderer = await mountWithoutConsoleErrors(
+      createElement(MobileOnboardingPage, {
+        step,
+        width: 390,
+        active: options.active ?? true,
+        busyChoice: options.busyChoice ?? null,
+        error: null,
+        onSessionChoice,
+        onNotificationChoice
+      })
+    )
     return { onSessionChoice, onNotificationChoice }
   }
 
   function button(label: string) {
-    return renderer!.root.find(
+    return renderer.root.find(
       (node) => node.type === 'Pressable' && node.props.accessibilityLabel === label
     )
   }
 
   function collectText(): string {
-    return renderer!.root
+    return renderer.root
       .findAllByType('Text')
       .flatMap((node) => node.props.children)
       .join(' ')
@@ -119,7 +79,7 @@ describe('MobileOnboardingPage', () => {
     expect(copy).toContain('Enable notifications')
     expect(copy).toContain('Codex finished')
     expect(copy).toContain('Claude needs input')
-    expect(renderer!.root.findByProps({ testID: 'notification-onboarding-preview' })).toBeTruthy()
+    expect(renderer.root.findByProps({ testID: 'notification-onboarding-preview' })).toBeTruthy()
   })
 
   it('disables both notification choices while permission is pending', async () => {
@@ -133,7 +93,7 @@ describe('MobileOnboardingPage', () => {
 
   it('hides an off-screen page from assistive technology', async () => {
     await renderPage('notifications', { active: false })
-    const scrollView = renderer!.root.findByType('ScrollView')
+    const scrollView = renderer.root.findByType('ScrollView')
 
     expect(scrollView.props.accessibilityElementsHidden).toBe(true)
     expect(scrollView.props.importantForAccessibility).toBe('no-hide-descendants')

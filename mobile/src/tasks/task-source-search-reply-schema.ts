@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
 import { linearIssueRowSchema } from './task-item-detail-reply-schema'
+import {
+  salvagedNullableText,
+  salvagedNumber,
+  salvagedText
+} from '../transport/salvaged-reply-fields'
 
 // The Smart workspace-source picker's provider reads: per-repo search, and the single-item lookups
 // a pasted link or number resolves to. Checked against
@@ -12,19 +17,16 @@ import { linearIssueRowSchema } from './task-item-detail-reply-schema'
 // through a guard or rendered as text, so typing them is enough and requiring one would drop a row
 // for a member no reader can crash on. `labels` is the exception and is required — see below.
 
-const itemText = (name: string) => salvagedOptional(name, z.string())
-const itemCount = (name: string) => salvagedOptional(name, z.number())
-
 /** A provider work-item row, typed but not required. `repoId` is stamped by the caller, never
  *  read off the reply. */
 const workItemRow = z.looseObject({
-  id: itemText('id'),
-  type: itemText('type'),
-  number: itemCount('number'),
-  title: itemText('title'),
-  state: itemText('state'),
-  url: itemText('url'),
-  updatedAt: itemText('updatedAt'),
+  id: salvagedText('id'),
+  type: salvagedText('type'),
+  number: salvagedNumber('number'),
+  title: salvagedText('title'),
+  state: salvagedText('state'),
+  url: salvagedText('url'),
+  updatedAt: salvagedText('updatedAt'),
   // Required: both label editors read `item.source.labels.filter(...)` with no guard
   // (use-mobile-tasks-hosted-metadata-actions.tsx:154,
   // use-mobile-tasks-gitlab-github-status-actions.tsx:107), and `labels: string[]` is non-optional
@@ -33,7 +35,7 @@ const workItemRow = z.looseObject({
   labels: salvagingArray(z.string()),
   // Tri-state and preserved: GitHubWorkItem/GitLabWorkItem declare `author: string | null`, and
   // the row renderer shows an explicit null differently from a host that never reported one.
-  author: salvagedOptional('author', z.string().nullable())
+  author: salvagedNullableText('author')
 })
 
 /**
@@ -69,7 +71,7 @@ export const taskGitLabWorkItemListSchema = z.looseObject({
   totalPages: salvagedOptional('totalPages', z.number().int().nonnegative()),
   error: salvagedOptional(
     'error',
-    z.looseObject({ type: itemText('type'), message: itemText('message') })
+    z.looseObject({ type: salvagedText('type'), message: salvagedText('message') })
   )
 })
 

@@ -1,7 +1,8 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import { useLiveWorktreeName } from './use-live-worktree-name'
 
 vi.mock('expo-router', async () => {
@@ -13,40 +14,24 @@ vi.mock('expo-router', async () => {
   }
 })
 
+const SHOWN = rpcOk({ worktree: { id: 'repo-1::/worktree', displayName: 'Live name' } })
+
 describe('useLiveWorktreeName request volume', () => {
-  let renderer: ReactTestRenderer | null = null
   let eventListener: ((payload: unknown) => void) | null = null
+  let answer: RpcResponse = SHOWN
   const unsubscribeStream = vi.fn()
-  const sendRequest = vi.fn().mockResolvedValue({
-    id: 'worktree-show',
-    ok: true,
-    result: { worktree: { id: 'repo-1::/worktree', displayName: 'Live name' } },
-    _meta: { runtimeId: 'runtime-1' }
-  })
-  const subscribe = vi.fn(
-    (_method: string, _params: unknown, listener: (payload: unknown) => void) => {
-      eventListener = listener
-      return unsubscribeStream
-    }
-  )
-  const client = { sendRequest, subscribe } as unknown as RpcClient
+  const client = rpcTestClient(() => answer)
+  const { sendRequest, subscribe } = client
 
-  async function mountHarness(): Promise<void> {
-    function Harness(): null {
-      useLiveWorktreeName({
-        client,
-        connState: 'connected',
-        routeName: 'Route name',
-        worktreeId: 'repo-1::/worktree'
-      })
-      return null
-    }
+  type Args = { worktreeId: string; routeName?: string }
+  const ROUTE: Args = { worktreeId: 'repo-1::/worktree', routeName: 'Route name' }
 
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
-    })
-  }
+  const mount = (args: Args = ROUTE) =>
+    mountHookAsync(
+      ({ worktreeId, routeName }: Args) =>
+        useLiveWorktreeName({ client, connState: 'connected', routeName, worktreeId }),
+      args
+    )
 
   async function emitEvent(payload: unknown): Promise<void> {
     await act(async () => {
@@ -56,27 +41,30 @@ describe('useLiveWorktreeName request volume', () => {
     })
   }
 
+  async function advance(ms: number): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
   beforeEach(() => {
     vi.useFakeTimers()
     eventListener = null
-    sendRequest.mockClear().mockResolvedValue({
-      id: 'worktree-show',
-      ok: true,
-      result: { worktree: { id: 'repo-1::/worktree', displayName: 'Live name' } },
-      _meta: { runtimeId: 'runtime-1' }
+    answer = SHOWN
+    sendRequest.mockClear()
+    subscribe.mockReset().mockImplementation((_method, _params, listener) => {
+      eventListener = listener
+      return unsubscribeStream
     })
-    subscribe.mockClear()
     unsubscribeStream.mockClear()
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.useRealTimers()
   })
 
   it('cuts thirty-second idle request volume from eleven calls to one', async () => {
-    await mountHarness()
+    await mount()
     expect(subscribe).toHaveBeenCalledWith(
       'runtime.clientEvents.subscribe',
       null,
@@ -86,10 +74,7 @@ describe('useLiveWorktreeName request volume', () => {
 
     await emitEvent({ type: 'ready', subscriptionId: 'runtime-events-1' })
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
-    // The retired 3s interval made one initial request plus ten idle ticks here.
+    await advance(30_000)
     expect(sendRequest).toHaveBeenCalledTimes(1)
 
     await emitEvent({ type: 'worktreesChanged', repoId: 'repo-2' })
@@ -98,31 +83,22 @@ describe('useLiveWorktreeName request volume', () => {
     await emitEvent({ type: 'worktreesChanged', repoId: 'repo-1' })
     expect(sendRequest).toHaveBeenCalledTimes(2)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
+    await advance(30_000)
     expect(sendRequest).toHaveBeenCalledTimes(2)
   })
 
   it('keeps polling when an older runtime rejects the event stream', async () => {
-    await mountHarness()
+    await mount()
     await emitEvent({ type: 'error', message: 'Unknown method' })
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9_000)
-    })
+    await advance(9_000)
 
     expect(sendRequest).toHaveBeenCalledTimes(4)
   })
 
   it('retries a failed initial read even after the event stream is ready', async () => {
-    sendRequest.mockRejectedValueOnce(new Error('transient')).mockResolvedValue({
-      id: 'worktree-show',
-      ok: true,
-      result: { worktree: { id: 'repo-1::/worktree', displayName: 'Live name' } },
-      _meta: { runtimeId: 'runtime-1' }
-    })
-    await mountHarness()
+    sendRequest.mockRejectedValueOnce(new Error('transient'))
+    await mount()
     await emitEvent({ type: 'ready', subscriptionId: 'runtime-events-1' })
 
     await act(async () => {
@@ -134,7 +110,7 @@ describe('useLiveWorktreeName request volume', () => {
   })
 
   it('refreshes once when a reconnected stream becomes ready again', async () => {
-    await mountHarness()
+    await mount()
     await emitEvent({ type: 'ready', subscriptionId: 'runtime-events-1' })
     await emitEvent({ type: 'ready', subscriptionId: 'runtime-events-2' })
 
@@ -142,138 +118,61 @@ describe('useLiveWorktreeName request volume', () => {
   })
 
   it('unsubscribes when the screen loses focus', async () => {
-    await mountHarness()
-    act(() => renderer?.unmount())
-    renderer = null
+    const hook = await mount()
+    hook.unmount()
 
     expect(unsubscribeStream).toHaveBeenCalledTimes(1)
   })
 
   it('never calls worktree.show for the floating workspace sentinel', async () => {
-    let name = ''
-    function FloatingHarness(): null {
-      name = useLiveWorktreeName({
-        client,
-        connState: 'connected',
-        routeName: undefined,
-        worktreeId: 'global-floating-terminal'
-      }).name
-      return null
-    }
-
-    await act(async () => {
-      renderer = create(createElement(FloatingHarness))
-      await Promise.resolve()
-    })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
+    const hook = await mount({ worktreeId: 'global-floating-terminal' })
+    await advance(30_000)
 
     expect(sendRequest).not.toHaveBeenCalled()
     expect(subscribe).not.toHaveBeenCalled()
-    expect(name).toBe('Floating Workspace')
+    expect(hook.current.name).toBe('Floating Workspace')
   })
 
   it('does not render stale names while switching through the floating route', async () => {
     const firstNameByWorktree = new Map<string, string>()
-    let renderer: ReactTestRenderer | null = null
-
-    function RouteHarness(props: { routeName?: string; worktreeId: string }): null {
-      const { name } = useLiveWorktreeName({
-        client,
-        connState: 'connected',
-        routeName: props.routeName,
-        worktreeId: props.worktreeId
-      })
-      if (!firstNameByWorktree.has(props.worktreeId)) {
-        firstNameByWorktree.set(props.worktreeId, name)
-      }
-      return null
-    }
-
-    try {
-      await act(async () => {
-        renderer = create(
-          createElement(RouteHarness, {
-            routeName: 'Previous workspace',
-            worktreeId: 'repo-1::/worktree'
-          })
-        )
-        await Promise.resolve()
-      })
-      await act(async () => {
-        renderer?.update(
-          createElement(RouteHarness, {
-            worktreeId: 'global-floating-terminal'
-          })
-        )
-      })
-      await act(async () => {
-        renderer?.update(
-          createElement(RouteHarness, {
-            routeName: 'Next workspace',
-            worktreeId: 'repo-2::/worktree'
-          })
-        )
-      })
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    const hook = await mountHookAsync<Args, void>(
+      ({ worktreeId, routeName }) => {
+        const { name } = useLiveWorktreeName({
+          client,
+          connState: 'connected',
+          routeName,
+          worktreeId
+        })
+        if (!firstNameByWorktree.has(worktreeId)) {
+          firstNameByWorktree.set(worktreeId, name)
+        }
+      },
+      { worktreeId: 'repo-1::/worktree', routeName: 'Previous workspace' }
+    )
+    await hook.rerenderAsync({ worktreeId: 'global-floating-terminal' })
+    await hook.rerenderAsync({ worktreeId: 'repo-2::/worktree', routeName: 'Next workspace' })
 
     expect(firstNameByWorktree.get('global-floating-terminal')).toBe('Floating Workspace')
     expect(firstNameByWorktree.get('repo-2::/worktree')).toBe('Next workspace')
   })
 
-  // The bounce in use-missing-worktree-bounce.ts rides this poll rather than adding a second
-  // RPC, so the failure branch has to publish a verdict instead of returning early.
+  // use-missing-worktree-bounce rides this poll, so the failure branch must publish a verdict.
   it('reports the host-proven verdict from the same poll', async () => {
-    let resolution = ''
-    function VerdictHarness(): null {
-      resolution = useLiveWorktreeName({
-        client,
-        connState: 'connected',
-        routeName: 'Route name',
-        worktreeId: 'repo-1::/worktree'
-      }).resolution
-      return null
-    }
-    const mount = async (): Promise<void> => {
-      await act(async () => {
-        renderer = create(createElement(VerdictHarness))
-        await Promise.resolve()
-      })
-    }
+    const present = await mount()
+    expect(present.current.resolution).toBe('present')
+    present.unmount()
 
-    await mount()
-    expect(resolution).toBe('present')
+    answer = rpcFail('Selector not found', 'selector_not_found')
+    const gone = await mount()
+    // A transient repo-scan rejection also answers selector_not_found, so one miss stays unproven.
+    expect(gone.current.resolution).toBe('unknown')
+    await advance(3_000)
+    expect(gone.current.resolution).toBe('missing')
+    gone.unmount()
 
-    act(() => renderer?.unmount())
-    renderer = null
-    sendRequest.mockResolvedValue({
-      id: 'worktree-show',
-      ok: false,
-      error: { code: 'selector_not_found', message: 'Selector not found' },
-      _meta: { runtimeId: 'runtime-1' }
-    })
-    await mount()
-    // Why: a transient desktop repo-scan rejection also answers selector_not_found,
-    // so one miss stays unproven; only the confirming poll may say 'missing'.
-    expect(resolution).toBe('unknown')
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3_000)
-    })
-    expect(resolution).toBe('missing')
-
-    act(() => renderer?.unmount())
-    renderer = null
     // A dropped socket is not a deletion, so it must leave the verdict unproven.
-    sendRequest.mockResolvedValue({
-      id: 'worktree-show',
-      ok: false,
-      error: { code: 'runtime_busy', message: 'Runtime busy' },
-      _meta: { runtimeId: 'runtime-1' }
-    })
-    await mount()
-    expect(resolution).toBe('unknown')
+    answer = rpcFail('Runtime busy', 'runtime_busy')
+    const busy = await mount()
+    expect(busy.current.resolution).toBe('unknown')
   })
 })

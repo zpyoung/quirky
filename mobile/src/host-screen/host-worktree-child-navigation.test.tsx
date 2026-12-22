@@ -1,17 +1,16 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../../src/shared/structured-agent-session-projection'
+import { mountHookAsync } from '../test-support/mounted-react'
 import type { RpcClient } from '../transport/rpc-client'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostWorktreeActions } from './use-host-worktree-actions'
 
 vi.mock('expo-router', () => ({}))
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('../storage/preferences', () => ({ savePinnedIds: async () => {} }))
 vi.mock('../transport/host-removal-lifecycle', () => ({ removeHostAndCloseClient: async () => {} }))
 vi.mock('../host-route-exit', () => ({ leaveHostRoute: () => {} }))
@@ -46,10 +45,9 @@ describe('a workspace child opens its parent pane', () => {
       }))
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this action only sends activation; the scoped client never uses its other methods.
       const client = { sendRequest } as unknown as RpcClient
-      const held: { open?: (item: Worktree, paneKey?: string) => void } = {}
-      function Probe() {
+      const actions = await mountHookAsync(() => {
         const state = useHostScreenState('host', undefined)
-        held.open = useHostWorktreeActions({
+        return useHostWorktreeActions({
           client,
           connState: 'connected',
           embedded: true,
@@ -62,15 +60,10 @@ describe('a workspace child opens its parent pane', () => {
             typeof useHostWorktreeActions
           >[0]['router'],
           state
-        }).openWorktreeSession
-        return null
-      }
-      let tree: ReturnType<typeof create> | undefined
+        })
+      }, undefined)
       await act(async () => {
-        tree = create(createElement(Probe))
-      })
-      await act(async () => {
-        held.open?.(item, paneKey)
+        actions.current.openWorktreeSession(item, paneKey)
       })
       const target = replace.mock.calls[0]?.[0]
       expect(target).toBe(
@@ -86,9 +79,6 @@ describe('a workspace child opens its parent pane', () => {
       ])
       expect(sendRequest.mock.calls[0]?.[2]).toBeUndefined()
       expect(push).not.toHaveBeenCalled()
-      await act(async () => {
-        tree!.unmount()
-      })
     }
   )
 })

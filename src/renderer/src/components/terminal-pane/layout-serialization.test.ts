@@ -1,6 +1,5 @@
 import { describe, expect, it, beforeAll, vi } from 'vitest'
 import { Terminal } from '@xterm/headless'
-import type { TerminalPaneLayoutNode } from '../../../../shared/terminal-tab-types'
 
 // ---------------------------------------------------------------------------
 // Provide a minimal HTMLElement so `instanceof HTMLElement` passes in Node env
@@ -46,9 +45,7 @@ import {
   serializePaneTree,
   serializeTerminalLayout,
   replayTerminalLayout,
-  EMPTY_LAYOUT,
-  collectLeafIdsInOrder,
-  collectLeafIdsInReplayCreationOrder
+  EMPTY_LAYOUT
 } from './layout-serialization'
 
 // ---------------------------------------------------------------------------
@@ -460,44 +457,6 @@ describe('restoreScrollbackBuffers over a parked live TUI', () => {
     } finally {
       terminal.dispose()
     }
-  })
-})
-
-// ---------------------------------------------------------------------------
-// collectLeafIdsInReplayCreationOrder
-// ---------------------------------------------------------------------------
-describe('collectLeafIdsInReplayCreationOrder', () => {
-  it('matches replayTerminalLayout pane creation order for nested left splits', () => {
-    const layout: TerminalPaneLayoutNode = {
-      type: 'split',
-      direction: 'vertical',
-      first: {
-        type: 'split',
-        direction: 'horizontal',
-        first: { type: 'leaf', leafId: 'A' },
-        second: { type: 'leaf', leafId: 'B' }
-      },
-      second: { type: 'leaf', leafId: 'C' }
-    }
-
-    expect(collectLeafIdsInOrder(layout)).toEqual(['A', 'B', 'C'])
-    expect(collectLeafIdsInReplayCreationOrder(layout)).toEqual(['A', 'C', 'B'])
-  })
-
-  it('matches replayTerminalLayout pane creation order for nested right splits', () => {
-    const layout: TerminalPaneLayoutNode = {
-      type: 'split',
-      direction: 'vertical',
-      first: { type: 'leaf', leafId: 'A' },
-      second: {
-        type: 'split',
-        direction: 'horizontal',
-        first: { type: 'leaf', leafId: 'B' },
-        second: { type: 'leaf', leafId: 'C' }
-      }
-    }
-
-    expect(collectLeafIdsInReplayCreationOrder(layout)).toEqual(['A', 'B', 'C'])
   })
 })
 
