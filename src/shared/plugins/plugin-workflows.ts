@@ -30,10 +30,16 @@ import {
   ownerApprovalWithdrawResult
 } from './owner-approvals'
 import {
+  sessionAgentsParams,
+  sessionAgentsResult,
   sessionInspectParams,
   sessionInspectResult,
   sessionLaunchParams,
   sessionLaunchResult,
+  sessionListParams,
+  sessionListResult,
+  sessionSendParams,
+  sessionSendResult,
   sessionSetTitleParams,
   sessionSetTitleResult,
   sessionStopParams,
@@ -300,6 +306,9 @@ export const workflowMethods = [
     sessionSetTitleParams,
     sessionSetTitleResult
   ),
+  method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
+  method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
+  method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
   method(
     'executionLeases.acquire',
     'executionLeases:own',
@@ -464,7 +473,7 @@ export const workflowCapabilities = {
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',
   'sessions:manage':
-    'Launch, title, inspect, and stop agent sessions within approved project workspaces',
+    'Launch, list, message, title, inspect, and stop agent sessions within approved project workspaces',
   'executionLeases:own':
     'Acquire host-enforced workspace boundary and worker-limit execution leases in approved projects',
   'ownerApprovals:request':
