@@ -50,6 +50,8 @@ function row(server: AgentHookServer) {
   if (!entry) {
     throw new Error('the pane has no row')
   }
+  // pressKey echoes the row's agent type back, so only this pins which one it is
+  expect(entry.agentType).toBe('claude')
   return entry
 }
 

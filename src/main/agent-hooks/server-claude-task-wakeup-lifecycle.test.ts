@@ -221,6 +221,7 @@ describe('Claude cancellation with an owed wake-up', () => {
       const server = await host()
       await server.post({ hook_event_name: 'UserPromptSubmit', prompt: 'delegate' })
       await launchAndEndChild(server)
+      expect(server.row()?.agentType).toBe('claude')
       expect(pressKey(server.desktop, 'ctrl-c')).toBe(true)
       expect(server.row()).toMatchObject({
         mainAgent: { state: 'done', outcome: 'cancellation' }
@@ -332,6 +333,7 @@ describe('real automation Claude wake-up oracle', () => {
         await server.post(shell ? QUIET_STOP : CHILD_STOP)
       }
       if (ending === 'cancel') {
+        expect(server.row()?.agentType).toBe('claude')
         expect(pressKey(server.desktop, 'ctrl-c')).toBe(true)
       }
       expect(server.row()?.mainAgent?.state).toBe(
@@ -397,6 +399,7 @@ describe('Claude finishing turn permission restoration', () => {
         state: 'waiting',
         claudeTaskWakeupPending: 'finishing-turn'
       })
+      expect(server.row()?.agentType).toBe('claude')
       expect(server.desktop.inferQuestionAnswered(inferenceBaseline(server.desktop))).toBe(true)
       await server.post({ hook_event_name: 'PostToolUse', tool_name: 'Read', tool_response: {} })
       expect(server.row()).toMatchObject({

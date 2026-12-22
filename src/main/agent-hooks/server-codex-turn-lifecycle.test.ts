@@ -118,7 +118,7 @@ describe('skipping a Codex async question', () => {
       tool_input: { questions: [{ title: 'Which database?' }, { title: 'Which table name?' }] },
       tool_use_id: 'call_1'
     })
-    expect(paneRow(server)?.state).toBe('waiting')
+    expect(paneRow(server)).toMatchObject({ state: 'waiting', agentType: 'codex' })
 
     expect(skip()).toBe(true)
     expect(paneRow(server)?.state).toBe('waiting')

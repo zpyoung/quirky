@@ -89,7 +89,16 @@ function summary(over: Partial<AgentSessionStatusSummary> = {}): AgentSessionSta
 }
 
 const idleCodex = (over: Partial<AgentSessionStatusSummary> = {}) =>
-  summary({ status: 'idle', latestPrompt: 'fan out', updatedAt: SETTLED, ...over })
+  summary({
+    status: 'idle',
+    latestPrompt: 'fan out',
+    updatedAt: SETTLED,
+    model: undefined,
+    toolName: undefined,
+    toolInput: undefined,
+    lastAssistantMessage: undefined,
+    ...over
+  })
 
 function folderSummary(
   subject: AgentStatusStructuredSessionSubject = FOLDER_SUBJECT

@@ -58,7 +58,7 @@ const PI_SESSION = {
   transcriptPath: '/tmp/pi-session-1.jsonl'
 }
 const PI_SESSION_ONLY = {
-  providerSession: PI_SESSION,
+  providerSession: { ...PI_SESSION },
   providerSessionOnly: true,
   payload: { state: 'done', prompt: '', agentType: 'pi' }
 }

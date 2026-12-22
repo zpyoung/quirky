@@ -160,13 +160,18 @@ describe('AgentHookServer ingestTerminalStatus', () => {
     expect(current(server)?.providerSession).toBeUndefined()
   })
 
-  const shipIt = { state: 'working' as const, prompt: 'ship it', agentType: 'codex' as const }
+  // built per use: production forwards the payload by reference, so a shared one cannot fail
+  const shipIt = () => ({
+    state: 'working' as const,
+    prompt: 'ship it',
+    agentType: 'codex' as const
+  })
 
   it('forwards runtime terminal status through the normal listener and snapshot path', () => {
     fakeNow()
     const { server, listener } = listening()
 
-    server.ingestTerminalStatus({ ...inPane, payload: shipIt })
+    server.ingestTerminalStatus({ ...inPane, payload: shipIt() })
 
     const stamped = {
       ...inPane,
@@ -176,8 +181,12 @@ describe('AgentHookServer ingestTerminalStatus', () => {
       stateStartedAt: 1_000
     }
     expect(listener).toHaveBeenCalledTimes(1)
-    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ ...stamped, payload: shipIt }))
-    expect(server.getStatusSnapshot()).toEqual([expect.objectContaining({ ...stamped, ...shipIt })])
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ ...stamped, payload: shipIt() })
+    )
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ ...stamped, ...shipIt() })
+    ])
   })
 
   const legacy = {
@@ -219,7 +228,7 @@ describe('AgentHookServer ingestTerminalStatus', () => {
   it('suppresses exact duplicate runtime terminal status observations', () => {
     fakeNow()
     const { server, listener } = listening()
-    const event = { ...inPane, payload: { ...shipIt, prompt: 'same turn' } }
+    const event = { ...inPane, payload: { ...shipIt(), prompt: 'same turn' } }
 
     server.ingestTerminalStatus(event)
     vi.setSystemTime(1_250)
@@ -242,10 +251,10 @@ describe('AgentHookServer ingestTerminalStatus', () => {
     fakeNow()
     const { server, listener } = listening()
 
-    server.ingestTerminalStatus({ ...inPane, connectionId: 'ssh-conn-1', payload: shipIt })
+    server.ingestTerminalStatus({ ...inPane, connectionId: 'ssh-conn-1', payload: shipIt() })
 
     expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ ...inPane, connectionId: 'ssh-conn-1', payload: shipIt })
+      expect.objectContaining({ ...inPane, connectionId: 'ssh-conn-1', payload: shipIt() })
     )
     expect(server.getStatusSnapshot()).toEqual([
       expect.objectContaining({
@@ -260,7 +269,7 @@ describe('AgentHookServer ingestTerminalStatus', () => {
   it('rejects runtime terminal status with mismatched tab identity', () => {
     const { server, listener } = listening()
 
-    server.ingestTerminalStatus({ ...inPane, tabId: 'other-tab', payload: shipIt })
+    server.ingestTerminalStatus({ ...inPane, tabId: 'other-tab', payload: shipIt() })
 
     expect(listener).not.toHaveBeenCalled()
     expect(server.getStatusSnapshot()).toEqual([])
