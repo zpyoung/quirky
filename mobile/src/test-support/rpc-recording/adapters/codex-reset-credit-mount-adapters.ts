@@ -5,11 +5,7 @@ import type { AccountsSnapshot } from '../../../components/accounts-snapshot'
 
 const ACCOUNT_REVISION = 1_700_000_000_000
 
-/**
- * The offer the scenario confirms against. Recorded rather than invented: the expected scope the
- * request carries is derived from this by the product's own `getCodexResetCreditScope`, so the
- * bytes on the wire are the ones a screen holding this snapshot would send.
- */
+/** The product derives the request's expected scope from this offer. */
 const CODEX_ACCOUNTS = mountFixture<AccountsSnapshot>({
   claude: { accounts: [], activeAccountId: null },
   codex: {

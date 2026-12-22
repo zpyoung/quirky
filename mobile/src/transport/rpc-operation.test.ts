@@ -30,15 +30,27 @@ function connectedSession(response?: RpcResponse): FakeSession {
 }
 
 const rows = { worktrees: [{ id: 'w1' }] }
+const incompatibleRows = rpcSuccess({ worktrees: [{ id: 7 }] })
+
+function failingSession(error: Error): FakeSession {
+  const session = new FakeSession('connected')
+  session.sendRequest.mockRejectedValue(error)
+  return session
+}
+
+/** What the throwing family rejected with. */
+function thrownBy(session: FakeSession): Promise<unknown> {
+  return runRpcOperation(session, workspaceListOrThrow, {}).catch((thrown: unknown) => thrown)
+}
+
+function settle(response: RpcResponse) {
+  return captureRpcOperationSettlement(connectedSession(response), workspaceListOrThrow, {})
+}
 
 describe('request classification', () => {
   it('decodes a compatible reply, naming the variant and keeping the raw envelope', async () => {
     const response = rpcSuccess(rows)
-    const settlement = await captureRpcOperationSettlement(
-      connectedSession(response),
-      workspaceListOrThrow,
-      {}
-    )
+    const settlement = await settle(response)
 
     expect(settlement).toEqual({
       status: 'fulfilled',
@@ -53,11 +65,7 @@ describe('request classification', () => {
   })
 
   it('names the legacy variant when the host answered the older shape', async () => {
-    const settlement = await captureRpcOperationSettlement(
-      connectedSession(rpcSuccess([{ id: 'w1' }])),
-      workspaceListOrThrow,
-      {}
-    )
+    const settlement = await settle(rpcSuccess([{ id: 'w1' }]))
 
     expect(settlement.status === 'fulfilled' && settlement.outcome.kind).toBe('decoded')
     expect(settlement.status === 'fulfilled' && settlement.outcome).toMatchObject({
@@ -68,11 +76,7 @@ describe('request classification', () => {
 
   it('classifies a refusal as outer-refused rather than throwing', async () => {
     const response = rpcRefusal('runtime_error', 'boom')
-    const settlement = await captureRpcOperationSettlement(
-      connectedSession(response),
-      workspaceListOrThrow,
-      {}
-    )
+    const settlement = await settle(response)
 
     expect(settlement).toEqual({
       status: 'fulfilled',
@@ -85,18 +89,13 @@ describe('request classification', () => {
   })
 
   it('classifies a reply the reader cannot read as incompatible, with bounded issues', async () => {
-    const response = rpcSuccess({ worktrees: [{ id: 7 }] })
-    const settlement = await captureRpcOperationSettlement(
-      connectedSession(response),
-      workspaceListOrThrow,
-      {}
-    )
+    const settlement = await settle(incompatibleRows)
 
     expect(settlement.status).toBe('fulfilled')
     if (settlement.status !== 'fulfilled' || settlement.outcome.kind !== 'incompatible') {
       throw new Error('expected an incompatible outcome')
     }
-    expect(settlement.outcome.raw).toBe(response)
+    expect(settlement.outcome.raw).toBe(incompatibleRows)
     expect(settlement.outcome.issues.map((issue) => issue.path)).toContain('rows.worktrees.0.id')
   })
 
@@ -130,20 +129,16 @@ describe('request classification', () => {
 describe('transport rejection stays on the promise channel', () => {
   it('rejects with the original error object', async () => {
     const error = new Error('socket closed')
-    const session = new FakeSession('connected')
-    session.sendRequest.mockRejectedValue(error)
+    const session = failingSession(error)
 
     await expect(runRpcOperation(session, workspaceListOrThrow, {})).rejects.toBe(error)
   })
 
   it('keeps a delivery-unknown mark readable through the descriptor', async () => {
     const error = markRpcDeliveryUnknown(new Error('socket closed before response'))
-    const session = new FakeSession('connected')
-    session.sendRequest.mockRejectedValue(error)
+    const session = failingSession(error)
 
-    const caught = await runRpcOperation(session, workspaceListOrThrow, {}).catch(
-      (thrown: unknown) => thrown
-    )
+    const caught = await thrownBy(session)
 
     expect(caught).toBe(error)
     expect(isRpcDeliveryUnknown(caught)).toBe(true)
@@ -154,12 +149,9 @@ describe('transport rejection stays on the promise channel', () => {
   it('keeps a cutover error from another bundle copy recognisable', async () => {
     class ForeignBundleCutoverError extends Error {}
     const error = new ForeignBundleCutoverError('RPC interrupted by connection migration')
-    const session = new FakeSession('connected')
-    session.sendRequest.mockRejectedValue(error)
+    const session = failingSession(error)
 
-    const caught = await runRpcOperation(session, workspaceListOrThrow, {}).catch(
-      (thrown: unknown) => thrown
-    )
+    const caught = await thrownBy(session)
 
     expect(caught).toBe(error)
     expect(isLogicalClientCutoverError(caught)).toBe(true)
@@ -167,8 +159,7 @@ describe('transport rejection stays on the promise channel', () => {
 
   it('fails a Promise.all group immediately instead of waiting for a stalled peer', async () => {
     const error = new Error('socket closed')
-    const failing = new FakeSession('connected')
-    failing.sendRequest.mockRejectedValue(error)
+    const failing = failingSession(error)
     const stalled = new FakeSession('connected')
     stalled.sendRequest.mockReturnValue(new Promise<RpcResponse>(() => {}))
 
@@ -189,8 +180,7 @@ describe('transport rejection stays on the promise channel', () => {
 
   it('only captures a rejection when a caller names the all-settled helper', async () => {
     const error = new Error('socket closed')
-    const session = new FakeSession('connected')
-    session.sendRequest.mockRejectedValue(error)
+    const session = failingSession(error)
 
     await expect(captureRpcOperationSettlement(session, workspaceListOrThrow, {})).resolves.toEqual(
       { status: 'rejected', error }
@@ -286,14 +276,8 @@ describe('acceptance is a property of the family', () => {
 })
 
 describe('an incompatible reply', () => {
-  const incompatible = rpcSuccess({ worktrees: [{ id: 7 }] })
-
   it('throws a named incompatible-reply error for the throwing family', async () => {
-    const caught = await runRpcOperation(
-      connectedSession(incompatible),
-      workspaceListOrThrow,
-      {}
-    ).catch((thrown: unknown) => thrown)
+    const caught = await thrownBy(connectedSession(incompatibleRows))
 
     expect(caught).toBeInstanceOf(RpcIncompatibleReplyError)
     expect((caught as RpcIncompatibleReplyError).method).toBe('worktree.ps')
@@ -304,11 +288,7 @@ describe('an incompatible reply', () => {
   // A reply nobody can read says nothing about what the host did, so it must not look like
   // either of the two errors the mutation retry loops replay on.
   it('authorizes no retry', async () => {
-    const caught = await runRpcOperation(
-      connectedSession(incompatible),
-      workspaceListOrThrow,
-      {}
-    ).catch((thrown: unknown) => thrown)
+    const caught = await thrownBy(connectedSession(incompatibleRows))
 
     expect(isRpcDeliveryUnknown(caught)).toBe(false)
     expect(isLogicalClientCutoverError(caught)).toBe(false)
@@ -316,17 +296,13 @@ describe('an incompatible reply', () => {
 
   it('answers null for the nullable family', async () => {
     await expect(
-      runRpcOperation(connectedSession(incompatible), workspaceListOrNull, {})
+      runRpcOperation(connectedSession(incompatibleRows), workspaceListOrNull, {})
     ).resolves.toBeNull()
   })
 
   // `message` reaches toasts and screen copy, so the machine token lives on `code`/`name` instead.
   it('carries readable copy in the message and the token on code and name', async () => {
-    const caught = await runRpcOperation(
-      connectedSession(incompatible),
-      workspaceListOrThrow,
-      {}
-    ).catch((thrown: unknown) => thrown)
+    const caught = await thrownBy(connectedSession(incompatibleRows))
 
     if (!(caught instanceof RpcIncompatibleReplyError)) {
       throw new Error('expected an incompatible-reply error')

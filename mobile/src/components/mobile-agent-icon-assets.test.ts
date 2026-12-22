@@ -18,9 +18,7 @@ const GLYPH_AGENT_IDS = new Set<TuiAgent>([
 const dirname = import.meta.dirname
 const assetsDir = path.resolve(dirname, '../../../src/shared/agent-icons')
 
-// Why: these agents previously loaded from Google's favicon service, which is
-// unreachable in some regions/offline (#8451). Every one that lacks a glyph
-// must ship a bundled PNG so the icon renders without a network request.
+// These agents' favicons are unreachable offline, so each needs a bundled PNG (#8451).
 const agentsNeedingBundledIcon = Object.keys(MOBILE_TUI_AGENT_FAVICON_DOMAINS).filter(
   (id): id is TuiAgent => !GLYPH_AGENT_IDS.has(id as TuiAgent)
 )

@@ -1,6 +1,6 @@
-import { createElement, type ReactElement } from 'react'
-import { act, create } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHookAsync } from '../test-support/mounted-react'
 
 type Doubles = {
   store: Map<string, string>
@@ -71,7 +71,7 @@ vi.mock('../transport/host-store', () => ({
 import { savePinnedIds } from '../storage/preferences'
 import { writeLastVisitedWorktree } from '../worktree/last-visited-worktree-repo'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from './page-storage-keys'
-import { usePageHostSnapshot, type PageHostSnapshotView } from './use-page-host-snapshot'
+import { usePageHostSnapshot } from './use-page-host-snapshot'
 import { persistMirrored, readMirroredStorage } from '../storage/mirrored-storage-keys'
 
 const PINS = 'quirky:pins:host-1'
@@ -81,47 +81,38 @@ const JOURNAL = 'quirky:mobileStructuredSendOperations:v1'
 /** The route every case below mounts for: the one page route with workspace-scoped keys. */
 const SESSION_ROUTE = '/h/host-1/session/wt-1'
 
-const mountedTrees: ReturnType<typeof create>[] = []
-
-function createTracked(element: ReactElement): ReturnType<typeof create> {
-  const tree = create(element)
-  mountedTrees.push(tree)
-  return tree
-}
-
-afterEach(async () => {
-  await act(async () => {
-    for (const tree of mountedTrees.splice(0)) {
-      tree.unmount()
-    }
-  })
-})
-
-async function mount(routePathname = SESSION_ROUTE): Promise<{
-  view: () => PageHostSnapshotView
-  unmount: () => Promise<void>
-}> {
-  const held: { view: PageHostSnapshotView | null } = { view: null }
-  let tree: ReturnType<typeof create> | undefined
-  function Probe(): null {
-    held.view = usePageHostSnapshot('host-1', routePathname)
-    return null
-  }
-  await act(async () => {
-    tree = createTracked(createElement(Probe))
-  })
+async function mount(routePathname = SESSION_ROUTE) {
+  const hook = await mountHookAsync(
+    (route: string) => usePageHostSnapshot('host-1', route),
+    routePathname
+  )
   return {
-    view: () => {
-      if (held.view === null) {
-        throw new Error('the hook did not mount')
-      }
-      return held.view
-    },
+    hook,
+    view: () => hook.current,
     unmount: async () => {
-      await act(async () => tree?.unmount())
+      hook.unmount()
+      await act(async () => {})
     }
   }
 }
+
+async function refresh(mounted: Awaited<ReturnType<typeof mount>>): Promise<void> {
+  await act(async () => {
+    mounted.view().refreshStorage()
+  })
+}
+
+async function write(
+  mounted: Awaited<ReturnType<typeof mount>>,
+  key: string,
+  value: string | null
+): Promise<void> {
+  await act(async () => {
+    mounted.view().writeStorage(key, value)
+  })
+}
+
+const stored = (mounted: Awaited<ReturnType<typeof mount>>) => mounted.view().readStorage().storage
 
 beforeEach(() => {
   doubles.store.clear()
@@ -148,13 +139,13 @@ it.each([10, 100])('releases payloads from %i historical workspace snapshots', a
     keys.push(key)
     doubles.store.set(key, value)
     const mounted = await mount(`/h/host-1/session/${encodeURIComponent(workspace)}`)
-    expect(mounted.view().readStorage().storage[key]).toBe(value)
+    expect(stored(mounted)[key]).toBe(value)
     await mounted.unmount()
   }
   expect(Object.keys(readMirroredStorage(keys))).toHaveLength(0)
   expect(keys.every((key) => doubles.store.has(key))).toBe(true)
   const reopened = await mount('/h/host-1/session/folder%3Ahistorical-0')
-  expect(reopened.view().readStorage().storage[keys[0]!]).toBe(doubles.store.get(keys[0]!))
+  expect(stored(reopened)[keys[0]!]).toBe(doubles.store.get(keys[0]!))
 })
 
 it('retains shared snapshot keys until their last mounted owner leaves', async () => {
@@ -162,7 +153,7 @@ it('retains shared snapshot keys until their last mounted owner leaves', async (
   const first = await mount()
   const second = await mount()
   await first.unmount()
-  expect(second.view().readStorage().storage[CHAT_TABS]).toBe('{"tab":"chat"}')
+  expect(stored(second)[CHAT_TABS]).toBe('{"tab":"chat"}')
   await second.unmount()
   expect(readMirroredStorage([CHAT_TABS])).toEqual({})
 })
@@ -172,7 +163,7 @@ it('keeps the last active fallback through hydration failure and releases it on 
   const mounted = await mount()
   doubles.rejectReads = true
   await act(async () => mounted.view().refreshStorage())
-  expect(mounted.view().readStorage().storage[CHAT_TABS]).toBe('{"tab":"chat"}')
+  expect(stored(mounted)[CHAT_TABS]).toBe('{"tab":"chat"}')
   await mounted.unmount()
   expect(readMirroredStorage([CHAT_TABS])).toEqual({})
 })
@@ -194,9 +185,9 @@ it('does not let old hydration overwrite a freshly reopened route', async () => 
   doubles.store.set(CHAT_TABS, '{"tab":"new"}')
   doubles.holdReads = false
   const reopened = await mount()
-  expect(reopened.view().readStorage().storage[CHAT_TABS]).toBe('{"tab":"new"}')
+  expect(stored(reopened)[CHAT_TABS]).toBe('{"tab":"new"}')
   await act(async () => releaseReads())
-  expect(reopened.view().readStorage().storage[CHAT_TABS]).toBe('{"tab":"new"}')
+  expect(stored(reopened)[CHAT_TABS]).toBe('{"tab":"new"}')
 })
 
 it('waits for retry when an evicted route cannot reload its durable preferences', async () => {
@@ -210,7 +201,7 @@ it('waits for retry when an evicted route cannot reload its durable preferences'
   doubles.rejectReads = false
   await act(async () => reopened.view().retry())
   expect(reopened.view().snapshot?.host.id).toBe('host-1')
-  expect(reopened.view().readStorage().storage[CHAT_TABS]).toBe('{"tab":"chat"}')
+  expect(stored(reopened)[CHAT_TABS]).toBe('{"tab":"chat"}')
 })
 
 it('becomes ready when an unrelated key is written during a cold route hydration', async () => {
@@ -223,61 +214,44 @@ it('becomes ready when an unrelated key is written during a cold route hydration
   })
   expect(mounted.view().unreadable).toBe(false)
   expect(mounted.view().snapshot?.host.id).toBe('host-1')
-  expect(mounted.view().readStorage().storage[CHAT_TABS]).toBe('{"tab":"chat"}')
+  expect(stored(mounted)[CHAT_TABS]).toBe('{"tab":"chat"}')
 })
 
 it('keeps host-wide keys mirrored while the next route hydrates', async () => {
   doubles.store.set(PINS, '["one"]')
-  const held: { view: PageHostSnapshotView | null } = { view: null }
-  function Probe({ route }: { route: string }): null {
-    held.view = usePageHostSnapshot('host-1', route)
-    return null
-  }
-  let tree: ReturnType<typeof create> | undefined
-  await act(async () => {
-    tree = createTracked(createElement(Probe, { route: SESSION_ROUTE }))
-  })
+  const mounted = await mount()
   doubles.holdReads = true
-  await act(async () => {
-    tree?.update(createElement(Probe, { route: '/h/host-1/session/wt-2' }))
-  })
+  await mounted.hook.rerenderAsync('/h/host-1/session/wt-2')
   expect(readMirroredStorage([PINS])).toEqual({ [PINS]: '["one"]' })
   await act(async () => releaseReads())
-  expect(held.view?.snapshot?.host.id).toBe('host-1')
+  expect(mounted.view().snapshot?.host.id).toBe('host-1')
 })
 
 describe('what the shell puts on every init', () => {
   it('carries the write the page just made, not the map it was primed with', async () => {
     doubles.store.set(PINS, '["one"]')
     const mounted = await mount()
-    expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["one"]' })
-    // The device repro: the page writes, its document reloads inside this same mount, and the
-    // `init` that primes the new document has to carry the write rather than what came before it.
-    await act(async () => {
-      mounted.view().writeStorage(PINS, '["one","two"]')
-    })
-    expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["one","two"]' })
+    expect(stored(mounted)).toEqual({ [PINS]: '["one"]' })
+    // A document reloading inside this mount is primed from this map.
+    await write(mounted, PINS, '["one","two"]')
+    expect(stored(mounted)).toEqual({ [PINS]: '["one","two"]' })
     expect(doubles.writes).toEqual([{ key: PINS, value: '["one","two"]' }])
   })
 
   it('drops a key the page removed', async () => {
     doubles.store.set(PINS, '["one"]')
     const mounted = await mount()
-    await act(async () => {
-      mounted.view().writeStorage(PINS, null)
-    })
-    expect(mounted.view().readStorage().storage).toEqual({})
+    await write(mounted, PINS, null)
+    expect(stored(mounted)).toEqual({})
   })
 
   it('carries what the app wrote from its own screens on the next init, not the one after', async () => {
     const mounted = await mount()
-    expect(mounted.view().readStorage().storage).toEqual({})
-    // The device repro: the session screen writes while the page is open, the document reloads,
-    // and the `init` answering its ready is built from this map with no read in between. A mirror
-    // only the store read refreshed would hand the drawer the repo the user left, an `init` late.
+    expect(stored(mounted)).toEqual({})
+    // The next `init` is built with no store read in between.
     writeLastVisitedWorktree({ hostId: 'host-1', worktreeId: 'host-1/repo/wt' })
     await savePinnedIds('host-1', new Set(['one']))
-    expect(mounted.view().readStorage().storage).toEqual({
+    expect(stored(mounted)).toEqual({
       [LAST_VISITED]: JSON.stringify({ hostId: 'host-1', worktreeId: 'host-1/repo/wt' }),
       [PINS]: '["one"]'
     })
@@ -293,62 +267,47 @@ describe('what the shell puts on every init', () => {
       releaseReads()
       await seated
     })
-    // The read was already behind the write when it answered, so putting it back would undo a pin
-    // the page has been told is set.
-    expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["just-written"]' })
+    expect(stored(mounted)).toEqual({ [PINS]: '["just-written"]' })
   })
 
   it('picks up what the app changed underneath, on the next ask', async () => {
     const mounted = await mount()
-    expect(mounted.view().readStorage().storage).toEqual({})
+    expect(stored(mounted)).toEqual({})
     doubles.store.set(PINS, '["set-by-the-app"]')
-    await act(async () => {
-      mounted.view().refreshStorage()
-    })
-    expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["set-by-the-app"]' })
+    await refresh(mounted)
+    expect(stored(mounted)).toEqual({ [PINS]: '["set-by-the-app"]' })
   })
 
   it('never carries another host key, whatever the store holds', async () => {
     doubles.store.set(PINS, '["mine"]')
     doubles.store.set('quirky:pins:host-2', '["theirs"]')
     const mounted = await mount()
-    await act(async () => {
-      mounted.view().refreshStorage()
-    })
-    expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["mine"]' })
-    // And a write for one is refused rather than mirrored, so a later read cannot answer with it.
-    await act(async () => {
-      mounted.view().writeStorage('quirky:pins:host-2', '["theirs"]')
-    })
-    expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["mine"]' })
+    await refresh(mounted)
+    expect(stored(mounted)).toEqual({ [PINS]: '["mine"]' })
+    // A write for one is refused rather than mirrored.
+    await write(mounted, 'quirky:pins:host-2', '["theirs"]')
+    expect(stored(mounted)).toEqual({ [PINS]: '["mine"]' })
   })
 
   it("carries the session route's own workspace, and never the workspace beside it", async () => {
     doubles.store.set(CHAT_TABS, '{"tab-1":"chat"}')
     doubles.store.set('quirky:nativeChatTabs:host-1:wt-2', '{"tab-9":"chat"}')
     const mounted = await mount()
-    await act(async () => {
-      mounted.view().refreshStorage()
-    })
-    expect(mounted.view().readStorage().storage).toEqual({ [CHAT_TABS]: '{"tab-1":"chat"}' })
-    await act(async () => {
-      mounted.view().writeStorage('quirky:nativeChatTabs:host-1:wt-2', '{}')
-    })
-    expect(mounted.view().readStorage().storage).toEqual({ [CHAT_TABS]: '{"tab-1":"chat"}' })
+    await refresh(mounted)
+    expect(stored(mounted)).toEqual({ [CHAT_TABS]: '{"tab-1":"chat"}' })
+    await write(mounted, 'quirky:nativeChatTabs:host-1:wt-2', '{}')
+    expect(stored(mounted)).toEqual({ [CHAT_TABS]: '{"tab-1":"chat"}' })
   })
 
   it('hands a route that names no workspace neither of the two, so the line above is the route', async () => {
     doubles.store.set(CHAT_TABS, '{"tab-1":"chat"}')
     const mounted = await mount('/h/host-1')
-    await act(async () => {
-      mounted.view().refreshStorage()
-    })
-    expect(mounted.view().readStorage().storage).toEqual({})
+    await refresh(mounted)
+    expect(stored(mounted)).toEqual({})
   })
 
   it('leaves out a value the page would refuse the whole frame over, and says which', async () => {
-    // The send journal is the real one: 48 unsettled sends put it past the cap, and `init` is
-    // refined on that bound — so handing it over takes the session screen down rather than one key.
+    // `init` is refined on this bound, so one oversized value would refuse the whole frame.
     const warned: unknown[][] = []
     const warn = console.warn
     console.warn = (...args: unknown[]) => warned.push(args)
@@ -356,10 +315,8 @@ describe('what the shell puts on every init', () => {
       doubles.store.set(PINS, '["one"]')
       doubles.store.set(JOURNAL, 'x'.repeat(PAGE_STORAGE_MAX_VALUE_CHARS + 1))
       const mounted = await mount()
-      await act(async () => {
-        mounted.view().refreshStorage()
-      })
-      expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["one"]' })
+      await refresh(mounted)
+      expect(stored(mounted)).toEqual({ [PINS]: '["one"]' })
     } finally {
       console.warn = warn
     }
@@ -370,18 +327,14 @@ describe('what the shell puts on every init', () => {
     const atBound = 'x'.repeat(PAGE_STORAGE_MAX_VALUE_CHARS)
     doubles.store.set(JOURNAL, atBound)
     const mounted = await mount()
-    await act(async () => {
-      mounted.view().refreshStorage()
-    })
-    expect(mounted.view().readStorage().storage).toEqual({ [JOURNAL]: atBound })
+    await refresh(mounted)
+    expect(stored(mounted)).toEqual({ [JOURNAL]: atBound })
   })
 })
 
 describe('the host the page is handed', () => {
   it('is not built until the store has answered as well as the keychain', async () => {
-    // Two unordered reads: the host is built from the snapshot and answers the page's pending
-    // `ready` at once, so a profile that beat the store would prime the page from an empty map and
-    // the list would paint unpinned until the catalog reply reconciled it.
+    // A profile that beat the store would prime the page from an empty map.
     doubles.store.set(PINS, '["one"]')
     doubles.holdReads = true
     const mounted = await mount()
@@ -390,7 +343,7 @@ describe('the host the page is handed', () => {
       releaseReads()
     })
     expect(mounted.view().snapshot?.host.id).toBe('host-1')
-    expect(mounted.view().readStorage().storage).toEqual({ [PINS]: '["one"]' })
+    expect(stored(mounted)).toEqual({ [PINS]: '["one"]' })
   })
 
   it("carries the stored name identity, so the page can tell the phone's override from the desktop's name", async () => {

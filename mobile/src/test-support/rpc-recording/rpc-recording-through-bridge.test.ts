@@ -49,77 +49,11 @@ import { runRecording } from './run-recording'
 import { vitestRecordingScheduler } from './vitest-recording-scheduler'
 
 /**
- * Every golden, recorded again with the page bridge between the operation and the scripted
- * transport, and compared body for body against the committed file.
- *
- * The claim it is built to certify is the one C1 needs before a screen moves to the web: a screen
- * driven through `BridgeRpcClient` observes what it observes on the native client, down to the
- * byte. This suite writes nothing, and it is not in `RECORDING_DRIVERS`: a suite that cannot put
- * an observation in a recorded file does not record one.
- *
- * It runs by default, in `pnpm test` and so in CI, and `RPC_FOUNDATION_BRIDGE=0` is what skips it
- * for a local run that does not want the three minutes. Vitest gives the file a worker of its own
- * beside the rest of the suite, so the gate costs much less in wall time than it does in test time.
- *
- * ## What it asserts today
- *
- * Byte-identical replay where it holds, and the named shape of every divergence where it does not.
- * A golden that matches is compared in full; one that does not is classified by
- * `classifyBridgedParity`, which reads the frames and the scenario rather than the failure's text.
- * The run fails if any count is not exactly its number in `BRIDGED_PARITY_BASELINE` — `identical`
- * among them, which is the only check that sees a golden that stopped diverging as well as one that
- * started — if a single golden lands in `unclassified`, or if one diverges in a class
- * `BRIDGED_PARITY_EXCLUSIONS` does not name. For a class small enough to name,
- * `BRIDGED_PARITY_MEMBERS` pins which goldens are in it — a count alone cannot see one golden
- * leaving a class as another arrives.
- *
- * 401 of the 795 replay byte for byte. The other 394 fall in five classes, 350 / 3 / 6 / 27 / 8,
- * and none of them is a reason to re-record anything. `c1-page-closure.ts` then pins, golden by
- * golden, the 103 recorded at a call site the C1 page owns, because a count over 795 cannot tell a
- * domain's regression from another domain's improvement.
- *
- * 1. **result-absent-settlement, 350** and **2. result-absent-observation, 3.**
- *    `{ ok: true }` with no `result` key is refused by the page's reader and by `isRpcResponse`
- *    alike, so this one is not a bridge defect: the recorder injects that partition at the scripted
- *    sender port, below the frame validation both sides do, which is what the README means by not
- *    claiming malformed-frame coverage. A reply shape the wire itself drops cannot cross a real
- *    frame boundary, so byte-identical replay is not available for it at any bridge. The two
- *    classes are the same cause seen twice. In the first, what differs first is the settlement,
- *    which now arrives as a refusal the caller can read rather than never arriving at all. In the
- *    others the listener got far enough to act, so what differs first is downstream of the reply:
- *    a different set of checkpoints, or an effect that no longer happens. The suite names all of
- *    the second class in its output for as long as the class is small enough to name.
- * 3. **result-absent-stream-release, 6.** The same injection a third time, delivered on a stream
- *    rather than as a reply. The page refuses the frame, and a frame it refused is not a stream the
- *    shell retired, so it posts the `cancel` that is the only thing releasing the shell's slot for
- *    it. That unsubscribe is a physical payload the native run has no counterpart for, and it takes
- *    the recorder's next occurrence name for that method, so the scenario stops matching and the
- *    run throws before there is a recording to compare. The native client never refuses the frame,
- *    so it never reaches the release: the difference is the injected shape, not the release.
- * 4. **params-undefined, 27.** An own property whose value is `undefined` does not survive
- *    JSON — and it does not survive the native path either. `tw-smart-search-all-providers` records
- *    `{"filter":"assigned","limit":50}` as the bytes its `linear.listIssues` request put on the
- *    wire, with the scenario's `workspaceId` already gone, so the bridged run sends the identical
- *    frame. What differs is the object `ScriptedRpcTransport.complete` matches the scenario step
- *    against, which is the params as the shell's client received them, one level above any
- *    serialization. No transport can carry that difference, and the projection the brief named is
- *    not where it lives: `projectMobileRpcRequestParams` rewrites `worktree.ps` alone, none of the
- *    scenarios in this class calls it, and the bridge host forwards into the same
- *    `StableLogicalRpcClient` the native screens hold, so there is no shell-side copy to move.
- * 5. **write-ordinal, 8.** Not a reorder on the wire: the page posts its frames in the order
- *    the operation made them and the payloads publish below the bridge in that same order. What
- *    moves is every write the operation makes *above* the bridge, the logical `sendRequest` stamp
- *    and each device effect, because those happen at the call while a same-turn `subscribe` payload
- *    is published a delivery later. `write-ordinal.ts` counts both into one sequence.
- *
- * ## What C0.8 closed
- *
- * The class this suite was landed to name — a page reader narrower than the transport it stands in
- * for — is gone: `BridgeReplyPayloadSchema` is `isRpcResponse` itself, so every reply the phone
- * accepts today crosses. A frame the reader still refuses now settles the exchange it named instead
- * of leaving it pending for the life of the document, and where that exchange is a stream the page
- * also cancels it, because the shell has not retired a stream whose frame the page dropped. The counterfactual replay stays, and its
- * class stays pinned at zero: it is what tells a future narrowing apart from a payload that moved.
+ * Replays every golden with the page bridge between operation and scripted transport, and compares
+ * bodies. A matching golden is compared in full; a diverging one must be classified by
+ * `classifyBridgedParity`. Class counts must equal `BRIDGED_PARITY_BASELINE`, small classes are
+ * pinned by id, and the page closures pin their goldens. Writes nothing, so it is not a recording
+ * driver. Runs by default; `RPC_FOUNDATION_BRIDGE=0` skips it locally.
  */
 
 const root = resolve(import.meta.dirname, '../../../..')
@@ -157,14 +91,7 @@ const samples = new Map<BridgedParityClass, string>()
 /** Every golden's own verdict, which is what the C1 closure is pinned against golden by golden. */
 const observed = new Map<string, PageClosureObservation>()
 
-/**
- * The page's client over the shared port pair, holding the recorder's scripted client shell-side.
- *
- * The handshake is delivered in place because `BridgeRpcClient` refuses every member until `init`
- * has landed and its getters are what a screen reads during its first render, so a mount that raced
- * it would record a different first render. Nothing else has been queued at this point, so draining
- * here cannot reorder anything.
- */
+/** Delivered in place because `BridgeRpcClient` refuses every member until `init` lands. */
 function throughBridge(
   keep: (pair: BridgePortPair<RpcClient>) => void,
   rewriteToPage?: (json: string) => string
@@ -246,15 +173,7 @@ function describeParamsMismatch(evidence: BridgedParityEvidence): string {
   ].join('\n')
 }
 
-/**
- * The verdict on one golden, and where it diverged, the counterfactual that says why.
- *
- * The second replay runs only for a golden that already diverged, and it is the one question the
- * page cannot be asked any other way: the reader wants a `_meta` the wire it stands in for does not
- * send, so a run where the lane supplies it separates what that costs from what the payload itself
- * does. Its own `_meta` comes back off before the diff, because a reply the page accepts resolves
- * to the caller whole.
- */
+/** Supplies `_meta` to separate that field's cost from the payload's. */
 async function verdict(
   id: string,
   family: string,
@@ -349,85 +268,34 @@ describe.skipIf(process.env[BRIDGED_PARITY_FLAG] === BRIDGED_PARITY_OFF)(
         process.stdout.write(`\n${name} sample\n${sample}\n`)
       }
       expect(counts.unclassified).toBe(0)
-      // Not implied by the counts below. A class is named by a predicate that reads the scenario,
-      // not the frame the page refused, so a golden that started refusing for real can walk into an
-      // excluded class while another walks out and no number here moves.
+      // Counts alone miss a golden entering an excluded class as another leaves.
       expect({ membership: bridgedParityMembershipDrift(members) }).toEqual({ membership: [] })
       // The whole claim in one line: nothing diverges that no predicate has named and counted.
       expect({ divergedOutsideAnExcludedClass: total(counts) - excludedCount }).toEqual({
         divergedOutsideAnExcludedClass: 0
       })
-      // Every count exactly, `identical` included, which is the direction the three checks above
-      // cannot see: a golden reported `identical` rather than the excluded class it belongs to
-      // leaves all three holding. The size of the corpus follows, being the total of these.
+      // Exact counts, `identical` included, catch a golden that stops diverging.
       expect({ tally: bridgedParityTallyDrift({ identical, counts }) }).toEqual({ tally: [] })
     })
 
-    it('gives every golden the C1 page closure records the verdict it is pinned to', () => {
-      process.stdout.write(readPageClosure('C1', C1_PAGE_CLOSURE, observed))
-      // Each by id, because the counts above cannot see this domain: a closure golden that stopped
-      // replaying identically is paid for by any of the other 684 that started.
-      expect({ closure: pageClosureDrift(C1_PAGE_CLOSURE, observed) }).toEqual({ closure: [] })
-      // And the run's own totals over this closure, as the two blocks below do. `c1-page-closure.ts`
-      // pins no class counts of its own, so without this a verdict edited inside that file is green
-      // everywhere C1 is read alone.
-      expect(pageClosureRunTotals(C1_PAGE_CLOSURE, observed)).toEqual(
-        pageClosureTotals(C1_PAGE_CLOSURE)
-      )
-    })
-
-    it('gives every golden the C5 page closure records the verdict it is pinned to', () => {
-      process.stdout.write(readPageClosure('C5', C5_PAGE_CLOSURE, observed))
-      // C1's 22 families are inside these 27, so this repeats their check and adds the five AI
-      // Vault families C5 owns. The repetition is the point: a golden that moved between the two
-      // domains' shared families has to fail both rather than be argued about.
-      expect({ closure: pageClosureDrift(C5_PAGE_CLOSURE, observed) }).toEqual({ closure: [] })
-      // The run's own totals over this closure, against the pin's. A per-id walk agrees with a
-      // table that is wrong the same way twice; the counts are what caught exactly that while the
-      // file was being derived.
-      expect(pageClosureRunTotals(C5_PAGE_CLOSURE, observed)).toEqual(
-        pageClosureTotals(C5_PAGE_CLOSURE)
-      )
-    })
-
-    it('gives every golden the C2 page closure records the verdict it is pinned to', () => {
-      process.stdout.write(readPageClosure('C2', C2_PAGE_CLOSURE, observed))
-      // 70 families and 266 goldens, C1's 22 among them and inherited rather than re-derived, so
-      // this repeats their check too. Five of the families it adds have no byte-identical golden at
-      // all: there the pin holds the class, which is the whole of what it can hold.
-      expect({ closure: pageClosureDrift(C2_PAGE_CLOSURE, observed) }).toEqual({ closure: [] })
-      expect(pageClosureRunTotals(C2_PAGE_CLOSURE, observed)).toEqual(
-        pageClosureTotals(C2_PAGE_CLOSURE)
-      )
-    })
-
-    /**
-     * The browser pane's half, checked the same way and for the same reason the composed tables are.
-     *
-     * A half rather than a page closure because C6 registers no route — C7 composes this beside
-     * C1's — but a table nothing reads is not a pin, so the run is held to it here from the series
-     * that derived it rather than from the one that will inherit it.
-     */
-    it('gives every golden the C6 browser closure records the verdict it is pinned to', () => {
-      process.stdout.write(readPageClosure('C6', C6_BROWSER_CLOSURE_FAMILIES, observed))
-      expect({ closure: pageClosureDrift(C6_BROWSER_CLOSURE_FAMILIES, observed) }).toEqual({
-        closure: []
-      })
-      expect(pageClosureRunTotals(C6_BROWSER_CLOSURE_FAMILIES, observed)).toEqual(
-        pageClosureTotals(C6_BROWSER_CLOSURE_FAMILIES)
-      )
-    })
-
-    it('gives every golden the C3 page closure records the verdict it is pinned to', () => {
-      process.stdout.write(readPageClosure('C3', C3_PAGE_CLOSURE, observed))
-      // 28 families and 125 goldens, C1's 22 among them and inherited rather than re-derived, so
-      // this repeats their check too. One family it inherits has no byte-identical golden at all;
-      // all six it adds have at least one, so for those the pin holds bytes and not only a name.
-      expect({ closure: pageClosureDrift(C3_PAGE_CLOSURE, observed) }).toEqual({ closure: [] })
-      expect(pageClosureRunTotals(C3_PAGE_CLOSURE, observed)).toEqual(
-        pageClosureTotals(C3_PAGE_CLOSURE)
-      )
-    })
+    // By id, because the counts above cannot see one closure golden trading for another elsewhere.
+    // The closures share C1's families on purpose: a golden moving there must fail each of them.
+    it.each([
+      { named: 'C1 page', label: 'C1', pins: C1_PAGE_CLOSURE },
+      { named: 'C5 page', label: 'C5', pins: C5_PAGE_CLOSURE },
+      { named: 'C2 page', label: 'C2', pins: C2_PAGE_CLOSURE },
+      // C6 registers no route yet, so hold the run to its table here.
+      { named: 'C6 browser', label: 'C6', pins: C6_BROWSER_CLOSURE_FAMILIES },
+      { named: 'C3 page', label: 'C3', pins: C3_PAGE_CLOSURE }
+    ])(
+      'gives every golden the $named closure records the verdict it is pinned to',
+      ({ label, pins }) => {
+        process.stdout.write(readPageClosure(label, pins, observed))
+        expect({ closure: pageClosureDrift(pins, observed) }).toEqual({ closure: [] })
+        // A per-id walk agrees with a table that is wrong consistently; the run's totals catch it.
+        expect(pageClosureRunTotals(pins, observed)).toEqual(pageClosureTotals(pins))
+      }
+    )
   }
 )
 

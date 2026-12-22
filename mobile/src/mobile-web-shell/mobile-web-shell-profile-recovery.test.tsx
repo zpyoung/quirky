@@ -95,9 +95,9 @@ import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../src/shared/mobile-web-bun
 import { MobileWebShellScreen } from './MobileWebShellScreen'
 import { clientFrame, createFakeRpcClient } from './bridge-host-test-fakes'
 import { byName, trackRenderedScreen, textOf } from './mobile-web-shell-screen-test-harness'
-import { MANIFEST_WIRE } from './mobile-web-shell-session-test-fixtures'
+import { inertGenerationStore, MANIFEST_WIRE } from './mobile-web-shell-session-test-fixtures'
 import { readBridgeHostMessage } from './bridge/bridge-envelope'
-import type { ActiveGeneration, GenerationStore } from './generation-store'
+import type { ActiveGeneration } from './generation-store'
 
 afterEach(harness.unmountRenderedScreens)
 beforeEach(() => {
@@ -138,7 +138,7 @@ function cachedStore() {
       cached = null
     })
   }
-  const store: GenerationStore = {
+  const store = inertGenerationStore({
     readActiveGeneration: async () => {
       const answer = cached
       if (cache.holdReads) {
@@ -151,13 +151,8 @@ function cachedStore() {
       cached = active
       return active
     },
-    abortStagedGeneration: async () => undefined,
-    sweepStagedGenerations: async () => undefined,
-    deleteHostCache: cache.deletes,
-    recordUpdateFailure: async () => undefined,
-    readUpdateFailures: async () => [],
-    forgetHostUpdateFailures: async () => undefined
-  }
+    deleteHostCache: cache.deletes
+  })
   return Object.assign(cache, { store })
 }
 

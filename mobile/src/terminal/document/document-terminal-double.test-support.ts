@@ -1,4 +1,6 @@
+import type { TerminalDocumentHost } from './document-host-seams'
 import type { TerminalDocumentTerminal } from './document-terminal-shape'
+import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html/document-markup'
 
 /**
  * The engine, as the shape the seam promises rather than as a cast.
@@ -59,4 +61,71 @@ export function terminalDocumentDouble() {
     }
   }
   return { terminal, openedOn: () => openedOn, disposals: () => disposals }
+}
+
+type Cell = { width: number; height: number }
+
+/**
+ * A resizable grid whose laid-out cell the case supplies, given the font's size as a ratio of the
+ * default 13px so it can scale as xterm's cells do.
+ */
+export function terminalGridDouble(
+  size: { cols: number; rows: number },
+  cellAt: (fontRatio: number) => Cell
+) {
+  const terminal = terminalDocumentDouble().terminal
+  const grid = Object.assign(terminal, {
+    ...size,
+    _core: {
+      _renderService: {
+        get dimensions() {
+          return { css: { cell: cellAt(grid.options.fontSize / 13) } }
+        }
+      }
+    }
+  })
+  grid.resize = (cols: number, rows: number) => {
+    grid.cols = cols
+    grid.rows = rows
+  }
+  return grid
+}
+
+export const scaledCell =
+  (base: Cell) =>
+  (fontRatio: number): Cell => ({
+    width: base.width * fontRatio,
+    height: base.height * fontRatio
+  })
+
+/** One host element carrying the document's markup, as the page's mount plants it. */
+export function plantDocumentHost(id = '') {
+  const host = document.createElement('div')
+  host.id = id
+  host.innerHTML = TERMINAL_DOCUMENT_MARKUP
+  document.body.appendChild(host)
+  return host
+}
+
+/** Host seams that touch nothing outside the document, for a case to override. */
+export function inertDocumentHost(overrides: TerminalDocumentHost = {}): TerminalDocumentHost {
+  return {
+    postToHost: () => {},
+    hasEngine: () => true,
+    installHostTransport: () => () => {},
+    installErrorReporter: () => () => {},
+    paintDocumentBackground: () => {},
+    createUnicode11Addon: () => null,
+    createWebglAddon: () => null,
+    ...overrides
+  }
+}
+
+export const nextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+export async function nextFrames(count: number) {
+  for (let frame = 0; frame < count; frame++) {
+    await nextFrame()
+  }
 }

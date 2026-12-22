@@ -1,42 +1,22 @@
 import { createElement, type ReactNode } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { Pressable } from 'react-native'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { createFakeBridgePortPair } from '../mobile-web-shell/bridge/bridge-port-pair-test-harness'
 import { RpcClientProvider } from '../transport/client-context.web'
 import type { MobileSessionController } from '../session/use-mobile-session-controller'
 import { MobileSessionHeader } from '../session/MobileSessionHeader'
 import HostGroupLayout from '../../app/h/_layout'
 
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  ScrollView: 'ScrollView',
-  Pressable: 'Pressable',
-  Platform: {
-    OS: 'web',
-    select: (values: Record<string, unknown>) => values.web ?? values.default
-  },
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 })
-}))
-vi.mock('lucide-react-native', () => ({
-  ChevronLeft: 'ChevronLeft',
-  Folder: 'Folder',
-  File: 'File',
-  FileText: 'FileText',
-  GitBranch: 'GitBranch',
-  Globe: 'Globe',
-  MoreHorizontal: 'MoreHorizontal',
-  PanelLeftOpen: 'PanelLeftOpen',
-  PanelRight: 'PanelRight',
-  Plus: 'Plus',
-  Terminal: 'Terminal'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: {
+      OS: 'web',
+      select: (values: Record<string, unknown>) => values.web ?? values.default
+    }
+  })
+)
 vi.mock('expo-router', () => ({
   useGlobalSearchParams: () => ({ hostId: 'host' }),
   usePathname: () => '/h/host/session/workspace'
@@ -70,10 +50,6 @@ vi.mock('../navigation/host-stack', () => ({
     })
 }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('../platform/haptics', () => ({
-  triggerMediumImpact: () => {},
-  triggerSelection: () => {}
-}))
 // the header's tab bar swipes through gesture-handler and reanimated, whose native builds vitest can't load
 vi.mock('react-native-gesture-handler', () => {
   const chain: Record<string, unknown> = {}
@@ -130,19 +106,7 @@ function headerController(): MobileSessionController {
 }
 
 describe('host sidebar reveal in the session header', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function tree(): ReactTestRenderer {
-    if (!renderer) {
-      throw new Error('Layout was not mounted')
-    }
-    return renderer
-  }
+  let renderer: ReactTestRenderer
 
   async function mountPage(ownsHostArea: boolean): Promise<void> {
     const pair = createFakeBridgePortPair({
@@ -150,18 +114,15 @@ describe('host sidebar reveal in the session header', () => {
       ownsHostArea
     })
     await pair.flush()
-    const client = pair.client
-    await act(async () => {
-      renderer = create(
-        <RpcClientProvider client={client}>
-          <HostGroupLayout />
-        </RpcClientProvider>
-      )
-    })
+    renderer = await mountTreeAsync(
+      <RpcClientProvider client={pair.client}>
+        <HostGroupLayout />
+      </RpcClientProvider>
+    )
   }
 
   function buttons(label: string) {
-    return tree().root.findAll(
+    return renderer.root.findAll(
       (node) => node.type === Pressable && node.props.accessibilityLabel === label
     )
   }

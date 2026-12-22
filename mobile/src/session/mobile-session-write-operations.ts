@@ -7,7 +7,12 @@ import { DiffCommentSchema } from '../../../src/shared/diff-comment-schema'
 import type { DiffComment, MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import {
+  bindDeferredRpcOperation,
+  defineRpcOperation,
+  rpcResultOrSkip,
+  rpcResultOrThrowMessage
+} from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { markdownTabDocumentSchema } from './session-read-reply-schema'
 import { terminalSendAcceptedSchema } from '../terminal/terminal-reply-schema'
@@ -62,15 +67,11 @@ export const nativeChatTerminalWrite = bindDeferredRpcOperation(
  * this one adopts the tab into the session strip. Sharing an operation would let a change to either
  * reply contract reach the other screen.
  */
-export const sessionTabCreateTerminal = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'session.tabs-create-terminal',
-    method: 'session.tabs.createTerminal',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('created-terminal-tab', sessionCreatedTerminalTabSchema)
-  })
-)
+export const sessionTabCreateTerminal = rpcResultOrThrowMessage({
+  name: 'session.tabs-create-terminal',
+  method: 'session.tabs.createTerminal',
+  read: rpcResultVariant('created-terminal-tab', sessionCreatedTerminalTabSchema)
+})
 
 /**
  * The terminal menu's display-mode toggle.
@@ -86,50 +87,34 @@ export const sessionTabCreateTerminal = bindDeferredRpcOperation(
  * verdict is what makes it observable. What the goldens do hold at this site is the method, the
  * params and the viewport pair.
  */
-export const terminalDisplayModeSet = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'terminal.set-display-mode-or-skip',
-    method: 'terminal.setDisplayMode',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('terminal-display-mode-set', sessionWriteUnreadReplySchema)
-  })
-)
+export const terminalDisplayModeSet = rpcResultOrSkip({
+  name: 'terminal.set-display-mode-or-skip',
+  method: 'terminal.setDisplayMode',
+  read: rpcResultVariant('terminal-display-mode-set', sessionWriteUnreadReplySchema)
+})
 
 /** Renaming a terminal. The reply body is unread: only acceptance decides whether the strip keeps
  *  the new title, and a refusal leaves the server title to the next refresh. */
-export const sessionTerminalRename = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'terminal.rename',
-    method: 'terminal.rename',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('terminal-renamed', sessionWriteUnreadReplySchema)
-  })
-)
+export const sessionTerminalRename = rpcResultOrSkip({
+  name: 'terminal.rename',
+  method: 'terminal.rename',
+  read: rpcResultVariant('terminal-renamed', sessionWriteUnreadReplySchema)
+})
 
 /** Closing a terminal. Same skip policy for the same reason: a refused close must not prune the
  *  local list, because the pane is still there. */
-export const sessionTerminalClose = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'terminal.close',
-    method: 'terminal.close',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('terminal-closed', sessionWriteUnreadReplySchema)
-  })
-)
+export const sessionTerminalClose = rpcResultOrSkip({
+  name: 'terminal.close',
+  method: 'terminal.close',
+  read: rpcResultVariant('terminal-closed', sessionWriteUnreadReplySchema)
+})
 
 /** Closing a session tab, with the same accepted-or-leave-it-alone rule as the two above. */
-export const sessionTabClose = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'session.tabs-close',
-    method: 'session.tabs.close',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('session-tab-closed', sessionWriteUnreadReplySchema)
-  })
-)
+export const sessionTabClose = rpcResultOrSkip({
+  name: 'session.tabs-close',
+  method: 'session.tabs.close',
+  read: rpcResultVariant('session-tab-closed', sessionWriteUnreadReplySchema)
+})
 
 /**
  * Focusing a terminal and activating a session tab. Both are sent through the cutover retry, which
@@ -137,35 +122,23 @@ export const sessionTabClose = bindDeferredRpcOperation(
  * neither is interpreted here — the acceptance is declared for the callers that eventually read a
  * verdict rather than the diagnostics.
  */
-export const sessionTerminalFocus = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'terminal.focus',
-    method: 'terminal.focus',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('terminal-focused', sessionWriteUnreadReplySchema)
-  })
-)
+export const sessionTerminalFocus = rpcResultOrSkip({
+  name: 'terminal.focus',
+  method: 'terminal.focus',
+  read: rpcResultVariant('terminal-focused', sessionWriteUnreadReplySchema)
+})
 
-export const sessionTabActivate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'session.tabs-activate',
-    method: 'session.tabs.activate',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('session-tab-activated', sessionWriteUnreadReplySchema)
-  })
-)
+export const sessionTabActivate = rpcResultOrSkip({
+  name: 'session.tabs-activate',
+  method: 'session.tabs.activate',
+  read: rpcResultVariant('session-tab-activated', sessionWriteUnreadReplySchema)
+})
 
-const sessionWorktreeNotesWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.set-review-notes',
-    method: 'worktree.set',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worktree-notes-written', sessionWriteUnreadReplySchema)
-  })
-)
+const sessionWorktreeNotesWrite = rpcResultOrThrowMessage({
+  name: 'worktree.set-review-notes',
+  method: 'worktree.set',
+  read: rpcResultVariant('worktree-notes-written', sessionWriteUnreadReplySchema)
+})
 
 const worktreeNotesDeltaAck = z.object({ diffCommentChangesApplied: z.literal(true) })
 const worktreeNotesDeliveryAck = z.object({ diffCommentDeliveryApplied: z.literal(true) })
@@ -227,23 +200,15 @@ export async function saveMobileWorktreeNotes(
 }
 
 /** The save leg. Its reply is the canonical document, and a refusal is shown on the tab. */
-export const markdownTabSave = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'markdown.save-tab',
-    method: 'markdown.saveTab',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('markdown-tab-doc', markdownTabDocumentSchema)
-  })
-)
+export const markdownTabSave = rpcResultOrThrowMessage({
+  name: 'markdown.save-tab',
+  method: 'markdown.saveTab',
+  read: rpcResultVariant('markdown-tab-doc', markdownTabDocumentSchema)
+})
 
 /** The save leg's reply is the canonical list, read exactly as the load leg reads it. */
-export const quickCommandsWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.quick-commands-write',
-    method: 'settings.updateTerminalQuickCommands',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: quickCommandsReader
-  })
-)
+export const quickCommandsWrite = rpcResultOrThrowMessage({
+  name: 'settings.quick-commands-write',
+  method: 'settings.updateTerminalQuickCommands',
+  read: quickCommandsReader
+})

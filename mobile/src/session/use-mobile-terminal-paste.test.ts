@@ -1,17 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
 
-// `useMemo` joins `useCallback` because the paste now reads the clipboard through the platform
-// seam, which is a hook. Called rather than cached: this test mounts nothing, so there is no
-// render to hold a value across.
+// Nothing is mounted, so the hooks are called rather than rendered.
 vi.mock('react', () => ({
   useCallback: (callback: unknown) => callback,
   useRef: (current: unknown) => ({ current }),
   useMemo: (factory: () => unknown) => factory()
 }))
-// The clipboard seam's native half is what the hook calls, so the pasteboard is what a test stands
-// in for: text, image and the two probes behind `contents`.
 vi.mock('expo-clipboard', () => ({
   getStringAsync: async () => '',
   getImageAsync: async () => ({ data: 'png' })
@@ -28,20 +24,8 @@ vi.mock('./mobile-clipboard-image', async (importOriginal) => ({
 
 describe('mobile clipboard image followed by typing', () => {
   it.each(['omp', 'claude'])('separates a pasted image from subsequent %s input', async (agent) => {
-    const sendRequest = vi
-      .fn()
-      .mockResolvedValue({ ok: true, result: { send: { accepted: true } } })
-    const client: RpcClient = {
-      sendRequest,
-      subscribe: () => () => {},
-      updateTerminalSubscriptionViewport: vi.fn(),
-      getState: () => 'connected',
-      getReconnectAttempt: () => 0,
-      getLastConnectedAt: () => null,
-      onStateChange: () => () => {},
-      notifyForeground: vi.fn(),
-      close: vi.fn()
-    }
+    const client = rpcTestClient([rpcOk({ send: { accepted: true } })])
+    const { sendRequest } = client
     const paste = useMobileTerminalPaste({
       agent,
       activeHandle: 'term-1',

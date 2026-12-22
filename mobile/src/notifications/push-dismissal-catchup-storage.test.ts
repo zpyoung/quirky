@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import * as Notifications from 'expo-notifications'
 import { requestNotificationCatchup } from './push-dismissal-reconciliation'
-import { deriveHostFingerprint } from './push-host-fingerprint'
+import { HOST_A } from './push-world.test-fixture'
 import { wasPushDismissed } from './push-dismissal-watermarks'
 import type { MobilePushDismissalRpcSender } from './push-dismissal-operations'
 
@@ -40,8 +40,7 @@ vi.mock('../transport/host-store', () => ({
   loadHostCatalog: async () => [{ id: 'host-a', publicKeyB64 }]
 }))
 
-const publicKeyB64 = Buffer.alloc(32, 1).toString('base64')
-const hostFingerprint = deriveHostFingerprint(publicKeyB64)!
+const { publicKeyB64, fingerprint: hostFingerprint } = HOST_A
 const ledgerKey = 'quirky:pushDismissalWatermarks:v1'
 
 function payload(index: number) {

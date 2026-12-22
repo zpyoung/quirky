@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant, rpcResultVariants } from '../transport/rpc-operation-result-reader'
 import {
   fileDirectoryEntriesSchema,
@@ -22,26 +22,22 @@ type DirectoryPage = { entries: MobileDirEntry[]; total: number; hasMore: boolea
  * inline directory error it drew for a failed load, so an unreadable listing now names the reply
  * instead of crashing the row builder one render later.
  */
-export const fileDirectoryRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.read-directory-or-skip',
-    method: 'files.readDir',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariants<'directory-page' | 'directory-entries', DirectoryPage>([
-      rpcResultVariant('directory-page', fileDirectoryPageSchema),
-      rpcResultVariant(
-        'directory-entries',
-        fileDirectoryEntriesSchema.transform((entries) => ({
-          entries,
-          total: entries.length,
-          hasMore: false,
-          whole: true
-        }))
-      )
-    ])
-  })
-)
+export const fileDirectoryRead = rpcResultOrSkip({
+  name: 'files.read-directory-or-skip',
+  method: 'files.readDir',
+  read: rpcResultVariants<'directory-page' | 'directory-entries', DirectoryPage>([
+    rpcResultVariant('directory-page', fileDirectoryPageSchema),
+    rpcResultVariant(
+      'directory-entries',
+      fileDirectoryEntriesSchema.transform((entries) => ({
+        entries,
+        total: entries.length,
+        hasMore: false,
+        whole: true
+      }))
+    )
+  ])
+})
 
 /**
  * The legacy capped list. A second reader on `files.list`: the native-chat inventory's
@@ -50,12 +46,8 @@ export const fileDirectoryRead = bindDeferredRpcOperation(
  * `workspace-files` variant it shares with `files.searchPaths`, whose caller feeds both through one
  * `extractPaths`, and only move the member read into that hook — so the explorer declares its own.
  */
-export const legacyFileListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.legacy-explorer-list-or-skip',
-    method: 'files.list',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('legacy-file-list', legacyFileListSchema)
-  })
-)
+export const legacyFileListRead = rpcResultOrSkip({
+  name: 'files.legacy-explorer-list-or-skip',
+  method: 'files.list',
+  read: rpcResultVariant('legacy-file-list', legacyFileListSchema)
+})

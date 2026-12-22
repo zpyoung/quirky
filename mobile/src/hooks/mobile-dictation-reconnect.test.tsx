@@ -21,10 +21,6 @@ const microphone = vi.hoisted(() => ({
   listeners: new Set<(chunk: DictationCaptureChunk) => void>()
 }))
 
-vi.mock('react-native', () => ({
-  AppState: { addEventListener: () => ({ remove: () => {} }) }
-}))
-
 vi.mock('../platform/audio-capture/dictation-capture', () => {
   const capture: DictationCapture = {
     open: async () => ({ ok: true }),

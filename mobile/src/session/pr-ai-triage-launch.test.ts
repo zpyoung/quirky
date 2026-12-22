@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE } from './mobile-existing-agent-launch'
 import {
   AGENT_PROMPT_NOT_SENT_MESSAGE,
@@ -8,21 +9,6 @@ import {
   launchAgentWithPrompt,
   promptedLaunchNotice
 } from './pr-ai-triage-launch'
-
-// A connected client whose only behaviour is the scripted `sendRequest`.
-function requestPortRpcClient(sendRequest: RpcClient['sendRequest']): RpcClient {
-  return {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-}
 
 const LAUNCH_CAPABILITIES = [
   'agent.launch.v2',
@@ -36,32 +22,30 @@ const RECEIPT = {
   detail: 'Started a terminal agent.'
 }
 
-function ok(result: unknown): RpcResponse {
-  return { id: 'x', ok: true, result, _meta: { runtimeId: 'r' } }
-}
+type HostReplies = { settings?: unknown; detected?: unknown[]; launch?: RpcResponse }
 
 // Answers by method so the order of the agent loader's reads doesn't matter.
-function hostClient(replies: { settings?: unknown; detected?: unknown[]; launch?: RpcResponse }) {
-  const sendRequest = vi.fn(async (method: string, _params?: unknown) => {
+function hostClient(replies: HostReplies) {
+  const client = rpcTestClient((method) => {
     if (method === 'repo.list') {
-      return ok({ repos: [{ id: 'repo-1' }] })
+      return rpcOk({ repos: [{ id: 'repo-1' }] })
     }
     if (method === 'settings.get') {
-      return ok({ settings: replies.settings ?? {} })
+      return rpcOk({ settings: replies.settings ?? {} })
     }
     if (method === 'preflight.detectAgents') {
-      return ok(replies.detected ?? ['claude', 'codex'])
+      return rpcOk(replies.detected ?? ['claude', 'codex'])
     }
     if (method === 'agent.launchReplay') {
-      return replies.launch ?? ok({})
+      return replies.launch ?? rpcOk({})
     }
     throw new Error(`unexpected ${method}`)
   })
-  return { client: requestPortRpcClient(sendRequest), sendRequest }
+  return { client, sendRequest: client.sendRequest }
 }
 
 function launchedWith(prompt: unknown, warning?: string): RpcResponse {
-  return ok({
+  return rpcOk({
     outcome: { kind: 'terminal', handle: 'term-1' },
     worktreeId: 'repo-1::/w',
     receipt: RECEIPT,
@@ -81,6 +65,13 @@ function run(client: RpcClient, hostCapabilities: readonly string[] = LAUNCH_CAP
   })
 }
 
+const HANDED = launchedWith({ delivery: 'submit', outcome: 'handed-to-terminal' })
+
+const fixChecksSettings = (recipe: Record<string, unknown>, defaultTuiAgent = 'claude') => ({
+  defaultTuiAgent,
+  sourceControlAi: { actions: { fixChecks: recipe } }
+})
+
 function launchParams(sendRequest: ReturnType<typeof hostClient>['sendRequest']) {
   return sendRequest.mock.calls.find(([method]) => method === 'agent.launchReplay')?.[1]
 }
@@ -98,7 +89,7 @@ describe('launchAgentWithPrompt', () => {
   it('starts the default agent with the prompt through the host', async () => {
     const { client, sendRequest } = hostClient({
       settings: { defaultTuiAgent: 'codex' },
-      launch: launchedWith({ delivery: 'submit', outcome: 'handed-to-terminal' })
+      launch: HANDED
     })
     await expect(run(client)).resolves.toEqual({ kind: 'sent' })
     expect(launchParams(sendRequest)).toMatchObject({
@@ -109,19 +100,15 @@ describe('launchAgentWithPrompt', () => {
     })
     // No saved arguments: the host applies the user's configured defaults.
     expect(launchParams(sendRequest)).not.toHaveProperty('agentArgs')
-    expect(sendRequest.mock.calls.some(([method]) => method === 'terminal.send')).toBe(false)
-    expect(
-      sendRequest.mock.calls.some(([method]) => method === 'session.tabs.createTerminal')
-    ).toBe(false)
+    const methods = sendRequest.mock.calls.map(([method]) => method)
+    expect(methods).not.toContain('terminal.send')
+    expect(methods).not.toContain('session.tabs.createTerminal')
   })
 
   it("honours the action's saved agent over the default", async () => {
     const { client, sendRequest } = hostClient({
-      settings: {
-        defaultTuiAgent: 'codex',
-        sourceControlAi: { actions: { fixChecks: { agentId: 'claude' } } }
-      },
-      launch: launchedWith({ delivery: 'submit', outcome: 'handed-to-terminal' })
+      settings: fixChecksSettings({ agentId: 'claude' }, 'codex'),
+      launch: HANDED
     })
     await run(client)
     expect(launchParams(sendRequest)).toMatchObject({ agent: 'claude' })
@@ -129,13 +116,8 @@ describe('launchAgentWithPrompt', () => {
 
   it("wraps the prompt in the action's saved template, as the desktop does", async () => {
     const { client, sendRequest } = hostClient({
-      settings: {
-        defaultTuiAgent: 'claude',
-        sourceControlAi: {
-          actions: { fixChecks: { commandInputTemplate: '/review first\n\n{basePrompt}' } }
-        }
-      },
-      launch: launchedWith({ delivery: 'submit', outcome: 'handed-to-terminal' })
+      settings: fixChecksSettings({ commandInputTemplate: '/review first\n\n{basePrompt}' }),
+      launch: HANDED
     })
     await run(client)
     expect(launchParams(sendRequest)).toMatchObject({
@@ -145,10 +127,7 @@ describe('launchAgentWithPrompt', () => {
 
   it('refuses to launch with an empty saved template rather than send no prompt', async () => {
     const { client, sendRequest } = hostClient({
-      settings: {
-        defaultTuiAgent: 'claude',
-        sourceControlAi: { actions: { fixChecks: { commandInputTemplate: '   ' } } }
-      }
+      settings: fixChecksSettings({ commandInputTemplate: '   ' })
     })
     await expect(run(client)).resolves.toMatchObject({ kind: 'not-started' })
     expect(launchParams(sendRequest)).toBeUndefined()
@@ -158,7 +137,7 @@ describe('launchAgentWithPrompt', () => {
     const { client, sendRequest } = hostClient({
       // A host before the recipe projection: settings.get carries no sourceControlAi at all.
       settings: { defaultTuiAgent: 'codex', disabledTuiAgents: [] },
-      launch: launchedWith({ delivery: 'submit', outcome: 'handed-to-terminal' })
+      launch: HANDED
     })
     await expect(run(client)).resolves.toEqual({ kind: 'sent' })
     expect(launchParams(sendRequest)).toMatchObject({
@@ -169,11 +148,8 @@ describe('launchAgentWithPrompt', () => {
 
   it("never sends the action's saved agent arguments; the agent's defaults apply", async () => {
     const { client, sendRequest } = hostClient({
-      settings: {
-        defaultTuiAgent: 'claude',
-        sourceControlAi: { actions: { fixChecks: { agentArgs: '--model opus' } } }
-      },
-      launch: launchedWith({ delivery: 'submit', outcome: 'handed-to-terminal' })
+      settings: fixChecksSettings({ agentArgs: '--model opus' }),
+      launch: HANDED
     })
     await run(client)
     expect(launchParams(sendRequest)).toMatchObject({ agent: 'claude' })
@@ -196,7 +172,7 @@ describe('launchAgentWithPrompt', () => {
     const { client, sendRequest } = hostClient({
       settings: { defaultTuiAgent: 'blank' },
       detected: ['codex', 'claude'],
-      launch: launchedWith({ delivery: 'submit', outcome: 'handed-to-terminal' })
+      launch: HANDED
     })
     await run(client)
     // Catalog order, as the desktop resolves it.
@@ -239,73 +215,44 @@ describe('launchAgentWithPrompt', () => {
   })
 
   it('reports an unknown outcome as unconfirmed', async () => {
-    const { client } = hostClient({
-      launch: {
-        id: 'x',
-        ok: false,
-        error: {
-          code: 'agent_session_operation_unknown',
-          message: 'agent_session_operation_unknown'
-        },
-        _meta: { runtimeId: 'r' }
-      }
-    })
+    const code = 'agent_session_operation_unknown'
+    const { client } = hostClient({ launch: rpcFail(code, code) })
     await expect(run(client)).resolves.toMatchObject({ kind: 'unconfirmed' })
   })
 })
 
 describe('promptedLaunchNotice', () => {
+  const notice = (overrides: object) => ({
+    succeeded: false,
+    success: null,
+    error: null,
+    warning: null,
+    undeliveredPrompt: null,
+    ...overrides
+  })
+  const started = notice({ succeeded: true, success: 'Agent started' })
+  const notSent = notice({ error: AGENT_PROMPT_NOT_SENT_MESSAGE, undeliveredPrompt: 'p' })
+
   it('keeps the prompt only when the agent started without it', () => {
-    expect(promptedLaunchNotice({ kind: 'prompt-not-sent', prompt: 'p' })).toEqual({
-      succeeded: false,
-      success: null,
-      error: AGENT_PROMPT_NOT_SENT_MESSAGE,
-      warning: null,
-      undeliveredPrompt: 'p'
-    })
-    expect(promptedLaunchNotice({ kind: 'sent' })).toEqual({
-      succeeded: true,
-      success: 'Agent started',
-      error: null,
-      warning: null,
-      undeliveredPrompt: null
-    })
-    expect(promptedLaunchNotice({ kind: 'unconfirmed', message: 'm' })).toEqual({
-      succeeded: false,
-      success: null,
-      error: 'm',
-      warning: null,
-      undeliveredPrompt: null
-    })
+    expect(promptedLaunchNotice({ kind: 'prompt-not-sent', prompt: 'p' })).toEqual(notSent)
+    expect(promptedLaunchNotice({ kind: 'sent' })).toEqual(started)
+    expect(promptedLaunchNotice({ kind: 'unconfirmed', message: 'm' })).toEqual(
+      notice({ error: 'm' })
+    )
   })
 
   // The host can attach a warning to a launch it still carried out.
   it('never reports the host warning on a launch that went ahead as an error', () => {
-    expect(promptedLaunchNotice({ kind: 'sent', warning: 'arguments were ignored' })).toEqual({
-      succeeded: true,
-      success: 'Agent started',
-      error: null,
-      warning: 'arguments were ignored',
-      undeliveredPrompt: null
-    })
-    expect(
-      promptedLaunchNotice({
-        kind: 'prompt-not-sent',
-        prompt: 'p',
-        warning: 'arguments were ignored'
-      })
-    ).toEqual({
-      succeeded: false,
-      success: null,
-      error: AGENT_PROMPT_NOT_SENT_MESSAGE,
-      warning: 'arguments were ignored',
-      undeliveredPrompt: 'p'
+    const warning = 'arguments were ignored'
+    expect(promptedLaunchNotice({ kind: 'sent', warning })).toEqual({ ...started, warning })
+    expect(promptedLaunchNotice({ kind: 'prompt-not-sent', prompt: 'p', warning })).toEqual({
+      ...notSent,
+      warning
     })
   })
 })
 
 describe('agentStartedMessage', () => {
-  // Issue #20543: a launch from the phone must say it happened, and where.
   it('names the workspace the agent started in', () => {
     expect(promptedLaunchNotice({ kind: 'sent' }, 'feature-login').success).toBe(
       'Agent started in feature-login'

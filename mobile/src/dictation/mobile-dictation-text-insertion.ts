@@ -8,12 +8,6 @@ export type MobileDictationAnchor = {
   readonly text: string
 }
 
-// The words heard so far and where the field will put them.
-export type MobileDictationPreview = {
-  readonly anchor: MobileDictationAnchor | null
-  readonly text: string
-}
-
 export function readMobileDictationAnchor(
   event: TextInputSelectionChangeEvent,
   value: string

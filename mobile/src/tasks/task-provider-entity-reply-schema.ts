@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import type { GitHubPRFile } from '../../../src/shared/github/pull-request-types'
 import { hostUnionArms, salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
+import { prAttachmentImageUrls } from '../session/github-pr-entity-reply-schema'
 import {
-  prAttachmentImageUrls,
-  prCount,
-  prFlag,
-  prNullableText,
-  prText
-} from '../session/github-pr-entity-reply-schema'
+  salvagedFiniteNumber,
+  salvagedFlag,
+  salvagedNullableText as prNullableText,
+  salvagedText as prText
+} from '../transport/salvaged-reply-fields'
 
 // The entities the tasks screen's provider replies are built out of: the mutation envelope every
 // GitHub/GitLab/Linear write answers with, a conversation comment, an assignable user, a review
@@ -62,7 +62,7 @@ export const detailCommentSchema = z.looseObject({
   author: prText('author'),
   authorAvatarUrl: prText('authorAvatarUrl'),
   user: salvagedOptional('user', z.looseObject({ displayName: prText('displayName') })),
-  isBot: prFlag('isBot'),
+  isBot: salvagedFlag('isBot'),
   body: z.string(),
   attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
   createdAt: prText('createdAt'),
@@ -72,10 +72,10 @@ export const detailCommentSchema = z.looseObject({
     salvagingArray(z.looseObject({ content: prText('content'), count: z.number().finite() }))
   ),
   path: prText('path'),
-  line: prCount('line'),
-  startLine: prCount('startLine'),
+  line: salvagedFiniteNumber('line'),
+  startLine: salvagedFiniteNumber('startLine'),
   threadId: prText('threadId'),
-  isResolved: prFlag('isResolved')
+  isResolved: salvagedFlag('isResolved')
 })
 
 export const detailCommentListSchema = salvagingArray(detailCommentSchema)
@@ -151,9 +151,9 @@ export const detailFileListSchema = salvagingArray(
     path: z.string(),
     oldPath: prText('oldPath'),
     status: salvagedOptional('status', z.enum(DETAIL_FILE_STATUS)),
-    additions: prCount('additions'),
-    deletions: prCount('deletions'),
-    isBinary: prFlag('isBinary'),
+    additions: salvagedFiniteNumber('additions'),
+    deletions: salvagedFiniteNumber('deletions'),
+    isBinary: salvagedFlag('isBinary'),
     viewerViewedState: prText('viewerViewedState')
   })
 )
@@ -170,14 +170,14 @@ export const detailFileListSchema = salvagingArray(
  * rendering `[object Object]`.
  */
 export const taskMutationEnvelopeSchema = z.looseObject({
-  ok: prFlag('ok'),
+  ok: salvagedFlag('ok'),
   error: prText('error')
 })
 
 /** The mutation envelope a comment write adds its created row to. The row is salvaged, so a
  *  comment the host could not describe leaves the call site's local echo in place. */
 export const taskCommentWriteEnvelopeSchema = z.looseObject({
-  ok: prFlag('ok'),
+  ok: salvagedFlag('ok'),
   error: prText('error'),
   comment: salvagedOptional('comment', detailCommentSchema)
 })

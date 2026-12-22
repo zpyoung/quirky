@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   newWorkspaceRepoHooksSchema,
@@ -21,23 +21,15 @@ import {
  * use-new-workspace-setup-script.ts:61 catches it into the same default details a property-read
  * throw already landed on.
  */
-export const newWorkspaceSetupHooksRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'repo.drawer-setup-hooks-or-skip',
-    method: 'repo.hooks',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('repo-hooks', newWorkspaceRepoHooksSchema)
-  })
-)
+export const newWorkspaceSetupHooksRead = rpcResultOrSkip({
+  name: 'repo.drawer-setup-hooks-or-skip',
+  method: 'repo.hooks',
+  read: rpcResultVariant('repo-hooks', newWorkspaceRepoHooksSchema)
+})
 
 /** Persisted UI state, read for the trusted-hooks record only. A refused read trusts nothing. */
-export const newWorkspaceUiStateRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'ui.new-workspace-trust-or-skip',
-    method: 'ui.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('optional-ui-member', newWorkspaceUiTrustSchema)
-  })
-)
+export const newWorkspaceUiStateRead = rpcResultOrSkip({
+  name: 'ui.new-workspace-trust-or-skip',
+  method: 'ui.get',
+  read: rpcResultVariant('optional-ui-member', newWorkspaceUiTrustSchema)
+})

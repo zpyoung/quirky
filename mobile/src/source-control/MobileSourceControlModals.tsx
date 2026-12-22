@@ -9,25 +9,21 @@ import type { MobileSourceControlState } from './use-mobile-source-control-state
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { FIRST_WORK_BRANCH_NAME_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
 import type { FirstWorkBranchNameResult } from '../../../src/shared/branch-name-from-work'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 
-const firstWorkBranchName = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.first-work-branch-name',
-    method: 'worktree.firstWorkBranchName',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'first-work-branch-name',
-      z.object({
-        available: z.boolean(),
-        renamed: z.boolean(),
-        retry: z.boolean().optional()
-      })
-    )
-  })
-)
+const firstWorkBranchName = rpcResultOrThrowMessage({
+  name: 'worktree.first-work-branch-name',
+  method: 'worktree.firstWorkBranchName',
+  read: rpcResultVariant(
+    'first-work-branch-name',
+    z.object({
+      available: z.boolean(),
+      renamed: z.boolean(),
+      retry: z.boolean().optional()
+    })
+  )
+})
 
 type Props = {
   state: MobileSourceControlState

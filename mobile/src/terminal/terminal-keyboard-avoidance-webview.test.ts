@@ -6,14 +6,6 @@ import { emitKeyboardAvoidanceMetrics } from './document/keyboard-avoidance-metr
 import { commitFitScale } from './document/fit-scale'
 import { parseTerminalKeyboardAvoidanceMetrics } from './terminal-webview-contract'
 
-// The scope object plus the metrics block, exactly as the document carries them.
-/**
- * The metrics module over a scope the case owns.
- *
- * Imported rather than evaluated: the module reads the terminal and the notify seam off the scope
- * it is handed, so a case builds one with its own terminal double and reads the notifications back
- * out of the seam it passed in.
- */
 function runMetricsOver(term: unknown, fitScale = 1): Record<string, unknown>[] {
   const notifications: Record<string, unknown>[] = []
   const scope = createTerminalDocumentScope({
@@ -70,6 +62,22 @@ function write(term: Terminal, data: string): Promise<void> {
   return new Promise((resolve) => term.write(data, resolve))
 }
 
+/** A real xterm, disposed however the case ends. */
+async function withTerminal(
+  options: ConstructorParameters<typeof Terminal>[0],
+  run: (term: Terminal) => void | Promise<void>
+) {
+  const term = new Terminal(options)
+  try {
+    await run(term)
+  } finally {
+    term.dispose()
+  }
+}
+
+const EMPTY_BUFFER = { cursorY: 0, viewportY: 0, type: 'normal', getLine: () => undefined }
+const MEASURED = { _renderService: { dimensions: { css: { cell: { width: 8, height: 15 } } } } }
+
 describe('terminal keyboard-avoidance WebView metrics', () => {
   it('finds text on wrapped rows using the visible viewport offset', () => {
     const lines = [makeLine('header'), makeLine(''), makeLine('wrapped footer')]
@@ -100,47 +108,37 @@ describe('terminal keyboard-avoidance WebView metrics', () => {
     ]
 
     for (const { name, data, expected } of cases) {
-      const term = new Terminal({ cols: 10, rows: 8 })
-      try {
+      await withTerminal({ cols: 10, rows: 8 }, async (term) => {
         await write(term, `\x1b[8;1H${data}`)
         expect(runTerminalMetrics(term), name).toMatchObject({ contentBottomRow: expected })
-      } finally {
-        term.dispose()
-      }
+      })
     }
   })
 
   it('tracks the real xterm viewport and alternate screen', async () => {
-    const term = new Terminal({ cols: 10, rows: 4, scrollback: 100 })
-    try {
+    await withTerminal({ cols: 10, rows: 4, scrollback: 100 }, async (term) => {
       await write(term, 'header\r\n\r\n\r\n\r\nfooter')
       expect(runTerminalMetrics(term)).toMatchObject({ contentBottomRow: 3, altScreen: false })
       term.scrollLines(-2)
       expect(runTerminalMetrics(term)).toMatchObject({ contentBottomRow: 0, altScreen: false })
       await write(term, '\x1b[?1049h\x1b[4m     \x1b[0m')
       expect(runTerminalMetrics(term)).toMatchObject({ contentBottomRow: 0, altScreen: true })
-    } finally {
-      term.dispose()
-    }
+    })
   })
 
   it('follows real xterm resize and reset state', async () => {
-    const term = new Terminal({ cols: 10, rows: 8 })
-    try {
+    await withTerminal({ cols: 10, rows: 8 }, async (term) => {
       await write(term, '\x1b[8;1Hfooter')
       expect(runTerminalMetrics(term)).toMatchObject({ contentBottomRow: 7 })
       term.resize(10, 4)
       expect(runTerminalMetrics(term)).toMatchObject({ contentBottomRow: 3 })
       term.reset()
       expect(runTerminalMetrics(term)).toMatchObject({ contentBottomRow: 0 })
-    } finally {
-      term.dispose()
-    }
+    })
   })
 
   it('keeps real xterm metrics compatible with old payloads', async () => {
-    const term = new Terminal({ cols: 10, rows: 8 })
-    try {
+    await withTerminal({ cols: 10, rows: 8 }, async (term) => {
       await write(term, '\x1b[8;1Hfooter\x1b[2;1H')
       const { cursorY, rows, altScreen } = runTerminalMetrics(term)
       expect(parseTerminalKeyboardAvoidanceMetrics({ cursorY, rows, altScreen })).toEqual({
@@ -149,9 +147,7 @@ describe('terminal keyboard-avoidance WebView metrics', () => {
         rows: 8,
         altScreen: false
       })
-    } finally {
-      term.dispose()
-    }
+    })
   })
 
   it('releases real xterm metric observers across terminal lifecycles', async () => {
@@ -194,16 +190,11 @@ describe('terminal keyboard-avoidance WebView metrics', () => {
 
   it('reports the row pitch as drawn, fit scale included, and none before a cell is measured', () => {
     // Desktop display mode keeps the desktop's rows and the fit shrinks the grid by width.
-    const buffer = { cursorY: 0, viewportY: 0, type: 'normal', getLine: () => undefined }
-    const measuredTerm = {
-      buffer: { active: buffer },
-      cols: 10,
-      rows: 47,
-      _core: { _renderService: { dimensions: { css: { cell: { width: 8, height: 15 } } } } }
-    }
+    const unmeasuredTerm = { buffer: { active: EMPTY_BUFFER }, cols: 10, rows: 47 }
+    const measuredTerm = { ...unmeasuredTerm, _core: MEASURED }
     const phone = runMetricsOver(measuredTerm)[0]
     const desktop = runMetricsOver(measuredTerm, 0.5)[0]
-    const unmeasured = runMetricsOver({ buffer: { active: buffer }, cols: 10, rows: 47 })[0]
+    const unmeasured = runMetricsOver(unmeasuredTerm)[0]
     expect({
       phone: phone?.rowPitch,
       desktop: desktop?.rowPitch,
@@ -218,14 +209,13 @@ describe('terminal keyboard-avoidance WebView metrics', () => {
       // Half the width 80 columns of 8 px need, so the fit commits a scale of 0.5.
       viewportRect: () => ({ left: 0, top: 0, width: 320, height: 700 })
     })
-    const buffer = { cursorY: 0, viewportY: 0, type: 'normal', getLine: () => undefined }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the double implements every member the fit and the metrics read, which the assertion checks.
     scope.term = {
-      buffer: { active: buffer },
+      buffer: { active: EMPTY_BUFFER },
       cols: 80,
       rows: 40,
       element: { scrollWidth: 640 },
-      _core: { _renderService: { dimensions: { css: { cell: { width: 8, height: 15 } } } } }
+      _core: MEASURED
     } as unknown as typeof scope.term
     scope.surface = document.createElement('div')
     commitFitScale(scope, 'test', 0, 'test')

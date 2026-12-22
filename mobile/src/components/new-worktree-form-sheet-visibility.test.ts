@@ -8,9 +8,7 @@ describe('resolveNewWorktreeFormSheetVisible', () => {
     )
   })
 
-  // The host Modal stays mounted across every drawer swap, so a transition that
-  // renders no sheet is a transparent tap-swallowing screen with no way out if
-  // the queued transition never lands.
+  // A transition that renders no sheet leaves a transparent Modal that swallows every tap.
   it('never leaves the mounted modal without a sheet during a drawer swap', () => {
     expect(
       resolveNewWorktreeFormSheetVisible({ modalVisible: true, drawerView: 'transition' })

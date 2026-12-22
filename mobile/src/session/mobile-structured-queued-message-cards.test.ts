@@ -10,6 +10,22 @@ import {
   mobileQueuedMessageCards
 } from './mobile-structured-queued-message-cards'
 
+const COMPACT_BODY = {
+  kind: 'message' as const,
+  role: 'user' as const,
+  blocks: [{ type: 'text' as const, text: '/compact' }],
+  command: { name: 'compact' as const }
+}
+const SEND_FAILED = { paused: true as const, pausedReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED }
+
+/** The card for one returned draft, from the reason and fact the host sent. */
+function returnedCard(returned: Partial<AgentSessionQueuedMessage>) {
+  return mobileQueuedMessageCards(
+    [draft({ messageId: 'a', state: 'returned', ...returned })],
+    []
+  )[0]
+}
+
 /** A returned card as the host publishes it: the refusal's sentence and its typed fact. */
 function returnedAs(fact: Parameters<typeof agentSessionFailureWords>[0]) {
   const { reason, rejection } = agentSessionFailureWords(fact, { surface: 'rejection' })
@@ -67,34 +83,13 @@ describe('mobileQueuedMessageCards', () => {
   )
 
   it('marks a /compact card as a command, its text as typed', () => {
-    const [card] = mobileQueuedMessageCards(
-      [
-        draft({
-          messageId: 'c',
-          body: {
-            kind: 'message',
-            role: 'user',
-            blocks: [{ type: 'text', text: '/compact' }],
-            command: { name: 'compact' }
-          }
-        })
-      ],
-      []
-    )
+    const compact = draft({ messageId: 'c', body: COMPACT_BODY })
+    const [card] = mobileQueuedMessageCards([compact], [])
     expect(card).toMatchObject({ text: '/compact', command: true, caption: null })
     expect(card).not.toHaveProperty('waitsForAgent')
     expect(mobileQueuedMessageCards([draft({ messageId: 'a' })], [])[0]).not.toHaveProperty(
       'command'
     )
-    const compact = draft({
-      messageId: 'c',
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: '/compact' }],
-        command: { name: 'compact' }
-      }
-    })
     expect(mobileQueuedMessageCards([compact], [], { agentWorking: true })[0]).toMatchObject({
       command: true,
       waitsForAgent: true
@@ -102,17 +97,7 @@ describe('mobileQueuedMessageCards', () => {
   })
 
   it("a send-failed command card's caption names Send only when Send is there", () => {
-    const failed = draft({
-      messageId: 'c',
-      paused: true,
-      pausedReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: '/compact' }],
-        command: { name: 'compact' }
-      }
-    })
+    const failed = draft({ messageId: 'c', ...SEND_FAILED, body: COMPACT_BODY })
     expect(mobileQueuedMessageCards([failed], [], { agentWorking: true })[0]?.caption).toBe(
       "Couldn't send — tap Send to retry once the agent finishes"
     )
@@ -142,10 +127,7 @@ describe('mobileQueuedMessageCards', () => {
 
   it("keeps a card's own failed send beside a plainly queued one", () => {
     const cards = mobileQueuedMessageCards(
-      [
-        draft({ messageId: 'a', paused: true, pausedReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED }),
-        draft({ messageId: 'b', position: 2 })
-      ],
+      [draft({ messageId: 'a', ...SEND_FAILED }), draft({ messageId: 'b', position: 2 })],
       []
     )
     expect(cards.map((card) => card.caption)).toEqual(["Couldn't send — tap Send to retry", null])
@@ -226,86 +208,67 @@ describe('mobileQueuedMessageCards', () => {
     expect(cards.map((card) => card.messageId)).toEqual(['requeued'])
   })
 
-  it('maps a Stop-withdrawn returned card to its own English copy', () => {
-    const [card] = mobileQueuedMessageCards(
-      [draft({ messageId: 'a', ...returnedAs(agentSessionFailureFact('cancelled')) })],
-      []
-    )
-    expect(card?.caption).toBe('Stopped before it was sent')
-  })
+  // As a newer host sends it: a known code with a reason this build doesn't know.
+  const newerStartFailure = {
+    kind: 'startFailed',
+    refusal: { code: 'agent_session_conflict', details: { reason: 'newerReason' } }
+  }
+  const START_FAILED_WORDS = "Claude couldn't start. Start a new chat to continue."
 
-  it('reads a Stop withdrawal from the fact, whatever sentence rides beside it', () => {
-    const [card] = mobileQueuedMessageCards(
-      [
-        draft({
-          messageId: 'a',
-          state: 'returned',
-          returnedReason: 'This message was withdrawn before the agent started it.',
-          returnedRejection: { kind: 'cancelled' }
-        })
-      ],
-      []
-    )
-    expect(card?.caption).toBe('Stopped before it was sent')
-  })
-
-  it('words a host-restart returned card from its fact, as a rejected send', () => {
-    const [card] = mobileQueuedMessageCards(
-      [draft({ messageId: 'a', ...returnedAs(agentSessionFailureFact('hostRestarted')) })],
-      []
-    )
-    expect(card?.caption).toBe('Quirky restarted before this message was sent.')
+  it.each([
+    [
+      'maps a Stop-withdrawn returned card to its own English copy',
+      returnedAs(agentSessionFailureFact('cancelled')),
+      'Stopped before it was sent'
+    ],
+    [
+      'reads a Stop withdrawal from the fact, whatever sentence rides beside it',
+      {
+        returnedReason: 'This message was withdrawn before the agent started it.',
+        returnedRejection: { kind: 'cancelled' }
+      },
+      'Stopped before it was sent'
+    ],
+    [
+      'words a host-restart returned card from its fact, as a rejected send',
+      returnedAs(agentSessionFailureFact('hostRestarted')),
+      'Quirky restarted before this message was sent.'
+    ],
+    [
+      "words a fact kind this build cannot place with the host's sentence",
+      {
+        returnedReason: 'Words for a kind a newer host added.',
+        returnedRejection: { kind: 'laterKind' }
+      },
+      'Words for a kind a newer host added.'
+    ],
+    [
+      "shows the host's sentence for a fact this build cannot read all of, as the desktop card",
+      { returnedReason: START_FAILED_WORDS, returnedRejection: newerStartFailure },
+      START_FAILED_WORDS
+    ],
+    [
+      'never shows an internal rejection reason verbatim, even from a host that wrote no fact',
+      { returnedReason: DISPATCH_REJECTED_HOST_RESTARTED },
+      'Your message was not sent.'
+    ]
+  ])('%s', (_name, returned, caption) => {
+    expect(returnedCard(returned)?.caption).toBe(caption)
   })
 
   it("keeps a provider's log-only detail off the card", () => {
-    const refused = agentSessionFailureFact('providerRejected', {
-      detail: { text: 'stack trace for the log', audience: 'log' }
-    })
-    const [card] = mobileQueuedMessageCards([draft({ messageId: 'a', ...returnedAs(refused) })], [])
-    expect(card?.caption).not.toContain('stack trace')
-  })
-
-  it("words a fact kind this build cannot place with the host's sentence", () => {
-    const [card] = mobileQueuedMessageCards(
-      [
-        draft({
-          messageId: 'a',
-          state: 'returned',
-          returnedReason: 'Words for a kind a newer host added.',
-          returnedRejection: { kind: 'laterKind' }
-        })
-      ],
-      []
+    const logOnly = returnedAs(
+      agentSessionFailureFact('providerRejected', {
+        detail: { text: 'stack trace for the log', audience: 'log' }
+      })
     )
-    expect(card?.caption).toBe('Words for a kind a newer host added.')
-  })
-
-  it("shows the host's sentence for a fact this build cannot read all of, as the desktop card", () => {
-    const reason = "Claude couldn't start. Start a new chat to continue."
-    // As a newer host sends it: a known code with a reason this build doesn't know.
-    const newer = {
-      kind: 'startFailed',
-      refusal: { code: 'agent_session_conflict', details: { reason: 'newerReason' } }
-    }
-    const [card] = mobileQueuedMessageCards(
-      [
-        draft({
-          messageId: 'a',
-          state: 'returned',
-          returnedReason: reason,
-          returnedRejection: newer
-        })
-      ],
-      []
-    )
-    expect(card?.caption).toBe(reason)
+    expect(returnedCard(logOnly)?.caption).not.toContain('stack trace')
   })
 
   it('maps the send-failed pause marker to English and an unknown marker to a plain pause', () => {
     const cards = mobileQueuedMessageCards(
       [
-        draft({ messageId: 'a', paused: true, pausedReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED }),
-        // SAFETY: a newer host's marker this build has no vocabulary for.
+        draft({ messageId: 'a', ...SEND_FAILED }),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates a marker from a newer host than this build's union.
         draft({ messageId: 'b', position: 2, paused: true, pausedReason: 'later_marker' as never })
       ],
@@ -317,20 +280,6 @@ describe('mobileQueuedMessageCards', () => {
     ])
     // Only a failed send alerts; a plain pause is not the card's fault.
     expect(cards.map((card) => card.needsAttention)).toEqual([true, false])
-  })
-
-  it('never shows an internal rejection reason verbatim, even from a host that wrote no fact', () => {
-    const [card] = mobileQueuedMessageCards(
-      [
-        draft({
-          messageId: 'a',
-          state: 'returned',
-          returnedReason: DISPATCH_REJECTED_HOST_RESTARTED
-        })
-      ],
-      []
-    )
-    expect(card?.caption).toBe('Your message was not sent.')
   })
 })
 

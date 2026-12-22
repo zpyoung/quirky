@@ -1,13 +1,10 @@
 import type { operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 
-/**
- * Reconciling the OS notification tray with the host. Everything this reads off the device is
- * declared by the scenario — the presented notifications, and the stored host list the push
- * fingerprint is resolved against — so the identities it puts on the wire are scenario bytes.
- */
+/** Tray reconciliation; the scenario declares everything read off the device. */
 export function pushDismissalMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -18,16 +15,13 @@ export function pushDismissalMountAdapters(
       >('mobile/src/notifications/push-dismissal-reconciliation.ts').requestNotificationCatchup
       let disposed = false
       return {
-        action(name) {
-          if (name === 'catchup') {
-            return requestNotificationCatchup(client, HOST, () => disposed)
-          }
-          if (name === 'unmount') {
+        action: actionTable('push dismissal action', {
+          catchup: () => requestNotificationCatchup(client, HOST, () => disposed),
+          unmount: () => {
             disposed = true
             return
           }
-          throw new Error(`Unknown push dismissal action: ${name}`)
-        },
+        }),
         state: () => ({ disposed }),
         dispose: () => {
           disposed = true

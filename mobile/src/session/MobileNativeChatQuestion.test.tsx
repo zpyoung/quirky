@@ -3,23 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronUp: 'ChevronUp',
-  CircleHelp: 'CircleHelp',
-  X: 'X'
-}))
-
 describe('MobileNativeChatQuestion', () => {
   let renderer: ReactTestRenderer | null = null
 

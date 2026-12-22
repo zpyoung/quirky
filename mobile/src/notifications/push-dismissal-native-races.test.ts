@@ -8,8 +8,9 @@ import {
 } from './push-dismissal-watermarks'
 import { foregroundNotificationBehavior } from './push-receive'
 import { loadNotificationDeliveryPreferences } from './notification-delivery-preferences'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { deviceStorage } from './push-world.test-fixture'
 
-const memory = vi.hoisted(() => new Map<string, string>())
 const nativeLedger = vi.hoisted(() => new Map<string, number>())
 vi.mock('./native-push-dismissal', () => ({
   nativePushDismissal: {
@@ -35,14 +36,9 @@ vi.mock('./native-push-dismissal', () => ({
     )
   }
 }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn(async (key: string) => memory.get(key) ?? null),
-    setItem: vi.fn(async (key: string, value: string) => {
-      memory.set(key, value)
-    })
-  }
-}))
+vi.mock('@react-native-async-storage/async-storage', async () =>
+  (await import('./push-world.test-fixture')).deviceStorageStub()
+)
 vi.mock('expo-notifications', () => ({ getPresentedNotificationsAsync: async () => [] }))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: async () => [{ id: 'host' }] }))
 vi.mock('./push-host-fingerprint', () => ({ resolveHostIdForFingerprint: () => 'host' }))
@@ -66,8 +62,7 @@ const fence = { ...payload, notificationSeq: 21 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(AsyncStorage.getItem).mockImplementation(async (key) => memory.get(key) ?? null)
-  memory.clear()
+  deviceStorage.clear()
   nativeLedger.clear()
 })
 
@@ -93,17 +88,12 @@ it('keeps a batch in the native ledger and joins it before checking dismissal', 
 })
 
 it('rechecks a negative native snapshot overtaken by a dismissal', async () => {
-  let finish!: () => void
-  vi.mocked(nativePushDismissal!.wasDismissed).mockImplementationOnce(async () => {
-    await new Promise<void>((resolve) => {
-      finish = resolve
-    })
-    return false
-  })
+  const read = deferredPromise<boolean>()
+  vi.mocked(nativePushDismissal!.wasDismissed).mockReturnValueOnce(read.promise)
   const pending = wasPushDismissed(payload)
-  await vi.waitFor(() => expect(finish).toBeDefined())
+  await vi.waitFor(() => expect(nativePushDismissal!.wasDismissed).toHaveBeenCalled())
   await rememberPushDismissal(fence)
-  finish()
+  read.resolve(false)
   expect(await pending).toBe(true)
   expect(nativePushDismissal!.wasDismissed).toHaveBeenCalledTimes(2)
 })
@@ -117,13 +107,9 @@ it('surfaces native write failures without switching storage or poisoning later 
 })
 
 it('suppresses presentation when dismissal completes during the handler sound read', async () => {
-  let finish!: () => void
-  vi.mocked(loadNotificationDeliveryPreferences).mockImplementationOnce(async () => {
-    await new Promise<void>((resolve) => {
-      finish = resolve
-    })
-    return { sound: true } as Awaited<ReturnType<typeof loadNotificationDeliveryPreferences>>
-  })
+  type Preferences = Awaited<ReturnType<typeof loadNotificationDeliveryPreferences>>
+  const preferences = deferredPromise<Preferences>()
+  vi.mocked(loadNotificationDeliveryPreferences).mockReturnValueOnce(preferences.promise)
   const pending = foregroundNotificationBehavior({
     request: {
       identifier: 'foreground-alert',
@@ -131,12 +117,12 @@ it('suppresses presentation when dismissal completes during the handler sound re
       content: { title: null, subtitle: null, body: null, sound: null, data: { quirky: payload } }
     }
   })
-  await vi.waitFor(() => expect(finish).toBeDefined())
+  await vi.waitFor(() => expect(loadNotificationDeliveryPreferences).toHaveBeenCalled())
   await foregroundNotificationBehavior({
     request: { content: { data: { quirky: { ...fence, kind: 'dismiss' } } } }
   })
   expect(await wasPushDismissed(payload)).toBe(true)
-  finish()
+  preferences.resolve({ sound: true } as Preferences)
   expect(await pending).toEqual({
     shouldShowBanner: false,
     shouldShowList: false,

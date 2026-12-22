@@ -1,6 +1,7 @@
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
-import { Pressable, Text } from './mobile-tasks-dependencies'
+import { Text } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
+import { TaskSegmentButton } from './mobile-tasks-segment-button'
 
 export function renderMobileTasksLinearViewControls(model: ConnectionPresentationModel) {
   const {
@@ -27,91 +28,28 @@ export function renderMobileTasksLinearViewControls(model: ConnectionPresentatio
     linearConnected && (
       <>
         {linearWorkspaces.length > 1 ? (
-          <Pressable
-            style={styles.segmentButton}
-            disabled={!taskUiReady}
-            onPress={() => {
-              if (!taskUiReady) {
-                return
-              }
-              setShowLinearWorkspacePicker(true)
-            }}
-          >
+          <TaskSegmentButton ready={taskUiReady} onPress={() => setShowLinearWorkspacePicker(true)}>
             <Text style={styles.segmentSecondaryText}>{linearWorkspaceLabel}</Text>
-          </Pressable>
+          </TaskSegmentButton>
         ) : null}
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowLinearTeamPicker(true)
-          }}
-        >
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowLinearTeamPicker(true)}>
           <Text style={styles.segmentSecondaryText}>{linearTeamLabel}</Text>
-        </Pressable>
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowLinearFilterPicker(true)
-          }}
-        >
+        </TaskSegmentButton>
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowLinearFilterPicker(true)}>
           <Text style={styles.segmentSecondaryText}>{linearFilterLabel}</Text>
-        </Pressable>
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowLinearViewPicker(true)
-          }}
-        >
+        </TaskSegmentButton>
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowLinearViewPicker(true)}>
           <Text style={styles.segmentSecondaryText}>{linearViewLabel}</Text>
-        </Pressable>
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowLinearGroupPicker(true)
-          }}
-        >
+        </TaskSegmentButton>
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowLinearGroupPicker(true)}>
           <Text style={styles.segmentSecondaryText}>Group: {linearGroupLabel}</Text>
-        </Pressable>
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowLinearOrderPicker(true)
-          }}
-        >
+        </TaskSegmentButton>
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowLinearOrderPicker(true)}>
           <Text style={styles.segmentSecondaryText}>Order: {linearOrderLabel}</Text>
-        </Pressable>
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowLinearDisplayPicker(true)
-          }}
-        >
+        </TaskSegmentButton>
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowLinearDisplayPicker(true)}>
           <Text style={styles.segmentSecondaryText}>Display</Text>
-        </Pressable>
+        </TaskSegmentButton>
       </>
     )
   )

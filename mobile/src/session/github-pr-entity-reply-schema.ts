@@ -9,6 +9,11 @@ import type {
   ProviderCheckSummary
 } from '../../../src/shared/github/pull-request-types'
 import type { PRCheckDetail } from '../../../src/shared/github/check-types'
+import {
+  salvagedFiniteNumber,
+  salvagedFlag,
+  salvagedText
+} from '../transport/salvaged-reply-fields'
 
 // The entities the `github.*` PR reads are built out of: users, review summaries, repo identities,
 // merge settings, check summaries, conversation comments and check rows. Checked against
@@ -52,44 +57,16 @@ const REACTION_CONTENT = [
   'eyes'
 ] as const
 
-/** A string member that reads as absent when the host sends something else. */
-export function prText(name: string) {
-  return salvagedOptional(name, z.string())
-}
-
 export function prAttachmentImageUrls(name: string) {
   return salvagedOptional(name, z.record(z.string().length(36), z.string().max(4096)))
-}
-
-/** A number member; non-finite reads as absent, the way `Number.isFinite` gated main's. */
-export function prCount(name: string) {
-  return salvagedOptional(name, z.number().finite())
-}
-
-export function prFlag(name: string) {
-  return salvagedOptional(name, z.boolean())
-}
-
-/** A tri-state member: an explicit `null` is a value the sidebar routes on, not an absence. */
-export function prNullableFlag(name: string) {
-  return salvagedOptional(name, z.boolean().nullable())
-}
-
-export function prNullableText(name: string) {
-  return salvagedOptional(name, z.string().nullable())
-}
-
-/** A list that reads as empty when the host sends no array, which is what `readStringArray` did. */
-export function prStringList(name: string) {
-  return salvagedOptional(name, salvagingArray(z.string()))
 }
 
 /** `login` identifies the user; a row without one was never rendered. */
 const assignableUserSchema = z
   .looseObject({
     login: z.string(),
-    name: prText('name'),
-    avatarUrl: prText('avatarUrl')
+    name: salvagedText('name'),
+    avatarUrl: salvagedText('avatarUrl')
   })
   .transform((user): GitHubAssignableUser => ({
     login: user.login,
@@ -112,15 +89,15 @@ export const assignableUsersSchema = salvagingArray(assignableUserSchema)
  */
 const reviewSummarySchema = z
   .looseObject({
-    login: prText('login'),
-    state: prText('state'),
-    avatarUrl: prText('avatarUrl'),
+    login: salvagedText('login'),
+    state: salvagedText('state'),
+    avatarUrl: salvagedText('avatarUrl'),
     author: salvagedOptional(
       'author',
       z.looseObject({
-        login: prText('login'),
-        avatarUrl: prText('avatarUrl'),
-        avatar_url: prText('avatar_url')
+        login: salvagedText('login'),
+        avatarUrl: salvagedText('avatarUrl'),
+        avatar_url: salvagedText('avatar_url')
       })
     )
   })
@@ -149,7 +126,7 @@ export function prReviewList(name: string) {
  * subsequent PR RPC, forcing the host to re-derive it per call.
  */
 const repoIdentitySchema = z
-  .looseObject({ owner: z.string().min(1), repo: z.string().min(1), host: prText('host') })
+  .looseObject({ owner: z.string().min(1), repo: z.string().min(1), host: salvagedText('host') })
   .transform((identity): GitHubRepositoryIdentity => ({
     owner: identity.owner,
     repo: identity.repo,
@@ -166,9 +143,9 @@ const mergeMethodSettingsSchema = z
   .looseObject({
     defaultMethod: z.enum(MERGE_METHOD),
     allowedMethods: z.looseObject({
-      merge: prFlag('merge'),
-      squash: prFlag('squash'),
-      rebase: prFlag('rebase')
+      merge: salvagedFlag('merge'),
+      squash: salvagedFlag('squash'),
+      rebase: salvagedFlag('rebase')
     })
   })
   .transform((settings): GitHubPRMergeMethodSettings => ({
@@ -188,11 +165,11 @@ export function prMergeMethodSettings(name: string) {
 const checkSummarySchema = z
   .looseObject({
     state: z.enum(CHECK_SUMMARY_STATE),
-    total: prCount('total'),
-    passed: prCount('passed'),
-    failed: prCount('failed'),
-    pending: prCount('pending'),
-    neutral: prCount('neutral'),
+    total: salvagedFiniteNumber('total'),
+    passed: salvagedFiniteNumber('passed'),
+    failed: salvagedFiniteNumber('failed'),
+    pending: salvagedFiniteNumber('pending'),
+    neutral: salvagedFiniteNumber('neutral'),
     cancelled: salvagedOptional('cancelled', z.number().int().nonnegative()),
     actionRequired: salvagedOptional('actionRequired', z.number().int().nonnegative()),
     scope: z.literal('pipeline').optional()
@@ -226,21 +203,21 @@ const reactionSchema = z
 const prCommentSchema = z
   .looseObject({
     id: z.number().finite(),
-    author: prText('author'),
-    authorAvatarUrl: prText('authorAvatarUrl'),
-    body: prText('body'),
+    author: salvagedText('author'),
+    authorAvatarUrl: salvagedText('authorAvatarUrl'),
+    body: salvagedText('body'),
     attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
-    createdAt: prText('createdAt'),
-    url: prText('url'),
+    createdAt: salvagedText('createdAt'),
+    url: salvagedText('url'),
     reactions: salvagedOptional('reactions', salvagingArray(reactionSchema)),
-    path: prText('path'),
-    threadId: prText('threadId'),
-    isResolved: prFlag('isResolved'),
-    isOutdated: prFlag('isOutdated'),
+    path: salvagedText('path'),
+    threadId: salvagedText('threadId'),
+    isResolved: salvagedFlag('isResolved'),
+    isOutdated: salvagedFlag('isOutdated'),
     side: salvagedOptional('side', z.enum(['LEFT', 'RIGHT'])),
-    line: prCount('line'),
-    startLine: prCount('startLine'),
-    isBot: prFlag('isBot'),
+    line: salvagedFiniteNumber('line'),
+    startLine: salvagedFiniteNumber('startLine'),
+    isBot: salvagedFlag('isBot'),
     anchor: salvagedOptional(
       'anchor',
       z.object({
@@ -293,9 +270,9 @@ const checkDetailSchema = z
     name: z.string(),
     status: z.enum(CHECK_RUN_STATUS),
     conclusion: salvagedOptional('conclusion', z.enum(CHECK_RUN_CONCLUSION)),
-    url: prText('url'),
-    checkRunId: prCount('checkRunId'),
-    workflowRunId: prCount('workflowRunId')
+    url: salvagedText('url'),
+    checkRunId: salvagedFiniteNumber('checkRunId'),
+    workflowRunId: salvagedFiniteNumber('workflowRunId')
   })
   .transform((check): PRCheckDetail => ({
     name: check.name,

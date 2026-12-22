@@ -3,12 +3,7 @@ import { salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvag
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
-  prAttachmentImageUrls,
-  prCount,
-  prFlag,
-  prNullableText,
-  prStringList,
-  prText
+  prAttachmentImageUrls
 } from '../session/github-pr-entity-reply-schema'
 import {
   assignableUserListSchema,
@@ -17,6 +12,14 @@ import {
   detailFileListSchema,
   reviewSummaryListSchema
 } from './task-provider-entity-reply-schema'
+import {
+  salvagedFiniteNumber,
+  salvagedFlag,
+  salvagedNullableFiniteNumber,
+  salvagedNullableText,
+  salvagedText,
+  salvagedTextList
+} from '../transport/salvaged-reply-fields'
 
 // What one task item's detail sheet reads. Checked against the handlers in
 // src/main/runtime/rpc/methods/ — github-repo-work-item-methods.ts:52-87, gitlab.ts:175-178,
@@ -40,22 +43,22 @@ import {
  */
 export const githubWorkItemDetailSchema = z
   .looseObject({
-    body: prText('body'),
+    body: salvagedText('body'),
     attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
     comments: salvagedOptional('comments', detailCommentListSchema),
     item: salvagedOptional(
       'item',
       z.looseObject({
-        labels: prStringList('labels'),
-        reviewDecision: prNullableText('reviewDecision'),
+        labels: salvagedTextList('labels'),
+        reviewDecision: salvagedNullableText('reviewDecision'),
         reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
         latestReviews: salvagedOptional('latestReviews', reviewSummaryListSchema)
       })
     ),
-    assignees: prStringList('assignees'),
-    headSha: prText('headSha'),
-    baseSha: prText('baseSha'),
-    pullRequestId: prText('pullRequestId'),
+    assignees: salvagedTextList('assignees'),
+    headSha: salvagedText('headSha'),
+    baseSha: salvagedText('baseSha'),
+    pullRequestId: salvagedText('pullRequestId'),
     checks: salvagedOptional('checks', detailCheckListSchema),
     files: salvagedOptional('files', detailFileListSchema)
   })
@@ -73,19 +76,19 @@ export const githubWorkItemDetailSchema = z
  */
 export const gitlabWorkItemDetailSchema = z
   .looseObject({
-    body: prText('body'),
+    body: salvagedText('body'),
     comments: salvagedOptional('comments', detailCommentListSchema),
     item: salvagedOptional(
       'item',
       z.looseObject({
-        labels: prStringList('labels'),
-        url: prText('url'),
+        labels: salvagedTextList('labels'),
+        url: salvagedText('url'),
         mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE))
       })
     ),
-    assignees: prStringList('assignees'),
-    headSha: prText('headSha'),
-    filesUnavailable: prFlag('filesUnavailable'),
+    assignees: salvagedTextList('assignees'),
+    headSha: salvagedText('headSha'),
+    filesUnavailable: salvagedFlag('filesUnavailable'),
     files: salvagedOptional(
       'files',
       salvagingArray(
@@ -95,7 +98,7 @@ export const gitlabWorkItemDetailSchema = z
           additions: z.number(),
           deletions: z.number(),
           isBinary: z.boolean(),
-          diff: prText('diff')
+          diff: salvagedText('diff')
         })
       )
     ),
@@ -105,19 +108,19 @@ export const gitlabWorkItemDetailSchema = z
         id: z.number().int().positive(),
         status: z.string(),
         checkStatus: salvagedOptional('checkStatus', z.enum(CHECK_STATUS)),
-        webUrl: prNullableText('webUrl')
+        webUrl: salvagedNullableText('webUrl')
       })
     ),
     pipelineJobs: salvagedOptional(
       'pipelineJobs',
       salvagingArray(
         z.looseObject({
-          id: prCount('id'),
+          id: salvagedFiniteNumber('id'),
           name: z.string(),
           stage: z.string(),
           status: z.string(),
-          webUrl: prNullableText('webUrl'),
-          duration: salvagedOptional('duration', z.number().finite().nullable())
+          webUrl: salvagedNullableText('webUrl'),
+          duration: salvagedNullableFiniteNumber('duration')
         })
       )
     ),
@@ -163,22 +166,22 @@ export const linearIssueRowSchema = z.looseObject({
   labels: salvagingArray(z.string()),
   state: z.looseObject({ name: z.string(), type: z.string(), color: z.string() }),
   team: z.looseObject({ id: z.string(), name: z.string(), key: z.string() }),
-  workspaceId: prText('workspaceId'),
-  workspaceName: prText('workspaceName'),
-  description: prText('description'),
-  labelIds: prStringList('labelIds'),
-  estimate: salvagedOptional('estimate', z.number().finite().nullable()),
+  workspaceId: salvagedText('workspaceId'),
+  workspaceName: salvagedText('workspaceName'),
+  description: salvagedText('description'),
+  labelIds: salvagedTextList('labelIds'),
+  estimate: salvagedNullableFiniteNumber('estimate'),
   assignee: salvagedOptional(
     'assignee',
-    z.looseObject({ id: prText('id'), displayName: z.string() })
+    z.looseObject({ id: salvagedText('id'), displayName: z.string() })
   ),
   project: salvagedOptional(
     'project',
     z.looseObject({
       id: z.string(),
       name: z.string(),
-      url: prText('url'),
-      color: prText('color')
+      url: salvagedText('url'),
+      color: salvagedText('color')
     })
   ),
   subIssues: salvagedOptional(
@@ -228,7 +231,7 @@ export const linearTeamStatesSchema = salvagingArray(
     id: z.string(),
     name: z.string(),
     type: z.string(),
-    color: prText('color')
+    color: salvagedText('color')
   })
 )
 
@@ -245,7 +248,7 @@ export const linearTeamsSchema = salvagingArray(
     id: z.string(),
     name: z.string(),
     key: z.string(),
-    workspaceId: prText('workspaceId'),
-    workspaceName: prText('workspaceName')
+    workspaceId: salvagedText('workspaceId'),
+    workspaceName: salvagedText('workspaceName')
   })
 )

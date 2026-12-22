@@ -7,39 +7,40 @@ import {
 } from './session-tab-snapshot-gate'
 
 describe('acceptSessionSnapshot', () => {
-  it('accepts a newer version from the same publisher and advances the floor', () => {
-    const marker: AppliedSnapshotMarker = { epoch: 'renderer:a', version: 5 }
-    expect(
-      acceptSessionSnapshot({ publicationEpoch: 'renderer:a', snapshotVersion: 6 }, marker)
-    ).toBe(true)
-    expect(marker).toEqual({ epoch: 'renderer:a', version: 6 })
-  })
-
-  it('rejects a strictly older version from the same publisher without moving the floor', () => {
-    const marker: AppliedSnapshotMarker = { epoch: 'renderer:a', version: 42 }
-    expect(
-      acceptSessionSnapshot({ publicationEpoch: 'renderer:a', snapshotVersion: 41 }, marker)
-    ).toBe(false)
-    expect(marker).toEqual({ epoch: 'renderer:a', version: 42 })
-  })
-
-  it('accepts an equal version (reprocess) so close tombstones can expire and clear', () => {
-    const marker: AppliedSnapshotMarker = { epoch: 'renderer:a', version: 42 }
-    // Polling returns the same cached version repeatedly; reprocessing is needed
-    // so applyClosedTabTombstones can run its TTL/clear pass.
-    expect(
-      acceptSessionSnapshot({ publicationEpoch: 'renderer:a', snapshotVersion: 42 }, marker)
-    ).toBe(true)
-    expect(marker).toEqual({ epoch: 'renderer:a', version: 42 })
-  })
-
-  it('accepts any version from a new publisher (epoch change) and resets the floor', () => {
-    const marker: AppliedSnapshotMarker = { epoch: 'renderer:a', version: 99 }
-    // Lower version but different epoch (renderer reload / headless) → accepted.
-    expect(
-      acceptSessionSnapshot({ publicationEpoch: 'headless:b', snapshotVersion: 1 }, marker)
-    ).toBe(true)
-    expect(marker).toEqual({ epoch: 'headless:b', version: 1 })
+  it.each([
+    [
+      'accepts a newer version from the same publisher and advances the floor',
+      5,
+      { publicationEpoch: 'renderer:a', snapshotVersion: 6 },
+      true,
+      { epoch: 'renderer:a', version: 6 }
+    ],
+    [
+      'rejects a strictly older version from the same publisher without moving the floor',
+      42,
+      { publicationEpoch: 'renderer:a', snapshotVersion: 41 },
+      false,
+      { epoch: 'renderer:a', version: 42 }
+    ],
+    // Polling repeats the cached version, and reprocessing is what runs the tombstone TTL pass.
+    [
+      'accepts an equal version (reprocess) so close tombstones can expire and clear',
+      42,
+      { publicationEpoch: 'renderer:a', snapshotVersion: 42 },
+      true,
+      { epoch: 'renderer:a', version: 42 }
+    ],
+    [
+      'accepts any version from a new publisher (epoch change) and resets the floor',
+      99,
+      { publicationEpoch: 'headless:b', snapshotVersion: 1 },
+      true,
+      { epoch: 'headless:b', version: 1 }
+    ]
+  ])('%s', (_name, version, snapshot, accepted, floor) => {
+    const marker: AppliedSnapshotMarker = { epoch: 'renderer:a', version }
+    expect(acceptSessionSnapshot(snapshot, marker)).toBe(accepted)
+    expect(marker).toEqual(floor)
   })
 
   it('treats a missing epoch as its own publisher key', () => {

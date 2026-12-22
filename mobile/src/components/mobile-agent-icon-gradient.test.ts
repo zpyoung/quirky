@@ -3,17 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileAgentIcon } from './MobileAgentIcon'
 
-vi.mock('react-native', () => ({
-  Image: 'Image',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Terminal: 'Terminal'
-}))
-
 vi.mock('react-native-svg', () => ({
   default: 'Svg',
   Defs: 'Defs',

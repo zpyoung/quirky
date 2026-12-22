@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import {
   agentSessionReadFailureRefusal,
-  agentSessionReadFailureText,
+  agentSessionReadRefusalText,
   callAgentSession,
   requestStructuredAgentSessionMutation
 } from './mobile-structured-agent-session-rpc'
@@ -26,12 +26,17 @@ function refusingClient(): RpcClient {
   return { sendRequest } as unknown as RpcClient
 }
 
+function readFailureWords(failure: unknown): string | undefined {
+  const refusal = agentSessionReadFailureRefusal(failure)
+  return refusal && agentSessionReadRefusalText(refusal)
+}
+
 describe('a refusal the host threw', () => {
   it("reads a chat's history failure in the refusal's words, from a stream or a request", async () => {
     const words = 'Unable to load this chat.'
     // The stream's error frame, as the RPC client hands it over.
     expect(
-      agentSessionReadFailureText({
+      readFailureWords({
         type: 'error',
         message: THROWN_JOURNAL_REFUSAL.message,
         error: THROWN_JOURNAL_REFUSAL
@@ -40,10 +45,7 @@ describe('a refusal the host threw', () => {
     const thrown = await callAgentSession(refusingClient(), 'agentSession.history', {}).catch(
       (error: unknown) => error
     )
-    expect(agentSessionReadFailureText(thrown)).toBe(words)
-    expect(agentSessionReadFailureText({ type: 'error', message: 'Connection interrupted' })).toBe(
-      'Connection interrupted'
-    )
+    expect(readFailureWords(thrown)).toBe(words)
     // The refusal itself rides beside the words, so the view can tell a failure no retry gets past.
     expect(
       agentSessionReadFailureRefusal({

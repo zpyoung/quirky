@@ -1,33 +1,13 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import type { ForceReconnect } from '../transport/rpc-client-context-contract'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  ChevronLeft: 'Icon',
-  Filter: 'Icon',
-  Layers: 'Icon',
-  List: 'Icon',
-  PanelLeftClose: 'Icon',
-  Plus: 'Icon',
-  Search: 'Icon',
-  SlidersHorizontal: 'Icon',
-  SquareTerminal: 'Icon',
-  UserCircle: 'Icon',
-  X: 'Icon'
-}))
-
 import { resolveHostDisplay } from '../../../src/shared/host-display-resolution'
+import { mountTree } from '../test-support/mounted-react'
 import { HostScreenHeader } from './host-screen-header'
 
-/** A host the shell's client has failed to reach twenty times, which is the verdict that offers
- *  Reconnect on native. */
+// Twenty failed attempts is the verdict that offers Reconnect on native.
 function controllerWith(forceReconnectHost: ForceReconnect) {
   const fields = {
     actions: {
@@ -51,18 +31,8 @@ function controllerWith(forceReconnectHost: ForceReconnect) {
   return fields as unknown as Parameters<typeof HostScreenHeader>[0]['controller']
 }
 
-function render(forceReconnectHost: ForceReconnect): ReactTestRenderer {
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
-  act(() => {
-    rendered.tree = create(
-      createElement(HostScreenHeader, { controller: controllerWith(forceReconnectHost) })
-    )
-  })
-  if (rendered.tree === null) {
-    throw new Error('the header did not render')
-  }
-  return rendered.tree
-}
+const render = (forceReconnectHost: ForceReconnect) =>
+  mountTree(createElement(HostScreenHeader, { controller: controllerWith(forceReconnectHost) }))
 
 function reconnectControls(tree: ReactTestRenderer): ReactTestInstance[] {
   return tree.root.findAll(

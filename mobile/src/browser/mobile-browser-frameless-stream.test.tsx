@@ -6,12 +6,12 @@ import {
   BrowserScreencastOpcode,
   type BrowserScreencastFrame
 } from '../transport/browser-screencast-protocol'
-import type { RpcClient } from '../transport/rpc-client'
-import { MobileBrowserPane, type MobileBrowserTab } from './MobileBrowserPane'
+import { rpcTestClient } from '../test-support/rpc-test-client'
+import { browserPaneTab } from './browser-pane-tab.test-fixture'
+import { MobileBrowserPane } from './MobileBrowserPane'
 import { useBrowserBinaryScreencastGrant } from './use-browser-binary-screencast-grant'
 
-// The seam ruling 5 put between the pane and a shell that may have no encoder behind the lane the
-// pane would ask for. Native answers yes always; mocked here so both answers are reachable.
+// Native always grants; mocked so the refusal is reachable.
 vi.mock('./use-browser-binary-screencast-grant', () => ({
   useBrowserBinaryScreencastGrant: vi.fn(() => true)
 }))
@@ -19,35 +19,11 @@ vi.mock('./use-browser-binary-screencast-grant', () => ({
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
 vi.mock('./MobileBrowserOptionsMenu', () => ({ MobileBrowserOptionsMenu: () => null }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-  Image: 'Image',
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  PixelRatio: { get: () => 2 },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: {
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-// Why: covers icons reached transitively too (the view-mode switch), not just the pane's own
-// imports — vitest throws on the first unmocked export rather than rendering without it.
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  Ellipsis: 'Ellipsis',
-  Keyboard: 'Keyboard',
-  Monitor: 'Monitor',
-  RefreshCw: 'RefreshCw',
-  Smartphone: 'Smartphone'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' }
+  })
+)
 
 type Subscription = {
   listener: (payload: unknown) => void
@@ -77,38 +53,20 @@ async function renderPane(): Promise<{
 }> {
   pageCounter += 1
   const subscriptions: Subscription[] = []
-  const client = {
-    subscribe: (
-      _method: string,
-      _params: unknown,
-      listener: (payload: unknown) => void,
-      options?: { onBinaryFrame?: (frame: BrowserScreencastFrame) => void }
-    ) => {
-      subscriptions.push({ listener, onBinaryFrame: options?.onBinaryFrame })
-      return () => {}
-    },
-    request: vi.fn()
-  } as unknown as RpcClient
+  const client = rpcTestClient([])
+  client.subscribe.mockImplementation((_method, _params, listener, options) => {
+    subscriptions.push({ listener, onBinaryFrame: options?.onBinaryFrame })
+    return () => {}
+  })
 
-  const tab: MobileBrowserTab = {
-    type: 'browser',
-    id: `tab-${pageCounter}`,
-    title: 'Dashboard',
-    browserWorkspaceId: 'bw-1',
-    browserPageId: `page-${pageCounter}`,
-    url: 'https://dashboard.example',
-    loading: false,
-    canGoBack: false,
-    canGoForward: false,
-    isActive: true
-  }
+  const tab = browserPaneTab({ id: `tab-${pageCounter}`, browserPageId: `page-${pageCounter}` })
 
-  let renderer: ReactTestRenderer
+  let renderer!: ReactTestRenderer
   await act(async () => {
     renderer = create(
       createElement(MobileBrowserPane, {
         client,
-        // Why: unique worktree id keeps each test on a cold module-level frame cache.
+        // a unique worktree id keeps each test on a cold module-level frame cache.
         worktreeId: `wt-${pageCounter}`,
         tab,
         screencastSupported: true,
@@ -120,7 +78,7 @@ async function renderPane(): Promise<{
     )
     await Promise.resolve()
   })
-  const mounted: ReactTestRenderer = renderer
+  const mounted = renderer
   const viewport = mounted.root
     .findAllByType('View')
     .find((node) => typeof node.props.onLayout === 'function')
@@ -133,14 +91,14 @@ async function renderPane(): Promise<{
   return { renderer: mounted, stream: subscriptions[0], subscriptions }
 }
 
-async function renderStreamingPane(): Promise<{
-  renderer: ReactTestRenderer
-  stream: Subscription
-}> {
+async function renderStreamingPane() {
   const { renderer, stream } = await renderPane()
   if (!stream) {
     throw new Error('browser.screencast subscription not created')
   }
+  act(() => {
+    stream.listener({ type: 'ready', tab: { url: 'https://dashboard.example' } })
+  })
   return { renderer, stream }
 }
 
@@ -151,14 +109,9 @@ function errorMessages(renderer: ReactTestRenderer): string[] {
 }
 
 describe('MobileBrowserPane with a stream that reports ready but sends no frames', () => {
-  // Why: a host that stops painting still reports `ready`, so the pane used to clear its
-  // indicator and leave an unexplained black rectangle.
+  // a host that stops painting still reports `ready`
   it('keeps showing the loading indicator instead of an empty black pane', async () => {
-    const { renderer, stream } = await renderStreamingPane()
-
-    act(() => {
-      stream.listener({ type: 'ready', tab: { url: 'https://dashboard.example' } })
-    })
+    const { renderer } = await renderStreamingPane()
 
     expect(spinnerCount(renderer)).toBeGreaterThan(0)
   })
@@ -166,9 +119,6 @@ describe('MobileBrowserPane with a stream that reports ready but sends no frames
   it('clears the indicator once real pixels arrive', async () => {
     const { renderer, stream } = await renderStreamingPane()
 
-    act(() => {
-      stream.listener({ type: 'ready', tab: { url: 'https://dashboard.example' } })
-    })
     act(() => {
       stream.onBinaryFrame?.(makeFrame())
     })
@@ -183,8 +133,7 @@ describe('MobileBrowserPane with a stream that reports ready but sends no frames
 })
 
 describe('MobileBrowserPane against a shell with no binary screencast lane', () => {
-  // Ruling 5: the grant is the negotiation. Subscribing anyway leaves the pane on a stream that
-  // can never produce a frame, and the startup timeout is the only thing that would ever say so.
+  // Subscribing anyway would leave the pane waiting on a stream that can never produce a frame.
   it('never subscribes, and says so with the stream-error state it already has', async () => {
     vi.mocked(useBrowserBinaryScreencastGrant).mockReturnValue(false)
     try {

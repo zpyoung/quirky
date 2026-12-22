@@ -1,6 +1,5 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { mountHookAsync } from '../test-support/mounted-react'
 import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -11,11 +10,7 @@ import type { MobileNewTabOption } from './mobile-new-tab-agent-options'
 import { NEW_CHAT_HOST_UPDATE_MESSAGE } from './mobile-new-chat-launch'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 
-vi.mock('lucide-react-native', () => ({ Bot: 'Bot', MessageSquare: 'MessageSquare' }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn().mockResolvedValue(null) }
-}))
 
 const CHAT_HOST = [
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -34,12 +29,6 @@ const OPTIONS: MobileNewTabOption[] = [
   { kind: 'agent', agent: 'codex', label: 'Codex' }
 ]
 
-let renderer: ReactTestRenderer | undefined
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = undefined
-})
-
 async function mountMenu(hostCapabilities: string[], options: MobileNewTabOption[] = OPTIONS) {
   const scope = {
     worktreeName: 'wt',
@@ -55,18 +44,12 @@ async function mountMenu(hostCapabilities: string[], options: MobileNewTabOption
     setSessionContentRowWidth: vi.fn(),
     handleCreateTerminal: vi.fn(async () => undefined)
   }
-  const latest: { current: ReturnType<typeof useMobileSessionPanelRouteActions> | null } = {
-    current: null
-  }
-  function Harness(): null {
+  const hook = await mountHookAsync(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only these scope members on the paths under test.
-    latest.current = useMobileSessionPanelRouteActions(scope as never)
-    return null
-  }
-  await act(async () => {
-    renderer = create(createElement(Harness))
-  })
-  return { scope, actions: () => latest.current!.createTabAgentActions }
+    () => useMobileSessionPanelRouteActions(scope as never),
+    undefined
+  )
+  return { scope, actions: () => hook.current.createTabAgentActions }
 }
 
 describe('the New tab menu on an updated phone', () => {

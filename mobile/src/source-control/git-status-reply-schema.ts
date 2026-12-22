@@ -95,7 +95,7 @@ export type MobileGitUpstreamStatus = z.output<typeof gitUpstreamStatusSchema>
 type MobileProjectedUpstreamStatus = z.output<typeof projectedUpstreamStatusSchema>
 type GitConflictOperation = (typeof GIT_CONFLICT_OPERATION)[number]
 
-/** What readMobileGitStatusResult publishes: the host payload narrowed to five members. */
+/** The projection published to readers: the host payload narrowed to five members. */
 type MobileGitStatusProjection = {
   entries: MobileGitStatusEntry[]
   conflictOperation: GitConflictOperation
@@ -105,7 +105,7 @@ type MobileGitStatusProjection = {
   legacyTextPreview?: true
 }
 
-// The projection's own shapes: the fields readMobileGitStatusResult kept, nothing else, and every
+// The projection's own shapes: only the fields readers use, nothing else, and every
 // one of them written out even when absent. Not loose, and not zod's own optional-key omission —
 // main built these objects by hand, so an absent member is a present `undefined`, which is what
 // the recorded projections carry.

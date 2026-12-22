@@ -10,16 +10,9 @@ import {
   workspaceListAtBarrier,
   worktreePsProbeAtBarrier
 } from './rpc-operation-test-families'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 const rows = { worktrees: [{ id: 'w1' }] }
-
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise
-  })
-  return { promise, resolve }
-}
 
 function replying(response: RpcResponse): FakeSession {
   const session = new FakeSession('connected')
@@ -57,7 +50,7 @@ describe('the post-barrier combinator', () => {
   // error the user saw. Here the second request fails first in time and the first one refuses
   // afterwards, and the declaration still decides.
   it('interprets in declared order rather than completion order', async () => {
-    const lateRefusal = deferred<RpcResponse>()
+    const lateRefusal = deferredPromise<RpcResponse>()
     const refusing = new FakeSession('connected')
     refusing.sendRequest.mockReturnValue(lateRefusal.promise)
     const dropped = new FakeSession('connected')
@@ -92,7 +85,7 @@ describe('the post-barrier combinator', () => {
 
   it('does not interpret until every raw request has settled', async () => {
     const refusing = replying(rpcRefusal('runtime_error', 'boom'))
-    const pending = deferred<RpcResponse>()
+    const pending = deferredPromise<RpcResponse>()
     const stalled = new FakeSession('connected')
     stalled.sendRequest.mockReturnValue(pending.promise)
 

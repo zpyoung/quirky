@@ -1,14 +1,15 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileFileExplorerPanel } from './MobileFileExplorerPanel'
 import type { MobileDirEntry } from './file-tree'
-import type { RpcResponse } from '../transport/types'
+import type { RpcFailure, RpcResponse } from '../transport/types'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { MOBILE_FILE_SEARCH_RUNTIME_CAPABILITY } from '../../../src/shared/files-runtime-capabilities'
 
-type MockClient = {
-  sendRequest: ReturnType<typeof vi.fn>
-}
+type MockClient = ReturnType<typeof rpcTestClient>
 
 const mockTransport = vi.hoisted(
   (): {
@@ -28,8 +29,7 @@ const mockTransport = vi.hoisted(
 
 vi.mock('react-native', async () => {
   const React = await import('react')
-  return {
-    ActivityIndicator: 'ActivityIndicator',
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     FlatList: (props: {
       data: unknown[]
       keyExtractor: (item: unknown, index: number) => string
@@ -49,21 +49,9 @@ vi.mock('react-native', async () => {
             props.renderItem({ item, index, separators: {} })
           )
         )
-      ),
-    Pressable: 'Pressable',
-    StyleSheet: {
-      create: (styles: unknown) => styles,
-      hairlineWidth: 1
-    },
-    Text: 'Text',
-    TextInput: 'TextInput',
-    View: 'View'
-  }
+      )
+  })
 })
-
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView'
-}))
 
 vi.mock('expo-router', () => ({
   useRouter: () => ({
@@ -72,27 +60,12 @@ vi.mock('expo-router', () => ({
   })
 }))
 
-vi.mock('lucide-react-native', () => ({
-  ChevronDown: 'ChevronDown',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  Ellipsis: 'Ellipsis',
-  File: 'File',
-  FileText: 'FileText',
-  Folder: 'Folder',
-  Image: 'Image',
-  X: 'X'
-}))
-
 vi.mock('./MobileFileExplorerActions', () => ({ MobileFileExplorerActions: () => null }))
 vi.mock('../components/host-protocol-gates-context', () => ({
   useOptionalHostProtocolGates: () => ({
     hostCapabilities: mockTransport.capabilities,
     statusPending: false
   })
-}))
-vi.mock('../platform/haptics', () => ({
-  triggerSelection: vi.fn()
 }))
 
 vi.mock('../transport/host-client-hooks', () => ({
@@ -107,47 +80,50 @@ function entry(name: string, isDirectory = false): MobileDirEntry {
   return { name, isDirectory }
 }
 
-function ok(result: unknown): RpcResponse {
-  return { id: 'response-id', ok: true, result, _meta: { runtimeId: 'runtime-id' } }
+type ReadDirParams = { relativePath: string }
+
+const relativePathOf = (params: unknown) => (params as ReadDirParams).relativePath
+const readDirOf = (relativePath: string) => [
+  'files.readDir',
+  { worktree: 'id:worktree-a', relativePath, limit: 500 }
+]
+
+function treeClient(entriesByPath: Record<string, MobileDirEntry[]>): MockClient {
+  return rpcTestClient((_method, params) => rpcOk(entriesByPath[relativePathOf(params)] ?? []))
 }
 
-function createMockClient(entriesByPath: Record<string, MobileDirEntry[]>): MockClient {
-  return {
-    sendRequest: vi.fn(async (_method: string, params: { relativePath: string }) => {
-      return ok(entriesByPath[params.relativePath] ?? [])
-    })
-  }
-}
+const rootTree = () => treeClient({ '': [entry('src', true), entry('README.md')] })
 
-async function renderExplorer(): Promise<ReactTestRenderer> {
-  let renderer: ReactTestRenderer | null = null
-  await act(async () => {
-    renderer = create(
-      createElement(MobileFileExplorerPanel, {
-        hostId: 'host-a',
-        worktreeId: 'worktree-a',
-        name: 'Example Worktree',
-        embedded: true
-      })
-    )
+const panel = () =>
+  createElement(MobileFileExplorerPanel, {
+    hostId: 'host-a',
+    worktreeId: 'worktree-a',
+    name: 'Example Worktree',
+    embedded: true
   })
-  if (!renderer) {
-    throw new Error('MobileFileExplorerPanel did not render')
-  }
-  return renderer
-}
+
+const renderExplorer = () => mountTreeAsync(panel())
 
 async function updateExplorer(renderer: ReactTestRenderer): Promise<void> {
   await act(async () => {
-    renderer.update(
-      createElement(MobileFileExplorerPanel, {
-        hostId: 'host-a',
-        worktreeId: 'worktree-a',
-        name: 'Example Worktree',
-        embedded: true
-      })
-    )
+    renderer.update(panel())
   })
+}
+
+/** Moves the host to `state` with `client`, and re-renders against it. */
+async function reconnect(
+  renderer: ReactTestRenderer,
+  state: string,
+  client: MockClient | null = mockTransport.client
+): Promise<void> {
+  mockTransport.client = client
+  mockTransport.connectionState = state
+  await updateExplorer(renderer)
+}
+
+async function explore(client: MockClient) {
+  mockTransport.client = client
+  return renderExplorer()
 }
 
 async function pressByLabel(
@@ -172,6 +148,25 @@ function renderedText(renderer: ReactTestRenderer): string {
     .join(' ')
 }
 
+/** A desktop predating `files.readDir`, answering `files.list` with `listed`. */
+function legacyClient(readDirRefusal: RpcFailure, listed: RpcResponse): MockClient {
+  return rpcTestClient((method) => (method === 'files.readDir' ? readDirRefusal : listed))
+}
+
+const NOT_FOR_MOBILE = rpcFail(
+  "Method 'files.readDir' is not available to mobile clients",
+  'forbidden'
+)
+const listedFiles = (paths: string[], extra: { totalCount: number; truncated: boolean }) =>
+  rpcOk({
+    files: paths.map((path) => ({
+      relativePath: path,
+      basename: path.split('/').at(-1),
+      kind: 'text'
+    })),
+    ...extra
+  })
+
 describe('MobileFileExplorerPanel', () => {
   afterEach(() => {
     vi.restoreAllMocks()
@@ -190,38 +185,20 @@ describe('MobileFileExplorerPanel', () => {
       mockTransport.capabilities = supportsContentSearch
         ? [MOBILE_FILE_SEARCH_RUNTIME_CAPABILITY]
         : []
-      const client = {
-        sendRequest: vi.fn(async (method: string): Promise<RpcResponse> => {
-          if (method === 'files.search') {
-            return ok({
-              files: [
-                {
-                  relativePath: 'deep/notes.md',
-                  matches: [{ line: 12, column: 4, lineContent: 'The needle' }]
-                }
-              ],
-              truncated: false
-            })
-          }
-          if (method === 'files.searchPaths' && supportsContentSearch) {
-            return ok({ files: [{ relativePath: 'deep/needle.md' }], truncated: false })
-          }
-          if (method === 'files.searchPaths') {
-            return {
-              id: 'reply',
-              ok: false,
-              error: { code: 'method_not_found', message: 'Unknown method' },
-              _meta: { runtimeId: 'runtime-id' }
-            }
-          }
-          if (method === 'files.list') {
-            return ok({ files: [{ relativePath: 'deep/needle.md' }], truncated: false })
-          }
-          return ok([entry('deep', true)])
-        })
+      const paths = rpcOk({ files: [{ relativePath: 'deep/needle.md' }], truncated: false })
+      const match = { line: 12, column: 4, lineContent: 'The needle' }
+      const replies: Record<string, RpcResponse> = {
+        'files.search': rpcOk({
+          files: [{ relativePath: 'deep/notes.md', matches: [match] }],
+          truncated: false
+        }),
+        'files.searchPaths': supportsContentSearch
+          ? paths
+          : rpcFail('Unknown method', 'method_not_found'),
+        'files.list': paths
       }
-      mockTransport.client = client
-      const renderer = await renderExplorer()
+      const client = rpcTestClient((method) => replies[method] ?? rpcOk([entry('deep', true)]))
+      const renderer = await explore(client)
       await act(async () => {
         renderer.root.findByType('TextInput').props.onChangeText('needle')
       })
@@ -242,37 +219,25 @@ describe('MobileFileExplorerPanel', () => {
           })
         )
       } else {
-        expect(client.sendRequest.mock.calls.some(([method]) => method === 'files.search')).toBe(
-          false
+        expect(client.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
+          'files.search'
         )
       }
-      await act(async () => renderer.unmount())
     }
   )
 
   it('loads directories lazily and reuses cached children when reopened', async () => {
-    const client = createMockClient({
+    const client = treeClient({
       '': [entry('src', true), entry('README.md')],
       src: [entry('app.ts'), entry('components', true)]
     })
-    mockTransport.client = client
+    const renderer = await explore(client)
 
-    const renderer = await renderExplorer()
-
-    expect(client.sendRequest).toHaveBeenCalledTimes(1)
-    expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
-      worktree: 'id:worktree-a',
-      relativePath: '',
-      limit: 500
-    })
+    expect(client.sendRequest.mock.calls).toEqual([readDirOf('')])
 
     await pressByLabel(renderer, 'Open folder src')
     await vi.waitFor(() => expect(client.sendRequest).toHaveBeenCalledTimes(2))
-    expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
-      worktree: 'id:worktree-a',
-      relativePath: 'src',
-      limit: 500
-    })
+    expect(client.sendRequest.mock.calls[1]).toEqual(readDirOf('src'))
     expect(renderedText(renderer)).toContain('app.ts')
 
     await pressByLabel(renderer, 'Open folder src')
@@ -282,17 +247,11 @@ describe('MobileFileExplorerPanel', () => {
   })
 
   it('keeps the loaded tree visible during a transient disconnect', async () => {
-    const client = createMockClient({
-      '': [entry('src', true), entry('README.md')]
-    })
-    mockTransport.client = client
-
-    const renderer = await renderExplorer()
+    const client = rootTree()
+    const renderer = await explore(client)
     expect(renderedText(renderer)).toContain('src')
 
-    mockTransport.client = null
-    mockTransport.connectionState = 'disconnected'
-    await updateExplorer(renderer)
+    await reconnect(renderer, 'disconnected', null)
 
     expect(client.sendRequest).toHaveBeenCalledTimes(1)
     expect(renderedText(renderer)).toContain('src')
@@ -301,171 +260,71 @@ describe('MobileFileExplorerPanel', () => {
   })
 
   it('refreshes the root in the background after reconnect without blanking the tree', async () => {
-    const client = createMockClient({
-      '': [entry('src', true), entry('README.md')]
-    })
-    mockTransport.client = client
-
-    const renderer = await renderExplorer()
+    const renderer = await explore(rootTree())
     expect(renderedText(renderer)).toContain('README.md')
+    await reconnect(renderer, 'disconnected', null)
 
-    mockTransport.client = null
-    mockTransport.connectionState = 'disconnected'
-    await updateExplorer(renderer)
+    const reload = deferredPromise<RpcResponse>()
+    const reconnected = rpcTestClient(() => reload.promise)
+    await reconnect(renderer, 'connected', reconnected)
 
-    let resolveReload: ((response: RpcResponse) => void) | undefined
-    const reconnectedClient: MockClient = {
-      sendRequest: vi.fn(
-        () =>
-          new Promise<RpcResponse>((resolve) => {
-            resolveReload = resolve
-          })
-      )
-    }
-    mockTransport.client = reconnectedClient
-    mockTransport.connectionState = 'connected'
-    await updateExplorer(renderer)
-
-    expect(reconnectedClient.sendRequest).toHaveBeenCalledTimes(1)
+    expect(reconnected.sendRequest).toHaveBeenCalledTimes(1)
     expect(renderedText(renderer)).toContain('src')
     expect(renderedText(renderer)).toContain('README.md')
 
     await act(async () => {
-      resolveReload?.(ok([entry('src', true), entry('README.md'), entry('CHANGELOG.md')]))
+      reload.resolve(rpcOk([entry('src', true), entry('README.md'), entry('CHANGELOG.md')]))
     })
     expect(renderedText(renderer)).toContain('CHANGELOG.md')
   })
 
   it('keeps the cached tree when a post-reconnect root refresh fails', async () => {
-    const client = createMockClient({
-      '': [entry('src', true), entry('README.md')]
-    })
-    mockTransport.client = client
-
-    const renderer = await renderExplorer()
+    const renderer = await explore(rootTree())
     expect(renderedText(renderer)).toContain('README.md')
+    await reconnect(renderer, 'disconnected', null)
 
-    mockTransport.client = null
-    mockTransport.connectionState = 'disconnected'
-    await updateExplorer(renderer)
+    const failing = rpcTestClient(() => Promise.reject(new Error('refresh failed')))
+    await reconnect(renderer, 'connected', failing)
 
-    const failingClient: MockClient = {
-      sendRequest: vi.fn(async () => {
-        throw new Error('refresh failed')
-      })
-    }
-    mockTransport.client = failingClient
-    mockTransport.connectionState = 'connected'
-    await updateExplorer(renderer)
-
-    expect(failingClient.sendRequest).toHaveBeenCalledTimes(1)
+    expect(failing.sendRequest).toHaveBeenCalledTimes(1)
     expect(renderedText(renderer)).toContain('src')
     expect(renderedText(renderer)).toContain('README.md')
     expect(renderedText(renderer)).not.toContain('refresh failed')
   })
 
   it('falls back to the capped files.list against desktops without files.readDir', async () => {
-    const legacyClient: MockClient = {
-      sendRequest: vi.fn(async (method: string): Promise<RpcResponse> => {
-        if (method === 'files.readDir') {
-          return {
-            id: 'response-id',
-            ok: false,
-            error: {
-              code: 'forbidden',
-              message: "Method 'files.readDir' is not available to mobile clients"
-            },
-            _meta: { runtimeId: 'runtime-id' }
-          }
-        }
-        return {
-          id: 'response-id',
-          ok: true,
-          result: {
-            files: [
-              { relativePath: 'src/app.ts', basename: 'app.ts', kind: 'text' },
-              { relativePath: 'README.md', basename: 'README.md', kind: 'text' }
-            ],
-            totalCount: 2,
-            truncated: false
-          },
-          _meta: { runtimeId: 'runtime-id' }
-        }
-      })
-    }
-    mockTransport.client = legacyClient
+    const client = legacyClient(
+      NOT_FOR_MOBILE,
+      listedFiles(['src/app.ts', 'README.md'], { totalCount: 2, truncated: false })
+    )
+    const renderer = await explore(client)
 
-    const renderer = await renderExplorer()
-
-    expect(legacyClient.sendRequest).toHaveBeenCalledWith('files.list', {
-      worktree: 'id:worktree-a'
-    })
+    expect(client.sendRequest).toHaveBeenCalledWith('files.list', { worktree: 'id:worktree-a' })
     expect(renderedText(renderer)).toContain('src')
     expect(renderedText(renderer)).toContain('README.md')
 
     await pressByLabel(renderer, 'Open folder src')
     expect(renderedText(renderer)).toContain('app.ts')
-    // Every directory comes from the synthesized cache: one readDir attempt
-    // plus one files.list call total, no per-directory RPCs afterwards.
-    expect(legacyClient.sendRequest).toHaveBeenCalledTimes(2)
+    // Every directory comes from the synthesized cache, so no per-directory RPCs follow.
+    expect(client.sendRequest).toHaveBeenCalledTimes(2)
   })
 
   it('surfaces the legacy cap note when the files.list fallback is truncated', async () => {
-    const legacyClient: MockClient = {
-      sendRequest: vi.fn(async (method: string): Promise<RpcResponse> => {
-        if (method === 'files.readDir') {
-          return {
-            id: 'response-id',
-            ok: false,
-            error: { code: 'method_not_found', message: 'Unknown method' },
-            _meta: { runtimeId: 'runtime-id' }
-          }
-        }
-        return {
-          id: 'response-id',
-          ok: true,
-          result: {
-            files: [{ relativePath: 'README.md', basename: 'README.md', kind: 'text' }],
-            totalCount: 6000,
-            truncated: true
-          },
-          _meta: { runtimeId: 'runtime-id' }
-        }
-      })
-    }
-    mockTransport.client = legacyClient
-
-    const renderer = await renderExplorer()
+    const renderer = await explore(
+      legacyClient(
+        rpcFail('Unknown method', 'method_not_found'),
+        listedFiles(['README.md'], { totalCount: 6000, truncated: true })
+      )
+    )
 
     expect(renderedText(renderer)).toContain('README.md')
     expect(renderedText(renderer)).toContain('Showing first 5000')
   })
 
   it('reports the files.list failure when the fallback itself fails', async () => {
-    const legacyClient: MockClient = {
-      sendRequest: vi.fn(async (method: string): Promise<RpcResponse> => {
-        if (method === 'files.readDir') {
-          return {
-            id: 'response-id',
-            ok: false,
-            error: {
-              code: 'forbidden',
-              message: "Method 'files.readDir' is not available to mobile clients"
-            },
-            _meta: { runtimeId: 'runtime-id' }
-          }
-        }
-        return {
-          id: 'response-id',
-          ok: false,
-          error: { code: 'internal', message: 'legacy list failed' },
-          _meta: { runtimeId: 'runtime-id' }
-        }
-      })
-    }
-    mockTransport.client = legacyClient
-
-    const renderer = await renderExplorer()
+    const renderer = await explore(
+      legacyClient(NOT_FOR_MOBILE, rpcFail('legacy list failed', 'internal'))
+    )
 
     expect(renderedText(renderer)).toContain('legacy list failed')
     expect(renderedText(renderer)).not.toContain('not available to mobile clients')
@@ -473,25 +332,18 @@ describe('MobileFileExplorerPanel', () => {
 
   describe('Retry while the host is unreachable', () => {
     function failingClient(failedPaths: Set<string>): MockClient {
-      return {
-        sendRequest: vi.fn(async (_method: string, params: { relativePath: string }) =>
-          failedPaths.has(params.relativePath)
-            ? {
-                id: 'response-id',
-                ok: false,
-                error: { code: 'internal', message: 'read failed' },
-                _meta: { runtimeId: 'runtime-id' }
-              }
-            : ok(params.relativePath === '' ? [entry('src', true)] : [entry('app.ts')])
-        )
-      }
+      return rpcTestClient((_method, params) => {
+        const path = relativePathOf(params)
+        if (failedPaths.has(path)) {
+          return rpcFail('read failed', 'internal')
+        }
+        return rpcOk(path === '' ? [entry('src', true)] : [entry('app.ts')])
+      })
     }
 
     async function unreachableAfterRootFailure(): Promise<ReactTestRenderer> {
-      mockTransport.client = failingClient(new Set(['']))
-      const renderer = await renderExplorer()
-      mockTransport.connectionState = 'reconnecting'
-      await updateExplorer(renderer)
+      const renderer = await explore(failingClient(new Set([''])))
+      await reconnect(renderer, 'reconnecting')
       return renderer
     }
 
@@ -522,27 +374,17 @@ describe('MobileFileExplorerPanel', () => {
     })
 
     it("keeps a folder's Retry on the page, whose read runs when the shell reconnects", async () => {
-      // The one retry that does something without a re-dial: it queues the folder, and the
-      // queue drains on the next `connected` whoever brought it back.
+      // It queues the folder, and the queue drains on the next `connected` whoever brought it back.
       mockTransport.forceReconnect = null
       const client = failingClient(new Set(['src']))
-      mockTransport.client = client
-      const renderer = await renderExplorer()
+      const renderer = await explore(client)
       await pressByLabel(renderer, 'Open folder src')
       await vi.waitFor(() => expect(renderedText(renderer)).toContain('read failed'))
-      mockTransport.connectionState = 'reconnecting'
-      await updateExplorer(renderer)
+      await reconnect(renderer, 'reconnecting')
       client.sendRequest = failingClient(new Set()).sendRequest
       await pressByLabel(renderer, 'Retry loading src')
-      mockTransport.connectionState = 'connected'
-      await updateExplorer(renderer)
-      await vi.waitFor(() =>
-        expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
-          worktree: 'id:worktree-a',
-          relativePath: 'src',
-          limit: 500
-        })
-      )
+      await reconnect(renderer, 'connected')
+      await vi.waitFor(() => expect(client.sendRequest.mock.calls.at(-1)).toEqual(readDirOf('src')))
     })
   })
 })

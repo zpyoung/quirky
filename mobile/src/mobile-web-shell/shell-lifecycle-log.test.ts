@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { buildConnectionDiagnosticsReport } from '../diagnostics/connection-diagnostics-report'
 import type { ConnectionLogEntry } from '../transport/types'
 import {
@@ -25,10 +25,6 @@ import {
   traceShellStep,
   type ShellLogTrace
 } from './shell-lifecycle-log'
-
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => undefined) }
-}))
 
 type Pending = Parameters<typeof stamp>[1]
 
@@ -151,27 +147,21 @@ describe('shell lifecycle log lines', () => {
     ])
   })
 
-  it('logs a missed ready deadline, the failure it causes and manual retry', () => {
-    const opened = replay(DOWNLOAD_OPEN)
-    const { lines } = replay(
-      [{ type: 'document-loaded' }, { type: 'page-ready-deadline' }, { type: 'retry-pressed' }],
-      opened
-    )
+  it.each([
+    [
+      'logs a missed ready deadline, the failure it causes and manual retry',
+      [{ type: 'document-loaded' }, { type: 'page-ready-deadline' }],
+      'page never said ready before the deadline'
+    ],
+    [
+      'logs a document that never finished loading, then manual retry',
+      [{ type: 'document-started' }, { type: 'document-load-deadline' }],
+      'document never finished loading before the deadline'
+    ]
+  ] as const)('%s', (_name, events, message) => {
+    const { lines } = replay([...events, { type: 'retry-pressed' }], replay(DOWNLOAD_OPEN))
     expect(summary(lines)).toEqual([
-      'web-shell-page Web shell: page never said ready before the deadline',
-      'web-shell-flow Web shell: failed | reason=document-load-failed retried=no',
-      'web-shell-flow Web shell: checking host'
-    ])
-  })
-
-  it('logs a document that never finished loading, then manual retry', () => {
-    const opened = replay(DOWNLOAD_OPEN)
-    const { lines } = replay(
-      [{ type: 'document-started' }, { type: 'document-load-deadline' }, { type: 'retry-pressed' }],
-      opened
-    )
-    expect(summary(lines)).toEqual([
-      'web-shell-page Web shell: document never finished loading before the deadline',
+      `web-shell-page Web shell: ${message}`,
       'web-shell-flow Web shell: failed | reason=document-load-failed retried=no',
       'web-shell-flow Web shell: checking host'
     ])
@@ -325,20 +315,32 @@ describe('shell lifecycle lines in the exported report', () => {
     return lines.map((line, index) => ({ id: `e${index}`, ts: 1_000 + index * 1_000, ...line }))
   }
 
-  it('shows where a connected session stalled without changing the connection verdict', () => {
-    const opened = replay(DOWNLOAD_OPEN)
-    const page = replay(PAGE_LOAD, opened)
-    const report = buildConnectionDiagnosticsReport({
+  const reportOf = (
+    overrides: Pick<
+      Parameters<typeof buildConnectionDiagnosticsReport>[0],
+      'state' | 'reconnectAttempts' | 'lastConnectedAt' | 'entries'
+    >
+  ) =>
+    buildConnectionDiagnosticsReport({
       hostName: 'Desk',
       endpoint: 'ws://192.168.1.2:6768',
-      state: 'connected',
-      reconnectAttempts: 0,
-      lastConnectedAt: 500,
       platform: 'ios',
       appVersion: '0.0.56',
       bridgeProtocolVersion: 1,
-      entries: entries([...opened.lines, ...page.lines, ...present(stall(page))]),
-      nowMs: 60_000
+      nowMs: 60_000,
+      ...overrides
+    })
+
+  const DROPPED = { state: 'disconnected', reconnectAttempts: 1, lastConnectedAt: null } as const
+
+  it('shows where a connected session stalled without changing the connection verdict', () => {
+    const opened = replay(DOWNLOAD_OPEN)
+    const page = replay(PAGE_LOAD, opened)
+    const report = reportOf({
+      state: 'connected',
+      reconnectAttempts: 0,
+      lastConnectedAt: 500,
+      entries: entries([...opened.lines, ...page.lines, ...present(stall(page))])
     })
     expect(report).toContain('Bridge protocol: 1')
     expect(report).toContain('Likely cause: Connection is healthy.')
@@ -354,23 +356,15 @@ describe('shell lifecycle lines in the exported report', () => {
       { type: 'cache-read', generation: null },
       { type: 'download-failed', cause: { reason: 'connection-lost', hostCode: null } }
     ])
-    const report = buildConnectionDiagnosticsReport({
-      hostName: 'Desk',
-      endpoint: 'ws://192.168.1.2:6768',
-      state: 'disconnected',
-      reconnectAttempts: 1,
-      lastConnectedAt: null,
-      platform: 'ios',
-      appVersion: '0.0.56',
-      bridgeProtocolVersion: 1,
+    const report = reportOf({
+      ...DROPPED,
       entries: entries([
         ...failed.lines,
         ...present(stall(replay(DOWNLOAD_OPEN.slice(0, 6)))),
         ...present(stall(replay([]))),
         ...present(bridgeDiagnosticLine({ kind: 'refused', refusal: 'oversized' })),
         frameWithoutHostLine({ clientReady: false, snapshotReady: false })
-      ]),
-      nowMs: 60_000
+      ])
     })
     expect(report).toContain(
       'Likely cause: No single failure cause can be determined from the recorded events.'
@@ -385,17 +379,9 @@ describe('shell lifecycle lines in the exported report', () => {
       code: 'connect-timeout',
       message: 'WebSocket connect timeout'
     }
-    const report = buildConnectionDiagnosticsReport({
-      hostName: 'Desk',
-      endpoint: 'ws://192.168.1.2:6768',
-      state: 'disconnected',
-      reconnectAttempts: 1,
-      lastConnectedAt: null,
-      platform: 'ios',
-      appVersion: '0.0.56',
-      bridgeProtocolVersion: 1,
-      entries: [timeout, ...entries(replay(DOWNLOAD_OPEN).lines)],
-      nowMs: 60_000
+    const report = reportOf({
+      ...DROPPED,
+      entries: [timeout, ...entries(replay(DOWNLOAD_OPEN).lines)]
     })
     expect(report).toContain(
       'Likely cause: The saved direct endpoint did not answer before the connection timeout.'

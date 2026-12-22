@@ -46,10 +46,8 @@ function buildResult(options: {
   }
 }
 
-/** The id the assets decide, which is the only id the reader accepts: a literal would be refused
- *  by the manifest schema before the store could read it back. */
+// The manifest schema refuses any id but the one the assets decide.
 const BUILD = buildResult({}).manifest.buildId
-/** A second bundle, as a second asset list. Its id follows from the bytes, like the first. */
 const SECOND = { assets: [{ path: 'index.html', byteLength: 8 }] }
 const SECOND_BUILD = buildResult(SECOND).manifest.buildId
 
@@ -65,34 +63,59 @@ function hostKeys(count: number): string[] {
   return Array.from({ length: count }, (_, index) => deriveHostCacheKey(`host-${index}`))
 }
 
+function setup() {
+  const fs = createFakeFileSystem()
+  return { fs, store: createGenerationStore({ fileSystem: fs }) }
+}
+
+/** A store with a generation already activated for each host. */
+async function setupActivated(...hosts: string[]) {
+  const context = setup()
+  for (const host of hosts) {
+    await activate(context.store, host)
+  }
+  return context
+}
+
+async function activeBuild(store: ReturnType<typeof createGenerationStore>, hostKey: string) {
+  return (await store.readActiveGeneration(hostKey))?.buildId
+}
+
+const anyUnder = (fs: FakeFileSystem, prefix: string) =>
+  fs.paths().some((path) => path.startsWith(prefix))
+
+const anyContaining = (fs: FakeFileSystem, part: string) =>
+  fs.paths().some((path) => path.includes(part))
+
+function seedText(fs: FakeFileSystem, path: string, body: string): void {
+  fs.seed(path, { kind: 'file', bytes: new TextEncoder().encode(body) })
+}
+
 describe('generation store', () => {
   it('stages and commits exactly the manifest, with the manifest written last', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
 
     await activate(store, HOST)
 
-    const build = BUILD
     expect(fs.paths()).toEqual([
       HOST,
       `${HOST}/generations`,
-      `${HOST}/generations/${build}`,
-      `${HOST}/generations/${build}/assets`,
-      `${HOST}/generations/${build}/assets/app.js`,
-      `${HOST}/generations/${build}/index.html`,
-      `${HOST}/generations/${build}/manifest.json`,
+      `${HOST}/generations/${BUILD}`,
+      `${HOST}/generations/${BUILD}/assets`,
+      `${HOST}/generations/${BUILD}/assets/app.js`,
+      `${HOST}/generations/${BUILD}/index.html`,
+      `${HOST}/generations/${BUILD}/manifest.json`,
       `${HOST}/tmp`,
       'hosts.json'
     ])
     const staged = fs.writes.filter((path) => path.includes('/tmp/'))
-    expect(staged.at(-1)).toBe(`${HOST}/tmp/${build}/manifest.json`)
+    expect(staged.at(-1)).toBe(`${HOST}/tmp/${BUILD}/manifest.json`)
     expect(staged).toHaveLength(3)
     expect(fs.text('hosts.json')).toBe(JSON.stringify([HOST]))
   })
 
   it('reads back the activation it committed', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { store } = setup()
 
     await activate(store, HOST)
     const active = await store.readActiveGeneration(HOST)
@@ -104,8 +127,7 @@ describe('generation store', () => {
   })
 
   it('refuses an asset that is missing or the wrong length, leaving no generation', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const missing = buildResult({ bytes: new Map([['index.html', new Uint8Array(4)]]) })
     const short = buildResult({
       bytes: new Map([
@@ -121,33 +143,30 @@ describe('generation store', () => {
   })
 
   it('drops the staged tree when a write fails', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     fs.failWritesAt(`${HOST}/tmp/${BUILD}/assets/app.js`)
 
     await expect(store.stageGeneration(HOST, buildResult({}))).rejects.toThrow('disk-full')
 
-    expect(fs.paths().some((path) => path.includes(`tmp/${BUILD}`))).toBe(false)
+    expect(anyContaining(fs, `tmp/${BUILD}`)).toBe(false)
     expect(await store.readActiveGeneration(HOST)).toBeNull()
   })
 
   it('leaves no generation and no tmp for any host when a download is interrupted', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const other = deriveHostCacheKey('host-b')
 
     await store.stageGeneration(HOST, buildResult({}))
     await store.stageGeneration(other, buildResult({}))
     await store.sweepStagedGenerations()
 
-    expect(fs.paths().some((path) => path.includes('/tmp'))).toBe(false)
+    expect(anyContaining(fs, '/tmp')).toBe(false)
     expect(await store.readActiveGeneration(HOST)).toBeNull()
     expect(await store.readActiveGeneration(other)).toBeNull()
   })
 
   it('treats a second commit of the same build as a no-op', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
 
     await activate(store, HOST)
     const before = fs.paths()
@@ -159,50 +178,36 @@ describe('generation store', () => {
   })
 
   it('replaces the previous generation when the build id changes', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
 
     await activate(store, HOST)
     await activate(store, HOST, buildResult(SECOND))
 
-    expect(fs.paths().some((path) => path.includes(BUILD))).toBe(false)
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(SECOND_BUILD)
+    expect(anyContaining(fs, BUILD)).toBe(false)
+    expect(await activeBuild(store, HOST)).toBe(SECOND_BUILD)
   })
 
   it('reads two generations as no activation and drops the host tree', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    await activate(store, HOST)
-    fs.seed(`${HOST}/generations/${'c'.repeat(64)}/manifest.json`, {
-      kind: 'file',
-      bytes: new TextEncoder().encode('{}')
-    })
+    const { fs, store } = await setupActivated(HOST)
+    seedText(fs, `${HOST}/generations/${'c'.repeat(64)}/manifest.json`, '{}')
 
     expect(await store.readActiveGeneration(HOST)).toBeNull()
-    expect(fs.paths().some((path) => path.startsWith(HOST))).toBe(false)
+    expect(anyUnder(fs, HOST)).toBe(false)
   })
 
-  it('reads an unparseable or mismatched manifest as no activation and drops the host tree', async () => {
-    for (const body of [
-      'not json',
-      JSON.stringify({ ...buildResult({}).manifest, buildId: 'd'.repeat(64) })
-    ]) {
-      const fs = createFakeFileSystem()
-      const store = createGenerationStore({ fileSystem: fs })
-      await activate(store, HOST)
-      fs.seed(`${HOST}/generations/${BUILD}/manifest.json`, {
-        kind: 'file',
-        bytes: new TextEncoder().encode(body)
-      })
+  it.each([
+    ['unparseable', 'not json'],
+    ['mismatched', JSON.stringify({ ...buildResult({}).manifest, buildId: 'd'.repeat(64) })]
+  ])('reads a %s manifest as no activation and drops the host tree', async (_name, body) => {
+    const { fs, store } = await setupActivated(HOST)
+    seedText(fs, `${HOST}/generations/${BUILD}/manifest.json`, body)
 
-      expect(await store.readActiveGeneration(HOST)).toBeNull()
-      expect(fs.paths().some((path) => path.startsWith(HOST))).toBe(false)
-    }
+    expect(await store.readActiveGeneration(HOST)).toBeNull()
+    expect(anyUnder(fs, HOST)).toBe(false)
   })
 
   it('evicts the least recently activated host past the ceiling', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const hosts = hostKeys(MAX_CACHED_HOSTS + 1)
 
     for (const host of hosts) {
@@ -210,16 +215,15 @@ describe('generation store', () => {
     }
 
     expect(await store.readActiveGeneration(hosts[0])).toBeNull()
-    expect(fs.paths().some((path) => path.startsWith(hosts[0]))).toBe(false)
+    expect(anyUnder(fs, hosts[0])).toBe(false)
     for (const host of hosts.slice(1)) {
-      expect((await store.readActiveGeneration(host))?.buildId).toBe(BUILD)
+      expect(await activeBuild(store, host)).toBe(BUILD)
     }
     expect(fs.text('hosts.json')).toBe(JSON.stringify(hosts.slice(1)))
   })
 
   it('evicts a host with no index entry before the least recently activated one', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const [oldest, ...rest] = hostKeys(MAX_CACHED_HOSTS - 1)
     const orphan = deriveHostCacheKey('orphan')
     for (const host of [oldest, ...rest]) {
@@ -228,50 +232,40 @@ describe('generation store', () => {
     // Activated last, so recency alone would keep it; its index entry is what goes missing.
     await activate(store, orphan)
     const order = [oldest, ...rest]
-    fs.seed('hosts.json', { kind: 'file', bytes: new TextEncoder().encode(JSON.stringify(order)) })
+    seedText(fs, 'hosts.json', JSON.stringify(order))
 
     await activate(store, deriveHostCacheKey('one-too-many'))
 
-    expect(fs.paths().some((path) => path.startsWith(orphan))).toBe(false)
-    expect((await store.readActiveGeneration(oldest))?.buildId).toBe(BUILD)
+    expect(anyUnder(fs, orphan)).toBe(false)
+    expect(await activeBuild(store, oldest)).toBe(BUILD)
   })
 
   it('counts a recommit of the build a host already has as use of that host', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
     const hosts = hostKeys(MAX_CACHED_HOSTS)
     const [kept, evicted] = hosts
-    for (const host of hosts) {
-      await activate(store, host)
-    }
+    const { fs, store } = await setupActivated(...hosts)
     // A redownload of the bundle the oldest host already has, which takes the same-build path.
     await activate(store, kept)
 
     await activate(store, deriveHostCacheKey('one-too-many'))
 
-    expect(fs.paths().some((path) => path.startsWith(evicted))).toBe(false)
-    expect((await store.readActiveGeneration(kept))?.buildId).toBe(BUILD)
+    expect(anyUnder(fs, evicted)).toBe(false)
+    expect(await activeBuild(store, kept)).toBe(BUILD)
   })
 
   it('counts opening a cached generation as use of that host', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
     const hosts = hostKeys(MAX_CACHED_HOSTS)
-    for (const host of hosts) {
-      await activate(store, host)
-    }
-    expect((await store.readActiveGeneration(hosts[0]))?.buildId).toBe(BUILD)
+    const { fs, store } = await setupActivated(...hosts)
+    expect(await activeBuild(store, hosts[0])).toBe(BUILD)
 
     await activate(store, deriveHostCacheKey('one-too-many'))
 
-    expect((await store.readActiveGeneration(hosts[0]))?.buildId).toBe(BUILD)
-    expect(fs.paths().some((path) => path.startsWith(hosts[1]))).toBe(false)
+    expect(await activeBuild(store, hosts[0])).toBe(BUILD)
+    expect(anyUnder(fs, hosts[1])).toBe(false)
   })
 
   it('writes nothing when a read finds no active generation', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    await activate(store, HOST)
+    const { fs, store } = await setupActivated(HOST)
     const writesBefore = fs.writes.length
 
     expect(await store.readActiveGeneration(deriveHostCacheKey('never-opened'))).toBeNull()
@@ -281,74 +275,58 @@ describe('generation store', () => {
   })
 
   it('returns the generation when an open cannot write the index', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const other = deriveHostCacheKey('other')
     await activate(store, HOST)
     await activate(store, other)
     fs.failWritesAt('hosts.json')
 
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, HOST)).toBe(BUILD)
     expect(fs.text('hosts.json')).toBe(JSON.stringify([HOST, other]))
   })
 
   it('rewrites the index on an open only when the host is not already the newest', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const [older, newest] = hostKeys(2)
     await activate(store, older)
     await activate(store, newest)
     const before = { text: fs.text('hosts.json'), writes: fs.writes.length }
 
-    expect((await store.readActiveGeneration(newest))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, newest)).toBe(BUILD)
     expect({ text: fs.text('hosts.json'), writes: fs.writes.length }).toEqual(before)
 
-    expect((await store.readActiveGeneration(older))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, older)).toBe(BUILD)
     expect(fs.text('hosts.json')).toBe(JSON.stringify([newest, older]))
   })
 
   it('reads the timestamp record earlier builds wrote as an empty order', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const other = deriveHostCacheKey('other')
-    fs.seed('hosts.json', {
-      kind: 'file',
-      bytes: new TextEncoder().encode(JSON.stringify({ [HOST]: 1, [other]: 2 }))
-    })
+    seedText(fs, 'hosts.json', JSON.stringify({ [HOST]: 1, [other]: 2 }))
     await activate(store, other)
 
     expect(fs.text('hosts.json')).toBe(JSON.stringify([other]))
   })
 
   it('never counts or evicts a host that is only mid-download', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
     const hosts = hostKeys(MAX_CACHED_HOSTS)
     const oldest = hosts[0]
     const downloading = deriveHostCacheKey('downloading')
-    for (const host of hosts) {
-      await activate(store, host)
-    }
+    const { fs, store } = await setupActivated(...hosts)
     const staged = await store.stageGeneration(downloading, buildResult({}))
 
     await activate(store, deriveHostCacheKey('one-too-many'))
 
-    // The ceiling counts cached generations, so the activation past it evicts the least recently
-    // activated host and leaves the download alone.
-    expect(fs.paths().some((path) => path.startsWith(oldest))).toBe(false)
+    expect(anyUnder(fs, oldest)).toBe(false)
     expect(fs.text(`${staged.directory.slice(ROOT.length + 1)}/manifest.json`)).not.toBeNull()
     await store.commitGeneration(staged)
-    expect((await store.readActiveGeneration(downloading))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, downloading)).toBe(BUILD)
   })
 
   it('serializes two stage calls for one host and build', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    // One build id cannot really carry two asset lists; differing ones are what make an interleaved
-    // pair visible, because unserialized both of them land in the one staged directory.
+    const { fs, store } = setup()
+    // One build id over two asset lists is what makes an interleaved pair visible.
     const staging = `${HOST}/tmp/${BUILD}`
-    // The id is named rather than derived here, because deriving it is what the two results must
-    // not do: one build id over two asset lists is the collision this serialization answers.
     const earlier = buildResult({
       buildId: BUILD,
       assets: [{ path: 'assets/earlier.js', byteLength: 2 }]
@@ -364,7 +342,6 @@ describe('generation store', () => {
     ])
 
     expect(first.directory).toBe(second.directory)
-    // Each staging is a contiguous run ending in its manifest; interleaved they would alternate.
     expect(fs.writes).toEqual([
       `${staging}/assets/earlier.js`,
       `${staging}/manifest.json`,
@@ -377,8 +354,7 @@ describe('generation store', () => {
   })
 
   it('drops residue from an earlier attempt instead of staging over it', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const staging = `${HOST}/tmp/${BUILD}`
     fs.seed(`${staging}/assets/orphan.js`, { kind: 'file', bytes: new Uint8Array(1) })
 
@@ -388,8 +364,7 @@ describe('generation store', () => {
   })
 
   it('refuses a path that escapes the staged tree, and a host key that is not one', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const escapes = [
       '../outside.js',
       'assets/../../outside.js',
@@ -419,25 +394,23 @@ describe('generation store', () => {
     await store.deleteHostCache(HOST)
 
     expect(await store.readActiveGeneration(HOST)).toBeNull()
-    expect((await store.readActiveGeneration(other))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, other)).toBe(BUILD)
     expect(fs.text('hosts.json')).toBe(JSON.stringify([other]))
   })
 
   it('refuses a rename that did not carry the tree, as Android below API 26 can', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     fs.loseContentsOnMove()
 
     const staged = await store.stageGeneration(HOST, buildResult({}))
     await expect(store.commitGeneration(staged)).rejects.toThrow('did not carry its manifest')
 
     expect(await store.readActiveGeneration(HOST)).toBeNull()
-    expect(fs.paths().some((path) => path.includes('generations/'))).toBe(false)
+    expect(anyContaining(fs, 'generations/')).toBe(false)
   })
 
   it('keeps the host tree when the manifest read fails, and drops it when it is missing', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const manifest = `${HOST}/generations/${BUILD}/manifest.json`
     await activate(store, HOST)
     const before = fs.paths()
@@ -449,83 +422,72 @@ describe('generation store', () => {
     fs.failReadsAt(null)
     await fs.delete(`${ROOT}/${manifest}`)
     expect(await store.readActiveGeneration(HOST)).toBeNull()
-    expect(fs.paths().some((path) => path.startsWith(HOST))).toBe(false)
+    expect(anyUnder(fs, HOST)).toBe(false)
   })
 
   it('activates normally when the recency index cannot be read', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    fs.seed('hosts.json', { kind: 'file', bytes: new TextEncoder().encode('[]') })
+    const { fs, store } = setup()
+    seedText(fs, 'hosts.json', '[]')
     fs.failReadsAt('hosts.json')
 
     await activate(store, HOST)
 
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, HOST)).toBe(BUILD)
   })
 
-  it('replaces an entry named for the build id that is not a readable generation', async () => {
-    const build = BUILD
-    // Exactly what a crash between the rename and the post-rename check can leave behind.
-    for (const seeded of [
-      { kind: 'directory' },
-      { kind: 'file', bytes: new Uint8Array(1) }
-    ] as const) {
-      const fs = createFakeFileSystem()
-      const store = createGenerationStore({ fileSystem: fs })
-      fs.seed(`${HOST}/generations/${build}`, seeded)
+  // What a crash between the rename and the post-rename check can leave behind.
+  it.each([
+    ['directory', { kind: 'directory' }],
+    ['file', { kind: 'file', bytes: new Uint8Array(1) }]
+  ] as const)(
+    'replaces a %s named for the build id that is not a readable generation',
+    async (_name, seeded) => {
+      const { fs, store } = setup()
+      fs.seed(`${HOST}/generations/${BUILD}`, seeded)
 
       await activate(store, HOST)
 
-      expect((await store.readActiveGeneration(HOST))?.buildId).toBe(build)
-      expect(fs.text(`${HOST}/generations/${build}/index.html`)).not.toBeNull()
+      expect(await activeBuild(store, HOST)).toBe(BUILD)
+      expect(fs.text(`${HOST}/generations/${BUILD}/index.html`)).not.toBeNull()
     }
-  })
+  )
 
   it('drops an aborted staging without touching the activation', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    await activate(store, HOST)
+    const { fs, store } = await setupActivated(HOST)
 
     const staged = await store.stageGeneration(HOST, buildResult(SECOND))
     await store.abortStagedGeneration(staged)
 
-    expect(fs.paths().some((path) => path.includes(SECOND_BUILD))).toBe(false)
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(BUILD)
+    expect(anyContaining(fs, SECOND_BUILD)).toBe(false)
+    expect(await activeBuild(store, HOST)).toBe(BUILD)
   })
 
   it('returns the activation even when the recency index cannot be written', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     fs.failWritesAt('hosts.json')
 
     const staged = await store.stageGeneration(HOST, buildResult({}))
     const active = await store.commitGeneration(staged)
 
     expect(active.buildId).toBe(BUILD)
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, HOST)).toBe(BUILD)
     expect(fs.text('hosts.json')).toBeNull()
   })
 
   it('refuses a handle whose staged tree is gone without touching the activation', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    await activate(store, HOST)
+    const { store } = await setupActivated(HOST)
 
     const staged = await store.stageGeneration(HOST, buildResult(SECOND))
     await store.abortStagedGeneration(staged)
 
     await expect(store.commitGeneration(staged)).rejects.toThrow('no longer on disk')
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, HOST)).toBe(BUILD)
   })
 
   it('prunes an index entry whose host tree is gone', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
+    const { fs, store } = setup()
     const stale = deriveHostCacheKey('uninstalled')
-    fs.seed('hosts.json', {
-      kind: 'file',
-      bytes: new TextEncoder().encode(JSON.stringify([stale]))
-    })
+    seedText(fs, 'hosts.json', JSON.stringify([stale]))
 
     await activate(store, HOST)
 
@@ -533,9 +495,7 @@ describe('generation store', () => {
   })
 
   it('refuses a staged handle it did not issue', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    await activate(store, HOST)
+    const { fs, store } = await setupActivated(HOST)
     const before = fs.paths()
     const forged = {
       hostKey: HOST,
@@ -548,13 +508,11 @@ describe('generation store', () => {
     await expect(store.commitGeneration(forged)).rejects.toThrow('did not issue')
     await expect(store.abortStagedGeneration(forged)).rejects.toThrow('did not issue')
     expect(fs.paths()).toEqual(before)
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, HOST)).toBe(BUILD)
   })
 
   it('ignores a directory under the cache root that is not a host key', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    // Whatever else lives under the OS cache directory is not this store's to count or delete.
+    const { fs, store } = setup()
     fs.seed('not-a-host-key/stray.txt', { kind: 'file', bytes: new Uint8Array(1) })
     const hosts = ['a', 'b', 'c', 'd'].map((name) => deriveHostCacheKey(name))
 
@@ -565,43 +523,38 @@ describe('generation store', () => {
 
     expect(fs.paths()).toContain('not-a-host-key/stray.txt')
     for (const host of hosts) {
-      expect((await store.readActiveGeneration(host))?.buildId).toBe(BUILD)
+      expect(await activeBuild(store, host)).toBe(BUILD)
     }
   })
 })
 
-/** An older build rewrote the manifest through `manifest-next.json`; an interrupted rewrite can
- *  have left that file behind, and this build never reads it. */
+// An older build's interrupted rewrite can leave `manifest-next.json`, which is never read.
 describe('a pending manifest left by an older build', () => {
   const MANIFEST_PATH = `${HOST}/generations/${BUILD}/manifest.json`
   const NEXT_PATH = `${HOST}/generations/${BUILD}/manifest-next.json`
 
   function seedPending(fs: FakeFileSystem): void {
     const body = JSON.stringify({ ...buildResult({}).manifest, routes: [] })
-    fs.seed(NEXT_PATH, { kind: 'file', bytes: new TextEncoder().encode(body) })
+    seedText(fs, NEXT_PATH, body)
   }
 
   it('reads the manifest beside it and leaves it inert', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    await activate(store, HOST)
+    const { fs, store } = await setupActivated(HOST)
     const stored = fs.text(MANIFEST_PATH)
     seedPending(fs)
 
-    expect((await store.readActiveGeneration(HOST))?.buildId).toBe(BUILD)
+    expect(await activeBuild(store, HOST)).toBe(BUILD)
 
     expect(fs.text(MANIFEST_PATH)).toBe(stored)
   })
 
   it('drops the host tree for a redownload when it is the only manifest left', async () => {
-    const fs = createFakeFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    await activate(store, HOST)
+    const { fs, store } = await setupActivated(HOST)
     seedPending(fs)
     await fs.delete(`${ROOT}/${MANIFEST_PATH}`)
 
     expect(await store.readActiveGeneration(HOST)).toBeNull()
 
-    expect(fs.paths().some((path) => path.startsWith(`${HOST}/generations`))).toBe(false)
+    expect(anyUnder(fs, `${HOST}/generations`)).toBe(false)
   })
 })

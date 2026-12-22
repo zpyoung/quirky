@@ -1,11 +1,9 @@
 import { z } from 'zod'
-import { salvagedOptional } from '../../../src/shared/zod-salvage'
+import { salvagedFlag, salvagedText } from '../transport/salvaged-reply-fields'
 
 // Creating a workspace from a task. Checked against src/main/runtime/rpc/methods/worktree.ts:76-208
 // (RuntimeWorktreeCreateResult, and the `GitHubPrStartPoint | { error }` pair the two base
 // resolvers answer) and agent-launch.ts (AgentLaunchResult, src/shared/agent-launch-intent.ts:88).
-
-const createText = (name: string) => salvagedOptional(name, z.string())
 
 /**
  * A created workspace.
@@ -25,8 +23,8 @@ const createText = (name: string) => salvagedOptional(name, z.string())
  * `"  startup terminal failed  "` — normalising it here would move that golden.
  */
 export const worktreeCreateReceiptSchema = z.looseObject({
-  worktree: z.looseObject({ id: z.string(), displayName: createText('displayName') }),
-  warning: createText('warning')
+  worktree: z.looseObject({ id: z.string(), displayName: salvagedText('displayName') }),
+  warning: salvagedText('warning')
 })
 
 /**
@@ -46,8 +44,8 @@ export const worktreeCreateReceiptSchema = z.looseObject({
  * on them and declaring them would be a requirement with no reader.
  */
 export const agentLaunchCreateReceiptSchema = z.looseObject({
-  worktreeId: createText('worktreeId'),
-  warning: createText('warning'),
+  worktreeId: salvagedText('worktreeId'),
+  warning: salvagedText('warning'),
   outcome: z.unknown().optional(),
   receipt: z.unknown().optional(),
   prompt: z.unknown().optional()
@@ -85,10 +83,10 @@ export const worktreeHostedBaseSchema: z.ZodType<WorktreeHostedBaseReply, unknow
   z.looseObject({ error: z.string() }),
   z.looseObject({
     baseBranch: z.string(),
-    compareBaseRef: createText('compareBaseRef'),
-    branchNameOverride: createText('branchNameOverride'),
-    headSha: createText('headSha'),
-    maintainerCanModify: salvagedOptional('maintainerCanModify', z.boolean()),
+    compareBaseRef: salvagedText('compareBaseRef'),
+    branchNameOverride: salvagedText('branchNameOverride'),
+    headSha: salvagedText('headSha'),
+    maintainerCanModify: salvagedFlag('maintainerCanModify'),
     pushTarget: z.unknown().optional()
   })
 ])

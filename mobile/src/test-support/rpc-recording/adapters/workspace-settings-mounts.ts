@@ -2,13 +2,12 @@ import type { MountAdapter } from '../recording-scenario'
 import { hookMount, performHookAction } from '../hook-mount'
 import { observableModel, projectObservable } from '../observable-model'
 import { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 export function workspaceSettingsMounts(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
-  // `settings.task-workspace` stops at the setup prompt, which is the branch that scenario set
-  // exercises. A second registration resolves setup instead, so createWorkspace runs to
-  // worktree.create and the reply matrix reaches that call's acceptance policy.
+  // The second registration resolves setup so createWorkspace reaches `worktree.create`.
   function taskWorkspaceAdapter(setupResolution: {
     kind: string
     command?: string
@@ -45,12 +44,10 @@ export function workspaceSettingsMounts(
         actions = useCreate(model as unknown as Parameters<typeof useCreate>[0])
       })
       return {
-        action(name, args) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'submit') {
-            return actions.createWorkspace(
+        action: actionTable('task workspace action', {
+          mount: hook.mount,
+          submit: (args) =>
+            actions.createWorkspace(
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scenario supplies the action item as JSON, not as a typed model.
               (args.item ?? {
                 key: 'linear:1',
@@ -61,9 +58,7 @@ export function workspaceSettingsMounts(
               undefined,
               'claude'
             )
-          }
-          throw new Error(`Unknown task workspace action: ${name}`)
-        },
+        }),
         state: () =>
           projectObservable({
             settings: model.runtimeTaskSettings,
@@ -97,8 +92,7 @@ export function workspaceSettingsMounts(
         runSetup: false,
         trustedQuirkyHooks: {},
         getWorktreeCreateCutoverSupport: async () => false,
-        // False for the same reason as the cutover probe: an old host is the baseline the
-        // recordings pin, so the create stays on worktree.create rather than agent.launch.
+        // An old host is the recorded baseline: `worktree.create`, not `agent.launch`.
         getAgentLaunchSupport: async () => false,
         transitionDrawer: (view: unknown) => context.effect('drawer', view),
         onCreated: (id: unknown, name: unknown) => context.effect('created', { id, name }),
@@ -110,15 +104,10 @@ export function workspaceSettingsMounts(
         state = useSubmit(model as unknown as Parameters<typeof useSubmit>[0])
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'submit') {
-            return performHookAction(() => state.create())
-          }
-          throw new Error(`Unknown submit action: ${name}`)
-        },
+        action: actionTable('submit action', {
+          mount: hook.mount,
+          submit: () => performHookAction(() => state.create())
+        }),
         state: () =>
           projectObservable({
             creating: state?.creating,

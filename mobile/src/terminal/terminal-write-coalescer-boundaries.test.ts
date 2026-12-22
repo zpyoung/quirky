@@ -6,9 +6,8 @@ import {
   TERMINAL_WRITE_FLUSH_WINDOW_MS
 } from './terminal-write-coalescer'
 
-// Simulates TerminalWebView's postMessage: ready → deliver, not ready → queue.
-// There is no React render harness in the node environment, so the boundary
-// invariants are gated here against the same pending-queue module the component uses.
+// Stands in for TerminalWebView's postMessage (ready delivers, not ready queues) over the same
+// pending-queue module the component uses.
 function createSimulatedTerminalWebView() {
   const delivered: TerminalWebViewCommand[] = []
   const pendingMessages = createTerminalWebViewPendingMessages()
@@ -27,6 +26,15 @@ function createSimulatedTerminalWebView() {
   return { coalescer, delivered, pendingMessages, postMessage, readiness, send }
 }
 
+const INIT = {
+  type: 'init',
+  cols: 80,
+  rows: 24,
+  initialData: 'snapshot',
+  frame: null
+} as const
+const write = (data: string) => ({ type: 'write', data })
+
 describe('terminal write coalescer boundaries', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -40,16 +48,11 @@ describe('terminal write coalescer boundaries', () => {
     view.coalescer.write('stale-pre-snapshot')
     // init() boundary as wired in TerminalWebView: clear the coalescer, then post init.
     view.coalescer.clear()
-    view.postMessage({ type: 'init', cols: 80, rows: 24, initialData: 'snapshot', frame: null })
+    view.postMessage(INIT)
     vi.runOnlyPendingTimers()
 
-    expect(view.delivered).toEqual([
-      { type: 'write', data: 'a' },
-      { type: 'init', cols: 80, rows: 24, initialData: 'snapshot', frame: null }
-    ])
-    const initIndex = view.delivered.findIndex((msg) => msg.type === 'init')
-    expect(initIndex).toBeGreaterThanOrEqual(0)
-    expect(view.delivered.slice(initIndex + 1)).toEqual([])
+    // Exact equality also says nothing follows the init.
+    expect(view.delivered).toEqual([write('a'), INIT])
   })
 
   it('keeps foreground recovery safe: a late timer flush lands before init in FIFO order', () => {
@@ -65,20 +68,14 @@ describe('terminal write coalescer boundaries', () => {
     // Recovery re-init: coalescer.clear() cancels any pending timer synchronously,
     // so nothing can flush after this point; the queued init supersedes the flush.
     view.coalescer.clear()
-    view.postMessage({ type: 'init', cols: 80, rows: 24, initialData: 'snapshot', frame: null })
+    view.postMessage(INIT)
 
     view.readiness.webReady = true
     view.pendingMessages.flush(view.send)
     vi.runOnlyPendingTimers()
 
-    expect(view.delivered).toEqual([
-      { type: 'write', data: 'live' },
-      { type: 'write', data: 'buffered-mid-recovery' },
-      { type: 'init', cols: 80, rows: 24, initialData: 'snapshot', frame: null }
-    ])
-    // Invariant: no write reaches the document after the recovery init.
-    const initIndex = view.delivered.findIndex((msg) => msg.type === 'init')
-    expect(view.delivered.slice(initIndex + 1).filter((msg) => msg.type === 'write')).toEqual([])
+    // No write reaches the document after the recovery init.
+    expect(view.delivered).toEqual([write('live'), write('buffered-mid-recovery'), INIT])
   })
 
   it('delivers the deferred-recovery timer flush when no init follows (skipped recovery)', () => {
@@ -95,9 +92,6 @@ describe('terminal write coalescer boundaries', () => {
     view.readiness.webReady = true
     view.pendingMessages.flush(view.send)
 
-    expect(view.delivered).toEqual([
-      { type: 'write', data: 'live' },
-      { type: 'write', data: 'still-current-document' }
-    ])
+    expect(view.delivered).toEqual([write('live'), write('still-current-document')])
   })
 })

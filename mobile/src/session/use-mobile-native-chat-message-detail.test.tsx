@@ -1,6 +1,7 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync } from '../test-support/mounted-react'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type { RpcClient } from '../transport/rpc-client'
@@ -11,17 +12,6 @@ const reads = vi.hoisted(() => vi.fn())
 vi.mock('./mobile-native-chat-item-read', () => ({ readMobileNativeChatItem: reads }))
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC is mocked; only this client's object identity is used.
 const source = { client: {} as RpcClient, sessionId: 'session' }
-let latest: ReturnType<typeof useMobileNativeChatMessageDetail> | undefined
-let renderer: ReactTestRenderer | undefined
-function Probe({ messages }: { messages: NativeChatMessage[] }) {
-  latest = useMobileNativeChatMessageDetail(messages, source)
-  return null
-}
-afterEach(() => {
-  act(() => renderer?.unmount())
-  reads.mockReset()
-})
-
 it('prepares full raw user rows with their neighboring images and fences late same-head detail', async () => {
   const row = (id: string, text: string): NativeChatMessage => ({
     id,
@@ -48,15 +38,18 @@ it('prepares full raw user rows with their neighboring images and fences late sa
     body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
     ...(shortened ? { shortened: true as const } : {})
   })
-  await act(async () => {
-    renderer = create(createElement(Probe, { messages }))
-  })
+  const hook = await mountHookAsync(
+    (rows: NativeChatMessage[]) => useMobileNativeChatMessageDetail(rows, source),
+    messages
+  )
+  const load = (id: string) =>
+    act(async () => {
+      await hook.current.detail?.load(id)
+    })
+  const folded = () => foldMobileNativeChatMessages(hook.current.messages, 'claude')
   reads.mockResolvedValueOnce(item('prompt', '[Image #1] head TAIL'))
-  await act(async () => {
-    await latest?.detail?.load('prompt')
-  })
-  const folded = foldMobileNativeChatMessages(latest?.messages ?? [], 'claude')
-  expect(folded[0]?.blocks).toEqual([
+  await load('prompt')
+  expect(folded()[0]?.blocks).toEqual([
     { type: 'image-ref', path: '/repo/p.png' },
     { type: 'text', text: 'head TAIL' }
   ])
@@ -67,24 +60,20 @@ it('prepares full raw user rows with their neighboring images and fences late sa
       true
     )
   )
-  await act(async () => {
-    await latest?.detail?.load('skill')
-  })
-  expect(foldMobileNativeChatMessages(latest?.messages ?? [], 'claude')[1]?.blocks).toEqual([
-    { type: 'text', text: '/example full' }
-  ])
-  expect(latest?.detail?.state('skill')).toBe('partial')
-  const pending = Promise.withResolvers<AgentJournalRenderItem>()
+  await load('skill')
+  expect(folded()[1]?.blocks).toEqual([{ type: 'text', text: '/example full' }])
+  expect(hook.current.detail?.state('skill')).toBe('partial')
+  const pending = deferredPromise<AgentJournalRenderItem>()
   reads.mockReturnValueOnce(pending.promise)
-  const stale = latest?.detail?.load('prompt')
+  const stale = hook.current.detail?.load('prompt')
   const newer = { ...prompt }
-  await act(async () => renderer?.update(createElement(Probe, { messages: [image, newer, skill] })))
+  await hook.rerenderAsync([image, newer, skill])
   await act(async () => {
     pending.resolve(item('prompt', 'STALE'))
     await stale
   })
-  expect(latest?.messages[1]).toBe(newer)
+  expect(hook.current.messages[1]).toBe(newer)
   reads.mockResolvedValueOnce(null)
-  await expect(latest?.detail?.load('prompt')).rejects.toThrow('Message unavailable')
-  expect(latest?.detail?.state('prompt')).toBe('available')
+  await expect(hook.current.detail?.load('prompt')).rejects.toThrow('Message unavailable')
+  expect(hook.current.detail?.state('prompt')).toBe('available')
 })

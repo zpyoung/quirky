@@ -77,12 +77,7 @@ describe('which uris this shell owns', () => {
 
 describe('the library permission this shell does not ask for', () => {
   it('never calls requestMediaLibraryPermissionsAsync for a library pick', async () => {
-    // Ruling 6b. Verified in expo-image-picker 55.0.24: `launchImageLibraryAsync` goes straight to
-    // its contract on Android and to `launchImagePicker(.photoLibrary)` on iOS, and only the
-    // camera arm checks anything. The prompt "inside the shell" is the OS picker's own. Asking
-    // first adds a dialog the system does not need and a denial that would refuse a pick the OS
-    // would have completed — on Android below API 33 for storage permissions the picker never
-    // reads, and on iOS for a `PHPickerViewController` that opens without authorization. The
+    // The OS picker needs no grant of its own, and asking first can refuse a pick it would allow.
     const serve = createNativeMediaVerbServer(
       nativeMediaDeviceDeps(new MediaHandleRegistry({ now: () => 0, discard: () => {} }))
     )

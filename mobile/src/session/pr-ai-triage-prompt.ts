@@ -1,19 +1,10 @@
-import {
-  buildFixBrokenChecksPrompt,
-  getBrokenChecks
-} from '../../../src/shared/pr-checks-fix-prompt'
+import { buildFixBrokenChecksPrompt } from '../../../src/shared/pr-checks-fix-prompt'
 import { buildResolvePullRequestConflictsPrompt } from '../../../src/shared/source-control-conflict-prompts'
 import type { PRCheckDetail } from '../../../src/shared/github/check-types'
 
 // Pure prompt builders for the mobile PR sidebar's "Fix checks with AI" /
 // "Resolve conflicts with AI" triage actions. Kept free of React/native imports
 // so they unit-test under the node Vitest config.
-
-export { getBrokenChecks }
-
-export function hasBrokenChecks(checks: PRCheckDetail[]): boolean {
-  return getBrokenChecks(checks).length > 0
-}
 
 export function buildFixChecksPrompt(input: {
   prNumber: number

@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { describe, expect, it, vi } from 'vitest'
 import * as byteCounter from '../../../src/shared/terminal-stream-json-byte-length'
 import {
@@ -15,7 +14,7 @@ function output(chunk: string, streamId = 1): Output {
 }
 
 function wireBytes(payload: Payload): number {
-  return Buffer.byteLength(JSON.stringify(payload), 'utf8')
+  return new TextEncoder().encode(JSON.stringify(payload)).length
 }
 
 function createBacklog(): BridgeTerminalOutputBacklog {
@@ -80,18 +79,22 @@ function serializedFrames(
   return frames
 }
 
+function expectSerializerBoundaries(payloads: readonly Payload[], caps: readonly number[]): void {
+  for (const cap of caps) {
+    for (const windowEmpty of [false, true]) {
+      expect(drain(payloads, cap, windowEmpty)).toEqual(
+        serializedFrames(payloads, cap, windowEmpty)
+      )
+    }
+  }
+}
+
 describe('terminal backlog merge framing', () => {
   it.each([Number.NaN, Infinity, -Infinity, -0, 0, 1, 123_456, 1e21])(
     'matches the serializer with mixed numeric stream ids, including %s',
     (streamId) => {
       const payloads = [output('first', streamId), output('second', 99), output('third', -0)]
-      for (const cap of [0, wireBytes(payloads[0]), 54, 80, 120]) {
-        for (const windowEmpty of [false, true]) {
-          expect(drain(payloads, cap, windowEmpty)).toEqual(
-            serializedFrames(payloads, cap, windowEmpty)
-          )
-        }
-      }
+      expectSerializerBoundaries(payloads, [0, wireBytes(payloads[0]), 54, 80, 120])
     }
   )
 
@@ -126,11 +129,7 @@ describe('terminal backlog merge framing', () => {
       output(''),
       output('after')
     ]
-    for (const windowEmpty of [false, true]) {
-      expect(drain(payloads, 100, windowEmpty)).toEqual(
-        serializedFrames(payloads, 100, windowEmpty)
-      )
-    }
+    expectSerializerBoundaries(payloads, [100])
   })
 
   it('matches serialized frame boundaries on fragmented mixed output', () => {
@@ -142,13 +141,7 @@ describe('terminal backlog merge framing', () => {
         payloads.push({ type: 'resized', streamId: index, cols: 80, rows: 24 })
       }
     }
-    for (const cap of [38, 50, 80, 640, 4096]) {
-      for (const windowEmpty of [false, true]) {
-        expect(drain(payloads, cap, windowEmpty)).toEqual(
-          serializedFrames(payloads, cap, windowEmpty)
-        )
-      }
-    }
+    expectSerializerBoundaries(payloads, [38, 50, 80, 640, 4096])
   })
 
   it('counts fragmented output once instead of rescanning growing temporary strings', () => {

@@ -5,15 +5,11 @@ import {
   mobileRepoSelectorFromWorktreeId,
   resolveMobileHostedReviewPrefill,
   shouldPushBeforeMobileHostedReviewCreate,
-  type MobileHostedReviewCreateInput,
   type MobileHostedReviewCreateOutcome,
-  type MobileHostedReviewEligibilityInput,
   type MobileHostedReviewPrefill
 } from './mobile-hosted-review-service'
 
-export type MobilePrEligibilityInput = MobileHostedReviewEligibilityInput
 export type MobilePrPrefill = MobileHostedReviewPrefill
-export type MobilePrCreateInput = MobileHostedReviewCreateInput
 export type MobilePrCreateOutcome = MobileHostedReviewCreateOutcome
 
 export {

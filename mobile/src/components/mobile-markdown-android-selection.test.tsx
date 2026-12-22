@@ -1,20 +1,15 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import { MobileMarkdown } from './MobileMarkdown'
 
-// Why Android here: the sibling selectable test runs as iOS and proves prose IS selectable there;
-// this one proves the transcript carries no selectable span on Android, where a selectable
-// TextView selects words while the transcript scrolls — and that other surfaces are untouched.
-vi.mock('react-native', () => ({
-  Linking: { openURL: () => Promise.resolve() },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
+// A selectable TextView on Android selects words while the transcript scrolls.
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' }
+  })
+)
 
 vi.mock('./pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
 
@@ -32,18 +27,11 @@ const CONTENT = [
 ].join('\n')
 
 describe('MobileMarkdown on Android', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
+  let renderer: ReactTestRenderer
 
   function render(props: Parameters<typeof MobileMarkdown>[0]): ReactTestInstance[] {
-    act(() => {
-      renderer = create(createElement(MobileMarkdown, props))
-    })
-    return renderer!.root.findAll((node) => String(node.type) === 'Text')
+    renderer = mountTree(createElement(MobileMarkdown, props))
+    return renderer.root.findAll((node) => String(node.type) === 'Text')
   }
 
   const tappable = (nodes: ReactTestInstance[]) =>
@@ -72,7 +60,7 @@ describe('MobileMarkdown on Android', () => {
       expect(node.props.onLongPress).toBe(onLongPress)
     }
     expect(all.filter((node) => !node.props.onPress && node.props.onLongPress)).toHaveLength(0)
-    const images = renderer!.root.findAll(
+    const images = renderer.root.findAll(
       (node) => String(node.type) === 'Pressable' && typeof node.props.onPress === 'function'
     )
     expect(images.length).toBeGreaterThan(0)

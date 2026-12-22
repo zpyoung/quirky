@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcResponse } from '../transport/types'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { mobileRepoSelectorFromWorktreeId } from '../source-control/mobile-pr-create'
 import type { z } from 'zod'
 import type { PRInfo } from '../../../src/shared/github/pull-request-types'
@@ -20,9 +20,7 @@ import {
   hostedReviewForBranchSchema
 } from './github-pr-read-reply-schema'
 
-// The parser suites below are the parity record for the schemas that replaced them: every
-// expectation is the one the hand parser carried, read through the schema instead. Where a case
-// now *refuses* rather than degrading, it says so — those four are the disclosed behaviour change.
+// Expectations match what the schemas' hand-written parsers answered, except where a case refuses.
 function parsed<T>(schema: z.ZodType<T, unknown>, value: unknown): T | null {
   const result = schema.safeParse(value)
   return result.success ? result.data : null
@@ -43,24 +41,11 @@ function readPRForBranch(value: unknown): PRInfo | null {
   return outcome && outcome.kind === 'found' ? outcome.pr : null
 }
 
-function okResponse(result: unknown): RpcResponse {
-  return { id: 'x', ok: true, result, _meta: { runtimeId: 'r' } }
-}
-
-function errResponse(message: string): RpcResponse {
-  return { id: 'x', ok: false, error: { code: 'failed', message }, _meta: { runtimeId: 'r' } }
-}
-
-function mockClient(response: RpcResponse) {
-  const sendRequest = vi.fn(async (_method: string, _params?: unknown) => response)
-  return { client: { sendRequest }, sendRequest }
-}
-
 const WORKTREE_ID = 'repo-42::/path/to/wt'
 
 describe('readForBranch', () => {
   it('parses a valid HostedReviewInfo into provider + PR number', () => {
-    const parsed = readForBranch({
+    const review = {
       provider: 'github',
       number: 7,
       title: 'My PR',
@@ -69,10 +54,8 @@ describe('readForBranch', () => {
       status: 'success',
       updatedAt: '2026-01-01',
       mergeable: 'MERGEABLE'
-    })
-    expect(parsed?.provider).toBe('github')
-    expect(parsed?.number).toBe(7)
-    expect(parsed?.state).toBe('open')
+    }
+    expect(readForBranch(review)).toMatchObject({ provider: 'github', number: 7, state: 'open' })
   })
 
   it('reads the host null as no review, and refuses a non-record', () => {
@@ -86,15 +69,16 @@ describe('readForBranch', () => {
   })
 
   it('preserves a non-github provider (gate decides, not the parser)', () => {
-    const parsed = readForBranch({ provider: 'gitlab', number: 3 })
-    expect(parsed?.provider).toBe('gitlab')
-    expect(parsed?.number).toBe(3)
+    expect(readForBranch({ provider: 'gitlab', number: 3 })).toMatchObject({
+      provider: 'gitlab',
+      number: 3
+    })
   })
 })
 
 describe('readPRForBranch', () => {
   it('parses a valid PR record', () => {
-    const parsed = readPRForBranch({
+    const pr = {
       number: 12,
       title: 'Feature',
       state: 'open',
@@ -102,10 +86,12 @@ describe('readPRForBranch', () => {
       checksStatus: 'success',
       updatedAt: 'now',
       mergeable: 'MERGEABLE'
+    }
+    expect(readPRForBranch(pr)).toMatchObject({
+      number: 12,
+      state: 'open',
+      checksStatus: 'success'
     })
-    expect(parsed?.number).toBe(12)
-    expect(parsed?.state).toBe('open')
-    expect(parsed?.checksStatus).toBe('success')
   })
 
   it('returns null for null result', () => {
@@ -114,10 +100,8 @@ describe('readPRForBranch', () => {
 
   it('narrows without throwing on missing/extra fields, dropping unknowns', () => {
     const parsed = readPRForBranch({ number: 5, state: 'closed', bogus: { deep: 1 } })
-    expect(parsed?.number).toBe(5)
-    expect(parsed?.state).toBe('closed')
-    expect(parsed?.title).toBe('')
-    expect('bogus' in (parsed ?? {})).toBe(false)
+    expect(parsed).toMatchObject({ number: 5, state: 'closed', title: '' })
+    expect(parsed).not.toHaveProperty('bogus')
   })
 
   it('returns null when number/state is missing', () => {
@@ -126,24 +110,14 @@ describe('readPRForBranch', () => {
   })
 
   it('parses prRepo and mergeMethodSettings when present', () => {
-    const parsed = readPRForBranch({
-      number: 3,
-      state: 'open',
-      prRepo: { owner: 'forkOwner', repo: 'forkRepo', host: 'github.acme.test' },
-      mergeMethodSettings: {
-        defaultMethod: 'squash',
-        allowedMethods: { merge: false, squash: true, rebase: true }
-      }
-    })
-    expect(parsed?.prRepo).toEqual({
-      owner: 'forkOwner',
-      repo: 'forkRepo',
-      host: 'github.acme.test'
-    })
-    expect(parsed?.mergeMethodSettings).toEqual({
+    const prRepo = { owner: 'forkOwner', repo: 'forkRepo', host: 'github.acme.test' }
+    const mergeMethodSettings = {
       defaultMethod: 'squash',
       allowedMethods: { merge: false, squash: true, rebase: true }
-    })
+    }
+    const parsed = readPRForBranch({ number: 3, state: 'open', prRepo, mergeMethodSettings })
+    expect(parsed?.prRepo).toEqual(prRepo)
+    expect(parsed?.mergeMethodSettings).toEqual(mergeMethodSettings)
   })
 
   it('drops a malformed prRepo / mergeMethodSettings without throwing', () => {
@@ -157,6 +131,8 @@ describe('readPRForBranch', () => {
     expect(parsed?.mergeMethodSettings).toBeUndefined()
   })
 })
+
+const openPr = { id: 'n', type: 'pr', number: 1, state: 'open' }
 
 describe('readWorkItemDetails', () => {
   it('parses state/title/author/base+head/reviewRequests/latestReviews', () => {
@@ -189,34 +165,20 @@ describe('readWorkItemDetails', () => {
     expect(parsed?.headSha).toBe('abc')
   })
 
-  it('skips malformed latestReviews entries without being fatal', () => {
-    const parsed = readWorkItemDetails({
-      item: {
-        id: 'n',
-        type: 'pr',
-        number: 1,
-        state: 'open',
-        latestReviews: [{ login: 'ok' }, 42, {}]
-      }
-    })
-    expect(parsed?.item.latestReviews).toEqual([{ login: 'ok', state: null, avatarUrl: null }])
-  })
-
-  it('accepts raw gh latestReviews author.login nesting', () => {
-    const parsed = readWorkItemDetails({
-      item: {
-        id: 'n',
-        type: 'pr',
-        number: 1,
-        state: 'open',
-        latestReviews: [
-          { author: { login: 'coderabbitai', avatarUrl: 'https://a' }, state: 'COMMENTED' }
-        ]
-      }
-    })
-    expect(parsed?.item.latestReviews).toEqual([
+  it.each([
+    [
+      'skips malformed latestReviews entries without being fatal',
+      [{ login: 'ok' }, 42, {}],
+      { login: 'ok', state: null, avatarUrl: null }
+    ],
+    [
+      'accepts raw gh latestReviews author.login nesting',
+      [{ author: { login: 'coderabbitai', avatarUrl: 'https://a' }, state: 'COMMENTED' }],
       { login: 'coderabbitai', state: 'COMMENTED', avatarUrl: 'https://a' }
-    ])
+    ]
+  ])('%s', (_name, latestReviews, review) => {
+    const parsed = readWorkItemDetails({ item: { ...openPr, latestReviews } })
+    expect(parsed?.item.latestReviews).toEqual([review])
   })
 
   it('returns null when item is unparseable', () => {
@@ -304,186 +266,164 @@ describe('readAssignableUsers', () => {
 
 describe('buildGithubPrParams — method-aware prRepo / headSha', () => {
   const fork = { owner: 'forkOwner', repo: 'forkRepo', host: 'github.acme.test' }
+  const build = (method: string, options?: Parameters<typeof buildGithubPrParams>[3]) =>
+    buildGithubPrParams(method, WORKTREE_ID, { prNumber: 1 }, options)
 
   it('reuses mobileRepoSelectorFromWorktreeId for the repo selector', () => {
-    const params = buildGithubPrParams('github.prChecks', WORKTREE_ID, { prNumber: 1 })
+    const params = build('github.prChecks')
     expect(params.repo).toBe(mobileRepoSelectorFromWorktreeId(WORKTREE_ID))
     expect(params.repo).toBe('id:repo-42')
   })
 
-  it('attaches prRepo for methods that accept it', () => {
-    for (const method of [
-      'github.prChecks',
-      'github.prCheckDetails',
-      'github.rerunPRChecks',
-      'github.resolveReviewThread',
-      'github.setPRFileViewed',
-      'github.updatePRState',
-      'github.requestPRReviewers',
-      'github.removePRReviewers',
-      'github.mergePR',
-      'github.setPRAutoMerge',
-      'github.updatePRTitle',
-      'github.prComments',
-      'github.prFileContents',
-      'github.addPRReviewComment',
-      'github.addIssueComment',
-      'github.addPRReviewCommentReply'
-    ]) {
-      const params = buildGithubPrParams(method, WORKTREE_ID, { prNumber: 1 }, { prRepo: fork })
-      expect(params.prRepo).toEqual(fork)
-    }
+  it.each([
+    'github.prChecks',
+    'github.prCheckDetails',
+    'github.rerunPRChecks',
+    'github.resolveReviewThread',
+    'github.setPRFileViewed',
+    'github.updatePRState',
+    'github.requestPRReviewers',
+    'github.removePRReviewers',
+    'github.mergePR',
+    'github.setPRAutoMerge',
+    'github.updatePRTitle',
+    'github.prComments',
+    'github.prFileContents',
+    'github.addPRReviewComment',
+    'github.addIssueComment',
+    'github.addPRReviewCommentReply'
+  ])('attaches prRepo for %s', (method) => {
+    expect(build(method, { prRepo: fork }).prRepo).toEqual(fork)
   })
 
-  it('omits prRepo for methods that reject it', () => {
-    for (const method of ['github.repoSlug', 'github.prForBranch', 'github.listAssignableUsers']) {
-      const params = buildGithubPrParams(method, WORKTREE_ID, { prNumber: 1 }, { prRepo: fork })
-      expect('prRepo' in params).toBe(false)
+  it.each(['github.repoSlug', 'github.prForBranch', 'github.listAssignableUsers'])(
+    'omits prRepo for %s',
+    (method) => {
+      expect(build(method, { prRepo: fork })).not.toHaveProperty('prRepo')
     }
-  })
+  )
 
   it('forwards headSha only to github.prChecks', () => {
-    const checks = buildGithubPrParams(
-      'github.prChecks',
-      WORKTREE_ID,
-      { prNumber: 1 },
-      {
-        headSha: 'sha123'
-      }
-    )
-    expect(checks.headSha).toBe('sha123')
-
-    const details = buildGithubPrParams(
-      'github.prCheckDetails',
-      WORKTREE_ID,
-      {},
-      {
-        headSha: 'sha123'
-      }
-    )
-    expect('headSha' in details).toBe(false)
+    expect(build('github.prChecks', { headSha: 'sha123' }).headSha).toBe('sha123')
+    expect(
+      buildGithubPrParams('github.prCheckDetails', WORKTREE_ID, {}, { headSha: 'sha123' })
+    ).not.toHaveProperty('headSha')
   })
 
   it('does not attach prRepo/headSha when not supplied', () => {
-    const params = buildGithubPrParams('github.prChecks', WORKTREE_ID, { prNumber: 1 })
-    expect('prRepo' in params).toBe(false)
-    expect('headSha' in params).toBe(false)
+    const params = build('github.prChecks')
+    expect(params).not.toHaveProperty('prRepo')
+    expect(params).not.toHaveProperty('headSha')
   })
 })
 
+function replying(result: unknown) {
+  return rpcTestClient([rpcOk(result)])
+}
+
+function sentRequest(client: ReturnType<typeof rpcTestClient>) {
+  const [method, params] = client.sendRequest.mock.calls[0]!
+  return { method, params }
+}
+
 describe('fetch wrappers', () => {
   it('fetchHostedReviewForBranch sends linkedGitHubPR + reuses repo selector', async () => {
-    const { client, sendRequest } = mockClient(okResponse({ provider: 'github', number: 4 }))
+    const client = replying({ provider: 'github', number: 4 })
     const out = await fetchHostedReviewForBranch(client, WORKTREE_ID, {
       branch: 'feat',
       linkedGitHubPR: 4
     })
-    expect(out.ok).toBe(true)
-    expect(out.ok && out.result).toMatchObject({ provider: 'github', number: 4 })
-    const [method, params] = sendRequest.mock.calls[0]!
-    expect(method).toBe('hostedReview.forBranch')
-    expect(params).toMatchObject({ repo: 'id:repo-42', branch: 'feat', linkedGitHubPR: 4 })
+    expect(out).toMatchObject({ ok: true, result: { provider: 'github', number: 4 } })
+    expect(sentRequest(client)).toMatchObject({
+      method: 'hostedReview.forBranch',
+      params: { repo: 'id:repo-42', branch: 'feat', linkedGitHubPR: 4 }
+    })
   })
 
   it('fetchPRForBranch threads linkedPRNumber as authoritative resolver', async () => {
-    const { client, sendRequest } = mockClient(
-      okResponse({
-        kind: 'found',
-        pr: { number: 4, state: 'merged' },
-        fetchedAt: 1
-      })
-    )
+    const client = replying({ kind: 'found', pr: { number: 4, state: 'merged' }, fetchedAt: 1 })
     const out = await fetchPRForBranch(client, WORKTREE_ID, { branch: 'feat', linkedPRNumber: 4 })
-    expect(out.ok).toBe(true)
-    expect(out.ok && out.result).toMatchObject({ number: 4, state: 'merged' })
-    const [method, params] = sendRequest.mock.calls[0]!
+    expect(out).toMatchObject({ ok: true, result: { number: 4, state: 'merged' } })
+    const { method, params } = sentRequest(client)
     expect(method).toBe('github.prForBranch')
     expect(params).toMatchObject({ branch: 'feat', linkedPRNumber: 4 })
-    expect('prRepo' in (params as object)).toBe(false)
+    expect(params).not.toHaveProperty('prRepo')
   })
 
   it('fetchPRForBranch preserves legacy flat responses', async () => {
-    const { client } = mockClient(okResponse({ number: 4, state: 'open' }))
-    const out = await fetchPRForBranch(client, WORKTREE_ID, { branch: 'feat' })
-    expect(out.ok && out.result).toMatchObject({ number: 4, state: 'open' })
+    const out = await fetchPRForBranch(replying({ number: 4, state: 'open' }), WORKTREE_ID, {
+      branch: 'feat'
+    })
+    expect(out).toMatchObject({ ok: true, result: { number: 4, state: 'open' } })
   })
 
-  it('fetchPRForBranch maps a classified no-pr response to null', async () => {
-    const { client } = mockClient(okResponse({ kind: 'no-pr', fetchedAt: 1 }))
-    await expect(fetchPRForBranch(client, WORKTREE_ID, { branch: 'feat' })).resolves.toEqual({
+  it.each([
+    [
+      'maps a classified no-pr response to null',
+      { kind: 'no-pr', fetchedAt: 1 },
+      { ok: true, result: null }
+    ],
+    [
+      'propagates classified upstream errors',
+      {
+        kind: 'upstream-error',
+        errorType: 'network',
+        message: 'network unavailable',
+        fetchedAt: 1
+      },
+      { ok: false, error: 'network unavailable' }
+    ]
+  ])('fetchPRForBranch %s', async (_name, reply, outcome) => {
+    await expect(
+      fetchPRForBranch(replying(reply), WORKTREE_ID, { branch: 'feat' })
+    ).resolves.toEqual(outcome)
+  })
+
+  it('fetchPRChecks forwards headSha + prRepo', async () => {
+    const client = replying([])
+    const args = { prNumber: 9, headSha: 'sha1', prRepo: { owner: 'o', repo: 'r' } }
+    await fetchPRChecks(client, WORKTREE_ID, args)
+    expect(sentRequest(client)).toMatchObject({ method: 'github.prChecks', params: args })
+  })
+
+  it('fetchPRCheckDetails attaches prRepo but never headSha', async () => {
+    const client = replying({ name: 'CI' })
+    const args = { checkRunId: 3, prRepo: { owner: 'o', repo: 'r' } }
+    await fetchPRCheckDetails(client, WORKTREE_ID, args)
+    const { params } = sentRequest(client)
+    expect(params).toMatchObject(args)
+    expect(params).not.toHaveProperty('headSha')
+  })
+
+  it('fetchGithubRepoSlug preserves an Enterprise host, and returns null otherwise', async () => {
+    const slug = { owner: 'o', repo: 'r', host: 'github.acme.test' }
+    await expect(fetchGithubRepoSlug(replying(slug), WORKTREE_ID)).resolves.toEqual({
+      ok: true,
+      result: slug
+    })
+    await expect(fetchGithubRepoSlug(replying(null), WORKTREE_ID)).resolves.toEqual({
       ok: true,
       result: null
     })
   })
 
-  it('fetchPRForBranch propagates classified upstream errors', async () => {
-    const { client } = mockClient(
-      okResponse({
-        kind: 'upstream-error',
-        errorType: 'network',
-        message: 'network unavailable',
-        fetchedAt: 1
-      })
-    )
-    await expect(fetchPRForBranch(client, WORKTREE_ID, { branch: 'feat' })).resolves.toEqual({
-      ok: false,
-      error: 'network unavailable'
-    })
-  })
-
-  it('fetchPRChecks forwards headSha + prRepo', async () => {
-    const { client, sendRequest } = mockClient(okResponse([]))
-    await fetchPRChecks(client, WORKTREE_ID, {
-      prNumber: 9,
-      headSha: 'sha1',
-      prRepo: { owner: 'o', repo: 'r' }
-    })
-    const [method, params] = sendRequest.mock.calls[0]!
-    expect(method).toBe('github.prChecks')
-    expect(params).toMatchObject({
-      prNumber: 9,
-      headSha: 'sha1',
-      prRepo: { owner: 'o', repo: 'r' }
-    })
-  })
-
-  it('fetchPRCheckDetails attaches prRepo but never headSha', async () => {
-    const { client, sendRequest } = mockClient(okResponse({ name: 'CI' }))
-    await fetchPRCheckDetails(client, WORKTREE_ID, {
-      checkRunId: 3,
-      prRepo: { owner: 'o', repo: 'r' }
-    })
-    const [, params] = sendRequest.mock.calls[0]!
-    expect(params).toMatchObject({ checkRunId: 3, prRepo: { owner: 'o', repo: 'r' } })
-    expect('headSha' in (params as object)).toBe(false)
-  })
-
-  it('fetchGithubRepoSlug preserves an Enterprise host, and returns null otherwise', async () => {
-    const found = await fetchGithubRepoSlug(
-      mockClient(okResponse({ owner: 'o', repo: 'r', host: 'github.acme.test' })).client,
-      WORKTREE_ID
-    )
-    expect(found).toEqual({
-      ok: true,
-      result: { owner: 'o', repo: 'r', host: 'github.acme.test' }
-    })
-    const none = await fetchGithubRepoSlug(mockClient(okResponse(null)).client, WORKTREE_ID)
-    expect(none).toEqual({ ok: true, result: null })
-  })
-
   it('fetchAssignableUsers returns empty list edge without prRepo', async () => {
-    const { client, sendRequest } = mockClient(okResponse([]))
-    const out = await fetchAssignableUsers(client, WORKTREE_ID)
-    expect(out).toEqual({ ok: true, result: [] })
-    const [method, params] = sendRequest.mock.calls[0]!
+    const client = replying([])
+    await expect(fetchAssignableUsers(client, WORKTREE_ID)).resolves.toEqual({
+      ok: true,
+      result: []
+    })
+    const { method, params } = sentRequest(client)
     expect(method).toBe('github.listAssignableUsers')
-    expect('prRepo' in (params as object)).toBe(false)
+    expect(params).not.toHaveProperty('prRepo')
   })
 
   it('surfaces { ok:false, error } on a failed response', async () => {
-    const { client } = mockClient(errResponse('permission denied'))
-    const out = await fetchPRChecks(client, WORKTREE_ID, { prNumber: 1 })
-    expect(out).toEqual({ ok: false, error: 'permission denied' })
+    const client = rpcTestClient([rpcFail('permission denied', 'failed')])
+    await expect(fetchPRChecks(client, WORKTREE_ID, { prNumber: 1 })).resolves.toEqual({
+      ok: false,
+      error: 'permission denied'
+    })
   })
 
   it('normalizes a thrown sendRequest into { ok:false, error } (no escaping rejection)', async () => {
@@ -492,7 +432,9 @@ describe('fetch wrappers', () => {
         throw new Error('transport closed')
       })
     }
-    const out = await fetchPRChecks(client, WORKTREE_ID, { prNumber: 1 })
-    expect(out).toEqual({ ok: false, error: 'transport closed' })
+    await expect(fetchPRChecks(client, WORKTREE_ID, { prNumber: 1 })).resolves.toEqual({
+      ok: false,
+      error: 'transport closed'
+    })
   })
 })

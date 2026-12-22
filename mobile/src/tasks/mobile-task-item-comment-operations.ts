@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   linearCommentWrittenSchema,
@@ -16,74 +16,46 @@ import {
 
 const taskCommentWrittenReader = rpcResultVariant('task-comment-written', taskCommentWrittenSchema)
 
-export const githubIssueCommentWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.add-issue-comment',
-    method: 'github.addIssueComment',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskCommentWrittenReader
-  })
-)
+export const githubIssueCommentWrite = rpcResultOrThrowMessage({
+  name: 'github.add-issue-comment',
+  method: 'github.addIssueComment',
+  read: taskCommentWrittenReader
+})
 
-export const githubReviewCommentWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.add-pr-review-comment',
-    method: 'github.addPRReviewComment',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskCommentWrittenReader
-  })
-)
+export const githubReviewCommentWrite = rpcResultOrThrowMessage({
+  name: 'github.add-pr-review-comment',
+  method: 'github.addPRReviewComment',
+  read: taskCommentWrittenReader
+})
 
-export const githubReviewCommentReplyWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.add-pr-review-comment-reply',
-    method: 'github.addPRReviewCommentReply',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskCommentWrittenReader
-  })
-)
+export const githubReviewCommentReplyWrite = rpcResultOrThrowMessage({
+  name: 'github.add-pr-review-comment-reply',
+  method: 'github.addPRReviewCommentReply',
+  read: taskCommentWrittenReader
+})
 
-export const gitlabIssueCommentWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.add-issue-comment',
-    method: 'gitlab.addIssueComment',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskCommentWrittenReader
-  })
-)
+export const gitlabIssueCommentWrite = rpcResultOrThrowMessage({
+  name: 'gitlab.add-issue-comment',
+  method: 'gitlab.addIssueComment',
+  read: taskCommentWrittenReader
+})
 
-export const gitlabMergeRequestCommentWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.add-mr-comment',
-    method: 'gitlab.addMRComment',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskCommentWrittenReader
-  })
-)
+export const gitlabMergeRequestCommentWrite = rpcResultOrThrowMessage({
+  name: 'gitlab.add-mr-comment',
+  method: 'gitlab.addMRComment',
+  read: taskCommentWrittenReader
+})
 
 /** Linear answers with an id rather than a comment, which the sheet turns into a local row. */
-export const linearIssueCommentWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'linear.add-issue-comment',
-    method: 'linear.addIssueComment',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('linear-comment-written', linearCommentWrittenSchema)
-  })
-)
+export const linearIssueCommentWrite = rpcResultOrThrowMessage({
+  name: 'linear.add-issue-comment',
+  method: 'linear.addIssueComment',
+  read: rpcResultVariant('linear-comment-written', linearCommentWrittenSchema)
+})
 
 /** Resolving or reopening a review thread. The reply is `true` or the write did not happen. */
-export const githubReviewThreadResolve = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.resolve-review-thread',
-    method: 'github.resolveReviewThread',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-review-thread-resolved', reviewThreadResolvedSchema)
-  })
-)
+export const githubReviewThreadResolve = rpcResultOrThrowMessage({
+  name: 'github.resolve-review-thread',
+  method: 'github.resolveReviewThread',
+  read: rpcResultVariant('github-review-thread-resolved', reviewThreadResolvedSchema)
+})

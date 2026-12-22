@@ -6,23 +6,6 @@ import { MobileSourceControlFileList, type FileListState } from './MobileSourceC
 
 vi.mock('react-native', () => vi.importActual<typeof import('react-native')>('react-native-web'))
 vi.mock('../components/ConfirmModal', () => ({ ConfirmModal: () => null }))
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: () => null,
-  ArrowDownUp: () => null,
-  ArrowUp: () => null,
-  Check: () => null,
-  ChevronRight: () => null,
-  CloudUpload: () => null,
-  FileText: () => null,
-  GitBranch: () => null,
-  GitPullRequestArrow: () => null,
-  History: () => null,
-  Minus: () => null,
-  Plus: () => null,
-  RefreshCw: () => null,
-  Trash2: () => null
-}))
-
 function fileListState(count: number, dirty: boolean): FileListState {
   const branchEntries = Array.from({ length: count }, (_, index) => ({
     path: `src/committed-${index}.ts`,

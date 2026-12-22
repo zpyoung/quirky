@@ -15,24 +15,12 @@ vi.mock('./app-update-runtime', () => ({ useAppUpdateState: () => runtime.snapsh
 const RELEASE = { version: '0.0.52', url: 'https://example.test/0.0.52' }
 
 describe('useWallAppUpdate', () => {
-  it('offers a release dismissed on home, because it is the way past the wall', () => {
-    runtime.snapshot = {
-      lastCheckedAt: 1,
-      available: RELEASE,
-      dismissedVersion: RELEASE.version,
-      checking: false
-    }
-    expect(useWallAppUpdate()).toEqual(RELEASE)
-  })
-
-  it('offers nothing when no release is known', () => {
-    runtime.snapshot = {
-      lastCheckedAt: 1,
-      available: null,
-      dismissedVersion: null,
-      checking: false
-    }
-    expect(useWallAppUpdate()).toBeNull()
+  it.each([
+    ['a release dismissed on home, the way past the wall', RELEASE, RELEASE.version, RELEASE],
+    ['nothing when no release is known', null, null, null]
+  ])('offers %s', (_name, available, dismissedVersion, offered) => {
+    runtime.snapshot = { lastCheckedAt: 1, available, dismissedVersion, checking: false }
+    expect(useWallAppUpdate()).toEqual(offered)
   })
 })
 

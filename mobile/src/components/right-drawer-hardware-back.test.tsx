@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 
 const native = vi.hoisted(() => {
   // Annotated rather than asserted: the literal alone narrows to 'ios' and the tests reassign it.
@@ -13,49 +14,23 @@ const native = vi.hoisted(() => {
   }
 })
 
-vi.mock('react-native', () => ({
-  BackHandler: {
-    addEventListener: (event: string, handler: () => boolean) =>
-      native.addEventListener(event, handler)
-  },
-  Keyboard: { dismiss: () => {} },
-  get Platform() {
-    return {
-      OS: native.platform.os,
-      select: (options: Record<string, unknown>) => options[native.platform.os] ?? options.default
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    BackHandler: {
+      addEventListener: (event: string, handler: () => boolean) =>
+        native.addEventListener(event, handler)
+    },
+    get Platform() {
+      return {
+        OS: native.platform.os,
+        select: (options: Record<string, unknown>) => options[native.platform.os] ?? options.default
+      }
     }
-  },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFillObject: {} },
-  View: 'View',
-  useWindowDimensions: () => ({ width: 390, height: 844 })
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
-  useSafeAreaInsets: () => ({ top: 62, bottom: 34, left: 0, right: 0 })
-}))
-vi.mock('react-native-gesture-handler', () => {
-  const chain: Record<string, unknown> = {}
-  for (const method of ['activeOffsetX', 'simultaneousWithExternalGesture', 'onUpdate', 'onEnd']) {
-    chain[method] = () => chain
-  }
-  return {
-    Gesture: { Pan: () => chain, Native: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
-})
-vi.mock('react-native-reanimated', () => ({
-  default: { View: 'AnimatedView', ScrollView: 'AnimatedScrollView' },
-  useSharedValue: (initial: number) => ({ value: initial }),
-  useAnimatedStyle: () => ({}),
-  useAnimatedScrollHandler: () => () => {},
-  withSpring: (to: number) => to,
-  withTiming: (to: number) => to,
-  runOnJS: (fn: () => void) => fn,
-  interpolate: () => 0,
-  Extrapolation: { CLAMP: 'clamp' }
-}))
+  })
+)
+vi.mock('react-native-safe-area-context', async () =>
+  (await import('../test-support/native-module-stubs')).safeAreaStub({ top: 62, bottom: 34 })
+)
 
 import { RightDrawer } from './RightDrawer'
 
@@ -71,49 +46,31 @@ function drawer(visible: boolean): ReactElement {
   )
 }
 
-function render(visible: boolean): ReactTestRenderer {
-  let renderer!: ReactTestRenderer
-  act(() => {
-    renderer = create(drawer(visible))
-  })
-  return renderer
-}
-
 beforeEach(() => {
   native.platform.os = 'ios'
   native.addEventListener.mockClear()
   native.remove.mockClear()
 })
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
-
-/**
- * The drawer claims the device Back key through one seam on both platforms. Here that seam is the
- * hardware key; inside the shell's page it is a claim the shell hands one press over on, which is
- * `use-back-claim.web.ts` and is tested there.
- */
+// The page's web sibling of this Back seam is tested separately.
 describe('the right drawer and the phone hardware back button', () => {
   it('arms it on iOS while the drawer is open', () => {
-    const renderer = render(true)
+    mountTree(drawer(true))
     expect(native.addEventListener).toHaveBeenCalledTimes(1)
     expect(native.addEventListener.mock.calls[0]?.[0]).toBe('hardwareBackPress')
-    act(() => renderer.unmount())
   })
 
   it('releases it when the drawer hides', () => {
-    const renderer = render(true)
+    const renderer = mountTree(drawer(true))
     expect(native.remove).not.toHaveBeenCalled()
     act(() => renderer.update(drawer(false)))
     expect(native.remove).toHaveBeenCalledTimes(1)
-    act(() => renderer.unmount())
   })
 
   // Which module answers is the bundler's and not this component's: inside the page
   // `use-back-claim.web.ts` claims the key from the shell instead of registering here.
   it('releases it on unmount, so a drawer taken off screen leaves the key alone', () => {
-    const renderer = render(true)
+    const renderer = mountTree(drawer(true))
     act(() => renderer.unmount())
     expect(native.remove).toHaveBeenCalledTimes(1)
   })

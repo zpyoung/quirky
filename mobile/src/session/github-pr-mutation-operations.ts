@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
 import { rpcResultVariant, rpcResultVariants } from '../transport/rpc-operation-result-reader'
 import {
@@ -36,15 +36,11 @@ const mutationStatusReader = rpcResultVariants<
 // reader, and writing the same five lines ten times would hide that rather than show it. Name and
 // method stay per operation, which is what a call site picks.
 function mutationStatusOperation<Method extends RpcMethodName>(name: string, method: Method) {
-  return bindDeferredRpcOperation(
-    defineRpcOperation({
-      name,
-      method,
-      acceptance: 'require-result-or-throw-message',
-      barrier: 'after-caller-barrier',
-      read: mutationStatusReader
-    })
-  )
+  return rpcResultOrThrowMessage({
+    name: name,
+    method: method,
+    read: mutationStatusReader
+  })
 }
 
 export const githubPrMergeRun = mutationStatusOperation('github.merge-pr', 'github.mergePR')
@@ -97,22 +93,14 @@ export const githubPrIssueCommentDelete = mutationStatusOperation(
 // The two mutations whose host result is a bare boolean rather than a status envelope. `=== true`
 // is the caller's confirmation rule, so reading them as a status would turn a `false` into the
 // "no structured status" success the envelope methods get.
-export const githubPrTitleSet = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.update-pr-title',
-    method: 'github.updatePRTitle',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('pr-mutation-confirmation', githubPrMutationConfirmationSchema)
-  })
-)
+export const githubPrTitleSet = rpcResultOrThrowMessage({
+  name: 'github.update-pr-title',
+  method: 'github.updatePRTitle',
+  read: rpcResultVariant('pr-mutation-confirmation', githubPrMutationConfirmationSchema)
+})
 
-export const githubPrReviewThreadResolve = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.resolve-review-thread',
-    method: 'github.resolveReviewThread',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('pr-mutation-confirmation', githubPrMutationConfirmationSchema)
-  })
-)
+export const githubPrReviewThreadResolve = rpcResultOrThrowMessage({
+  name: 'github.resolve-review-thread',
+  method: 'github.resolveReviewThread',
+  read: rpcResultVariant('pr-mutation-confirmation', githubPrMutationConfirmationSchema)
+})

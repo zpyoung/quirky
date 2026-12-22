@@ -24,6 +24,21 @@ const PENDING_STORAGE_KEY = 'quirky:pending-host-credential-cleanups'
 let storedPendingIds: string[]
 let readShouldFail = false
 
+/** A native delete that stays in flight until the test resolves it. */
+function stalledDelete() {
+  let finish!: () => void
+  const native = new Promise<void>((resolve) => (finish = resolve))
+  return { deleteCredential: vi.fn(() => native), finish }
+}
+
+async function expectPendingIds(ids: string[]): Promise<void> {
+  await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(ids)
+}
+
+function waitForPendingIds(ids: string[]): Promise<void> {
+  return vi.waitFor(() => expectPendingIds(ids))
+}
+
 async function flushMicrotasks(): Promise<void> {
   await Promise.resolve()
   await Promise.resolve()
@@ -48,7 +63,7 @@ describe('host credential cleanup', () => {
     })
     asyncStorageMock.setItem.mockImplementation(async (key: string, raw: string) => {
       if (key === PENDING_STORAGE_KEY) {
-        storedPendingIds = JSON.parse(raw) as string[]
+        storedPendingIds = JSON.parse(raw)
       }
     })
   })
@@ -62,16 +77,14 @@ describe('host credential cleanup', () => {
     const deleteCredential = vi.fn().mockResolvedValue(undefined)
 
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 20)
-    await vi.waitFor(async () => {
-      await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
-    })
+    await waitForPendingIds([])
     expect(deleteCredential).toHaveBeenCalledOnce()
   })
 
   it('records cleanup intent without starting native deletion', async () => {
     await recordHostCredentialCleanupIntent('host-1')
 
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(['host-1'])
+    await expectPendingIds(['host-1'])
   })
 
   it('persists cleanup intent before a rejected delete for manual retry', async () => {
@@ -81,7 +94,7 @@ describe('host credential cleanup', () => {
 
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 20)
     await vi.waitFor(() => expect(deleteCredential).toHaveBeenCalledOnce())
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(['host-1'])
+    await expectPendingIds(['host-1'])
     expect(listener).toHaveBeenCalled()
     unsubscribe()
   })
@@ -91,11 +104,11 @@ describe('host credential cleanup', () => {
 
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 20)
     await vi.waitFor(() => expect(deleteCredential).toHaveBeenCalledOnce())
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(['host-1'])
+    await expectPendingIds(['host-1'])
 
     await cancelPendingHostCredentialCleanup('host-1')
 
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
+    await expectPendingIds([])
   })
 
   it('records intent before a stalled delete times out', async () => {
@@ -104,44 +117,29 @@ describe('host credential cleanup', () => {
 
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 3_000)
     await flushMicrotasks()
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(['host-1'])
+    await expectPendingIds(['host-1'])
 
     await vi.advanceTimersByTimeAsync(3_000)
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(['host-1'])
+    await expectPendingIds(['host-1'])
     expect(deleteCredential).toHaveBeenCalledOnce()
   })
 
   it('clears a timed-out pending entry when the native delete later succeeds', async () => {
     vi.useFakeTimers()
-    let resolveDelete: (() => void) | null = null
-    const deleteCredential = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveDelete = resolve
-        })
-    )
+    const { deleteCredential, finish } = stalledDelete()
 
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 3_000)
     await flushMicrotasks()
     expect(deleteCredential).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(3_000)
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(['host-1'])
-    expect(resolveDelete).not.toBeNull()
+    await expectPendingIds(['host-1'])
 
-    resolveDelete?.()
-    await vi.waitFor(async () => {
-      await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
-    })
+    finish()
+    await waitForPendingIds([])
   })
 
   it('joins a concurrently observed delete instead of stacking native calls', async () => {
-    let resolveDelete: (() => void) | null = null
-    const deleteCredential = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveDelete = resolve
-        })
-    )
+    const { deleteCredential, finish } = stalledDelete()
 
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 1_000)
     await vi.waitFor(() => expect(deleteCredential).toHaveBeenCalledOnce())
@@ -153,10 +151,8 @@ describe('host credential cleanup', () => {
     await flushMicrotasks()
     expect(deleteCredential).toHaveBeenCalledOnce()
 
-    resolveDelete?.()
-    await vi.waitFor(async () => {
-      await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
-    })
+    finish()
+    await waitForPendingIds([])
   })
 
   it('starts a fresh native attempt when the user retries after a timeout', async () => {
@@ -211,7 +207,7 @@ describe('host credential cleanup', () => {
     // a retry affordance instead of being silently lost.
     expect(deleteCredential).toHaveBeenCalledOnce()
     expect(listener).toHaveBeenCalled()
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual(['host-a', 'host-b'])
+    await expectPendingIds(['host-a', 'host-b'])
     expect(asyncStorageMock.setItem).not.toHaveBeenCalled()
     unsubscribe()
   })
@@ -227,13 +223,7 @@ describe('host credential cleanup', () => {
   })
 
   it('clears the fallback handle once the native delete finally succeeds', async () => {
-    let resolveDelete: (() => void) | null = null
-    const deleteCredential = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveDelete = resolve
-        })
-    )
+    const { deleteCredential, finish } = stalledDelete()
 
     readShouldFail = true
     await scheduleHostCredentialCleanup('host-b', deleteCredential, 1_000)
@@ -244,7 +234,7 @@ describe('host credential cleanup', () => {
       storageUnreadable: false
     })
 
-    resolveDelete?.()
+    finish()
     await vi.waitFor(async () => {
       await expect(loadPendingHostCredentialCleanup()).resolves.toEqual({
         ids: [],
@@ -257,22 +247,20 @@ describe('host credential cleanup', () => {
     const deleteCredential = vi.fn().mockResolvedValue(undefined)
 
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 20)
-    await vi.waitFor(async () => {
-      await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
-    })
+    await waitForPendingIds([])
     await scheduleHostCredentialCleanup('host-1', deleteCredential, 20)
     await vi.waitFor(async () => {
       expect(deleteCredential).toHaveBeenCalledTimes(2)
-      await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
+      await expectPendingIds([])
     })
 
     expect(deleteCredential).toHaveBeenCalledTimes(2)
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
+    await expectPendingIds([])
   })
 
   it('soft-loads empty when pending-cleanup storage is malformed', async () => {
     vi.mocked(AsyncStorage.getItem).mockResolvedValueOnce('{')
 
-    await expect(loadPendingHostCredentialCleanupIds()).resolves.toEqual([])
+    await expectPendingIds([])
   })
 })

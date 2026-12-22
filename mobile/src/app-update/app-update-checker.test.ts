@@ -6,6 +6,7 @@ import {
   undismissedAppUpdate,
   type AppUpdateCheckerDeps
 } from './app-update-checker'
+import { deferredPromise } from '../test-support/deferred-promise'
 import type { AppUpdateCheckResult, AppUpdateSource } from './app-update-source'
 
 const HOUR = 60 * 60 * 1000
@@ -71,6 +72,27 @@ function harness(opts: {
 }
 
 const checks = (h: Harness) => vi.mocked(h.source.check).mock.calls.length
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+async function started(opts: Parameters<typeof harness>[0]) {
+  const h = harness(opts)
+  const stop = h.checker.start()
+  await advance(0)
+  return { ...h, stop }
+}
+
+async function checkingAcrossStop() {
+  const pending = deferredPromise<AppUpdateCheckResult>()
+  const h = await started({ stored: { lastCheckedAt: T0 }, replies: [pending.promise] })
+  const outcome = h.checker.checkNow()
+  await advance(0)
+  h.stop()
+  const finish = async () => {
+    pending.resolve({ kind: 'current' })
+    await outcome
+  }
+  return { ...h, finish }
+}
 
 describe('app update checker', () => {
   beforeEach(() => {
@@ -82,53 +104,45 @@ describe('app update checker', () => {
   })
 
   it('checks on cold start when it has never succeeded, and records the result', async () => {
-    const h = harness({ replies: [{ kind: 'available', ...RELEASE_051 }] })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    const h = await started({ replies: [{ kind: 'available', ...RELEASE_051 }] })
     expect(checks(h)).toBe(1)
     expect(h.checker.getSnapshot()).toMatchObject({ lastCheckedAt: T0, available: RELEASE_051 })
     expect(h.saves).toEqual([{ checkedAt: T0, latest: RELEASE_051 }])
   })
 
   it('skips the cold-start check inside 24 h, then runs it when the day is up', async () => {
-    const h = harness({ stored: { lastCheckedAt: T0 - 2 * HOUR, latest: RELEASE_051 } })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    const h = await started({ stored: { lastCheckedAt: T0 - 2 * HOUR, latest: RELEASE_051 } })
     expect(checks(h)).toBe(0)
     expect(h.checker.getSnapshot().available).toEqual(RELEASE_051)
-    await vi.advanceTimersByTimeAsync(22 * HOUR - 1)
+    await advance(22 * HOUR - 1)
     expect(checks(h)).toBe(0)
-    await vi.advanceTimersByTimeAsync(1)
+    await advance(1)
     expect(checks(h)).toBe(1)
   })
 
   it('checks on foreground only once the last success is 24 h old', async () => {
-    const h = harness({ stored: { lastCheckedAt: T0 - 23 * HOUR } })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    const h = await started({ stored: { lastCheckedAt: T0 - 23 * HOUR } })
     h.foreground()
-    await vi.advanceTimersByTimeAsync(0)
+    await advance(0)
     expect(checks(h)).toBe(0)
     // Background suspends timers; the system clock still moves.
     vi.setSystemTime(T0 + HOUR)
     h.foreground()
-    await vi.advanceTimersByTimeAsync(0)
+    await advance(0)
     expect(checks(h)).toBe(1)
   })
 
   it('retries a failed check after 1 h, not sooner, and keeps the last success time', async () => {
-    const h = harness({
+    const h = await started({
       stored: { lastCheckedAt: T0 - 30 * HOUR },
       replies: [new Error('offline')]
     })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
     expect(checks(h)).toBe(1)
     expect(h.checker.getSnapshot().lastCheckedAt).toBe(T0 - 30 * HOUR)
     h.foreground()
-    await vi.advanceTimersByTimeAsync(HOUR - 1)
+    await advance(HOUR - 1)
     expect(checks(h)).toBe(1)
-    await vi.advanceTimersByTimeAsync(1)
+    await advance(1)
     expect(checks(h)).toBe(2)
     expect(h.checker.getSnapshot().lastCheckedAt).toBe(T0 + HOUR)
   })
@@ -137,43 +151,37 @@ describe('app update checker', () => {
     const h = harness({ stored: { lastCheckedAt: T0 }, replies: ['hang'] })
     h.checker.start()
     const outcome = h.checker.checkNow()
-    await vi.advanceTimersByTimeAsync(8000)
+    await advance(8000)
     await expect(outcome).resolves.toBe('failed')
     expect(h.checker.getSnapshot().checking).toBe(false)
   })
 
   it('joins a manual check to one already in flight', async () => {
-    const h = harness({ stored: { lastCheckedAt: T0 }, replies: [{ kind: 'current' }] })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    const h = await started({ stored: { lastCheckedAt: T0 }, replies: [{ kind: 'current' }] })
     const [first, second] = [h.checker.checkNow(), h.checker.checkNow()]
     await expect(Promise.all([first, second])).resolves.toEqual(['up-to-date', 'up-to-date'])
     expect(checks(h)).toBe(1)
   })
 
   it('manual check reschedules the next automatic check a full day out', async () => {
-    const h = harness({ stored: { lastCheckedAt: T0 - 23 * HOUR } })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    const h = await started({ stored: { lastCheckedAt: T0 - 23 * HOUR } })
     await h.checker.checkNow()
-    await vi.advanceTimersByTimeAsync(24 * HOUR - 1)
+    await advance(24 * HOUR - 1)
     expect(checks(h)).toBe(1)
-    await vi.advanceTimersByTimeAsync(1)
+    await advance(1)
     expect(checks(h)).toBe(2)
   })
 
   it('dismisses one version only; the next release offers again', async () => {
-    const h = harness({
+    const h = await started({
       stored: { lastCheckedAt: T0 - 25 * HOUR },
       replies: [
         { kind: 'available', ...RELEASE_051 },
         { kind: 'available', version: '0.0.52', url: 'https://example.test/0.0.52' }
       ]
     })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
     h.checker.dismiss('0.0.51')
-    await vi.advanceTimersByTimeAsync(0)
+    await advance(0)
     expect(undismissedAppUpdate(h.checker.getSnapshot())).toBeNull()
     expect(h.checker.getSnapshot().available).toEqual(RELEASE_051)
     expect(h.saves).toContainEqual({ dismissed: '0.0.51' })
@@ -182,49 +190,41 @@ describe('app update checker', () => {
   })
 
   it('keeps a stored dismissal across restarts', async () => {
-    const h = harness({
+    const h = await started({
       stored: { lastCheckedAt: T0, latest: RELEASE_051, dismissedVersion: '0.0.51' }
     })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
     expect(undismissedAppUpdate(h.checker.getSnapshot())).toBeNull()
   })
 
   it('stops offering a stored update once the binary has been updated to it', async () => {
-    const h = harness({
+    const h = await started({
       installedVersion: '0.0.51',
       stored: { lastCheckedAt: T0, latest: RELEASE_051 }
     })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
     expect(h.checker.getSnapshot().available).toBeNull()
   })
 
   it('stops scheduling after stop()', async () => {
-    const h = harness({ stored: { lastCheckedAt: T0 - 2 * HOUR } })
-    const stop = h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
-    stop()
-    await vi.advanceTimersByTimeAsync(2 * APP_UPDATE_CHECK_INTERVAL_MS)
+    const h = await started({ stored: { lastCheckedAt: T0 - 2 * HOUR } })
+    h.stop()
+    await advance(2 * APP_UPDATE_CHECK_INTERVAL_MS)
     expect(checks(h)).toBe(0)
   })
 
   it('keeps the 1 h retry for a manual check that fails while the store is still loading', async () => {
-    let finishLoad: () => void = () => {}
+    const load = deferredPromise<void>()
     const h = harness({
       stored: { lastCheckedAt: T0 - 30 * HOUR },
       replies: [new Error('offline')],
-      load: new Promise<void>((resolve) => {
-        finishLoad = resolve
-      })
+      load: load.promise
     })
     h.checker.start()
     const outcome = h.checker.checkNow()
-    finishLoad()
+    load.resolve()
     await expect(outcome).resolves.toBe('failed')
-    await vi.advanceTimersByTimeAsync(HOUR - 1)
+    await advance(HOUR - 1)
     expect(checks(h)).toBe(1)
-    await vi.advanceTimersByTimeAsync(1)
+    await advance(1)
     expect(checks(h)).toBe(2)
   })
 
@@ -232,62 +232,36 @@ describe('app update checker', () => {
     const h = harness({})
     h.checker.start()()
     h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    await advance(0)
     expect(h.deps.loadPreferences).toHaveBeenCalledTimes(1)
     expect(checks(h)).toBe(1)
   })
 
-  function deferredReply() {
-    let answer: (result: AppUpdateCheckResult) => void = () => {}
-    const reply = new Promise<AppUpdateCheckResult>((resolve) => {
-      answer = resolve
-    })
-    return { reply, answer: (result: AppUpdateCheckResult) => answer(result) }
-  }
-
   it('arms no timer for a check that finishes after stop()', async () => {
-    const pending = deferredReply()
-    const h = harness({ stored: { lastCheckedAt: T0 }, replies: [pending.reply] })
-    const stop = h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
-    const outcome = h.checker.checkNow()
-    await vi.advanceTimersByTimeAsync(0)
-    stop()
-    pending.answer({ kind: 'current' })
-    await outcome
+    const h = await checkingAcrossStop()
+    await h.finish()
     expect(vi.getTimerCount()).toBe(0)
   })
 
   it('schedules the next check when a check in flight across stop and restart completes', async () => {
-    const pending = deferredReply()
-    const h = harness({ stored: { lastCheckedAt: T0 }, replies: [pending.reply] })
-    const stop = h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
-    const outcome = h.checker.checkNow()
-    await vi.advanceTimersByTimeAsync(0)
-    stop()
+    const h = await checkingAcrossStop()
     h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
-    pending.answer({ kind: 'current' })
-    await outcome
+    await advance(0)
+    await h.finish()
     expect(vi.getTimerCount()).toBe(1)
-    await vi.advanceTimersByTimeAsync(24 * HOUR)
+    await advance(24 * HOUR)
     expect(checks(h)).toBe(2)
   })
 
   it('runs the check when the armed timer fires even if the clock stepped back', async () => {
-    const h = harness({ stored: { lastCheckedAt: T0 - 2 * HOUR } })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    const h = await started({ stored: { lastCheckedAt: T0 - 2 * HOUR } })
     vi.setSystemTime(Date.now() - 10 * 60 * 1000)
-    await vi.advanceTimersByTimeAsync(22 * HOUR)
+    await advance(22 * HOUR)
     expect(checks(h)).toBe(1)
   })
 
   it('treats a stored check time ahead of the clock as never checked', async () => {
-    const h = harness({ stored: { lastCheckedAt: T0 + 365 * 24 * HOUR } })
-    h.checker.start()
-    await vi.advanceTimersByTimeAsync(0)
+    const h = await started({ stored: { lastCheckedAt: T0 + 365 * 24 * HOUR } })
     expect(checks(h)).toBe(1)
   })
 })

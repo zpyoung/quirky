@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
 import {
   createTerminalAccessoryRepeatController,
   createTerminalAccessoryRepeatSender,
@@ -6,27 +7,29 @@ import {
   TERMINAL_ACCESSORY_REPEAT_INTERVAL_MS
 } from './terminal-accessory-repeat'
 
-function deferred() {
-  let resolve: () => void = () => {}
-  const promise = new Promise<void>((done) => {
-    resolve = done
+/** A send recorded by input, resolving as `answer` says for that input and its ordinal. */
+function recordingSend(answer: (input: string, count: number) => Promise<unknown>) {
+  const sent: string[] = []
+  const send = vi.fn((input: string) => {
+    sent.push(input)
+    return answer(input, sent.length).then(() => true)
   })
-  return { promise, resolve }
+  return { sent, send }
 }
+
+const createRepeat = () => createTerminalAccessoryRepeatController<string>()
 
 describe('terminal accessory repeat', () => {
   afterEach(() => vi.useRealTimers())
 
   it('keeps one send in flight and preserves repeat order under host latency', async () => {
     vi.useFakeTimers()
-    const first = deferred()
-    const second = deferred()
-    const sent: string[] = []
-    const send = vi.fn((input: string) => {
-      sent.push(input)
-      return (sent.length === 1 ? first.promise : second.promise).then(() => true)
-    })
-    const repeat = createTerminalAccessoryRepeatController<string>()
+    const first = deferredPromise<void>()
+    const second = deferredPromise<void>()
+    const { sent, send } = recordingSend((_input, count) =>
+      count === 1 ? first.promise : second.promise
+    )
+    const repeat = createRepeat()
 
     repeat.start('down', send)
     expect(sent).toEqual(['down'])
@@ -34,27 +37,27 @@ describe('terminal accessory repeat', () => {
     await vi.advanceTimersByTimeAsync(TERMINAL_ACCESSORY_REPEAT_DELAY_MS + 500)
     expect(sent).toEqual(['down'])
 
-    first.resolve()
+    first.resolve(undefined)
     await vi.advanceTimersByTimeAsync(0)
     expect(sent).toEqual(['down', 'down'])
 
     await vi.advanceTimersByTimeAsync(TERMINAL_ACCESSORY_REPEAT_INTERVAL_MS + 500)
     expect(sent).toEqual(['down', 'down'])
 
-    second.resolve()
+    second.resolve(undefined)
     await vi.advanceTimersByTimeAsync(TERMINAL_ACCESSORY_REPEAT_INTERVAL_MS)
     expect(sent).toEqual(['down', 'down', 'down'])
   })
 
   it('does not schedule another repeat after release while a send is pending', async () => {
     vi.useFakeTimers()
-    const pending = deferred()
+    const pending = deferredPromise<void>()
     const send = vi.fn(() => pending.promise.then(() => true))
-    const repeat = createTerminalAccessoryRepeatController<string>()
+    const repeat = createRepeat()
 
     repeat.start('down', send)
     repeat.stop()
-    pending.resolve()
+    pending.resolve(undefined)
     await vi.runAllTimersAsync()
 
     expect(send).toHaveBeenCalledTimes(1)
@@ -62,13 +65,9 @@ describe('terminal accessory repeat', () => {
 
   it('dispatches distinct taps without waiting for prior acknowledgements', async () => {
     vi.useFakeTimers()
-    const pending = Array.from({ length: 5 }, () => deferred())
-    const sent: string[] = []
-    const send = vi.fn((input: string) => {
-      sent.push(input)
-      return pending[sent.length - 1]!.promise.then(() => true)
-    })
-    const repeat = createTerminalAccessoryRepeatController<string>()
+    const pending = Array.from({ length: 5 }, () => deferredPromise<void>())
+    const { sent, send } = recordingSend((_input, count) => pending[count - 1]!.promise)
+    const repeat = createRepeat()
 
     for (let index = 0; index < pending.length; index += 1) {
       repeat.start(`tap-${index}`, send)
@@ -77,50 +76,42 @@ describe('terminal accessory repeat', () => {
 
     expect(sent).toEqual(['tap-0', 'tap-1', 'tap-2', 'tap-3', 'tap-4'])
 
-    pending.forEach(({ resolve }) => resolve())
+    pending.forEach(({ resolve }) => resolve(undefined))
     await vi.runAllTimersAsync()
     expect(send).toHaveBeenCalledTimes(5)
   })
 
   it('cancels repeats without dropping a distinct tap already dispatched by the user', async () => {
     vi.useFakeTimers()
-    const first = deferred()
-    const sent: string[] = []
-    const send = vi.fn((input: string) => {
-      sent.push(input)
-      return input === 'down' ? first.promise.then(() => true) : Promise.resolve(true)
-    })
-    const repeat = createTerminalAccessoryRepeatController<string>()
+    const first = deferredPromise<void>()
+    const { sent, send } = recordingSend((input) =>
+      input === 'down' ? first.promise : Promise.resolve()
+    )
+    const repeat = createRepeat()
 
     repeat.start('down', send)
     repeat.stop()
     repeat.start('up', send)
     repeat.cancel()
 
-    first.resolve()
+    first.resolve(undefined)
     await vi.runAllTimersAsync()
 
     expect(sent).toEqual(['down', 'up'])
     expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it('stops repeating when the transport rejects a send', async () => {
+  it.each([
+    {
+      name: 'the transport rejects a send',
+      send: () => Promise.reject<boolean>(new Error('disconnected'))
+    },
+    { name: 'the send is dropped before reaching the transport', send: async () => false }
+  ])('stops repeating when $name', async ({ send: answer }) => {
     vi.useFakeTimers()
-    const send = vi.fn(() => Promise.reject(new Error('disconnected')))
-    const repeat = createTerminalAccessoryRepeatController<string>()
+    const send = vi.fn(answer)
 
-    repeat.start('down', send)
-    await vi.runAllTimersAsync()
-
-    expect(send).toHaveBeenCalledTimes(1)
-  })
-
-  it('stops repeating when the send is dropped before reaching the transport', async () => {
-    vi.useFakeTimers()
-    const send = vi.fn(async () => false)
-    const repeat = createTerminalAccessoryRepeatController<string>()
-
-    repeat.start('down', send)
+    createRepeat().start('down', send)
     await vi.runAllTimersAsync()
 
     expect(send).toHaveBeenCalledTimes(1)
@@ -145,7 +136,7 @@ describe('terminal accessory repeat', () => {
 
   it('provides a live target guard for async send preflight', async () => {
     let targetCurrent = true
-    const preflight = deferred()
+    const preflight = deferredPromise<void>()
     const send = createTerminalAccessoryRepeatSender(
       'terminal-a',
       () => targetCurrent,
@@ -157,7 +148,7 @@ describe('terminal accessory repeat', () => {
 
     const result = send('down')
     targetCurrent = false
-    preflight.resolve()
+    preflight.resolve(undefined)
 
     await expect(result).resolves.toBe(false)
   })
@@ -165,12 +156,10 @@ describe('terminal accessory repeat', () => {
   it('stops held repeats when the press-time connection is no longer current', async () => {
     vi.useFakeTimers()
     let connectionGeneration = 1
-    const first = deferred()
-    const sent: string[] = []
-    const sendToTerminal = vi.fn((input: string) => {
-      sent.push(input)
-      return input === 'down' ? first.promise.then(() => true) : Promise.resolve(true)
-    })
+    const first = deferredPromise<void>()
+    const { sent, send: sendToTerminal } = recordingSend((input) =>
+      input === 'down' ? first.promise : Promise.resolve()
+    )
     const createSender = () => {
       const pressedConnectionGeneration = connectionGeneration
       return createTerminalAccessoryRepeatSender(
@@ -179,12 +168,12 @@ describe('terminal accessory repeat', () => {
         sendToTerminal
       )
     }
-    const repeat = createTerminalAccessoryRepeatController<string>()
+    const repeat = createRepeat()
 
     repeat.start('down', createSender())
 
     connectionGeneration = 2
-    first.resolve()
+    first.resolve(undefined)
     await vi.runAllTimersAsync()
 
     expect(sent).toEqual(['down'])

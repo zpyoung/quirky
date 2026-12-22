@@ -5,17 +5,17 @@ const probe = vi.hoisted(() => ({
   changeApp: (_state: string) => {},
   leaveRoute: () => {}
 }))
-vi.mock('react-native', () => ({
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value },
-  AppState: {
-    currentState: 'active',
-    addEventListener: (_name: string, callback: (state: string) => void) => {
-      probe.changeApp = callback
-      return { remove: vi.fn() }
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    AppState: {
+      currentState: 'active',
+      addEventListener: (_name: string, callback: (state: string) => void) => {
+        probe.changeApp = callback
+        return { remove: vi.fn() }
+      }
     }
-  }
-}))
+  })
+)
 vi.mock('expo-router', async () => {
   const { useEffect } = await import('react')
   return {

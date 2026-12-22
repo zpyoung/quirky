@@ -1,91 +1,29 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connect } from './rpc-client'
-import { encodeTerminalStreamFrame, TerminalStreamOpcode } from './terminal-stream-protocol'
+import { describe, expect, it, vi } from 'vitest'
+import { mockSockets, MockWebSocket } from '../test-support/mock-web-socket'
+import {
+  authenticate,
+  connectAuthenticated,
+  connectClient,
+  flushMicrotasks,
+  latestSocket,
+  receiveSealed,
+  receiveStreaming,
+  sentRequest,
+  sentRequests,
+  settledError,
+  terminalOutput,
+  trackOutcome,
+  useMockSocketClock
+} from './rpc-client-socket.test-fixture'
 
 vi.mock('./direct-e2ee-framing-policy', () => import('./legacy-direct-framing-test-policy'))
+vi.mock('./e2ee', () => import('./prefixed-e2ee.test-fixture'))
+vi.mock(
+  './mobile-runtime-capability-negotiation',
+  () => import('./immediate-capability-negotiation.test-fixture')
+)
 
-vi.mock('./e2ee', () => ({
-  generateKeyPair: () => ({
-    publicKey: new Uint8Array(32),
-    secretKey: new Uint8Array(32)
-  }),
-  deriveSharedKey: () => new Uint8Array(32),
-  publicKeyFromBase64: () => new Uint8Array(32),
-  publicKeyToBase64: () => 'client-public-key',
-  encrypt: (plaintext: string) => `encrypted:${plaintext}`,
-  decrypt: (raw: string) => (raw === 'undecryptable' ? null : raw.replace(/^encrypted:/, '')),
-  decryptBytes: (bytes: Uint8Array) => bytes
-}))
-
-// Capability ordering has dedicated coverage; keep connection tests focused on socket behavior.
-vi.mock('./mobile-runtime-capability-negotiation', () => ({
-  negotiateMobileRuntimeCapabilities: (args: { onReady: () => void }) => args.onReady()
-}))
-
-class MockWebSocket {
-  static CONNECTING = 0
-  static OPEN = 1
-  static CLOSING = 2
-  static CLOSED = 3
-
-  readonly CONNECTING = MockWebSocket.CONNECTING
-  readonly OPEN = MockWebSocket.OPEN
-  readonly CLOSING = MockWebSocket.CLOSING
-  readonly CLOSED = MockWebSocket.CLOSED
-
-  readyState = MockWebSocket.CONNECTING
-  onopen: (() => void) | null = null
-  onclose: (() => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onerror: (() => void) | null = null
-  emitCloseOnClose = true
-  sent: string[] = []
-  close = vi.fn(() => {
-    if (this.readyState === MockWebSocket.CLOSED) {
-      return
-    }
-    this.readyState = MockWebSocket.CLOSED
-    if (this.emitCloseOnClose) {
-      this.onclose?.()
-    }
-  })
-
-  constructor(readonly endpoint: string) {
-    mockSockets.push(this)
-  }
-
-  send(payload: string): void {
-    this.sent.push(payload)
-  }
-
-  open(): void {
-    this.readyState = MockWebSocket.OPEN
-    this.onopen?.()
-  }
-
-  receive(payload: unknown): void {
-    this.onmessage?.({ data: payload })
-  }
-}
-
-const mockSockets: MockWebSocket[] = []
-const originalWebSocket = globalThis.WebSocket
-
-type SentRpcRequest = { id: string; method: string; params?: unknown }
-
-function sentRequest(socket: MockWebSocket, method: string): SentRpcRequest {
-  const request = sentRequests(socket, method)[0]
-  if (request) {
-    return request
-  }
-  throw new Error(`Request not sent: ${method}`)
-}
-
-function sentRequests(socket: MockWebSocket, method: string): SentRpcRequest[] {
-  return socket.sent
-    .map((payload) => JSON.parse(payload.replace(/^encrypted:/, '')) as SentRpcRequest)
-    .filter((request) => request.method === method)
-}
+type Client = ReturnType<typeof connectClient>['client']
 
 function encodeBrowserFrame(): Uint8Array {
   const metadata = new TextEncoder().encode(JSON.stringify({ deviceWidth: 800, deviceHeight: 600 }))
@@ -104,40 +42,49 @@ function encodeBrowserFrame(): Uint8Array {
   return out
 }
 
-function encodeTerminalOutput(streamId: number, chunk: string): Uint8Array {
-  return encodeTerminalStreamFrame({
-    opcode: TerminalStreamOpcode.Output,
-    streamId,
-    seq: 1,
-    payload: new TextEncoder().encode(chunk)
-  })
+/** Subscribes a screencast and returns what reached its two listeners and the request sent. */
+function subscribeScreencast(client: Client, socket: MockWebSocket, page = 'page-1') {
+  const events: unknown[] = []
+  const frames: unknown[] = []
+  const unsubscribe = client.subscribe(
+    'browser.screencast',
+    { worktree: 'id:wt-1', page },
+    (event) => events.push(event),
+    { onBinaryFrame: (frame) => frames.push(frame) }
+  )
+  const request = sentRequests(socket, 'browser.screencast').at(-1)!
+  return { events, frames, unsubscribe, request }
+}
+
+function screencastReady(socket: MockWebSocket, id: string, subscriptionId: string): void {
+  receiveStreaming(socket, id, { type: 'ready', subscriptionId })
+}
+
+async function receiveBrowserFrame(socket: MockWebSocket): Promise<void> {
+  socket.receive(encodeBrowserFrame())
+  await flushMicrotasks()
+}
+
+function expectScreencastUnsubscribed(socket: MockWebSocket, subscriptionId: string): void {
+  expect(sentRequests(socket, 'browser.screencast.unsubscribe')).toContainEqual(
+    expect.objectContaining({ params: { subscriptionId } })
+  )
 }
 
 describe('mobile rpc-client connection timeout', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    mockSockets.length = 0
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    globalThis.WebSocket = originalWebSocket
-  })
+  useMockSocketClock()
 
   it('closes a socket that never opens so reconnect can run', () => {
     const states: string[] = []
-    const client = connect('ws://desktop.invalid', 'token', 'server-key', (state) => {
-      states.push(state)
-    })
+    const { client, socket } = connectClient((state) => states.push(state))
 
     expect(client.getState()).toBe('connecting')
     expect(mockSockets).toHaveLength(1)
-    mockSockets[0]!.emitCloseOnClose = false
+    socket.emitCloseOnClose = false
 
     vi.advanceTimersByTime(12_000)
 
-    expect(mockSockets[0]!.close).toHaveBeenCalledTimes(1)
+    expect(socket.close).toHaveBeenCalledTimes(1)
     expect(client.getState()).toBe('reconnecting')
     expect(states).toContain('reconnecting')
 
@@ -145,8 +92,7 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('ignores stale socket opens after reconnect swaps in a new socket', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const firstSocket = mockSockets[0]!
+    const { client, socket: firstSocket } = connectClient()
     firstSocket.emitCloseOnClose = false
 
     vi.advanceTimersByTime(12_000)
@@ -168,12 +114,7 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('clears the open timeout once the socket opens and authenticates', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    const { client, socket } = connectAuthenticated()
 
     expect(client.getState()).toBe('connected')
 
@@ -186,12 +127,7 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('sends session tabs unsubscribe when a session tab stream is disposed', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    const { client, socket } = connectAuthenticated()
 
     const unsubscribe = client.subscribe(
       'session.tabs.subscribe',
@@ -199,15 +135,7 @@ describe('mobile rpc-client connection timeout', () => {
       () => {}
     )
     const request = sentRequest(socket, 'session.tabs.subscribe')
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: request.id,
-        ok: true,
-        streaming: true,
-        result: { type: 'snapshot', worktree: 'id:wt-1', tabs: [] },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
+    receiveStreaming(socket, request.id, { type: 'snapshot', worktree: 'id:wt-1', tabs: [] })
     unsubscribe()
 
     expect(sentRequests(socket, 'session.tabs.unsubscribe')).toEqual([
@@ -218,16 +146,13 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('does not resend a stream subscribed from the connected-state listener', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key', (state) => {
+    const { client, socket } = connectClient((state) => {
       if (state === 'connected') {
         client.subscribe('notifications.subscribe', {}, () => {})
       }
     })
-    const socket = mockSockets[0]!
 
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    authenticate(socket)
 
     expect(sentRequests(socket, 'notifications.subscribe')).toHaveLength(1)
 
@@ -235,35 +160,12 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('routes browser screencast binary frames to the browser subscriber', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-    const frames: unknown[] = []
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-
-    const unsubscribe = client.subscribe(
-      'browser.screencast',
-      { worktree: 'id:wt-1', page: 'page-1' },
-      () => {},
-      { onBinaryFrame: (frame) => frames.push(frame) }
-    )
-    const request = sentRequest(socket, 'browser.screencast')
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: request.id,
-        ok: true,
-        streaming: true,
-        result: { type: 'ready', subscriptionId: 'browser-screencast:page-1:test' },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
+    const { client, socket } = connectAuthenticated()
+    const { frames, unsubscribe, request } = subscribeScreencast(client, socket)
+    screencastReady(socket, request.id, 'browser-screencast:page-1:test')
 
     client.notifyForeground()
-    socket.receive(encodeBrowserFrame())
-    await Promise.resolve()
-    await Promise.resolve()
+    await receiveBrowserFrame(socket)
     await vi.advanceTimersByTimeAsync(8_000)
 
     expect(frames).toHaveLength(1)
@@ -279,71 +181,27 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('sends browser screencast unsubscribe after ready even when disposed early', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
+    const { client, socket } = connectAuthenticated()
+    const { unsubscribe, request } = subscribeScreencast(client, socket)
 
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-
-    const unsubscribe = client.subscribe(
-      'browser.screencast',
-      { worktree: 'id:wt-1', page: 'page-1' },
-      () => {},
-      { onBinaryFrame: () => {} }
-    )
-    const request = sentRequest(socket, 'browser.screencast')
     unsubscribe()
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: request.id,
-        ok: true,
-        streaming: true,
-        result: { type: 'ready', subscriptionId: 'browser-screencast:page-1:test' },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
+    screencastReady(socket, request.id, 'browser-screencast:page-1:test')
 
-    expect(
-      socket.sent.some(
-        (payload) =>
-          payload.includes('"method":"browser.screencast.unsubscribe"') &&
-          payload.includes('"subscriptionId":"browser-screencast:page-1:test"')
-      )
-    ).toBe(true)
-
+    expectScreencastUnsubscribed(socket, 'browser-screencast:page-1:test')
     client.close()
   })
 
   it('reports rejected browser screencast subscribes and drops the stale frame sink', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-    const events: unknown[] = []
-    const frames: unknown[] = []
+    const { client, socket } = connectAuthenticated()
+    const { events, frames, request } = subscribeScreencast(client, socket)
 
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-
-    client.subscribe(
-      'browser.screencast',
-      { worktree: 'id:wt-1', page: 'page-1' },
-      (event) => events.push(event),
-      { onBinaryFrame: (frame) => frames.push(frame) }
-    )
-    const request = sentRequest(socket, 'browser.screencast')
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: request.id,
-        ok: false,
-        error: { code: 'forbidden', message: 'not allowed' },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
-
-    socket.receive(encodeBrowserFrame())
-    await Promise.resolve()
-    await Promise.resolve()
+    receiveSealed(socket, {
+      id: request.id,
+      ok: false,
+      error: { code: 'forbidden', message: 'not allowed' },
+      _meta: { runtimeId: 'r1' }
+    })
+    await receiveBrowserFrame(socket)
 
     expect(events).toEqual([
       {
@@ -358,8 +216,7 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('deletes queued browser screencast subscribes when disposed before connect', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
+    const { client, socket } = connectClient()
 
     const unsubscribe = client.subscribe(
       'browser.screencast',
@@ -368,10 +225,7 @@ describe('mobile rpc-client connection timeout', () => {
       { onBinaryFrame: () => {} }
     )
     unsubscribe()
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    authenticate(socket)
 
     expect(sentRequests(socket, 'browser.screencast')).toHaveLength(0)
 
@@ -379,118 +233,43 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('replaces duplicate browser screencast subscribers and unsubscribes the old stream', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
+    const { client, socket } = connectAuthenticated()
+    const first = subscribeScreencast(client, socket)
+    screencastReady(socket, first.request.id, 'browser-screencast:page-1:first')
 
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-
-    client.subscribe('browser.screencast', { worktree: 'id:wt-1', page: 'page-1' }, () => {}, {
-      onBinaryFrame: () => {}
-    })
-    const first = sentRequest(socket, 'browser.screencast')
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: first.id,
-        ok: true,
-        streaming: true,
-        result: { type: 'ready', subscriptionId: 'browser-screencast:page-1:first' },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
-
-    client.subscribe('browser.screencast', { worktree: 'id:wt-1', page: 'page-2' }, () => {}, {
-      onBinaryFrame: () => {}
-    })
+    subscribeScreencast(client, socket, 'page-2')
 
     expect(sentRequests(socket, 'browser.screencast')).toHaveLength(2)
-    expect(
-      socket.sent.some(
-        (payload) =>
-          payload.includes('"method":"browser.screencast.unsubscribe"') &&
-          payload.includes('"subscriptionId":"browser-screencast:page-1:first"')
-      )
-    ).toBe(true)
+    expectScreencastUnsubscribed(socket, 'browser-screencast:page-1:first')
 
     client.close()
   })
 
   it('drops old browser frames while a replacement stream is waiting for ready', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-    const firstFrames: unknown[] = []
-    const secondFrames: unknown[] = []
+    const { client, socket } = connectAuthenticated()
+    const first = subscribeScreencast(client, socket)
+    screencastReady(socket, first.request.id, 'browser-screencast:page-1:first')
 
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    const second = subscribeScreencast(client, socket, 'page-2')
+    await receiveBrowserFrame(socket)
+    screencastReady(socket, second.request.id, 'browser-screencast:page-2:second')
+    await receiveBrowserFrame(socket)
 
-    client.subscribe('browser.screencast', { worktree: 'id:wt-1', page: 'page-1' }, () => {}, {
-      onBinaryFrame: (frame) => firstFrames.push(frame)
-    })
-    const first = sentRequest(socket, 'browser.screencast')
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: first.id,
-        ok: true,
-        streaming: true,
-        result: { type: 'ready', subscriptionId: 'browser-screencast:page-1:first' },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
-
-    client.subscribe('browser.screencast', { worktree: 'id:wt-1', page: 'page-2' }, () => {}, {
-      onBinaryFrame: (frame) => secondFrames.push(frame)
-    })
-    const browserRequests = sentRequests(socket, 'browser.screencast')
-    const second = browserRequests[browserRequests.length - 1]!
-    socket.receive(encodeBrowserFrame())
-    await Promise.resolve()
-    await Promise.resolve()
-
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: second.id,
-        ok: true,
-        streaming: true,
-        result: { type: 'ready', subscriptionId: 'browser-screencast:page-2:second' },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
-    socket.receive(encodeBrowserFrame())
-    await Promise.resolve()
-    await Promise.resolve()
-
-    expect(firstFrames).toHaveLength(0)
-    expect(secondFrames).toHaveLength(1)
+    expect(first.frames).toHaveLength(0)
+    expect(second.frames).toHaveLength(1)
 
     client.close()
   })
 
   it('still routes terminal binary frames after browser demux is enabled', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
+    const { client, socket } = connectAuthenticated()
     const events: unknown[] = []
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
 
     client.subscribe('terminal.subscribe', { terminal: 'term-1' }, (event) => events.push(event))
     const request = sentRequest(socket, 'terminal.subscribe')
-    socket.receive(
-      `encrypted:${JSON.stringify({
-        id: request.id,
-        ok: true,
-        streaming: true,
-        result: { type: 'subscribed', streamId: 42 },
-        _meta: { runtimeId: 'r1' }
-      })}`
-    )
-    socket.receive(encodeTerminalOutput(42, 'hello'))
-    await Promise.resolve()
-    await Promise.resolve()
+    receiveStreaming(socket, request.id, { type: 'subscribed', streamId: 42 })
+    socket.receive(terminalOutput(42, 'hello'))
+    await flushMicrotasks()
 
     expect(events).toContainEqual({ type: 'data', streamId: 42, chunk: 'hello' })
 
@@ -498,12 +277,7 @@ describe('mobile rpc-client connection timeout', () => {
   })
 
   it('replays terminal subscribe with the latest viewport after reconnect', () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const firstSocket = mockSockets[0]!
-
-    firstSocket.open()
-    firstSocket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    firstSocket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    const { client, socket: firstSocket } = connectAuthenticated()
 
     client.subscribe(
       'terminal.subscribe',
@@ -522,9 +296,7 @@ describe('mobile rpc-client connection timeout', () => {
     firstSocket.close()
     vi.advanceTimersByTime(500)
     const secondSocket = mockSockets[1]!
-    secondSocket.open()
-    secondSocket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    secondSocket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    authenticate(secondSocket)
 
     expect(sentRequest(secondSocket, 'terminal.subscribe').params).toMatchObject({
       viewport: { cols: 60, rows: 24 }
@@ -533,116 +305,62 @@ describe('mobile rpc-client connection timeout', () => {
     client.close()
   })
 
-  it('honors per-request timeout overrides', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-
-    const request = client.sendRequest(
-      'speech.dictation.finish',
-      { dictationId: 'd1' },
-      {
-        timeoutMs: 123
-      }
-    )
-    await Promise.resolve()
-
-    await vi.advanceTimersByTimeAsync(122)
-    await expect(
-      Promise.race([request.then(() => 'settled'), Promise.resolve('pending')])
-    ).resolves.toBe('pending')
-
-    await vi.advanceTimersByTimeAsync(1)
-    await expect(request).rejects.toThrow('Request timed out: speech.dictation.finish')
-
-    client.close()
-  })
-
-  it('applies per-request timeout overrides while waiting for reconnect', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-    socket.close()
+  it.each([
+    ['honors per-request timeout overrides', false, 'Request timed out: speech.dictation.finish'],
+    [
+      'applies per-request timeout overrides while waiting for reconnect',
+      true,
+      'Timed out while connecting to the remote Quirky runtime.'
+    ]
+  ])('%s', async (_name, disconnected, message) => {
+    const { client, socket } = connectAuthenticated()
+    if (disconnected) {
+      socket.close()
+    }
 
     const request = client.sendRequest(
       'speech.dictation.finish',
       { dictationId: 'd1' },
-      {
-        timeoutMs: 123
-      }
+      { timeoutMs: 123 }
     )
-    let requestOutcome = 'pending'
-    request.then(
-      () => {
-        requestOutcome = 'resolved'
-      },
-      (error: Error) => {
-        requestOutcome = error.message
-      }
-    )
+    const outcome = trackOutcome(request)
 
     try {
       await vi.advanceTimersByTimeAsync(122)
       await Promise.resolve()
-      expect(requestOutcome).toBe('pending')
+      expect(outcome()).toBe('pending')
 
       await vi.advanceTimersByTimeAsync(1)
       await Promise.resolve()
-      expect(requestOutcome).toBe('Timed out while connecting to the remote Quirky runtime.')
+      expect(outcome()).toBe(message)
     } finally {
       client.close()
       await request.catch(() => undefined)
     }
   })
 
-  // Repro for issue #5049: Android sessions that appear connected (or stuck
-  // "Reconnecting…") after the app returns to the foreground, recoverable
-  // only by restarting the app. notifyForeground is the recovery hook the
-  // provider invokes on AppState 'active'.
+  // notifyForeground is the recovery hook the provider invokes on AppState 'active'.
   describe('foreground recovery', () => {
-    function openAndAuthenticate(socket: MockWebSocket) {
-      socket.open()
-      socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-      socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-    }
-    function connectAuthenticated() {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-      const socket = mockSockets[0]!
-      openAndAuthenticate(socket)
-      return { client, socket }
-    }
-
-    // Why 520_000ms: the 12 fast attempts cost Σ(RECONNECT_DELAYS) 360.5s of
-    // backoff plus 13 × 12s connect timeouts ≈ 516.5s, so 520s lands just
-    // past the give-up cap with the first trickle timer armed.
+    // 12 fast attempts cost 360.5s of backoff plus 13 × 12s connect timeouts ≈ 516.5s, so 520s
+    // lands just past the give-up cap with the first trickle timer armed.
     const PAST_GIVE_UP_CAP_MS = 520_000
 
     it('keeps trickle-retrying after the give-up cap instead of parking', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-      openAndAuthenticate(mockSockets[0]!)
-      mockSockets[0]!.close()
+      const { client, socket } = connectAuthenticated()
+      socket.close()
 
       await vi.advanceTimersByTimeAsync(PAST_GIVE_UP_CAP_MS)
       expect(client.getState()).toBe('reconnecting')
       expect(client.getReconnectAttempt()).toBeGreaterThanOrEqual(12)
 
-      // A wedged VPN produces no revival nudge (issue #7824) — the loop must
-      // keep dialing on its own at the 90s trickle cadence.
+      // A wedged VPN produces no revival nudge: the loop must keep dialing on its 90s trickle.
       const socketsBefore = mockSockets.length
       await vi.advanceTimersByTimeAsync(102_000)
       expect(mockSockets.length).toBeGreaterThan(socketsBefore)
 
-      // Once the tunnel heals, a trickle dial restores the session without
-      // any user action. 75s lands inside the next dial's 12s connect window
-      // (the prior dial failed mid-advance above, re-arming the 90s timer).
+      // 75s lands inside the next dial's 12s connect window.
       await vi.advanceTimersByTimeAsync(75_000)
-      openAndAuthenticate(mockSockets[mockSockets.length - 1]!)
+      authenticate(latestSocket())
       expect(client.getState()).toBe('connected')
       expect(client.getReconnectAttempt()).toBe(0)
 
@@ -650,9 +368,8 @@ describe('mobile rpc-client connection timeout', () => {
     })
 
     it('restarts a backed-off reconnect loop on foreground without waiting out the trickle', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-      openAndAuthenticate(mockSockets[0]!)
-      mockSockets[0]!.close()
+      const { client, socket } = connectAuthenticated()
+      socket.close()
       await vi.advanceTimersByTimeAsync(PAST_GIVE_UP_CAP_MS)
       expect(client.getReconnectAttempt()).toBe(12)
 
@@ -661,23 +378,22 @@ describe('mobile rpc-client connection timeout', () => {
 
       expect(mockSockets.length).toBe(socketsBefore + 1)
       expect(client.getReconnectAttempt()).toBe(0)
-      openAndAuthenticate(mockSockets[mockSockets.length - 1]!)
+      authenticate(latestSocket())
       expect(client.getState()).toBe('connected')
 
       client.close()
     })
 
     it('fast-forwards a pending backoff timer on foreground', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-      openAndAuthenticate(mockSockets[0]!)
-      mockSockets[0]!.close()
+      const { client, socket } = connectAuthenticated()
+      socket.close()
       expect(client.getState()).toBe('reconnecting')
 
       const socketsBefore = mockSockets.length
       client.notifyForeground()
 
       expect(mockSockets.length).toBe(socketsBefore + 1)
-      openAndAuthenticate(mockSockets[mockSockets.length - 1]!)
+      authenticate(latestSocket())
       expect(client.getState()).toBe('connected')
 
       // The cleared backoff timer must not fire a duplicate attempt.
@@ -688,9 +404,7 @@ describe('mobile rpc-client connection timeout', () => {
     })
 
     it('reaps a half-open socket after three fair foreground probe windows', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-      const socket = mockSockets[0]!
-      openAndAuthenticate(socket)
+      const { client, socket } = connectAuthenticated()
 
       // Half-open: readyState stays OPEN but the server never answers.
       client.notifyForeground()
@@ -700,16 +414,14 @@ describe('mobile rpc-client connection timeout', () => {
       expect(socket.close).toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(500)
-      openAndAuthenticate(mockSockets[mockSockets.length - 1]!)
+      authenticate(latestSocket())
       expect(client.getState()).toBe('connected')
 
       client.close()
     })
 
     it('reconnects when the half-open socket omits its close callback', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-      const socket = mockSockets[0]!
-      openAndAuthenticate(socket)
+      const { client, socket } = connectAuthenticated()
       socket.emitCloseOnClose = false
 
       client.notifyForeground()
@@ -721,7 +433,7 @@ describe('mobile rpc-client connection timeout', () => {
 
       await vi.advanceTimersByTimeAsync(500)
       expect(mockSockets).toHaveLength(2)
-      openAndAuthenticate(mockSockets[1]!)
+      authenticate(mockSockets[1]!)
       expect(client.getState()).toBe('connected')
       expect(client.getReconnectAttempt()).toBe(0)
 
@@ -732,8 +444,7 @@ describe('mobile rpc-client connection timeout', () => {
     })
 
     it('coalesces repeated foreground probes while one probe is pending', async () => {
-      const client = connectAuthenticated().client
-      const socket = mockSockets[0]!
+      const { client, socket } = connectAuthenticated()
       client.notifyForeground()
       client.notifyForeground()
       client.notifyForeground()
@@ -753,7 +464,7 @@ describe('mobile rpc-client connection timeout', () => {
 
       client.notifyForeground()
       const probe = sentRequest(socket, 'status.get')
-      socket.receive(`encrypted:${JSON.stringify({ id: probe.id, ok: true, result: {} })}`)
+      receiveSealed(socket, { id: probe.id, ok: true, result: {} })
 
       await vi.advanceTimersByTimeAsync(10_000)
       expect(socket.close).not.toHaveBeenCalled()
@@ -762,22 +473,24 @@ describe('mobile rpc-client connection timeout', () => {
       client.close()
     })
 
-    it('keeps a healthy connection when another response arrives while the probe is pending', async () => {
-      const { client, socket } = connectAuthenticated()
-
+    /** Sends another RPC while the probe is pending and returns it with its wire id. */
+    async function pollDuringProbe(client: Client, socket: MockWebSocket) {
       client.notifyForeground()
       expect(sentRequests(socket, 'status.get')).toHaveLength(1)
 
       const poll = client.sendRequest('speech.models.list')
       await Promise.resolve()
-      const pollRequest = sentRequest(socket, 'speech.models.list')
-      socket.receive(
-        `encrypted:${JSON.stringify({
-          id: pollRequest.id,
-          ok: true,
-          result: { enabled: false, selectedModelId: '', dictationMode: 'toggle', models: [] }
-        })}`
-      )
+      return { poll, id: sentRequest(socket, 'speech.models.list').id }
+    }
+
+    it('keeps a healthy connection when another response arrives while the probe is pending', async () => {
+      const { client, socket } = connectAuthenticated()
+      const { poll, id } = await pollDuringProbe(client, socket)
+      receiveSealed(socket, {
+        id,
+        ok: true,
+        result: { enabled: false, selectedModelId: '', dictationMode: 'toggle', models: [] }
+      })
       await expect(poll).resolves.toMatchObject({ ok: true })
 
       await vi.advanceTimersByTimeAsync(8_000)
@@ -798,24 +511,13 @@ describe('mobile rpc-client connection timeout', () => {
 
     it('keeps a healthy connection when a non-auth RPC failure arrives while the probe is pending', async () => {
       const { client, socket } = connectAuthenticated()
-
-      client.notifyForeground()
-      expect(sentRequests(socket, 'status.get')).toHaveLength(1)
-
-      const poll = client.sendRequest('speech.models.list')
-      await Promise.resolve()
-      const pollRequest = sentRequest(socket, 'speech.models.list')
-      socket.receive(
-        `encrypted:${JSON.stringify({
-          id: pollRequest.id,
-          ok: false,
-          error: { code: 'download_failed', message: 'model download failed' }
-        })}`
-      )
-      await expect(poll).resolves.toMatchObject({
+      const { poll, id } = await pollDuringProbe(client, socket)
+      receiveSealed(socket, {
+        id,
         ok: false,
-        error: { code: 'download_failed' }
+        error: { code: 'download_failed', message: 'model download failed' }
       })
+      await expect(poll).resolves.toMatchObject({ ok: false, error: { code: 'download_failed' } })
 
       await vi.advanceTimersByTimeAsync(8_000)
       expect(socket.close).not.toHaveBeenCalled()
@@ -832,19 +534,11 @@ describe('mobile rpc-client connection timeout', () => {
         events.push(event)
       })
       const subscribe = sentRequest(socket, 'terminal.subscribe')
-      socket.receive(
-        `encrypted:${JSON.stringify({
-          id: subscribe.id,
-          ok: true,
-          streaming: true,
-          result: { type: 'subscribed', streamId: 42 }
-        })}`
-      )
+      receiveStreaming(socket, subscribe.id, { type: 'subscribed', streamId: 42 })
 
       client.notifyForeground()
-      socket.receive(encodeTerminalOutput(42, 'still alive'))
-      await Promise.resolve()
-      await Promise.resolve()
+      socket.receive(terminalOutput(42, 'still alive'))
+      await flushMicrotasks()
       await vi.advanceTimersByTimeAsync(8_000)
 
       expect(events).toContainEqual({ type: 'data', streamId: 42, chunk: 'still alive' })
@@ -892,105 +586,11 @@ describe('mobile rpc-client connection timeout', () => {
     })
   })
 
-  // Issue #5200: a single auth rejection used to latch 'auth-failed'
-  // permanently, forcing a needless re-pair even when the desktop still
-  // listed the device with a valid token. The client now retries the
-  // handshake a bounded number of times before declaring auth dead.
-  describe('auth rejection retry (issue #5200)', () => {
-    function authenticate(socket: MockWebSocket) {
-      socket.open()
-      socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-      socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-    }
-    function unauthorizedResponsePayload(id: string): string {
-      return `encrypted:${JSON.stringify({ id, ok: false, error: { code: 'unauthorized', message: 'Unauthorized' } })}`
-    }
-
-    it('retries the handshake on a transient e2ee_error instead of latching auth-failed', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-      const first = mockSockets[0]!
-      first.open()
-      first.receive(JSON.stringify({ type: 'e2ee_ready' }))
-
-      // Transient rejection during handshake — must NOT latch auth-failed.
-      first.receive('encrypted:{"type":"e2ee_error","error":{"code":"unauthorized"}}')
-      expect(client.getState()).toBe('reconnecting')
-
-      // A fresh socket gets a fresh handshake; this time it authenticates.
-      await vi.advanceTimersByTimeAsync(500)
-      authenticate(mockSockets[mockSockets.length - 1]!)
-      expect(client.getState()).toBe('connected')
-
-      client.close()
-    })
-
-    it('latches auth-failed once the retry budget is exhausted', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-
-      // Three consecutive handshake rejections (AUTH_RETRY_BUDGET = 3).
-      // Why 1_000: failed handshakes grow the backoff since issue #10119 —
-      // cycle 2 waits RECONNECT_DELAYS[1].
-      for (let i = 0; i < 3; i++) {
-        if (i > 0) {
-          await vi.advanceTimersByTimeAsync(1_000)
-        }
-        const socket = mockSockets[mockSockets.length - 1]!
-        socket.open()
-        socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-        socket.receive('encrypted:{"type":"e2ee_error","error":{"code":"unauthorized"}}')
-      }
-
-      expect(client.getState()).toBe('auth-failed')
-
-      client.close()
-    })
-
-    it('resets the budget after a successful connect between rejections', async () => {
-      const client = connect('ws://desktop.invalid', 'token', 'server-key')
-
-      // Two rejections, then a clean connect resets the budget...
-      // Why 1_000: failed handshakes grow the backoff since issue #10119.
-      for (let i = 0; i < 2; i++) {
-        if (i > 0) {
-          await vi.advanceTimersByTimeAsync(1_000)
-        }
-        const socket = mockSockets[mockSockets.length - 1]!
-        socket.open()
-        socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-        socket.receive('encrypted:{"type":"e2ee_error","error":{"code":"unauthorized"}}')
-      }
-      await vi.advanceTimersByTimeAsync(1_000)
-      authenticate(mockSockets[mockSockets.length - 1]!)
-      expect(client.getState()).toBe('connected')
-
-      // ...so a later mid-session rejection gets the full budget again
-      // rather than immediately latching auth-failed.
-      const live = mockSockets[mockSockets.length - 1]!
-      const request = client.sendRequest('status.get').catch(() => undefined)
-      // sendRequest awaits waitForConnected before sending — let it flush.
-      await Promise.resolve()
-      const id = sentRequest(live, 'status.get').id
-      live.receive(unauthorizedResponsePayload(id))
-      await request
-      expect(client.getState()).toBe('reconnecting')
-
-      client.close()
-    })
-  })
-
   it('rejects requests waiting for reconnect after the retry cap', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const socket = mockSockets[0]!
-
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    const { client, socket } = connectAuthenticated()
     socket.close()
 
-    const waitingRequestError = client.sendRequest('status.get').then(
-      () => null,
-      (error: Error) => error
-    )
+    const waitingRequestError = settledError(client.sendRequest('status.get'))
     await vi.advanceTimersByTimeAsync(520_000)
 
     expect(client.getState()).toBe('reconnecting')

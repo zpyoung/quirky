@@ -1,21 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
+import {
+  sendToDocument,
+  surfaceTouch,
+  terminalSurface
+} from './terminal-webview-document.test-fixture'
 import { ESC, useTerminalMouseWebViewHarness } from './terminal-webview-mouse-test-harness'
 
-type DocumentMessage = {
-  type: string
-  data?: string
-  cols?: number
-  rows?: number
-  initialData?: string
-}
-
-function message(data: DocumentMessage) {
-  window.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data) }))
-}
-
 function wheel(deltaY = 120) {
-  document.getElementById('terminal-surface')!.dispatchEvent(
+  terminalSurface().dispatchEvent(
     new WheelEvent('wheel', {
       bubbles: true,
       cancelable: true,
@@ -27,31 +20,14 @@ function wheel(deltaY = 120) {
 }
 
 function swipe() {
-  const surface = document.getElementById('terminal-surface')!
-  for (const [type, y] of [
-    ['touchstart', 240],
-    ['touchmove', 120],
-    ['touchend', 120]
-  ] as const) {
-    const event = new Event(type, { bubbles: true, cancelable: true })
-    const touch = { identifier: 1, clientX: 40, clientY: y }
-    Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [touch] })
-    Object.defineProperty(event, 'changedTouches', { value: [touch] })
-    surface.dispatchEvent(event)
-  }
+  surfaceTouch('touchstart', [{ x: 40, y: 240 }])
+  surfaceTouch('touchmove', [{ x: 40, y: 120 }])
+  surfaceTouch('touchend', [])
 }
 
 function touchTap() {
-  const surface = document.getElementById('terminal-surface')!
-  for (const type of ['touchstart', 'touchend']) {
-    const event = new Event(type, { bubbles: true, cancelable: true })
-    const touches = type === 'touchend' ? [] : [{ identifier: 0, clientX: 40, clientY: 60 }]
-    Object.defineProperty(event, 'touches', {
-      value: touches.map((touch) => ({ ...touch, target: surface }))
-    })
-    Object.defineProperty(event, 'target', { value: surface })
-    document.dispatchEvent(event)
-  }
+  surfaceTouch('touchstart', [{ x: 40, y: 60 }])
+  surfaceTouch('touchend', [])
 }
 
 // What a desktop pane snapshot looks like: normal-buffer scrollback, the alternate screen, the
@@ -103,7 +79,7 @@ describe('mobile mouse encoding proof', () => {
   ])('keeps %s encoding proven by a live write', (_name, mode, prefix) => {
     mouse.boot()
     mouse.activeTerminal().modes.mouseTrackingMode = 'any'
-    message({ type: 'write', data: `${ESC}[${mode}${ESC}[?1003h` })
+    sendToDocument({ type: 'write', data: `${ESC}[${mode}${ESC}[?1003h` })
     wheel()
     expect(mouse.terminalInputBytes()).toContain(`${ESC}${prefix}`)
   })
@@ -116,7 +92,7 @@ describe('mobile mouse encoding proof', () => {
 
   it('reports legacy wheel input for a program that enables tracking live without an encoding', () => {
     mouse.boot()
-    message({ type: 'write', data: `${ESC}[?1049h${ESC}[?1000h` })
+    sendToDocument({ type: 'write', data: `${ESC}[?1049h${ESC}[?1000h` })
     mouse.showAlternateBuffer()
     mouse.activeTerminal().modes.mouseTrackingMode = 'vt200'
     wheel()
@@ -125,8 +101,8 @@ describe('mobile mouse encoding proof', () => {
 
   it('forgets encoding proof on the next snapshot', () => {
     mouse.boot()
-    message({ type: 'write', data: `${ESC}[?1006l` })
-    message({ type: 'init', cols: 40, rows: 24, initialData: `${ESC}[?1003h` })
+    sendToDocument({ type: 'write', data: `${ESC}[?1006l` })
+    sendToDocument({ type: 'init', cols: 40, rows: 24, initialData: `${ESC}[?1003h` })
     mouse.activeTerminal().modes.mouseTrackingMode = 'any'
     wheel()
     expect(mouse.terminalInputBytes()).toBe('')

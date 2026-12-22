@@ -38,8 +38,7 @@ async function unhandledRejectionsWhile(run: () => void): Promise<unknown[]> {
   return seen
 }
 
-// Why: the mirror reports this key as written the moment it is noted, so a store write that
-// rejects must be handled where it is made. Nothing above it is holding a catch.
+// Nothing above the write holds a catch, so a rejection must be handled where it is made.
 describe('writeLastVisitedWorktree', () => {
   it('handles a store that refuses the write instead of leaving the rejection loose', async () => {
     storage.rejection = new Error('quota exceeded')
@@ -79,35 +78,29 @@ describe('last visited worktree repo', () => {
   })
 })
 
-// Why (F7): home's Resume card navigates off this record, so anything it accepts becomes a route.
+// Home's Resume card navigates off this record, so anything it accepts becomes a route.
 describe('readLastVisitedWorktreeRecord', () => {
-  it('reads a well-formed record', () => {
-    const raw = JSON.stringify({ hostId: 'host-1', worktreeId: 'repo-2::/tmp/worktree' })
+  const stored = (hostId: string, worktreeId?: unknown) => JSON.stringify({ hostId, worktreeId })
 
-    expect(readLastVisitedWorktreeRecord(raw)).toEqual({
+  it('reads a well-formed record', () => {
+    expect(readLastVisitedWorktreeRecord(stored('host-1', 'repo-2::/tmp/worktree'))).toEqual({
       hostId: 'host-1',
       worktreeId: 'repo-2::/tmp/worktree'
     })
   })
 
-  it('reads absent, truncated, and wrong-shaped payloads as no history', () => {
-    expect(readLastVisitedWorktreeRecord(null)).toBeNull()
-    expect(readLastVisitedWorktreeRecord('')).toBeNull()
-    expect(readLastVisitedWorktreeRecord('{"hostId":"host-1"')).toBeNull()
-    expect(readLastVisitedWorktreeRecord('null')).toBeNull()
-    expect(readLastVisitedWorktreeRecord('"a string"')).toBeNull()
-    expect(readLastVisitedWorktreeRecord(JSON.stringify({ hostId: 'host-1' }))).toBeNull()
-    expect(
-      readLastVisitedWorktreeRecord(JSON.stringify({ hostId: 'host-1', worktreeId: 42 }))
-    ).toBeNull()
-  })
-
-  it('rejects empty ids that would build a route to nowhere', () => {
-    expect(
-      readLastVisitedWorktreeRecord(JSON.stringify({ hostId: '', worktreeId: 'repo::/wt' }))
-    ).toBeNull()
-    expect(
-      readLastVisitedWorktreeRecord(JSON.stringify({ hostId: 'host-1', worktreeId: '' }))
-    ).toBeNull()
+  it.each([
+    [
+      'reads absent, truncated, and wrong-shaped payloads as no history',
+      [null, '', '{"hostId":"host-1"', 'null', '"a string"', stored('host-1'), stored('host-1', 42)]
+    ],
+    [
+      'rejects empty ids that would build a route to nowhere',
+      [stored('', 'repo::/wt'), stored('host-1', '')]
+    ]
+  ])('%s', (_name, payloads) => {
+    for (const raw of payloads) {
+      expect(readLastVisitedWorktreeRecord(raw), String(raw)).toBeNull()
+    }
   })
 })

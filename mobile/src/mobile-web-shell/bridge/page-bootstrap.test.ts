@@ -32,7 +32,6 @@ function createTarget(): PageMountTarget {
   return { dataset: {} }
 }
 
-/** The channel the shell's document-start script installs, as a double. */
 function installChannel(): { posted: string[]; deliver: (frame: unknown) => void } {
   const posted: string[] = []
   const channel: QuirkyBridgePageChannel = {
@@ -52,12 +51,10 @@ function installChannel(): { posted: string[]; deliver: (frame: unknown) => void
 
 type Mounted = { client: BridgeRpcClient; session: BridgeShellSession }
 
-/** Everything the page did to its document, in the order it did it. */
 type Page = {
   mounts: Mounted[]
   urls: string[]
   refusals: number
-  /** One list, because what matters is which came first: routing after a render is a render at `/`. */
   order: string[]
   client: BridgeRpcClient | null
 }
@@ -93,26 +90,28 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, 'quirkyBridge')
 })
 
+function opened() {
+  const channel = installChannel()
+  const target = createTarget()
+  return { channel, target, page: bootstrap(target) }
+}
+
+const { route: _route, ...WITHOUT_ROUTE } = INIT
+
 describe('the page bootstrap inside the shell', () => {
   it('asks for a session and does nothing to the document until the shell answers', () => {
-    const channel = installChannel()
-    const target = createTarget()
-    const page = bootstrap(target)
+    const { channel, target, page } = opened()
 
     expect(channel.posted.map((json) => JSON.parse(json).type)).toEqual(['ready'])
     expect(page.order).toEqual([])
     expect(target.dataset[PAGE_MOUNT_STATE_KEY]).toBeUndefined()
-    // The handshake keeps asking rather than waiting out an `init` that has been and gone, and
-    // still nothing is routed or mounted while it does.
     vi.advanceTimersByTime(5_000)
     expect(channel.posted.length).toBeGreaterThan(1)
     expect(page.order).toEqual([])
   })
 
   it('routes before it mounts, so the router never reads the one path no screen claims', () => {
-    const channel = installChannel()
-    const target = createTarget()
-    const page = bootstrap(target)
+    const { channel, target, page } = opened()
 
     channel.deliver(INIT)
 
@@ -126,8 +125,7 @@ describe('the page bootstrap inside the shell', () => {
   })
 
   it('carries the params the screen was opened with into the url it writes', () => {
-    const channel = installChannel()
-    const page = bootstrap(createTarget())
+    const { channel, page } = opened()
 
     channel.deliver({
       ...INIT,
@@ -152,9 +150,6 @@ describe('the page bootstrap inside the shell', () => {
       refuseUnroutedShell: () => {}
     })
 
-    // The throw does not leave the delivery (ruling 34 addendum): on iOS that would reject the
-    // host's post for an `init` the page had already taken, and the shell tracks nothing about
-    // posts, so nothing would ever send it again. The stamp is what a device log reads instead.
     expect(() => {
       channel.deliver(INIT)
     }).not.toThrow()
@@ -162,9 +157,7 @@ describe('the page bootstrap inside the shell', () => {
   })
 
   it('mounts one tree for one document, whatever the shell sends next', () => {
-    const channel = installChannel()
-    const target = createTarget()
-    const page = bootstrap(target)
+    const { channel, target, page } = opened()
 
     channel.deliver(INIT)
     channel.deliver({ ...INIT, sessionId: 'session-b', route: { pathname: '/h/host-b' } })
@@ -195,25 +188,19 @@ describe('the page bootstrap inside the shell', () => {
 
 describe('the page bootstrap under a shell that named no screen', () => {
   it('refuses instead of mounting the tree at a path no route claims', () => {
-    const channel = installChannel()
-    const target = createTarget()
-    const page = bootstrap(target)
+    const { channel, target, page } = opened()
 
-    const { route: _route, ...withoutRoute } = INIT
-    channel.deliver(withoutRoute)
+    channel.deliver(WITHOUT_ROUTE)
 
     expect(page.order).toEqual(['refuse'])
     expect(target.dataset[PAGE_MOUNT_STATE_KEY]).toBe('shell-too-old')
-    // Still stamped: the build it could not open is the fact worth reading off the document.
     expect(target.dataset[PAGE_BUILD_ID_KEY]).toBe('build-a')
   })
 
   it('does not go on waiting for a second init that says more', () => {
-    const channel = installChannel()
-    const page = bootstrap(createTarget())
+    const { channel, page } = opened()
 
-    const { route: _route, ...withoutRoute } = INIT
-    channel.deliver(withoutRoute)
+    channel.deliver(WITHOUT_ROUTE)
     channel.deliver(INIT)
 
     expect(page.order).toEqual(['refuse'])

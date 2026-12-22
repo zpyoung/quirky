@@ -1,8 +1,8 @@
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
 import type { Worktree } from './workspace-list-sections'
 import type { LoopWorktreeSummary } from '../../../src/shared/fork-loops/loop-types'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 import { areWorktreeListsEqual } from './worktree-list-snapshot'
 
 function agent(overrides: Partial<RuntimeWorktreeAgentRow> = {}): RuntimeWorktreeAgentRow {
@@ -30,162 +30,120 @@ function done(
 }
 
 function worktree(overrides: Partial<Worktree> = {}): Worktree {
-  const worktreePath = join('/tmp', 'quirky', 'worktrees', 'manta')
-  return {
-    worktreeId: `repo-1::${worktreePath}`,
-    repoId: 'repo-1',
-    repo: 'quirky',
-    branch: 'feature/mobile-lag',
-    displayName: 'manta',
+  return mobileWorktree({
     workspaceStatus: 'in-progress',
-    path: worktreePath,
     liveTerminalCount: 1,
     hasAttachedPty: true,
-    unread: false,
     lastOutputAt: 1234,
-    isPinned: false,
     isActive: false,
-    linkedPR: null,
-    linkedIssue: null,
-    linkedLinearIssue: null,
-    linkedGitLabMR: null,
-    linkedGitLabIssue: null,
-    comment: '',
     status: 'active',
     agents: [],
     ...overrides
-  }
+  })
 }
+
+type Change = [before: Partial<Worktree>, after: Partial<Worktree>]
+
+const child: Partial<Worktree> = { worktreeId: 'child', parentWorktreeId: 'parent' }
+const instanced: Partial<Worktree> = {
+  ...child,
+  worktreeInstanceId: 'child-instance',
+  lineageWorktreeInstanceId: 'child-instance',
+  parentWorktreeInstanceId: 'parent-instance'
+}
+const withAgent = (overrides: Partial<RuntimeWorktreeAgentRow> = {}): Partial<Worktree> => ({
+  agents: [agent(overrides)]
+})
 
 describe('areWorktreeListsEqual', () => {
   it('treats cloned snapshots with the same visible fields as equal', () => {
-    const first = [worktree({ agents: [agent()] })]
-    const second = [worktree({ agents: [agent()] })]
-
-    expect(areWorktreeListsEqual(first, second)).toBe(true)
+    expect(areWorktreeListsEqual([worktree(withAgent())], [worktree(withAgent())])).toBe(true)
   })
 
   it('detects order and field changes that affect the host list', () => {
-    const first = [worktree({ worktreeId: 'a' }), worktree({ worktreeId: 'b' })]
-    const reordered = [worktree({ worktreeId: 'b' }), worktree({ worktreeId: 'a' })]
-    const renamed = [
-      worktree({ worktreeId: 'a', displayName: 'renamed' }),
-      worktree({ worktreeId: 'b' })
+    const a = worktree({ worktreeId: 'a' })
+    const b = worktree({ worktreeId: 'b' })
+    const renamed = worktree({ worktreeId: 'a', displayName: 'renamed' })
+
+    expect(areWorktreeListsEqual([a, b], [b, a])).toBe(false)
+    expect(areWorktreeListsEqual([a, b], [renamed, b])).toBe(false)
+  })
+
+  it.each<[string, ...Change[]]>([
+    [
+      'detects host visibility field changes',
+      [{}, { isArchived: true }],
+      [{}, { isMainWorktree: true }],
+      [{}, { hasHostSidebarActivity: true }]
+    ],
+    [
+      'detects workspace status changes',
+      [{ workspaceStatus: 'in-progress' }, { workspaceStatus: 'in-review' }]
+    ],
+    [
+      'detects manual order changes',
+      [
+        { manualOrder: 10, sortOrder: 1 },
+        { manualOrder: 20, sortOrder: 1 }
+      ]
+    ],
+    [
+      'detects desktop ordering field changes',
+      [
+        { lastActivityAt: 10, createdAt: 1 },
+        { lastActivityAt: 20, createdAt: 1 }
+      ],
+      [
+        { lastActivityAt: 10, createdAt: 1 },
+        { lastActivityAt: 10, createdAt: 2 }
+      ]
+    ],
+    [
+      'detects resume host and terminal platform changes',
+      [{}, { hostId: 'ssh:box' }],
+      [{ terminalPlatform: 'darwin' }, { terminalPlatform: 'linux' }]
+    ],
+    [
+      'detects lineage changes',
+      [child, { ...child, parentWorktreeId: 'parent-b' }],
+      [child, { ...child, childWorktreeIds: ['grandchild'] }]
+    ],
+    [
+      'detects lineage instance changes',
+      [instanced, { ...instanced, parentWorktreeInstanceId: 'new-parent-instance' }]
+    ],
+    [
+      'detects agent status changes',
+      [withAgent({ state: 'working' }), withAgent({ state: 'waiting' })]
+    ],
+    [
+      'detects a verdict change that leaves the interrupted flag as it was',
+      [
+        withAgent({ state: 'done', mainAgent: done('success') }),
+        withAgent({ state: 'done', mainAgent: done('failure') })
+      ]
+    ],
+    [
+      'detects a main agent failing while its subagents keep the row working',
+      [withAgent(), withAgent({ mainAgent: done('failure') })]
+    ],
+    [
+      'detects monitoring mode changes within working',
+      [withAgent(), withAgent({ workingMode: 'monitoring' })]
+    ],
+    [
+      'detects workspace monitoring mode changes within working',
+      [{ status: 'working' }, { status: 'working', workingMode: 'monitoring' }]
     ]
-
-    expect(areWorktreeListsEqual(first, reordered)).toBe(false)
-    expect(areWorktreeListsEqual(first, renamed)).toBe(false)
-  })
-
-  it('detects host visibility field changes', () => {
-    expect(areWorktreeListsEqual([worktree()], [worktree({ isArchived: true })])).toBe(false)
-    expect(areWorktreeListsEqual([worktree()], [worktree({ isMainWorktree: true })])).toBe(false)
-    expect(areWorktreeListsEqual([worktree()], [worktree({ hasHostSidebarActivity: true })])).toBe(
-      false
-    )
-  })
-
-  it('detects workspace status changes', () => {
-    expect(
-      areWorktreeListsEqual(
-        [worktree({ workspaceStatus: 'in-progress' })],
-        [worktree({ workspaceStatus: 'in-review' })]
-      )
-    ).toBe(false)
-  })
-
-  it('detects manual order changes', () => {
-    expect(
-      areWorktreeListsEqual(
-        [worktree({ manualOrder: 10, sortOrder: 1 })],
-        [worktree({ manualOrder: 20, sortOrder: 1 })]
-      )
-    ).toBe(false)
-  })
-
-  it('detects desktop ordering field changes', () => {
-    expect(
-      areWorktreeListsEqual(
-        [worktree({ lastActivityAt: 10, createdAt: 1 })],
-        [worktree({ lastActivityAt: 20, createdAt: 1 })]
-      )
-    ).toBe(false)
-    expect(
-      areWorktreeListsEqual(
-        [worktree({ lastActivityAt: 10, createdAt: 1 })],
-        [worktree({ lastActivityAt: 10, createdAt: 2 })]
-      )
-    ).toBe(false)
-  })
-
-  it('detects resume host and terminal platform changes', () => {
-    expect(areWorktreeListsEqual([worktree()], [worktree({ hostId: 'ssh:box' })])).toBe(false)
-    expect(
-      areWorktreeListsEqual(
-        [worktree({ terminalPlatform: 'darwin' })],
-        [worktree({ terminalPlatform: 'linux' })]
-      )
-    ).toBe(false)
-  })
-
-  it('detects lineage changes', () => {
-    const base = worktree({ worktreeId: 'child', parentWorktreeId: 'parent-a' })
-    const changedParent = worktree({ worktreeId: 'child', parentWorktreeId: 'parent-b' })
-    const changedChildren = worktree({
-      worktreeId: 'child',
-      parentWorktreeId: 'parent-a',
-      childWorktreeIds: ['grandchild']
-    })
-
-    expect(areWorktreeListsEqual([base], [changedParent])).toBe(false)
-    expect(areWorktreeListsEqual([base], [changedChildren])).toBe(false)
-  })
-
-  it('detects lineage instance changes', () => {
-    const base = worktree({
-      worktreeId: 'child',
-      parentWorktreeId: 'parent',
-      worktreeInstanceId: 'child-instance',
-      lineageWorktreeInstanceId: 'child-instance',
-      parentWorktreeInstanceId: 'parent-instance'
-    })
-    const changedParentInstance = worktree({
-      worktreeId: 'child',
-      parentWorktreeId: 'parent',
-      worktreeInstanceId: 'child-instance',
-      lineageWorktreeInstanceId: 'child-instance',
-      parentWorktreeInstanceId: 'new-parent-instance'
-    })
-
-    expect(areWorktreeListsEqual([base], [changedParentInstance])).toBe(false)
-  })
-
-  it('detects agent status changes', () => {
-    const first = [worktree({ agents: [agent({ state: 'working' })] })]
-    const second = [worktree({ agents: [agent({ state: 'waiting' })] })]
-
-    expect(areWorktreeListsEqual(first, second)).toBe(false)
-  })
-
-  it('detects a verdict change that leaves the interrupted flag as it was', () => {
-    const first = [worktree({ agents: [agent({ state: 'done', mainAgent: done('success') })] })]
-    const second = [worktree({ agents: [agent({ state: 'done', mainAgent: done('failure') })] })]
-
-    expect(areWorktreeListsEqual(first, second)).toBe(false)
-  })
-
-  it('detects a main agent failing while its subagents keep the row working', () => {
-    const first = [worktree({ agents: [agent({ state: 'working' })] })]
-    const second = [worktree({ agents: [agent({ state: 'working', mainAgent: done('failure') })] })]
-
-    expect(areWorktreeListsEqual(first, second)).toBe(false)
+  ])('%s', (_name, ...changes) => {
+    for (const [before, after] of changes) {
+      expect(areWorktreeListsEqual([worktree(before)], [worktree(after)])).toBe(false)
+    }
   })
 
   it('detects the main agent clock moving, which dates a failure', () => {
     const at = (stateStartedAt: number) => [
-      worktree({
-        agents: [agent({ state: 'working', mainAgent: done('failure', stateStartedAt) })]
-      })
+      worktree(withAgent({ mainAgent: done('failure', stateStartedAt) }))
     ]
 
     expect(areWorktreeListsEqual(at(1), at(2))).toBe(false)
@@ -195,32 +153,16 @@ describe('areWorktreeListsEqual', () => {
   // The host drops Stopping on letting go of a session without moving any clock the row carries.
   it("detects the host's Stopping coming and going with nothing else moved", () => {
     const stopping = (value: boolean) => [
-      worktree({
-        agents: [
-          agent({
-            mainAgent: { state: 'working', stateStartedAt: 1, ...(value ? { stopping: true } : {}) }
-          })
-        ]
-      })
+      worktree(
+        withAgent({
+          mainAgent: { state: 'working', stateStartedAt: 1, ...(value ? { stopping: true } : {}) }
+        })
+      )
     ]
 
     expect(areWorktreeListsEqual(stopping(false), stopping(true))).toBe(false)
     expect(areWorktreeListsEqual(stopping(true), stopping(false))).toBe(false)
     expect(areWorktreeListsEqual(stopping(true), stopping(true))).toBe(true)
-  })
-
-  it('detects monitoring mode changes within working', () => {
-    const first = [worktree({ agents: [agent({ state: 'working' })] })]
-    const second = [worktree({ agents: [agent({ state: 'working', workingMode: 'monitoring' })] })]
-
-    expect(areWorktreeListsEqual(first, second)).toBe(false)
-  })
-
-  it('detects workspace monitoring mode changes within working', () => {
-    const first = [worktree({ status: 'working' })]
-    const second = [worktree({ status: 'working', workingMode: 'monitoring' })]
-
-    expect(areWorktreeListsEqual(first, second)).toBe(false)
   })
 
   describe('loop summaries', () => {

@@ -1,42 +1,76 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { createElement, type ComponentProps } from 'react'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MobileHostCard } from './MobileHostCard'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import {
   recordHostDescriptor,
   resetHostDescriptorStoreForTests
 } from '../transport/host-descriptor-store'
+import type { HostProfile } from '../transport/types'
+import {
+  markHomeWorktreeCatalogUnavailable,
+  type HostWorktreeInfo
+} from '../worktree/home-worktree-info'
+import { MobileHostCard } from './MobileHostCard'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('./StatusDot', () => ({ StatusDot: 'StatusDot' }))
 
-vi.mock('lucide-react-native', () => ({
-  Monitor: 'Monitor',
-  MoreVertical: 'MoreVertical'
-}))
+const desk: HostProfile = {
+  id: 'desk',
+  name: 'Desk',
+  endpoint: 'ws://192.168.1.2:6768',
+  deviceToken: 'token',
+  publicKeyB64: 'key',
+  lastConnected: 1
+}
+const loaded: HostWorktreeInfo = {
+  hostId: 'desk',
+  totalWorktrees: 12,
+  activeCount: 2,
+  lastActiveWorktree: null,
+  countsProvenAt: Date.now()
+}
 
-vi.mock('./StatusDot', () => ({
-  StatusDot: 'StatusDot'
-}))
+type CardProps = ComponentProps<typeof MobileHostCard>
 
-function suppressRendererDeprecation() {
-  return vi.spyOn(console, 'error').mockImplementation((...args) => {
+/** Mounts the card, failing on any console error other than the renderer's deprecation notice. */
+async function renderCard(overrides: Partial<CardProps> = {}): Promise<ReactTestRenderer> {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
     if (typeof args[0] !== 'string' || !args[0].includes('react-test-renderer is deprecated')) {
       throw new Error(String(args[0]))
     }
   })
+  const renderer = await mountTreeAsync(
+    createElement(MobileHostCard, {
+      host: desk,
+      state: 'connected',
+      verdict: { kind: 'normal', label: 'Connected' },
+      path: 'lan',
+      onPress: vi.fn(),
+      onLongPress: vi.fn(),
+      onOpenActions: vi.fn(),
+      ...overrides
+    })
+  )
+  consoleError.mockRestore()
+  return renderer
+}
+
+const ofType = (renderer: ReactTestRenderer, type: string) =>
+  renderer.root.findAll((node) => String(node.type) === type)
+const pressables = (renderer: ReactTestRenderer) => ofType(renderer, 'Pressable')
+const joinedTexts = (renderer: ReactTestRenderer) =>
+  ofType(renderer, 'Text').map((node) => node.children.join(''))
+
+async function cardLines(overrides: Partial<CardProps> = {}): Promise<string[]> {
+  const renderer = await renderCard(overrides)
+  return ofType(renderer, 'Text').flatMap((node) =>
+    node.children.filter((child) => typeof child === 'string')
+  )
 }
 
 describe('MobileHostCard', () => {
-  let renderer: ReactTestRenderer | null = null
-
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     resetHostDescriptorStoreForTests()
     vi.restoreAllMocks()
   })
@@ -45,30 +79,15 @@ describe('MobileHostCard', () => {
     const onPress = vi.fn()
     const onLongPress = vi.fn()
     const onOpenActions = vi.fn()
-    const consoleError = suppressRendererDeprecation()
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Desk',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'disconnected',
-          verdict: { kind: 'normal', label: 'Disconnected' },
-          path: 'lan',
-          onPress,
-          onLongPress,
-          onOpenActions
-        })
-      )
+    const renderer = await renderCard({
+      state: 'disconnected',
+      verdict: { kind: 'normal', label: 'Disconnected' },
+      onPress,
+      onLongPress,
+      onOpenActions
     })
-    consoleError.mockRestore()
 
-    const buttons = renderer.root.findAllByType('Pressable')
+    const buttons = pressables(renderer)
     expect(buttons).toHaveLength(2)
     expect(buttons[0].props.accessibilityRole).toBe('button')
     expect(buttons[0].props.accessibilityLabel).toBe('Open Desk, Disconnected')
@@ -76,8 +95,8 @@ describe('MobileHostCard', () => {
     expect(buttons[1].props.accessibilityLabel).toBe('Actions for Desk')
     expect(buttons[1].props.hitSlop).toBe(8)
     expect(buttons[1].props.style({ pressed: false })[0]).toMatchObject({ width: 40, height: 40 })
-    expect(renderer.root.findAllByType('MoreVertical')).toHaveLength(1)
-    expect(renderer.root.findAllByType('ChevronRight')).toHaveLength(0)
+    expect(ofType(renderer, 'MoreVertical')).toHaveLength(1)
+    expect(ofType(renderer, 'ChevronRight')).toHaveLength(0)
 
     act(() => buttons[1].props.onPress())
     expect(onOpenActions).toHaveBeenCalledOnce()
@@ -90,102 +109,40 @@ describe('MobileHostCard', () => {
   })
 
   it('announces the connection path without the visual separator', async () => {
-    const consoleError = suppressRendererDeprecation()
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Desk',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'connected',
-          verdict: { kind: 'normal', label: 'Connected' },
-          path: 'tailscale',
-          worktreeInfo: {
-            hostId: 'desk',
-            totalWorktrees: 3,
-            activeCount: 2,
-            lastActiveWorktree: null,
-            countsProvenAt: Date.now()
-          },
-          onPress: vi.fn(),
-          onLongPress: vi.fn(),
-          onOpenActions: vi.fn()
-        })
-      )
+    const renderer = await renderCard({
+      path: 'tailscale',
+      worktreeInfo: { ...loaded, totalWorktrees: 3 }
     })
-    consoleError.mockRestore()
 
-    const navigationButton = renderer.root.findAllByType('Pressable')[0]
-    expect(navigationButton.props.accessibilityLabel).toBe(
+    expect(pressables(renderer)[0].props.accessibilityLabel).toBe(
       'Open Desk, Connected, Direct via Tailscale, 3 worktrees, 2 active'
     )
   })
 
   it('keeps a phone rename above a disagreeing machine descriptor', async () => {
-    const consoleError = suppressRendererDeprecation()
     recordHostDescriptor('desk', { machineName: 'm4airs-Air', platform: 'darwin' })
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Studio-Low Spec',
-            personalName: 'Studio-Low Spec',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'connected',
-          verdict: { kind: 'normal', label: 'Connected' },
-          path: 'lan',
-          onPress: vi.fn(),
-          onLongPress: vi.fn(),
-          onOpenActions: vi.fn()
-        })
-      )
+    const renderer = await renderCard({
+      host: { ...desk, name: 'Studio-Low Spec', personalName: 'Studio-Low Spec' }
     })
-    consoleError.mockRestore()
 
-    const texts = renderer.root.findAllByType('Text').map((node) => node.children.join(''))
+    const texts = joinedTexts(renderer)
     expect(texts).toContain('Studio-Low Spec')
     expect(texts).toContain('macOS · m4airs-Air')
   })
 
   it('titles an unrenamed host with the live machine name before its stored name catches up', async () => {
     // The desktop was renamed; the stored `name` still holds the old machine name until reload.
-    const consoleError = suppressRendererDeprecation()
     recordHostDescriptor('desk', { machineName: 'Studio 2', platform: 'darwin' })
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Studio',
-            lastKnownMachineName: 'Studio',
-            lastKnownHostPlatform: 'darwin',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'connected',
-          verdict: { kind: 'normal', label: 'Connected' },
-          path: 'lan',
-          onPress: vi.fn(),
-          onLongPress: vi.fn(),
-          onOpenActions: vi.fn()
-        })
-      )
+    const renderer = await renderCard({
+      host: {
+        ...desk,
+        name: 'Studio',
+        lastKnownMachineName: 'Studio',
+        lastKnownHostPlatform: 'darwin'
+      }
     })
-    consoleError.mockRestore()
 
-    const texts = renderer.root.findAllByType('Text').map((node) => node.children.join(''))
+    const texts = joinedTexts(renderer)
     expect(texts).toContain('Studio 2')
     expect(texts).toContain('macOS')
     expect(texts).not.toContain('Studio')
@@ -193,142 +150,126 @@ describe('MobileHostCard', () => {
 
   it('shows the stored descriptor when the host is offline, as after a restart', async () => {
     // No live descriptor is recorded: the row has only what the stored profile carries.
-    const consoleError = suppressRendererDeprecation()
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Desk',
-            personalName: 'Desk',
-            lastKnownMachineName: 'm4airs-Air',
-            lastKnownHostPlatform: 'darwin',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'disconnected',
-          verdict: { kind: 'normal', label: 'Disconnected' },
-          path: 'lan',
-          onPress: vi.fn(),
-          onLongPress: vi.fn(),
-          onOpenActions: vi.fn()
-        })
-      )
+    const renderer = await renderCard({
+      host: {
+        ...desk,
+        personalName: 'Desk',
+        lastKnownMachineName: 'm4airs-Air',
+        lastKnownHostPlatform: 'darwin'
+      },
+      state: 'disconnected',
+      verdict: { kind: 'normal', label: 'Disconnected' }
     })
-    consoleError.mockRestore()
 
-    expect(renderer.root.findAllByType('Text').map((node) => node.children.join(''))).toContain(
-      'macOS · m4airs-Air'
-    )
+    expect(joinedTexts(renderer)).toContain('macOS · m4airs-Air')
   })
 
   it('collapses the machine name into the OS line when it is the shown name', async () => {
-    const consoleError = suppressRendererDeprecation()
     recordHostDescriptor('desk', { machineName: 'Desk', platform: 'darwin' })
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Desk',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'connected',
-          verdict: { kind: 'normal', label: 'Connected' },
-          path: 'lan',
-          onPress: vi.fn(),
-          onLongPress: vi.fn(),
-          onOpenActions: vi.fn()
-        })
-      )
-    })
-    consoleError.mockRestore()
+    const texts = joinedTexts(await renderCard())
 
-    const texts = renderer.root.findAllByType('Text').map((node) => node.children.join(''))
     expect(texts).toContain('macOS')
     expect(texts).not.toContain('macOS · Desk')
   })
 
   it('preserves the connected worktree-catalog failure state', async () => {
-    const consoleError = suppressRendererDeprecation()
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Desk',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'connected',
-          verdict: { kind: 'normal', label: 'Connected' },
-          path: 'tailscale',
-          worktreeInfo: {
-            hostId: 'desk',
-            totalWorktrees: 0,
-            activeCount: 0,
-            lastActiveWorktree: null,
-            catalogUnavailable: true
-          },
-          onPress: vi.fn(),
-          onLongPress: vi.fn(),
-          onOpenActions: vi.fn()
-        })
-      )
+    const renderer = await renderCard({
+      path: 'tailscale',
+      worktreeInfo: {
+        hostId: 'desk',
+        totalWorktrees: 0,
+        activeCount: 0,
+        lastActiveWorktree: null,
+        catalogUnavailable: true
+      }
     })
-    consoleError.mockRestore()
 
-    const navigationButton = renderer.root.findAllByType('Pressable')[0]
-    expect(navigationButton.props.accessibilityLabel).toBe(
+    expect(pressables(renderer)[0].props.accessibilityLabel).toBe(
       'Open Desk, Connected, Direct via Tailscale, Worktree list unavailable'
     )
     expect(
-      renderer.root
-        .findAllByType('Text')
-        .some((node) => node.children.includes('Worktree list unavailable'))
+      ofType(renderer, 'Text').some((node) => node.children.includes('Worktree list unavailable'))
     ).toBe(true)
   })
 
   it('renders the verdict detail as a second line and announces it', async () => {
-    const consoleError = suppressRendererDeprecation()
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHostCard, {
-          host: {
-            id: 'desk',
-            name: 'Host 1',
-            endpoint: 'ws://192.168.1.2:6768',
-            deviceToken: 'token',
-            publicKeyB64: 'key',
-            lastConnected: 1
-          },
-          state: 'connecting',
-          verdict: {
-            kind: 'unreachable',
-            label: 'Host 1 is offline',
-            reason: 'never-connected',
-            detail: "Check it's awake, Quirky is running, and you're signed in"
-          },
-          path: 'lan',
-          onPress: vi.fn(),
-          onLongPress: vi.fn(),
-          onOpenActions: vi.fn()
-        })
-      )
+    const detail = "Check it's awake, Quirky is running, and you're signed in"
+    const renderer = await renderCard({
+      host: { ...desk, name: 'Host 1' },
+      state: 'connecting',
+      verdict: {
+        kind: 'unreachable',
+        label: 'Host 1 is offline',
+        reason: 'never-connected',
+        detail
+      }
     })
-    consoleError.mockRestore()
 
-    const texts = renderer.root.findAllByType('Text').map((node) => node.props.children)
-    expect(texts).toContainEqual("Check it's awake, Quirky is running, and you're signed in")
-    expect(renderer.root.findAllByType('Pressable')[0]?.props.accessibilityLabel).toBe(
-      "Open Host 1, Host 1 is offline, Check it's awake, Quirky is running, and you're signed in"
+    const texts = ofType(renderer, 'Text').map((node) => node.props.children)
+    expect(texts).toContainEqual(detail)
+    expect(pressables(renderer)[0]?.props.accessibilityLabel).toBe(
+      `Open Host 1, Host 1 is offline, ${detail}`
     )
+  })
+
+  it.each([
+    ['renders the counts the host proved', loaded, '12 worktrees · 2 active'],
+    // The caller once dropped the counts the failure path deliberately preserved.
+    [
+      'keeps rendering the last proven counts after a failed refresh',
+      markHomeWorktreeCatalogUnavailable(loaded, 'desk'),
+      'Last known: 12 worktrees · 2 active'
+    ],
+    [
+      'never asserts a count for a catalog that failed with nothing proven',
+      markHomeWorktreeCatalogUnavailable(undefined, 'desk'),
+      'Worktree list unavailable'
+    ]
+  ])('%s', async (_name, worktreeInfo, line) => {
+    expect(await cardLines({ worktreeInfo })).toContain(line)
+  })
+
+  it.each<[string, Partial<CardProps>]>([
+    [
+      'leaves an idle disconnected host unlabelled',
+      { state: 'disconnected', verdict: { kind: 'normal', label: 'Disconnected' } }
+    ],
+    [
+      'does not guess a direct path before the dial resolves',
+      { state: 'connecting', verdict: { kind: 'normal', label: 'Connecting…' } }
+    ]
+  ])('%s', async (_name, props) => {
+    expect(await cardLines(props)).not.toContain(' · Direct · LAN')
+  })
+
+  it('shows no worktree line before the first read lands', async () => {
+    const lines = await cardLines()
+
+    expect(lines).not.toContain('0 worktrees')
+    expect(lines).not.toContain('Worktree list unavailable')
+  })
+
+  it('offers re-pairing when the credential is missing', async () => {
+    const lines = await cardLines({
+      worktreeInfo: loaded,
+      verdict: { kind: 'auth-failed', label: 'Pairing invalid' },
+      credentialStatus: 'missing'
+    })
+
+    expect(lines).toContain('Pairing invalid')
+    expect(lines).toContain('Tap to re-pair with your desktop')
+    expect(lines).not.toContain('12 worktrees · 2 active')
+  })
+
+  it('offers a retry without declaring a transient read failure invalid', async () => {
+    const lines = await cardLines({
+      state: 'disconnected',
+      verdict: { kind: 'normal', label: 'Disconnected' },
+      credentialStatus: 'temporarily-unavailable'
+    })
+
+    expect(lines).toContain('Pairing temporarily unavailable')
+    expect(lines).toContain('Unlock your phone, then tap to retry')
+    expect(lines).not.toContain('Pairing invalid')
   })
 })

@@ -1,16 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import type { RpcResponse } from '../transport/types'
 import { createMobileStructuredAgentSession } from './mobile-structured-agent-session-launch'
 import { mobileCreatedStructuredSession } from './mobile-created-structured-sessions'
-
-function clientReturning(
-  ...responses: unknown[]
-): RpcClient & { sendRequest: ReturnType<typeof vi.fn> } {
-  let responseIndex = 0
-  const sendRequest = vi.fn(async () => responses[responseIndex++])
-  return { sendRequest } as unknown as RpcClient & { sendRequest: ReturnType<typeof vi.fn> }
-}
 
 const acceptedCreateResult = {
   ok: true,
@@ -35,7 +28,36 @@ const acceptedCreateResult = {
     unconfirmedClientMessageIds: []
   }
 }
-const acceptedCreate = { ok: true, result: acceptedCreateResult }
+const SUPPORTED = rpcOk({ supported: true })
+const CREATED = rpcOk(acceptedCreateResult)
+const PAYLOAD_FINGERPRINT = /^[0-9a-f]{64}$/
+
+const clientReturning = (...responses: RpcResponse[]) => rpcTestClient(responses)
+const launch = (client: ReturnType<typeof rpcTestClient>, agent: 'codex' | 'claude' = 'codex') =>
+  createMobileStructuredAgentSession(client, 'workspace-1', agent)
+const methodsSent = (client: ReturnType<typeof rpcTestClient>) =>
+  client.sendRequest.mock.calls.map(([method]) => method)
+
+/** A refusal as the RPC error itself, or nested in an accepted mutation envelope. */
+function refusalAt(location: string, refusal: Record<string, unknown>): RpcResponse {
+  return location === 'nested'
+    ? rpcOk({ ok: false, refusal })
+    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the malformed-message rows are exactly what the launcher must tolerate.
+      ({ ...rpcFail(''), error: refusal } as ReturnType<typeof rpcFail>)
+}
+
+/** A create that keeps throwing `errors` after the host confirms support. */
+function throwingCreate(...errors: Error[]) {
+  const client = clientReturning(SUPPORTED)
+  client.sendRequest.mockResolvedValueOnce(SUPPORTED)
+  for (const error of errors.slice(0, -1)) {
+    client.sendRequest.mockRejectedValueOnce(error)
+  }
+  client.sendRequest.mockRejectedValue(errors.at(-1))
+  return client
+}
+
+const responseLost = () => markRpcDeliveryUnknown(new Error('response lost'))
 
 describe('mobile structured agent-session launch', () => {
   it.each([false, true])(
@@ -47,54 +69,63 @@ describe('mobile structured agent-session launch', () => {
         message,
         details: { reason: 'notSignedIn' }
       }
-      const client = clientReturning(
-        { ok: true, result: { supported: true } },
-        nested ? { ok: true, result: { ok: false, refusal } } : { ok: false, error: refusal }
+      const result = await launch(
+        clientReturning(SUPPORTED, refusalAt(nested ? 'nested' : 'top-level', refusal))
       )
-      const result = await createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
       expect(result).toEqual({ kind: 'unknown', message })
       expect(
         result.kind !== 'created' && result.kind !== 'unsupported' && result.message
       ).not.toContain('send your message again')
     }
   )
-  it('creates through the structured agent-session intent after support is confirmed', async () => {
-    const client = clientReturning({ ok: true, result: { supported: true } }, acceptedCreate)
 
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-    ).resolves.toMatchObject({
-      kind: 'created',
-      sessionId: expect.stringMatching(/^codex_[A-Za-z0-9_]{8,128}$/)
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(1, 'agentSession.createSupport', {
-      worktree: 'id:workspace-1',
-      agent: 'codex'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(
-      2,
-      'agentSession.create',
-      expect.objectContaining({
+  it.each(['codex', 'claude'] as const)(
+    'creates a %s session through the structured intent after support is confirmed',
+    async (agent) => {
+      const sessionId = expect.stringMatching(new RegExp(`^${agent}_[A-Za-z0-9_]{8,128}$`))
+      const client = clientReturning(
+        SUPPORTED,
+        rpcOk({
+          ...acceptedCreateResult,
+          value: { ...acceptedCreateResult.value, sessionId: `${agent}_session_1` }
+        })
+      )
+
+      await expect(launch(client, agent)).resolves.toMatchObject({
+        kind: 'created',
+        sessionId: agent === 'claude' ? 'claude_session_1' : sessionId
+      })
+      expect(client.sendRequest).toHaveBeenNthCalledWith(1, 'agentSession.createSupport', {
         worktree: 'id:workspace-1',
-        agent: 'codex',
-        envelope: expect.objectContaining({ expectedRuntimeFence: null })
-      }),
-      expect.objectContaining({ budgetSpansConnect: true })
-    )
-    const params = client.sendRequest.mock.calls[1]?.[1] as {
-      envelope: { sessionId: string; payloadFingerprint: string }
-      worktree: string
-      agent: 'codex'
+        agent
+      })
+      expect(client.sendRequest).toHaveBeenNthCalledWith(
+        2,
+        'agentSession.create',
+        expect.objectContaining({
+          worktree: 'id:workspace-1',
+          agent,
+          envelope: expect.objectContaining({
+            sessionId,
+            expectedRuntimeFence: null,
+            payloadFingerprint: expect.stringMatching(PAYLOAD_FINGERPRINT)
+          })
+        }),
+        expect.objectContaining({ budgetSpansConnect: true })
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the create params were matched above.
+      const params = client.sendRequest.mock.calls[1]?.[1] as { envelope: { sessionId: string } }
+      // Its picker treats it as a new chat, as the desktop does one its own view launched.
+      expect(mobileCreatedStructuredSession(params.envelope.sessionId)).toEqual({
+        worktree: 'id:workspace-1'
+      })
     }
-    expect(params.envelope.payloadFingerprint).toMatch(/^[0-9a-f]{64}$/)
-    expect(params.envelope.sessionId).toMatch(/^codex_[A-Za-z0-9_]{8,128}$/)
-  })
+  )
 
   it('continues saved history without sending an opening message, and refuses a retired host before create', async () => {
-    const support = { ok: true, result: { supported: true } }
     const source = { providerSessionId: 'saved-conversation' }
-    const client = clientReturning(support, acceptedCreate)
-    const retired = clientReturning(support, acceptedCreate)
+    const client = clientReturning(SUPPORTED, CREATED)
+    const retired = clientReturning(SUPPORTED, CREATED)
     await expect(
       createMobileStructuredAgentSession(client, 'workspace-1', 'codex', {
         source,
@@ -112,82 +143,38 @@ describe('mobile structured agent-session launch', () => {
         }
       })
     ).rejects.toThrow('History host changed')
-    expect(retired.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'agentSession.createSupport'
-    ])
-  })
-
-  it('creates a Claude session through the same envelope, keyed to the claude provider', async () => {
-    const client = clientReturning(
-      { ok: true, result: { supported: true } },
-      {
-        ok: true,
-        result: {
-          ...acceptedCreateResult,
-          value: { ...acceptedCreateResult.value, sessionId: 'claude_session_1' }
-        }
-      }
-    )
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'claude')
-    ).resolves.toMatchObject({ kind: 'created', sessionId: 'claude_session_1' })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(1, 'agentSession.createSupport', {
-      worktree: 'id:workspace-1',
-      agent: 'claude'
-    })
-    const params = client.sendRequest.mock.calls[1]?.[1] as {
-      envelope: { sessionId: string; payloadFingerprint: string }
-      agent: string
-    }
-    expect(params.agent).toBe('claude')
-    expect(params.envelope.sessionId).toMatch(/^claude_[A-Za-z0-9_]{8,128}$/)
-    expect(params.envelope.payloadFingerprint).toMatch(/^[0-9a-f]{64}$/)
-    // Its picker treats it as a new chat, as the desktop does one its own view launched.
-    expect(mobileCreatedStructuredSession(params.envelope.sessionId)).toEqual({
-      worktree: 'id:workspace-1'
-    })
+    expect(methodsSent(retired)).toEqual(['agentSession.createSupport'])
   })
 
   it('names the refusing agent in the failure copy rather than always saying Codex', async () => {
-    const client = clientReturning(
-      { ok: true, result: { supported: true } },
-      // A definitive refusal is the only path that reaches the failure copy; anything else
-      // stays unknown and never renders a message.
-      { ok: false, error: { code: 'method_not_found', message: '' } }
-    )
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'claude')
-    ).resolves.toEqual({ kind: 'failed', message: 'Could not open Claude chat.' })
+    // Only a definitive refusal reaches the failure copy.
+    const client = clientReturning(SUPPORTED, rpcFail('', 'method_not_found'))
+    await expect(launch(client, 'claude')).resolves.toEqual({
+      kind: 'failed',
+      message: 'Could not open Claude chat.'
+    })
   })
 
   it('reports unsupported without creating a terminal when the structured path is unavailable', async () => {
-    const client = clientReturning({ ok: true, result: { supported: false, reason: 'remote' } })
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-    ).resolves.toEqual({
-      kind: 'unsupported',
-      reason: 'remote'
-    })
+    const client = clientReturning(rpcOk({ supported: false, reason: 'remote' }))
+    await expect(launch(client)).resolves.toEqual({ kind: 'unsupported', reason: 'remote' })
     expect(client.sendRequest).toHaveBeenCalledTimes(1)
   })
 
   it('retries a transient unresolved worktree before deciding structured support', async () => {
     vi.useFakeTimers()
     const client = clientReturning(
-      { ok: false, error: { code: 'selector_not_found', message: 'Selector not found' } },
-      { ok: true, result: { supported: true } },
-      acceptedCreate
+      rpcFail('Selector not found', 'selector_not_found'),
+      SUPPORTED,
+      CREATED
     )
 
     try {
-      const result = createMobileStructuredAgentSession(client, 'workspace-1', 'claude')
+      const result = launch(client, 'claude')
       await vi.runAllTimersAsync()
 
       await expect(result).resolves.toMatchObject({ kind: 'created' })
-      expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
+      expect(methodsSent(client)).toEqual([
         'agentSession.createSupport',
         'agentSession.createSupport',
         'agentSession.create'
@@ -198,31 +185,25 @@ describe('mobile structured agent-session launch', () => {
   })
 
   it('does not retry a support failure unrelated to worktree resolution', async () => {
-    const client = clientReturning({
-      ok: false,
-      error: { code: 'runtime_busy', message: 'Runtime busy' }
-    })
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'claude')
-    ).resolves.toEqual({ kind: 'unsupported' })
+    const client = clientReturning(rpcFail('Runtime busy', 'runtime_busy'))
+    await expect(launch(client, 'claude')).resolves.toEqual({ kind: 'unsupported' })
     expect(client.sendRequest).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps an unknown create outcome distinct so callers do not create a duplicate terminal', async () => {
-    const client = clientReturning({ ok: true, result: { supported: true } })
-    client.sendRequest.mockImplementationOnce(async () => ({
-      ok: true,
-      result: { supported: true }
-    }))
-    client.sendRequest.mockRejectedValue(markRpcDeliveryUnknown(new Error('response lost')))
+  it.each([
+    [
+      'keeps an unknown create outcome distinct so callers do not create a duplicate terminal',
+      responseLost()
+    ],
+    [
+      'never creates a legacy sibling after an unclassified create exception',
+      new Error('internal error after commit')
+    ]
+  ])('%s', async (_name, error) => {
+    const client = throwingCreate(error)
 
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-    ).resolves.toMatchObject({
-      kind: 'unknown'
-    })
-    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
+    await expect(launch(client)).resolves.toMatchObject({ kind: 'unknown' })
+    expect(methodsSent(client)).toEqual([
       'agentSession.createSupport',
       'agentSession.create',
       'agentSession.create'
@@ -231,160 +212,54 @@ describe('mobile structured agent-session launch', () => {
   })
 
   it('keeps the outcome unknown when the idempotent retry cannot be sent', async () => {
-    const client = clientReturning({ ok: true, result: { supported: true } })
-    client.sendRequest.mockImplementationOnce(async () => ({
-      ok: true,
-      result: { supported: true }
-    }))
-    client.sendRequest.mockRejectedValueOnce(markRpcDeliveryUnknown(new Error('response lost')))
-    client.sendRequest.mockRejectedValueOnce(new Error('connection interrupted'))
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-    ).resolves.toMatchObject({
-      kind: 'unknown'
-    })
-  })
-
-  it('never creates a legacy sibling after an unclassified create exception', async () => {
-    const client = clientReturning({ ok: true, result: { supported: true } })
-    client.sendRequest.mockImplementationOnce(async () => ({
-      ok: true,
-      result: { supported: true }
-    }))
-    client.sendRequest.mockRejectedValue(new Error('internal error after commit'))
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-    ).resolves.toMatchObject({
-      kind: 'unknown'
-    })
-    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'agentSession.createSupport',
-      'agentSession.create',
-      'agentSession.create'
-    ])
-    expect(client.sendRequest.mock.calls[1]?.[1]).toBe(client.sendRequest.mock.calls[2]?.[1])
+    const client = throwingCreate(responseLost(), new Error('connection interrupted'))
+    await expect(launch(client)).resolves.toMatchObject({ kind: 'unknown' })
   })
 
   it('treats malformed structured responses as unknown', async () => {
-    const client = clientReturning(
-      { ok: true, result: { supported: true } },
-      { ok: true, result: { ok: true, value: { sessionId: '' } } }
-    )
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-    ).resolves.toMatchObject({
-      kind: 'unknown'
-    })
+    const client = clientReturning(SUPPORTED, rpcOk({ ok: true, value: { sessionId: '' } }))
+    await expect(launch(client)).resolves.toMatchObject({ kind: 'unknown' })
   })
 
   describe.each(['top-level', 'nested'])('%s refusal messages', (location) => {
-    function refusalClient(message: unknown) {
-      const refusal = { code: 'method_not_found', ...(message === undefined ? {} : { message }) }
-      return clientReturning(
-        { ok: true, result: { supported: true } },
-        location === 'top-level'
-          ? { ok: false, error: refusal }
-          : { ok: true, result: { ok: false, refusal } }
+    const refusalClient = (message: unknown) =>
+      clientReturning(
+        SUPPORTED,
+        refusalAt(location, {
+          code: 'method_not_found',
+          ...(message === undefined ? {} : { message })
+        })
       )
-    }
 
     it.each(
       [undefined, null, 42, false, { text: 'unavailable' }, ['unavailable']].map((message) => ({
         message
       }))
     )('keeps a malformed message $message unknown', async ({ message }) => {
-      await expect(
-        createMobileStructuredAgentSession(refusalClient(message), 'workspace-1', 'codex')
-      ).resolves.toMatchObject({ kind: 'unknown' })
+      await expect(launch(refusalClient(message))).resolves.toMatchObject({ kind: 'unknown' })
     })
 
     it('preserves the fallback for an empty string message', async () => {
-      await expect(
-        createMobileStructuredAgentSession(refusalClient(''), 'workspace-1', 'codex')
-      ).resolves.toEqual({ kind: 'failed', message: 'Could not open Codex chat.' })
-    })
-  })
-
-  it.each(['structured_agent_session_unsupported', 'method_not_found'])(
-    'treats a top-level %s as a definitive refusal',
-    async (code) => {
-      const client = clientReturning(
-        { ok: true, result: { supported: true } },
-        { ok: false, error: { code, message: 'structured create unavailable' } }
-      )
-
-      await expect(
-        createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-      ).resolves.toEqual({
+      await expect(launch(refusalClient(''))).resolves.toEqual({
         kind: 'failed',
-        message: 'structured create unavailable'
+        message: 'Could not open Codex chat.'
       })
-    }
-  )
-
-  it.each(['agent_session_operation_unknown', 'runtime_error', 'future_unknown_code'])(
-    'keeps a top-level %s outcome unknown',
-    async (code) => {
-      const client = clientReturning(
-        { ok: true, result: { supported: true } },
-        { ok: false, error: { code, message: 'create outcome ambiguous' } }
-      )
-
-      await expect(
-        createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-      ).resolves.toEqual({
-        kind: 'unknown',
-        message: 'create outcome ambiguous'
-      })
-    }
-  )
-
-  it('treats an envelope unsupported refusal as definitive', async () => {
-    const client = clientReturning(
-      { ok: true, result: { supported: true } },
-      {
-        ok: true,
-        result: {
-          ok: false,
-          refusal: {
-            code: 'structured_agent_session_unsupported',
-            message: 'structured create unavailable'
-          }
-        }
-      }
-    )
-
-    await expect(
-      createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-    ).resolves.toEqual({
-      kind: 'failed',
-      message: 'structured create unavailable'
     })
   })
 
-  it.each(['agent_session_operation_unknown', 'agent_session_ownership_unknown', 'future_code'])(
-    'keeps an envelope %s refusal unknown',
-    async (code) => {
-      const client = clientReturning(
-        { ok: true, result: { supported: true } },
-        {
-          ok: true,
-          result: {
-            ok: false,
-            refusal: { code, message: 'create outcome ambiguous' }
-          }
-        }
-      )
-
-      await expect(
-        createMobileStructuredAgentSession(client, 'workspace-1', 'codex')
-      ).resolves.toEqual({
-        kind: 'unknown',
-        message: 'create outcome ambiguous'
-      })
-    }
-  )
+  it.each([
+    ['top-level', 'structured_agent_session_unsupported', 'failed'],
+    ['top-level', 'method_not_found', 'failed'],
+    ['top-level', 'agent_session_operation_unknown', 'unknown'],
+    ['top-level', 'runtime_error', 'unknown'],
+    ['top-level', 'future_unknown_code', 'unknown'],
+    ['nested', 'structured_agent_session_unsupported', 'failed'],
+    ['nested', 'agent_session_operation_unknown', 'unknown'],
+    ['nested', 'agent_session_ownership_unknown', 'unknown'],
+    ['nested', 'future_code', 'unknown']
+  ])('reads a %s %s refusal as %s', async (location, code, kind) => {
+    const message = 'structured create unavailable'
+    const client = clientReturning(SUPPORTED, refusalAt(location, { code, message }))
+    await expect(launch(client)).resolves.toEqual({ kind, message })
+  })
 })

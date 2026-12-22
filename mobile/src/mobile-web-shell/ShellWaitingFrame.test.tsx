@@ -1,46 +1,42 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import { colors } from '../theme/mobile-theme'
 
 const fades = vi.hoisted(() => ({ stops: 0, finished: true }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Easing: { in: (fn: unknown) => fn, quad: 'quad' },
-  Animated: {
-    View: 'Animated.View',
-    Value: class {
-      setValue(): void {}
-    },
-    timing: () => ({
-      start: (done?: (result: { finished: boolean }) => void) => {
-        done?.({ finished: fades.finished })
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Easing: { in: (fn: unknown) => fn, quad: 'quad' },
+    Animated: {
+      View: 'Animated.View',
+      Value: class {
+        setValue(): void {}
       },
-      stop: () => {
-        fades.stops += 1
-      }
-    })
-  },
-  StyleSheet: {
-    create: (styles: unknown) => styles,
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }
-  },
-  Text: 'Text',
-  View: 'View'
-}))
+      timing: () => ({
+        start: (done?: (result: { finished: boolean }) => void) => {
+          done?.({ finished: fades.finished })
+        },
+        stop: () => {
+          fades.stops += 1
+        }
+      })
+    }
+  })
+)
 
 const { ShellPageCover } = await import('./ShellWaitingFrame')
 
-function render(visible: boolean): ReactTestRenderer {
-  let tree: ReactTestRenderer | null = null
+const element = (visible: boolean) =>
+  createElement(ShellPageCover, { label: 'Opening workspace', visible })
+
+const render = (visible: boolean) => mountTree(element(visible))
+
+function hide(tree: ReactTestRenderer): void {
   act(() => {
-    tree = create(createElement(ShellPageCover, { label: 'Opening workspace', visible }))
+    tree.update(element(false))
   })
-  if (tree === null) {
-    throw new Error('the cover never rendered')
-  }
-  return tree
 }
 
 function cover(tree: ReactTestRenderer) {
@@ -63,7 +59,6 @@ describe('the frame the shell keeps over an unpainted page', () => {
   })
 
   it('paints the app surface and never black, so an empty view is never a hole', () => {
-    // The whole defect in one assertion: what shows while the WebView draws nothing is this.
     const background = coverBackground(render(true))
     expect(background).toBe(colors.bgBase)
     expect(background).not.toBe('#000000')
@@ -75,20 +70,15 @@ describe('the frame the shell keeps over an unpainted page', () => {
 
   it('goes once the page reports a frame', () => {
     const tree = render(true)
-    act(() => {
-      tree.update(createElement(ShellPageCover, { label: 'Opening workspace', visible: false }))
-    })
+    hide(tree)
     expect(cover(tree)).toBeNull()
   })
 
   it('stays out of the way when a fade is cut short rather than staying opaque', () => {
-    // A platform that stops the fade reports `finished: false`; the cover keeps its element and
-    // its `pointerEvents: none`, which is a transparent inert layer rather than an opaque one.
+    // `finished: false` leaves the element up, so it must stay an inert layer.
     fades.finished = false
     const tree = render(true)
-    act(() => {
-      tree.update(createElement(ShellPageCover, { label: 'Opening workspace', visible: false }))
-    })
+    hide(tree)
     expect(cover(tree)?.props.pointerEvents).toBe('none')
     fades.finished = true
   })

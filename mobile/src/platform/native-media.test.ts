@@ -1,4 +1,3 @@
-/** The device half of the media verbs: the picker it runs, the bytes it moves, the file it deletes. */
 import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { splitBridgeReply } from '../mobile-web-shell/bridge/bridge-reply-chunking'
@@ -18,7 +17,6 @@ import {
 import { readShellRefusalCode } from '../mobile-web-shell/bridge-host-errors'
 import { MediaHandleRegistry } from '../mobile-web-shell/media-handle-registry'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from '../session/mobile-clipboard-image-upload-chunk'
-import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/bridge-native-verbs'
 import { createNativeMediaVerbServer, type NativeMediaFile } from './native-media'
 
 const CACHE = 'file:///cache'
@@ -67,18 +65,25 @@ function bytesOf(length: number): Uint8Array {
   return bytes
 }
 
-type Harness = {
-  serve: (verb: BridgeNativeVerb, params: unknown) => Promise<unknown>
-  registry: MediaHandleRegistry
-  readonly discarded: string[]
-  readonly files: Map<string, Uint8Array>
-  readonly written: { uri: string; base64: string }[]
-  readonly copied: { from: string; to: string }[]
-}
+type Deps = Parameters<typeof createNativeMediaVerbServer>[0]
 
-function harness(
-  overrides: Partial<Parameters<typeof createNativeMediaVerbServer>[0]> = {}
-): Harness {
+const LIB = `${CACHE}/lib.png`
+const DOC = `${CACHE}/doc.pdf`
+const PROVIDER = 'content://media/external/images/media/42'
+const MIB = 1024 * 1024
+
+const picked =
+  (...assets: { uri: string; mimeType?: string | null; name?: string }[]) =>
+  () =>
+    Promise.resolve({ canceled: false, assets })
+const cancelled = () => Promise.resolve({ canceled: true, assets: null })
+const refusal = (code: string) => (error: unknown) => readShellRefusalCode(error) === code
+const binaryOf = (base64: string) => [...atob(base64)].map((char) => char.codePointAt(0))
+const unreadable = (size: number) => () => ({ size, open: () => fakeFile(new Uint8Array()).open() })
+const numbered = (length: number, path: (index: number) => string) =>
+  Array.from({ length }, (_, index) => path(index))
+
+function harness(overrides: Partial<Deps> = {}) {
   const discarded: string[] = []
   const files = new Map<string, Uint8Array>()
   const written: { uri: string; base64: string }[] = []
@@ -93,13 +98,9 @@ function harness(
     launchLibrary: () =>
       Promise.resolve({
         canceled: false,
-        assets: [{ uri: `${CACHE}/lib.png`, mimeType: 'image/png', width: 4, height: 3 }]
+        assets: [{ uri: LIB, mimeType: 'image/png', width: 4, height: 3 }]
       }),
-    launchFiles: () =>
-      Promise.resolve({
-        canceled: false,
-        assets: [{ uri: `${CACHE}/doc.pdf`, mimeType: 'application/pdf' }]
-      }),
+    launchFiles: picked({ uri: DOC, mimeType: 'application/pdf' }),
     readClipboardImage: () => Promise.resolve(null),
     stageBase64: (base64) => {
       const uri = `${CACHE}/staged-${written.length}.png`
@@ -121,11 +122,21 @@ function harness(
     ownsStagedUri: (uri: string) => uri.startsWith('file:'),
     ...overrides
   })
-  return { serve, registry, discarded, files, written, copied }
-}
-
-function refusalOf(error: unknown): string | null {
-  return readShellRefusalCode(error)
+  const pick = (source: string, multiple = false, extra: { includeNames?: boolean } = {}) =>
+    serve('native.media.pick', { source, multiple, ...extra })
+  const items = async (source: string, extra: { includeNames?: boolean } = {}) =>
+    mediaPickResultSchema.parse(await pick(source, false, extra)).items
+  const handleOf = async (source: string) => (await items(source))[0]?.handle ?? ''
+  const read = (handle: string | undefined, offset: number, length: number) =>
+    serve('native.media.read', { handle, offset, length })
+  const seed = (uris: readonly string[], byteLength: number) => {
+    for (const uri of uris) {
+      files.set(uri, bytesOf(byteLength))
+    }
+  }
+  const storedBytes = () => [...files.values()].reduce((total, file) => total + file.byteLength, 0)
+  const api = { serve, pick, items, handleOf, read, seed, storedBytes }
+  return { ...api, registry, discarded, files, written, copied }
 }
 
 beforeEach(() => {
@@ -133,23 +144,22 @@ beforeEach(() => {
   vi.restoreAllMocks()
 })
 
+const silenceWarnings = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
+
 describe('picking', () => {
   it('leaves a late provider original untouched and skips its whole-file copy', async () => {
-    const providerUri = 'content://media/external/images/media/42'
     const probe = harness({
       launchLibrary: async () => {
         probe.registry.releaseAll()
-        return { canceled: false, assets: [{ uri: providerUri, mimeType: 'image/jpeg' }] }
+        return { canceled: false, assets: [{ uri: PROVIDER, mimeType: 'image/jpeg' }] }
       }
     })
-    probe.files.set(providerUri, bytesOf(1024 * 1024))
-    await expect(
-      probe.serve('native.media.pick', { source: 'library', multiple: false })
-    ).resolves.toEqual({ items: [] })
+    probe.seed([PROVIDER], MIB)
+    await expect(probe.pick('library')).resolves.toEqual({ items: [] })
     expect(probe.copied).toEqual([])
     expect(probe.discarded).toEqual([])
     expect(probe.registry.liveCount()).toBe(0)
-    expect(probe.files.get(providerUri)?.byteLength).toBe(1024 * 1024)
+    expect(probe.files.get(PROVIDER)?.byteLength).toBe(MIB)
   })
 
   it('does not stage clipboard bytes that arrive after session cleanup', async () => {
@@ -159,27 +169,19 @@ describe('picking', () => {
         return { data: 'data:image/png;base64,AQID' }
       }
     })
-    await expect(
-      probe.serve('native.media.pick', { source: 'clipboard', multiple: false })
-    ).resolves.toEqual({ items: [] })
+    await expect(probe.pick('clipboard')).resolves.toEqual({ items: [] })
     expect(probe.written).toEqual([])
     expect(probe.discarded).toEqual([])
     expect(probe.registry.liveCount()).toBe(0)
   })
 
   it('discards every copy if cleanup runs between staging and minting', async () => {
-    const providerUris = ['content://media/1', 'content://media/2']
+    const uris = ['content://media/1', 'content://media/2']
     const probe = harness({
-      launchLibrary: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: providerUris.map((uri) => ({ uri, mimeType: 'image/jpeg' }))
-        })
+      launchLibrary: picked(...uris.map((uri) => ({ uri, mimeType: 'image/jpeg' })))
     })
-    for (const uri of providerUris) {
-      probe.files.set(uri, bytesOf(4096))
-    }
-    const picked = probe.serve('native.media.pick', { source: 'library', multiple: true })
+    probe.seed(uris, 4096)
+    const pending = probe.pick('library', true)
     await Promise.resolve()
     expect(probe.copied).toHaveLength(2)
     expect(probe.registry.liveCount()).toBe(0)
@@ -187,7 +189,7 @@ describe('picking', () => {
     const [live] = probe.registry.mint([
       { uri: `${CACHE}/successor.png`, byteLength: 64, mime: 'image/png' }
     ])
-    await expect(picked).resolves.toEqual({ items: [] })
+    await expect(pending).resolves.toEqual({ items: [] })
     expect(probe.discarded).toEqual(probe.copied.map(({ to }) => to))
     expect(probe.registry.liveCount()).toBe(1)
     expect(probe.registry.read(live?.handle ?? '', 0, 64)).toMatchObject({
@@ -199,39 +201,27 @@ describe('picking', () => {
 
   it('answers a handle per asset for a library pick', async () => {
     const probe = harness()
-    probe.files.set(`${CACHE}/lib.png`, bytesOf(64))
-    const result = await probe.serve('native.media.pick', { source: 'library', multiple: false })
-    const parsed = mediaPickResultSchema.parse(result)
-    expect(parsed.items).toHaveLength(1)
-    expect(parsed.items[0]).toMatchObject({
-      mime: 'image/png',
-      byteLength: 64,
-      width: 4,
-      height: 3
-    })
+    probe.seed([LIB], 64)
+    const items = await probe.items('library')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ mime: 'image/png', byteLength: 64, width: 4, height: 3 })
     expect(probe.registry.liveCount()).toBe(1)
   })
 
-  it('answers no items when the user cancels, which is not a refusal', async () => {
-    for (const source of ['library', 'files'] as const) {
-      const probe = harness({
-        launchLibrary: () => Promise.resolve({ canceled: true, assets: null }),
-        launchFiles: () => Promise.resolve({ canceled: true, assets: null })
-      })
-      await expect(probe.serve('native.media.pick', { source, multiple: true })).resolves.toEqual({
-        items: []
-      })
+  it.each(['library', 'files'])(
+    'answers no items when the user cancels a %s pick, which is not a refusal',
+    async (source) => {
+      const probe = harness({ launchLibrary: cancelled, launchFiles: cancelled })
+      await expect(probe.pick(source, true)).resolves.toEqual({ items: [] })
     }
-  })
+  )
 
   it('takes a file from the document picker with no pixel dimensions', async () => {
     const probe = harness()
-    probe.files.set(`${CACHE}/doc.pdf`, bytesOf(10))
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source: 'files', multiple: false })
-    )
-    expect(result.items[0]).toMatchObject({ mime: 'application/pdf', byteLength: 10 })
-    expect(result.items[0]).not.toHaveProperty('width')
+    probe.seed([DOC], 10)
+    const [item] = await probe.items('files')
+    expect(item).toMatchObject({ mime: 'application/pdf', byteLength: 10 })
+    expect(item).not.toHaveProperty('width')
   })
 
   it('stages what the pasteboard holds, so an image crosses as a handle and not a value', async () => {
@@ -239,185 +229,118 @@ describe('picking', () => {
       readClipboardImage: () =>
         Promise.resolve({ data: btoa('pasted-bytes'), size: { width: 2, height: 2 } })
     })
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source: 'clipboard', multiple: false })
-    )
+    const [item] = await probe.items('clipboard')
     expect(probe.written).toHaveLength(1)
-    expect(result.items[0]).toMatchObject({
-      mime: 'image/png',
-      byteLength: 12,
-      width: 2,
-      height: 2
-    })
+    expect(item).toMatchObject({ mime: 'image/png', byteLength: 12, width: 2, height: 2 })
   })
 
   it('strips the data-url prefix the pasteboard puts in front of its base64', async () => {
-    // `getImageAsync` answers `data:image/png;base64,...`, which is what an `<Image>` source wants
-    // and not what a file wants. Staged unstripped, every byte of the file is shifted by the
-    // prefix and the page decodes a corrupt image with no error anywhere.
+    // Staged unstripped, every byte is shifted and the page decodes a corrupt image silently.
     const probe = harness({
       readClipboardImage: () =>
         Promise.resolve({ data: `data:image/png;base64,${btoa('pasted-bytes')}` })
     })
-    await probe.serve('native.media.pick', { source: 'clipboard', multiple: false })
+    await probe.pick('clipboard')
     expect(probe.written).toEqual([{ uri: `${CACHE}/staged-0.png`, base64: btoa('pasted-bytes') }])
   })
 
   it('names a picker that reported no type, rather than answering an empty mime', async () => {
-    // An empty string is not a mime the result schema takes, so the alternative to this floor is
-    // `native_verb_result` — a shell bug's code for a document picker doing what it may do.
-    const probe = harness({
-      launchFiles: () => Promise.resolve({ canceled: false, assets: [{ uri: `${CACHE}/doc.pdf` }] })
-    })
-    probe.files.set(`${CACHE}/doc.pdf`, bytesOf(3))
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source: 'files', multiple: false })
-    )
-    expect(result.items[0]).toMatchObject({ mime: 'application/octet-stream', byteLength: 3 })
+    const probe = harness({ launchFiles: picked({ uri: DOC }) })
+    probe.seed([DOC], 3)
+    const [item] = await probe.items('files')
+    expect(item).toMatchObject({ mime: 'application/octet-stream', byteLength: 3 })
   })
 
-  it('reads the cancel off the flag, not off an absent asset list', async () => {
-    // Both pickers answer `assets: null` when they answer `canceled: true` today, so a handler
-    // keyed on the list alone passes every fixture in this file. The flag is the contract; a
-    // picker version that started sending the half-selected list with it would otherwise stage it.
-    for (const source of ['library', 'files'] as const) {
+  // The flag is the contract; a picker that sent a half-selected list with it must not be staged.
+  it.each(['library', 'files'])(
+    'reads the cancel of a %s pick off the flag, not off an absent asset list',
+    async (source) => {
       const probe = harness({
-        launchLibrary: () =>
-          Promise.resolve({ canceled: true, assets: [{ uri: `${CACHE}/lib.png` }] }),
-        launchFiles: () =>
-          Promise.resolve({ canceled: true, assets: [{ uri: `${CACHE}/doc.pdf` }] })
+        launchLibrary: () => Promise.resolve({ canceled: true, assets: [{ uri: LIB }] }),
+        launchFiles: () => Promise.resolve({ canceled: true, assets: [{ uri: DOC }] })
       })
-      probe.files.set(`${CACHE}/lib.png`, bytesOf(2))
-      probe.files.set(`${CACHE}/doc.pdf`, bytesOf(2))
-      await expect(probe.serve('native.media.pick', { source, multiple: true })).resolves.toEqual({
-        items: []
-      })
-      expect(probe.registry.liveCount(), source).toBe(0)
+      probe.seed([LIB, DOC], 2)
+      await expect(probe.pick(source, true)).resolves.toEqual({ items: [] })
+      expect(probe.registry.liveCount()).toBe(0)
     }
-  })
+  )
 
   it('answers no items for an empty pasteboard', async () => {
-    const probe = harness()
-    await expect(
-      probe.serve('native.media.pick', { source: 'clipboard', multiple: false })
-    ).resolves.toEqual({ items: [] })
+    await expect(harness().pick('clipboard')).resolves.toEqual({ items: [] })
   })
 
   it('offers the picker only the room the registry has left', async () => {
-    const limits: (number | undefined)[] = []
-    const probe = harness({
-      launchLibrary: (options: { multiple: boolean; limit: number }) => {
-        limits.push(options.limit)
-        return Promise.resolve({ canceled: true })
-      }
-    })
-    await probe.serve('native.media.pick', { source: 'library', multiple: true })
-    expect(limits).toEqual([BRIDGE_MEDIA_MAX_LIVE_HANDLES])
+    const launch = vi.fn((_options: { multiple: boolean; limit: number }) => cancelled())
+    const probe = harness({ launchLibrary: launch })
+    const limits = () => launch.mock.calls.map(([options]) => options.limit)
+    await probe.pick('library', true)
+    expect(limits()).toEqual([BRIDGE_MEDIA_MAX_LIVE_HANDLES])
 
-    probe.files.set(`${CACHE}/held.png`, bytesOf(4))
-    probe.registry.mint([{ uri: `${CACHE}/held.png`, mime: 'image/png', byteLength: 4 }])
-    probe.registry.mint([{ uri: `${CACHE}/held.png`, mime: 'image/png', byteLength: 4 }])
-    await probe.serve('native.media.pick', { source: 'library', multiple: true })
-    expect(limits).toEqual([BRIDGE_MEDIA_MAX_LIVE_HANDLES, BRIDGE_MEDIA_MAX_LIVE_HANDLES - 2])
+    const held = { uri: `${CACHE}/held.png`, mime: 'image/png', byteLength: 4 }
+    probe.seed([held.uri], 4)
+    probe.registry.mint([held])
+    probe.registry.mint([held])
+    await probe.pick('library', true)
+    expect(limits()).toEqual([BRIDGE_MEDIA_MAX_LIVE_HANDLES, BRIDGE_MEDIA_MAX_LIVE_HANDLES - 2])
   })
 
   it('refuses a pick up front when nothing is left, before the OS copies a byte', async () => {
-    // Without this the OS copies every selected asset into the cache and the registry then
-    // refuses the whole pick, so the user waits through a multi-select for nothing.
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const launches: number[] = []
-    const probe = harness({
-      launchLibrary: () => {
-        launches.push(1)
-        return Promise.resolve({ canceled: true })
-      }
-    })
-    probe.files.set(`${CACHE}/held.png`, bytesOf(4))
+    silenceWarnings()
+    const launch = vi.fn(cancelled)
+    const probe = harness({ launchLibrary: launch })
+    const held = { uri: `${CACHE}/held.png`, mime: 'image/png', byteLength: 4 }
+    probe.seed([held.uri], 4)
     for (let index = 0; index < BRIDGE_MEDIA_MAX_LIVE_HANDLES; index += 1) {
-      probe.registry.mint([{ uri: `${CACHE}/held.png`, mime: 'image/png', byteLength: 4 }])
+      probe.registry.mint([held])
     }
-    for (const source of ['library', 'files', 'clipboard'] as const) {
-      await expect(probe.serve('native.media.pick', { source, multiple: true })).rejects.toSatisfy(
-        (error) => refusalOf(error) === 'native_media_handle_cap'
-      )
+    for (const source of ['library', 'files', 'clipboard']) {
+      await expect(probe.pick(source, true)).rejects.toSatisfy(refusal('native_media_handle_cap'))
     }
-    expect(launches).toEqual([])
-    warn.mockRestore()
+    expect(launch).not.toHaveBeenCalled()
   })
 
   it('weighs a provider item before copying it, so an oversized one is never held in memory', async () => {
-    // `copyPickedMediaIntoCache` reads the whole file into memory. Weighing only the copy would
-    // mean holding a 64 MiB item to find out it is too big. Nothing is ours yet at that point, so
-    // nothing is discarded either.
     const probe = harness({
-      openFile: () => ({ size: 64 * 1024 * 1024, open: () => fakeFile(new Uint8Array()).open() }),
-      launchLibrary: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [{ uri: 'content://media/external/images/media/42', mimeType: 'image/jpeg' }]
-        })
+      openFile: unreadable(64 * MIB),
+      launchLibrary: picked({ uri: PROVIDER, mimeType: 'image/jpeg' })
     })
-    await expect(
-      probe.serve('native.media.pick', { source: 'library', multiple: false })
-    ).rejects.toSatisfy((error) => refusalOf(error) === 'native_media_too_large')
+    await expect(probe.pick('library')).rejects.toSatisfy(refusal('native_media_too_large'))
     expect(probe.copied).toEqual([])
     expect(probe.discarded).toEqual([])
   })
 
   it('refuses a provider item it cannot weigh, rather than reading an unknown number of bytes', async () => {
-    // `SAFDocumentFile.length()` answers 0 when the provider reports no size, and there is no
-    // bounded read to fall back on: `File.open()`, `readableStream()` and `writableStream()` all
-    // go through `javaFile`, which throws outright for a content uri, so `bytesSync()` is the only
-    // read that works and it is all or nothing. An item this shell cannot weigh is not copied.
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // Android providers that report no size answer 0, and the only read they allow is unbounded.
+    silenceWarnings()
     const probe = harness({
-      openFile: () => ({ size: 0, open: () => fakeFile(new Uint8Array()).open() }),
-      launchLibrary: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [{ uri: 'content://media/external/images/media/42', mimeType: 'image/jpeg' }]
-        })
+      openFile: unreadable(0),
+      launchLibrary: picked({ uri: PROVIDER, mimeType: 'image/jpeg' })
     })
-    await expect(
-      probe.serve('native.media.pick', { source: 'library', multiple: false })
-    ).rejects.toThrow(/could not be weighed/)
+    await expect(probe.pick('library')).rejects.toThrow(/could not be weighed/)
     expect(probe.copied).toEqual([])
     expect(probe.discarded).toEqual([])
-    warn.mockRestore()
   })
 
   it.each([0, 2])(
     'deletes an over-cap Files result while preserving %i prior handles',
     async (held) => {
-      const liveUris = Array.from({ length: held }, (_, index) => `${CACHE}/held-${index}.png`)
-      const returnedUris = Array.from(
-        { length: BRIDGE_MEDIA_MAX_LIVE_HANDLES - held + 1 },
-        (_, index) => `${CACHE}/doc-${index}.pdf`
+      const liveUris = numbered(held, (index) => `${CACHE}/held-${index}.png`)
+      const returnedUris = numbered(
+        BRIDGE_MEDIA_MAX_LIVE_HANDLES - held + 1,
+        (index) => `${CACHE}/doc-${index}.pdf`
       )
       const probe = harness({
-        launchFiles: () =>
-          Promise.resolve({
-            canceled: false,
-            assets: returnedUris.map((uri) => ({ uri, mimeType: 'application/pdf' }))
-          })
+        launchFiles: picked(...returnedUris.map((uri) => ({ uri, mimeType: 'application/pdf' })))
       })
-      for (const uri of liveUris) {
-        probe.files.set(uri, new Uint8Array(4096))
-      }
+      probe.seed(liveUris, 4096)
       probe.registry.mint(liveUris.map((uri) => ({ uri, mime: 'image/png', byteLength: 4096 })))
-      for (const uri of returnedUris) {
-        probe.files.set(uri, new Uint8Array(1024 * 1024))
-      }
-      const storedBytes = (): number =>
-        [...probe.files.values()].reduce((bytes, file) => bytes + file.byteLength, 0)
-      expect(storedBytes()).toBe(returnedUris.length * 1024 * 1024 + held * 4096)
-      await expect(
-        probe.serve('native.media.pick', { source: 'files', multiple: true })
-      ).rejects.toSatisfy((error) => refusalOf(error) === 'native_media_handle_cap')
+      probe.seed(returnedUris, MIB)
+      expect(probe.storedBytes()).toBe(returnedUris.length * MIB + held * 4096)
+      await expect(probe.pick('files', true)).rejects.toSatisfy(refusal('native_media_handle_cap'))
       expect(probe.registry.liveCount()).toBe(held)
       expect(probe.discarded).toEqual(returnedUris)
       expect([...probe.files.keys()]).toEqual(liveUris)
-      expect(storedBytes()).toBe(held * 4096)
+      expect(probe.storedBytes()).toBe(held * 4096)
       expect(probe.copied).toEqual([])
       expect(probe.written).toEqual([])
       probe.registry.releaseAll()
@@ -426,43 +349,31 @@ describe('picking', () => {
   )
 
   it('leaves provider originals intact when refusing an over-cap mixed result', async () => {
-    const providerUri = 'content://media/external/images/media/42'
-    const ownedUris = Array.from(
-      { length: BRIDGE_MEDIA_MAX_LIVE_HANDLES },
-      (_, index) => `${CACHE}/picked-${index}.png`
+    const ownedUris = numbered(
+      BRIDGE_MEDIA_MAX_LIVE_HANDLES,
+      (index) => `${CACHE}/picked-${index}.png`
     )
+    const all = [PROVIDER, ...ownedUris]
     const probe = harness({
-      launchFiles: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [providerUri, ...ownedUris].map((uri) => ({ uri, mimeType: 'image/png' }))
-        })
+      launchFiles: picked(...all.map((uri) => ({ uri, mimeType: 'image/png' })))
     })
-    for (const uri of [providerUri, ...ownedUris]) {
-      probe.files.set(uri, new Uint8Array(1024 * 1024))
-    }
-    await expect(
-      probe.serve('native.media.pick', { source: 'files', multiple: true })
-    ).rejects.toSatisfy((error) => refusalOf(error) === 'native_media_handle_cap')
+    probe.seed(all, MIB)
+    await expect(probe.pick('files', true)).rejects.toSatisfy(refusal('native_media_handle_cap'))
     expect(probe.discarded).toEqual(ownedUris)
-    expect([...probe.files.keys()]).toEqual([providerUri])
-    expect(probe.files.get(providerUri)?.byteLength).toBe(1024 * 1024)
+    expect([...probe.files.keys()]).toEqual([PROVIDER])
+    expect(probe.files.get(PROVIDER)?.byteLength).toBe(MIB)
     expect(probe.registry.liveCount()).toBe(0)
     expect(probe.copied).toEqual([])
   })
 
   it('continues sweeping refused copies when one file cannot be deleted', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const returnedUris = Array.from(
-      { length: BRIDGE_MEDIA_MAX_LIVE_HANDLES + 1 },
-      (_, index) => `${CACHE}/doc-${index}.pdf`
+    silenceWarnings()
+    const returnedUris = numbered(
+      BRIDGE_MEDIA_MAX_LIVE_HANDLES + 1,
+      (index) => `${CACHE}/doc-${index}.pdf`
     )
     const probe = harness({
-      launchFiles: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: returnedUris.map((uri) => ({ uri, mimeType: 'application/pdf' }))
-        }),
+      launchFiles: picked(...returnedUris.map((uri) => ({ uri, mimeType: 'application/pdf' }))),
       discard: (uri) => {
         probe.discarded.push(uri)
         if (uri === returnedUris[0]) {
@@ -471,59 +382,36 @@ describe('picking', () => {
         probe.files.delete(uri)
       }
     })
-    try {
-      for (const uri of returnedUris) {
-        probe.files.set(uri, new Uint8Array(1024 * 1024))
-      }
-      await expect(
-        probe.serve('native.media.pick', { source: 'files', multiple: true })
-      ).rejects.toSatisfy((error) => refusalOf(error) === 'native_media_handle_cap')
-      expect(probe.discarded).toEqual(returnedUris)
-      expect([...probe.files.keys()]).toEqual([returnedUris[0]])
-      expect(probe.registry.liveCount()).toBe(0)
-    } finally {
-      warn.mockRestore()
-    }
+    probe.seed(returnedUris, MIB)
+    await expect(probe.pick('files', true)).rejects.toSatisfy(refusal('native_media_handle_cap'))
+    expect(probe.discarded).toEqual(returnedUris)
+    expect([...probe.files.keys()]).toEqual([returnedUris[0]])
+    expect(probe.registry.liveCount()).toBe(0)
   })
 
   it('refuses an item bigger than the staging ceiling, and deletes what it picked', async () => {
-    const probe = harness({
-      openFile: () => ({ size: 64 * 1024 * 1024, open: () => fakeFile(new Uint8Array()).open() })
-    })
-    await expect(
-      probe.serve('native.media.pick', { source: 'library', multiple: false })
-    ).rejects.toSatisfy((error) => refusalOf(error) === 'native_media_too_large')
-    expect(probe.discarded).toEqual([`${CACHE}/lib.png`])
+    const probe = harness({ openFile: unreadable(64 * MIB) })
+    await expect(probe.pick('library')).rejects.toSatisfy(refusal('native_media_too_large'))
+    expect(probe.discarded).toEqual([LIB])
   })
 })
 
 describe('reading chunks', () => {
-  async function staged(byteLength: number): Promise<{ probe: Harness; handle: string }> {
+  async function staged(byteLength: number) {
     const probe = harness()
-    probe.files.set(`${CACHE}/lib.png`, bytesOf(byteLength))
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source: 'library', multiple: false })
-    )
-    return { probe, handle: result.items[0]?.handle ?? '' }
+    probe.seed([LIB], byteLength)
+    return { probe, handle: await probe.handleOf('library') }
   }
 
   it('reads a million-byte item in order to eof, and the bytes come back whole', async () => {
-    // Three chunks, which is enough to pin the ordering and the join here. The largest item a
-    // pick may stage runs in `bridge-host-media-verbs.test.ts`, where the frames are serialized
-    // and the size is the one that matters.
     const total = 1_000_000
     const { probe, handle } = await staged(total)
-    const source = bytesOf(total)
     const collected = new Uint8Array(total)
     let offset = 0
     let reads = 0
     for (;;) {
       const chunk = mediaReadResultSchema.parse(
-        await probe.serve('native.media.read', {
-          handle,
-          offset,
-          length: BRIDGE_MEDIA_READ_MAX_BYTES
-        })
+        await probe.read(handle, offset, BRIDGE_MEDIA_READ_MAX_BYTES)
       )
       reads += 1
       const bytes = atob(chunk.base64)
@@ -536,27 +424,20 @@ describe('reading chunks', () => {
     }
     expect(reads).toBe(Math.ceil(total / BRIDGE_MEDIA_READ_MAX_BYTES))
     expect(offset).toBe(total)
-    expect(Buffer.compare(collected, source)).toBe(0)
+    expect(Buffer.compare(collected, bytesOf(total))).toBe(0)
   })
 
   it('answers exactly the bytes a short read asked for, at the offset it asked for', async () => {
-    // The only case that separates the range from the cap. Every other read here asks for a whole
-    // chunk, so a handler that ignored `length` and read to the end of the file would pass them
-    // all: the file is shorter than one chunk, and the fake clamps at its own size.
     const { probe, handle } = await staged(1000)
-    const source = bytesOf(1000)
-    const chunk = mediaReadResultSchema.parse(
-      await probe.serve('native.media.read', { handle, offset: 400, length: 16 })
-    )
-    const bytes = atob(chunk.base64)
-    expect(bytes.length).toBe(16)
+    const chunk = mediaReadResultSchema.parse(await probe.read(handle, 400, 16))
+    expect(atob(chunk.base64).length).toBe(16)
     expect(chunk.eof).toBe(false)
-    expect([...bytes].map((char) => char.codePointAt(0))).toEqual([...source.subarray(400, 416)])
+    expect(binaryOf(chunk.base64)).toEqual([...bytesOf(1000).subarray(400, 416)])
   })
 
   it('closes the file handle it opened, on the way out and on the way through a throw', async () => {
     const { probe, handle } = await staged(64)
-    await probe.serve('native.media.read', { handle, offset: 0, length: 16 })
+    await probe.read(handle, 0, 16)
     expect(handles).toHaveLength(1)
     expect(handles[0]?.closed).toBe(true)
 
@@ -578,17 +459,10 @@ describe('reading chunks', () => {
         }
       })
     })
-    failing.files.set(`${CACHE}/lib.png`, bytesOf(64))
-    const picked = mediaPickResultSchema.parse(
-      await failing.serve('native.media.pick', { source: 'library', multiple: false })
+    failing.seed([LIB], 64)
+    await expect(failing.read(await failing.handleOf('library'), 0, 16)).rejects.toThrow(
+      /stopped reading/
     )
-    await expect(
-      failing.serve('native.media.read', {
-        handle: picked.items[0]?.handle ?? '',
-        offset: 0,
-        length: 16
-      })
-    ).rejects.toThrow(/stopped reading/)
     expect(handles.at(-1)?.closed).toBe(true)
   })
 
@@ -597,120 +471,79 @@ describe('reading chunks', () => {
     await expect(probe.serve('native.media.release', { handle })).resolves.toEqual({
       released: true
     })
-    await expect(
-      probe.serve('native.media.read', { handle, offset: 0, length: 16 })
-    ).rejects.toSatisfy((error) => refusalOf(error) === 'native_media_handle_unknown')
+    await expect(probe.read(handle, 0, 16)).rejects.toSatisfy(
+      refusal('native_media_handle_unknown')
+    )
   })
 
   it('refuses a read that starts past the end', async () => {
     const { probe, handle } = await staged(64)
-    await expect(
-      probe.serve('native.media.read', { handle, offset: 64, length: 16 })
-    ).rejects.toSatisfy((error) => refusalOf(error) === 'native_media_range')
+    await expect(probe.read(handle, 64, 16)).rejects.toSatisfy(refusal('native_media_range'))
   })
 })
 
 describe('naming', () => {
-  async function pickOne(probe: Harness, source: 'library' | 'files'): Promise<string> {
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source, multiple: false })
-    )
-    return result.items[0]?.handle ?? ''
+  const namedDocument = (name: string, byteLength: number) => {
+    const probe = harness({
+      launchFiles: picked({ uri: DOC, mimeType: 'application/pdf', name })
+    })
+    probe.seed([DOC], byteLength)
+    return probe
   }
+  const nameOf = (probe: ReturnType<typeof harness>, handle: string) =>
+    probe.serve('native.media.name', { handle })
 
   it("answers the document picker's name for a file, never on the picked item itself", async () => {
-    const probe = harness({
-      launchFiles: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [{ uri: `${CACHE}/doc.pdf`, mimeType: 'application/pdf', name: 'auth-spec.pdf' }]
-        })
-    })
-    probe.files.set(`${CACHE}/doc.pdf`, bytesOf(10))
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source: 'files', multiple: false })
-    )
-    expect(result.items[0]).not.toHaveProperty('name')
-    await expect(
-      probe.serve('native.media.name', { handle: result.items[0]?.handle ?? '' })
-    ).resolves.toEqual({ name: 'auth-spec.pdf' })
+    const probe = namedDocument('auth-spec.pdf', 10)
+    const [item] = await probe.items('files')
+    expect(item).not.toHaveProperty('name')
+    await expect(nameOf(probe, item?.handle ?? '')).resolves.toEqual({ name: 'auth-spec.pdf' })
   })
 
   it('opts into a filename for a handle minted by this pick', async () => {
-    const probe = harness({
-      launchFiles: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [{ uri: `${CACHE}/doc.pdf`, mimeType: 'application/pdf', name: 'notes.pdf' }]
-        })
-    })
-    probe.files.set(`${CACHE}/doc.pdf`, bytesOf(4))
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', {
-        source: 'files',
-        multiple: false,
-        includeNames: true
-      })
-    )
-    const [item] = result.items
+    const probe = namedDocument('notes.pdf', 4)
+    const [item] = await probe.items('files', { includeNames: true })
     expect(item?.name).toBe('notes.pdf')
-    await expect(
-      probe.serve('native.media.read', { handle: item?.handle, offset: 0, length: 4 })
-    ).resolves.toEqual({ base64: Buffer.from(bytesOf(4)).toString('base64'), eof: true })
+    await expect(probe.read(item?.handle, 0, 4)).resolves.toEqual({
+      base64: Buffer.from(bytesOf(4)).toString('base64'),
+      eof: true
+    })
   })
 
   it('answers null where the picker reported no name', async () => {
     const probe = harness()
-    probe.files.set(`${CACHE}/lib.png`, bytesOf(4))
-    const handle = await pickOne(probe, 'library')
-    await expect(probe.serve('native.media.name', { handle })).resolves.toEqual({ name: null })
+    probe.seed([LIB], 4)
+    await expect(nameOf(probe, await probe.handleOf('library'))).resolves.toEqual({ name: null })
   })
 
   it('keeps the extension of a name too long for the verb', async () => {
-    const long = `${'a'.repeat(400)}.pdf`
-    const probe = harness({
-      launchFiles: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [{ uri: `${CACHE}/doc.pdf`, mimeType: 'application/pdf', name: long }]
-        })
-    })
-    probe.files.set(`${CACHE}/doc.pdf`, bytesOf(4))
-    const handle = await pickOne(probe, 'files')
-    const { name } = mediaNameResultSchema.parse(await probe.serve('native.media.name', { handle }))
+    const probe = namedDocument(`${'a'.repeat(400)}.pdf`, 4)
+    const handle = await probe.handleOf('files')
+    const { name } = mediaNameResultSchema.parse(await nameOf(probe, handle))
     expect(name).toHaveLength(BRIDGE_MEDIA_NAME_MAX_CHARS)
     expect(name?.endsWith('.pdf')).toBe(true)
   })
 
   it('refuses a handle the page already released', async () => {
     const probe = harness()
-    probe.files.set(`${CACHE}/lib.png`, bytesOf(4))
-    const handle = await pickOne(probe, 'library')
+    probe.seed([LIB], 4)
+    const handle = await probe.handleOf('library')
     await probe.serve('native.media.release', { handle })
-    await expect(probe.serve('native.media.name', { handle })).rejects.toSatisfy(
-      (error) => refusalOf(error) === 'native_media_handle_unknown'
-    )
+    await expect(nameOf(probe, handle)).rejects.toSatisfy(refusal('native_media_handle_unknown'))
   })
 })
 
 describe('releasing', () => {
   it('deletes the staged file and answers false the second time', async () => {
     const probe = harness()
-    probe.files.set(`${CACHE}/lib.png`, bytesOf(8))
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source: 'library', multiple: false })
-    )
-    const handle = result.items[0]?.handle ?? ''
-    await expect(probe.serve('native.media.release', { handle })).resolves.toEqual({
-      released: true
-    })
-    expect(probe.discarded).toEqual([`${CACHE}/lib.png`])
-    await expect(probe.serve('native.media.release', { handle })).resolves.toEqual({
-      released: false
-    })
+    probe.seed([LIB], 8)
+    const handle = await probe.handleOf('library')
+    const release = () => probe.serve('native.media.release', { handle })
+    await expect(release()).resolves.toEqual({ released: true })
+    expect(probe.discarded).toEqual([LIB])
+    await expect(release()).resolves.toEqual({ released: false })
   })
 })
-
 describe('what the largest reply weighs', () => {
   it('carries a full chunk in one frame, under the frame cap and far under the reply ceiling', () => {
     const payload = {
@@ -736,35 +569,15 @@ describe('what the largest reply weighs', () => {
 
 describe('a provider uri the Android picker can answer', () => {
   it('copies it into the cache and mints the handle over the copy, bytes intact', async () => {
-    // `MediaHandler.readExtras` has a reachable arm: when the resolver cannot type the asset it
-    // answers `ImagePickerAsset(type = null, uri = uri.toString())`, the provider's own uri,
-    // uncopied. The OS completed that pick, so refusing it loses a photo the user chose.
-    const probe = harness({
-      launchLibrary: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [{ uri: 'content://media/external/images/media/42', mimeType: null }]
-        })
-    })
-    probe.files.set('content://media/external/images/media/42', bytesOf(300))
-    const result = mediaPickResultSchema.parse(
-      await probe.serve('native.media.pick', { source: 'library', multiple: false })
-    )
-    const item = result.items[0]
+    // The resolver cannot type every asset, and then answers the provider's own uri, uncopied.
+    const probe = harness({ launchLibrary: picked({ uri: PROVIDER, mimeType: null }) })
+    probe.seed([PROVIDER], 300)
+    const [item] = await probe.items('library')
     expect(item).toMatchObject({ mime: 'application/octet-stream', byteLength: 300 })
-    expect(probe.copied).toEqual([
-      { from: 'content://media/external/images/media/42', to: `${CACHE}/copy-0.bin` }
-    ])
+    expect(probe.copied).toEqual([{ from: PROVIDER, to: `${CACHE}/copy-0.bin` }])
 
-    const chunk = mediaReadResultSchema.parse(
-      await probe.serve('native.media.read', {
-        handle: item?.handle ?? '',
-        offset: 0,
-        length: 300
-      })
-    )
-    const bytes = atob(chunk.base64)
-    expect([...bytes].map((char) => char.codePointAt(0))).toEqual([...bytesOf(300)])
+    const chunk = mediaReadResultSchema.parse(await probe.read(item?.handle, 0, 300))
+    expect(binaryOf(chunk.base64)).toEqual([...bytesOf(300)])
 
     // The copy is what release deletes. The provider's uri was never ours to unlink.
     await probe.serve('native.media.release', { handle: item?.handle ?? '' })
@@ -772,33 +585,21 @@ describe('a provider uri the Android picker can answer', () => {
   })
 
   it('refuses a uri the copy could not adopt either, rather than minting over it', async () => {
-    // A copy that answered something this shell still cannot delete. Nothing here is ours, and
-    // the provider's own uri least of all: unlinking it is not this app's to attempt, and the
-    // failure path must leave it alone rather than sweep what it never owned.
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    silenceWarnings()
     const probe = harness({
       copyIntoCache: (uri: string) => uri,
-      launchLibrary: () =>
-        Promise.resolve({
-          canceled: false,
-          assets: [{ uri: 'content://media/external/images/media/42', mimeType: 'image/jpeg' }]
-        })
+      launchLibrary: picked({ uri: PROVIDER, mimeType: 'image/jpeg' })
     })
-    // Weighable, so the ownership guard is what fires rather than the pre-read weigh above it.
-    probe.files.set('content://media/external/images/media/42', bytesOf(64))
-    await expect(
-      probe.serve('native.media.pick', { source: 'library', multiple: false })
-    ).rejects.toThrow(/this shell does not own/)
+    // Weighable, so the ownership guard is what fires rather than the weigh above it.
+    probe.seed([PROVIDER], 64)
+    await expect(probe.pick('library')).rejects.toThrow(/this shell does not own/)
     expect(probe.registry.liveCount()).toBe(0)
     expect(probe.discarded).toEqual([])
-    warn.mockRestore()
   })
 
   it('takes the cache copy both pickers are configured to produce', async () => {
     const probe = harness()
-    probe.files.set(`${CACHE}/lib.png`, bytesOf(4))
-    await expect(
-      probe.serve('native.media.pick', { source: 'library', multiple: false })
-    ).resolves.toMatchObject({ items: [{ byteLength: 4 }] })
+    probe.seed([LIB], 4)
+    await expect(probe.pick('library')).resolves.toMatchObject({ items: [{ byteLength: 4 }] })
   })
 })

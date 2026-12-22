@@ -9,9 +9,10 @@ import {
   BrowserScreencastOpcode,
   type BrowserScreencastFrame
 } from '../transport/browser-screencast-protocol'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import { MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS } from './browser-screencast-request'
-import { MobileBrowserPane, type MobileBrowserTab } from './MobileBrowserPane'
+import { browserPaneTab } from './browser-pane-tab.test-fixture'
+import { MobileBrowserPane } from './MobileBrowserPane'
 
 vi.mock('./use-browser-binary-screencast-grant', () => ({
   useBrowserBinaryScreencastGrant: vi.fn(() => true)
@@ -25,39 +26,18 @@ const appState = vi.hoisted(() => {
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
 vi.mock('./MobileBrowserOptionsMenu', () => ({ MobileBrowserOptionsMenu: () => null }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: {
-    currentState: 'active',
-    addEventListener: (_event: string, listener: (state: string) => void) => {
-      appState.listener = listener
-      return { remove: () => {} }
-    }
-  },
-  Image: 'Image',
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  PixelRatio: { get: () => 2 },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: {
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  Ellipsis: 'Ellipsis',
-  Keyboard: 'Keyboard',
-  Monitor: 'Monitor',
-  RefreshCw: 'RefreshCw',
-  Smartphone: 'Smartphone'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    AppState: {
+      currentState: 'active',
+      addEventListener: (_event: string, listener: (state: string) => void) => {
+        appState.listener = listener
+        return { remove: () => {} }
+      }
+    },
+    Platform: { OS: 'android' }
+  })
+)
 
 /**
  * One layer's native state, and the last value a render sent for each prop it models. A source
@@ -198,32 +178,13 @@ let pageCounter = 0
 async function renderPane() {
   pageCounter += 1
   const frames: { push: ((frame: BrowserScreencastFrame) => void) | null } = { push: null }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pane only subscribes here; no request is sent in these cases.
-  const client = {
-    subscribe: (
-      _method: string,
-      _params: unknown,
-      _listener: unknown,
-      options?: { onBinaryFrame?: (frame: BrowserScreencastFrame) => void }
-    ) => {
-      frames.push = options?.onBinaryFrame ?? null
-      return () => {}
-    },
-    request: vi.fn()
-  } as unknown as RpcClient
-  const tab: MobileBrowserTab = {
-    type: 'browser',
-    id: `tab-${pageCounter}`,
-    title: 'Caret',
-    browserWorkspaceId: 'bw-1',
-    browserPageId: `page-${pageCounter}`,
-    url: 'https://caret.example',
-    loading: false,
-    canGoBack: false,
-    canGoForward: false,
-    isActive: true
-  }
-  let renderer: ReactTestRenderer | null = null
+  const client = rpcTestClient([])
+  client.subscribe.mockImplementation((_method, _params, _listener, options) => {
+    frames.push = options?.onBinaryFrame ?? null
+    return () => {}
+  })
+  const tab = browserPaneTab({ id: `tab-${pageCounter}`, browserPageId: `page-${pageCounter}` })
+  let renderer!: ReactTestRenderer
   await act(async () => {
     renderer = create(
       createElement(MobileBrowserPane, {
@@ -239,10 +200,7 @@ async function renderPane() {
     )
     await Promise.resolve()
   })
-  if (renderer === null) {
-    throw new Error('nothing mounted')
-  }
-  const mounted: ReactTestRenderer = renderer
+  const mounted = renderer
   const viewport = hostNodes(mounted, 'View').find(
     (node) => typeof node.props.onLayout === 'function'
   )
@@ -283,18 +241,13 @@ async function renderPane() {
     }
     commitRenderedProps(mounted)
   }
-  const layout = (width: number, height: number): void => {
-    act(() => {
-      viewport?.props.onLayout({ nativeEvent: { layout: { width, height } } })
-    })
+  const commitAfter = (change: () => void): void => {
+    act(change)
     commitRenderedProps(mounted)
   }
-  const setAppState = (state: string): void => {
-    act(() => {
-      appState.listener?.(state)
-    })
-    commitRenderedProps(mounted)
-  }
+  const layout = (width: number, height: number): void =>
+    commitAfter(() => viewport?.props.onLayout({ nativeEvent: { layout: { width, height } } }))
+  const setAppState = (state: string): void => commitAfter(() => appState.listener?.(state))
   /** A render from state the frame path does not own, as a pinch or an address edit makes. */
   const rerender = (): void => {
     const address = hostNodes(mounted, 'TextInput').find(
@@ -303,13 +256,19 @@ async function renderPane() {
     if (!address) {
       throw new Error('The browser address field did not mount')
     }
-    act(() => {
-      address.props.onChangeText('https://caret.example/typed')
-    })
-    commitRenderedProps(mounted)
+    commitAfter(() => address.props.onChangeText('https://caret.example/typed'))
   }
   commitRenderedProps(mounted)
   return { decodeAll, layout, push, rerender, setAppState, shown }
+}
+
+async function paneBlinkingOnOff() {
+  const pane = await renderPane()
+  pane.push(CARET_ON)
+  pane.decodeAll()
+  pane.push(CARET_OFF)
+  pane.decodeAll()
+  return pane
 }
 
 describe('the pane frame layers', () => {
@@ -321,11 +280,7 @@ describe('the pane frame layers', () => {
   })
 
   it('keeps a blinking caret blinking across a render the frame path did not make', async () => {
-    const pane = await renderPane()
-    pane.push(CARET_ON)
-    pane.decodeAll()
-    pane.push(CARET_OFF)
-    pane.decodeAll()
+    const pane = await paneBlinkingOnOff()
     expect(pane.shown()).toBe(uriOf(CARET_OFF))
 
     pane.rerender()
@@ -371,11 +326,7 @@ describe('the pane frame layers', () => {
   })
 
   it('keeps each layer and the stream through a remount of both Images mid-decode', async () => {
-    const pane = await renderPane()
-    pane.push(CARET_ON)
-    pane.decodeAll()
-    pane.push(CARET_OFF)
-    pane.decodeAll()
+    const pane = await paneBlinkingOnOff()
     const NEXT = frame(3, [3, 3, 3])
     pane.push(NEXT)
 
