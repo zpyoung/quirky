@@ -143,6 +143,10 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
     await expect(picker).toContainText('apps/web')
     const searchInput = await openFileExplorerSearch(quirkyPage)
     await searchInput.fill('sparse-proof-marker')
+    // enter acts on the highlighted row, and none is highlighted while file names are still loading
+    await expect(
+      quirkyPage.getByRole('option', { name: 'Search text for "sparse-proof-marker"' })
+    ).toHaveAttribute('aria-selected', 'true')
     await searchInput.press('Enter')
     await expect(quirkyPage.getByText('App.tsx', { exact: true })).toBeVisible()
     await expect(quirkyPage.getByText('Button.tsx', { exact: true })).toBeVisible()
