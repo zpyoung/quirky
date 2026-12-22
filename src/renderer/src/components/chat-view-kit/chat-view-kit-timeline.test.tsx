@@ -11,7 +11,11 @@ import {
   AGENT_SESSION_REWIND_RECOVERY_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
 } from '../../../../shared/agent-session-runtime-capabilities'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session-journal-types'
 import type { ChatTimelineProps } from '../../../../packages/plugin-sdk/chat-view'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../native-chat/structured-agent-session-read-owner'
 import {
@@ -555,5 +559,103 @@ describe('ChatTimeline beside the built-in Chat', () => {
     cleanup()
     resetStructuredAgentSessionReadOwnersForTests()
     expect((await offered(await inView())).join()).not.toContain('Fork')
+  })
+})
+
+const REFUSED_ROW = agentJournalSubmissionKey('refused')
+const REFUSED_REASON = "Codex didn't accept this message."
+
+const REFUSED: AgentJournalSubmission = {
+  clientMessageId: 'refused',
+  fence: 3,
+  payloadFingerprint: 'refused',
+  dispatchState: 'rejected',
+  providerItemId: null,
+  reason: REFUSED_REASON,
+  rejection: { kind: 'providerRejected' },
+  submittedAt: 1,
+  resolvedAt: 2
+}
+
+describe('a refused message', () => {
+  afterEach(() => {
+    cleanup()
+    resetStructuredAgentSessionReadOwnersForTests()
+    localStorage.clear()
+  })
+
+  function startRefused(): void {
+    fakeHost.start({
+      items: [
+        userRow(REFUSED_ROW, 1, 'refused question'),
+        userRow('u2', 2, 'unanswered question'),
+        ended('t2', 3, 'u2'),
+        userRow('u3', 4, 'last question'),
+        replyRow('a3', 5, 'said on my own'),
+        ended('t3', 6, 'u3')
+      ],
+      page: { submissions: [REFUSED] }
+    })
+  }
+
+  async function reason(chat: Drawn): Promise<HTMLElement> {
+    return within(chat.log).findByText(REFUSED_REASON)
+  }
+
+  it('says why in place of No reply, alike in Chat and in a view', async () => {
+    startRefused()
+    const chat = await builtIn()
+    const view = await inView()
+
+    for (const each of [chat, view]) {
+      expect(await reason(each)).toHaveAttribute('role', 'alert')
+      const [refused, unanswered] = turns(each)
+      expect(refused).toHaveTextContent(REFUSED_REASON)
+      expect(refused).not.toHaveTextContent(/no reply/i)
+      expect(unanswered).toHaveTextContent(/no reply/i)
+      expect(within(each.log).getAllByRole('alert')).toHaveLength(1)
+    }
+    expect(markup(view)).toBe(markup(chat))
+  })
+
+  it('says why under a message the view draws itself', async () => {
+    startRefused()
+    const view = await inView({
+      renderItem: (item) => (item.id === REFUSED_ROW ? <b>mine</b> : undefined)
+    })
+
+    await reason(view)
+    expect(turns(view)[0]?.textContent).toContain(`mine${REFUSED_REASON}`)
+  })
+
+  it.each([
+    ['its own items', (): ChatTimelineProps => ({})],
+    ['a row it draws itself', (): ChatTimelineProps => ({ renderItem: () => <b>mine</b> })]
+  ])('says why in a flat list of %s', async (_, props) => {
+    startRefused()
+    function Flat(): React.JSX.Element {
+      const items = useChatItems().items.filter(
+        (item) => item.id === REFUSED_ROW || item.text === 'said on my own'
+      )
+      return <ChatTimeline {...props()} items={items} />
+    }
+    sessions += 1
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <ChatViewKitProvider
+            View={Flat}
+            tabId="tab-1"
+            sessionId={`timeline-${sessions}`}
+            target={{ kind: 'local' }}
+            agent="codex"
+            isVisible
+            isFocusedGroup
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    expect(await screen.findByText(REFUSED_REASON)).toHaveAttribute('role', 'alert')
   })
 })

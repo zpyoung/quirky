@@ -15,6 +15,7 @@ import { useChatWorkflowStart } from '../workflows/use-chat-workflow-start'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
+import { ChatDeliveryNoticesContext } from '../turn/chat-delivery-error'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
@@ -221,80 +222,83 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
       }}
       className="flex h-full min-h-0 w-full flex-col focus:outline-none"
     >
-      <ChatErrorActionsProvider actions={errorActions}>
-        <ChatView
-          controller={controller}
-          sessionId={sessionId}
-          agent={agent}
-          target={target}
-          tabId={tabId}
-          {...(avatar?.feed ? { avatarFeed: avatar.feed } : {})}
-          onOpenPlan={onOpenPlan}
-          onOpenVisual={onOpenVisual}
-          onForked={onForked}
-          {...(avatar ? {} : { fork })}
-          {...(composerReady && !avatar && !workflowAwaitsIdea ? { onReply: startReply } : {})}
-          workspaceRoot={imageRuntimeContext?.worktreePath ?? null}
-          worktreeId={ownerWorktreeId}
-          {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
-          planPanel={planPanel}
-          visualPanel={visualPanel}
-          workflow={workflow}
-          workflowPanel={workflowPanel}
-          onOpenWorkflowPanel={onOpenWorkflowPanel}
-          {...(avatar
-            ? {
-                header: avatar.header,
-                aboveComposer: avatar.aboveComposer,
-                emptyState: avatar.emptyState
-              }
-            : {})}
-          {...(workflowAwaitsIdea
-            ? {
-                headerTitle: workflow.routes.find((r) => r.workflow.slashCommand === pendingCommand)
-                  ?.workflow.title
-              }
-            : {})}
-          backgroundTasks={
-            <BackgroundTasksPanel
-              sessionId={sessionId}
-              paneKey={paneKey}
-              isVisible={isVisible}
-              backgroundTasks={controller.backgroundTasks}
-              stopBackgroundTask={controller.stopBackgroundTask}
-            />
-          }
-          findBar={find.isOpen ? <ChatFindBar find={find} isVisible={isVisible} /> : undefined}
-          {...(peer || avatar ? {} : { consult: consultTurnEnv })}
-          composer={
-            readFailedFinally ? undefined : (
-              <ChatSessionComposerSlot
-                session={session}
-                composerRef={composerRef}
+      <ChatDeliveryNoticesContext.Provider value={session.deliveryNotices}>
+        <ChatErrorActionsProvider actions={errorActions}>
+          <ChatView
+            controller={controller}
+            sessionId={sessionId}
+            agent={agent}
+            target={target}
+            tabId={tabId}
+            {...(avatar?.feed ? { avatarFeed: avatar.feed } : {})}
+            onOpenPlan={onOpenPlan}
+            onOpenVisual={onOpenVisual}
+            onForked={onForked}
+            {...(avatar ? {} : { fork })}
+            {...(composerReady && !avatar && !workflowAwaitsIdea ? { onReply: startReply } : {})}
+            workspaceRoot={imageRuntimeContext?.worktreePath ?? null}
+            worktreeId={ownerWorktreeId}
+            {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
+            planPanel={planPanel}
+            visualPanel={visualPanel}
+            workflow={workflow}
+            workflowPanel={workflowPanel}
+            onOpenWorkflowPanel={onOpenWorkflowPanel}
+            {...(avatar
+              ? {
+                  header: avatar.header,
+                  aboveComposer: avatar.aboveComposer,
+                  emptyState: avatar.emptyState
+                }
+              : {})}
+            {...(workflowAwaitsIdea
+              ? {
+                  headerTitle: workflow.routes.find(
+                    (r) => r.workflow.slashCommand === pendingCommand
+                  )?.workflow.title
+                }
+              : {})}
+            backgroundTasks={
+              <BackgroundTasksPanel
                 sessionId={sessionId}
-                target={target}
-                tabId={tabId}
+                paneKey={paneKey}
                 isVisible={isVisible}
-                isFocusedGroup={isFocusedGroup}
-                {...(avatar ? { avatar } : {})}
-                continuation={continuation}
-                {...(reply ? { reply, dismissReply, revealReply } : {})}
-                {...(avatar
-                  ? {}
-                  : {
-                      fork,
-                      workflow: {
-                        pendingCommand,
-                        commands: workflow.commands,
-                        start: startWorkflow
-                      },
-                      consult
-                    })}
+                backgroundTasks={controller.backgroundTasks}
+                stopBackgroundTask={controller.stopBackgroundTask}
               />
-            )
-          }
-        />
-      </ChatErrorActionsProvider>
+            }
+            findBar={find.isOpen ? <ChatFindBar find={find} isVisible={isVisible} /> : undefined}
+            {...(peer || avatar ? {} : { consult: consultTurnEnv })}
+            composer={
+              readFailedFinally ? undefined : (
+                <ChatSessionComposerSlot
+                  session={session}
+                  composerRef={composerRef}
+                  sessionId={sessionId}
+                  target={target}
+                  tabId={tabId}
+                  isVisible={isVisible}
+                  isFocusedGroup={isFocusedGroup}
+                  {...(avatar ? { avatar } : {})}
+                  continuation={continuation}
+                  {...(reply ? { reply, dismissReply, revealReply } : {})}
+                  {...(avatar
+                    ? {}
+                    : {
+                        fork,
+                        workflow: {
+                          pendingCommand,
+                          commands: workflow.commands,
+                          start: startWorkflow
+                        },
+                        consult
+                      })}
+                />
+              )
+            }
+          />
+        </ChatErrorActionsProvider>
+      </ChatDeliveryNoticesContext.Provider>
     </div>
   )
 }

@@ -10,6 +10,7 @@ import {
   userRow
 } from '../../native-chat/use-structured-agent-session-fake-host.test-support'
 import { projectChatTurns } from '../chat-turns'
+import { ChatDeliveryNoticesContext } from './chat-delivery-error'
 import { ChatTurnList } from './ChatTurnList'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
 
@@ -56,6 +57,8 @@ function list(isWorking = false) {
   )
 }
 
+const SENDING_NOTICES = new Map([['u1', { sending: true as const }]])
+
 describe('ChatTurnList', () => {
   afterEach(cleanup)
 
@@ -68,6 +71,20 @@ describe('ChatTurnList', () => {
     expect(turns[0]).toHaveTextContent('first question')
     expect(turns[0]).toHaveTextContent('first answer')
     expect(turns[1]).toHaveTextContent('second answer')
+  })
+
+  it('keeps No reply and says nothing more under a message still being sent', () => {
+    const turns = projectChatTurns([userRow('u1', 1, 'on its way')], { sessionAgent: 'claude' })
+    render(
+      <ChatDeliveryNoticesContext.Provider value={SENDING_NOTICES}>
+        <ChatTurnEnvContext.Provider value={env}>
+          <ChatTurnList turns={turns} isWorking={false} />
+        </ChatTurnEnvContext.Provider>
+      </ChatDeliveryNoticesContext.Provider>
+    )
+
+    expect(screen.getByRole('log')).toHaveTextContent('No reply')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('folds an earlier turn’s work, opens it on the stub and closes it on a remount', () => {

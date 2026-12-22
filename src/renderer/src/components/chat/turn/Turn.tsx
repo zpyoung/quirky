@@ -42,6 +42,7 @@ import { ErrorRow } from './ErrorRow'
 import { ForkRow } from './ForkRow'
 import { DebateRoundRow } from './DebateRoundRow'
 import { turnMessageAttribution } from './turn-message-attribution'
+import { ChatDeliveryError, useChatDeliveryError } from './chat-delivery-error'
 import { ModeMarkerRow } from './ModeMarkerRow'
 import { OpenPointRow } from './OpenPointRow'
 import { PeerCardRow } from './PeerCardRow'
@@ -95,10 +96,20 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   const sent = userText(user.body)
   const ping = readNativeChatPingTurn({ from: user.body.from, text: sent })
   if (ping) {
-    return <PingTurnMessage ping={ping} />
+    return (
+      <>
+        <PingTurnMessage ping={ping} />
+        <ChatDeliveryError itemId={user.itemId} />
+      </>
+    )
   }
   if (sent.startsWith('<!-- quirky-workflow -->')) {
-    return <div className="text-xs text-chat-foreground-faint">{sent.split('\n', 2)[1]}</div>
+    return (
+      <>
+        <div className="text-xs text-chat-foreground-faint">{sent.split('\n', 2)[1]}</div>
+        <ChatDeliveryError itemId={user.itemId} />
+      </>
+    )
   }
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
@@ -132,6 +143,7 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
         ) : null}
         <ChatUserAttachments text={ownText} blocks={user.body.blocks} />
       </div>
+      <ChatDeliveryError itemId={user.itemId} />
       {turn.switched || canRewind || (onReply && ownText.trim()) ? (
         <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100 has-[[aria-expanded=true]]:opacity-100">
           <ChatReplyAction
@@ -446,6 +458,7 @@ export function Turn({
 }): React.JSX.Element {
   // A plugin agent's name can arrive after the turn is drawn.
   usePluginAgentDirectoryVersion()
+  const refused = useChatDeliveryError(turn.user?.itemId) !== undefined
   const end = turn.end
   const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
   const leading = leadCount === -1 ? turn.blocks : turn.blocks.slice(0, leadCount)
@@ -557,12 +570,14 @@ export function Turn({
       {rows && turn.user ? rows.user(turn.user.itemId, message) : message}
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
       <PeersWaitingLine turn={turn} />
-      <TurnFooter
-        ending={layout.ending}
-        startedAt={turn.startedAt}
-        durationMs={end?.durationMs}
-        copyText={copyOffered ? answerMarkdown : null}
-      />
+      {refused && layout.ending === 'no-reply' ? null : (
+        <TurnFooter
+          ending={layout.ending}
+          startedAt={turn.startedAt}
+          durationMs={end?.durationMs}
+          copyText={copyOffered ? answerMarkdown : null}
+        />
+      )}
     </section>
   )
 }

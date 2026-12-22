@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChatSubagentDetailsContext } from '../chat/panels/chat-subagent-details-context'
+import { ChatDeliveryNoticesContext } from '../chat/turn/chat-delivery-error'
 import { ChatErrorActionsProvider } from '../chat/turn/chat-error-actions'
 import { ChatTurnEnvContext, type ChatTurnEnv } from '../chat/turn/chat-turn-env'
 import type { ChatViewKitSession } from './use-chat-view-kit-session'
@@ -16,11 +17,13 @@ export function ChatViewKitPieceEnv({
 }): React.JSX.Element {
   return (
     <ChatTurnEnvContext.Provider value={turnEnv}>
-      <ChatErrorActionsProvider actions={session.wiring.errorActions}>
-        <ChatSubagentDetailsContext.Provider value={session.sheet.context}>
-          {children}
-        </ChatSubagentDetailsContext.Provider>
-      </ChatErrorActionsProvider>
+      <ChatDeliveryNoticesContext.Provider value={session.wiring.deliveryNotices}>
+        <ChatErrorActionsProvider actions={session.wiring.errorActions}>
+          <ChatSubagentDetailsContext.Provider value={session.sheet.context}>
+            {children}
+          </ChatSubagentDetailsContext.Provider>
+        </ChatErrorActionsProvider>
+      </ChatDeliveryNoticesContext.Provider>
     </ChatTurnEnvContext.Provider>
   )
 }

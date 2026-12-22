@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import type { ChatTimelineProps } from '../../../../packages/plugin-sdk/chat-view'
 import { attachmentPairingRevision } from '../chat/chat-attachment-reader'
 import { ChatMediaGalleryProvider } from '../chat/ChatMediaGallery'
+import { ChatDeliveryError } from '../chat/turn/chat-delivery-error'
 import { ChatTranscript } from '../chat/ChatTranscript'
 import { useAgentsCardsOnScreen } from '../chat/turn/use-agents-cards-on-screen'
 import { useChatTranscriptScroll } from '../chat/use-chat-transcript-scroll'
@@ -68,6 +69,9 @@ export function ChatViewTimeline({ items, renderItem }: ChatTimelineProps): Reac
                       className="flex min-w-0 flex-col gap-2 empty:hidden"
                     >
                       {drawn === undefined ? <ChatViewTimelineItem item={item} /> : drawn}
+                      {drawn === undefined || drawn === null ? null : (
+                        <ChatDeliveryError itemId={item.id} />
+                      )}
                     </div>
                   )
                 })}
