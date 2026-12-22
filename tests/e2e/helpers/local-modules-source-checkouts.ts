@@ -113,18 +113,36 @@ export async function createSourceCheckouts(
     sourceSha,
     async add(names) {
       // Every add settles before a failure is thrown, so `dispose` sees all that need removal.
-      const results = await Promise.allSettled(
-        names.map(async (name) => {
+      const errors: unknown[] = []
+      const added: string[] = []
+      // one at a time: git reads every worktree's metadata, and fails on one that is half written
+      for (const name of names) {
+        try {
           assert.ok(name === basename(name) && !/^\.{0,2}$/.test(name), `${name} is not a name`)
           const path = join(directory, name)
           await git(
-            ['-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '--detach', path, sourceSha],
+            [
+              '-c',
+              'core.hooksPath=/dev/null',
+              'worktree',
+              'add',
+              '--no-checkout',
+              '--detach',
+              path,
+              sourceSha
+            ],
             sourceRoot
           )
           created.set(path, await lstat(path))
-        })
+          added.push(path)
+        } catch (error) {
+          errors.push(error)
+        }
+      }
+      const populated = await Promise.allSettled(
+        added.map((path) => git(['reset', '--hard', '--quiet', sourceSha], path))
       )
-      const errors = failures(results)
+      errors.push(...failures(populated))
       if (errors.length > 0) {
         throw combinedFailure('Could not create the source checkouts', errors)
       }
