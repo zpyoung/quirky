@@ -1,20 +1,13 @@
 import { hookScreenMount } from '../mounted-screen-tree'
 import type { operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
+import { actionTable } from '../action-table'
 
 const REPO = 'repo-1'
 const WORKTREE = `${REPO}::/work/feature`
 const ROUTE_NAME_HINT = 'feature'
 
-/**
- * The two consumers of the runtime client-event stream.
- *
- * The session header's live title subscribes inside its focus effect, reads `worktree.show` beside
- * the subscribe, and re-reads it on every invalidation the stream pushes. The host catalog
- * refresher subscribes to the same method and returns a disposer instead of a hook cleanup; the two
- * fetches it calls are its own parameters, so when it calls them and with what is its whole output,
- * and the recording observes exactly that rather than reconstructing either fetch.
- */
+/** The session title and host catalog consumers of the client-event stream. */
 export function clientEventStreamMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -34,15 +27,11 @@ export function clientEventStreamMountAdapters(
         })
       }, effect)
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return screen.mount()
-          }
-          if (name === 'unmount') {
-            return screen.unmount()
-          }
-          throw new Error(`Unknown live worktree name action: ${name}`)
-        },
+        action: actionTable('live worktree name action', {
+          mount: () => screen.mount(),
+          remount: () => screen.mount(),
+          unmount: () => screen.unmount()
+        }),
         state: () => ({
           name: value?.name ?? null,
           resolution: value?.resolution ?? null,
@@ -57,17 +46,15 @@ export function clientEventStreamMountAdapters(
       >('mobile/src/worktree/host-worktree-refresh.ts').startHostWorktreeRefresh
       const counts = { fetchWorktrees: 0, fetchRepoMetadata: 0 }
       let stop: (() => void) | null = null
-      // The effect carries the options as handed over, so an absent one stays distinct from an
-      // empty object. State counts instead of restating that list: the order and the options are
-      // already observed once, and a second copy would cost bytes and add no signal.
+      // Options as handed over (absent differs from empty); state only counts them.
       const fetching = (fetch: 'fetchWorktrees' | 'fetchRepoMetadata') => (options?: unknown) => {
         counts[fetch]++
         effect(fetch, { options })
         return Promise.resolve()
       }
       return {
-        action(name) {
-          if (name === 'start') {
+        action: actionTable('host refresh action', {
+          start: () => {
             stop = startHostWorktreeRefresh({
               client,
               fetchWorktrees: fetching('fetchWorktrees'),
@@ -78,14 +65,13 @@ export function clientEventStreamMountAdapters(
               appState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
             })
             return
-          }
-          if (name === 'stop') {
+          },
+          stop: () => {
             stop?.()
             stop = null
             return
           }
-          throw new Error(`Unknown host refresh action: ${name}`)
-        },
+        }),
         state: () => ({ ...counts, running: stop !== null }),
         dispose: () => {
           stop?.()

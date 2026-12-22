@@ -10,12 +10,7 @@ import { derivedGoldens } from './derived-goldens'
 import { readGolden } from './golden-recording'
 import { readScenarios } from './scenario-input'
 
-/**
- * Every request a golden records putting on the wire, parsed by the host's own dispatcher against
- * the host's own params schema. The goldens script the host's replies, so a request the real host
- * would refuse with `invalid_argument` is recorded as a success unless something checks it here;
- * and a desktop change that tightens a schema is invisible to every golden without this.
- */
+/** A request the host would refuse must not record as a success. */
 
 const root = resolve(import.meta.dirname, '../../../..')
 const manifest = readScenarios(
@@ -25,11 +20,7 @@ const manifest = readScenarios(
 const directory =
   process.env.RPC_FOUNDATION_GOLDENS ?? resolve(root, 'mobile/rpc-foundation/goldens')
 
-/**
- * Keys the host's schema strips that the phone sends on purpose, each with its reason. Only an
- * older or newer host reading the key justifies an entry; an entry nothing strips fails, so the list
- * only shrinks.
- */
+/** Keys the host strips that the phone sends on purpose, with reasons; unused entries fail. */
 const STRIPPED_KEY_INVENTORY: readonly InventoryEntry[] = []
 
 type WireRequest = { method: string; params: unknown; golden: string }

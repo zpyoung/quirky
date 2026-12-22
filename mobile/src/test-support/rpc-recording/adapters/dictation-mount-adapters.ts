@@ -1,18 +1,12 @@
 import type { MountAdapter } from '../recording-scenario'
 import { hookMount, performHookAction } from '../hook-mount'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const DICTATION_ID = 'dictation-1'
 const MODEL_ID = 'whisper-small'
 
-/**
- * The dictation setup sheet's four senders, the desktop session handshake, one audio chunk, and
- * the session hook that owns finish and cancel.
- *
- * The chunk is enqueued directly rather than through a microphone event so the recording carries
- * the base64 the real encoder produced for known bytes: the substitute audio module never fires an
- * event, so a driven emitter would be the adapter's payload rather than the product's.
- */
+/** The audio chunk is enqueued directly: the substitute audio module never fires. */
 export function dictationMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -147,21 +141,12 @@ export function dictationMountAdapters(
         })
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'start') {
-            return performHookAction(() => session.start())
-          }
-          if (name === 'cancel') {
-            return performHookAction(() => session.cancel())
-          }
-          if (name === 'stop') {
-            return performHookAction(() => session.stop())
-          }
-          throw new Error(`Unknown dictation session action: ${name}`)
-        },
+        action: actionTable('dictation session action', {
+          mount: hook.mount,
+          start: () => performHookAction(() => session.start()),
+          cancel: () => performHookAction(() => session.cancel()),
+          stop: () => performHookAction(() => session.stop())
+        }),
         state: () => ({
           status: session.status,
           error: session.error,

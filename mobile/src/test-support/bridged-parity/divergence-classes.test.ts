@@ -24,15 +24,17 @@ const base: BridgedParityEvidence = {
   refusalReleasedStream: false
 }
 
+const mismatch = (differingKeys: string[]) => ({
+  step: 'linear.listIssues#1',
+  undefinedValuedKeys: ['.workspaceId'],
+  differingKeys
+})
+
 /** What the ten scenarios that script an `undefined`-valued param look like when the bridge drops it. */
 const droppedUndefinedKey: BridgedParityEvidence = {
   ...base,
   threwWhileRecording: true,
-  paramsMismatch: {
-    step: 'linear.listIssues#1',
-    undefinedValuedKeys: ['.workspaceId'],
-    differingKeys: ['.workspaceId']
-  }
+  paramsMismatch: mismatch(['.workspaceId'])
 }
 
 describe('the bridged-parity flag', () => {
@@ -73,17 +75,12 @@ describe('classifying one diverging golden', () => {
   })
 
   it('refuses the class to a run where something else moved in the same params', () => {
-    // A seeded wire bug — one extra own key on every request's params — throws the same message
-    // inside the same ten scenarios. A rule that asked only whether the scenario scripts an
-    // `undefined` key called all of them this class and reported none of them.
+    // An extra own key on every param throws the same message inside the scenarios that script
+    // `undefined`.
     expect(
       classifyBridgedParity({
         ...droppedUndefinedKey,
-        paramsMismatch: {
-          step: 'linear.listIssues#1',
-          undefinedValuedKeys: ['.workspaceId'],
-          differingKeys: ['.seeded', '.workspaceId']
-        }
+        paramsMismatch: mismatch(['.seeded', '.workspaceId'])
       })
     ).toBe('unclassified')
   })
@@ -92,11 +89,7 @@ describe('classifying one diverging golden', () => {
     expect(
       classifyBridgedParity({
         ...droppedUndefinedKey,
-        paramsMismatch: {
-          step: 'linear.listIssues#1',
-          undefinedValuedKeys: ['.workspaceId'],
-          differingKeys: []
-        }
+        paramsMismatch: mismatch([])
       })
     ).toBe('unclassified')
   })
@@ -149,9 +142,7 @@ describe('what the pin still admits', () => {
   })
 
   it('accounts for every golden in the corpus, once each', () => {
-    // What ties the numbers to the corpus they describe. Each is pinned exactly, but only to a
-    // number in this file; the sum being the size of the goldens directory is what says the pin
-    // covers every golden, once each, rather than a subset the run happened to reach.
+    // The class sum equals the golden count, so every golden is pinned exactly once.
     const goldens = readdirSync(resolve(import.meta.dirname, '../../../rpc-foundation/goldens'))
     const counted = Object.values(BRIDGED_PARITY_BASELINE).reduce((sum, count) => sum + count, 0)
     expect({ counted }).toEqual({
@@ -186,10 +177,7 @@ describe('what the pin still admits', () => {
   }
 
   it('holds such a class to which goldens are in it, not only to how many', () => {
-    // The trade a count cannot see: every predicate reads the scenario rather than the frame the
-    // page refused — `scriptsAbsentResultReply` asks whether the scenario scripts the injected
-    // shape anywhere — so a real refusal in a stream golden lands in an excluded class. Let one
-    // golden leave as it arrives and the count, the sum and the `identical` pin all hold.
+    // A real refusal can land in an excluded class as another golden leaves; counts hold.
     expect(bridgedParityMembershipDrift(asPinned())).toEqual([])
     const pinned = BRIDGED_PARITY_MEMBERS['write-ordinal'] ?? []
     const traded = asPinned()
@@ -228,9 +216,7 @@ describe('what the pin still admits', () => {
   })
 
   it('goes red on a golden that stopped diverging, which every other check lets through', () => {
-    // The direction the rest of the suite cannot see. One `result-absent-settlement` golden
-    // reported `identical` instead: nothing is unclassified, every diverging golden is still in an
-    // excluded class, and the corpus size is unchanged. Only these two numbers moved.
+    // A golden reported `identical` instead of its excluded class moves only these two numbers.
     const tally = asCounted()
     const moved: BridgedParityTally = {
       identical: tally.identical + 1,

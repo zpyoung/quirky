@@ -1,4 +1,4 @@
-import { hookMount, performHookAction } from '../hook-mount'
+import { hookMount, performHookAction, nextState } from '../hook-mount'
 import type {
   FileDocState,
   MarkdownDocState,
@@ -8,19 +8,13 @@ import type { TerminalRecord } from '../../../session/mobile-terminal-records'
 import { mountFixture } from '../recorder-fixture-shape'
 import type { MountAdapter } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const WORKSPACE = 'workspace-1'
 const HANDLE = 'terminal-1'
 const DEVICE_TOKEN = 'device-token-1'
 
-/**
- * What the session screen reads while it is open: a markdown or file tab's document, the terminal
- * inventory, the repo probe native chat gates readability on, and the paced double-Escape stop.
- *
- * These hooks take the screen's accumulated model, so each mount supplies only the members the hook
- * destructures — a fixture completed into a whole session model would invent state no scenario
- * observes. The setters are recorded as model values rather than as native UI.
- */
+/** What the open session screen reads. Fixtures supply only the members each hook destructures. */
 export function sessionScreenReadMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -43,19 +37,19 @@ export function sessionScreenReadMountAdapters(
               }
             },
             setMarkdownDocs: (update) => {
-              markdownDocs = typeof update === 'function' ? update(markdownDocs) : update
+              markdownDocs = nextState(update, markdownDocs)
             },
             setFileDocs: (update) => {
-              fileDocs = typeof update === 'function' ? update(fileDocs) : update
+              fileDocs = nextState(update, fileDocs)
             }
           })
         )
       })
       hook.mount()
       return {
-        action(name, args) {
-          if (name === 'markdown') {
-            return performHookAction(() =>
+        action: actionTable('document action', {
+          markdown: (args) =>
+            performHookAction(() =>
               readers.readMarkdownTab(
                 mountFixture<Parameters<typeof readers.readMarkdownTab>[0]>({
                   type: 'markdown',
@@ -64,10 +58,9 @@ export function sessionScreenReadMountAdapters(
                   isDirty: args.dirty === true
                 })
               )
-            )
-          }
-          if (name === 'file') {
-            return performHookAction(() =>
+            ),
+          file: (args) =>
+            performHookAction(() =>
               readers.readFileTab(
                 mountFixture<Parameters<typeof readers.readFileTab>[0]>({
                   type: 'file',
@@ -77,9 +70,7 @@ export function sessionScreenReadMountAdapters(
                 })
               )
             )
-          }
-          throw new Error(`Unknown document action: ${name}`)
-        },
+        }),
         state: () => ({
           markdown: Object.fromEntries(markdownDocs),
           file: Object.fromEntries(fileDocs)
@@ -103,7 +94,7 @@ export function sessionScreenReadMountAdapters(
             worktreeId: WORKSPACE,
             client,
             setTerminals: (update) => {
-              terminals = typeof update === 'function' ? update(terminals) : update
+              terminals = nextState(update, terminals)
             },
             terminalsRef,
             sessionTabsRef,
@@ -151,16 +142,13 @@ export function sessionScreenReadMountAdapters(
         readable = useReadability(client, worktreeId)
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'reroute') {
+        action: actionTable('readability action', {
+          mount: hook.mount,
+          reroute: () => {
             worktreeId = 'repo-2::/w'
             return hook.update()
           }
-          throw new Error(`Unknown readability action: ${name}`)
-        },
+        }),
         state: () => ({ readable, worktreeId }),
         dispose: hook.unmount
       }
@@ -187,16 +175,13 @@ export function sessionScreenReadMountAdapters(
       })
       hook.mount()
       return {
-        action(name) {
-          if (name === 'stop') {
-            return performHookAction(() => stop())
-          }
-          if (name === 'leave') {
+        action: actionTable('stop action', {
+          stop: () => performHookAction(() => stop()),
+          leave: () => {
             enabled = false
             return hook.update()
           }
-          throw new Error(`Unknown stop action: ${name}`)
-        },
+        }),
         state: () => ({ errors: [...errors] }),
         dispose: hook.unmount
       }

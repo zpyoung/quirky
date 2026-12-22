@@ -1,3 +1,5 @@
+import { vitestRecordingScheduler } from './vitest-recording-scheduler'
+import type { RecordingScheduler } from './recording-scenario'
 import type { ConnectionState, RpcResponse } from '../../transport/types'
 import type { RpcClient } from '../../transport/rpc-client'
 import { buildDirectRpcWireRequest } from '../../transport/rpc-envelope-fields'
@@ -20,16 +22,7 @@ type FrameListenerCrash = { readonly error: unknown }
 /** Named once so the two layers of the seam spell the operation's own call the same way. */
 type SendRequestArgs = Parameters<RpcClient['sendRequest']>
 
-/**
- * Puts another transport between the operation being recorded and this one. The recorder's own
- * instrumentation stays underneath, so the wrapped client is a transport under test rather than a
- * substitute for this one: `requests`, `payloads` and the scripted replies are all still observed
- * here, and a golden recorded through a wrapper is comparable to the one recorded without it.
- *
- * Declared as a function rather than as an import of the thing that uses it: the page bridge in
- * `mobile/src/mobile-web-shell/` is product code the native recording never runs, so the engine
- * does not load it; `rpc-recording-through-bridge.test.ts` builds the pair and hands it in instead.
- */
+/** A transport under test, under the recorder's instrumentation; the engine never loads it. */
 export type ScriptedClientWrapper = (client: RpcClient) => RpcClient
 
 /** The one device identity every recorded frame carries; nothing here reads a keychain. */
@@ -53,20 +46,10 @@ export class ScriptedRpcTransport {
     { id: string; params: unknown; deliver: (response: RpcResponse) => boolean }
   >()
   private readonly registries: RpcClientStreamRegistry[] = []
-  /**
-   * Wire id to the name of the last payload the registry published under it. Every frame it sends
-   * lands here, unsubscribes included, because `registeredStreams()` only ever looks up an id the
-   * registry still holds and an unsubscribed id is not one of those.
-   */
+  /** Wire id to the last payload published under it, for teardown names. */
   private readonly streamPayloads = new Map<string, string>()
   private activeName = ''
-  /**
-   * Logical request names waiting for the physical send that will carry them. A queue rather than
-   * one slot because a wrapped transport may forward a send asynchronously, and two sends issued in
-   * one turn would overwrite a slot before either reached the wire. Exactly one name is pushed per
-   * logical `sendRequest` and exactly one is taken by the physical call it wraps, in the order the
-   * operation made them.
-   */
+  /** A queue, because a wrapper may forward asynchronously. */
   private names: string[] = []
   private opening = false
   private listenerCrash: FrameListenerCrash | null = null
@@ -95,11 +78,7 @@ export class ScriptedRpcTransport {
   })
   private wireNames: string[] = []
 
-  /**
-   * `now` is the recording scheduler's virtual clock; every settlement is stamped from it.
-   * `nextWriteOrdinal` is the recording's one write counter, shared with its effects.
-   * `wrapClient` puts a transport under test between the operation and this one; see its type.
-   */
+  /** `now` is the virtual clock; `wrapClient` puts a transport under test. */
   constructor(
     private readonly now: () => number = () => 0,
     private readonly nextWriteOrdinal: WriteOrdinal = createWriteOrdinal(),
@@ -107,16 +86,12 @@ export class ScriptedRpcTransport {
   ) {
     const session = this.session()
     this.logical = createStableLogicalRpcClient(session, 'lan')
-    // The sandwich the seam is: the recorder observes the operation's own call on the outside, the
-    // wrapper carries it, and the inside hands it to the logical client with its name attached.
+    // The recorder wraps the call outside, and names it for the logical client inside.
     const inner = wrapClient({
       ...this.logical,
       sendRequest: (...args: SendRequestArgs) => {
-        // Taken here rather than above the wrapper so `session()` still reads exactly one name per
-        // physical send: a wrapper that forwards on a microtask arrives after the next logical call
-        // has been made, and one slot would hand both sends the second name. Both ways of getting
-        // that wrong throw rather than guess: a wrapper that invents a send finds the queue empty,
-        // and one that swallows a send leaves a name whose method is not the one now on the wire.
+        // One name per physical send; both a wrapper that invents a send and one that swallows it
+        // throw.
         const name = this.names.shift() ?? '(no logical request)'
         if (name.slice(0, name.lastIndexOf('#')) !== args[0]) {
           throw new Error(`A physical send of ${args[0]} cannot take the name ${name}`)
@@ -127,10 +102,7 @@ export class ScriptedRpcTransport {
     })
     this.client = {
       ...inner,
-      // Outermost on purpose. `ordinal` orders this call against the recording's device writes and
-      // physical payloads, and the operation makes it at the same moment either way; stamping it
-      // under the wrapper would time the wrapper's forwarded send, an event the unwrapped recording
-      // has no counterpart for, and every send would read one write late.
+      // Outermost, so the ordinal is taken when the operation calls, not when a wrapper forwards.
       sendRequest: (...args: SendRequestArgs) => {
         const name = this.occurrence(args[0])
         this.names.push(name)
@@ -152,19 +124,15 @@ export class ScriptedRpcTransport {
   }
 
   private session(): RpcClient {
-    // One registry per physical session, the way `DirectRpcClient` builds one: the tracker is shared
-    // because a logical request outlives a cutover, a stream does not. Byte-neutral either way — the
-    // re-send after a cutover comes from the logical client's own replay — but it keeps a frame
-    // routed through the session that published its subscribe.
+    // One stream registry per physical session, like `DirectRpcClient`; the request tracker is
+    // shared.
     const streams: RpcClientStreamRegistry = new RpcClientStreamRegistry({
       nextId: () => this.nextFrameId(),
       getState: () => this.state,
       sendFrame: (frame) => {
         const payload = buildDirectRpcWireRequest(frame, DEVICE_TOKEN)
         const name = this.occurrence(payload.method)
-        // Only a subscribe opens a stream. The registry sends its unsubscribes through this same
-        // hook, and filing one under `openStreams` made a frame aimed at an unsubscribe name route
-        // at that id, find nothing, record nothing and not throw.
+        // Only a subscribe opens a stream; unsubscribes pass through this hook too.
         if (this.opening) {
           this.openStreams.set(name, {
             id: payload.id,
@@ -172,9 +140,7 @@ export class ScriptedRpcTransport {
             deliver: (response) => streams.handleResponse(response)
           })
         }
-        // Outside the `opening` guard on purpose: a replay after a cutover re-sends an
-        // already-registered id under a fresh occurrence, so the latest payload is the one a
-        // teardown observation should name.
+        // Outside the `opening` guard: a cutover replay re-sends the id under a new occurrence.
         this.streamPayloads.set(payload.id, name)
         this.publish(name, payload)
         return true
@@ -225,13 +191,7 @@ export class ScriptedRpcTransport {
     return `frame-${++this.frameCount}`
   }
 
-  /**
-   * Every stream each session's registry still holds, in registration order, named by the subscribe
-   * payload it was opened on. Read off the registry's own map rather than mirrored as the recorder
-   * watches subscribes and frames go by: the leak this exists to observe is precisely a divergence
-   * between what the product believes it closed and what the registry still holds, and a mirror
-   * would reproduce the product's bookkeeping instead of observing it.
-   */
+  /** Read off the registry; a mirror would reproduce the product's bookkeeping. */
   registeredStreams(): { method: string; payload: string | null; cancelled: boolean }[] {
     return this.registries.flatMap((registry) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is checked on the next line, and the registry is the one this transport constructed.
@@ -244,9 +204,7 @@ export class ScriptedRpcTransport {
           if (typeof stream.method !== 'string') {
             throw new Error(`Registered stream ${id} has no method`)
           }
-          // A cancelled record is the product having closed the stream and the registry holding it
-          // until the subscription id it needs to unsubscribe with arrives; only an uncancelled one
-          // is a cleanup that never ran.
+          // Cancelled means closed but awaiting its subscription id.
           return {
             method: stream.method,
             payload: this.streamPayloads.get(id) ?? null,
@@ -257,11 +215,7 @@ export class ScriptedRpcTransport {
     })
   }
 
-  /**
-   * The product's stream listener, wrapped so `frame` can tell a dead listener from a dead registry.
-   * The throw is stashed and rethrown unchanged: the registry has to see it the way a device's
-   * message handler does, so what it skips after a listener dies is recorded rather than invented.
-   */
+  /** Stashes the listener's throw and rethrows it, so the registry behaves as on a device. */
   private deliverToListener(onData: (result: unknown) => void, result: unknown): void {
     try {
       onData(result)
@@ -289,19 +243,7 @@ export class ScriptedRpcTransport {
     this.payloads.push({ name, ordinal: this.nextWriteOrdinal(), json: JSON.stringify(value) })
   }
 
-  /**
-   * A whole host response delivered at a subscribe payload's wire id, through the real registry, so
-   * `ready`, a data event, `end` and a refusal are one step kind rather than four.
-   *
-   * What the product listener threw is returned rather than thrown on, because the two failures a
-   * frame can produce have to stay apart. A missing payload, a params mismatch and a closed stream
-   * are the scenario no longer matching and stay loud. A listener that dies on a frame is the
-   * recording — the same rule the crash boundary holds for a screen, and without it the reply
-   * shapes that break a subscription are the only ones this oracle cannot see: only three
-   * listeners check the payload is an object before reading its `type` — the two
-   * `runtime.clientEvents` ones and the structured agent session's, which guards with
-   * `isSubscribeEvent` — so the absent-result and null-result partitions take every other one down.
-   */
+  /** A listener throw is returned as the recording; a mismatched scenario still throws. */
   frame(name: string, params: unknown, reply: unknown): FrameListenerCrash | null {
     const stream = this.openStreams.get(name)
     if (!stream) {
@@ -329,9 +271,7 @@ export class ScriptedRpcTransport {
       return crash
     }
     if (!routed) {
-      // Only a non-streaming reply lands here: the registry routes every streaming response to the
-      // id that opened the stream, retired or not. A scenario that has stopped matching, not a
-      // stream that closed early.
+      // Streaming responses never land here, so the scenario has stopped matching.
       throw new Error(`No open stream for frame: ${name}`)
     }
     return null
@@ -407,5 +347,21 @@ export class ScriptedRpcTransport {
 
   dispose(): void {
     this.logical.close()
+  }
+}
+
+/** A transport on a fresh recording clock, torn down however `drive` ends. */
+export async function withScriptedTransport<Result>(
+  drive: (transport: ScriptedRpcTransport, clock: RecordingScheduler) => Promise<Result>
+): Promise<Result> {
+  const clock = vitestRecordingScheduler()
+  await clock.start()
+  const transport = new ScriptedRpcTransport(clock.elapsed)
+  try {
+    return await drive(transport, clock)
+  } finally {
+    transport.dispose()
+    await clock.flush()
+    clock.stop()
   }
 }
