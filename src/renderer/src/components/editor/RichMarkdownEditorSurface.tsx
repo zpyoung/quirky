@@ -21,6 +21,7 @@ import type { RichMarkdownAnnotationTarget } from './rich-markdown-review-annota
 import type { RichMarkdownReviewNotePosition } from './rich-markdown-review-note-layout'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
 import {
+  adoptNativeTextSelection,
   focusRichMarkdownEditorFromSearch,
   syncRichMarkdownSelectionOnSearchFocus
 } from './rich-markdown-search-focus'
@@ -222,8 +223,14 @@ export function RichMarkdownEditorSurface({
             // Why before prosemirror's own mousedown: once that runs, chrome holds back writing the
             // caret to the page, and shift-click extends from the document start
             onMouseDownCapture={(event) => {
-              if (event.shiftKey) {
-                focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
+              const view = editor?.view ?? null
+              if (event.shiftKey && focusRichMarkdownEditorFromSearch(event.nativeEvent, view)) {
+                // prosemirror redraws its own selection soon after focus, over the one this click extends
+                setTimeout(() => {
+                  if (view && !view.isDestroyed) {
+                    adoptNativeTextSelection(view)
+                  }
+                })
               }
             }}
             onMouseDown={(event) => {

@@ -2,22 +2,23 @@ import type { EditorView } from '@tiptap/pm/view'
 import { TextSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
 
+/** Moves focus from this editor's Find widget to the editor for a click in it; false when it does not apply. */
 export function focusRichMarkdownEditorFromSearch(
   event: MouseEvent,
   view: Pick<EditorView, 'dom' | 'focus' | 'state'> | null
-): void {
+): boolean {
   if (
     !view ||
     event.button !== 0 ||
     (event.defaultPrevented && !(view.state.selection instanceof CellSelection))
   ) {
-    return
+    return false
   }
 
   const editorDom = view.dom
   const target = event.target
   if (!(target instanceof Element) || !editorDom.contains(target)) {
-    return
+    return false
   }
 
   const root = editorDom.closest('.rich-markdown-editor-shell')
@@ -27,12 +28,12 @@ export function focusRichMarkdownEditorFromSearch(
     !activeElement?.closest('.rich-markdown-search') ||
     activeElement.closest('.rich-markdown-editor-shell') !== root
   ) {
-    return
+    return false
   }
 
   const control = target.closest('button, input, textarea, select, [contenteditable="false"]')
   if (control && editorDom.contains(control)) {
-    return
+    return false
   }
 
   if (event.shiftKey || event.defaultPrevented) {
@@ -42,6 +43,7 @@ export function focusRichMarkdownEditorFromSearch(
     // Native focus preserves the browser's upcoming click or drag selection.
     editorDom.focus({ preventScroll: true })
   }
+  return true
 }
 
 /**
@@ -60,11 +62,21 @@ export function syncRichMarkdownSelectionOnSearchFocus(
       ? event.relatedTarget.closest('.rich-markdown-search')
       : null
   const root = view.dom.closest('.rich-markdown-editor-shell')
-  if (!search || !root?.contains(search) || !(view.state.selection instanceof TextSelection)) {
+  if (!search || !root?.contains(search)) {
     return
   }
 
   // selectionchange arrives late and is ignored once the editor has lost focus
+  adoptNativeTextSelection(view)
+}
+
+/** Makes the editor state's text selection the one the page shows, without waiting for selectionchange. */
+export function adoptNativeTextSelection(
+  view: Pick<EditorView, 'dispatch' | 'dom' | 'posAtDOM' | 'state'>
+): void {
+  if (!(view.state.selection instanceof TextSelection)) {
+    return
+  }
   const native = view.dom.ownerDocument.getSelection()
   if (
     !native?.anchorNode ||
