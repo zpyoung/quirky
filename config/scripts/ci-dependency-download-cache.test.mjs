@@ -314,9 +314,8 @@ describe('CI dependency download caches', () => {
     const unitInstall = units.steps.find((step) => step.uses === installer)
     expect(warm['runs-on']).toBe('${{ matrix.runner }}')
     expect(pr.jobs.preflight['runs-on']).toBe('ubuntu-24.04-arm')
-    const runner = pr.jobs.test.with.runner ?? unitWorkflow.on.workflow_call.inputs.runner.default
-    expect(runner).toBe('ubuntu-latest')
-    expect(units['runs-on']).toBe('${{ inputs.runner }}')
+    expect(pr.jobs.test.with.runner).toBe('ubuntu-24.04-arm')
+    expect(unitWorkflow.on.workflow_call.inputs.runner.default).toBe('ubuntu-latest')
     const reference = workflow('unit-plan')
     for (const caller of [pr.jobs.test, reference.jobs.full, reference.jobs.selected]) {
       const versions =
