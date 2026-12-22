@@ -118,6 +118,14 @@ async function waitForActiveWorktreePaneLoad(
           await waitForActiveTerminalManager(page, 30_000)
         }
         snapshot = await readPaneIdentitySnapshot(page)
+        // main's binding can show before the pane connects, and only a connected pane takes injection
+        const connectedKeys = await page.evaluate(() => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the e2e build exposes this api; absent reads as no connected pane.
+          const target = window as Window & {
+            __terminalPtyDataInjection?: { keys: () => string[] }
+          }
+          return target.__terminalPtyDataInjection?.keys() ?? []
+        })
         return Boolean(
           snapshot &&
           snapshot.panes.length === paneCount &&
@@ -127,7 +135,8 @@ async function waitForActiveWorktreePaneLoad(
               pane.stablePaneId === pane.leafId &&
               pane.datasetLeafId === pane.leafId &&
               pane.ptyId !== null &&
-              snapshot?.ptyIdsByLeafId[pane.leafId] === pane.ptyId
+              snapshot?.ptyIdsByLeafId[pane.leafId] === pane.ptyId &&
+              connectedKeys.includes(`${snapshot?.tabId}:${pane.leafId}`)
           )
         )
       },
