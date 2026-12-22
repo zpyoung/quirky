@@ -331,6 +331,7 @@ describe('getPRForBranch with a tracked upstream remote', () => {
       number: 78,
       headRefName: 'contributor/original',
       headSha: 'upstream-head-oid',
+      listTitle: 'Fork upstream branch PR',
       title: 'Hydrated fork upstream branch PR'
     },
     {
@@ -342,6 +343,7 @@ describe('getPRForBranch with a tracked upstream remote', () => {
       number: 6433,
       headRefName: 'brennanb2025/worktree-remove-fix',
       headSha: 'same-name-fork-head-oid',
+      listTitle: 'Recover Windows worktree deletes from long paths',
       title: 'Recover Windows worktree deletes from long paths'
     }
   ])('$name', async (fork) => {
@@ -357,7 +359,9 @@ describe('getPRForBranch with a tracked upstream remote', () => {
       .mockResolvedValueOnce(reply([]))
       .mockResolvedValueOnce(reply([]))
       .mockResolvedValueOnce(
-        reply([restPull(fork.number, { title: fork.title, html_url: url, mergeable: true, head })])
+        reply([
+          restPull(fork.number, { title: fork.listTitle, html_url: url, mergeable: true, head })
+        ])
       )
       .mockResolvedValueOnce(
         reply(
