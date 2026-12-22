@@ -92,7 +92,9 @@ export default function BrowserAddressBar({
   const blurCloseTimerRef = useRef<number | null>(null)
   const closingResetTimerRef = useRef<number | null>(null)
   const slotRef = useRef<HTMLDivElement | null>(null)
-  const overlay = useBrowserAddressBarOverlay(slotRef, open)
+  // why not `open`: a blank tab takes focus without ever opening suggestions
+  const [focused, setFocused] = useState(false)
+  const overlay = useBrowserAddressBarOverlay(slotRef, open || focused)
 
   const clearAddressBarTimers = useCallback((): void => {
     if (blurCloseTimerRef.current !== null) {
@@ -211,6 +213,7 @@ export default function BrowserAddressBar({
       window.clearTimeout(blurCloseTimerRef.current)
       blurCloseTimerRef.current = null
     }
+    setFocused(true)
     inputRef.current?.select()
     openedAtRef.current = Date.now()
     // Why: an empty bar is a blank tab, whose New Tab page already lists what the dropdown would.
@@ -239,6 +242,7 @@ export default function BrowserAddressBar({
       if (grace && inputRef.current && document.activeElement === inputRef.current) {
         return
       }
+      setFocused(false)
       restoreTypedQuery()
       setOpen(false)
     }, 200)
