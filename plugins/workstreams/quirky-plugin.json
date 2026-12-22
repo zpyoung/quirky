@@ -13,6 +13,7 @@
   "requires": {
     "commands": 1,
     "tools": 1,
+    "avatarActions": 1,
     "invocation": 1,
     "projects": 1,
     "profile": 1,
@@ -42,6 +43,15 @@
   ],
   "contributes": {
     "tools": "tools.dispatch",
+    "avatarActions": [
+      "workstreams_list",
+      "workstreams_show",
+      "workstreams_create",
+      "workstreams_todo_add",
+      "workstreams_todo_update",
+      "workstreams_milestone",
+      "workstreams_summary_set"
+    ],
     "panels": [
       {
         "id": "workstreams",

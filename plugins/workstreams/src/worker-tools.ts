@@ -7,6 +7,44 @@ import type { WorkstreamDecisions } from './domain/workstream-decisions'
 import type { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import type { WorkstreamsDb } from './store/workstreams-db'
 
+const createWorkstreamArgs = z.strictObject({
+  name: z.string().min(1),
+  goal: z.string().optional(),
+  workerCap: z.number().int().min(1).max(32).optional(),
+  liaisonEnabled: z.boolean().optional(),
+  operationId: z.string().min(1).optional(),
+  launchOrchestrator: z.boolean().optional(),
+  orchestratorAgent: z.string().min(1).optional(),
+  initialRepos: z
+    .array(
+      z.strictObject({
+        repoId: z.string().min(1),
+        hostId: z.string().min(1).optional(),
+        baseRef: z.string().min(1).optional(),
+        label: z.string().min(1).optional()
+      })
+    )
+    .optional(),
+  attachedWorkspaces: z
+    .array(
+      z.strictObject({
+        workspaceId: z.string().min(1),
+        hostId: z.string().min(1),
+        label: z.string().min(1),
+        isFolder: z.boolean(),
+        repoId: z.string().nullable().optional(),
+        branch: z.string().nullable().optional()
+      })
+    )
+    .optional()
+})
+
+function toolOutcome(result: { ok: true } | { ok: false; code: string; reason: string }) {
+  return result.ok
+    ? { ok: true as const, value: result }
+    : { ok: false as const, code: result.code, message: result.reason }
+}
+
 export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_list',
@@ -32,18 +70,8 @@ export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_create',
     description:
-      'Create a new workstream with home folder, seeded docs, and optional member workspaces.',
-    inputSchema: {
-      type: 'object',
-      required: ['name'],
-      properties: {
-        name: { type: 'string' },
-        goal: { type: 'string' },
-        workerCap: { type: 'number' },
-        liaisonEnabled: { type: 'boolean' },
-        operationId: { type: 'string' }
-      }
-    }
+      'Create a workstream with home docs and optional local or remote repo and folder members. Set launchOrchestrator to start its coordinator; reuse operationId when retrying.',
+    inputSchema: z.toJSONSchema(createWorkstreamArgs, { io: 'input' })
   },
   {
     name: 'workstreams_todo_add',
@@ -192,7 +220,14 @@ export async function dispatchWorkstreamTool(
   const req = toolRequestSchema.parse(rawInput)
   await requireProject(context, req.projectKey)
   if (req.method === 'list') {
-    return { tools: WORKSTREAM_TOOL_CATALOG }
+    return {
+      skill: {
+        name: 'quirky-workstreams',
+        instructions:
+          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. Use the returned orchestratorSessionId to message the coordinator.'
+      },
+      tools: WORKSTREAM_TOOL_CATALOG
+    }
   }
   const args = req.input ?? {}
   const actor = context.invocation?.subject ?? 'owner'
@@ -207,37 +242,30 @@ export async function dispatchWorkstreamTool(
       }
     case 'workstreams_show': {
       const ws = services.db.getWorkstream(req.projectKey, z.string().parse(args.id))
-      return ws ? { ok: true, value: ws } : { ok: false, code: 'not_found' }
+      return ws
+        ? { ok: true, value: ws }
+        : { ok: false, code: 'not_found', message: 'Workstream not found.' }
     }
     case 'workstreams_create': {
-      const parsed = z
-        .object({
-          name: z.string().min(1),
-          goal: z.string().optional(),
-          workerCap: z.number().int().min(1).max(32).optional(),
-          liaisonEnabled: z.boolean().optional(),
-          operationId: z.string().optional()
-        })
-        .parse(args)
+      const { operationId, ...input } = createWorkstreamArgs.parse(args)
       const outcome = await services.lifecycle.create({
-        operationId: parsed.operationId ?? `tool_${randomUUID().slice(0, 10)}`,
-        projectKey: req.projectKey,
-        name: parsed.name,
-        goal: parsed.goal,
-        workerCap: parsed.workerCap,
-        liaisonEnabled: parsed.liaisonEnabled
+        ...input,
+        operationId: operationId ?? `tool_${randomUUID().slice(0, 10)}`,
+        projectKey: req.projectKey
       })
       return outcome.status === 'created'
         ? { ok: true, value: outcome.workstream }
-        : { ok: false, code: outcome.code, reason: outcome.reason }
+        : { ok: false, code: outcome.code, message: outcome.reason }
     }
     case 'workstreams_todo_add':
-      return services.coordination.addTodo({
-        projectKey: req.projectKey,
-        workstreamId: z.string().parse(args.id),
-        text: z.string().min(1).parse(args.text),
-        actor
-      })
+      return toolOutcome(
+        services.coordination.addTodo({
+          projectKey: req.projectKey,
+          workstreamId: z.string().parse(args.id),
+          text: z.string().min(1).parse(args.text),
+          actor
+        })
+      )
     case 'workstreams_todo_update': {
       const parsed = z
         .object({
@@ -248,14 +276,16 @@ export async function dispatchWorkstreamTool(
           ownerSessionId: z.string().nullable().optional()
         })
         .parse(args)
-      return services.coordination.updateTodo({
-        projectKey: req.projectKey,
-        workstreamId: parsed.id,
-        todoId: parsed.todoId,
-        text: parsed.text,
-        state: parsed.state,
-        ownerSessionId: parsed.ownerSessionId
-      })
+      return toolOutcome(
+        services.coordination.updateTodo({
+          projectKey: req.projectKey,
+          workstreamId: parsed.id,
+          todoId: parsed.todoId,
+          text: parsed.text,
+          state: parsed.state,
+          ownerSessionId: parsed.ownerSessionId
+        })
+      )
     }
     case 'workstreams_milestone': {
       const parsed = z
@@ -265,13 +295,15 @@ export async function dispatchWorkstreamTool(
           summary: z.string().min(1)
         })
         .parse(args)
-      return services.coordination.recordActivity({
-        projectKey: req.projectKey,
-        workstreamId: parsed.id,
-        kind: parsed.kind,
-        actor,
-        summary: parsed.summary
-      })
+      return toolOutcome(
+        services.coordination.recordActivity({
+          projectKey: req.projectKey,
+          workstreamId: parsed.id,
+          kind: parsed.kind,
+          actor,
+          summary: parsed.summary
+        })
+      )
     }
     case 'workstreams_decision_request': {
       const parsed = z
@@ -334,15 +366,17 @@ export async function dispatchWorkstreamTool(
           reason: z.string().min(1)
         })
         .parse(args)
-      return services.coordination.setSummary({
-        projectKey: req.projectKey,
-        workstreamId: parsed.id,
-        stand: parsed.stand,
-        next: parsed.next,
-        risks: parsed.risks,
-        reason: parsed.reason,
-        actor
-      })
+      return toolOutcome(
+        services.coordination.setSummary({
+          projectKey: req.projectKey,
+          workstreamId: parsed.id,
+          stand: parsed.stand,
+          next: parsed.next,
+          risks: parsed.risks,
+          reason: parsed.reason,
+          actor
+        })
+      )
     }
     case 'workstreams_close_preview':
       return services.closer.preview({

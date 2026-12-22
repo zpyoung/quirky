@@ -54,6 +54,19 @@ export const PIPELINE_TOOL_DEFINITIONS = [
     }
   },
   {
+    name: 'runs_apply',
+    description: 'Apply a pipeline to an active workstream scope. Reuse operationId when retrying.',
+    inputSchema: {
+      type: 'object',
+      required: ['operationId', 'scopeId', 'pipelineId'],
+      properties: {
+        operationId: { type: 'string' },
+        scopeId: { type: 'string' },
+        pipelineId: { type: 'string' }
+      }
+    }
+  },
+  {
     name: 'one_off_preflight',
     description: 'Check workspace state, dirty files, live agents, and eligible pipelines.',
     inputSchema: {
@@ -71,6 +84,7 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       properties: {
         operationId: { type: 'string' },
         workspaceId: { type: 'string' },
+        hostId: { type: 'string' },
         pipelineId: { type: 'string' },
         goal: { type: 'string' }
       }
@@ -167,6 +181,17 @@ export async function dispatchPipelineTools(
       case 'runs_get':
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
+      case 'runs_apply': {
+        const input = z
+          .strictObject({
+            operationId: z.string().min(1),
+            scopeId: z.string().min(1),
+            pipelineId: z.string().min(1)
+          })
+          .parse(args)
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return { ok: true, value: await engine.apply(projectKey, input) }
+      }
       case 'one_off_preflight': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
         return {
@@ -185,6 +210,7 @@ export async function dispatchPipelineTools(
             operationId: z.string().parse(args.operationId),
             workspaceId: z.string().parse(args.workspaceId),
             workspaceLabel: z.string().parse(args.workspaceId),
+            hostId: z.string().optional().parse(args.hostId),
             pipelineId: z.string().parse(args.pipelineId),
             goal: z.string().parse(args.goal),
             startedBy: 'agent'
