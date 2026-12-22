@@ -3,222 +3,128 @@ import { describe, expect, it, vi } from 'vitest'
 import { RpcDispatcher } from './dispatcher'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { TERMINAL_METHODS } from './methods/terminal'
-import { createSubscriptionRegistryDouble } from './subscription-registry-test-double'
-import type { RuntimeTerminalWait } from '../../../shared/runtime-types'
 import {
   TerminalStreamOpcode,
-  decodeTerminalStreamFrame,
-  encodeTerminalStreamFrame,
-  encodeTerminalStreamJson,
-  encodeTerminalStreamText
+  decodeTerminalInputAck,
+  type TerminalInputAckKind
 } from '../../../shared/terminal-stream-protocol'
 import {
   WRITE_UNAVAILABLE_OPCODE,
+  deferred,
+  desktopSubscribeParams,
+  framesOf,
   makeRequest,
-  sendDesktopMultiplexSubscribe,
-  startDesktopMultiplexSubscribe,
-  stubRuntime
+  multiplexRuntime,
+  openDesktopPane,
+  resultsOfType,
+  sendStreamFrame,
+  startMultiplex,
+  streamSink,
+  waitForResult
 } from './terminal-multiplex-test-harness'
+import { startSubscribe, stubSubscribeRuntime } from './terminal-subscribe-fixture'
+
+const rejectingWrite = () => vi.fn().mockRejectedValue(new Error('terminal_not_writable'))
+
+const sawWriteUnavailable = (frames: Uint8Array[]): boolean =>
+  frames.some((frame) => frame[2] === WRITE_UNAVAILABLE_OPCODE)
+
+/** A legacy `terminal.subscribe` binary stream with its replies and frames so far drained. */
+async function subscribeBinary(
+  runtime: QuirkyRuntimeService,
+  client: { id: string; type: 'mobile' | 'desktop' },
+  capabilities: Record<string, 1>,
+  connectionId: string
+) {
+  const stream = startSubscribe(
+    runtime,
+    { terminal: 'terminal-1', client, capabilities },
+    { connectionId }
+  )
+  await waitForResult(stream.messages, 'subscribed')
+  const streamId: number = resultsOfType(stream.messages, 'subscribed')[0].streamId
+  stream.binaryFrames.splice(0)
+  return {
+    ...stream,
+    sendInput: (text: string): void =>
+      sendStreamFrame(stream.handlers, streamId, TerminalStreamOpcode.Input, text)
+  }
+}
+
+const binaryRuntime = (overrides: Record<string, unknown>) =>
+  stubSubscribeRuntime({
+    serializeTerminalBuffer: vi.fn().mockResolvedValue(null),
+    ...overrides
+  }).runtime
 
 describe('terminal multiplex rejected input signalling', () => {
   it('reports when locally accepted input never reaches the process', async () => {
-    const processWrites: string[] = []
-    const sendTerminal = vi.fn().mockRejectedValue(new Error('terminal_not_writable'))
-    const harness = startDesktopMultiplexSubscribe({
-      sendTerminal: sendTerminal as unknown as QuirkyRuntimeService['sendTerminal']
-    })
-    await vi.waitFor(() => expect(harness.handlers.has(0)).toBe(true))
-    sendDesktopMultiplexSubscribe(harness.handlers, {
-      ackOutput: 1,
-      desktopViewportClaims: 1,
-      writeUnavailable: 1
-    })
-    await vi.waitFor(() =>
-      expect(
-        harness.messages.some((message) => JSON.parse(message).result?.type === 'subscribed')
-      ).toBe(true)
+    const sendTerminal = rejectingWrite()
+    const harness = await openDesktopPane(
+      { sendTerminal },
+      { ackOutput: 1, desktopViewportClaims: 1, writeUnavailable: 1 }
     )
-    harness.binaryFrames.splice(0)
 
-    const clientInputHandler = harness.handlers.get(7)
-    expect(clientInputHandler).toBeDefined()
-    clientInputHandler?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId: 7,
-          seq: 2,
-          payload: encodeTerminalStreamText('x')
-        })
-      )!
-    )
-    const clientReportedAccepted = true
+    harness.send(7, TerminalStreamOpcode.Input, 'x', 2)
 
-    expect(clientReportedAccepted).toBe(true)
     await vi.waitFor(() => expect(sendTerminal).toHaveBeenCalledOnce())
-    expect(processWrites).toEqual([])
-    await vi.waitFor(() =>
-      expect(harness.binaryFrames.some((frame) => frame[2] === WRITE_UNAVAILABLE_OPCODE)).toBe(true)
-    )
+    await vi.waitFor(() => expect(sawWriteUnavailable(harness.binaryFrames)).toBe(true))
   })
 
   it('does not send an unknown opcode to a legacy client', async () => {
-    const sendTerminal = vi.fn().mockRejectedValue(new Error('terminal_not_writable'))
-    const harness = startDesktopMultiplexSubscribe({
-      sendTerminal: sendTerminal as unknown as QuirkyRuntimeService['sendTerminal']
-    })
-    await vi.waitFor(() => expect(harness.handlers.has(0)).toBe(true))
-    sendDesktopMultiplexSubscribe(harness.handlers)
-    await vi.waitFor(() =>
-      expect(
-        harness.messages.some((message) => JSON.parse(message).result?.type === 'subscribed')
-      ).toBe(true)
-    )
-    harness.binaryFrames.splice(0)
+    const sendTerminal = rejectingWrite()
+    const harness = await openDesktopPane({ sendTerminal })
 
-    harness.handlers.get(7)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId: 7,
-          seq: 2,
-          payload: encodeTerminalStreamText('x')
-        })
-      )!
-    )
+    harness.send(7, TerminalStreamOpcode.Input, 'x', 2)
 
     await vi.waitFor(() => expect(sendTerminal).toHaveBeenCalledOnce())
-    expect(harness.binaryFrames.some((frame) => frame[2] === WRITE_UNAVAILABLE_OPCODE)).toBe(false)
+    expect(sawWriteUnavailable(harness.binaryFrames)).toBe(false)
   })
 
   it('does not report a late rejection to a replacement stream with the same id', async () => {
-    let settleWrite: (result: {
-      handle: string
-      accepted: boolean
-      bytesWritten: number
-    }) => void = () => {}
-    const hostWrite = new Promise<{ handle: string; accepted: boolean; bytesWritten: number }>(
-      (resolve) => {
-        settleWrite = resolve
-      }
-    )
-    const sendTerminal = vi.fn(() => hostWrite)
-    const harness = startDesktopMultiplexSubscribe({
-      sendTerminal: sendTerminal as unknown as QuirkyRuntimeService['sendTerminal']
-    })
-    await vi.waitFor(() => expect(harness.handlers.has(0)).toBe(true))
+    const hostWrite = deferred<{ handle: string; accepted: boolean; bytesWritten: number }>()
+    const sendTerminal = vi.fn().mockReturnValue(hostWrite.promise)
     const capabilities = { ackOutput: 1 as const, writeUnavailable: 1 as const }
-    sendDesktopMultiplexSubscribe(harness.handlers, capabilities)
-    await vi.waitFor(() => expect(harness.handlers.has(7)).toBe(true))
-    harness.binaryFrames.splice(0)
-
-    harness.handlers.get(7)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId: 7,
-          seq: 2,
-          payload: encodeTerminalStreamText('old')
-        })
-      )!
-    )
+    const harness = await openDesktopPane({ sendTerminal }, capabilities)
+    harness.send(7, TerminalStreamOpcode.Input, 'old', 2)
     await vi.waitFor(() => expect(sendTerminal).toHaveBeenCalledOnce())
-    harness.handlers.get(7)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Unsubscribe,
-          streamId: 7,
-          seq: 3,
-          payload: new Uint8Array()
-        })
-      )!
-    )
-    sendDesktopMultiplexSubscribe(harness.handlers, capabilities)
-    await vi.waitFor(() =>
-      expect(
-        harness.messages.filter((message) => JSON.parse(message).result?.type === 'subscribed')
-      ).toHaveLength(2)
-    )
+    harness.send(7, TerminalStreamOpcode.Unsubscribe, undefined, 3)
+    harness.subscribe(desktopSubscribeParams(capabilities))
+    await harness.subscribed(2)
     harness.binaryFrames.splice(0)
 
-    settleWrite({ handle: 'terminal-1', accepted: false, bytesWritten: 0 })
-    await hostWrite
+    hostWrite.resolve({ handle: 'terminal-1', accepted: false, bytesWritten: 0 })
+    await hostWrite.promise
     await Promise.resolve()
 
-    expect(harness.binaryFrames.some((frame) => frame[2] === WRITE_UNAVAILABLE_OPCODE)).toBe(false)
+    expect(sawWriteUnavailable(harness.binaryFrames)).toBe(false)
   })
 })
 
 describe('terminal multiplex RPC', () => {
+  const withoutSnapshot = {
+    serializeTerminalBuffer: vi.fn().mockResolvedValue(null)
+  }
+
   it('drops desktop multiplex input while a mobile client owns the terminal floor', async () => {
-    const messages: string[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const registry = createSubscriptionRegistryDouble()
-    const runtime = stubRuntime({
-      resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi.fn().mockResolvedValue(null),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-      getTerminalFitOverride: vi.fn().mockReturnValue({
-        mode: 'mobile-fit',
-        cols: 49,
-        rows: 20
-      }),
-      getDriver: vi.fn().mockReturnValue({ kind: 'mobile', clientId: 'phone-1' }),
-      registerSubscriptionCleanup: vi.fn(registry.registerSubscriptionCleanup),
-      registerOwnedSubscriptionCleanup: vi.fn(registry.registerOwnedSubscriptionCleanup),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-      updateDesktopViewport: vi.fn().mockResolvedValue(true)
-    })
-    const dispatcher = new RpcDispatcher({
-      runtime,
-      methods: TERMINAL_METHODS
-    })
-
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.multiplex', {}),
-      (msg) => messages.push(msg),
+    const harness = startMultiplex(
       {
-        connectionId: 'conn-locked',
-        sendBinary: vi.fn(),
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
+        ...withoutSnapshot,
+        getTerminalFitOverride: vi.fn().mockReturnValue({ mode: 'mobile-fit', cols: 49, rows: 20 }),
+        getDriver: vi.fn().mockReturnValue({ kind: 'mobile', clientId: 'phone-1' })
+      },
+      { connectionId: 'conn-locked' }
     )
-
+    await harness.ready()
+    harness.subscribe({
+      streamId: 7,
+      terminal: 'terminal-1',
+      client: { id: 'desktop-1', type: 'desktop' },
+      viewport: { cols: 120, rows: 40 }
+    })
+    await vi.waitFor(() => expect(harness.handlers.has(7)).toBe(true))
     await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-    )
-    handlers.get(0)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Subscribe,
-          streamId: 0,
-          seq: 1,
-          payload: encodeTerminalStreamJson({
-            streamId: 7,
-            terminal: 'terminal-1',
-            client: { id: 'desktop-1', type: 'desktop' },
-            viewport: { cols: 120, rows: 40 }
-          })
-        })
-      )!
-    )
-    await vi.waitFor(() => expect(handlers.has(7)).toBe(true))
-    await vi.waitFor(() =>
-      expect(messages.map((msg) => JSON.parse(msg).result)).toEqual(
+      expect(harness.messages.map((msg) => JSON.parse(msg).result)).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             type: 'fit-override-changed',
@@ -236,266 +142,73 @@ describe('terminal multiplex RPC', () => {
       )
     )
 
-    handlers.get(7)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId: 7,
-          seq: 2,
-          payload: encodeTerminalStreamText('typed while locked')
-        })
-      )!
-    )
+    harness.send(7, TerminalStreamOpcode.Input, 'typed while locked', 2)
 
-    expect(runtime.sendTerminal).not.toHaveBeenCalled()
-    registry.cleanupSubscription('terminal-multiplex:conn-locked')
-    await dispatchPromise
+    expect(harness.runtime.sendTerminal).not.toHaveBeenCalled()
+    await harness.close()
   })
 
   it('preserves LF input frames before writing to the multiplexed PTY', async () => {
-    const messages: string[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const registry = createSubscriptionRegistryDouble()
-    const runtime = stubRuntime({
-      resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi.fn().mockResolvedValue(null),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-      getTerminalFitOverride: vi.fn().mockReturnValue(null),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn(registry.registerSubscriptionCleanup),
-      registerOwnedSubscriptionCleanup: vi.fn(registry.registerOwnedSubscriptionCleanup),
-      cleanupSubscription: vi.fn(registry.cleanupSubscription),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-      updateDesktopViewport: vi.fn().mockResolvedValue(true)
+    const harness = startMultiplex(withoutSnapshot)
+    await harness.ready()
+    harness.subscribe({
+      streamId: 9,
+      terminal: 'terminal-1',
+      client: { id: 'desktop-1', type: 'desktop' }
     })
-    const dispatcher = new RpcDispatcher({
-      runtime,
-      methods: TERMINAL_METHODS
-    })
+    await vi.waitFor(() => expect(harness.handlers.has(9)).toBe(true))
 
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.multiplex', {}),
-      (msg) => messages.push(msg),
-      {
-        connectionId: 'conn-byte-preserving',
-        sendBinary: vi.fn(),
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
-    )
+    harness.send(9, TerminalStreamOpcode.Input, 'echo one\necho two\r\n', 2)
 
     await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-    )
-    handlers.get(0)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Subscribe,
-          streamId: 0,
-          seq: 1,
-          payload: encodeTerminalStreamJson({
-            streamId: 9,
-            terminal: 'terminal-1',
-            client: { id: 'desktop-1', type: 'desktop' }
-          })
-        })
-      )!
-    )
-    await vi.waitFor(() => expect(handlers.has(9)).toBe(true))
-
-    handlers.get(9)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId: 9,
-          seq: 2,
-          payload: encodeTerminalStreamText('echo one\necho two\r\n')
-        })
-      )!
-    )
-
-    await vi.waitFor(() =>
-      expect(runtime.sendTerminal).toHaveBeenCalledWith(
+      expect(harness.runtime.sendTerminal).toHaveBeenCalledWith(
         'terminal-1',
-        {
-          text: 'echo one\necho two\r\n',
-          enter: false,
-          interrupt: false
-        },
+        { text: 'echo one\necho two\r\n', enter: false, interrupt: false },
         { inputKind: 'driving' }
       )
     )
-
-    runtime.cleanupSubscription('terminal-multiplex:conn-byte-preserving')
-    await dispatchPromise
+    await harness.close()
   })
 
   it('preserves LF input frames before writing to the subscribed PTY', async () => {
-    const messages: string[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const registry = createSubscriptionRegistryDouble()
-    const runtime = stubRuntime({
-      resolveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi.fn().mockResolvedValue(null),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn(registry.registerSubscriptionCleanup),
-      registerOwnedSubscriptionCleanup: vi.fn(registry.registerOwnedSubscriptionCleanup),
-      cleanupSubscription: vi.fn(registry.cleanupSubscription),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-      updateDesktopViewport: vi.fn().mockResolvedValue(true)
-    })
-    const dispatcher = new RpcDispatcher({
+    const sendTerminal = vi.fn().mockResolvedValue({ accepted: true })
+    const runtime = binaryRuntime({ sendTerminal })
+    const stream = await subscribeBinary(
       runtime,
-      methods: TERMINAL_METHODS
-    })
-
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.subscribe', {
-        terminal: 'terminal-1',
-        client: { id: 'desktop-1', type: 'desktop' },
-        capabilities: { terminalBinaryStream: 1 }
-      }),
-      (msg) => messages.push(msg),
-      {
-        connectionId: 'conn-subscribe-byte-preserving',
-        sendBinary: vi.fn(),
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
+      { id: 'desktop-1', type: 'desktop' },
+      { terminalBinaryStream: 1 },
+      'conn-subscribe-byte-preserving'
     )
+
+    stream.sendInput('printf a\nprintf b\r\n')
 
     await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-    )
-    const streamId = JSON.parse(
-      messages.find((msg) => JSON.parse(msg).result?.type === 'subscribed')!
-    ).result.streamId as number
-    handlers.get(streamId)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId,
-          seq: 1,
-          payload: encodeTerminalStreamText('printf a\nprintf b\r\n')
-        })
-      )!
-    )
-
-    await vi.waitFor(() =>
-      expect(runtime.sendTerminal).toHaveBeenCalledWith(
+      expect(sendTerminal).toHaveBeenCalledWith(
         'terminal-1',
-        {
-          text: 'printf a\nprintf b\r\n',
-          enter: false,
-          interrupt: false
-        },
+        { text: 'printf a\nprintf b\r\n', enter: false, interrupt: false },
         { inputKind: 'driving' }
       )
     )
-
     runtime.cleanupSubscription('terminal-1:desktop-1')
-    await dispatchPromise
+    await stream.done
   })
 
   it('reports rejected input on a capable legacy binary stream', async () => {
-    const messages: string[] = []
-    const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const registry = createSubscriptionRegistryDouble()
-    const sendTerminal = vi.fn().mockRejectedValue(new Error('terminal_not_writable'))
-    const runtime = stubRuntime({
-      resolveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi.fn().mockResolvedValue(null),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn(registry.registerSubscriptionCleanup),
-      registerOwnedSubscriptionCleanup: vi.fn(registry.registerOwnedSubscriptionCleanup),
-      cleanupSubscription: vi.fn(registry.cleanupSubscription),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: sendTerminal as unknown as QuirkyRuntimeService['sendTerminal'],
-      updateDesktopViewport: vi.fn().mockResolvedValue(true)
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.subscribe', {
-        terminal: 'terminal-1',
-        client: { id: 'desktop-1', type: 'desktop' },
-        capabilities: { terminalBinaryStream: 1, writeUnavailable: 1 }
-      }),
-      (message) => messages.push(message),
-      {
-        connectionId: 'conn-subscribe-rejected-input',
-        sendBinary: (bytes) => {
-          binaryFrames.push(bytes)
-        },
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
+    const sendTerminal = rejectingWrite()
+    const runtime = binaryRuntime({ sendTerminal })
+    const stream = await subscribeBinary(
+      runtime,
+      { id: 'desktop-1', type: 'desktop' },
+      { terminalBinaryStream: 1, writeUnavailable: 1 },
+      'conn-subscribe-rejected-input'
     )
 
-    await vi.waitFor(() =>
-      expect(messages.some((message) => JSON.parse(message).result?.type === 'subscribed')).toBe(
-        true
-      )
-    )
-    const streamId = JSON.parse(
-      messages.find((message) => JSON.parse(message).result?.type === 'subscribed')!
-    ).result.streamId as number
-    binaryFrames.splice(0)
-    handlers.get(streamId)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId,
-          seq: 1,
-          payload: encodeTerminalStreamText('x')
-        })
-      )!
-    )
+    stream.sendInput('x')
 
     await vi.waitFor(() => expect(sendTerminal).toHaveBeenCalledOnce())
-    await vi.waitFor(() =>
-      expect(binaryFrames.some((frame) => frame[2] === WRITE_UNAVAILABLE_OPCODE)).toBe(true)
-    )
+    await vi.waitFor(() => expect(sawWriteUnavailable(stream.binaryFrames)).toBe(true))
     runtime.cleanupSubscription('terminal-1:desktop-1')
-    await dispatchPromise
+    await stream.done
   })
 
   it('never sends the rejection opcode to an un-negotiated legacy binary stream', async () => {
@@ -504,101 +217,270 @@ describe('terminal multiplex RPC', () => {
     // nothing past 12, so an unsolicited 17 is an unknown opcode on that wire.
     // A capable desktop subscriber shares the runtime and is driven second, so
     // its frame proves the rejection had already been processed for both.
-    const registry = createSubscriptionRegistryDouble()
-    const sendTerminal = vi.fn().mockRejectedValue(new Error('terminal_not_writable'))
-    const runtime = stubRuntime({
-      resolveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi.fn().mockResolvedValue(null),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn(registry.registerSubscriptionCleanup),
-      registerOwnedSubscriptionCleanup: vi.fn(registry.registerOwnedSubscriptionCleanup),
-      cleanupSubscription: vi.fn(registry.cleanupSubscription),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: sendTerminal as unknown as QuirkyRuntimeService['sendTerminal'],
-      updateDesktopViewport: vi.fn().mockResolvedValue(true),
-      handleMobileSubscribe: vi.fn(),
-      handleMobileUnsubscribe: vi.fn(),
+    const sendTerminal = rejectingWrite()
+    const runtime = binaryRuntime({
+      sendTerminal,
       updateMobileViewport: vi.fn().mockResolvedValue(true)
     })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-
-    async function subscribeLegacyBinary(
-      client: { id: string; type: 'mobile' | 'desktop' },
-      capabilities: Record<string, 1>
-    ) {
-      const messages: string[] = []
-      const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-      const handlers = new Map<
-        number,
-        (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-      >()
-      const dispatchPromise = dispatcher.dispatchStreaming(
-        makeRequest('terminal.subscribe', { terminal: 'terminal-1', client, capabilities }),
-        (message) => messages.push(message),
-        {
-          connectionId: `conn-legacy-${client.id}`,
-          sendBinary: (bytes) => {
-            binaryFrames.push(bytes)
-          },
-          registerBinaryStreamHandler: (streamId, handler) => {
-            handlers.set(streamId, handler)
-            return () => handlers.delete(streamId)
-          }
-        }
-      )
-      await vi.waitFor(() =>
-        expect(messages.some((message) => JSON.parse(message).result?.type === 'subscribed')).toBe(
-          true
-        )
-      )
-      const streamId = JSON.parse(
-        messages.find((message) => JSON.parse(message).result?.type === 'subscribed')!
-      ).result.streamId as number
-      binaryFrames.splice(0)
-      return {
-        binaryFrames,
-        dispatchPromise,
-        sendInput: () =>
-          handlers.get(streamId)?.(
-            decodeTerminalStreamFrame(
-              encodeTerminalStreamFrame({
-                opcode: TerminalStreamOpcode.Input,
-                streamId,
-                seq: 1,
-                payload: encodeTerminalStreamText('x')
-              })
-            )!
-          )
-      }
-    }
-
-    const legacy = await subscribeLegacyBinary(
+    const legacy = await subscribeBinary(
+      runtime,
       { id: 'mobile-1', type: 'mobile' },
-      { terminalBinaryStream: 1 }
+      { terminalBinaryStream: 1 },
+      'conn-legacy-mobile-1'
     )
-    const capable = await subscribeLegacyBinary(
+    const capable = await subscribeBinary(
+      runtime,
       { id: 'desktop-1', type: 'desktop' },
-      { terminalBinaryStream: 1, writeUnavailable: 1 }
+      { terminalBinaryStream: 1, writeUnavailable: 1 },
+      'conn-legacy-desktop-1'
     )
 
-    legacy.sendInput()
-    capable.sendInput()
+    legacy.sendInput('x')
+    capable.sendInput('x')
 
     await vi.waitFor(() => expect(sendTerminal).toHaveBeenCalledTimes(2))
-    await vi.waitFor(() =>
-      expect(capable.binaryFrames.some((frame) => frame[2] === WRITE_UNAVAILABLE_OPCODE)).toBe(true)
-    )
-    expect(legacy.binaryFrames.some((frame) => frame[2] === WRITE_UNAVAILABLE_OPCODE)).toBe(false)
-
+    await vi.waitFor(() => expect(sawWriteUnavailable(capable.binaryFrames)).toBe(true))
+    expect(sawWriteUnavailable(legacy.binaryFrames)).toBe(false)
     runtime.cleanupSubscription('terminal-1:mobile-1')
     runtime.cleanupSubscription('terminal-1:desktop-1')
-    await Promise.all([legacy.dispatchPromise, capable.dispatchPromise])
+    await Promise.all([legacy.done, capable.done])
+  })
+})
+
+describe('terminal multiplex sequenced input across reconnects', () => {
+  type ScriptedWrite = 'accept' | 'reject' | 'throw' | 'unverifiable' | 'unhanded'
+
+  function createDispatcher(
+    writes: string[],
+    writeGate: () => Promise<void> = async () => {},
+    scriptedWrites: ScriptedWrite[] = [],
+    sendOptions: unknown[] = []
+  ): RpcDispatcher {
+    const { runtime } = multiplexRuntime({
+      sendTerminal: vi.fn(async (_handle: string, action: { text?: string }, options: unknown) => {
+        sendOptions.push(options)
+        await writeGate()
+        const scripted = scriptedWrites.shift() ?? 'accept'
+        // 'unverifiable': the SSH provider queued the bytes, then dropped before the handoff settled.
+        // 'unhanded': settlement lost, but the provider proves no byte left before it was disposed.
+        if (scripted === 'unverifiable' || scripted === 'unhanded') {
+          return {
+            handle: 'terminal-1',
+            accepted: false,
+            bytesWritten: 0,
+            writeSettlement: {
+              outcome: 'unverifiable' as const,
+              reason: 'transport_settlement_lost' as const,
+              bytesHandedToTransport: scripted === 'unverifiable'
+            }
+          }
+        }
+        if (scripted === 'throw') {
+          throw new Error('ssh channel write failed')
+        }
+        if (scripted === 'reject') {
+          return { handle: 'terminal-1', accepted: false, bytesWritten: 0 }
+        }
+        writes.push(action.text ?? '')
+        return { handle: 'terminal-1', accepted: true, bytesWritten: action.text?.length ?? 0 }
+      })
+    })
+    return new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+  }
+
+  async function openConnection(
+    dispatcher: RpcDispatcher,
+    connectionId: string,
+    subscribe: { capabilities: Record<string, 1>; inputSessionId?: string }
+  ) {
+    const sink = streamSink()
+    void dispatcher.dispatchStreaming(makeRequest('terminal.multiplex', {}), sink.reply, {
+      connectionId,
+      ...sink.transport
+    })
+    await vi.waitFor(() => expect(sink.handlers.has(0)).toBe(true))
+    sendStreamFrame(sink.handlers, 0, TerminalStreamOpcode.Subscribe, {
+      streamId: 7,
+      terminal: 'terminal-1',
+      client: { id: 'desktop-1', type: 'desktop' },
+      viewport: { cols: 120, rows: 40 },
+      ...subscribe
+    })
+    await waitForResult(sink.messages, 'subscribed')
+    const subscribed: { capabilities?: Record<string, unknown>; inputLedgerId?: string } =
+      resultsOfType(sink.messages, 'subscribed')[0]
+    return {
+      subscribed,
+      sendInput: (seq: number, text: string): void =>
+        sendStreamFrame(sink.handlers, 7, TerminalStreamOpcode.Input, text, seq),
+      inputAcks: (kind: TerminalInputAckKind = 'applied') =>
+        framesOf(sink.binaryFrames, TerminalStreamOpcode.InputAck)
+          .filter((frame) => decodeTerminalInputAck(frame.payload) === kind)
+          .map((frame) => frame.seq),
+      writeUnavailableCount: (): number =>
+        framesOf(sink.binaryFrames, TerminalStreamOpcode.WriteUnavailable).length
+    }
+  }
+
+  const paneA = { capabilities: { inputAck: 1 as const }, inputSessionId: 'pane-a' }
+
+  it('writes input replayed on a new connection exactly once, even when the dead connection delivers late', async () => {
+    const writes: string[] = []
+    const dispatcher = createDispatcher(writes)
+    const subscribe = {
+      capabilities: { ackOutput: 1 as const, inputAck: 1 as const },
+      inputSessionId: 'pane-a'
+    }
+    const dead = await openConnection(dispatcher, 'conn-dead', subscribe)
+    expect(dead.subscribed.capabilities).toMatchObject({ inputAck: 1 })
+    dead.sendInput(1, 'PZ600-0')
+    await vi.waitFor(() => expect(dead.inputAcks()).toEqual([1]))
+    // The ack for seq 2 never reaches the client: the link went silent.
+    dead.sendInput(2, '12')
+
+    const replacement = await openConnection(dispatcher, 'conn-replacement', subscribe)
+    replacement.sendInput(2, '12')
+    replacement.sendInput(3, '3\r')
+    // The surviving SSH channel finally flushes the dead connection's buffered copy.
+    dead.sendInput(3, '3\r')
+
+    await vi.waitFor(() => expect(replacement.inputAcks()).toEqual([2, 3]))
+    expect(writes).toEqual(['PZ600-0', '12', '3\r'])
+  })
+
+  it('never acks a write the PTY refused, and asks the same stream to resend instead of remounting', async () => {
+    const writes: string[] = []
+    const dispatcher = createDispatcher(writes, async () => {}, ['accept', 'reject'])
+    const stream = await openConnection(dispatcher, 'conn-first', {
+      capabilities: { writeUnavailable: 1, inputAck: 1 },
+      inputSessionId: 'pane-a'
+    })
+
+    stream.sendInput(1, 'echo a\r')
+    stream.sendInput(2, 'echo b\r')
+    stream.sendInput(3, 'echo c\r')
+    await vi.waitFor(() => expect(stream.inputAcks('resend')).toEqual([1, 1]))
+
+    // Neither the refused seq 2 nor seq 3 behind it may be acked, or the client drops them.
+    expect(stream.inputAcks()).toEqual([1])
+    expect(writes).toEqual(['echo a\r'])
+    // A remount would throw away the client's journal, so a sequenced refusal must not ask for one.
+    expect(stream.writeUnavailableCount()).toBe(0)
+
+    // The PTY is writable again: the live stream resends, and typing after it keeps flowing.
+    stream.sendInput(2, 'echo b\r')
+    stream.sendInput(3, 'echo c\r')
+    stream.sendInput(4, 'echo d\r')
+    await vi.waitFor(() => expect(stream.inputAcks()).toEqual([1, 2, 3, 4]))
+    expect(writes).toEqual(['echo a\r', 'echo b\r', 'echo c\r', 'echo d\r'])
+  })
+
+  it('acks sequenced input only once the provider settles its handoff', async () => {
+    const sendOptions: unknown[] = []
+    const dispatcher = createDispatcher([], async () => {}, ['unverifiable'], sendOptions)
+    const connection = await openConnection(dispatcher, 'conn-1', paneA)
+
+    connection.sendInput(1, 'make deploy\r')
+    await vi.waitFor(() => expect(connection.inputAcks('delivery-unknown')).toEqual([1]))
+
+    expect(sendOptions[0]).toMatchObject({ requireWriteSettlement: true })
+    // Unknown, not refused: a resend could run the command twice.
+    expect(connection.inputAcks('resend')).toEqual([])
+  })
+
+  it('asks for a resend when an unsettled handoff proves no byte left', async () => {
+    const writes: string[] = []
+    const dispatcher = createDispatcher(writes, async () => {}, ['unhanded'])
+    const connection = await openConnection(dispatcher, 'conn-1', paneA)
+
+    connection.sendInput(1, 'make deploy\r')
+    await vi.waitFor(() => expect(connection.inputAcks('resend')).toEqual([0]))
+
+    connection.sendInput(1, 'make deploy\r')
+    await vi.waitFor(() => expect(connection.inputAcks()).toEqual([1]))
+    expect(writes).toEqual(['make deploy\r'])
+  })
+
+  it('tells the client a thrown write has unknown delivery instead of acking it as applied', async () => {
+    const writes: string[] = []
+    const dispatcher = createDispatcher(writes, async () => {}, ['throw'])
+    const connection = await openConnection(dispatcher, 'conn-1', paneA)
+
+    connection.sendInput(1, 'make deploy\r')
+    connection.sendInput(2, 'ls\r')
+    await vi.waitFor(() => expect(connection.inputAcks()).toEqual([2]))
+
+    expect(connection.inputAcks('delivery-unknown')).toEqual([1])
+    expect(writes).toEqual(['ls\r'])
+  })
+
+  it('names its input ledger so a restarted runtime is never mistaken for the one that applied input', async () => {
+    const before = await openConnection(createDispatcher([]), 'conn-before', paneA)
+    // The PTY survives in the daemon; only the runtime (and its in-memory ledger) is new.
+    const after = await openConnection(createDispatcher([]), 'conn-after', paneA)
+
+    expect(before.subscribed.inputLedgerId).toEqual(expect.any(String))
+    expect(after.subscribed.inputLedgerId).toEqual(expect.any(String))
+    expect(after.subscribed.inputLedgerId).not.toBe(before.subscribed.inputLedgerId)
+  })
+
+  it('acks a replayed duplicate only after the original write lands', async () => {
+    const writes: string[] = []
+    let releaseWrite = (): void => {}
+    let gated = true
+    const dispatcher = createDispatcher(writes, () =>
+      gated
+        ? new Promise<void>((resolve) => {
+            releaseWrite = resolve
+          })
+        : Promise.resolve()
+    )
+    const dead = await openConnection(dispatcher, 'conn-dead', paneA)
+    dead.sendInput(1, 'make deploy\r')
+    const replacement = await openConnection(dispatcher, 'conn-replacement', paneA)
+    replacement.sendInput(1, 'make deploy\r')
+
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(writes).toEqual([])
+    expect(replacement.inputAcks()).toEqual([])
+
+    gated = false
+    releaseWrite()
+    await vi.waitFor(() => expect(replacement.inputAcks()).toEqual([1]))
+    expect(writes).toEqual(['make deploy\r'])
+  })
+
+  it('keeps input from separate panes independent', async () => {
+    const writes: string[] = []
+    const dispatcher = createDispatcher(writes)
+    const left = await openConnection(dispatcher, 'conn-left', {
+      capabilities: { inputAck: 1 },
+      inputSessionId: 'pane-left'
+    })
+    const right = await openConnection(dispatcher, 'conn-right', {
+      capabilities: { inputAck: 1 },
+      inputSessionId: 'pane-right'
+    })
+
+    left.sendInput(1, 'l')
+    right.sendInput(1, 'r')
+
+    await vi.waitFor(() => expect(writes).toEqual(['l', 'r']))
+  })
+
+  it('leaves a client that did not negotiate input acks on the unsequenced path', async () => {
+    const writes: string[] = []
+    // An older client never names an input session; a session id without the capability is ignored too.
+    const legacy = await openConnection(createDispatcher(writes), 'conn-legacy', {
+      capabilities: { ackOutput: 1 },
+      inputSessionId: 'pane-legacy'
+    })
+    expect(legacy.subscribed.capabilities?.inputAck).toBeUndefined()
+
+    legacy.sendInput(2, 'x')
+    legacy.sendInput(2, 'x')
+
+    await vi.waitFor(() => expect(writes).toEqual(['x', 'x']))
+    expect(legacy.inputAcks()).toEqual([])
   })
 })

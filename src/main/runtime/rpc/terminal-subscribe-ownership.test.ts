@@ -1,141 +1,110 @@
 import './unused-default-rpc-methods.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
-import type { QuirkyRuntimeService } from '../quirky-runtime'
+import type { RuntimeTerminalWait } from '../../../shared/runtime-types'
+import { TerminalStreamOpcode } from '../../../shared/terminal-stream-protocol'
+import { QuirkyRuntimeService } from '../quirky-runtime'
 import { RuntimeSubscriptionRegistry } from '../runtime-subscription-registry'
 import type { RpcRequest } from './core'
 import { RpcDispatcher } from './dispatcher'
 import { TERMINAL_METHODS } from './methods/terminal'
-import { createSubscriptionRegistryDouble } from './subscription-registry-test-double'
+import { framesOf, makeRequest, resultTypes } from './terminal-multiplex-test-harness'
+import {
+  PTY_ID,
+  binaryParams,
+  leaseOnlyParams,
+  phoneConnection,
+  startSubscribe,
+  stubSubscribeRuntime
+} from './terminal-subscribe-fixture'
 
 const SUBSCRIPTION_ID = 'terminal-1:phone-1'
+// No viewport: keeps the branch off the remote-desktop registration path so the test
+// isolates the post-rebind snapshot continuation.
+const legacyParams = { terminal: 'terminal-1', client: { id: 'phone-1', type: 'desktop' } }
 
-type Waiter = { resolve: () => void }
+const subscribeRequest = (params: unknown): RpcRequest => makeRequest('terminal.subscribe', params)
+const unsubscribeRequest = (subscriptionId: string): RpcRequest => ({
+  ...makeRequest('terminal.unsubscribe', { subscriptionId, client: { id: 'phone-1' } }),
+  id: 'req-unsub'
+})
+const flush = (ms = 20): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms))
 
-function stubRuntime(
-  registry: ReturnType<typeof createSubscriptionRegistryDouble>,
-  waiters: Waiter[],
-  overrides: Record<string, unknown> = {}
-): QuirkyRuntimeService {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This partial runtime supplies the terminal RPC methods these tests invoke.
-  return {
-    getRuntimeId: () => 'test-runtime',
-    registerRemoteTerminalViewSubscriber: () => () => {},
-    requestRendererTerminalTabMount: () => false,
-    resolveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-    handleMobileSubscribe: vi.fn().mockResolvedValue(true),
-    handleMobileUnsubscribe: vi.fn(),
-    subscribeToTerminalData: vi.fn(() => vi.fn()),
-    readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-    serializeTerminalBuffer: vi
-      .fn()
-      .mockResolvedValue({ data: 'snapshot', cols: 80, rows: 24, seq: 4 }),
-    getTerminalSize: vi.fn().mockReturnValue({ cols: 80, rows: 24 }),
-    getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-    getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-    isTerminalAlternateScreen: vi.fn().mockReturnValue(false),
-    subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-    subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-    registerSubscriptionCleanup: vi.fn(registry.registerSubscriptionCleanup),
-    registerOwnedSubscriptionCleanup: vi.fn(registry.registerOwnedSubscriptionCleanup),
-    cleanupSubscription: vi.fn(registry.cleanupSubscription),
-    cleanupSubscriptionIfOwnedByConnection: vi.fn(registry.cleanupSubscriptionIfOwnedByConnection),
-    getSubscriptionRegistrationVersion: registry.getSubscriptionRegistrationVersion,
+/** Records each pty-exit observer so a test can fire the exit itself. */
+function ownershipRuntime(overrides: Record<string, unknown> = {}) {
+  const exitListeners: (() => void)[] = []
+  const stub = stubSubscribeRuntime({
     subscribeToPtyExit: vi.fn((_ptyId: string, listener: () => void) => {
-      waiters.push({ resolve: listener })
+      exitListeners.push(listener)
       return vi.fn()
     }),
     ...overrides
-  } as unknown as QuirkyRuntimeService
+  })
+  const dispatcher = new RpcDispatcher({ runtime: stub.runtime, methods: TERMINAL_METHODS })
+  const subscribe = (params: unknown, connectionId: string, signal?: AbortSignal): Promise<void> =>
+    dispatcher.dispatchStreaming(
+      subscribeRequest(params),
+      vi.fn(),
+      phoneConnection(connectionId, signal)
+    )
+  const unsubscribe = async (connectionId: string): Promise<unknown> => {
+    const replies: string[] = []
+    // Why dispatchStreaming: websocket requests route through it even for
+    // non-streaming methods, and it is the only path that carries connectionId.
+    await dispatcher.dispatchStreaming(
+      unsubscribeRequest(SUBSCRIPTION_ID),
+      (reply) => replies.push(reply),
+      { connectionId }
+    )
+    await flush()
+    return JSON.parse(replies[0]!).result
+  }
+  const registered = () => stub.registry.peekCleanup(SUBSCRIPTION_ID)
+  return { ...stub, exitListeners, dispatcher, subscribe, unsubscribe, registered }
 }
 
-const makeRequest = (params: unknown): RpcRequest => ({
-  id: 'req-1',
-  authToken: 'tok',
-  method: 'terminal.subscribe',
-  params
+/** A pty that already exited, so the observer fires before it can be disposed. */
+const alreadyExited = (unsubscribeExit: () => void = vi.fn()) => ({
+  subscribeToPtyExit: vi.fn((_ptyId: string, listener: () => void) => {
+    listener()
+    return unsubscribeExit
+  })
 })
-
-const binaryParams = {
-  terminal: 'terminal-1',
-  client: { id: 'phone-1', type: 'mobile' },
-  capabilities: { terminalBinaryStream: 1 }
-}
-
-const leaseOnlyParams = {
-  terminal: 'terminal-1',
-  client: { id: 'phone-1', type: 'mobile' },
-  capabilities: { terminalBinaryStream: 1, mobileInputLeaseOnly: 1 }
-}
-
-// No viewport: keeps the branch off the remote-desktop registration path so the test
-// isolates the post-rebind snapshot continuation.
-const legacyParams = {
-  terminal: 'terminal-1',
-  client: { id: 'phone-1', type: 'desktop' }
-}
-
-const streamOptions = (connectionId: string, signal?: AbortSignal) => ({
-  signal,
-  connectionId,
-  sendBinary: vi.fn(),
-  registerBinaryStreamHandler: vi.fn(() => vi.fn())
-})
-
-const flush = (ms = 20): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms))
 
 describe('terminal.subscribe teardown ownership', () => {
   // T4(b): the anti-leak guard — an abort that is still the current owner must tear down.
   it('tears down the current owner when its own connection aborts', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const waiters: Waiter[] = []
-    const runtime = stubRuntime(registry, waiters)
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { runtime, subscribe, registered } = ownershipRuntime()
     const conn = new AbortController()
-
-    void dispatcher.dispatchStreaming(makeRequest(binaryParams), vi.fn(), {
-      ...streamOptions('conn-a', conn.signal)
-    })
-    await vi.waitFor(() => expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeDefined())
+    void subscribe(binaryParams, 'conn-a', conn.signal)
+    await vi.waitFor(() => expect(registered()).toBeDefined())
 
     conn.abort()
     await flush()
 
-    expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeUndefined()
+    expect(registered()).toBeUndefined()
     expect(runtime.handleMobileUnsubscribe).toHaveBeenCalledWith('pty-1', 'phone-1')
   })
 
   // T4(c): a genuine terminal exit still tears down.
   it('tears down the current owner when the PTY exits', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const waiters: Waiter[] = []
-    const runtime = stubRuntime(registry, waiters)
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { exitListeners, subscribe, registered } = ownershipRuntime()
+    void subscribe(binaryParams, 'conn-a')
+    await vi.waitFor(() => expect(exitListeners).toHaveLength(1))
 
-    void dispatcher.dispatchStreaming(makeRequest(binaryParams), vi.fn(), streamOptions('conn-a'))
-    await vi.waitFor(() => expect(waiters).toHaveLength(1))
-
-    waiters[0]!.resolve()
+    exitListeners[0]!()
     await flush()
 
-    expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeUndefined()
+    expect(registered()).toBeUndefined()
   })
 
   it('disposes an already-exited PTY observer and the request-abort listener', async () => {
-    const registry = createSubscriptionRegistryDouble()
     const unsubscribeExit = vi.fn()
-    const runtime = stubRuntime(registry, [], {
-      subscribeToPtyExit: vi.fn((_ptyId: string, listener: () => void) => {
-        listener()
-        return unsubscribeExit
-      })
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { subscribe } = ownershipRuntime(alreadyExited(unsubscribeExit))
     const conn = new AbortController()
     const addAbort = vi.spyOn(conn.signal, 'addEventListener')
     const removeAbort = vi.spyOn(conn.signal, 'removeEventListener')
-    const options = streamOptions('conn-a', conn.signal)
 
-    await dispatcher.dispatchStreaming(makeRequest(binaryParams), vi.fn(), options)
+    await subscribe(binaryParams, 'conn-a', conn.signal)
 
     expect(unsubscribeExit).toHaveBeenCalledOnce()
     expect(addAbort).toHaveBeenCalledOnce()
@@ -144,17 +113,10 @@ describe('terminal.subscribe teardown ownership', () => {
 
   // Why: the synchronous release runs cleanup before setup, so anything registered after it never gets torn down.
   it('registers nothing after an already-exited PTY releases the subscription', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const runtime = stubRuntime(registry, [], {
-      subscribeToPtyExit: vi.fn((_ptyId: string, listener: () => void) => {
-        listener()
-        return vi.fn()
-      })
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const options = streamOptions('conn-a')
+    const { runtime, dispatcher } = ownershipRuntime(alreadyExited())
+    const options = phoneConnection('conn-a')
 
-    await dispatcher.dispatchStreaming(makeRequest(binaryParams), vi.fn(), options)
+    await dispatcher.dispatchStreaming(subscribeRequest(binaryParams), vi.fn(), options)
     await flush()
 
     expect(options.registerBinaryStreamHandler).not.toHaveBeenCalled()
@@ -164,19 +126,14 @@ describe('terminal.subscribe teardown ownership', () => {
   })
 
   it('registers no remote-desktop viewer when an already-exited PTY releases the legacy JSON stream', async () => {
-    const registry = createSubscriptionRegistryDouble()
     const updateRemoteDesktopViewer = vi.fn().mockResolvedValue(true)
-    const runtime = stubRuntime(registry, [], {
-      updateRemoteDesktopViewer,
-      subscribeToPtyExit: vi.fn((_ptyId: string, listener: () => void) => {
-        listener()
-        return vi.fn()
-      })
+    const { runtime, dispatcher } = ownershipRuntime({
+      ...alreadyExited(),
+      updateRemoteDesktopViewer
     })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
 
     await dispatcher.dispatchStreaming(
-      makeRequest({
+      subscribeRequest({
         terminal: 'terminal-1',
         client: { id: 'desk-1', type: 'desktop' },
         viewport: { cols: 80, rows: 24 }
@@ -192,8 +149,6 @@ describe('terminal.subscribe teardown ownership', () => {
 
   // T8: the exit-waiter is only half the story — stale async continuations must be owned too.
   it('does not let a lease-only subscribe rejecting after a rebind retire the replacement', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const waiters: Waiter[] = []
     let failFirstSubscribe = (): void => {}
     const handleMobileSubscribe = vi
       .fn()
@@ -204,31 +159,21 @@ describe('terminal.subscribe teardown ownership', () => {
           })
       )
       .mockResolvedValue(true)
-    const runtime = stubRuntime(registry, waiters, { handleMobileSubscribe })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { subscribe, registered } = ownershipRuntime({ handleMobileSubscribe })
 
-    void dispatcher
-      .dispatchStreaming(makeRequest(leaseOnlyParams), vi.fn(), streamOptions('conn-a'))
-      .catch(() => undefined)
+    void subscribe(leaseOnlyParams, 'conn-a').catch(() => undefined)
     await vi.waitFor(() => expect(handleMobileSubscribe).toHaveBeenCalledTimes(1))
-
-    void dispatcher.dispatchStreaming(
-      makeRequest(leaseOnlyParams),
-      vi.fn(),
-      streamOptions('conn-b')
-    )
+    void subscribe(leaseOnlyParams, 'conn-b')
     await vi.waitFor(() => expect(handleMobileSubscribe).toHaveBeenCalledTimes(2))
-    const live = registry.peekCleanup(SUBSCRIPTION_ID)
+    const live = registered()
 
     failFirstSubscribe()
     await flush()
 
-    expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBe(live)
+    expect(registered()).toBe(live)
   })
 
   it('does not let a legacy JSON snapshot resuming after a rebind retire the replacement', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const waiters: Waiter[] = []
     let releaseFirstRead = (): void => {}
     const readTerminal = vi
       .fn()
@@ -239,62 +184,39 @@ describe('terminal.subscribe teardown ownership', () => {
           })
       )
       .mockResolvedValue({ tail: [], truncated: false })
-    const runtime = stubRuntime(registry, waiters, { readTerminal })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { dispatcher, registered } = ownershipRuntime({ readTerminal })
+    const subscribeLegacy = (connectionId: string): void =>
+      void dispatcher.dispatchStreaming(subscribeRequest(legacyParams), vi.fn(), { connectionId })
 
-    void dispatcher.dispatchStreaming(makeRequest(legacyParams), vi.fn(), {
-      connectionId: 'conn-a'
-    })
+    subscribeLegacy('conn-a')
     await vi.waitFor(() => expect(readTerminal).toHaveBeenCalledTimes(1))
-
-    void dispatcher.dispatchStreaming(makeRequest(legacyParams), vi.fn(), {
-      connectionId: 'conn-b'
-    })
-    await vi.waitFor(() => expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeDefined())
+    subscribeLegacy('conn-b')
+    await vi.waitFor(() => expect(registered()).toBeDefined())
     await vi.waitFor(() => expect(readTerminal).toHaveBeenCalledTimes(2))
-    const live = registry.peekCleanup(SUBSCRIPTION_ID)
+    const live = registered()
 
     releaseFirstRead()
     await flush()
 
-    expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBe(live)
+    expect(registered()).toBe(live)
   })
 })
 
 describe('terminal.unsubscribe connection ownership', () => {
-  const unsubscribeRequest = (subscriptionId: string): RpcRequest => ({
-    id: 'req-unsub',
-    authToken: 'tok',
-    method: 'terminal.unsubscribe',
-    params: { subscriptionId, client: { id: 'phone-1' } }
-  })
-
   // T5 stale-connection: the make-before-break migration case.
   it('ignores an unsubscribe from a connection that no longer owns the subscription', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const waiters: Waiter[] = []
-    const runtime = stubRuntime(registry, waiters)
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-
-    void dispatcher.dispatchStreaming(makeRequest(binaryParams), vi.fn(), streamOptions('conn-a'))
-    await vi.waitFor(() => expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeDefined())
-    void dispatcher.dispatchStreaming(makeRequest(binaryParams), vi.fn(), streamOptions('conn-b'))
+    const { subscribe, unsubscribe, registered } = ownershipRuntime()
+    void subscribe(binaryParams, 'conn-a')
+    await vi.waitFor(() => expect(registered()).toBeDefined())
+    void subscribe(binaryParams, 'conn-b')
     await flush()
-    const live = registry.peekCleanup(SUBSCRIPTION_ID)
+    const live = registered()
     expect(live).toBeDefined()
 
-    const replies: string[] = []
-    // Why dispatchStreaming: websocket requests route through it even for
-    // non-streaming methods, and it is the only path that carries connectionId.
-    await dispatcher.dispatchStreaming(
-      unsubscribeRequest(SUBSCRIPTION_ID),
-      (msg) => replies.push(msg),
-      { connectionId: 'conn-a' }
-    )
-    await flush()
+    const reply = await unsubscribe('conn-a')
 
-    expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBe(live)
-    expect(JSON.parse(replies[0]!).result).toEqual({ unsubscribed: false })
+    expect(registered()).toBe(live)
+    expect(reply).toEqual({ unsubscribed: false })
   })
 
   it.each(
@@ -311,14 +233,13 @@ describe('terminal.unsubscribe connection ownership', () => {
     'keeps the replacement when $transport unsubscribe of $subscriptionId yields',
     async ({ params, transport, subscriptionId }) => {
       const registry = new RuntimeSubscriptionRegistry()
-      const runtime = stubRuntime(createSubscriptionRegistryDouble(), [], {
+      const { runtime, dispatcher } = ownershipRuntime({
         registerOwnedSubscriptionCleanup: registry.registerOwned.bind(registry),
         cleanupSubscriptionIfOwnedByConnection: registry.cleanupIfOwnedByConnection.bind(registry),
         getSubscriptionRegistrationVersion: registry.getRegistrationVersion.bind(registry)
       })
-      const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-      const connection = streamOptions('conn-a')
-      const original = dispatcher.dispatchStreaming(makeRequest(params), vi.fn(), connection)
+      const connection = phoneConnection('conn-a')
+      const original = dispatcher.dispatchStreaming(subscribeRequest(params), vi.fn(), connection)
       await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalledTimes(1))
 
       const replies: string[] = []
@@ -334,7 +255,7 @@ describe('terminal.unsubscribe connection ownership', () => {
               .then((reply) => replies.push(JSON.stringify(reply)))
       const replacementMessages: string[] = []
       const replacement = dispatcher.dispatchStreaming(
-        { ...makeRequest(params), id: 'req-replacement' },
+        { ...subscribeRequest(params), id: 'req-replacement' },
         (reply) => replacementMessages.push(reply),
         connection
       )
@@ -343,9 +264,7 @@ describe('terminal.unsubscribe connection ownership', () => {
       try {
         expect(runtime.handleMobileSubscribe).toHaveBeenCalledTimes(2)
         expect(runtime.handleMobileUnsubscribe).toHaveBeenCalledTimes(1)
-        expect(replacementMessages.some((reply) => JSON.parse(reply).result?.type === 'end')).toBe(
-          false
-        )
+        expect(resultTypes(replacementMessages)).not.toContain('end')
         expect(JSON.parse(replies[0]!).result).toEqual({ unsubscribed: false })
       } finally {
         registry.cleanupForConnection('conn-a')
@@ -355,12 +274,10 @@ describe('terminal.unsubscribe connection ownership', () => {
   )
 
   it('rejects malformed unsubscribe params before capturing registration state', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const runtime = stubRuntime(registry, [])
+    const { runtime, registry, dispatcher } = ownershipRuntime()
     const captureVersion = vi.spyOn(runtime, 'getSubscriptionRegistrationVersion')
     const cleanup = vi.fn()
     registry.registerSubscriptionCleanup(SUBSCRIPTION_ID, cleanup, 'conn-a')
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
     const replies: string[] = []
 
     await dispatcher.dispatchStreaming(
@@ -380,25 +297,122 @@ describe('terminal.unsubscribe connection ownership', () => {
 
   // T5 same-connection: preservation — the owning connection may still unsubscribe.
   it('honors an unsubscribe from the connection that owns the subscription', async () => {
-    const registry = createSubscriptionRegistryDouble()
-    const waiters: Waiter[] = []
-    const runtime = stubRuntime(registry, waiters)
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { subscribe, unsubscribe, registered } = ownershipRuntime()
+    void subscribe(binaryParams, 'conn-a')
+    await vi.waitFor(() => expect(registered()).toBeDefined())
 
-    void dispatcher.dispatchStreaming(makeRequest(binaryParams), vi.fn(), streamOptions('conn-a'))
-    await vi.waitFor(() => expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeDefined())
+    const reply = await unsubscribe('conn-a')
 
-    const replies: string[] = []
-    // Why dispatchStreaming: websocket requests route through it even for
-    // non-streaming methods, and it is the only path that carries connectionId.
-    await dispatcher.dispatchStreaming(
-      unsubscribeRequest(SUBSCRIPTION_ID),
-      (msg) => replies.push(msg),
-      { connectionId: 'conn-a' }
-    )
+    expect(registered()).toBeUndefined()
+    expect(reply).toEqual({ unsubscribed: true })
+  })
+})
+
+describe('terminal.subscribe reconnect rebind (STA-4510)', () => {
+  it('keeps the rebound live stream when the pre-reconnect connection aborts', async () => {
+    const { runtime, registry, listeners } = stubSubscribeRuntime({
+      // Mirrors bindTerminalWaiterAbort (quirky-runtime.ts:34183): abort rejects.
+      waitForTerminal: vi.fn(
+        (_handle: string, options?: { signal?: AbortSignal }) =>
+          new Promise<RuntimeTerminalWait>((_resolve, reject) => {
+            options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')), {
+              once: true
+            })
+          })
+      )
+    })
+
+    // --- connection A: the original mobile socket -------------------------
+    const connA = new AbortController()
+    startSubscribe(runtime, binaryParams, { connectionId: 'conn-a', signal: connA.signal })
+    await vi.waitFor(() => expect(listeners).toHaveLength(1))
+
+    // --- connection B: the reconnect re-sends subscribe, no unsubscribe ----
+    const connB = new AbortController()
+    const { binaryFrames: framesB } = startSubscribe(runtime, binaryParams, {
+      connectionId: 'conn-b',
+      signal: connB.signal
+    })
+    await vi.waitFor(() => expect(listeners).toHaveLength(2))
+    const liveListener = listeners[1]!
+    const liveOutput = () => framesOf(framesB, TerminalStreamOpcode.Output)
+
+    // Control: the rebound stream delivers output before the old socket is reaped.
+    await flush(50)
+    framesB.length = 0
+    liveListener('before\r\n', { seq: 1, rawLength: 8 })
+    await flush(50)
+    expect(liveOutput()).not.toEqual([])
+
+    // A's own cleanup already ran at rebind time; nothing more may fire after.
+    const unsubscribesAfterRebind = vi.mocked(runtime.handleMobileUnsubscribe).mock.calls.length
+
+    // --- the half-open socket A is finally detected and closed ------------
+    // runtime-rpc.ts:1339-1341 aborts dispatches first, then sweeps the conn.
+    connA.abort()
+    registry.cleanupSubscriptionsForConnection('conn-a')
+    await flush(0)
+
+    // --- the live (rebound) stream must survive ---------------------------
+    framesB.length = 0
+    liveListener('after\r\n', { seq: 2, rawLength: 7 })
     await flush()
+    expect(liveOutput()).not.toEqual([])
+    expect(vi.mocked(runtime.handleMobileUnsubscribe).mock.calls.length).toBe(
+      unsubscribesAfterRebind
+    )
+  })
+})
 
-    expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeUndefined()
-    expect(JSON.parse(replies[0]!).result).toEqual({ unsubscribed: true })
+// The stale-handle survival suite doubles subscribeToPtyExit, so it pins the wiring but
+// not the predicate that decides whether a PTY counts as exited. This wires that one call to
+// a real QuirkyRuntimeService, because a relay drop reaches the phone through the predicate.
+describe('terminal subscribe when the relay dropped without an exit code', () => {
+  type PtyInternals = {
+    recordPtyWorktree: (
+      ptyId: string,
+      worktreeId: string,
+      state?: { connected?: boolean }
+    ) => unknown
+    ptysById: Map<string, { connected: boolean; lastExitCode: number | null }>
+  }
+
+  /** A PTY whose relay dropped: connection lost, no exit code, process possibly still running. */
+  function makeRelayDroppedRuntime(): QuirkyRuntimeService {
+    const real = new QuirkyRuntimeService()
+    const internals = real as unknown as PtyInternals
+    internals.recordPtyWorktree(PTY_ID, 'wt-1', { connected: true })
+    const pty = internals.ptysById.get(PTY_ID)!
+    pty.connected = false
+    expect(pty.lastExitCode).toBeNull()
+    return real
+  }
+
+  it.each([
+    { name: 'lease-only', params: leaseOnlyParams },
+    {
+      name: 'legacy JSON',
+      params: { terminal: 'terminal-1', client: { id: 'desktop-1', type: 'desktop' } }
+    },
+    { name: 'binary', params: binaryParams }
+  ])('does not end $name for a process that may still be running', async ({ params }) => {
+    const real = makeRelayDroppedRuntime()
+    const { runtime, registry } = stubSubscribeRuntime({
+      waitForTerminal: vi.fn(() => Promise.reject(new Error('unexpected handle waiter'))),
+      // The one call under test: the real exit predicate, not a double's opinion of it.
+      subscribeToPtyExit: (ptyId: string, listener: () => void) =>
+        real.subscribeToPtyExit(ptyId, listener)
+    })
+    const { messages, done } = startSubscribe(runtime, params, { connectionId: 'conn-1' })
+    void done.catch(() => undefined)
+    const subscriptionId = `terminal-1:${params.client.id}`
+
+    await vi.waitFor(() => expect(registry.peekCleanup(subscriptionId)).toBeDefined())
+    expect(resultTypes(messages)).not.toContain('end')
+
+    // The host comes back and reports the real exit; only now may the lease retire.
+    real.onPtyExit(PTY_ID, 0)
+    await vi.waitFor(() => expect(registry.peekCleanup(subscriptionId)).toBeUndefined())
+    expect(resultTypes(messages)).toContain('end')
   })
 })
