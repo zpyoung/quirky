@@ -89,15 +89,21 @@ export async function readPiRpcSessionOptions(
   }
 }
 
-export type PiRpcOptionProof = { current: Map<string, string>; writes: Map<string, symbol> }
+export type PiRpcOptionProof = {
+  current: Map<string, string>
+  writes: Map<string, symbol>
+  /** Somebody chose an effort that may still stand, so a model switch could carry it over. */
+  effortPicked: boolean
+}
 
 export async function applyPiRpcSessionOption(
   rpc: PiRpcRequester,
   selected: Map<string, string>,
   key: string,
   value: string,
-  options: { timeoutMs?: number | null; signal?: AbortSignal } = {},
-  proof?: PiRpcOptionProof
+  options: { timeoutMs?: number | null; signal?: AbortSignal; opening?: boolean } = {},
+  proof?: PiRpcOptionProof,
+  name = 'Pi'
 ): Promise<Readonly<Record<string, string>>> {
   let command: string
   let params: Record<string, unknown>
@@ -108,12 +114,12 @@ export async function applyPiRpcSessionOption(
     params = model
   } else if (key === 'effort') {
     if (!THINKING_LEVELS.some((level) => level === value)) {
-      throw new Error(`Unsupported Pi thinking level: ${value}`)
+      throw new Error(`Unsupported ${name} thinking level: ${value}`)
     }
     command = 'set_thinking_level'
     params = { level: value }
   } else {
-    throw new Error(`Unsupported Pi option: ${key}`)
+    throw new Error(`Unsupported ${name} option: ${key}`)
   }
   options.signal?.throwIfAborted()
   const token = Symbol(key)
@@ -123,15 +129,22 @@ export async function applyPiRpcSessionOption(
     proof?.writes.set('effort', token)
     proof?.current.delete('effort')
   }
+  // set before the answer: a write that times out may still have taken effect
+  if (proof && key === 'effort' && !options.opening) {
+    proof.effortPicked = true
+  }
   await waitForPromiseWithSignal(
     rpc.request(command, params, { timeoutMs: options.timeoutMs }),
     options.signal
   )
   if (proof && proof.writes.get(key) !== token) {
-    throw new Error('Pi option write was superseded')
+    throw new Error(`${name} option write was superseded`)
   }
   selected.set(key, value)
   proof?.current.set(key, value)
+  if (proof && key === 'effort' && options.opening) {
+    proof.effortPicked = false
+  }
   return Object.fromEntries(selected)
 }
 

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { pluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
+import { AgentLaunchReplay } from '../../../src/shared/rpc-contract/agent-launch-params'
 import {
   agentLaunchCreateParams,
   agentLaunchExistingParams,
@@ -135,6 +137,17 @@ describe('agentLaunchExistingParams', () => {
       sessionOptions: { model: 'opus', effort: 'high' },
       prompt: { text: 'hi', delivery: 'submit' }
     })
+  })
+
+  it("carries a plugin agent's id into a chat launch the host accepts", () => {
+    const agent = pluginAgentId('acme/pi-bolt', 'pi-bolt')
+    const params = agentLaunchExistingParams({
+      ...BASE,
+      agent,
+      surface: 'chat',
+      operationId: `1767225600000-${'0'.repeat(32)}`
+    })
+    expect(AgentLaunchReplay.parse(params)).toMatchObject({ agent, surface: 'chat' })
   })
 
   it('sends no surface or options unless asked, so an older host sees the request it always did', () => {

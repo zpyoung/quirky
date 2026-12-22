@@ -5,7 +5,10 @@
  * whether the target host and workspace can run one, for the renderer and for orchestration alike.
  */
 
-import { isAgentSessionHandleProvider } from './agent-session-provider-handle'
+import {
+  isAgentSessionHandleProvider,
+  type StructuredAgentId
+} from './agent-session-provider-handle'
 import { parseExecutionHostId } from './execution-host'
 import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
@@ -13,7 +16,6 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from './protocol-version'
 import { structuredChatEngineCapability } from './structured-agent-session-surface-capabilities'
-import type { TuiAgent } from './tui-agent'
 import type { WorkspaceLaunchKind } from './workspace-launch-kind'
 
 /** Why a launch that the user's default asked to be structured cannot be. */
@@ -37,7 +39,7 @@ export type StructuredNativeChatSupport =
   | { supported: false; blocker: StructuredNativeChatBlocker }
 
 export type StructuredNativeChatSupportInput = {
-  agent: TuiAgent
+  agent: StructuredAgentId
   executionHostId: string
   /** Capabilities of the host this launch would run on — a paired server's own, not this
    *  machine's. `null` = not yet established. */

@@ -29,9 +29,11 @@ import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 export function mobileNativeChatEmptyState(
   status: MobileNativeChatStatus,
   agent: string | null,
-  error?: string
+  error?: string,
+  /** A plugin agent's own name, shown as written; null for any other agent. */
+  pluginName?: string | null
 ): NativeChatEmptyStateCopy | null {
-  const agentLabel = agent ? formatAgentTypeLabel(agent) : 'the agent'
+  const agentLabel = pluginName ?? (agent ? formatAgentTypeLabel(agent) : 'the agent')
   switch (status) {
     // No conversation found yet: the agent has not reported one, or its file is unwritten. That is
     // a new chat or one whose history the host cannot see, so it promises neither.

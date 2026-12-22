@@ -31,7 +31,7 @@ export type StructuredAgentRuntimeCatalogEntry =
   | { kind: 'pi' | 'codex' | 'claude' | 'mercury'; metadata: StructuredAgentRuntimeMetadata }
   | { kind: 'acp'; metadata: StructuredAgentRuntimeMetadata; spec: AcpLaunchSpec }
 
-function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
+export function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
   const { supportsVersion, versionArgs } = spec
   return {
     definition: acpStructuredAgentDefinition(spec),

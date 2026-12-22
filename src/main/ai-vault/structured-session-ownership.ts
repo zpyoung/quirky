@@ -17,8 +17,10 @@ import {
   type StructuredAgentResumeInvocation,
   type StructuredAgentSessionHistory
 } from '../native-chat/structured-agent-cli-conversations'
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../runtime/structured-agent-runtime-metadata'
-import type { StructuredAgentRuntimeMetadata } from '../runtime/structured-agent-runtime-registration-types'
+import {
+  structuredAgentRoster,
+  structuredAgentSessionHistory
+} from '../runtime/structured-agent-roster'
 import { commandName, commandProgramIndex, shellCommands } from './shell-command-words'
 
 /** Whether the client a projection answers opens a chat of this agent from its history row. A row
@@ -124,7 +126,9 @@ function ownershipLookup():
     return null
   }
   const byProviderSession = new Map<string, StructuredProviderSessionOwnership>()
-  for (const ownership of listOwnership()) {
+  const listed = listOwnership()
+  const historyRowOwners = indexHistoryRowOwners(listed)
+  for (const ownership of listed) {
     const key = `${ownership.provider}\0${ownership.providerSessionId}`
     if (!byProviderSession.has(key)) {
       byProviderSession.set(key, ownership)
@@ -141,19 +145,22 @@ function ownershipLookup():
   }
 }
 
-/** The agents whose chats own history rows listed under each row agent: one CLI can run as several. */
-const HISTORY_ROW_OWNERS = new Map<string, StructuredAgentId[]>()
-for (const { definition, sessionHistory } of STRUCTURED_AGENT_RUNTIME_METADATA) {
-  for (const rowAgent of sessionHistory.rowAgents) {
-    HISTORY_ROW_OWNERS.set(rowAgent, [
-      ...(HISTORY_ROW_OWNERS.get(rowAgent) ?? []),
-      definition.agent
-    ])
+/** The agents whose chats own history rows listed under each row agent: one CLI can run as
+ *  several. A stored chat of an agent no longer run keeps its rows owned. */
+function indexHistoryRowOwners(
+  listed: readonly StructuredProviderSessionOwnership[]
+): (rowAgent: string) => readonly StructuredAgentId[] {
+  const owners = new Map<string, StructuredAgentId[]>()
+  const agents = new Set([
+    ...structuredAgentRoster.metadata().map(({ definition }) => definition.agent),
+    ...listed.map(({ provider }) => provider)
+  ])
+  for (const agent of agents) {
+    for (const rowAgent of structuredAgentSessionHistory(agent)?.rowAgents ?? []) {
+      owners.set(rowAgent, [...(owners.get(rowAgent) ?? []), agent])
+    }
   }
-}
-
-function historyRowOwners(rowAgent: string): readonly StructuredAgentId[] {
-  return HISTORY_ROW_OWNERS.get(rowAgent) ?? []
+  return (rowAgent) => owners.get(rowAgent) ?? []
 }
 
 export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResumeArgs): void {
@@ -189,11 +196,9 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
 export function findResumeOwnership(
   args: Pick<AiVaultPrepareSessionResumeArgs, 'agent' | 'sessionId' | 'filePath'>
 ): StructuredProviderSessionOwnership | null {
-  const owners = new Set(historyRowOwners(args.agent))
-  if (owners.size === 0) {
-    return null
-  }
-  const owned = listOwnership().filter((ownership) => owners.has(ownership.provider))
+  const listed = listOwnership()
+  const owners = new Set(indexHistoryRowOwners(listed)(args.agent))
+  const owned = listed.filter((ownership) => owners.has(ownership.provider))
   const fileName = args.filePath.split(/[\\/]/).at(-1) ?? ''
   return (
     (args.sessionId
@@ -213,7 +218,12 @@ function resumesOwnedSession(
   invocation: ResumeInvocation,
   ownership: StructuredProviderSessionOwnership
 ): boolean {
-  if (invocation.provider !== ownership.provider) {
+  // Agents that list under one row agent share its conversations, so any of their CLIs writes them.
+  const shared = structuredAgentSessionHistory(ownership.provider)?.rowAgents
+  if (
+    invocation.provider !== ownership.provider &&
+    !invocation.history.rowAgents.some((rowAgent) => shared?.includes(rowAgent))
+  ) {
     return false
   }
   // A target-less resume (--last, --continue, or a bare --resume/-r) may pick
@@ -237,10 +247,21 @@ type ResumeInvocation = StructuredAgentResumeInvocation & {
 
 function parseResumeInvocations(command: string): ResumeInvocation[] {
   // One binary can run the chats of several agents; a resume of it is checked against each.
-  const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
-  for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
-    for (const name of sessionHistoryBinaryNames(registration.sessionHistory)) {
-      binaries.set(name, [...(binaries.get(name) ?? []), registration])
+  type Resumer = { agent: StructuredAgentId; history: StructuredAgentSessionHistory }
+  const binaries = new Map<string, Resumer[]>()
+  const resumers: Resumer[] = [
+    ...structuredAgentRoster.metadata().map(({ definition, sessionHistory }) => ({
+      agent: definition.agent,
+      history: sessionHistory
+    })),
+    ...structuredAgentRoster.absentAgents().map(({ agent, sessionHistory }) => ({
+      agent,
+      history: sessionHistory
+    }))
+  ]
+  for (const resumer of resumers) {
+    for (const name of sessionHistoryBinaryNames(resumer.history)) {
+      binaries.set(name, [...(binaries.get(name) ?? []), resumer])
     }
   }
   // Only a command's program can resume: a name elsewhere is an argument or prompt text
@@ -248,13 +269,12 @@ function parseResumeInvocations(command: string): ResumeInvocation[] {
   const invocations: ResumeInvocation[] = []
   for (const words of shellCommands(command)) {
     const program = commandProgramIndex(words)
-    for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
-      const history = registration.sessionHistory
+    for (const { agent, history } of binaries.get(commandName(words[program] ?? '')) ?? []) {
       const invocation = history.parseResumeArgs(words.slice(program + 1))
       if (invocation) {
         invocations.push({
           ...invocation,
-          provider: registration.definition.agent,
+          provider: agent,
           history
         })
       }

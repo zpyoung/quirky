@@ -3,6 +3,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { isNativeChatProviderDisplayedOn } from '../../../../shared/native-chat-providers'
 import { structuredAgentSessionSeedCatalog } from '../../../../shared/structured-agent-session-seed-catalog'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import { translate } from '@/i18n/i18n'
 import { chatProviderAgents, useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
@@ -52,7 +53,7 @@ export function NewChatEngineSetting({
   const saved = settings.newChatEngine
   const engines: string[] = chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).filter(
     (agent) =>
-      isTuiAgentEnabled(agent, settings.disabledTuiAgents) &&
+      (!isTuiAgent(agent) || isTuiAgentEnabled(agent, settings.disabledTuiAgents)) &&
       isNativeChatProviderDisplayedOn(settings, agent, detectedIds)
   )
   if (saved && !engines.includes(saved.agent)) {

@@ -9,6 +9,8 @@ import {
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../../shared/agent-session-optional-model-capability'
 import { isAgentSessionHandleProvider } from '../../../../shared/agent-session-provider-handle'
 import { structuredChatEngineCapability } from '../../../../shared/structured-agent-session-surface-capabilities'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
+import type { PluginAgentDriver } from '../../../../shared/plugins/plugin-agent-manifest'
 import type { RpcContext } from '../core'
 
 export function clientReadsOptionsWithoutModel(
@@ -36,7 +38,18 @@ export function supportsStructuredAgentSessions(
   )
 }
 
-/** One audience rule for tabs and restart offers. Pi also needs dialog-shape support. */
+type PluginAgentDriverSource = (agent: string) => PluginAgentDriver | undefined
+
+let pluginAgentDriver: PluginAgentDriverSource = () => undefined
+
+/** Tells the audience rules which driver a plugin's agent runs on; one it cannot name is held to
+ *  Pi RPC's rule, the stricter one. */
+export function installPluginAgentDriverSource(source: PluginAgentDriverSource): void {
+  pluginAgentDriver = source
+}
+
+/** One audience rule for tabs and restart offers. An agent on Pi's dialogs, Pi itself or a plugin's
+ *  Pi RPC agent, also needs dialog-shape support. */
 export function clientRendersStructuredAgent(
   clientCapabilities: readonly RuntimeCapability[] | undefined,
   agent: string
@@ -47,7 +60,9 @@ export function clientRendersStructuredAgent(
   if (agent === 'codex') {
     return true
   }
-  if (agent === 'pi' && !clientCapabilities.includes(PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY)) {
+  const usesPiDialogs =
+    agent === 'pi' || (isPluginAgentId(agent) && pluginAgentDriver(agent) !== 'acp')
+  if (usesPiDialogs && !clientCapabilities.includes(PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY)) {
     return false
   }
   const engineCapability = structuredChatEngineCapability(agent)
@@ -82,7 +97,7 @@ export function clientReadsStructuredSessionAgent(
   agent: string
 ): boolean {
   return (
-    (agent !== 'pi' && !structuredChatEngineCapability(agent)) ||
+    (agent !== 'pi' && !isPluginAgentId(agent) && !structuredChatEngineCapability(agent)) ||
     context.clientKind === undefined ||
     clientRendersStructuredAgent(context.clientCapabilities, agent)
   )

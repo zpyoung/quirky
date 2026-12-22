@@ -30,6 +30,7 @@ import {
   decideSessionEnd,
   decideTurnEnd,
   decideTurnOpen,
+  decideTurnRevise,
   decideTurnSettled
 } from './provider-timeline-turn-decisions'
 
@@ -110,6 +111,8 @@ export function decideProviderTimelineEvent(
       return decideInput(input, event)
     case 'turn.open':
       return decideTurnOpen(input, event)
+    case 'turn.revise':
+      return decideTurnRevise(input, event)
     case 'turn.end':
       return decideTurnEnd(input, event)
     case 'turn.settled':

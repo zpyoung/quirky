@@ -140,3 +140,13 @@ it('finds the Chat row by name and launches it for the engine it names', () => {
     engine: 'codex'
   })
 })
+
+describe("the Chat row of a plugin's agent", () => {
+  it('keeps the plugin agent rather than standing in Claude', () => {
+    const [option] = buildTabAgentLaunchOptionsFromRows([
+      { kind: 'chat', engine: 'pi-bolt-p0123456789' }
+    ])
+
+    expect(option?.agent).toBe('pi-bolt-p0123456789')
+  })
+})

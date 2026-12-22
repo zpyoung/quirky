@@ -3,6 +3,8 @@
  * the workspace created. */
 
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/opencode-model-startup-plan'
+import { isTuiAgent } from '../../shared/tui-agent-config'
+import { requireTerminalLaunchAgent } from './agent-launch-terminal-agent'
 import { parsePaneKey } from '../../shared/stable-pane-id'
 import type { AgentLaunchResult } from '../../shared/agent-launch-intent'
 import { withoutReservedAgentCreateFields } from '../../shared/agent-launch-intent'
@@ -55,7 +57,10 @@ export async function executeAgentLaunch(
   execution: AgentLaunchExecution
 ): Promise<AgentLaunchResult> {
   const { intent, runtime } = execution
-  if (intent.reuseTerminal || intent.target.kind === 'create-worktree') {
+  if (
+    isTuiAgent(intent.agent) &&
+    (intent.reuseTerminal || intent.target.kind === 'create-worktree')
+  ) {
     assertOpenCodeModelLaunchPreferencesAbsent(intent.agent, intent.sessionOptions)
   }
   const vocabulary = execution.vocabulary ?? DEFAULT_LAUNCH_VOCABULARY
@@ -103,8 +108,11 @@ export async function executeAgentLaunch(
     }
   }
 
+  // The window's pending tab names a terminal agent; a plugin's chat has none to show.
   const launch =
-    intent.target.kind === 'create-worktree' && preflight.mode === 'structured'
+    intent.target.kind === 'create-worktree' &&
+    preflight.mode === 'structured' &&
+    isTuiAgent(intent.agent)
       ? beginCreatedWorkspaceLaunch(runtime, intent.agent)
       : undefined
   let placed: Awaited<ReturnType<typeof resolveWorkspace>> | undefined
@@ -247,7 +255,8 @@ async function resolveWorkspace(
     create: withoutReservedAgentCreateFields(intent.target.create),
     ...(onWorkspaceCreated ? { onWorkspaceCreated } : {}),
     ...(preflight.mode === 'structured' ? { promisedAgentChat: true } : {}),
-    startupAgent: preflight.mode === 'structured' ? undefined : intent.agent,
+    startupAgent:
+      preflight.mode === 'structured' ? undefined : requireTerminalLaunchAgent(intent.agent),
     ...createLaunchPromptInputs(execution, preflight.mode),
     ...(preflight.mode === 'structured' ? {} : terminalLaunchInputs(intent))
   })
@@ -312,7 +321,7 @@ async function createTerminalSurface(
   const startupPrompt = argvLaunchPrompt(intent)
   const terminal = await surfaces.createTerminalAgent({
     worktreeId: workspace.worktreeId,
-    agent: intent.agent,
+    agent: requireTerminalLaunchAgent(intent.agent),
     ...(startupPrompt ? { startupPrompt } : {}),
     ...terminalLaunchInputs(intent),
     viewMode: 'terminal'

@@ -349,3 +349,33 @@ describe('a message the provider answered after the running turn', () => {
     }
   )
 })
+
+describe('a turn the agent started', () => {
+  it('anchors on its own record while a send is still waiting', () => {
+    const waiting = agentJournalSubmissionKey('m2')
+    const items = [
+      user('u1', inTurn('t1')),
+      turn('t1', 'u1'),
+      user(waiting, null),
+      item(
+        't2',
+        { kind: 'turn', turnId: 't2', state: 'running', userItemId: 't2', startedBy: 'agent' },
+        null
+      )
+    ]
+    const submissions: AgentJournalSubmission[] = [
+      {
+        clientMessageId: 'm2',
+        fence: 1,
+        payloadFingerprint: 'f',
+        dispatchState: 'pending',
+        providerItemId: null,
+        reason: null,
+        submittedAt: 1,
+        resolvedAt: null
+      }
+    ]
+
+    expect(structuredAgentTurnAnchors(items, submissions).get('t2')).toBe('t2')
+  })
+})

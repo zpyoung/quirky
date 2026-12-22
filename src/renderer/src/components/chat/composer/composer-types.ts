@@ -1,4 +1,5 @@
 import type { StructuredAgentId } from '../../../../../shared/agent-session-provider-handle'
+import type { PluginAgentStatus } from '@/lib/plugin-agent-status'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { StructuredAgentSessionAttachment } from '../../../../../shared/structured-agent-session-send-mutation'
@@ -37,12 +38,29 @@ export type ComposerSettings = {
   setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
 }
 
+/** What a picker says about a plugin's agent beyond its name. */
+export type ComposerPluginAgent = {
+  /** Why it can't run on this host; null when it can. */
+  status: PluginAgentStatus | null
+  /** Its model list: not asked for yet, being asked for, empty for want of a sign-in, or in. */
+  models: 'unasked' | 'loading' | 'signed-out' | 'listed'
+  hostLabel: string
+  /** The host is another computer, with its own copy of the plugin and its program. */
+  remote: boolean
+  checkAgain: () => void
+  openPlugins: () => void
+}
+
 /**
  * The engine a chat runs on, offered in the settings chip. `locked` shows it read-only once the
  * first message has gone; `current` is null when no listed engine is running the chat.
  */
 export type ComposerEngineChoice = {
-  engines: { id: StructuredAgentId; label: string }[]
+  engines: { id: StructuredAgentId; label: string; plugin?: ComposerPluginAgent }[]
+  /** Replaces the plain "Engine" heading, to name a remote host. */
+  heading?: string
+  /** Starts reading a plugin agent's models; the picker calls it when one is shown. */
+  prepare?: (engine: StructuredAgentId) => void
   current: StructuredAgentId | null
   locked: boolean
   onPick: (engine: StructuredAgentId) => void
@@ -59,6 +77,8 @@ export type ComposerHarnessRow = {
   startsOn: string | null
   /** This chat ran on the harness before, so a switch back resumes the model it last used here. */
   usedHere: boolean
+  /** Present for a plugin's agent. */
+  plugin?: ComposerPluginAgent
 }
 
 /** One pickable model of a harness; `options` absent leaves the model to the host's remembered one. */

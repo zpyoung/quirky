@@ -18,6 +18,7 @@ const ports = vi.hoisted(() => ({
   fork: vi.fn()
 }))
 vi.mock('electron', () => ({
+  BrowserWindow: { getAllWindows: () => [] },
   ipcMain: {
     handle: (name: string, handler: (...args: unknown[]) => unknown) =>
       ports.handlers.set(name, handler),

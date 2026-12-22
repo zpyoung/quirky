@@ -118,3 +118,35 @@ it('offers New workflow on the Chat row engine, and not where no engine can run 
     newWorkflowMenuRows(buildNewTabAgentMenuRows({ ...input, detectedOnHost: ['gemini'] }))
   ).toEqual([])
 })
+
+describe("a plugin's agent", () => {
+  const PLUGIN = 'pi-bolt-p0123456789'
+
+  it('takes the Chat row when New chats start on it, and never gets a terminal row', () => {
+    expect(
+      buildNewTabAgentMenuRows({
+        ...input,
+        settings: { newChatEngine: { agent: PLUGIN } },
+        detectedOnHost: ['claude'],
+        chatAgents: ['claude', PLUGIN]
+      })
+    ).toEqual([
+      { kind: 'chat', engine: PLUGIN },
+      { kind: 'terminal', agent: 'claude' }
+    ])
+  })
+
+  it('needs no installed program here, only a host that can run it', () => {
+    const rows = (answer: HostChatAnswer) =>
+      buildNewTabAgentMenuRows({
+        ...input,
+        settings: {},
+        detectedOnHost: [],
+        chatAgents: [PLUGIN],
+        hostChatAnswer: (agent) => (agent === PLUGIN ? answer : 'yes')
+      })
+
+    expect(rows('yes')).toEqual([{ kind: 'chat', engine: PLUGIN }])
+    expect(rows('not-on-host')).toEqual([{ kind: 'chat', engine: null }])
+  })
+})

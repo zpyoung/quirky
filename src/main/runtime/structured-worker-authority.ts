@@ -32,8 +32,7 @@ import {
   structuredWorkerAddressable
 } from './structured-worker-custody'
 import { structuredSessionNeverStarted } from './agent-session-record-founding'
-import { isTuiAgent } from '../../shared/tui-agent-config'
-import type { TuiAgent } from '../../shared/tui-agent'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
 import { isStructuredWorkerHandle } from '../../shared/structured-worker-handle'
 import {
   structuredWorkerIdentities,
@@ -222,14 +221,14 @@ export function resolveStructuredWorkerAuthority(
  * relabel every restarted non-Claude worker as Claude, permanently, because the startup release
  * reconciler stamps the frozen journal archive with whatever it is told here.
  */
-export function structuredWorkerAgent(identity: StructuredWorkerIdentity): TuiAgent {
+export function structuredWorkerAgent(identity: StructuredWorkerIdentity): StructuredAgentId {
   if (identity.agent) {
     return identity.agent
   }
   const running = structuredWorkerSession(identity)
   const provider = running.kind === 'unverifiable' ? undefined : running.record.provider
-  // An unreadable record or a provider this build doesn't know falls back to Claude.
-  return isTuiAgent(provider) ? provider : 'claude'
+  // A record's own agent is never renamed; only an unreadable record reads as Claude.
+  return provider ?? 'claude'
 }
 
 export type StructuredWorkerObservation = {

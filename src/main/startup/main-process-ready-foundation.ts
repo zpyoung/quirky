@@ -38,6 +38,7 @@ import { registerAppThemeBackgroundHandlers } from '../ipc/app-theme-background'
 import { registerChatReleaseHandlers } from '../ipc/chat-release'
 import { startLocalModules } from '../local-modules/desktop'
 import { installChatReleaseProtocolHandler } from '../chat-plugin/chat-release-protocol'
+import { installPluginViewProtocolHandler } from '../ipc/plugin-chat-views'
 import { startChatReleaseService } from '../chat-plugin/chat-release-service'
 import { chatReleaseRoot } from '../chat-plugin/chat-release-store'
 import { recordCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-store'
@@ -215,6 +216,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     recordBreadcrumb: recordCrashBreadcrumb
   })
   installChatReleaseProtocolHandler(chatReleaseDir)
+  installPluginViewProtocolHandler(() => state.pluginService)
   registerDocPreviewGrantHandlers()
   if (!state.isServeMode) {
     registerLocalArtifactsHandlers(profile.profileDirectory)

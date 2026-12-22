@@ -148,6 +148,7 @@ vi.mock('../runtime/quirky-runtime', () => ({
     getExistingOrchestrationDb() {
       return { rekeyWorkerTerminalResourcePaneKey: state.rekeyWorkerTerminalResourcePaneKey }
     }
+    declarePluginApprovalsHeadless() {}
     rehydrateClientHostedBrowserPages() {}
     restoreHostAccountLaunchEnv() {}
     async refreshRestoredOrchestrationAuthority() {}

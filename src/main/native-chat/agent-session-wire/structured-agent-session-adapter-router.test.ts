@@ -7,7 +7,11 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAdapter
 } from './structured-agent-session-adapter'
-import { claudeAndCodexRouter } from './structured-agent-session-adapter-router-test-support'
+import { StructuredAgentSessionAdapterRouter } from './structured-agent-session-adapter-router'
+import {
+  claudeAndCodexAgents,
+  claudeAndCodexRouter
+} from './structured-agent-session-adapter-router-test-support'
 import { claudeProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 
 function claudeIdentity(sessionId: string): AgentSessionJournalIdentity {
@@ -48,6 +52,28 @@ function adapterOf(
     setOption: vi.fn()
   }
 }
+
+describe('StructuredAgentSessionAdapterRouter.atRestCommands', () => {
+  it('tells its listener when an agent joins or leaves, so resting chats reread their menus', () => {
+    const agents = claudeAndCodexAgents()
+    const router = new StructuredAgentSessionAdapterRouter(agents, async () => {})
+    const listener = vi.fn()
+    const release = router.atRestCommands.onChange(listener)
+    expect(listener).not.toHaveBeenCalled()
+
+    agents.add({
+      definition: { ...agents.definition('claude')!, agent: 'bolt-p0123456789' },
+      adapter: adapterOf(vi.fn())
+    })
+    expect(listener).toHaveBeenCalledTimes(1)
+    agents.remove('bolt-p0123456789')
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    release()
+    agents.remove('codex')
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+})
 
 describe('StructuredAgentSessionAdapterRouter.releaseAcquisition', () => {
   it('retains the actual owner after an unproved release for a scoped retry', async () => {

@@ -37,6 +37,10 @@ import {
 import { recordRendererLaunchFailureProbe } from '../window/renderer-launch-failure-probe'
 import { getChatReleaseService } from '../chat-plugin/chat-release-service'
 import { installChatReleaseWindowRecovery } from '../chat-plugin/chat-release-recovery'
+import {
+  installPluginViewFreezeRecovery,
+  turnOffPluginViews
+} from '../plugins/plugin-view-freeze-recovery'
 
 import { isResourceWindowVisible } from '../window/resource-view-admission'
 
@@ -160,12 +164,22 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   })
   state.mainWindow = window
   state.hasOpenedMainWindow = true
+  // Why first: its hang timer must fire before the release trial's, so one reload follows both.
+  const pluginViewRecovery = installPluginViewFreezeRecovery({
+    window,
+    contents: window.webContents,
+    turnOff: (views, reason) => turnOffPluginViews(store, views, reason),
+    isQuitting: () => state.isQuitting
+  })
   const chatRelease = getChatReleaseService()
   const disposeChatReleaseRecovery = chatRelease
     ? installChatReleaseWindowRecovery({
         service: chatRelease,
         window,
         reload: () => {
+          if (pluginViewRecovery.isRestarting()) {
+            return
+          }
           markExpectedRendererReload(rendererWebContentsId)
           loadMainWindow(window)
         }
@@ -207,6 +221,7 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
     }
     clearExpectedRendererReload(rendererWebContentsId)
     disposeChatReleaseRecovery?.()
+    pluginViewRecovery.dispose()
     state.automations?.setWebContents(null)
     clearMainWindowAgentStatusListeners()
   })

@@ -16,7 +16,6 @@ import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-
 import { AGENT_LAUNCH_TAB_CLOSED_CODE } from '../../../src/shared/agent-launch-tab-closed'
 import { makePaneKey } from '../../../src/shared/stable-pane-id'
 import { createStructuredAgentSessionId } from '../../../src/shared/structured-agent-session-create'
-import type { TuiAgent } from '../../../src/shared/tui-agent'
 import type { RpcClient } from '../transport/rpc-client'
 import { agentLaunchReplayRun } from '../tasks/mobile-workspace-create-operations'
 import { agentLaunchExistingParams, readAgentLaunchSupport } from '../tasks/agent-launch-request'
@@ -63,7 +62,7 @@ export type MobileAgentLaunchReservation = {
 }
 
 export function reserveMobileAgentLaunch(
-  agent: TuiAgent,
+  agent: string,
   randomUuid: () => string = randomV4Uuid
 ): MobileAgentLaunchReservation {
   return {
@@ -95,7 +94,7 @@ export async function launchAgentInExistingWorkspace(args: {
   client: RpcClient
   hostCapabilities: readonly string[] | null | undefined
   worktreeId: string
-  agent: TuiAgent
+  agent: string
   prompt?: AgentLaunchPrompt
   launchSource?: string
   reservation?: MobileAgentLaunchReservation

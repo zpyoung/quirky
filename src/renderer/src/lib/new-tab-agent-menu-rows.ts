@@ -2,9 +2,11 @@ import type { StructuredAgentId } from '../../../shared/agent-session-provider-h
 import { resolveNewChatEngine } from '../../../shared/chat-provider'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { filterEnabledTuiAgents } from '../../../shared/tui-agent-selection'
 import { orderTabLaunchAgents as orderAgents } from '@/components/tab-bar/tab-agent-launch-options'
+import { orderChatEngines } from '@/lib/plugin-agent-chat-engines'
 
 /** What the workspace's machine says about opening an agent as a chat, installation aside. */
 export type HostChatAnswer = 'yes' | 'not-yet-known' | 'ssh' | 'not-on-host' | 'no-chats'
@@ -61,8 +63,8 @@ export function buildNewTabAgentMenuRows(args: {
   /** The agents detected on the workspace's machine. */
   detectedOnHost: readonly TuiAgent[] | null
   /** The agents Quirky can open as a chat. */
-  chatAgents: readonly TuiAgent[]
-  hostChatAnswer: (agent: TuiAgent) => HostChatAnswer
+  chatAgents: readonly StructuredAgentId[]
+  hostChatAnswer: (agent: StructuredAgentId) => HostChatAnswer
   /** The browser client has no host of its own to run a chat on. */
   isBrowserClient?: boolean
 }): NewTabAgentMenuRow[] {
@@ -81,12 +83,15 @@ export function buildNewTabAgentMenuRows(args: {
     return [{ kind: 'chat-unavailable', reason }, ...terminalRows]
   }
   const providers = settings?.nativeChatProviders
-  const runnable = orderAgents(
+  const switchedOff: Partial<Record<string, boolean>> = providers ?? {}
+  const installedIds: readonly string[] = installed
+  const runnable = orderChatEngines(
     defaultAgent,
-    filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents).filter(
+    args.chatAgents.filter(
       (agent) =>
-        installed.includes(agent) &&
-        providers?.[agent] !== false &&
+        // A plugin's agent is not a detected CLI; its host's answer says whether it can run.
+        (isPluginAgentId(agent) || installedIds.includes(agent)) &&
+        switchedOff[agent] !== false &&
         args.hostChatAnswer(agent) === 'yes'
     )
   )

@@ -100,6 +100,7 @@ async function loadRoster(
   ])
   return registered.map((row, index) => ({
     agent: row.agent,
+    ...(row.displayName ? { displayName: row.displayName } : {}),
     availability: availability?.get(row.agent) ?? null,
     defaultModelLabel: defaults[index] ?? null,
     lastUsedModelLabel: null,
@@ -115,8 +116,10 @@ export function useMobileHarnessSwitchRoster(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
+  /** The host's roster changes so far; each one reads an opened list again. */
+  rosterChanges?: number
 }): { roster: MobileHarnessRosterState; load: () => void } {
-  const { client, sessionId, enabled } = args
+  const { client, sessionId, enabled, rosterChanges = 0 } = args
   const [requests, setRequests] = useState(0)
   const [roster, setRoster] = useState<{
     client: RpcClient
@@ -143,7 +146,7 @@ export function useMobileHarnessSwitchRoster(args: {
     return () => {
       stale = true
     }
-  }, [client, enabled, requests, sessionId])
+  }, [client, enabled, requests, rosterChanges, sessionId])
   const load = useCallback(() => setRequests((count) => count + 1), [])
   return {
     roster:

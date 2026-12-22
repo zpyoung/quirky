@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentLaunchIntent } from '../../shared/agent-launch-intent'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
+import { isPluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -18,6 +18,7 @@ import {
 import { structuredCallerFor } from '../runtime/rpc/methods/structured-agent-session-gate'
 import { resolveUncommittedStructuredCreate } from '../runtime/rpc/methods/structured-agent-session-precommit-refusal'
 import { executeAgentLaunch } from './agent-launch-executor'
+import type { ExecutableAgentLaunchIntent } from './agent-launch-execution'
 
 /** The selector a workspace key resolves by: a folder workspace by its key, a worktree by its id. */
 export function hostChatWorkspaceSelector(workspaceKey: WorkspaceKey): string {
@@ -47,13 +48,13 @@ export async function launchHostChat(
   }
 ): Promise<{ tabId: string | null; messageId: string | null }> {
   const { agent, role } = args
-  if (!isTuiAgent(agent)) {
-    throw new Error(`Unsupported ${role} agent: ${agent}`)
+  if (!isTuiAgent(agent) && !isPluginAgentId(agent)) {
+    throw new Error(`Unsupported ${role} agent: ${args.agent}`)
   }
   const scope = await runtime.showTerminalWorkspaceLaunchScope(
     hostChatWorkspaceSelector(args.workspaceKey)
   )
-  const intent: AgentLaunchIntent = {
+  const intent: ExecutableAgentLaunchIntent = {
     agent,
     target: {
       kind: 'existing',
@@ -97,7 +98,8 @@ export async function launchHostChat(
         throw new Error(`The ${role} needs a native chat, but ${agent} can't start one here.`)
       }
     },
-    workspaces: agentLaunchWorkspaceFactory(context, agent)
+    // An existing workspace is never created, so a plugin's chat needs no factory.
+    ...(isTuiAgent(agent) ? { workspaces: agentLaunchWorkspaceFactory(context, agent) } : {})
   })
   if (result.outcome.kind !== 'structured') {
     throw new Error(`The ${role} needs a chat session, but the agent launched as a terminal.`)

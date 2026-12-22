@@ -126,10 +126,11 @@ export function structuredLaunchSeedOptions(
       >
     | null
     | undefined,
-  agent: AgentType
+  agent: AgentType,
+  executionHostId?: string
 ): Record<string, string> | undefined {
   const selection = resolveStructuredLaunchSeedOptions(settings?.nativeChatSessionOptions, agent)
-  const permissionMode = newChatPermissionModeForSettings(agent, settings)
+  const permissionMode = newChatPermissionModeForSettings(agent, settings, executionHostId)
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
     : selection

@@ -36,6 +36,10 @@ import { CONSULT_ITEM_ARMS } from './consult/consult-journal-items'
 import { AGENT_JOURNAL_SKILL_USE_ITEM_ARM } from './agent-session-skill-use-item'
 import { AGENT_JOURNAL_SWITCH_ITEM_ARM } from './agent-session-switch-item'
 import { AGENT_JOURNAL_MENTION_ITEM_ARM } from './agent-session-mention-item'
+import {
+  AGENT_JOURNAL_AGENT_DATA_ITEM_ARM,
+  AgentJournalBoundedPayloadSchema as BoundedPayload
+} from './agent-session-agent-data'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import type {
   AgentJournalItemBody,
@@ -43,13 +47,6 @@ import type {
   AgentJournalResolution,
   AgentJournalRenderItem
 } from './agent-session-journal-types'
-
-const BoundedPayload = z.object({
-  head: z.string(),
-  byteLength: z.number(),
-  digest: z.string(),
-  truncated: z.boolean()
-})
 
 const ProviderFrame = z.object({
   provider: z.string(),
@@ -240,7 +237,12 @@ const TurnLifecycleFields = {
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
-  durationMs: z.number().finite().nonnegative().optional()
+  durationMs: z.number().finite().nonnegative().optional(),
+  // Any other value is dropped; a transform, so it pins no closed set.
+  startedBy: z
+    .unknown()
+    .transform((value) => (value === 'agent' ? value : undefined))
+    .optional()
 }
 
 const KnownItemBody = z.discriminatedUnion('kind', [
@@ -310,7 +312,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   ...CONSULT_ITEM_ARMS,
   AGENT_JOURNAL_SWITCH_ITEM_ARM,
   AGENT_JOURNAL_SKILL_USE_ITEM_ARM,
-  AGENT_JOURNAL_MENTION_ITEM_ARM
+  AGENT_JOURNAL_MENTION_ITEM_ARM,
+  AGENT_JOURNAL_AGENT_DATA_ITEM_ARM
 ])
 
 /** Every body kind this build knows; a body of another kind is kept as-is and drawn by nobody. */

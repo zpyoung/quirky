@@ -65,7 +65,7 @@ export async function initializeAcpStructuredSession(
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
-  const agentName = acpAgentName(spec.agent)
+  const agentName = acpAgentName(spec)
   assertStarting()
   const initialized = await connection.initialize()
   assertStarting()

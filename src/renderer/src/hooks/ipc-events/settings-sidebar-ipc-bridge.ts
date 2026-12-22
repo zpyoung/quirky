@@ -10,12 +10,28 @@ import {
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { useAppStore } from '../../store'
+import {
+  usePluginApprovalRequest,
+  type PluginApprovalTarget
+} from '@/components/settings/plugin-approval-request'
 
 function getShortcutPlatform(): NodeJS.Platform {
   if (navigator.userAgent.includes('Mac')) {
     return 'darwin'
   }
   return 'linux'
+}
+
+function openPluginApproval(request: PluginApprovalTarget): void {
+  usePluginApprovalRequest.setState({ request })
+  const store = useAppStore.getState()
+  store.openSettingsTarget({ pane: 'plugins', repoId: null })
+  store.openSettingsPage()
+}
+
+/** Main keeps a request until it is taken, and would reopen it after a reload. */
+async function takePendingPluginApproval(): Promise<PluginApprovalTarget | null> {
+  return (await window.api.ui.consumePendingPluginApproval?.()) ?? null
 }
 
 export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): void {
@@ -31,6 +47,21 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     .then((open) => {
       if (open) {
         useAppStore.getState().openSettingsPage()
+      }
+    })
+    .catch(() => {})
+
+  // Why optional: the web client has no approval requests.
+  unsubs.push(
+    window.api.ui.onOpenPluginApproval?.((request) => {
+      openPluginApproval(request)
+      void takePendingPluginApproval().catch(() => {})
+    }) ?? (() => {})
+  )
+  void takePendingPluginApproval()
+    .then((request) => {
+      if (request?.pluginKey) {
+        openPluginApproval(request)
       }
     })
     .catch(() => {})

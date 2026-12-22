@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../shared/worktree/create-types'
@@ -15,7 +15,7 @@ type SmartCreateNames = {
 
 export type QuickSubmitSource = {
   submitLinkedWorkItem: LinkedWorkItemSummary | null
-  agent: TuiAgent | null
+  agent: StructuredAgentId | null
   submitLinkedIssueNumber: number | null
   submitLinkedPR: number | null
   submitTitleName: WorkspaceIntentName | null
@@ -45,7 +45,7 @@ export type PreparedQuickSubmit = QuickSubmitSource & {
 export type ComposerSubmitModel = {
   executeQuickCreation: (
     resolution: PendingSmartGitHubSubmitResolution,
-    requestedAgent: TuiAgent | null,
+    requestedAgent: StructuredAgentId | null,
     workspaceNameSeed: string,
     workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
     repoId: string,
@@ -54,19 +54,19 @@ export type ComposerSubmitModel = {
   ) => Promise<void>
   prepareQuickSubmit: (
     resolution: PendingSmartGitHubSubmitResolution,
-    requestedAgent: TuiAgent | null,
+    requestedAgent: StructuredAgentId | null,
     workspaceNameSeed: string,
     isCancelled?: () => boolean
   ) => Promise<PreparedQuickSubmit | null>
   prepareQuickSubmitSource: (
     resolution: PendingSmartGitHubSubmitResolution,
-    requestedAgent: TuiAgent | null,
+    requestedAgent: StructuredAgentId | null,
     workspaceNameSeed: string
   ) => QuickSubmitSource | null
   resetForNextCreate: () => void
-  submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
+  submitQuick: (agent: StructuredAgentId | null, options?: QuickSubmitOptions) => Promise<void>
   submitFolderTarget: (
-    requestedAgent: TuiAgent | null,
+    requestedAgent: StructuredAgentId | null,
     options?: QuickSubmitOptions
   ) => Promise<void>
 }

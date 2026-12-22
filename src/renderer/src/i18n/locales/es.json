@@ -227,7 +227,8 @@
         "antigravityAccount": "Cuenta",
         "antigravitySignInNeeded": "Los chats necesitan un inicio de sesión de Antigravity, independiente de tu cuenta de agy en la terminal.",
         "description": "Motores que ofrece el selector de Chat. No cambia lo que abre la fila de cada agente.",
-        "toggleLabel": "Ofrecer {{value0}} en Chat"
+        "toggleLabel": "Ofrecer {{value0}} en Chat",
+        "fromPlugin": "Del plugin {{value0}}"
       },
       "newChatEngine": {
         "title": "Los chats nuevos empiezan con",
@@ -11629,7 +11630,9 @@
             "storage": "Guardar datos en la carpeta de almacenamiento propia del plugin",
             "secrets": "Guardar y leer secretos en la bóveda cifrada propia del plugin",
             "eventsSubscribe": "Recibir avisos cuando se creen o eliminen worktrees y cuando cambie el estado de un agente",
-            "settingsOwn": "Leer y cambiar la configuración propia del plugin"
+            "settingsOwn": "Leer y cambiar la configuración propia del plugin",
+            "agentHarnessRun": "Añadir un agente de chat que ejecuta un programa en este equipo, cuando lo permitas",
+            "chatViewAppCode": "Añadir una vista de chat que se ejecuta como código de la app Quirky con acceso total, cuando la permitas"
           },
           "decisionFailed": "No se pudo guardar la decisión sobre los permisos. Inténtalo de nuevo."
         },
@@ -11868,7 +11871,10 @@
             "install": "instalar plugin",
             "permissions": "permisos de plugins",
             "logs": "registros de plugins",
-            "development": "plugins de desarrollo"
+            "development": "plugins de desarrollo",
+            "chatViews": "Vistas de chat",
+            "chatViewsDescription": "Elige qué vista dibuja las pestañas de chat de cada agente.",
+            "chatView": "vista de chat"
           }
         },
         "LinearAgentSkillGuide": {
@@ -12653,6 +12659,88 @@
         "SettingsSearchableSelect": {
           "noMatches": "Sin resultados.",
           "searchLanguages": "Buscar idiomas…"
+        },
+        "PluginApproval": {
+          "agentChangedTitle": "{{value0}} quiere ejecutar otro comando",
+          "agentRow": "Agente: {{value0}}",
+          "agentTitle": "¿Permitir que {{value0}} ejecute un agente?",
+          "allowAgent": "Permitir agente",
+          "allowNewCommand": "Permitir el nuevo comando",
+          "allowView": "Permitir la vista",
+          "allowed": "Permitido",
+          "alreadyAllowed": "Ya lo habías permitido.",
+          "alsoUses": "También usa",
+          "baseConsent": "Para que surta efecto, {{value0}} también debe estar activado en Plugins.",
+          "before": "Antes: {{value0}}",
+          "bundled": "incluido con Quirky",
+          "changed": "Modificado",
+          "changedNote": "Esto ha cambiado desde tu última decisión. Vuelve a revisarlo.",
+          "close": "Cerrar",
+          "command": "Iniciará este programa",
+          "declined": "Rechazado",
+          "errorFailed": "No se guardó tu elección. Vuelve a intentarlo.",
+          "errorGone": "No se guardó tu elección porque el plugin se desactivó, se eliminó o ya no declara esto.",
+          "errorStale": "No se guardó tu elección porque el plugin cambió mientras esto estaba abierto. Vuelve a revisarlo.",
+          "errorUnavailable": "No se guardó tu elección porque esto no se puede permitir ahora.",
+          "foundAt": "Encontrado en {{value0}}. Quirky volverá a preguntar si este comando cambia.",
+          "fromFolder": "instalado desde una carpeta local",
+          "fromGit": "instalado desde un repositorio Git",
+          "fromLinkedFolder": "ejecutado desde una carpeta que vinculaste",
+          "fromMarketplace": "instalado desde un marketplace",
+          "fullAccess": "Acceso total a este Mac.",
+          "fullAccessDetail": "{{value0}} ejecuta herramientas sin preguntar antes, como Pi. Quirky no puede limitar lo que lee, cambia o envía.",
+          "install": "Instálalo tú y vuelve a revisarlo",
+          "keepDisabled": "Mantener desactivado",
+          "loadFailed": "No se pudieron cargar las aprobaciones de plugins.",
+          "newCommand": "Nuevo comando",
+          "newVersionCommand": "Nuevo comando de comprobación de versión",
+          "piFolder": "Tu carpeta de Pi, {{value0}}: inicios de sesión, ajustes, extensiones y sesiones.",
+          "processAccess": "{{value0}} pregunta antes de usar herramientas según su modo de permisos. Sigue siendo un programa que se ejecuta con tu usuario, así que Quirky no puede limitar lo que lee, cambia o envía.",
+          "programMissing": "Quirky no encontró este programa en este Mac, así que todavía no se puede permitir.",
+          "review": "Revisar",
+          "reviewLabel": "Revisar {{value0}}",
+          "stopAllowing": "Dejar de permitir",
+          "subtitle": "Plugin {{value0}} {{value1}}",
+          "useBuiltin": "Usar la vista integrada",
+          "versionCommand": "Para comprobar su versión, ejecutará",
+          "viewAcknowledgement": "Confío en que este plugin se ejecute como código de la app Quirky",
+          "viewAppCode": "Este código se ejecuta como parte de la app Quirky.",
+          "viewAppCodeDetail": "No está aislado. Puede leer todos los chats y espacios de trabajo abiertos y hacer todo lo que Quirky puede hacer en este Mac. Permítelo solo si confías en el autor tanto como en Quirky.",
+          "viewAsksAgain": "Quirky volverá a preguntar si cambia el código de la vista.",
+          "viewBundledReact": "Esta vista incluye su propia copia de React, así que no puede ejecutarse. {{value0}} usará la vista integrada hasta que se corrija el plugin.",
+          "viewFilesMissing": "Faltan los archivos de esta vista o no se pueden leer. {{value0}} usará la vista integrada hasta que se corrija el plugin.",
+          "viewLinked": "Vinculaste esta carpeta tú mismo, así que Quirky pregunta una sola vez. Cualquiera que pueda escribir en ella puede cambiar el código que se ejecuta.",
+          "viewRow": "Vista de chat: {{value0}}",
+          "viewScopeAgents": "Pestañas de chat de {{value0}} en este Mac.",
+          "viewScopeChosen": "Las pestañas de chat para las que la elijas, en este Mac.",
+          "viewScopeOthers": "Avatar y tu teléfono conservan sus propias vistas. Puedes cambiarlo en Ajustes.",
+          "viewSeparate": "Esto es independiente del agente, que funciona en la vista de chat integrada de Quirky.",
+          "viewTitle": "¿Permitir que {{value0}} dibuje sus propios chats?",
+          "viewWhere": "Dónde se muestra",
+          "waiting": "Pendiente",
+          "viewKitNeeded": "Esta vista necesita chat-view@{{value0}}. Este Quirky tiene chat-view@{{value1}}. {{value2}} usará la vista integrada hasta que actualices Quirky."
+        },
+        "PluginStopChatsDialog": {
+          "title": "¿Detener los chats en curso?",
+          "description": "Estos chats tienen un turno en curso, que esto detendrá. Podrás seguir leyéndolos.",
+          "untitled": "Chat sin título",
+          "keep": "Dejar en curso",
+          "stopAndTurnOff": "Detener y desactivar",
+          "stopAndRemove": "Detener y eliminar",
+          "stopAndUnlink": "Detener y desvincular",
+          "stopAndDisallow": "Detener y dejar de permitir"
+        },
+        "PluginChatViews": {
+          "ownView": "Usa su propia vista salvo que la cambies",
+          "title": "Vistas de chat",
+          "description": "Elige qué vista dibuja las pestañas de chat de cada agente en este Mac, incluidos los chats en hosts remotos.",
+          "empty": "Ningún plugin de este Mac añade una vista de chat. Todos los chats usan la integrada.",
+          "browse": "Explorar plugins",
+          "plugin": "plugin",
+          "viewFor": "Vista de chat para {{agent}}",
+          "pluginOption": "{{title}} (plugin)",
+          "others": "Avatar y los teléfonos emparejados siempre usan sus propias vistas.",
+          "onComputer": "en {{computer}}"
         }
       },
       "right": {
@@ -19977,7 +20065,38 @@
       },
       "turn": {
         "peerWaiting": "{{agent}} está esperando a 1 par",
-        "peersWaiting": "{{agent}} está esperando a {{n}} pares"
+        "peersWaiting": "{{agent}} está esperando a {{n}} pares",
+        "continuedOnItsOwn": "{{agent}} continuó por su cuenta"
+      },
+      "pluginAgent": {
+        "approval": "{{agent}} necesita tu aprobación en {{host}} para poder ejecutarse.",
+        "approvalSummary": "necesita tu aprobación",
+        "askingModels": "Consultando los modelos de {{agent}}…",
+        "checkAgain": "Volver a comprobar",
+        "checking": "comprobando…",
+        "continue": "Continuar con otro agente",
+        "copied": "Copiado",
+        "copy": "Copiar",
+        "installNote": "El plugin proporcionó este comando. Quirky no lo ejecuta por ti.",
+        "installTitle": "Instala {{agent}} en {{host}}",
+        "noModels": "aún sin modelos",
+        "notInstalled": "{{agent}} no está instalado en {{host}}.",
+        "notInstalledSummary": "no instalado en {{host}}",
+        "off": "El plugin de {{agent}} está desactivado o eliminado en {{host}}.",
+        "offSummary": "su plugin está desactivado",
+        "openPlugins": "Abrir Plugins",
+        "remoteCopy": "{{host}} tiene su propia copia del plugin y de {{agent}}.",
+        "review": "Revisar en Plugins",
+        "signedOut": "{{agent}} no tiene ningún proveedor con sesión iniciada. Inicia sesión en {{agent}} desde una terminal y vuelve a comprobar.",
+        "stillReadable": "Todavía puedes leer este chat.",
+        "tag": "plugin",
+        "turnOn": "Activar el plugin",
+        "unknownVersion": "Esta versión de {{agent}} en {{host}} no es compatible.",
+        "unknownVersionSummary": "esta versión no es compatible",
+        "updateTitle": "Actualiza {{agent}}",
+        "version": "{{agent}} {{version}} en {{host}} no es compatible; este plugin necesita {{supported}}.",
+        "versionRange": "desde {{from}} hasta {{to}}, sin incluirla",
+        "versionSummary": "la versión {{version}} no es compatible"
       }
     },
     "terminalPaneHeader": {
@@ -19995,6 +20114,41 @@
         "timedOut": "La corrección tardó demasiado. Se insertó el texto tal como se oyó."
       },
       "stoppedAfterSilenceSeconds": "Detenido tras {{seconds}} segundos de silencio"
+    },
+    "chatViewKit": {
+      "optionOn": "Activado",
+      "optionOff": "Desactivado"
+    },
+    "chatPlugin": {
+      "pluginView": {
+        "menu": "Vista: {{name}}",
+        "builtIn": "Integrada",
+        "builtInForChat": "Integrada, para este chat",
+        "chooseForAgent": "Elegir para todos los chats de {{agent}}…",
+        "tryAgain": "Reintentar",
+        "review": "Revisar",
+        "turnOn": "Activar la vista",
+        "details": "Detalles",
+        "opening": "Abriendo la vista de chat de {{name}}…",
+        "loadError": "No se pudo cargar la vista de {{name}}",
+        "needsNewerQuirky": "La vista de {{name}} necesita una versión más reciente de Quirky",
+        "bundledReact": "La vista de {{name}} incluye su propia copia de React",
+        "filesMissing": "Faltan archivos de la vista de {{name}}",
+        "notAllowed": "La vista de {{name}} aún no está permitida",
+        "declined": "No permitiste la vista de {{name}}",
+        "changed": "La vista de {{name}} ha cambiado desde que la permitiste",
+        "pluginOff": "El plugin de {{name}} está desactivado",
+        "crashed": "La vista de chat de {{name}} dejó de funcionar, así que este chat pasó a la vista integrada. No se perdió nada.",
+        "froze": "La ventana se bloqueó mientras la vista de chat de {{name}} estaba abierta, así que Quirky desactivó esa vista.",
+        "crashedWindow": "La ventana se cerró inesperadamente mientras la vista de chat de {{name}} estaba abierta, así que Quirky desactivó esa vista.",
+        "thisChatBuiltIn": "{{cause}}, así que este chat usa la vista integrada.",
+        "theseChatsBuiltIn": "{{cause}}, así que estos chats usan la vista integrada.",
+        "removed": "La vista de {{name}} ya no está instalada",
+        "chosenViewRemoved": "La vista elegida ya no está instalada",
+        "unchecked": "No se pudo comprobar la vista de {{name}}",
+        "viewsUnchecked": "No se pudieron comprobar las vistas de chat",
+        "recovery": "Quirky está en modo de recuperación de plugins, así que los chats usan la vista integrada."
+      }
     }
   },
   "dashboardPopout": {

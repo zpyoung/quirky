@@ -151,6 +151,9 @@ describe('Pi RPC session ownership and delivery', () => {
     expect(result).toEqual({ state: 'admitted' })
     expect(h.settled).not.toHaveBeenCalled()
     h.connection.receive({ type: 'agent_start' })
+    // The run may be the agent's own until its first user message.
+    expect(h.settled).not.toHaveBeenCalled()
+    h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'hello' } })
     expect(h.settled).toHaveBeenCalledWith({
       sessionId,
       clientMessageId: 'send-1',
@@ -179,6 +182,7 @@ describe('Pi RPC session ownership and delivery', () => {
     await send('first')
     expect(h.adapter.heldSends(sessionId)).toEqual(new Set(['first']))
     h.connection.receive({ type: 'agent_start' })
+    h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'first' } })
     await send('steer')
     // The first is accepted; the steer waits behind its running turn.
     expect(h.adapter.heldSends(sessionId)).toEqual(new Set(['steer']))

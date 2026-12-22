@@ -36,7 +36,7 @@ import type {
   AgentLaunchParams,
   AgentLaunchWireParams
 } from '../../../../shared/rpc-contract/agent-launch-params'
-import { isChatProviderAgent } from '../../../../shared/chat-provider'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { agentLaunchOperationCallerKey } from './agent-launch-replay'
 
 /** Whether a launch may move the host window at all: a paired device's launch moves only its own
@@ -147,7 +147,7 @@ export async function publishAgentLaunchTabEarly(
     params.reuseTerminal ||
     // An explicit chat's tab is the session's; a refusal is answered after admission, not here.
     params.surface === 'chat' ||
-    isChatProviderAgent(params.agent) ||
+    !isTuiAgent(params.agent) ||
     !readsEarlyLaunchTab(context) ||
     !runtime.canPublishAgentLaunchTab() ||
     // A running pane is attached to, never launched into; this launch is refused and must not

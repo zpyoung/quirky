@@ -18,10 +18,10 @@ type QuickSubmitSourcePreparationInput = Pick<
 >
 
 import { useCallback } from 'react'
-import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
+import { isChatAgentEnabled } from '@/lib/plugin-agent-chat-engines'
 import { getLinkedWorkItemWorkspaceName } from '@/lib/new-workspace'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/jira-issue-key-casing'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import type { PendingSmartGitHubSubmitResolution } from './source-selection-decisions'
 
 export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparationInput) {
@@ -45,7 +45,7 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
   const prepareQuickSubmitSource = useCallback(
     (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: StructuredAgentId | null,
       workspaceNameSeed: string
     ) => {
       const submitLinkedWorkItem =
@@ -54,7 +54,7 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
           : smartGitHubResolution.linkedWorkItem
 
       const agent =
-        requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
+        requestedAgent && isChatAgentEnabled(requestedAgent, disabledTuiAgents)
           ? requestedAgent
           : null
 

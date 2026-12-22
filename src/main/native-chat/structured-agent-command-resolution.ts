@@ -1,6 +1,8 @@
 import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import {
   resolveCliCommand,
   resolveExecutableCommand
@@ -43,15 +45,19 @@ function resolveOverride(
  *  that names no runnable program refuses the start rather than quietly running the stock CLI.
  *  Without one, `stock` names the agent's own binary (the agent id by default). */
 export function resolveStructuredAgentCommand(
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   settings: CommandSettings,
   options: CommandOptions = {},
   stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
 ): string {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  // A plugin's agent has no Command setting: a full path is the program its approval named.
+  if (!isTuiAgent(agent) && stock.command && isAbsolute(stock.command)) {
+    return stock.command
+  }
+  if (!isTuiAgent(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     const resolved = (stock.resolve ?? resolveCliCommand)(stock.command ?? agent, options)
     // The user's own install wins; Quirky's copy serves hosts that have none.
-    return isManagedAgentCli(agent) && !stock.command
+    return isTuiAgent(agent) && isManagedAgentCli(agent) && !stock.command
       ? orUseManagedAgentCopy(agent, resolved)
       : resolved
   }

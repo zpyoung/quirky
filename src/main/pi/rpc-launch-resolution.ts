@@ -9,20 +9,23 @@ import {
 } from '../../shared/agent-session-provider-handle'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import type { resolveCliCommand } from '../../shared/node-cli-command-resolution'
-import {
-  isStableCliVersionFrom,
-  isStableCliVersionOnLine,
-  probeAgentCliVersion
-} from '../agent-cli-version-probe'
+import { runProcess } from '@quirky/process-host'
+import type { ProcessSpec } from '@quirky/process-host/process-spec'
+import { probeAgentCliVersion } from '../agent-cli-version-probe'
 import {
   resolveAgainAfterRefreshOnMissingProgram,
-  resolveStructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../native-chat/structured-agent-command-resolution'
 import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
+import type { DeclaredProgramStart } from '../runtime/structured-agent-declared-launch-check'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import { sessionIdFromFileName } from '../ai-vault/session-scanner-accumulator'
+import {
+  builtInPiRpcProfile,
+  resolvePiRpcCommand,
+  type PiRpcAgentProfile
+} from './rpc-agent-profile'
 import {
   PI_RPC_SESSION_ENV_TO_DELETE,
   PI_RPC_VISUALS_SESSION_ENV_TO_DELETE,
@@ -33,63 +36,57 @@ import {
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
   replacement?: 'unsaved' | 'restore-failed'
+  /** A plugin program's gate, which the spawn of `command` goes through. */
+  start?: DeclaredProgramStart
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
   probeVersion?: typeof probeAgentCliVersion
+  readVersionOutput?: typeof readPiRpcVersionOutput
   resolveFullAccess?: () => boolean
+  /** A plugin agent's profile; absent, built-in Pi under its Command setting. */
+  profile?: PiRpcAgentProfile
 }
 
-// Stable releases from 0.84.0 emit agent_settled after retries and detached compaction; older
-// Pi (the 0.73.x package included) keeps the terminal chat.
-const PI_RPC_RELEASE_LINES = [
-  { major: 0, floor: '0.84.0' },
-  { major: 1, floor: '1.0.0' }
-] as const
-
-export function supportsPiRpcVersion(version: string): boolean {
-  return PI_RPC_RELEASE_LINES.some((line) => isStableCliVersionOnLine(version, line))
+/** What the program prints for its version arguments; null when it did not run cleanly. */
+export async function readPiRpcVersionOutput(
+  input: Pick<ProcessSpec, 'program' | 'cwd' | 'env'> & { args: readonly string[] }
+): Promise<string | null> {
+  try {
+    const result = await runProcess({
+      ...input,
+      args: [...input.args],
+      timeoutMs: 5_000,
+      maxOutputBytes: 4_096
+    })
+    return result.timedOut || result.code !== 0 ? null : `${result.stdout}\n${result.stderr}`
+  } catch {
+    return null
+  }
 }
 
-/** The binary a Pi launch with `env` spawns; create support resolves through here too. */
-export function resolvePiRpcCommand(
-  env: Readonly<Record<string, string>>,
-  commandSettings: StructuredAgentCommandSettings = {},
-  resolve?: typeof resolveCliCommand
-): string {
-  const homePath = env.HOME ?? env.USERPROFILE
-  return resolveStructuredAgentCommand(
-    'pi',
-    commandSettings,
-    { pathEnv: env.PATH ?? env.Path ?? null, ...(homePath ? { homePath } : {}) },
-    resolve ? { resolve } : {}
-  )
-}
-
-// Why 0.50.0: the first release whose changelog lists the `--skill <path>` option.
-const PI_SKILL_FLAG_FIRST_VERSION = '0.50.0'
-
-export function piRpcVersionSupported(
+/** Whether the installed release runs a structured chat, and whether it takes `--skill`; both
+ *  false when no version could be read. */
+export async function probePiRpcRelease(
   launch: { command: string; cwd: string; env: Record<string, string> },
-  probe: typeof probeAgentCliVersion = probeAgentCliVersion
-): Promise<boolean> {
-  return probe({ program: launch.command, cwd: launch.cwd, env: launch.env }, supportsPiRpcVersion)
-}
-
-/** `piRpcVersionSupported` that also says whether the release takes `--skill`; false when the
- *  probe never named a version. */
-async function probePiRpcRelease(
-  launch: { command: string; cwd: string; env: Record<string, string> },
-  probe: typeof probeAgentCliVersion = probeAgentCliVersion
+  profile: PiRpcAgentProfile,
+  deps: Pick<PiRpcLaunchPartDeps, 'probeVersion' | 'readVersionOutput'> = {}
 ): Promise<{ supported: boolean; takesSkillFlag: boolean }> {
+  const spec = { program: launch.command, cwd: launch.cwd, env: launch.env }
+  if (profile.versionArgs) {
+    const read = deps.readVersionOutput ?? readPiRpcVersionOutput
+    const args = profile.versionArgs
+    const run = () => read({ ...spec, args })
+    const start = profile.pinStart?.()
+    const output = start ? await start(launch.command, run) : await run()
+    const supported = output !== null && profile.checkVersion(output).supported
+    return { supported, takesSkillFlag: supported && profile.supportsSkillFlag(output ?? '') }
+  }
   let takesSkillFlag = false
-  const supported = await probe(
-    { program: launch.command, cwd: launch.cwd, env: launch.env },
-    (version) => {
-      takesSkillFlag = isStableCliVersionFrom(version, PI_SKILL_FLAG_FIRST_VERSION)
-      return supportsPiRpcVersion(version)
-    }
-  )
+  const supported = await (deps.probeVersion ?? probeAgentCliVersion)(spec, (version) => {
+    takesSkillFlag = profile.supportsSkillFlag(version)
+    return profile.checkVersion(version).supported
+  })
   return { supported, takesSkillFlag: supported && takesSkillFlag }
 }
 
@@ -140,6 +137,7 @@ export function resolvePiRpcInvocation(deps: {
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   commandSettings?: StructuredAgentCommandSettings
   resolveCommand?: typeof resolveCliCommand
+  profile?: PiRpcAgentProfile
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   /** Where the program starts, for a PATH entry relative to it; Quirky's own when absent. */
   resolveWorkingDirectory?: () => Promise<string> | string
@@ -153,14 +151,17 @@ export function resolvePiRpcInvocation(deps: {
         }
       }
       env.PI_CODING_AGENT_DIR = deps.accountDir
-      return { env, command: resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand) }
+      const command = deps.profile
+        ? deps.profile.resolveCommand(env)
+        : resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand)
+      return { env, command }
     },
     deps.refreshEnvironmentAfterMiss,
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory }
   )
 }
 
-/** Pi's part of a launch: its account directory, session file or fork, binary and release check. */
+/** A Pi RPC agent's part of a launch: its account directory, session file or fork, binary and release check. */
 export function piRpcLaunchPart(
   deps: PiRpcLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<PiRpcResolvedLaunch> {
@@ -168,11 +169,12 @@ export function piRpcLaunchPart(
     const { record } = basis
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const cwd = await basis.launchDirectory()
+    const profile =
+      deps.profile ?? builtInPiRpcProfile(basis.commandSettings(), deps.resolveCommand)
     const { env, command } = await resolvePiRpcInvocation({
       accountDir: accountHome.path,
       resolveEnvironment: basis.environment,
-      commandSettings: basis.commandSettings(),
-      resolveCommand: deps.resolveCommand,
+      profile,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: () => cwd
     })
@@ -183,10 +185,10 @@ export function piRpcLaunchPart(
     if (previous) {
       if (
         previous.handle.transport !== 'jsonl-rpc' ||
-        previous.handle.agent !== 'pi' ||
+        previous.handle.agent !== profile.agent ||
         !isAbsolute(previous.handle.nativeId)
       ) {
-        throw new Error('Pi resume handle is not a host session file')
+        throw new Error(`${profile.displayName} resume handle is not a host session file`)
       }
       const source = previous.handle.nativeId
       const header = await readPiSessionHeader(source)
@@ -209,7 +211,7 @@ export function piRpcLaunchPart(
       }
     }
     // Again at every launch: the binary on PATH may have changed since the chat was created.
-    const release = await probePiRpcRelease({ command, cwd, env }, deps.probeVersion)
+    const release = await probePiRpcRelease({ command, cwd, env }, profile, deps)
     if (!release.supported) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
         reason: 'hostUnsupported'
@@ -226,13 +228,15 @@ export function piRpcLaunchPart(
           ...(quirkySkills ? [quirkySkills.skillsRoot] : [])
         ]
       : []
+    const extraArgs = [...profile.extraArgs, ...skillRoots.flatMap((root) => ['--skill', root])]
+    const start = profile.pinStart?.()
     return {
       launch: {
         command,
+        ...(deps.profile ? { displayName: profile.displayName } : {}),
         fullAccess: deps.resolveFullAccess?.() ?? true,
-        ...(skillRoots.length
-          ? { extraArgs: skillRoots.flatMap((root) => ['--skill', root]) }
-          : {}),
+        ...(extraArgs.length ? { extraArgs } : {}),
+        ...(start ? { start } : {}),
         previous,
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),
@@ -251,22 +255,24 @@ export function piRpcProviderLink(
   file: string,
   fence: number,
   linkId: string,
-  at: number
+  at: number,
+  agent = 'pi'
 ): AgentSessionProviderHandleLink {
+  const name = launch.displayName ?? 'Pi'
   if (!isAbsolute(file)) {
-    throw new Error('Pi did not return an absolute session file')
+    throw new Error(`${name} did not return an absolute session file`)
   }
   const previous = launch.previous
   if (launch.sessionFile && file !== launch.sessionFile) {
-    throw new Error('Pi resumed a different session file')
+    throw new Error(`${name} resumed a different session file`)
   }
   if (launch.forkFile && file === launch.forkFile) {
-    throw new Error('Pi did not fork the session for its new directory')
+    throw new Error(`${name} did not fork the session for its new directory`)
   }
   const key = previous ? agentSessionProviderHandleKey(previous.handle) : undefined
   return {
     linkId,
-    handle: { transport: 'jsonl-rpc', agent: 'pi', nativeId: file },
+    handle: { transport: 'jsonl-rpc', agent, nativeId: file },
     origin: launch.forkFile ? 'forked' : launch.sessionFile ? 'resumed' : 'created',
     mintedAtFence: fence,
     observedAt: at,

@@ -10,6 +10,7 @@ import {
   nestedWorkerDepthExceededMessage
 } from '../../../shared/nested-worker-depth'
 import { OrchestrationError } from '../orchestration/orchestration-error'
+import { pluginAgentChatOnlyError } from '../../agent-launch/agent-launch-terminal-agent'
 import {
   AgentSessionRefusalError,
   agentSessionRefusalError,
@@ -17,6 +18,7 @@ import {
 } from '../../../shared/agent-session-wire-refusals'
 import { readAgentSessionErrorRefusal } from '../../../shared/agent-session-write-failure'
 import { EmulatorError } from '../../emulator/emulator-errors'
+import { PluginAgentBusyError } from '../../plugins/plugin-agent-running-chats'
 
 class LineageError extends Error {
   code = 'LINEAGE_PARENT_NOT_FOUND'
@@ -41,6 +43,33 @@ describe('mapEmulatorError', () => {
 })
 
 describe('mapRuntimeError', () => {
+  it('keeps plugin_agent_busy as the code, with the chats the change would stop', () => {
+    const chats = [{ sessionId: 's1', agentName: 'Pi-Bolt', title: 'Fix the parser' }]
+
+    expect(
+      mapRuntimeError('req_1', { runtimeId: 'runtime-1' }, new PluginAgentBusyError(chats)).error
+    ).toMatchObject({ code: 'plugin_agent_busy', data: { chats } })
+  })
+
+  it('answers a terminal launch of a plugin agent with its own code', () => {
+    expect(
+      mapRuntimeError('req_1', { runtimeId: 'runtime-1' }, pluginAgentChatOnlyError())
+    ).toMatchObject({ ok: false, error: { code: 'plugin_agent_chat_only' } })
+  })
+
+  it.each([
+    'plugin_approval_stale',
+    'plugin_approval_unavailable',
+    'scope_denied',
+    'subagent_stream_limit',
+    'subagent_stream_unsupported'
+  ])('preserves the plugin agent refusal %s', (code) => {
+    expect(mapRuntimeError('req_1', { runtimeId: 'runtime-1' }, new Error(code))).toMatchObject({
+      ok: false,
+      error: { code, message: code }
+    })
+  })
+
   it('names a deferred fork with its own code and reason', () => {
     expect(
       mapRuntimeError(

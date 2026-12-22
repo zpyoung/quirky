@@ -62,7 +62,7 @@ import type {
   AutomaticWorkResumeOutcome,
   AutomaticWorkStatus
 } from '../../shared/host-spawn-admission'
-import type { RuntimeNotifier } from './runtime-notifier-contract'
+import type { PluginApprovalDialogRequest, RuntimeNotifier } from './runtime-notifier-contract'
 import type {
   AutomationsChangedPayload,
   RuntimeClientEvent
@@ -427,6 +427,34 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
   notifyMcpServersChanged(): void {
     this.notifier?.mcpServersChanged?.()
     this.emitClientEvent({ type: 'mcpServersChanged' })
+  }
+
+  // Off until a host says otherwise: an agent's shell reaches the same socket as a person's, so a
+  // host that can't tell what it is decides nothing.
+  private decidesPluginApprovalsHeadless = false
+  private pendingPluginApproval: PluginApprovalDialogRequest | null = null
+
+  /** For `quirkyd` and `quirky serve` only: their CLI may decide plugin approvals while no window
+   *  is open. */
+  declarePluginApprovalsHeadless(): void {
+    this.decidesPluginApprovalsHeadless = true
+  }
+
+  /** False only when the caller may decide here. Otherwise the request waits until a window's
+   *  renderer takes it, and no window is opened, shown or focused for it. */
+  openPluginApproval(request: PluginApprovalDialogRequest): boolean {
+    if (this.decidesPluginApprovalsHeadless && !this.notifier) {
+      return false
+    }
+    this.pendingPluginApproval = request
+    this.notifier?.openPluginApproval?.(request)
+    return true
+  }
+
+  takePendingPluginApproval(): PluginApprovalDialogRequest | null {
+    const request = this.pendingPluginApproval
+    this.pendingPluginApproval = null
+    return request
   }
 
   /** The workspace cleanup runner finished a run; clients may toast the summary. */
