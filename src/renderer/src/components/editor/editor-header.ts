@@ -40,6 +40,15 @@ export function getEditorHeaderCopyState(file: OpenFile): EditorHeaderCopyState 
     }
   }
 
+  if (file.mode === 'turn-changes') {
+    return {
+      copyText: null,
+      copyToastLabel: '',
+      pathLabel: file.relativePath,
+      pathTitle: file.relativePath
+    }
+  }
+
   const isCombinedDiff =
     file.mode === 'diff' &&
     (file.diffSource === 'combined-all' ||

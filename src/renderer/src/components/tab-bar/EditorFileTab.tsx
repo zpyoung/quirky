@@ -84,9 +84,11 @@ export default function EditorFileTab({
   const FileIcon =
     file.mode === 'git-graph'
       ? GitBranch
-      : file.language === 'plugin'
-        ? Puzzle
-        : getFileTypeIcon(file.filePath)
+      : file.mode === 'turn-changes'
+        ? GitCompareArrows
+        : file.language === 'plugin'
+          ? Puzzle
+          : getFileTypeIcon(file.filePath)
   // Why: no transform/transition/isDragging styling — the drag design is
   // that tabs stay visually anchored; only the blue insertion bar moves.
   const { attributes, listeners, setNodeRef } = useSortable({
