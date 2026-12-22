@@ -42,6 +42,7 @@ export function AutomationAgentLaunchFields({
         agents={visibleAgents}
         target={target}
         allowChat={allowChat || chat}
+        builtInEnginesOnly
         value={
           chat
             ? { agent: 'chat', engine: draft.agentId, overrides: draft.launchOverrides }

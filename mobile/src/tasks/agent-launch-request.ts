@@ -87,7 +87,7 @@ export function agentLaunchCreateParams(
  * makes such a host refuse instead.
  */
 export function agentLaunchExistingParams(args: {
-  agent: TuiAgent
+  agent: string
   worktreeId: string
   operationId: string
   prompt?: AgentLaunchPrompt

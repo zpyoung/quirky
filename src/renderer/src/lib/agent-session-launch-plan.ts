@@ -1,6 +1,6 @@
 import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-launch-record'
 import type { StructuredAgentSessionResumeSource } from '../../../shared/structured-agent-session-create'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -48,7 +48,7 @@ export type AgentSessionLaunchVerdict = {
   draft?: true
   /** The user action this launch serves; a re-entry with this verdict is that same action. */
   requestId: AgentLaunchRequestId
-  agent: TuiAgent
+  agent: StructuredAgentId
   worktreeId?: string
   /** The host the structured route was decided for; the chat is created there. */
   executionHostId?: ExecutionHostId

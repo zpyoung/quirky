@@ -14,6 +14,7 @@ import type { ProviderProcessLaunch } from '../provider-process/provider-process
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import type { AgentSessionModelOption } from '../../shared/agent-session-wire'
 import { createAcpAgentConnection } from './acp-agent-connection'
+import { pinDeclaredAcpProgramStart } from './acp-declared-program-start'
 import { acpRunFolder } from './acp-private-temp'
 import {
   acpListingNeedsChatFolder,
@@ -82,6 +83,7 @@ export function createAcpModelCatalogProbe(
       ...deps,
       resolveWorkingDirectory: () => cwd
     })
+    await spec.verifyLaunch?.({ command, cwd, env })
     await spec.account.prepare?.(env)
     const release = await probeAcpLaunchVersion(
       spec,
@@ -104,11 +106,16 @@ export function createAcpModelCatalogProbe(
       envToDelete
     }
     const run = { label: spec.agent, signal: options?.signal }
+    const start = pinDeclaredAcpProgramStart(spec)
+    const started = <Listed>(spawn: () => Promise<Listed>) =>
+      start ? start(command, spawn) : spawn()
     let models: AgentSessionModelOption[]
     if (listing.kind === 'command') {
-      const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
-        { command, args: [...listing.args], cwd: workspace ?? cwd, env, envToDelete },
-        { site: `${spec.agent}-model-catalog-probe`, signal: options?.signal }
+      const stdout = await started(() =>
+        (deps.runListing ?? runAgentModelCatalogListing)(
+          { command, args: [...listing.args], cwd: workspace ?? cwd, env, envToDelete },
+          { site: `${spec.agent}-model-catalog-probe`, signal: options?.signal }
+        )
       )
       models = listing.parse(stdout)
     } else if (listing.kind === 'session') {
@@ -126,17 +133,19 @@ export function createAcpModelCatalogProbe(
       try {
         const args =
           folderArgs && folder ? [...launch.args, ...folderArgs(folder.path)] : launch.args
-        models = await runAgentModelCatalogSession(
-          () =>
-            (state.connection = (deps.connectSession ?? createAcpAgentConnection)({
-              ...launch,
-              args
-            })),
-          (connection) =>
-            readSessionModels(spec, listing, connection, sessionCwd, (sessionId) => {
-              state.sessionId = sessionId
-            }),
-          run
+        models = await started(() =>
+          runAgentModelCatalogSession(
+            () =>
+              (state.connection = (deps.connectSession ?? createAcpAgentConnection)({
+                ...launch,
+                args
+              })),
+            (connection) =>
+              readSessionModels(spec, listing, connection, sessionCwd, (sessionId) => {
+                state.sessionId = sessionId
+              }),
+            run
+          )
         )
       } finally {
         const cleanup = async () => {
@@ -169,14 +178,16 @@ export function createAcpModelCatalogProbe(
         }
       }
     } else {
-      models = await runAgentModelCatalogSession(
-        () =>
-          deps.connect?.(launch) ??
-          createAcpAgentConnection(launch, {
-            clientCapabilities: spec.dialect.clientCapabilities
-          }),
-        async (connection) => listing.read(await connection.initialize(), connection),
-        run
+      models = await started(() =>
+        runAgentModelCatalogSession(
+          () =>
+            deps.connect?.(launch) ??
+            createAcpAgentConnection(launch, {
+              clientCapabilities: spec.dialect.clientCapabilities
+            }),
+          async (connection) => listing.read(await connection.initialize(), connection),
+          run
+        )
       )
     }
     if (models.length === 0) {

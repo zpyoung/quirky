@@ -148,10 +148,9 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
         throw new AgentSessionAcquisitionExitUnprovenError(error)
       }
       if (attempt.signal.aborted) {
-        const closed = new Error(
-          `${acpAgentName(this.deps.spec.agent)} was closed while starting`,
-          { cause: error }
-        )
+        const closed = new Error(`${acpAgentName(this.deps.spec)} was closed while starting`, {
+          cause: error
+        })
         throw connection ? closed : new AgentSessionPreSpawnError(closed)
       }
       if (connection && exitedOnItsOwn && !isAgentSessionPreSpawnError(error)) {
@@ -189,7 +188,7 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
       const failure = acpStartupFailure(child, error)
       if (failure) {
         const refusal = new AgentSessionAcquisitionRefusal(
-          `${acpAgentName(child.spec.agent)} requires sign-in`,
+          `${acpAgentName(child.spec)} requires sign-in`,
           'notSignedIn'
         )
         throw failure.detail ? withProviderDiagnostic(refusal, failure.detail) : refusal

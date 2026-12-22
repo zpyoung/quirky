@@ -23,6 +23,7 @@ import { structuredAgentSessionConversationFence } from './structured-agent-sess
 import type { StructuredAgentSessionStatusSubscriber } from './structured-agent-session-status-feed'
 import type { CapturedChildWorkStops } from './structured-agent-session-status-ownership'
 import { createStructuredAgentSessionHostStatusFeed } from './structured-agent-session-host-status-feed'
+import { StructuredAgentSessionSubagentTranscripts } from './structured-agent-session-subagent-transcripts'
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import {
   StructuredAgentSessionTurnCompletionFeed,
@@ -33,6 +34,11 @@ import {
 export class StructuredAgentSessionClientDelivery {
   readonly subscribers: AgentSessionSubscribers
   readonly waitForSendSettlement: StructuredAgentSessionSendSettlement['wait']
+  readonly subagentTranscripts = new StructuredAgentSessionSubagentTranscripts({
+    adapter: () => this.deps().adapter,
+    child: (sessionId) => this.sessions.get(sessionId)?.child ?? null,
+    logger: () => this.deps().logger
+  })
   private stopAtRestCommandUpdates: () => void = () => undefined
   private readonly statusFeed
   private readonly turnCompletionFeed
@@ -179,7 +185,10 @@ export class StructuredAgentSessionClientDelivery {
       : null
   }
 
-  publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
+  publishStatus = (sessionId: string): void => {
+    this.subagentTranscripts.releaseEnded(sessionId)
+    this.statusFeed.publish(sessionId)
+  }
 
   publishConversationName = (sessionId: string): void =>
     this.statusFeed.publishConversationName(sessionId)
@@ -216,7 +225,7 @@ export class StructuredAgentSessionClientDelivery {
     this.statusFeed.childWorkIncomplete(sessionId)
 
   publishStatusAndSettlement = (sessionId: string): void => {
-    this.statusFeed.publish(sessionId)
+    this.publishStatus(sessionId)
     const journal = this.sessions.get(sessionId)?.journal
     if (journal) {
       this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
@@ -229,6 +238,7 @@ export class StructuredAgentSessionClientDelivery {
    *  whatever became of the cleanup's own write. An end is no activity: it renews no idle clock.
    *  `restate`: each chat re-baselines at the fence, as a death of the child's own does. */
   publishGenerationEnded = (sessionId: string, options: { restate?: boolean } = {}): void => {
+    this.subagentTranscripts.releaseEnded(sessionId)
     const session = this.sessions.get(sessionId)
     if (!session) {
       return
@@ -270,6 +280,7 @@ export class StructuredAgentSessionClientDelivery {
   /** The conversation's handle closed. Its status row stays in every session list; the
    *  agent-status store keeps it too while the chat still has a tab to show it in. */
   closeSession(sessionId: string, options: { listed: boolean }): void {
+    this.subagentTranscripts.releaseEnded(sessionId)
     this.sendSettlement.closeSession(sessionId)
     if (options.listed) {
       this.statusFeed.revokeLive(sessionId)
@@ -283,6 +294,7 @@ export class StructuredAgentSessionClientDelivery {
   closeAll(): void {
     this.stopAtRestCommandUpdates()
     this.sharedSkills?.close()
+    this.subagentTranscripts.closeAll()
     this.sendSettlement.closeAll()
   }
 

@@ -16,6 +16,7 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import { structuredAgentSessionOptionView } from '../../../../shared/structured-agent-session-option-view'
 import { AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
 import { readHostModelCatalogSnapshot } from '@/runtime/host-model-catalog-snapshots'
@@ -225,14 +226,17 @@ export function useStructuredAgentSessionOptionState(args: {
     target,
     AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY
   )
+  const executionHostId = executionHostIdForStructuredTarget(target)
   const optionView = useCallback(
-    (...args: Parameters<typeof structuredAgentSessionOptionView>) => {
-      const view = structuredAgentSessionOptionView(...args)
+    (
+      ...args: Parameters<typeof structuredAgentSessionOptionView>
+    ): StructuredAgentSessionOptionState & { executionHostId?: string } => {
+      const view = { ...structuredAgentSessionOptionView(...args), executionHostId }
       return interactionHost === 'unknown'
         ? view
         : { ...view, interactionModeHost: interactionHost === 'supported' }
     },
-    [interactionHost]
+    [executionHostId, interactionHost]
   )
   return {
     // What the picker shows and a send carries.

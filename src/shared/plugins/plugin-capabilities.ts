@@ -51,7 +51,9 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'sidebar:contribute',
   'service',
   'browser:open',
-  'shell:openExternal'
+  'shell:openExternal',
+  'agentHarness:run',
+  'chatView:appCode'
 ] as const
 
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
@@ -82,7 +84,9 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     "Show resources for approved projects in the sidebar and open the plugin's panel when you select a linked workspace",
   service: 'Run its declared background programs on your computer and talk to them',
   'browser:open': 'Open web pages in browser tabs in Quirky',
-  'shell:openExternal': 'Open links in your default browser or other apps'
+  'shell:openExternal': 'Open links in your default browser or other apps',
+  'agentHarness:run': 'Add a chat agent that runs a program on this host, once you approve it',
+  'chatView:appCode': 'Add a chat view that runs as app code with full access, once you approve it'
 }
 
 /**

@@ -11,6 +11,7 @@
 import { z } from 'zod'
 import type { AgentSessionCapabilities } from './agent-session-capabilities'
 import { isStructuredAgentId } from './agent-session-provider-handle-encoding'
+import { PLUGIN_AGENT_DRIVERS, type PluginAgentDriver } from './plugins/plugin-agent-manifest'
 import { openEnum } from './zod-salvage'
 
 export const AGENT_SESSION_AGENTS_METHOD = 'agentSession.agents'
@@ -21,6 +22,13 @@ export type AgentSessionRegisteredAgent = {
   /** Quirky provides this chat's program on this host, so it needs no installed CLI. Absent from
    *  older hosts, whose chats are offered only where the agent's CLI was detected. */
   managedRuntime?: true
+  /** The rest describe a plugin's agent and are absent for built-ins and from older hosts. */
+  displayName?: string
+  /** An SVG or PNG data URL, drawn only as an image source. */
+  icon?: string
+  plugin?: { key: string; name: string }
+  driver?: PluginAgentDriver
+  fullAccessOnly?: true
 }
 
 export type AgentSessionAgentsResult = {
@@ -29,6 +37,9 @@ export type AgentSessionAgentsResult = {
 
 /** Bounds one reply; no host registers anywhere near this many agents. */
 const MAX_REGISTERED_AGENTS = 128
+
+const MAX_ICON_DATA_URL_LENGTH = 48 * 1024
+const ICON_DATA_URL = /^data:image\/(?:svg\+xml|png)[;,]/
 
 // An absent flag is a capability the host did not claim.
 const capabilityFlag = z.boolean().optional().default(false)
@@ -50,7 +61,15 @@ const registeredAgentSchema = z.object({
       .default('quirky')
   }),
   // A false from a host reads as absent, so the row keeps the detection-based offer.
-  managedRuntime: z.literal(true).optional().catch(undefined)
+  managedRuntime: z.literal(true).optional().catch(undefined),
+  displayName: z.string().min(1).max(40).optional().catch(undefined),
+  icon: z.string().max(MAX_ICON_DATA_URL_LENGTH).regex(ICON_DATA_URL).optional().catch(undefined),
+  plugin: z
+    .object({ key: z.string().min(1), name: z.string().min(1) })
+    .optional()
+    .catch(undefined),
+  driver: z.enum(PLUGIN_AGENT_DRIVERS).optional().catch(undefined),
+  fullAccessOnly: z.literal(true).optional().catch(undefined)
 })
 
 /** The host's agents as this build reads them, or null when the reply is not an agent list. */

@@ -73,7 +73,7 @@ export async function acquireAcpStructuredSession(input: {
 }> {
   const { acquire, deps, generation } = input
   const { spec } = deps
-  const agentName = acpAgentName(spec.agent)
+  const agentName = acpAgentName(spec)
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const events = acquire.events
@@ -239,13 +239,17 @@ export async function acquireAcpStructuredSession(input: {
     // this proven exit.
     onExit: () => input.onExit(session)
   }
-  const placement = !store && deps.openRelay ? await deps.openRelay(acquire, processLaunch) : null
+  const placement =
+    !store && deps.openRelay
+      ? await deps.openRelay(acquire, processLaunch, undefined, launch.start)
+      : null
   const handle = acquire.identity.providerHandle
   let connection: AcpStructuredConnection
+  const spawn = () => {
+    closedBeforeSpawn()
+    return connect(processLaunch, handlers)
+  }
   try {
-    if (!placement) {
-      closedBeforeSpawn()
-    }
     connection = placement
       ? new AcpRelayConnection(
           placement,
@@ -254,7 +258,9 @@ export async function acquireAcpStructuredSession(input: {
             ? handle.nativeId
             : undefined
         )
-      : connect(processLaunch, handlers)
+      : launch.start
+        ? await launch.start(processLaunch.command, spawn)
+        : spawn()
   } catch (error) {
     await store?.cleanup()
     throw error

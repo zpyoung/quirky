@@ -87,6 +87,7 @@ import { EXTENSION_WORKER_CUSTOM_SCHEME } from '../browser/extensions/api-runtim
 import { MEDIA_PREVIEW_CUSTOM_SCHEME } from '../media/media-preview-protocol'
 import { JIRA_IMAGE_CUSTOM_SCHEME } from '../jira/attachment-image-protocol'
 import { CHAT_RELEASE_CUSTOM_SCHEME } from '../chat-plugin/chat-release-protocol'
+import { PLUGIN_VIEW_CUSTOM_SCHEME } from '../plugins/plugin-chat-view-protocol'
 import { LOCAL_MODULE_CUSTOM_SCHEME } from '../local-modules/module-protocol'
 import { startCrashpadCapture } from '../crash-reporting/crashpad-capture'
 import { CrashReportStore } from '../crash-reporting/crash-report-store'
@@ -372,6 +373,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     JIRA_IMAGE_CUSTOM_SCHEME,
     EXTENSION_WORKER_CUSTOM_SCHEME,
     CHAT_RELEASE_CUSTOM_SCHEME,
+    PLUGIN_VIEW_CUSTOM_SCHEME,
     ...(!state.isServeMode && !(is.dev && process.env.ELECTRON_RENDERER_URL)
       ? [LOCAL_MODULE_CUSTOM_SCHEME]
       : [])

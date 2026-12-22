@@ -113,6 +113,55 @@ export function decideTurnOpen(
   }
 }
 
+export function decideTurnRevise(
+  input: ProviderTimelineDecisionInput,
+  event: Extract<ProviderTimelineDecidedEvent, { type: 'turn.revise' }>
+): ProviderTimelineDecision {
+  const open = input.state.open
+  if (!open || open.itemId !== input.context.rows.turn(providerKey(event.turn)).itemId) {
+    return { dropped: open ? 'turn-unknown' : 'no-turn' }
+  }
+  return {
+    writes: [
+      {
+        reservedBytes: TURN_ROW_RESERVED_BYTES,
+        lifecycle: true,
+        options: { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true },
+        resolve: (at) => reviseRunningTurn(at, open, { startedBy: event.startedBy })
+      }
+    ],
+    commit: (next) => {
+      if (next.open?.itemId === open.itemId) {
+        next.open = { ...next.open, running: { ...next.open.running, startedBy: event.startedBy } }
+      }
+    }
+  }
+}
+
+/** `change` over the row as the journal holds it, only while it runs. */
+function reviseRunningTurn(
+  journal: StructuredAgentSessionTransitionJournal,
+  open: ProviderTimelineOpenTurn,
+  change: Partial<AgentJournalTurnLifecycle>
+): ProviderTimelineResolvedWrite | null {
+  const row = readAgentJournalTurn(journal.itemBody(open.itemId) ?? undefined)
+  if (row?.state !== 'running') {
+    return null
+  }
+  const target = { identity: open.identity }
+  const write = {
+    lifecycle: agentJournalTurnBody({ ...row, ...change }),
+    // Defence only: the check above reads the same snapshot; the revision refuses an ended row too.
+    onlyWhileRunning: true as const
+  }
+  return resolveAgentJournalTurnRowWrite(
+    journal,
+    target,
+    write,
+    agentJournalTurnRowReservedBytes(target, write)
+  )
+}
+
 export function decideTurnEnd(
   input: ProviderTimelineDecisionInput,
   event: Extract<ProviderTimelineDecidedEvent, { type: 'turn.end' }>
@@ -142,14 +191,19 @@ export function decideTurnEnd(
     ...(event.outcome !== undefined ? { outcome: event.outcome } : {}),
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {})
   }
+  const { requestsStayOpen } = event
   return {
     ends: { turnItemId: turn.itemId, current: !state.open || state.open.itemId === turn.itemId },
     settle: {
       what: 'turn-end',
       resolve: (journal) =>
-        providerTimelineSettlement(journal, { turnItemId: turn.itemId }, { turns: [turn], end })
+        providerTimelineSettlement(
+          journal,
+          { turnItemId: turn.itemId },
+          { turns: [turn], end, requestsStayOpen }
+        )
     },
-    commit: (next) => next.endTurn(turn)
+    commit: (next) => next.endTurn(turn, requestsStayOpen)
   }
 }
 
@@ -236,21 +290,7 @@ function reviseOpener(
   message: Omit<ProviderTimelinePendingInput, 'turnItemId'>
 ): ProviderTimelineResolvedWrite | null {
   const row = readAgentJournalTurn(journal.itemBody(open.itemId) ?? undefined)
-  if (row?.state !== 'running' || row.userItemId !== open.itemId) {
-    return null
-  }
-  const target = { identity: open.identity }
-  const write = {
-    lifecycle: agentJournalTurnBody({ ...row, ...message }),
-    // Defence only: the check above reads the same snapshot; the revision refuses an ended row too.
-    onlyWhileRunning: true as const
-  }
-  return resolveAgentJournalTurnRowWrite(
-    journal,
-    target,
-    write,
-    agentJournalTurnRowReservedBytes(target, write)
-  )
+  return row?.userItemId === open.itemId ? reviseRunningTurn(journal, open, message) : null
 }
 
 export function decideSessionEnd(

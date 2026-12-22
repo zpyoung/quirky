@@ -59,6 +59,15 @@ export const piRpcMessageEventSchema = z.object({
 })
 export type PiRpcMessageEvent = z.infer<typeof piRpcMessageEventSchema>
 
+const customRoleSchema = z.looseObject({ role: z.literal('custom') })
+/** An extension's own message the dialect can't read, which must not end the session. */
+export function isMalformedPiRpcCustomMessage(frame: Record<string, unknown>): boolean {
+  return (
+    customRoleSchema.safeParse(frame.message).success &&
+    !piRpcMessageEventSchema.safeParse(frame).success
+  )
+}
+
 export const piRpcToolEventSchema = z.object({
   type: z.enum(['tool_execution_start', 'tool_execution_update', 'tool_execution_end']),
   toolCallId: z.string(),

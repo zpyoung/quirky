@@ -7,37 +7,72 @@
 // `agentSession.subscribeAvailability` — this host's health snapshot of its installed agents, as
 // complete replacements from the runtime's one shared resource. Negotiated separately.
 
-import type { AgentSessionAgentsResult } from '../../../../shared/agent-session-registered-agents'
+import type {
+  AgentSessionAgentsResult,
+  AgentSessionRegisteredAgent
+} from '../../../../shared/agent-session-registered-agents'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session-registered-agents'
 import {
   AGENT_SESSION_AVAILABILITY_METHOD,
   type AgentSessionAvailabilityFrame
 } from '../../../../shared/agent-session-agent-availability'
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../../structured-agent-runtime-metadata'
-import { defineMethod, defineStreamingMethod } from '../core'
+import { PLUGIN_AGENTS_CLIENT_CAPABILITY } from '../../../../shared/structured-agent-session-surface-capabilities'
+import { structuredAgentRoster } from '../../structured-agent-roster'
+import type { StructuredAgentRuntimeMetadata } from '../../structured-agent-runtime-registration-types'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { requireStructuredCapability } from './structured-agent-session-gate'
 import { AgentsParams, AvailabilityParams } from './structured-agent-session-schemas'
 import { clientReadsStructuredSessionAgent } from './structured-agent-session-policy'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { structuredAgentSessionAvailabilitySubscriptionId } from './structured-agent-session-subscription-id'
 
+/** Icons and refusal details go only to clients that draw them; in-process callers are the host's
+ *  own build. */
+function readsPluginAgentExtras(ctx: RpcContext): boolean {
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(PLUGIN_AGENTS_CLIENT_CAPABILITY) === true
+  )
+}
+
+function registeredAgentRow(
+  { definition, presentation }: StructuredAgentRuntimeMetadata,
+  withIcon: boolean
+): AgentSessionRegisteredAgent {
+  const row: AgentSessionRegisteredAgent = {
+    agent: definition.agent,
+    capabilities: { ...definition.capabilities },
+    ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
+  }
+  if (!presentation) {
+    return row
+  }
+  const { displayName, icon, plugin, driver } = presentation
+  return {
+    ...row,
+    displayName,
+    ...(icon && withIcon ? { icon } : {}),
+    plugin: { ...plugin },
+    driver,
+    // Pi's protocol asks no permission, so its chats have no other mode.
+    ...(driver === 'pi-rpc' ? { fullAccessOnly: true as const } : {})
+  }
+}
+
 export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
   defineMethod({
     name: AGENT_SESSION_AGENTS_METHOD,
     permission: 'workspace',
     params: AgentsParams,
-    // Read from the registrations the host is built from, as createSupport is: the answer is
-    // fixed for this build, so it never waits on, or fails with, installing the host.
+    // Read from the roster the host is built from, as createSupport is, so it never waits on, or
+    // fails with, installing the host.
     handler: async (_params, ctx): Promise<AgentSessionAgentsResult> => {
       requireStructuredCapability(ctx)
       return {
-        agents: STRUCTURED_AGENT_RUNTIME_METADATA.filter(({ definition }) =>
-          clientReadsStructuredSessionAgent(ctx, definition.agent)
-        ).map(({ definition }) => ({
-          agent: definition.agent,
-          capabilities: { ...definition.capabilities },
-          ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
-        }))
+        agents: structuredAgentRoster
+          .metadata()
+          .filter(({ definition }) => clientReadsStructuredSessionAgent(ctx, definition.agent))
+          .map((metadata) => registeredAgentRow(metadata, readsPluginAgentExtras(ctx)))
       }
     }
   }),
@@ -54,10 +89,14 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
         return
       }
       release = ctx.runtime.subscribeStructuredAgentAvailability((agents) => {
+        const extras = readsPluginAgentExtras(ctx)
         const frame: AgentSessionAvailabilityFrame = {
           type: 'availability',
           // The audience of `agentSession.agents`: no client hears of an agent it cannot open.
-          agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent))
+          agents: agents
+            .filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent))
+            .map(({ detail, ...agent }) => ({ ...agent, ...(extras && detail ? { detail } : {}) })),
+          rosterRevision: structuredAgentRoster.revision()
         }
         emit(frame)
       })

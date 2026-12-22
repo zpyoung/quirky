@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Ellipsis, Plus, Search, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -52,7 +52,13 @@ function WindowIconButton({
 }
 
 function LaunchAgentButton({ returnToWorkspace }: { returnToWorkspace: () => void }) {
+  const [open, setOpen] = useState(false)
+  // focus goes to what was launched, so the closing menu must not give it back to the button
   const launched = useRef(false)
+  const showLaunched = (): void => {
+    launched.current = true
+    returnToWorkspace()
+  }
   const worktreeId = useAppStore((state) => state.activeWorktreeId)
   const groupId = useAppStore((state) =>
     worktreeId
@@ -60,7 +66,7 @@ function LaunchAgentButton({ returnToWorkspace }: { returnToWorkspace: () => voi
       : undefined
   )
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="xs" disabled={!worktreeId || !groupId}>
           <Sparkles />
@@ -78,14 +84,26 @@ function LaunchAgentButton({ returnToWorkspace }: { returnToWorkspace: () => voi
               launched.current = false
             }
           }}
+          onClick={(event) => {
+            // the workflow rows launch without calling `onDone`; Agent settings leaves the view
+            const row =
+              event.target instanceof Element &&
+              event.target.closest('[role="menuitem"]:not([aria-haspopup])')
+            if (row && useAppStore.getState().activeView !== 'settings') {
+              showLaunched()
+            }
+          }}
         >
           <QuickLaunchAgentMenuItems
             worktreeId={worktreeId}
             groupId={groupId}
             onFocusTerminal={(tabId) => {
-              launched.current = true
-              returnToWorkspace()
+              showLaunched()
               focusTerminalTabSurface(tabId)
+            }}
+            onDone={() => {
+              showLaunched()
+              setOpen(false)
             }}
           />
         </DropdownMenuContent>

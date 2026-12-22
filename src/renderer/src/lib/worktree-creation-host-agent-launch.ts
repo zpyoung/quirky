@@ -5,6 +5,7 @@ import type { WorktreeStartupPayload } from '@/lib/worktree-startup-payload'
 import { buildWorktreeCreationStartupOpt } from '@/lib/worktree-creation-flow-startup'
 import { agentLaunchPaneNoticeText } from '@/components/terminal-pane/agent-launch-pane-notice-text'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type {
   CreatedWorktreeResult,
   HostAgentLaunch
@@ -17,7 +18,7 @@ export function hostPlannableAgentLaunch(
   request: WorktreeCreationRequest
 ): HostAgentLaunch | undefined {
   if (
-    !request.agent ||
+    !isTuiAgent(request.agent) ||
     !request.startupPlan ||
     request.launchDraftPrompt ||
     request.launchOverrides ||
@@ -53,8 +54,9 @@ export function windowStartupAfterCreate(
     // startup, so both halves of the handoff share one renderer-session token.
     request.startupPlan.launchToken = createBrowserUuid()
   }
+  const agent = isTuiAgent(request.agent) ? request.agent : null
   if (request.agentLaunchRoute === 'structured-native-chat') {
-    return { agent: request.agent }
+    return { agent }
   }
-  return { startup: buildWorktreeCreationStartupOpt(request, backendSpawned), agent: request.agent }
+  return { startup: buildWorktreeCreationStartupOpt(request, backendSpawned), agent }
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { resetHostModelCatalogSnapshotsForTests } from '@/runtime/host-model-catalog-snapshots'
 import { useAppStore } from '@/store'
+import { recordHostPluginAgents } from '@/lib/plugin-agent-directory'
 import { useComposerHarnessSwitch } from './use-composer-harness-switch'
 
 const mocks = vi.hoisted(() => ({ call: vi.fn(), roster: ['claude', 'codex'] }))
@@ -158,5 +159,57 @@ describe('useComposerHarnessSwitch Chat engines setting', () => {
     const { result } = mountHook()
 
     expect(result.current.harness?.harnesses.map((row) => row.agent)).toEqual(['claude', 'pi'])
+  })
+})
+
+describe('useComposerHarnessSwitch on a paired host', () => {
+  const PLUGIN = 'pi-bolt-p0123456789'
+  const row = (displayName: string, driver: 'acp' | 'pi-rpc') => ({
+    agent: PLUGIN,
+    capabilities: {
+      rewind: false,
+      compact: false,
+      contextUsage: false,
+      imagePrompts: false,
+      steering: 'queue' as const,
+      approvalEnforcement: 'quirky' as const
+    },
+    displayName,
+    driver
+  })
+
+  afterEach(() => {
+    cleanup()
+    mocks.roster = ['claude', 'codex']
+  })
+
+  it("names the agent and lands the permission as that host's driver has it", () => {
+    recordHostPluginAgents('local', [row('Pi Here', 'acp')])
+    recordHostPluginAgents('runtime:env-1', [row('Pi There', 'pi-rpc')])
+    mocks.roster = ['claude', PLUGIN]
+    const permission = {
+      id: 'permissionMode',
+      kind: { type: 'select', currentValue: 'ask', choices: [] }
+    }
+    const { result } = renderHook(() =>
+      useComposerHarnessSwitch({
+        controller: {
+          isWorking: false,
+          backgroundTasks: { show: false, tasks: [] },
+          prompts: [],
+          journalItems: [],
+          optionSurface: { getSnapshot: () => [permission] }
+        } as never,
+        sessionId: 's1',
+        agent: 'claude',
+        target: { kind: 'environment', environmentId: 'env-1' },
+        isVisible: false
+      })
+    )
+
+    expect(result.current.harness?.harnesses.map((entry) => entry.label)).toContain('Pi There')
+    const footer = result.current.harness?.footerFor(PLUGIN)
+    expect(footer).toContain('Pi There gets the handoff')
+    expect(footer).toContain("you'll be in full access")
   })
 })

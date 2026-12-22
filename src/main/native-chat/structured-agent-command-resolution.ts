@@ -1,6 +1,8 @@
 import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import {
   resolveCliCommand,
   resolveExecutableCommand
@@ -50,12 +52,16 @@ function spawnableOn(platform: NodeJS.Platform, command: string): boolean {
  *  that names no runnable program refuses the start rather than quietly running the stock CLI.
  *  Without one, `stock` names the agent's own binary (the agent id by default). */
 export function resolveStructuredAgentCommand(
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   settings: CommandSettings,
   options: CommandOptions = {},
   stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
 ): string {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  // A plugin's agent has no Command setting: a full path is the program its approval named.
+  if (!isTuiAgent(agent) && stock.command && isAbsolute(stock.command)) {
+    return stock.command
+  }
+  if (!isTuiAgent(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     // Why: inside a WSL guest the inherited PATH ends in /mnt/<drive> dirs holding Windows shims.
     const pathEnv = guestNativePathEnv(options.pathEnv)
     const resolved = (stock.resolve ?? resolveCliCommand)(
@@ -63,7 +69,7 @@ export function resolveStructuredAgentCommand(
       pathEnv === options.pathEnv ? options : { ...options, pathEnv }
     )
     // The user's own install wins; Quirky's copy serves hosts that have none.
-    return isManagedAgentCli(agent) && !stock.command
+    return isTuiAgent(agent) && isManagedAgentCli(agent) && !stock.command
       ? orUseManagedAgentCopy(agent, resolved)
       : resolved
   }

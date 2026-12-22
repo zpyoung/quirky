@@ -43,6 +43,7 @@ export type SubscriberDeliveryPort = {
     options?: {
       withholdQueued?: boolean
       currentWork?: AgentSessionPublishedWork
+      journal?: AgentSessionJournal
     }
   ) => void
   isActive: (subscriber: Subscriber) => boolean
@@ -68,7 +69,7 @@ export function deliverToSubscriber(
   }
   const work = port.hooks.readCurrentWork?.(subscriber.sessionId, journal)
   const emit: SubscriberDeliveryPort['emit'] = (target, event, options) =>
-    port.emit(target, event, { ...options, currentWork: work })
+    port.emit(target, event, { ...options, currentWork: work, journal })
   const delivery = { ...port, emit }
   // Caught up, so there are no rows to read: every publish behind a commit's own delivery.
   if (sameJournalCursor(subscriber.cursor, journal.cursor())) {

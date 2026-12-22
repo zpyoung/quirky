@@ -27,6 +27,7 @@ import type { AgentJournalConsultItem } from './consult/consult-journal-items'
 import type { AgentJournalSkillUseItem } from './agent-session-skill-use-item'
 import type { AgentJournalSwitchItem } from './agent-session-switch-item'
 import type { AgentJournalMentionItem } from './agent-session-mention-item'
+import type { AgentJournalAgentDataItem } from './agent-session-agent-data'
 
 export { type AgentType }
 
@@ -290,6 +291,9 @@ export type AgentJournalTurnLifecycle = {
    *  remains the provider turn-open instant and is never rewritten. */
   requestedAt?: number
   completedAt?: number
+  /** The agent opened this turn itself, with no message of the person's waiting. Absent for every
+   *  other turn, and from older hosts. */
+  startedBy?: 'agent'
   /** The provider's own measured turn duration, preferred over the host interval. */
   durationMs?: number
   /** What the provider said about its context window during or after this turn.
@@ -390,6 +394,7 @@ export type AgentJournalItemBody =
   | AgentJournalSwitchItem
   | AgentJournalSkillUseItem
   | AgentJournalMentionItem
+  | AgentJournalAgentDataItem
 
 /** Agent work, versus a backgrounded shell or command task. Classified once by
  *  the producer, which holds the provider vocabulary, so no reader re-derives it. */
@@ -454,6 +459,8 @@ export type AgentJournalRenderItem = AgentJournalProducerLinkage & {
   /** Place among the writes of the row at `sequence`, which one lifecycle batch
    *  shares across every item it creates. Absent ⇒ 0, and on a host that predates it. */
   sequenceIndex?: number
+  /** Host-only, on revised `agent-data` rows: the latest write's sequence. */
+  writtenSequence?: number
   observedAt: number
   /** Set when the row was appended by crash reconciliation rather than live. */
   recovered?: true

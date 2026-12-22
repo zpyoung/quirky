@@ -73,6 +73,8 @@ export function ChoiceRow({
   label,
   description,
   icon: Icon,
+  leading,
+  tag,
   selected,
   disabled,
   grouped,
@@ -82,6 +84,9 @@ export function ChoiceRow({
 }: {
   label: string
   icon?: LucideIcon
+  /** A mark that is not a lucide glyph, and a badge after the label. */
+  leading?: React.ReactNode
+  tag?: React.ReactNode
   description?: string
   selected: boolean
   disabled: boolean
@@ -91,6 +96,9 @@ export function ChoiceRow({
   labelColor?: string
 }): React.JSX.Element {
   useMobileColorScheme()
+  const title = (
+    <Text style={[styles.rowLabel, labelColor ? { color: labelColor } : null]}>{label}</Text>
+  )
   return (
     <Pressable
       accessibilityRole="radio"
@@ -108,8 +116,16 @@ export function ChoiceRow({
       {Icon ? (
         <Icon size={18} color={labelColor ?? colors.textSecondary} strokeWidth={2.2} />
       ) : null}
+      {leading}
       <View style={styles.rowBody}>
-        <Text style={[styles.rowLabel, labelColor ? { color: labelColor } : null]}>{label}</Text>
+        {tag ? (
+          <View style={styles.rowTitle}>
+            {title}
+            {tag}
+          </View>
+        ) : (
+          title
+        )}
         {description ? (
           <Text style={styles.rowDescription} numberOfLines={2}>
             {description}
@@ -396,6 +412,11 @@ const styles = themedStyleSheet(() => ({
   },
   rowDisabled: {
     opacity: 0.5
+  },
+  rowTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
   },
   rowBody: {
     flex: 1,

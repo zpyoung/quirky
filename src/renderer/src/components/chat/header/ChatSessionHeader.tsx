@@ -1,0 +1,58 @@
+import type { ComponentProps } from 'react'
+import { useAppStore } from '@/store'
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { ChatHandleField } from './ChatHandleField'
+import { ChatHeader } from './ChatHeader'
+import { ChatUndoRewindAction } from './ChatUndoRewindAction'
+import { useChatHeaderFork } from './use-chat-header-fork'
+
+type Drawn = Omit<
+  ComponentProps<typeof ChatHeader>,
+  'handle' | 'cacheTtlMs' | 'undoRewind' | 'fork' | 'trailing'
+>
+
+/** How long the person's prompt cache lasts, or 0 while its timer is off. */
+export function useChatCacheTtlMs(): number {
+  return useAppStore((state) =>
+    state.settings?.promptCacheTimerEnabled ? state.settings.promptCacheTtlMs : 0
+  )
+}
+
+/** The built-in chat's header: the drawn row with its ping handle, rewind undo and Fork. */
+export function ChatSessionHeader({
+  target,
+  sessionId,
+  journalEpoch,
+  forkAvailable,
+  onForked,
+  ...drawn
+}: Drawn & {
+  target: RuntimeClientTarget
+  sessionId: string
+  journalEpoch?: string | null
+  /** The host advertises `agentSession.fork`. */
+  forkAvailable: boolean
+  onForked: ((sessionId: string, agent?: string) => void) | undefined
+}): React.JSX.Element {
+  const fork = useChatHeaderFork({ target, sessionId, available: forkAvailable, onForked })
+  const cacheTtlMs = useChatCacheTtlMs()
+  const turnBusy = drawn.status.kind === 'working' || drawn.status.kind === 'waiting'
+  return (
+    <ChatHeader
+      {...drawn}
+      handle={<ChatHandleField target={target} sessionId={sessionId} />}
+      cacheTtlMs={cacheTtlMs}
+      undoRewind={
+        journalEpoch ? (
+          <ChatUndoRewindAction
+            target={target}
+            sessionId={sessionId}
+            epoch={journalEpoch}
+            busy={turnBusy}
+          />
+        ) : null
+      }
+      {...(fork ? { fork } : {})}
+    />
+  )
+}

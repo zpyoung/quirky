@@ -22,7 +22,7 @@ export function combineLaunchWarnings(
  * still needs a truthful warning.
  */
 export function ignoredStructuredLaunchInputsWarning(
-  intent: AgentLaunchIntent
+  intent: Omit<AgentLaunchIntent, 'agent'>
 ): { warning: string } | undefined {
   const warning = combineLaunchWarnings(
     intent.agentArgs === undefined

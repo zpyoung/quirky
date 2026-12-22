@@ -15,6 +15,14 @@ export const getPluginsPaneSearchEntries = createLocalizedCatalog((): SettingsSe
       translate('auto.components.settings.plugins.search.logs', 'plugin logs'),
       translate('auto.components.settings.plugins.search.development', 'development plugins')
     ]
+  },
+  {
+    title: translate('auto.components.settings.plugins.search.chatViews', 'Chat views'),
+    description: translate(
+      'auto.components.settings.plugins.search.chatViewsDescription',
+      'Choose which view draws each agent’s chat tabs.'
+    ),
+    keywords: [translate('auto.components.settings.plugins.search.chatView', 'chat view')]
   }
 ])
 

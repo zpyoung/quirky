@@ -73,6 +73,13 @@ export const STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY =
 export const STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY =
   'agent-session.structured.availability.v1' as const
 
+// Why: a client shows a plugin agent's approval states, install help and plugin-off footer only
+// against a host advertising this.
+export const PLUGIN_AGENTS_RUNTIME_CAPABILITY = 'plugins.agents.v1' as const
+// Client-declared: the host sends a plugin agent's `icon` and availability `detail` only to a client
+// advertising this. Seeing a plugin chat does not need it.
+export const PLUGIN_AGENTS_CLIENT_CAPABILITY = 'plugins.agents.client.v1' as const
+
 export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_HOLD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY,
@@ -86,5 +93,7 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_SAVED_ONLY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY
+  STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
+  PLUGIN_AGENTS_RUNTIME_CAPABILITY,
+  PLUGIN_AGENTS_CLIENT_CAPABILITY
 ] as const

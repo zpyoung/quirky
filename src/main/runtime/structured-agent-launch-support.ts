@@ -15,7 +15,8 @@ import {
   resolveAgainAfterRefreshOnMissingProgram,
   type StructuredAgentCommandSettings
 } from '../native-chat/structured-agent-command-resolution'
-import { structuredAgentRuntimeMetadata } from './structured-agent-runtime-metadata'
+import { structuredAgentRosterMetadata } from './structured-agent-roster'
+import type { DeclaredAgentLaunchCheck } from './structured-agent-runtime-registration-types'
 import {
   refreshHostAgentBaseEnvironmentAfterMiss,
   resolveHostAgentBaseEnvironment,
@@ -45,7 +46,17 @@ export async function observeStructuredAgentLaunch(
   runtime: LaunchSettingsRuntime,
   refreshShellOnMiss: boolean
 ): Promise<AgentCliVersionObservation> {
-  const check = structuredAgentRuntimeMetadata(agent)?.launchCheck
+  const metadata = structuredAgentRosterMetadata(agent)
+  if (metadata?.declaredLaunchCheck) {
+    const seen = await observeDeclaredAgentLaunch(
+      agent,
+      metadata.declaredLaunchCheck,
+      await cwd(),
+      runtime
+    )
+    return seen === null ? 'supported' : seen === 'inconclusive' ? seen : 'unsupported'
+  }
+  const check = metadata?.launchCheck
   if (!check) {
     return 'supported'
   }
@@ -73,6 +84,17 @@ export async function observeStructuredAgentLaunch(
     check.supportsVersion,
     (version) => noteObservedAgentCliVersion(agent, version)
   )
+}
+
+/** A plugin agent's own checks in `cwd`, with the environment its launch starts from. */
+export async function observeDeclaredAgentLaunch(
+  agent: string,
+  check: DeclaredAgentLaunchCheck,
+  cwd: string,
+  runtime: LaunchSettingsRuntime
+): ReturnType<DeclaredAgentLaunchCheck> {
+  const settings = runtime.requireStore().getSettings()
+  return check({ env: await resolveHostStructuredAgentLaunchEnvironment(agent, settings), cwd })
 }
 
 /** Admission's answer in the workspace `cwd` names: only an observed supported release launches. */
@@ -138,8 +160,7 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
   runtime: LaunchSupportRuntime
 }): Promise<StructuredAgentSessionCreateSupport> {
   const { agent, location, runtime } = input
-  const supportsLocation =
-    structuredAgentRuntimeMetadata(agent)?.supportsLocation(location) ?? false
+  const supportsLocation = structuredAgentRosterMetadata(agent)?.supportsLocation(location) ?? false
   const supportsLaunch =
     supportsLocation &&
     (await structuredAgentSupportsLaunch(

@@ -148,6 +148,8 @@ export type NativeChatSubagentState = (typeof NATIVE_CHAT_SUBAGENT_STATES)[numbe
 export type NativeChatSubagentEntry = {
   /** Provider's child id (Codex: the child thread id). The roster key. */
   id: string
+  /** The id the agent streams this run's transcript under; absent where it streams none. */
+  runId?: string
   /** Row label — the provider's task name, disambiguated by ordinal on collision. */
   label: string
   state: NativeChatSubagentState

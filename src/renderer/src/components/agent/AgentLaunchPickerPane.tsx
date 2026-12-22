@@ -14,6 +14,9 @@ import { PickerOptionRow, moveRadioFocus } from '@/components/chat/composer/Mode
 import type { AgentLaunchSettingsMutation } from '../../../../shared/agent-launch-settings'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
+import { PluginAgentTag } from '@/components/chat/composer/PluginAgentPickerDetails'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session-wire'
 import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
 import type { PickerModeRow, EffortChangeNotice } from '../../../../shared/native-chat-picker-rules'
@@ -25,7 +28,8 @@ import {
   LaunchPermissionsMenu,
   LaunchPickerIcon,
   LaunchPickerSearch,
-  launchPickerAgentLabel
+  launchPickerAgentLabel,
+  launchPickerEngineLabel
 } from './AgentLaunchPickerParts'
 import { AgentLaunchModelList } from './AgentLaunchModelList'
 import { translate } from '@/i18n/i18n'
@@ -38,21 +42,29 @@ type AgentLaunchPickerPaneProps = {
   chat: boolean
   host: {
     hostLabel: string
-    engines: TuiAgent[]
-    preferredEngine?: TuiAgent
+    engines: StructuredAgentId[]
+    preferredEngine?: StructuredAgentId
     disabledReason?: string
     mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>
     refreshDetection: () => Promise<TuiAgent[]>
   }
-  catalogs: { refreshing: boolean; load: (agent: TuiAgent, refresh?: boolean) => Promise<void> }
+  catalogs: {
+    refreshing: boolean
+    load: (agent: StructuredAgentId, refresh?: boolean) => Promise<void>
+  }
   target?: AgentDetectionTarget | null
   entries: AgentCatalogEntry[]
   draft: AgentLaunchPick
   presetAgent?: TuiAgent | 'blank' | null
-  agent: TuiAgent | null
+  agent: StructuredAgentId | null
+  executionHostId: string
   unavailable: (agent: TuiAgent) => string | undefined
   rawSearch: string
-  searchResults: { entry: AgentCatalogEntry; matches: AgentSessionModelOption[] }[]
+  searchResults: {
+    agent: StructuredAgentId
+    label: string
+    matches: AgentSessionModelOption[]
+  }[]
   query: string
   setQuery: (query: string) => void
   status?: string
@@ -77,9 +89,13 @@ type AgentLaunchPickerPaneProps = {
   finish: () => void
   saveDefault: () => void
   manage: () => void
-  select: (agent: AgentLaunchPick['agent'], engine?: TuiAgent) => void
+  select: (agent: AgentLaunchPick['agent'], engine?: StructuredAgentId) => void
   setDefaultAgent: (agent: TuiAgent | 'blank' | null) => void
-  pickModel: (agent: TuiAgent, model: AgentSessionModelOption, preserveChat?: boolean) => void
+  pickModel: (
+    agent: StructuredAgentId,
+    model: AgentSessionModelOption,
+    preserveChat?: boolean
+  ) => void
   selectOption: (id: string, value: SessionOptionValue | undefined) => void
 }
 
@@ -96,6 +112,7 @@ export function AgentLaunchPickerPane({
   draft,
   presetAgent,
   agent,
+  executionHostId,
   unavailable,
   rawSearch,
   searchResults,
@@ -130,6 +147,11 @@ export function AgentLaunchPickerPane({
 }: AgentLaunchPickerPaneProps): React.JSX.Element {
   const queryTooLarge = isAgentPickerQueryTooLarge(query)
   const blankMatches = allowBlankTerminal && agentPickerBlankTerminalMatches(rawSearch)
+  // A plugin's agent has no terminal launch, so a search match of its is always a chat.
+  const matchUnavailable = (id: StructuredAgentId) => (isTuiAgent(id) ? unavailable(id) : undefined)
+  const chooseMatch = (id: StructuredAgentId) => (isTuiAgent(id) ? select(id) : select('chat', id))
+  const pickMatch = (id: StructuredAgentId, model: AgentSessionModelOption) =>
+    pickModel(id, model, !isTuiAgent(id))
   const updateGroup = useAgentCliUpdateGroup(
     target?.kind === 'runtime' ? target.environmentId : null
   )
@@ -153,7 +175,7 @@ export function AgentLaunchPickerPane({
                 selected={chat}
                 disabled={!host.engines.length}
                 unavailable={!host.engines.length ? 'No chat engine installed here' : undefined}
-                dimmed={!!rawSearch}
+                dimmed={!!rawSearch && !searchResults.some((group) => isPluginAgentId(group.agent))}
                 onSelect={() => select('chat', host.preferredEngine)}
               >
                 <LaunchPickerIcon agent="chat" />
@@ -168,7 +190,7 @@ export function AgentLaunchPickerPane({
               selected={draft.agent === entry.id}
               isDefault={presetAgent === entry.id}
               unavailable={unavailable(entry.id)}
-              dimmed={!!rawSearch && !searchResults.some((group) => group.entry.id === entry.id)}
+              dimmed={!!rawSearch && !searchResults.some((group) => group.agent === entry.id)}
               onSelect={() => select(entry.id)}
               onSetDefault={
                 unavailable(entry.id) || target?.kind === 'ssh' || textTask
@@ -237,16 +259,18 @@ export function AgentLaunchPickerPane({
               'Chat engine'
             )}
             value={draft.engine ?? ''}
-            onValueChange={(engine) => {
-              if (isTuiAgent(engine)) {
+            onValueChange={(value) => {
+              const engine = host.engines.find((id) => id === value)
+              if (engine) {
                 select('chat', engine)
               }
             }}
             className="mx-2 mb-1 flex-wrap"
           >
             {host.engines.map((engine) => (
-              <ToggleGroupItem key={engine} value={engine} className="flex-1">
-                {launchPickerAgentLabel(engine)}
+              <ToggleGroupItem key={engine} value={engine} className="flex-1 gap-1">
+                {launchPickerEngineLabel(engine, executionHostId)}
+                {isPluginAgentId(engine) && <PluginAgentTag />}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -264,11 +288,11 @@ export function AgentLaunchPickerPane({
               } else if (blankMatches) {
                 select(null)
               } else {
-                const match = searchResults.find((group) => !unavailable(group.entry.id))
+                const match = searchResults.find((group) => !matchUnavailable(group.agent))
                 if (match?.matches[0]) {
-                  pickModel(match.entry.id, match.matches[0])
+                  pickMatch(match.agent, match.matches[0])
                 } else if (match) {
-                  select(match.entry.id)
+                  chooseMatch(match.agent)
                 }
               }
             }}
@@ -303,7 +327,7 @@ export function AgentLaunchPickerPane({
             />
           </ul>
         )}
-        {status && agent && (
+        {status && isTuiAgent(agent) && (
           <div className="space-y-2 px-3 py-4 text-sm">
             <div className="flex items-center gap-2">
               <CircleAlert className="size-4 text-status-warning-foreground" />
@@ -387,42 +411,61 @@ export function AgentLaunchPickerPane({
             </div>
           </div>
         )}
-        {signInRequired && !status && (
-          <p className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-status-warning-foreground">
-            {translate(
-              'auto.components.agent.AgentLaunchPickerPane.82097ade86',
-              'The agent needs a sign-in on '
-            )}
-            {host.hostLabel}.
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              onClick={() => {
-                changeOpen(false)
-                openAccounts({ pane: 'accounts', repoId: null })
-                openSettingsPage()
-              }}
-            >
+        {signInRequired &&
+          !status &&
+          (isPluginAgentId(agent) ? (
+            <p className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-status-warning-foreground">
               {translate(
-                'auto.components.agent.AgentLaunchPickerPane.d86f7e51c8',
-                'Accounts settings'
+                'components.chat.pluginAgent.signedOut',
+                '{{agent}} has no signed-in provider. Sign in to {{agent}} in a terminal, then check again.',
+                { agent: launchPickerEngineLabel(agent, executionHostId) }
               )}
-            </Button>
-          </p>
-        )}
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={() => void catalogs.load(agent, true)}
+              >
+                {translate('components.chat.pluginAgent.checkAgain', 'Check again')}
+              </Button>
+            </p>
+          ) : (
+            <p className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-status-warning-foreground">
+              {translate(
+                'auto.components.agent.AgentLaunchPickerPane.82097ade86',
+                'The agent needs a sign-in on '
+              )}
+              {host.hostLabel}.
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={() => {
+                  changeOpen(false)
+                  openAccounts({ pane: 'accounts', repoId: null })
+                  openSettingsPage()
+                }}
+              >
+                {translate(
+                  'auto.components.agent.AgentLaunchPickerPane.d86f7e51c8',
+                  'Accounts settings'
+                )}
+              </Button>
+            </p>
+          ))}
         {rawSearch && !usingOldHost && (
           <div data-launch-model-list className="max-h-56 overflow-y-auto px-1 scrollbar-sleek">
             {searchResults.length ? (
-              searchResults.map(({ entry, matches }) => (
+              searchResults.map(({ agent: matchAgent, label, matches }) => (
                 <div
-                  key={entry.id}
+                  key={matchAgent}
                   role="radiogroup"
-                  aria-label={entry.label}
+                  aria-label={label}
                   onKeyDown={moveRadioFocus}
                 >
-                  <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">
-                    {entry.label}
+                  <p className="flex items-center gap-1 px-2 pt-1 text-xs font-medium text-muted-foreground">
+                    {label}
+                    {isPluginAgentId(matchAgent) && <PluginAgentTag />}
                   </p>
                   {matches.length ? (
                     matches.map((model, index) => (
@@ -430,10 +473,10 @@ export function AgentLaunchPickerPane({
                         key={model.id}
                         label={model.label}
                         description={model.description}
-                        checked={entry.id === agent && model.id === current}
+                        checked={matchAgent === agent && model.id === current}
                         tabbable={index === 0}
-                        disabled={!!unavailable(entry.id)}
-                        onSelect={() => pickModel(entry.id, model)}
+                        disabled={!!matchUnavailable(matchAgent)}
+                        onSelect={() => pickMatch(matchAgent, model)}
                       />
                     ))
                   ) : (
@@ -441,13 +484,13 @@ export function AgentLaunchPickerPane({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => select(entry.id)}
+                      onClick={() => chooseMatch(matchAgent)}
                     >
                       {translate(
                         'auto.components.agent.AgentLaunchPickerPane.d931597671',
                         'Choose '
                       )}
-                      {entry.label}
+                      {label}
                     </Button>
                   )}
                 </div>

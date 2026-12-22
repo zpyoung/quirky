@@ -1,5 +1,6 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
+import { installPluginPiFolderSettings } from '../pi/rpc-plugin-agent-folder'
 import {
   executionSnapshotsOwner,
   reconcileOwnedExecutionSnapshots
@@ -16,6 +17,7 @@ import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import { applyPluginConsent, applyPluginEnablement } from './plugin-enablement'
+import { normalizePluginApprovals } from './plugin-approval-settings'
 import { readProjectGrants } from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
@@ -63,6 +65,11 @@ export function pluginOwnerOptions(
       store.getSettings().pluginSystemEnabled === true,
     getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
     getPluginConsents: () => normalizePluginConsents(store.getSettings().pluginConsents),
+    approvalStore: {
+      read: () => normalizePluginApprovals(store.getSettings().pluginApprovals),
+      write: (pluginApprovals) =>
+        store.updateSettings({ pluginApprovals }, { notifyListeners: true })
+    },
     setDevPluginPaths: (devPluginPaths) =>
       store.updateSettings({ devPluginPaths }, { notifyListeners: true }),
     getDevPluginPaths: () => normalizePluginIdList(store.getSettings().devPluginPaths)
@@ -70,6 +77,7 @@ export function pluginOwnerOptions(
 }
 
 export function bindPluginOwner(store: Store, pluginService: PluginService) {
+  installPluginPiFolderSettings(() => store.getSettings())
   setPluginServiceForRpc(pluginService, {
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
     applyEnablement: (pluginKey, enabled) =>

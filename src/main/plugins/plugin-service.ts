@@ -1,6 +1,8 @@
 import type { VerifyToolAgent } from './plugin-tool-source'
 import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
+import { createPluginApprovals } from './plugin-approvals'
+import { disposePluginAgents } from './plugin-agent-disposal'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
 import { pluginStorageRoot } from './plugin-storage-store'
@@ -75,6 +77,8 @@ export class PluginService {
   readonly panels: PluginPanelController
   readonly panelPush = new PluginPanelPushHub()
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
+  /** Which plugin agents and chat views a person allowed, for the hosts' callers and the roster. */
+  readonly approvals = createPluginApprovals(this)
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
   private initPromise: Promise<void> | null = null
@@ -528,6 +532,8 @@ export class PluginService {
   }
 
   async dispose(): Promise<void> {
+    // First: the teardown below reads as every plugin turned off, which would stop their chats.
+    disposePluginAgents(this)
     this.disposed = true
     this.stopTracking?.()
     this.workflows.close()

@@ -42,6 +42,17 @@ function submission(
 }
 
 describe('structured agent session status projection', () => {
+  it('draws no row for agent data', () => {
+    const published = item('data', 1, {
+      kind: 'agent-data',
+      key: 'status:todo',
+      format: 'text',
+      payload: { head: '1 of 5', byteLength: 6, digest: 'd', truncated: false }
+    })
+    expect(projectStructuredItemsToNativeChat([published])).toEqual([])
+    expect(projectStructuredAgentSessionStatusSummary([published]).status).toBeNull()
+  })
+
   it('reuses immutable item projections and refreshes revisions and resolved prompts', () => {
     const original = item('diff', 1, {
       kind: 'diff',
