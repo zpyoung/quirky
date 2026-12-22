@@ -38,6 +38,15 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       },
       async setTitle() {
         return { ok: true }
+      },
+      async agents() {
+        return { agents: [] }
+      },
+      async list() {
+        return { sessions: [] }
+      },
+      async send() {
+        return { status: 'refused', code: 'not_found', reason: 'unused' }
       }
     }
     const workspaces: Context['workspaces'] = {

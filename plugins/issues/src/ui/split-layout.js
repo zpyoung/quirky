@@ -73,7 +73,7 @@ export function moveThroughIssues(list, event) {
   }
   const issues = [...list.querySelectorAll('[data-issue]')]
   const at = issues.indexOf(from)
-  const next = issues[at < 0 ? 0 : Math.min(issues.length - 1, Math.max(0, at + step))]
+  const next = issues[at === -1 ? 0 : Math.min(issues.length - 1, Math.max(0, at + step))]
   if (next) {
     event.preventDefault()
     next.focus()
