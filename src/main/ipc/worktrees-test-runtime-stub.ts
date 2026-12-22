@@ -19,6 +19,7 @@ export type WorktreeRuntimeStub = {
   invalidateWorktreeCatalog: ReturnType<typeof vi.fn>
   splitTerminal: ReturnType<typeof vi.fn>
   notifyWorktreesChangedForRemoteClients: ReturnType<typeof vi.fn>
+  noteWindowWorktreeListing: ReturnType<typeof vi.fn>
   closeFileWatchersForRemoval: ReturnType<typeof vi.fn>
   acquireFileWatcherRemoval: ReturnType<typeof vi.fn>
   hydrateInferredWorktreeLineage: ReturnType<typeof vi.fn>
@@ -59,6 +60,7 @@ export function createWorktreeRuntimeStub(mainWindow?: {
       paneRuntimeId: -1
     }),
     notifyWorktreesChangedForRemoteClients: vi.fn(),
+    noteWindowWorktreeListing: vi.fn(),
     closeFileWatchersForRemoval: vi.fn().mockResolvedValue(undefined),
     acquireFileWatcherRemoval: vi.fn(),
     hydrateInferredWorktreeLineage: vi.fn().mockResolvedValue(undefined),

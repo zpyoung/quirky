@@ -122,6 +122,33 @@ describe('runtime worktree change invalidation', () => {
     expect(listWorktreesStrictMock).toHaveBeenCalledTimes(2)
   })
 
+  it('tells paired clients to re-list once when the window finds a checkout the cached scan lacks', async () => {
+    const runtime = makeRuntimeService()
+    const events: string[] = []
+    runtime.onClientEvent((event) => events.push(event.type))
+    const list = () => runtime.listDetectedManagedWorktrees(`id:${REPO_ID}`)
+    const before = await list()
+    runtime.noteWindowWorktreeListing(before)
+    expect(events).toEqual([])
+
+    const [main] = before.worktrees
+    if (!main) {
+      throw new Error('the seeded checkout was not listed')
+    }
+    const windowListing = { ...before, worktrees: [main, { ...main, path: CREATED_PATH }] }
+    listWorktreesStrictMock.mockResolvedValue([row(REPO_PATH), row(CREATED_PATH)])
+    runtime.noteWindowWorktreeListing(windowListing)
+    expect(events).toEqual(['worktreesChanged'])
+
+    const after = await list()
+    expect(after.worktrees.map((worktree) => worktree.path).sort()).toEqual([
+      REPO_PATH,
+      CREATED_PATH
+    ])
+    runtime.noteWindowWorktreeListing(windowListing)
+    expect(events).toEqual(['worktreesChanged'])
+  })
+
   it('re-lists a scan a worktree change overtook and publishes the rows that include the change', async () => {
     const list = makeRuntime()
     listWorktreesStrictMock

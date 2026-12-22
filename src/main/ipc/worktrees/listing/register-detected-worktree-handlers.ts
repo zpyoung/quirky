@@ -28,7 +28,7 @@ import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restor
 export const DETECTED_WORKTREE_PROVIDER_TIMEOUT_MS = 30_000
 
 export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): void {
-  const { store, detectedWorktreeCancellations } = context
+  const { store, runtime, detectedWorktreeCancellations } = context
 
   ipcMain.handle(
     'worktrees:listDetected',
@@ -84,9 +84,13 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
                 }
               : undefined
           )
-          return abortedResult
+          const listed = abortedResult
             ? await Promise.race([providerResult, abortedResult])
             : await providerResult
+          if ('result' in listed && listed.authority.kind === 'local') {
+            runtime.noteWindowWorktreeListing(listed.result)
+          }
+          return listed
         } finally {
           if (timeout) {
             clearTimeout(timeout)
@@ -115,6 +119,9 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
           (!connectionId || (authority !== undefined && isCurrentSshProviderAuthority(authority)))
       )
       dropWorkspacesTheListingInvalidates(store, result)
+      if (!connectionId && result && !('providerAbortStatus' in result)) {
+        runtime.noteWindowWorktreeListing(result)
+      }
       return result && !('providerAbortStatus' in result)
         ? result
         : {
