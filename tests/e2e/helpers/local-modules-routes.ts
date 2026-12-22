@@ -35,12 +35,7 @@ import {
   TIMEOUT,
   type LocalModulesFolder
 } from './local-modules-project'
-import {
-  addSourceCheckouts,
-  git,
-  removeSourceCheckouts,
-  resetSourceCheckouts
-} from './local-modules-source-checkouts'
+import { combinedFailure, createSourceCheckouts, git } from './local-modules-source-checkouts'
 import { expect } from './quirky-app'
 
 /** A helper that the store module imports, so editing it needs a window reload. */
@@ -62,32 +57,35 @@ export type RoutesFixture = NestedProofFiles & {
   dispose(): Promise<void>
 }
 
-export type RoutesCheckouts = { directory: string; dispose(): Promise<void> }
+export type RoutesCheckouts = {
+  directory: string
+  reset(): Promise<void>
+  dispose(): Promise<void>
+}
 
 /**
  * Three real git worktrees of the checked-out source, one per source root. Each writes the whole
  * repository, so the tests of one worker share them and `createRoutesFixture` resets them.
  */
 export async function createRoutesCheckouts(): Promise<RoutesCheckouts> {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-routes-')))
-  const created: string[] = []
-  const dispose = async (): Promise<void> => {
-    const errors = await removeSourceCheckouts(created)
-    await rm(directory, { recursive: true, force: true }).catch((error) => errors.push(error))
-    if (errors.length > 0) {
-      throw new AggregateError(errors, 'Activation routes checkout cleanup failed')
-    }
-  }
+  const checkouts = await createSourceCheckouts('quirky-local-routes-')
   try {
-    await addSourceCheckouts(
-      ROOTS.map((root) => join(directory, root)),
-      await git(['rev-parse', 'HEAD']),
-      created
-    )
-    return { directory, dispose }
+    await checkouts.add(ROOTS)
   } catch (error) {
-    await dispose().catch(() => undefined)
-    throw error
+    const errors = await checkouts.dispose()
+    throw errors.length > 0
+      ? combinedFailure('Activation routes checkout setup failed', [error, ...errors])
+      : error
+  }
+  return {
+    directory: checkouts.directory,
+    reset: () => checkouts.reset(),
+    async dispose() {
+      const errors = await checkouts.dispose()
+      if (errors.length > 0) {
+        throw combinedFailure('Activation routes checkout cleanup failed', errors)
+      }
+    }
   }
 }
 
@@ -97,7 +95,7 @@ export async function createRoutesCheckouts(): Promise<RoutesCheckouts> {
  */
 export async function createRoutesFixture(
   reportDirectory: string,
-  { directory }: RoutesCheckouts
+  { directory, reset }: RoutesCheckouts
 ): Promise<RoutesFixture> {
   const artifacts = resolve(reportDirectory, 'activation-routes')
   await mkdir(artifacts, { recursive: true })
@@ -116,7 +114,7 @@ export async function createRoutesFixture(
   try {
     const checkouts = { A: '', B: '', C: '' }
     const source = { A: '', B: '', C: '' }
-    await resetSourceCheckouts(ROOTS.map((root) => join(directory, root)))
+    await reset()
     for (const root of ROOTS) {
       const checkout = join(directory, root)
       checkouts[root] = checkout

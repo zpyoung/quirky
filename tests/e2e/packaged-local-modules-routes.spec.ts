@@ -82,7 +82,8 @@ const test = appTest.extend<{ rig: RoutesFixture }, { checkouts: RoutesCheckouts
         await checkouts.dispose()
       }
     },
-    { scope: 'worker' }
+    // Three whole-repository worktrees are written and removed outside any test's own budget.
+    { scope: 'worker', timeout: 5 * 60_000 }
   ],
   rig: async ({ checkouts }, provide) => {
     if (!reportDirectory || !executable) {

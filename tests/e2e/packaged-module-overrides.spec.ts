@@ -1,16 +1,5 @@
 import { constants } from 'node:fs'
-import {
-  access,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  writeFile
-} from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { access, copyFile, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { LocalModuleBindingStatus } from '../../src/shared/local-modules/control'
@@ -58,9 +47,10 @@ import {
 import { addLocalModulesProjects, replaceLocalModuleSource } from './helpers/local-modules-project'
 import { stagedPlan } from './helpers/local-modules-routes'
 import {
-  addSourceCheckouts,
+  combinedFailure,
+  createSourceCheckouts,
   git,
-  removeSourceCheckouts
+  type SourceCheckouts
 } from './helpers/local-modules-source-checkouts'
 import { expect, test as appTest } from './helpers/quirky-app'
 import { worktreeRowSurface } from './worktree-row-locators'
@@ -109,7 +99,6 @@ const test = appTest.extend<{ proof: Proof }>({
     }
     const artifacts = resolve(reportDirectory, 'nested-overrides')
     await mkdir(artifacts, { recursive: true })
-    const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-modules-')))
     const report: Report = {
       timings: [],
       burstMs: [],
@@ -118,7 +107,7 @@ const test = appTest.extend<{ proof: Proof }>({
       memory: [],
       errors: []
     }
-    const created: string[] = []
+    let checkouts: SourceCheckouts | undefined
     const cleanupErrors: unknown[] = []
     try {
       expect(process.env.GITHUB_ACTIONS, 'packaged qualification runs in CI').toBe('true')
@@ -128,13 +117,11 @@ const test = appTest.extend<{ proof: Proof }>({
         throw new Error('QUIRKY_E2E_PACKAGED_EXECUTABLE is required; refusing a development launch')
       }
       await access(executable, constants.X_OK)
-      report.sourceSha = await git(['rev-parse', 'HEAD'])
+      checkouts = await createSourceCheckouts('quirky-local-modules-')
+      const { directory } = checkouts
+      report.sourceSha = checkouts.sourceSha
       const source: Record<Root, string> = { A: '', B: '', C: '' }
-      await addSourceCheckouts(
-        ROOTS.map((root) => join(directory, root)),
-        report.sourceSha,
-        created
-      )
+      await checkouts.add(ROOTS)
       for (const root of ROOTS) {
         const checkout = join(directory, root)
         source[root] = await readFile(join(checkout, MODULES[root]), 'utf8')
@@ -172,10 +159,7 @@ const test = appTest.extend<{ proof: Proof }>({
       }
       await provide({ directory, artifacts, executable, projects, source, report })
     } finally {
-      cleanupErrors.push(...(await removeSourceCheckouts(created)))
-      await rm(directory, { recursive: true, force: true }).catch((error) =>
-        cleanupErrors.push(error)
-      )
+      cleanupErrors.push(...((await checkouts?.dispose()) ?? []))
       report.errors.push(
         ...testInfo.errors.map((error) => error.stack ?? error.message ?? String(error))
       )
@@ -183,7 +167,7 @@ const test = appTest.extend<{ proof: Proof }>({
       await writeFile(join(artifacts, 'nested-proof.json'), `${JSON.stringify(report, null, 2)}\n`)
     }
     if (cleanupErrors.length > 0) {
-      throw new AggregateError(cleanupErrors, 'Local modules proof cleanup failed')
+      throw combinedFailure('Local modules proof cleanup failed', cleanupErrors)
     }
   },
   quirkyAppExtraArgs: async ({ proof }, provide) => {
