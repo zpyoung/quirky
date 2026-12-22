@@ -12,7 +12,7 @@ export type BrowserGuestState = {
 
 type RuntimeResponse = {
   ok: boolean
-  result?: { tabs?: { browserPageId: string; url: string }[] }
+  result?: { tabs?: { browserPageId: string; url: string; loaded?: boolean }[] }
 }
 
 export async function readGuestProcessId(
@@ -66,14 +66,17 @@ export async function listRegisteredBrowserPages(
   page: Page,
   worktreeId: string
 ): Promise<RuntimeResponse> {
-  return page.evaluate(
+  const response = (await page.evaluate(
     (targetWorktreeId) =>
       window.api.runtime.call({
         method: 'browser.tabList',
         params: { worktree: `id:${targetWorktreeId}` }
       }),
     worktreeId
-  ) as Promise<RuntimeResponse>
+  )) as RuntimeResponse
+  // Why: the list also carries tab-bar entries with no live guest, marked unloaded.
+  const tabs = response.result?.tabs?.filter((tab) => tab.loaded !== false)
+  return { ...response, result: response.result && { ...response.result, tabs } }
 }
 
 export async function crashGuestRenderer(

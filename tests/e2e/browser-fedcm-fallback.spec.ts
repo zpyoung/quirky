@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect } from './helpers/quirky-app'
+import { waitForGuestUrl } from './helpers/browser-split-guest-probes'
 import { ensureTerminalVisible, getActiveWorktreeId } from './helpers/store'
 
 async function closeServer(server: Server): Promise<void> {
@@ -94,6 +95,8 @@ test('embedded browser omits unusable FedCM and reaches the popup fallback', asy
         { targetBrowserTabId: browserTabId, script: expression }
       )
 
+    // Why: a webview throws rather than answers before dom-ready, which a poll does not retry.
+    await waitForGuestUrl(quirkyPage, browserTabId, server.url)
     await expect
       .poll(() => readGuest<string>('document.title'), { timeout: 10_000 })
       .toBe('FedCM fallback oracle')

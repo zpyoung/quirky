@@ -69,10 +69,10 @@ function findInput(page: Page, browserTabId: string) {
   return browserOverlay(page, browserTabId).getByPlaceholder('Find in page...')
 }
 
-function cancelGrabButton(page: Page, browserTabId: string) {
-  return browserOverlay(page, browserTabId).getByRole('button', {
-    name: 'Cancel',
-    exact: true
+// Why: the palette renders only while a tool is armed, so a hidden one means this pane is idle.
+function annotationTools(page: Page, browserTabId: string) {
+  return browserOverlay(page, browserTabId).getByRole('toolbar', {
+    name: 'Browser annotation tools'
   })
 }
 
@@ -152,10 +152,11 @@ test.describe('floating browser shortcut scope', () => {
 
           await focusChrome(quirkyPage, owner)
           await quirkyPage.keyboard.press(`${shortcutModifier}+c`)
-          await expect(cancelGrabButton(quirkyPage, owner)).toBeVisible()
-          await expect(cancelGrabButton(quirkyPage, other)).toBeHidden()
-          await cancelGrabButton(quirkyPage, owner).click()
-          await expect(cancelGrabButton(quirkyPage, owner)).toBeHidden()
+          const tools = annotationTools(quirkyPage, owner)
+          await expect(tools.getByRole('button', { name: 'Grab', pressed: true })).toBeVisible()
+          await expect(annotationTools(quirkyPage, other)).toBeHidden()
+          await tools.getByRole('button', { name: 'Close annotation tools' }).click()
+          await expect(tools).toBeHidden()
         })
       }
 
