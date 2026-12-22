@@ -5,7 +5,7 @@ import {
   buildRuntimeMobileAgentStatusProjectionForTests,
   resetRuntimeMobileAgentStatusProjectionCacheForTests
 } from './sync-runtime-graph/agent-status-projection'
-import { referenceAgentStatusProjection } from './sync-runtime-graph-agent-status-reference'
+import { referenceAgentStatusProjection } from './sync-runtime-graph-agent-status-reference-fixture'
 
 // The projection is only ever `===`-compared, never displayed, so it sorts by code unit to be
 // deterministic rather than locale-correct.

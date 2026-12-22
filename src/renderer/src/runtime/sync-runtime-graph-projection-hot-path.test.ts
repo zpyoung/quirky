@@ -20,7 +20,7 @@ vi.mock('./sync-runtime-graph/editor-draft-hash', async (importOriginal) => {
 })
 
 const { referenceAgentStatusProjection } =
-  await import('./sync-runtime-graph-agent-status-reference')
+  await import('./sync-runtime-graph-agent-status-reference-fixture')
 const { stableHashString } = await import('./sync-runtime-graph/editor-draft-hash')
 const {
   buildRuntimeMobileAgentStatusProjectionForTests,
