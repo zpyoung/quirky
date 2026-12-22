@@ -27,6 +27,7 @@ import type { PluginService } from '../../plugins/plugin-service'
 import type { RuntimeConstructionServices } from '../../runtime/construction/runtime-construction-services'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { getNeedsYouLedger, type NeedsYouLedger } from '../needs-you-ledger'
+import { bindPluginApprovalBroker } from '../plugin-approval-brokers'
 
 type PluginApprovalKey = Extract<ParsedHoldKey, { kind: 'plugin-approval' }>
 
@@ -43,15 +44,7 @@ export type PluginApprovalOwners = Pick<
   >
 }
 
-const brokers = new WeakMap<RuntimeConstructionServices, PluginOwnerApprovalBroker>()
 const owners = new WeakMap<PluginOwnerApprovalBroker, PluginApprovalOwners>()
-
-/** The broker `needsYou.answer` resolves against on this runtime. */
-export function pluginApprovalBrokerFor(
-  runtime: RuntimeConstructionServices
-): PluginOwnerApprovalBroker | null {
-  return brokers.get(runtime) ?? null
-}
 
 function pluginApprovalKeyOf(holdKey: string): PluginApprovalKey | null {
   const key = parseHoldKey(holdKey)
@@ -78,7 +71,7 @@ export function bindNeedsYouPluginApprovals(
   runtime: RuntimeConstructionServices,
   broker: PluginOwnerApprovalBroker
 ): void {
-  brokers.set(runtime, broker)
+  bindPluginApprovalBroker(runtime, broker)
   const ledger = getNeedsYouLedger()
   if (ledger) {
     endUnreadableItems(ledger)

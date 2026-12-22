@@ -35,7 +35,7 @@ import {
 } from '../../../needs-you/needs-you-actions'
 import type { NeedsYouFeed } from '../../../needs-you/needs-you-feed'
 import { getNeedsYouLedger, type NeedsYouLedger } from '../../../needs-you/needs-you-ledger'
-import { pluginApprovalBrokerFor } from '../../../needs-you/sources/plugin-approval'
+import { pluginApprovalBrokerFor } from '../../../needs-you/plugin-approval-brokers'
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
