@@ -65,7 +65,13 @@ export function agentDataFields(
   if (!sent) {
     return { agentData: agentDataValues(rows) }
   }
-  const set = [...rows].flatMap(([key, row]) => (sent.get(key) === row ? [] : agentDataValue(row)))
+  const grew = ([key, row]: [string, AgentJournalRenderItem]) =>
+    jsonBytes(row.body) > jsonBytes(sent.get(key)?.body ?? null) ? 1 : 0
+  // what shrank goes first, so a reader holding the session's limits has room for what grew
+  const set = [...rows]
+    .filter(([key, row]) => sent.get(key) !== row)
+    .sort((a, b) => grew(a) - grew(b))
+    .flatMap(([, row]) => agentDataValue(row))
   const removed = [...sent].flatMap(([key, row]) => {
     const current = rows.get(key)
     const held = agentDataValue(row).length > 0
@@ -74,7 +80,8 @@ export function agentDataFields(
   return set.length > 0 || removed.length > 0 ? { agentDataChange: { set, removed } } : null
 }
 
-function chunkedByBytes<T>(entries: readonly T[], maxBytes: number): T[][] {
+/** At least one chunk, each within `maxBytes` of JSON unless a lone entry is larger. */
+export function chunkedByBytes<T>(entries: readonly T[], maxBytes: number): T[][] {
   const chunks: T[][] = [[]]
   let bytes = 0
   for (const entry of entries) {

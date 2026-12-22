@@ -40,6 +40,7 @@ const resultSchema = z.object({ details: z.unknown() })
 
 type Value = { format: AgentDataFormat; value: unknown }
 type Held = { format: AgentDataFormat; bytes: number }
+type Owed = { body: AgentJournalAgentDataItem; bytes: number }
 type Journal = {
   visitItems(visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void): void
 }
@@ -66,8 +67,11 @@ function boundKey(key: string): string {
 }
 
 export class PiRpcAgentData {
-  /** Writes owed this window, last value only; null removes the key. */
-  private readonly pending = new Map<string, Value | null>()
+  /** Writes owed this window, last value only and already cut; null removes the key. */
+  private readonly pending = new Map<string, Owed | null>()
+  private pendingValues = 0
+  private pendingBytes = 0
+  private reportedFull = false
   /** Live keys in the order the journal first held them. */
   private readonly held = new Map<string, Held>()
   private heldBytes = 0
@@ -134,7 +138,7 @@ export class PiRpcAgentData {
         this.remove(key, events)
       }
     }
-    this.pending.clear()
+    this.clearPending()
     for (const event of events) {
       this.deps.apply([event])
     }
@@ -143,7 +147,7 @@ export class PiRpcAgentData {
   dispose(): void {
     clearTimeout(this.timer)
     this.timer = undefined
-    this.pending.clear()
+    this.clearPending()
   }
 
   private parse<T>(schema: z.ZodType<T>, value: unknown, source: string): T | null {
@@ -155,12 +159,90 @@ export class PiRpcAgentData {
     return parsed.data
   }
 
-  private put(key: string, value: Value | null): void {
-    this.pending.set(boundKey(key), value)
+  private put(rawKey: string, value: Value | null): void {
+    const key = boundKey(rawKey)
+    const next = value && this.owed(key, value)
+    if (value && !next) {
+      return
+    }
+    const previous = this.pending.get(key)
+    if (previous) {
+      this.pendingValues -= 1
+      this.pendingBytes -= previous.bytes
+    }
+    if (next) {
+      this.pending.set(key, next)
+      this.pendingValues += 1
+      this.pendingBytes += next.bytes
+      this.makeRoom(key)
+    } else {
+      this.seed()
+      // Only a written key needs removing; with no journal yet, the key limit bounds the guesses.
+      const full = this.seeded || this.pending.size >= AGENT_DATA_SESSION_KEY_LIMIT
+      if (full && !this.held.has(key)) {
+        this.pending.delete(key)
+      } else {
+        this.pending.set(key, null)
+      }
+    }
     if (!this.timer) {
       this.timer = setTimeout(() => this.flush(), PI_RPC_AGENT_DATA_WINDOW_MS)
       this.timer.unref?.()
     }
+  }
+
+  private owed(key: string, { format, value }: Value): Owed | null {
+    let text: string
+    try {
+      text = format === 'json' ? JSON.stringify(value) : String(value)
+    } catch {
+      this.deps.diagnostic('Dropped an extension value that could not be serialized')
+      return null
+    }
+    const payload = boundPayload(text, { inlineHeadBytes: AGENT_DATA_VALUE_MAX_BYTES })
+    const body: AgentJournalAgentDataItem = { kind: 'agent-data', key, format, payload }
+    return { body, bytes: sentBytes(body) }
+  }
+
+  /** Holds the owed values to the session's limits, dropping in the order a write would. */
+  private makeRoom(newest: string): void {
+    while (
+      this.pendingValues > AGENT_DATA_SESSION_KEY_LIMIT ||
+      this.pendingBytes > AGENT_DATA_SESSION_MAX_BYTES
+    ) {
+      let victim: [string, Owed] | undefined
+      for (const [key, owed] of this.pending) {
+        if (owed && key !== newest && (!victim || key.startsWith('tool:'))) {
+          victim = [key, owed]
+          if (key.startsWith('tool:')) {
+            break
+          }
+        }
+      }
+      if (!victim) {
+        return
+      }
+      const [key, owed] = victim
+      this.pendingValues -= 1
+      this.pendingBytes -= owed.bytes
+      this.seed()
+      // A written key loses its old value too, so no reader takes it for the latest.
+      if (this.held.has(key)) {
+        this.pending.set(key, null)
+      } else {
+        this.pending.delete(key)
+      }
+      if (!this.reportedFull) {
+        this.reportedFull = true
+        this.deps.diagnostic('Dropped extension values past the session limit')
+      }
+    }
+  }
+
+  private clearPending(): void {
+    this.pending.clear()
+    this.pendingValues = 0
+    this.pendingBytes = 0
   }
 
   private seed(): void {
@@ -181,22 +263,7 @@ export class PiRpcAgentData {
     }
   }
 
-  private write(key: string, next: Value, events: ProviderTimelineEvent[]): void {
-    let text: string
-    try {
-      text = next.format === 'json' ? JSON.stringify(next.value) : String(next.value)
-    } catch {
-      this.deps.diagnostic('Dropped an extension value that could not be serialized')
-      return
-    }
-    const payload = boundPayload(text, { inlineHeadBytes: AGENT_DATA_VALUE_MAX_BYTES })
-    const body: AgentJournalAgentDataItem = {
-      kind: 'agent-data',
-      key,
-      format: next.format,
-      payload
-    }
-    const bytes = sentBytes(body)
+  private write(key: string, { body, bytes }: Owed, events: ProviderTimelineEvent[]): void {
     for (;;) {
       const previous = this.held.get(key)
       const keys = this.held.size + (previous ? 0 : 1)
@@ -212,7 +279,7 @@ export class PiRpcAgentData {
       this.remove(victim, events)
     }
     this.heldBytes += bytes - (this.held.get(key)?.bytes ?? 0)
-    this.held.set(key, { format: next.format, bytes })
+    this.held.set(key, { format: body.format, bytes })
     events.push(this.row(key, body))
   }
 

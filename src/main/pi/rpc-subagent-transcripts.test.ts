@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SubagentTranscriptFrame } from '../../shared/agent-session-subagent-transcript'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../shared/mobile-bridge-frame-bytes'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
 import { JOURNAL_RUNNING_PREVIEW_LIMITS } from '../native-chat/agent-session-journal/journal-payload-bounds'
 import { closePiRpcAdapterFixtures, sessionId, setup } from './rpc-session-adapter.test-fixture'
@@ -175,6 +176,50 @@ describe('Pi subagent transcripts', () => {
       { type: 'streaming', text: 'next' }
     ])
   })
+
+  it.each([
+    ['plain text', 'a'],
+    ['text that escapes to six times its size', '\u001b']
+  ])('cuts one message of %s to fit a frame, and says so', async (_name, unit) => {
+    const h = harness()
+    await h.transcripts.subscribe('call_1', h.listen)
+    h.transcripts.receive({
+      ...entries,
+      messages: [{ role: 'assistant', content: unit.repeat(5 * 1024 * 1024) }]
+    })
+    expect(h.frames).toHaveLength(1)
+    expect(Buffer.byteLength(JSON.stringify(h.frames[0]))).toBeLessThan(
+      MOBILE_BRIDGE_MAX_FRAME_BYTES
+    )
+    const [frame] = h.frames
+    const text = frame?.type === 'entries' ? frame.messages[0]?.text : ''
+    expect(text?.startsWith(unit)).toBe(true)
+    expect(text).toContain(`[Quirky: output truncated — ${5 * 1024 * 1024} bytes total`)
+  })
+
+  it.each([true, false])(
+    'splits many entries over frames that only append after a reset of %s',
+    async (reset) => {
+      const h = harness()
+      await h.transcripts.subscribe('call_1', h.listen)
+      const messages = Array.from({ length: 100 }, (_, index) => ({
+        role: 'assistant',
+        content: `${index}:${'a'.repeat(100 * 1024)}`
+      }))
+      h.transcripts.receive({ ...entries, reset, messages })
+      const frames = h.frames.flatMap((frame) => (frame.type === 'entries' ? [frame] : []))
+      expect(frames.length).toBeGreaterThan(1)
+      for (const frame of frames) {
+        expect(Buffer.byteLength(JSON.stringify(frame))).toBeLessThan(MOBILE_BRIDGE_MAX_FRAME_BYTES)
+      }
+      expect(frames.map((frame) => frame.reset)).toEqual(
+        frames.map((_, index) => index === 0 && reset)
+      )
+      expect(frames.flatMap((frame) => frame.messages.map((message) => message.text))).toEqual(
+        messages.map((message) => message.content)
+      )
+    }
+  )
 
   it('ends every stream when the chat’s child exits, and at rest', async () => {
     const h = await setup()

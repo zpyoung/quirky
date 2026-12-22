@@ -108,6 +108,43 @@ describe('Pi agent data', () => {
     expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThanOrEqual(1024 * 1024)
   })
 
+  it('holds no more than the session limits while it waits to write, and says so once', () => {
+    const h = harness()
+    h.tool('c1', { done: true })
+    for (let index = 0; index < 512; index += 1) {
+      h.status(`${index}`, 'x'.repeat(40_000))
+    }
+    h.data.flush()
+    const written = h.written()
+    expect(written.every((body) => !body.removed)).toBe(true)
+    expect(written.map((body) => body.key)).not.toContain('tool:c1')
+    expect(written.at(-1)?.key).toBe('status:511')
+    expect(Buffer.byteLength(JSON.stringify(written))).toBeLessThanOrEqual(1024 * 1024)
+    expect(h.diagnostic).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes a written value whose newer one found no room', () => {
+    const h = harness([saved('status:old')])
+    h.status('old', 'newer')
+    for (let index = 0; index < 256; index += 1) {
+      h.status(`${index}`, 'value')
+    }
+    h.data.flush()
+    expect(h.written()[0]).toMatchObject({ key: 'status:old', removed: true })
+    expect(h.written()).toHaveLength(257)
+  })
+
+  it('holds no removal for a key that was never written', () => {
+    const h = harness()
+    for (let index = 0; index < 1024; index += 1) {
+      h.status(`${index}`, '')
+    }
+    h.status('kept', 'value')
+    h.data.flush()
+    expect(h.written().map((body) => body.key)).toEqual(['status:kept'])
+    expect(h.diagnostic).not.toHaveBeenCalled()
+  })
+
   it('keeps a long tool call id distinct within the key limit', () => {
     const h = harness()
     h.tool(`call_${'a'.repeat(200)}1`, { done: true })
