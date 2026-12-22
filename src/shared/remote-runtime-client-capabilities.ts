@@ -36,6 +36,9 @@ import {
   compressedFramesDisabled
 } from './paired-e2ee-compressed-frame'
 
+/** A host ignores a longer list altogether, and released hosts keep this limit. */
+export const REMOTE_RUNTIME_CLIENT_CAPABILITIES_MAX = 64
+
 // Keep every remote request transport on the same mixed-version capability contract.
 export function remoteRuntimeClientCapabilities(
   additionalCapabilities: readonly RuntimeCapability[] = []
