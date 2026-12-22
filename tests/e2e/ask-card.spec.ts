@@ -264,7 +264,8 @@ test.describe('Ask card', () => {
       .click()
     await expect(quirkyPage.getByRole('textbox', { name: first })).toBeVisible({ timeout: 10_000 })
 
-    const panel = quirkyPage.getByTestId('needs-you-panel')
+    // the titlebar count opens the list in the Avatar panel
+    const panel = quirkyPage.getByRole('region', { name: 'Avatar', exact: true })
     const submit = panel.getByRole('button', { name: 'Submit' })
     await expect(submit).not.toBeInViewport()
     await submit.scrollIntoViewIfNeeded()

@@ -141,6 +141,8 @@ test.describe('Workspace Space git status checks', () => {
       // anything.
       // the rail shell shows Space as a page in this window rather than in its own
       await expect(quirkyPage.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+      // the table renders only rows in view, so make the window tall enough for all of them
+      await quirkyPage.setViewportSize({ width: 1280, height: 2800 })
       const rowCheckboxes = quirkyPage.getByRole('checkbox', {
         name: new RegExp(
           `^Select (?:${rowDisplayNames

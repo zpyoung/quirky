@@ -26,7 +26,6 @@
 1 tests/e2e/cross-version-wire/submission-positions-downgrade.unit.test.ts
 1 tests/e2e/cross-version-wire/versioned-agent-session-wire.ts
 1 tests/e2e/editable-context-paste-ownership.spec.ts
-1 tests/e2e/file-explorer-linked-watch-refresh.spec.ts
 5 tests/e2e/fixtures/daemon-generation-legacy-close-client.ts
 2 tests/e2e/fixtures/daemon-generation-reconnect-client.ts
 1 tests/e2e/fixtures/daemon-lifecycle-entry.ts
