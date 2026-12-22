@@ -2,6 +2,7 @@ import type { VerifyToolAgent } from './plugin-tool-source'
 import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { createPluginApprovals } from './plugin-approvals'
+import { disposePluginAgents } from './plugin-agent-disposal'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
 import { pluginStorageRoot } from './plugin-storage-store'
@@ -531,6 +532,8 @@ export class PluginService {
   }
 
   async dispose(): Promise<void> {
+    // First: the teardown below reads as every plugin turned off, which would stop their chats.
+    disposePluginAgents(this)
     this.disposed = true
     this.stopTracking?.()
     this.workflows.close()

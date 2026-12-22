@@ -23,8 +23,8 @@ export const pluginsApi = {
     ipcRenderer.invoke('plugins:consent', args),
   approvals: () => ipcRenderer.invoke('plugins:approvals'),
   decideApproval: (decision) => ipcRenderer.invoke('plugins:decideApproval', decision),
-  setEnabled: (args: { pluginKey: string; enabled: boolean }): Promise<PluginHostListEntry[]> =>
-    ipcRenderer.invoke('plugins:setEnabled', args),
+  runningAgentChats: (target) => ipcRenderer.invoke('plugins:runningAgentChats', target),
+  setEnabled: (args) => ipcRenderer.invoke('plugins:setEnabled', args),
   readPanelEntry: (args: {
     pluginKey: string
     panelId: string
@@ -52,8 +52,7 @@ export const pluginsApi = {
   previewMarketplaceUpdate: (args) => ipcRenderer.invoke('plugins:previewMarketplaceUpdate', args),
   rollbackMarketplacePlugin: (args) =>
     ipcRenderer.invoke('plugins:rollbackMarketplacePlugin', args),
-  remove: (args: { pluginKey: string }): Promise<PluginHostListEntry[]> =>
-    ipcRenderer.invoke('plugins:remove', args),
+  remove: (args) => ipcRenderer.invoke('plugins:remove', args),
   getLogs: (args: { pluginKey: string }): Promise<PluginHostLogLine[]> =>
     ipcRenderer.invoke('plugins:getLogs', args),
   manage: (input) => ipcRenderer.invoke('plugins:manage', input),

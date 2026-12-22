@@ -1,5 +1,9 @@
 import type { PluginHostListEntry } from '../../../../preload/api-types'
 import type { PluginApprovalRow } from '../../../../shared/plugins/plugin-approval'
+import {
+  pluginCommandText,
+  visiblePluginText
+} from '../../../../shared/plugins/plugin-command-text'
 import { translate } from '@/i18n/i18n'
 import {
   usePluginApprovalDecision,
@@ -11,7 +15,6 @@ import {
   PluginApprovalSectionLabel,
   PluginApprovalWarning
 } from './plugin-approval-dialog-frame'
-import { readableCommand, readableValue } from './plugin-approval-presentation'
 
 const CODE_BLOCK =
   'whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs'
@@ -33,11 +36,11 @@ function AgentProgram({ row }: { row: PluginApprovalRow }): React.JSX.Element | 
                 'It will start this program'
               )}
         </PluginApprovalSectionLabel>
-        <pre className={CODE_BLOCK}>{readableCommand(commandLine)}</pre>
+        <pre className={CODE_BLOCK}>{pluginCommandText(commandLine)}</pre>
         {previousCommandLine ? (
           <p className="break-all text-xs text-muted-foreground">
             {translate('auto.components.settings.PluginApproval.before', 'Before: {{value0}}', {
-              value0: readableCommand(previousCommandLine)
+              value0: pluginCommandText(previousCommandLine)
             })}
           </p>
         ) : null}
@@ -46,7 +49,7 @@ function AgentProgram({ row }: { row: PluginApprovalRow }): React.JSX.Element | 
             {translate(
               'auto.components.settings.PluginApproval.foundAt',
               'Found at {{value0}}. Quirky asks again if this command changes.',
-              { value0: readableValue(resolvedPath) }
+              { value0: visiblePluginText(resolvedPath) }
             )}
           </p>
         ) : null}
@@ -67,7 +70,7 @@ function AgentProgram({ row }: { row: PluginApprovalRow }): React.JSX.Element | 
               'Install it yourself, then review again'
             )}
           </PluginApprovalSectionLabel>
-          <pre className={CODE_BLOCK}>{readableValue(install)}</pre>
+          <pre className={CODE_BLOCK}>{visiblePluginText(install)}</pre>
         </div>
       ) : null}
     </>
@@ -149,7 +152,7 @@ export function PluginAgentApprovalDialog({
             {translate(
               'auto.components.settings.PluginApproval.piFolder',
               'Your Pi folder, {{value0}}: sign-ins, settings, extensions and sessions.',
-              { value0: readableValue(agent.sharedFolder) }
+              { value0: visiblePluginText(agent.sharedFolder) }
             )}
           </p>
         </div>

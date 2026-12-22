@@ -16,10 +16,8 @@ import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
 import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
 import { pluginApprovalMethods } from './plugins-approvals'
-import {
-  pluginConsentRequestSchema,
-  type PluginConsentRequest
-} from '../../../../shared/plugins/plugin-consent-request'
+import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
+import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
 import { installBotActionHost } from '../../../plugins/plugin-bot-actions'
 import { listAvatarActions, runAvatarAction } from '../../../plugins/plugin-avatar-actions'
 import {
@@ -33,6 +31,7 @@ import {
   PluginSetSecretParams,
   PluginToolsParams,
   PluginSetEnabledParams,
+  PluginConsentParams,
   PluginsPanelActionParams
 } from '../../../../shared/rpc-contract/plugins-params'
 
@@ -151,6 +150,9 @@ export const PLUGIN_METHODS = [
     handler: async (params) => {
       if (params.action === 'purge') {
         throw new Error('Owner review required in desktop Settings')
+      }
+      if (params.action === 'unlink') {
+        refuseWhilePluginAgentRuns({ pluginKey: params.pluginKey }, params.stopRunning)
       }
       return managePlugin(requirePluginService(), params)
     }
@@ -293,14 +295,17 @@ export const PLUGIN_METHODS = [
     // the only way a pending plugin becomes active on a server.
     name: 'plugins.consent',
     permission: 'host-admin',
-    params: pluginConsentRequestSchema,
-    handler: async (params) => {
+    params: PluginConsentParams,
+    handler: async ({ stopRunning, ...consent }) => {
       const service = requirePluginService()
       await service.whenReady()
       if (!pluginConsentForRpc) {
         throw new Error('Plugin consent is not available on this runtime')
       }
-      await pluginConsentForRpc(params)
+      if (consent.decision === 'keep-disabled') {
+        refuseWhilePluginAgentRuns({ pluginKey: consent.pluginKey }, stopRunning)
+      }
+      await pluginConsentForRpc(consent)
       return listForRpc()
     }
   }),
@@ -313,6 +318,9 @@ export const PLUGIN_METHODS = [
       await service.whenReady()
       if (!pluginEnablementForRpc) {
         throw new Error('Plugin enablement is not available on this runtime')
+      }
+      if (!params.enabled) {
+        refuseWhilePluginAgentRuns({ pluginKey: params.pluginKey }, params.stopRunning)
       }
       await pluginEnablementForRpc(params.pluginKey, params.enabled)
       return listForRpc()

@@ -6,6 +6,7 @@ import { notePluginAgentPermissionDriver } from '../../shared/agent-chat-permiss
 import type { ApprovedPluginAgent } from '../../shared/plugins/plugin-approval'
 import { declaredAcpLaunchSpec } from '../acp/acp-declared-launch-spec'
 import { isStableCliVersionFrom } from '../agent-cli-version-probe'
+import type { PiRpcAgentProfile } from '../pi/rpc-agent-profile'
 import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import {
   checkDeclaredAgentLaunch,
@@ -19,20 +20,9 @@ import { acpRuntimeRegistration } from './structured-agent-runtime-registrations
 import type {
   DeclaredAgentLaunchCheck,
   PluginAgentPresentation,
+  StructuredAgentModelCatalogContext,
   StructuredAgentRuntimeRegistration
 } from './structured-agent-runtime-registration-types'
-
-/** What the Pi RPC driver is built from; mirrors the driver's `PiRpcAgentProfile`. */
-export type PiRpcAgentProfile = {
-  agent: string
-  displayName: string
-  resolveCommand(env: Readonly<Record<string, string>>): string
-  extraArgs: readonly string[]
-  /** What makes the program print its version; absent runs the driver's own command. */
-  versionArgs?: readonly string[]
-  checkVersion(output: string): { supported: boolean; found: string | null }
-  supportsSkillFlag(output: string): boolean
-}
 
 export type DeclaredAgentSource = {
   agent: string
@@ -68,9 +58,6 @@ export function declaredAgentRegistration(
     },
     driver: source.latest().harness.driver
   }
-  const declaredLaunchCheck: DeclaredAgentLaunchCheck = ({ env, cwd }) =>
-    checkDeclaredAgentLaunch({ approved: source.approved(), env, cwd })
-
   // The approval that last cleared the program: what the program is run with comes from it too.
   let cleared: ApprovedPluginAgent | undefined
   const runs = () => (cleared ?? current()).harness
@@ -94,6 +81,17 @@ export function declaredAgentRegistration(
       )
     }
     return clearProgram(approved)
+  }
+  // It runs the program, so it never goes by the cached approval either.
+  const declaredLaunchCheck: DeclaredAgentLaunchCheck = async ({ env, cwd }) => {
+    let approved: ApprovedPluginAgent | undefined
+    try {
+      approved = await source.reread()
+    } catch (error) {
+      console.warn(`[plugin-agents] ${agent} could not be checked against its approval`, error)
+      return 'inconclusive'
+    }
+    return checkDeclaredAgentLaunch({ approved, env, cwd })
   }
 
   if (presentation.driver === 'acp') {
@@ -148,21 +146,25 @@ export function declaredAgentRegistration(
     }
   }
   const piRpc = createPiRpcRegistration(profile)
+  // The driver names its program synchronously, right after it reads the environment: for a
+  // chat's start and for a model listing alike.
+  const clearedEnvironment = <Context extends StructuredAgentModelCatalogContext>(
+    context: Context
+  ): Context => ({
+    ...context,
+    environment: {
+      ...context.environment,
+      resolveAgentEnvironment: async (id: string) => {
+        const env = await context.environment.resolveAgentEnvironment(id)
+        await clearStart()
+        return env
+      }
+    }
+  })
   return {
     ...piRpc,
-    // The driver names its program synchronously, right after it reads the environment.
-    createAdapter: (context) =>
-      piRpc.createAdapter({
-        ...context,
-        environment: {
-          ...context.environment,
-          resolveAgentEnvironment: async (id) => {
-            const env = await context.environment.resolveAgentEnvironment(id)
-            await clearStart()
-            return env
-          }
-        }
-      }),
+    createAdapter: (context) => piRpc.createAdapter(clearedEnvironment(context)),
+    modelCatalog: (context) => piRpc.modelCatalog(clearedEnvironment(context)),
     presentation,
     declaredLaunchCheck,
     // Built-in Pi imports terminal sessions, so one never appears under two agents.

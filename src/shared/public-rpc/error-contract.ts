@@ -87,6 +87,7 @@ registerAliases('conflict', [
   'selector_ambiguous',
   'terminal_handle_stale',
   'stale_delivery',
+  'plugin_agent_busy',
   MENTION.handleTaken
 ])
 

@@ -108,6 +108,8 @@ describe("a plugin agent's row in the engine picker", () => {
     look()
 
     expect(onPick).not.toHaveBeenCalled()
-    expect(screen.getByText('Pi-Bolt needs your approval before it can run.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Pi-Bolt needs your approval on This Mac before it can run.')
+    ).toBeInTheDocument()
   })
 })

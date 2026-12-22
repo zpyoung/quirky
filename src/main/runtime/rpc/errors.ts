@@ -148,6 +148,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'runtime_timeout',
   'invalid_runtime_response',
   'capability_unsupported',
+  // Its `data.chats` names what the change would stop.
+  'plugin_agent_busy',
   'relay_quota_exceeded',
   'dispatch_capability_invalid',
   'agent_unconfigured',

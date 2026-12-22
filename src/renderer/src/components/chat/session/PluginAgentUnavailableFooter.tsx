@@ -114,7 +114,10 @@ export function PluginAgentUnavailableFooter({
                 {draft && worktreeId ? (
                   <EngineSection
                     choice={{
-                      engines: draftEngines.map((id) => ({ id, label: structuredAgentLabel(id) })),
+                      engines: draftEngines.map((id) => ({
+                        id,
+                        label: structuredAgentLabel(id, executionHostIdForStructuredTarget(target))
+                      })),
                       current: null,
                       locked: false,
                       onPick: (engine) => {

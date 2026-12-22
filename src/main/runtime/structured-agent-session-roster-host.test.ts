@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AgentSessionAcquisitionRootExitObservedError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
 import { StructuredAgentSessionAdapterRouter } from '../native-chat/agent-session-wire/structured-agent-session-adapter-router'
 
@@ -45,6 +46,27 @@ describe("the session host's side of the roster", () => {
 
     expect(order).toEqual(['stop', 'close registered'])
     expect(agents.registration(TEST_PI_AGENT)).toBeNull()
+  })
+
+  it('removes a plugin agent whose process exited before its close finished', async () => {
+    const { agents, host } = rosterHost()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const adapter = testAdapter()
+    let failure: Error = new AgentSessionAcquisitionRootExitObservedError(new Error('root exit'))
+    adapter.closeAll = async () => {
+      throw failure
+    }
+    host.mount({ ...testPluginRegistration(), createAdapter: () => adapter })
+
+    await host.closeAll()
+    failure = new Error('still running')
+    await expect(host.unmount(TEST_PI_AGENT)).rejects.toThrow('still running')
+    expect(agents.registration(TEST_PI_AGENT)).not.toBeNull()
+
+    failure = new AgentSessionAcquisitionRootExitObservedError(new Error('root exit'))
+    await host.unmount(TEST_PI_AGENT)
+    expect(agents.registration(TEST_PI_AGENT)).toBeNull()
+    warn.mockRestore()
   })
 
   it('leaves nothing behind for a declaration its adapter cannot honour', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { builtInPiRpcProfile } from './rpc-agent-profile'
 import { createPiModelCatalogProbe, piModelCatalogFromListing } from './rpc-model-catalog-probe'
 
 const TABLE = [
@@ -46,6 +47,47 @@ describe('Pi model catalog', () => {
       }),
       { site: 'pi-model-catalog-probe' }
     )
+  })
+
+  it('reads a plugin agent that listed no model as signed out, and built-in Pi as failed', async () => {
+    const listed = (profile: boolean, runListing: () => Promise<string>) =>
+      createPiModelCatalogProbe({
+        resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
+        resolveCommand: () => '/opt/pi/bin/pi',
+        probeVersion: async () => true,
+        runListing,
+        ...(profile
+          ? {
+              profile: {
+                ...builtInPiRpcProfile(undefined, () => '/opt/bolt/bin/pi-bolt'),
+                agent: 'pi-bolt-p0123456789',
+                displayName: 'Pi-Bolt'
+              }
+            }
+          : {})
+      })({ variable: 'PI_CODING_AGENT_DIR', path: '/homes/pi-a' })
+    // What pi-bolt 1.5.0 prints with no provider signed in.
+    const none = async () =>
+      [
+        'No models available. Use /login to log into a provider via OAuth or API key. See:',
+        '  /opt/pi-bolt/docs/providers.md',
+        '  /opt/pi-bolt/docs/models.md'
+      ].join('\n')
+    const broken = async (): Promise<string> => {
+      throw new Error('pi-bolt exited with code 1')
+    }
+
+    await expect(listed(true, none)).rejects.toMatchObject({
+      unavailable: { reason: 'notSignedIn' }
+    })
+    await expect(listed(true, async () => TABLE)).resolves.toMatchObject({
+      models: [{ id: 'anthropic/claude-sonnet-4' }, { id: 'openai/gpt-4o-mini' }]
+    })
+    const empty = async () => ''
+    await expect(listed(false, empty)).rejects.toThrow('pi listed no models')
+    await expect(listed(false, empty)).rejects.not.toHaveProperty('unavailable')
+    await expect(listed(true, broken)).rejects.toThrow('exited with code 1')
+    await expect(listed(true, broken)).rejects.not.toHaveProperty('unavailable')
   })
 
   it('lists nothing from a Pi that runs no structured chat', async () => {

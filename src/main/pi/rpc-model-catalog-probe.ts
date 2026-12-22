@@ -8,6 +8,7 @@ import type {
   AgentModelCatalogSuccess
 } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { AgentModelCatalogUnavailableError } from '../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import { buildPiRpcLaunch, piRpcSessionlessEnvironment } from './rpc-launch'
 import { probePiRpcRelease, resolvePiRpcInvocation } from './rpc-launch-resolution'
@@ -41,6 +42,12 @@ export function piModelCatalogFromListing(stdout: string): AgentModelCatalogSucc
   }))
 }
 
+/** Where the model table's header begins; the end of `stdout` when it printed no table. */
+function tableStart(stdout: string): number {
+  const header = /^provider[ \t]+model[ \t]/m.exec(stdout)
+  return header ? header.index : stdout.length
+}
+
 /** Lists an agent's models with `--list-models`, under the binary and environment its chats run. */
 export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentModelCatalogProbe {
   return async (accountHome, options): Promise<AgentModelCatalogSuccess> => {
@@ -70,8 +77,14 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
       { ...launch, args: [...profile.extraArgs, '--list-models'] },
       { site: 'pi-model-catalog-probe', signal: options?.signal }
     )
-    const models = piModelCatalogFromListing(stdout)
+    // Signed out, the program prints sentences, which the table reader would take for rows.
+    const table = deps.profile ? stdout.slice(tableStart(stdout)) : stdout
+    const models = piModelCatalogFromListing(table)
     if (models.length === 0) {
+      // A plugin agent lists only signed-in providers, so the picker says how to sign in.
+      if (deps.profile) {
+        throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+      }
       throw new Error(`${name} listed no models`)
     }
     return { models, origin: 'probe' }

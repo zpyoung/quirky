@@ -14,6 +14,10 @@ import type {
   PluginApprovalOutcome,
   PluginApprovalRow
 } from '../../shared/plugins/plugin-approval'
+import type {
+  PluginAgentChatTarget,
+  RunningPluginAgentChat
+} from '../../shared/plugins/plugin-agent-running-chat'
 import type { PluginLanguagePackRegistration } from '../../shared/plugins/plugin-language-pack-artifact'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
@@ -197,8 +201,17 @@ export type PluginsApi = {
   /** Every declared agent and chat view of the enabled plugins, with where its approval stands. */
   approvals: () => Promise<PluginApprovalRow[]>
   /** Approves or declines one of them; rejects when it changed since it was reviewed. */
-  decideApproval: (decision: PluginApprovalDecision) => Promise<PluginApprovalOutcome>
-  setEnabled: (args: { pluginKey: string; enabled: boolean }) => Promise<PluginHostListEntry[]>
+  decideApproval: (
+    decision: PluginApprovalDecision & { stopRunning?: boolean }
+  ) => Promise<PluginApprovalOutcome>
+  /** The chats a change to these agents would cut off mid-turn. Without `stopRunning`, such a
+   *  change rejects with `plugin_agent_busy`. */
+  runningAgentChats: (target: PluginAgentChatTarget) => Promise<RunningPluginAgentChat[]>
+  setEnabled: (args: {
+    pluginKey: string
+    enabled: boolean
+    stopRunning?: boolean
+  }) => Promise<PluginHostListEntry[]>
   /** Returns the panel's CSP-wrapped HTML, or null when the plugin or
    *  panel is missing/disabled. Rendered only inside a sandboxed iframe. */
   readPanelEntry: (args: { pluginKey: string; panelId: string }) => Promise<PluginPanelEntry | null>
@@ -234,7 +247,7 @@ export type PluginsApi = {
     pluginKey: string
   }) => Promise<PluginMarketplaceHostInstallPreview>
   rollbackMarketplacePlugin: (args: { pluginKey: string }) => Promise<PluginHostInstallResult>
-  remove: (args: { pluginKey: string }) => Promise<PluginHostListEntry[]>
+  remove: (args: { pluginKey: string; stopRunning?: boolean }) => Promise<PluginHostListEntry[]>
   getLogs: (args: { pluginKey: string }) => Promise<PluginHostLogLine[]>
   /** Re-discovers after settings edits (feature flag, dev paths). */
   manage?: (input: PluginManageRequest) => Promise<PluginManageResult>

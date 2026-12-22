@@ -1,5 +1,9 @@
 import { createInterface } from 'node:readline'
 import { readInjectedAgentSessionId } from '../../shared/agent-session-caller-env'
+import {
+  pluginCommandText as commandText,
+  visiblePluginText as visible
+} from '../../shared/plugins/plugin-command-text'
 import type {
   PluginApprovalDecision,
   PluginApprovalOutcome,
@@ -48,20 +52,6 @@ type BaseReview = {
     resolvedCommand: string | null
     env: { name: string; pattern: string }[]
   }[]
-}
-
-/** Plugin text reaches a terminal here, so nothing in it may move the cursor or reorder the line. */
-function visible(text: string): string {
-  return text.replace(
-    /[\p{C}\u2028\u2029]/gu,
-    (character) => `\\u${character.codePointAt(0)!.toString(16).padStart(4, '0')}`
-  )
-}
-
-function commandText(words: readonly string[]): string {
-  return visible(
-    words.map((word) => (/^[^\s"'\\\p{C}]+$/u.test(word) ? word : JSON.stringify(word))).join(' ')
-  )
 }
 
 function describeAgent(row: PluginApprovalRow): string {

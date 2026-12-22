@@ -1,9 +1,8 @@
 import { defineMethod, type RpcContext } from '../core'
 import type { PluginService } from '../../../plugins/plugin-service'
-import {
-  pluginApprovalDecisionSchema,
-  type PluginApprovalOutcome
-} from '../../../../shared/plugins/plugin-approval'
+import type { PluginApprovalOutcome } from '../../../../shared/plugins/plugin-approval'
+import { PluginDecideApprovalParams } from '../../../../shared/rpc-contract/plugins-params'
+import { decidePluginApproval } from '../../../plugins/plugin-agent-running-chats'
 
 /** Only the CLI a person runs: paired devices, the avatar and agents never approve anything. */
 function refuseAllButLocalPerson(context: RpcContext): void {
@@ -35,7 +34,7 @@ export function pluginApprovalMethods(serviceForCall: () => PluginService) {
     defineMethod({
       name: 'plugins.decideApproval',
       permission: 'host-admin',
-      params: pluginApprovalDecisionSchema,
+      params: PluginDecideApprovalParams,
       handler: async (decision, context): Promise<PluginApprovalOutcome> => {
         refuseAllButLocalPerson(context)
         const service = serviceForCall()
@@ -49,7 +48,7 @@ export function pluginApprovalMethods(serviceForCall: () => PluginService) {
         if (subject.kind === 'view') {
           throw new Error('plugin_approval_unavailable')
         }
-        return { kind: 'decided', row: await service.approvals.decide(decision) }
+        return { kind: 'decided', row: await decidePluginApproval(service.approvals, decision) }
       }
     })
   ]
