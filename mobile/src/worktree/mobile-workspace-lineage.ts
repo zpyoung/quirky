@@ -1,5 +1,4 @@
 import {
-  buildWorktreeOccurrencePlan,
   getExpandedWorktreeOccurrences,
   type WorktreeOccurrencePlan
 } from '../../../src/shared/worktree-occurrence-plan'
@@ -76,20 +75,4 @@ export function getMobileOccurrenceRows(
     isLastLineageChild: occurrence.isLastChild,
     showProjectName: occurrence.showProjectName
   }))
-}
-
-export function applyMobileWorkspaceLineage(
-  worktrees: readonly Worktree[],
-  collapsedGroups: ReadonlySet<string> = new Set()
-): Worktree[] {
-  const plan = buildWorktreeOccurrencePlan({
-    rows: worktrees,
-    childrenByParentIdentity: getMobileWorkspaceLineageChildren(worktrees),
-    identityOf: getWorktreeRowIdentity,
-    isPinned: () => false,
-    duplicatePinned: false,
-    sectionsOf: () => [{ key: 'all', items: worktrees }],
-    projectIdOf: (worktree) => worktree.repoId
-  })
-  return getMobileOccurrenceRows(plan, 'all', collapsedGroups)
 }

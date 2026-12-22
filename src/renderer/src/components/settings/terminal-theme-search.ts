@@ -1,159 +1,121 @@
-import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
-import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { catalog } from './settings-search-catalog'
 
-export const getTerminalDarkThemeSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate('auto.components.settings.terminal.search.ec07ce9b02', 'Dark Theme'),
-    description: translate(
-      'auto.components.settings.terminal.search.13f6310dd3',
-      'Choose the terminal theme used in dark mode.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f785374072', 'dark', {
-        aliases: ['dark terminal theme']
-      }),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.7718d70356', 'preview')
-    ]
-  },
-  {
-    title: translate('auto.components.settings.terminal.search.8987db7ff2', 'Dark Divider Color'),
-    description: translate(
-      'auto.components.settings.terminal.search.9c32726f47',
-      'Controls the split divider line between panes in dark mode.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f785374072', 'dark'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.674b7c8436', 'color')
-    ]
-  }
-])
+export const getTerminalDarkThemeSearchEntries = catalog(
+  'auto.components.settings.terminal.search.',
+  [
+    {
+      title: ['ec07ce9b02', 'Dark Theme'],
+      description: ['13f6310dd3', 'Choose the terminal theme used in dark mode.'],
+      keywords: {
+        f66a7cf715: 'terminal',
+        '0ce176909a': 'theme',
+        f785374072: ['dark', 'dark terminal theme'],
+        '7718d70356': 'preview'
+      }
+    },
+    {
+      title: ['8987db7ff2', 'Dark Divider Color'],
+      description: ['9c32726f47', 'Controls the split divider line between panes in dark mode.'],
+      keywords: {
+        f66a7cf715: 'terminal',
+        '781f49d942': 'divider',
+        f785374072: 'dark',
+        '674b7c8436': 'color'
+      }
+    }
+  ]
+)
 
-export const getTerminalThemeTargetSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate('auto.components.settings.terminal.search.theme_target.title', 'Theme Mode'),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.theme_target.keyword_target',
-        'target'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.theme_target.keyword_editing',
-        'editing'
-      )
-    ]
-  }
-])
+export const getTerminalThemeTargetSearchEntries = catalog(
+  'auto.components.settings.terminal.search.theme_target.',
+  [
+    {
+      title: ['title', 'Theme Mode'],
+      keywords: {
+        'auto.components.settings.terminal.search.f66a7cf715': 'terminal',
+        'auto.components.settings.terminal.search.0ce176909a': 'theme',
+        keyword_target: 'target',
+        keyword_editing: 'editing'
+      }
+    }
+  ]
+)
 
-export const getTerminalLightThemeSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.match_dark_mode_title',
-      'Match dark mode'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.f268092ee3',
-      'Light mode can use its own terminal theme.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.da864e6cec',
-        'light mode'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.match_dark_mode_title',
-        'Match dark mode',
-        {
-          aliases: [
-            'Customize Light Mode',
-            'Use separate light theme',
-            'Use Separate Theme In Light Mode',
-            'Match dark mode terminal theme'
-          ]
-        }
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme')
-    ]
-  },
-  {
-    title: translate('auto.components.settings.terminal.search.1d89457764', 'Light Theme'),
-    description: translate(
-      'auto.components.settings.terminal.search.1dee533bd9',
-      'Choose the theme used when Quirky is in light mode.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme', {
-        aliases: ['light terminal theme']
-      }),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.411229c636', 'light'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.7718d70356', 'preview')
-    ]
-  },
-  {
-    title: translate('auto.components.settings.terminal.search.595b97b446', 'Light Divider Color'),
-    description: translate(
-      'auto.components.settings.terminal.search.77d9f9cd55',
-      'Controls the split divider line between panes in light mode.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.411229c636', 'light'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.674b7c8436', 'color')
-    ]
-  }
-])
+export const getTerminalLightThemeSearchEntries = catalog(
+  'auto.components.settings.terminal.search.',
+  [
+    {
+      title: ['match_dark_mode_title', 'Match dark mode'],
+      description: ['f268092ee3', 'Light mode can use its own terminal theme.'],
+      keywords: {
+        f66a7cf715: 'terminal',
+        da864e6cec: 'light mode',
+        match_dark_mode_title: [
+          'Match dark mode',
+          'Customize Light Mode',
+          'Use separate light theme',
+          'Use Separate Theme In Light Mode',
+          'Match dark mode terminal theme'
+        ],
+        '0ce176909a': 'theme'
+      }
+    },
+    {
+      title: ['1d89457764', 'Light Theme'],
+      description: ['1dee533bd9', 'Choose the theme used when Quirky is in light mode.'],
+      keywords: {
+        f66a7cf715: 'terminal',
+        '0ce176909a': ['theme', 'light terminal theme'],
+        '411229c636': 'light',
+        '7718d70356': 'preview'
+      }
+    },
+    {
+      title: ['595b97b446', 'Light Divider Color'],
+      description: ['77d9f9cd55', 'Controls the split divider line between panes in light mode.'],
+      keywords: {
+        f66a7cf715: 'terminal',
+        '781f49d942': 'divider',
+        '411229c636': 'light',
+        '674b7c8436': 'color'
+      }
+    }
+  ]
+)
 
-export const getTerminalYamlImportSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.yaml_import.title',
-      'Import from YAML'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.yaml_import.description',
-      'Import theme YAML files as Quirky terminal themes.'
-    ),
-    keywords: [
-      translate('auto.components.settings.terminal.search.yaml_import.keyword_yaml', 'yaml'),
-      translate('auto.components.settings.terminal.search.fd752b3cac', 'import'),
-      translate('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      translate('auto.components.settings.terminal.search.0ce176909a', 'theme'),
-      translate('auto.components.settings.terminal.search.warp_import.keyword_themes', 'themes'),
-      translate('auto.components.settings.terminal.search.yaml_import.keyword_custom', 'custom')
-    ]
-  }
-])
+export const getTerminalYamlImportSearchEntries = catalog(
+  'auto.components.settings.terminal.search.yaml_import.',
+  [
+    {
+      title: ['title', 'Import from YAML'],
+      description: ['description', 'Import theme YAML files as Quirky terminal themes.'],
+      keywords: {
+        keyword_yaml: 'yaml',
+        'auto.components.settings.terminal.search.fd752b3cac': 'import',
+        'auto.components.settings.terminal.search.f66a7cf715': 'terminal',
+        'auto.components.settings.terminal.search.0ce176909a': 'theme',
+        'auto.components.settings.terminal.search.warp_import.keyword_themes': 'themes',
+        keyword_custom: 'custom'
+      }
+    }
+  ]
+)
 
-export const getTerminalWarpImportSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.warp_import.title',
-      'Import from Warp'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.warp_import.description',
-      'Import Warp themes as Quirky terminal themes.'
-    ),
-    keywords: [
-      translate('auto.components.settings.terminal.search.warp_import.keyword_warp', 'warp'),
-      translate('auto.components.settings.terminal.search.fd752b3cac', 'import'),
-      translate('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      translate('auto.components.settings.terminal.search.0ce176909a', 'theme'),
-      translate('auto.components.settings.terminal.search.warp_import.keyword_themes', 'themes'),
-      translate('auto.components.settings.terminal.search.warp_import.keyword_yaml', 'yaml'),
-      translate(
-        'auto.components.settings.terminal.search.warp_import.keyword_legacy_title',
-        'Import themes from Warp'
-      )
-    ]
-  }
-])
+export const getTerminalWarpImportSearchEntries = catalog(
+  'auto.components.settings.terminal.search.warp_import.',
+  [
+    {
+      title: ['title', 'Import from Warp'],
+      description: ['description', 'Import Warp themes as Quirky terminal themes.'],
+      keywords: {
+        keyword_warp: 'warp',
+        'auto.components.settings.terminal.search.fd752b3cac': 'import',
+        'auto.components.settings.terminal.search.f66a7cf715': 'terminal',
+        'auto.components.settings.terminal.search.0ce176909a': 'theme',
+        keyword_themes: 'themes',
+        keyword_yaml: 'yaml',
+        keyword_legacy_title: 'Import themes from Warp'
+      }
+    }
+  ]
+)

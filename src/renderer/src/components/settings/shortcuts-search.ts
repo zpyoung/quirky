@@ -1,37 +1,29 @@
 import type { SettingsSearchEntry } from './settings-search'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getLocalizedShortcutDefinitions } from './shortcut-groups'
 
 export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
-  (): SettingsSearchEntry => ({
-    title: translate(
-      'auto.components.settings.shortcuts.search.f052906167',
-      'Shortcuts in Terminal'
-    ),
-    description: translate(
-      'auto.components.settings.shortcuts.search.ebd7d81e1d',
-      'Choose whether Quirky or the focused terminal wins when shortcuts overlap.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.ca6a0c2df7', 'shortcut'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.0ecba9aa5f', 'keyboard'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.7e3fc707aa', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.7f1b38f59a', 'tui'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.f1adebbe8c', 'shell'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.0f8cb15582', 'agent'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.0ecfc47434', 'conflict'),
-      ...translateSearchKeyword(
-        'auto.components.settings.shortcuts.search.afda131738',
-        'quirky first'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.shortcuts.search.4811a8264a',
-        'terminal first'
-      )
-    ]
-  })
+  (): SettingsSearchEntry =>
+    catalogEntry('auto.components.settings.shortcuts.search.', {
+      title: ['f052906167', 'Shortcuts in Terminal'],
+      description: [
+        'ebd7d81e1d',
+        'Choose whether Quirky or the focused terminal wins when shortcuts overlap.'
+      ],
+      keywords: {
+        ca6a0c2df7: 'shortcut',
+        '0ecba9aa5f': 'keyboard',
+        '7e3fc707aa': 'terminal',
+        '7f1b38f59a': 'tui',
+        f1adebbe8c: 'shell',
+        '0f8cb15582': 'agent',
+        '0ecfc47434': 'conflict',
+        afda131738: 'quirky first',
+        '4811a8264a': 'terminal first'
+      }
+    })
 )
 
 const getShortcutDefinitionSearchEntries = createLocalizedCatalog(() =>

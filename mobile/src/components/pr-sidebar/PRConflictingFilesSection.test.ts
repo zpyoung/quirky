@@ -1,27 +1,12 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../../test-support/mounted-react'
 import type { PRInfo } from '../../../../src/shared/github/pull-request-types'
 import { PRConflictingFilesSection } from './PRConflictingFilesSection'
 import { buildMergeabilityRefreshCommands } from './pr-conflict-presentation'
 
 const clipboard = vi.hoisted(() => ({ writeText: vi.fn() }))
-
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  Copy: 'Copy',
-  FileWarning: 'FileWarning',
-  Sparkles: 'Sparkles'
-}))
 
 vi.mock('../../platform/clipboard', () => ({ useClipboardWriter: () => clipboard }))
 
@@ -29,11 +14,7 @@ vi.mock('./PRSection', () => ({
   PRSection: ({ children }: { children: unknown }) => children
 }))
 
-/**
- * A PR the resolver gives the refresh commands to, which is the only path that copies: the host
- * reports CONFLICTING, has no file list to show, and the local merge came back clean — the
- * disagreement the commands exist to resolve.
- */
+// The only path that copies: CONFLICTING on the host, no file list, and a clean local merge.
 const PR: Pick<PRInfo, 'mergeable' | 'conflictSummary'> = {
   mergeable: 'CONFLICTING',
   conflictSummary: {
@@ -64,28 +45,11 @@ function labels(tree: ReactTestRenderer): string[] {
 }
 
 describe('copying the mergeability refresh commands', () => {
-  let tree: ReactTestRenderer | null = null
-
   beforeEach(() => {
     clipboard.writeText.mockReset().mockResolvedValue(undefined)
   })
 
-  afterEach(() => {
-    act(() => tree?.unmount())
-    tree = null
-  })
-
-  async function render(): Promise<ReactTestRenderer> {
-    let rendered: ReactTestRenderer | null = null
-    await act(async () => {
-      rendered = create(createElement(PRConflictingFilesSection, { pr: PR }))
-    })
-    if (rendered === null) {
-      throw new Error('the section did not render')
-    }
-    tree = rendered
-    return rendered
-  }
+  const render = () => mountTreeAsync(createElement(PRConflictingFilesSection, { pr: PR }))
 
   it('says it copied when the pasteboard took the commands', async () => {
     const rendered = await render()
@@ -95,8 +59,7 @@ describe('copying the mergeability refresh commands', () => {
   })
 
   it('says it failed instead of saying nothing at all', async () => {
-    // The seam rejects when the pasteboard refused, which inside the page is a route that was not
-    // granted the verb. Dropped, the tap is indistinguishable from one that copied nothing.
+    // Inside the page the seam rejects when the route was not granted the verb.
     clipboard.writeText.mockRejectedValue(new Error('the clipboard did not accept this text'))
     const rendered = await render()
     await press(rendered)

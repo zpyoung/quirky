@@ -7,6 +7,25 @@ import {
 
 describe('useIpcEvents silent terminal adoption (surfaceOwner: false)', () => {
   const asMock = (value: unknown): ReturnType<typeof vi.fn> => value as ReturnType<typeof vi.fn>
+  const navigationKeys = [
+    'revealWorktreeInSidebar',
+    'setActiveView',
+    'setActiveWorktree',
+    'setActiveTabType',
+    'setActiveTab'
+  ]
+
+  function clearStoreCalls(storeState: HarnessStoreState): void {
+    for (const key of ['createTab', ...navigationKeys]) {
+      asMock(storeState[key]).mockClear()
+    }
+  }
+
+  function expectNoNavigation(storeState: HarnessStoreState): void {
+    for (const key of navigationKeys) {
+      expect(storeState[key], key).not.toHaveBeenCalled()
+    }
+  }
 
   function createBackgroundWorkspaceState(): HarnessStoreState {
     return createHarnessStoreState({
@@ -47,12 +66,7 @@ describe('useIpcEvents silent terminal adoption (surfaceOwner: false)', () => {
     })
     expect(storeState.revealWorktreeInSidebar).toHaveBeenCalledWith('wt-2')
 
-    asMock(storeState.createTab).mockClear()
-    asMock(storeState.revealWorktreeInSidebar).mockClear()
-    asMock(storeState.setActiveView).mockClear()
-    asMock(storeState.setActiveWorktree).mockClear()
-    asMock(storeState.setActiveTabType).mockClear()
-    asMock(storeState.setActiveTab).mockClear()
+    clearStoreCalls(storeState)
 
     // Regression: a workspace created in the background spawns its agent terminal
     // here; the tab must still be adopted, but the sidebar must not scroll to it.
@@ -69,11 +83,7 @@ describe('useIpcEvents silent terminal adoption (surfaceOwner: false)', () => {
       activate: false,
       id: 'tab-background-create'
     })
-    expect(storeState.revealWorktreeInSidebar).not.toHaveBeenCalled()
-    expect(storeState.setActiveView).not.toHaveBeenCalled()
-    expect(storeState.setActiveWorktree).not.toHaveBeenCalled()
-    expect(storeState.setActiveTabType).not.toHaveBeenCalled()
-    expect(storeState.setActiveTab).not.toHaveBeenCalled()
+    expectNoNavigation(storeState)
   })
 
   it('replies to a requested terminal create without scrolling the sidebar when surfaceOwner is false', async () => {
@@ -95,12 +105,7 @@ describe('useIpcEvents silent terminal adoption (surfaceOwner: false)', () => {
     })
     expect(storeState.revealWorktreeInSidebar).toHaveBeenCalledWith('wt-2')
 
-    asMock(storeState.createTab).mockClear()
-    asMock(storeState.revealWorktreeInSidebar).mockClear()
-    asMock(storeState.setActiveView).mockClear()
-    asMock(storeState.setActiveWorktree).mockClear()
-    asMock(storeState.setActiveTabType).mockClear()
-    asMock(storeState.setActiveTab).mockClear()
+    clearStoreCalls(storeState)
     harness.replyTerminalCreate.mockClear()
 
     harness.requestTerminalCreate({
@@ -119,10 +124,6 @@ describe('useIpcEvents silent terminal adoption (surfaceOwner: false)', () => {
       tabId: 'tab-minted',
       title: 'Claude'
     })
-    expect(storeState.revealWorktreeInSidebar).not.toHaveBeenCalled()
-    expect(storeState.setActiveView).not.toHaveBeenCalled()
-    expect(storeState.setActiveWorktree).not.toHaveBeenCalled()
-    expect(storeState.setActiveTabType).not.toHaveBeenCalled()
-    expect(storeState.setActiveTab).not.toHaveBeenCalled()
+    expectNoNavigation(storeState)
   })
 })

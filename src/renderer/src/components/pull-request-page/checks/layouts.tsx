@@ -6,7 +6,7 @@ import { getCheckCountChips, type getCheckCounts } from '@/components/pr-check-c
 import { getCheckDetailsKey } from '@/components/github/pr-check-presentation'
 import { translate } from '@/i18n/i18n'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
-import { ReviewLoading } from '../presentation/review-loading'
+import { ReviewLoading } from '@/components/review-loading'
 
 export function ChecksTabLayouts({
   loading,

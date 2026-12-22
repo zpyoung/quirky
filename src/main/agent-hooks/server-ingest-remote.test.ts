@@ -1,168 +1,136 @@
-beforeEach(() => {
-  _internals.resetCachesForTests()
-})
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer, _internals } from './server'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   parseAgentStatusPayload
 } from '../../shared/agent-status-types'
-import { PANE } from './server.test-fixtures'
 import { AGENT_STATUS_RUNS_RUNTIME_CAPABILITY } from '../../shared/agent-status-run-capability'
+import { makePaneKey } from '../../shared/stable-pane-id'
+import { PANE } from './server.test-fixtures'
+import { disposeHookRig, startHookServer, tempDir } from './server-hook-rig.test-fixture'
+
+beforeEach(() => _internals.resetCachesForTests())
 
 afterEach(() => {
+  disposeHookRig()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
+type Envelope = Parameters<AgentHookServer['ingestRemote']>[0]
+
+function relay(
+  server: AgentHookServer,
+  envelope: Partial<Envelope>,
+  connectionId = 'conn-1'
+): void {
+  server.ingestRemote(
+    { paneKey: PANE, tabId: 'tab-1', worktreeId: 'wt-1', payload: {}, ...envelope },
+    connectionId
+  )
+}
+
+function parsed(fields: Record<string, unknown>) {
+  const payload = parseAgentStatusPayload(JSON.stringify(fields))
+  if (!payload) {
+    throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
+  }
+  return payload
+}
+
+const workingClaude = () => parsed({ state: 'working', prompt: 'p', agentType: 'claude' })
+
+function listening() {
+  const server = new AgentHookServer()
+  const listener = vi.fn()
+  server.setListener(listener)
+  return { server, listener }
+}
+
+function fakeNow(at = 1_000): void {
+  vi.useFakeTimers()
+  vi.setSystemTime(at)
+}
+
+const PI_SESSION = {
+  key: 'session_id' as const,
+  id: 'pi-session-1',
+  transcriptPath: '/tmp/pi-session-1.jsonl'
+}
+const PI_SESSION_ONLY = {
+  providerSession: { ...PI_SESSION },
+  providerSessionOnly: true,
+  payload: { state: 'done', prompt: '', agentType: 'pi' }
+}
+
 describe('AgentHookServer ingestRemote', () => {
   it('caches and replays Pi session identity without exposing a turn-status change', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      const rendererListener = vi.fn()
-      const statusChangeListener = vi.fn()
-      server.setListener(rendererListener)
-      server.subscribeStatusChanges(statusChangeListener)
+    fakeNow()
+    const { server, listener } = listening()
+    const statusChangeListener = vi.fn()
+    server.subscribeStatusChanges(statusChangeListener)
 
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          providerSession: {
-            key: 'session_id',
-            id: 'pi-session-1',
-            transcriptPath: '/tmp/pi-session-1.jsonl'
-          },
-          providerSessionOnly: true,
-          payload: { state: 'done', prompt: '', agentType: 'pi' }
-        },
-        'conn-1'
-      )
+    relay(server, PI_SESSION_ONLY)
 
-      expect(rendererListener).toHaveBeenCalledWith(
-        expect.objectContaining({
-          paneKey: PANE,
-          connectionId: 'conn-1',
-          providerSessionOnly: true,
-          providerSession: {
-            key: 'session_id',
-            id: 'pi-session-1',
-            transcriptPath: '/tmp/pi-session-1.jsonl'
-          }
-        })
-      )
-      expect(statusChangeListener).toHaveBeenCalledWith([])
-      expect(server.getStatusChangeSnapshot()).toEqual([])
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          providerSessionOnly: true,
-          providerSession: expect.objectContaining({ transcriptPath: '/tmp/pi-session-1.jsonl' })
-        })
-      ])
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paneKey: PANE,
+        connectionId: 'conn-1',
+        providerSessionOnly: true,
+        providerSession: PI_SESSION
+      })
+    )
+    expect(statusChangeListener).toHaveBeenCalledWith([])
+    expect(server.getStatusChangeSnapshot()).toEqual([])
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        paneKey: PANE,
+        providerSessionOnly: true,
+        providerSession: expect.objectContaining({ transcriptPath: '/tmp/pi-session-1.jsonl' })
+      })
+    ])
 
-      const replayListener = vi.fn()
-      server.setListener(replayListener)
-      expect(replayListener).toHaveBeenCalledWith(
-        expect.objectContaining({ paneKey: PANE, providerSessionOnly: true, isReplay: true })
-      )
-    } finally {
-      vi.useRealTimers()
-    }
+    const replayListener = vi.fn()
+    server.setListener(replayListener)
+    expect(replayListener).toHaveBeenCalledWith(
+      expect.objectContaining({ paneKey: PANE, providerSessionOnly: true, isReplay: true })
+    )
   })
 
   it('fans a Pi session-only status out to plugins, not just the renderer', () => {
-    const server = new AgentHookServer()
-    const rendererListener = vi.fn()
+    const { server, listener } = listening()
     const pluginListener = vi.fn()
-    server.setListener(rendererListener)
     server.subscribeEnrichedStatus(pluginListener)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        providerSession: {
-          key: 'session_id',
-          id: 'pi-session-1',
-          transcriptPath: '/tmp/pi-session-1.jsonl'
-        },
-        providerSessionOnly: true,
-        payload: { state: 'done', prompt: '', agentType: 'pi' }
-      },
-      'conn-1'
-    )
+    relay(server, PI_SESSION_ONLY)
 
     // The session-only path returns early, so it must not skip the plugin tap.
-    expect(rendererListener).toHaveBeenCalledWith(
-      expect.objectContaining({ paneKey: PANE, providerSessionOnly: true })
-    )
-    expect(pluginListener).toHaveBeenCalledWith(
-      expect.objectContaining({ paneKey: PANE, providerSessionOnly: true })
-    )
+    const sessionOnly = expect.objectContaining({ paneKey: PANE, providerSessionOnly: true })
+    expect(listener).toHaveBeenCalledWith(sessionOnly)
+    expect(pluginListener).toHaveBeenCalledWith(sessionOnly)
   })
 
   it('rejects invalid remote metadata-only session envelopes', () => {
-    const server = new AgentHookServer()
-    const listener = vi.fn()
-    server.setListener(listener)
+    const { server, listener } = listening()
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        providerSessionOnly: true,
-        payload: { state: 'done', prompt: '', agentType: 'pi' }
-      },
-      'conn-1'
-    )
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        providerSessionOnly: true,
-        providerSession: { key: 'session_id', id: 'pi-session-1' },
-        payload: { state: 'done', prompt: '', agentType: 'pi' }
-      },
-      'conn-1'
-    )
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        providerSessionOnly: true,
-        providerSession: {
-          key: 'session_id',
-          id: 'pi-session-1',
-          transcriptPath: '/tmp/pi-session-1.jsonl'
-        },
-        payload: { state: 'done', prompt: '', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relay(server, { ...PI_SESSION_ONLY, providerSession: undefined })
+    relay(server, {
+      ...PI_SESSION_ONLY,
+      providerSession: { key: 'session_id', id: 'pi-session-1' }
+    })
+    relay(server, {
+      ...PI_SESSION_ONLY,
+      payload: { state: 'done', prompt: '', agentType: 'claude' }
+    })
 
     expect(listener).not.toHaveBeenCalled()
     expect(server.getStatusSnapshot()).toEqual([])
   })
 
   it('stamps connectionId and forwards a valid relay envelope to the listener', () => {
-    const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
-    const listener = vi.fn()
-    server.setListener(listener)
-    server.ingestRemote({ paneKey: PANE, tabId: 'tab-1', worktreeId: 'wt-1', payload }, 'conn-1')
+    const { server, listener } = listening()
+    const payload = workingClaude()
+    relay(server, { payload })
     expect(listener).toHaveBeenCalledTimes(1)
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -177,336 +145,170 @@ describe('AgentHookServer ingestRemote', () => {
     )
   })
 
-  it('preserves active pane status when a nested remote hook reports another agent', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      const listener = vi.fn()
-      server.setListener(listener)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          payload: { state: 'working', prompt: 'parent codex', agentType: 'codex' }
-        },
-        'conn-1'
-      )
-
-      vi.setSystemTime(1_100)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          payload: {
-            state: 'working',
-            prompt: 'nested claude',
-            agentType: 'claude',
-            toolName: 'Read',
-            toolInput: '00-review-context.md'
-          }
-        },
-        'conn-1'
-      )
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'working',
-          prompt: 'parent codex',
-          agentType: 'codex',
-          receivedAt: 1_000
-        })
-      ])
-      expect(listener).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            prompt: 'parent codex',
-            agentType: 'codex'
-          })
-        })
-      )
-    } finally {
-      vi.useRealTimers()
-    }
+  const parentCodex = {
+    hasExplicitPrompt: true,
+    payload: { state: 'working', prompt: 'parent codex', agentType: 'codex' }
+  }
+  const nestedClaude = {
+    prompt: 'nested claude',
+    agentType: 'claude',
+    toolName: 'Read',
+    toolInput: '00-review-context.md'
+  }
+  const parentStill = expect.objectContaining({
+    payload: expect.objectContaining({
+      state: 'working',
+      prompt: 'parent codex',
+      agentType: 'codex'
+    })
   })
 
-  it('ignores nested remote done while the parent pane agent is still active', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      const listener = vi.fn()
-      server.setListener(listener)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          payload: { state: 'working', prompt: 'parent codex', agentType: 'codex' }
-        },
-        'conn-1'
-      )
+  function nestedInsideCodex(payload: Record<string, unknown>) {
+    fakeNow()
+    const pane = listening()
+    relay(pane.server, parentCodex)
+    vi.setSystemTime(1_100)
+    relay(pane.server, { hasExplicitPrompt: true, payload })
+    return pane
+  }
 
-      vi.setSystemTime(1_100)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          payload: {
-            state: 'done',
-            prompt: 'nested claude',
-            agentType: 'claude',
-            toolName: 'Read',
-            toolInput: '00-review-context.md',
-            lastAssistantMessage: 'child finished'
-          }
-        },
-        'conn-1'
-      )
+  it('preserves active pane status when a nested remote hook reports another agent', () => {
+    const { server, listener } = nestedInsideCodex({ state: 'working', ...nestedClaude })
 
-      const snapshot = server.getStatusSnapshot()
-      expect(snapshot).toHaveLength(1)
-      expect(snapshot[0]).toMatchObject({
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
         paneKey: PANE,
         state: 'working',
         prompt: 'parent codex',
         agentType: 'codex',
-        receivedAt: 1_000,
-        stateStartedAt: 1_000
+        receivedAt: 1_000
       })
-      expect(snapshot[0].toolName).toBeUndefined()
-      expect(snapshot[0].toolInput).toBeUndefined()
-      expect(snapshot[0].lastAssistantMessage).toBeUndefined()
-      expect(listener).toHaveBeenCalledTimes(1)
-      expect(listener).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            state: 'working',
-            prompt: 'parent codex',
-            agentType: 'codex'
-          })
-        })
-      )
-    } finally {
-      vi.useRealTimers()
-    }
+    ])
+    expect(listener).toHaveBeenLastCalledWith(parentStill)
   })
 
-  it('allows remote pane identity to change after the prior turn is done', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'done', prompt: 'parent codex', agentType: 'codex' }
-        },
-        'conn-1'
-      )
+  it('ignores nested remote done while the parent pane agent is still active', () => {
+    const { server, listener } = nestedInsideCodex({
+      state: 'done',
+      ...nestedClaude,
+      lastAssistantMessage: 'child finished'
+    })
 
-      vi.setSystemTime(1_100)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'real claude turn', agentType: 'claude' }
-        },
-        'conn-1'
-      )
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'working',
-          prompt: 'real claude turn',
-          agentType: 'claude',
-          receivedAt: 1_100
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
-    }
+    const snapshot = server.getStatusSnapshot()
+    expect(snapshot).toHaveLength(1)
+    expect(snapshot[0]).toMatchObject({
+      paneKey: PANE,
+      state: 'working',
+      prompt: 'parent codex',
+      agentType: 'codex',
+      receivedAt: 1_000,
+      stateStartedAt: 1_000
+    })
+    expect(snapshot[0].toolName).toBeUndefined()
+    expect(snapshot[0].toolInput).toBeUndefined()
+    expect(snapshot[0].lastAssistantMessage).toBeUndefined()
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenLastCalledWith(parentStill)
   })
 
-  it('allows stale active remote pane identity to change', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'old codex turn', agentType: 'codex' }
-        },
-        'conn-1'
-      )
-
-      vi.setSystemTime(1_000 + AGENT_STATUS_STALE_AFTER_MS + 1)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'new claude turn', agentType: 'claude' }
-        },
-        'conn-1'
-      )
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'working',
-          prompt: 'new claude turn',
-          agentType: 'claude',
-          receivedAt: 1_000 + AGENT_STATUS_STALE_AFTER_MS + 1
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
+  it.each([
+    {
+      name: 'allows remote pane identity to change after the prior turn is done',
+      prior: { state: 'done', prompt: 'parent codex' },
+      at: 1_100,
+      prompt: 'real claude turn'
+    },
+    {
+      name: 'allows stale active remote pane identity to change',
+      prior: { state: 'working', prompt: 'old codex turn' },
+      at: 1_000 + AGENT_STATUS_STALE_AFTER_MS + 1,
+      prompt: 'new claude turn'
     }
+  ])('$name', ({ prior, at, prompt }) => {
+    fakeNow()
+    const server = new AgentHookServer()
+    relay(server, { payload: { ...prior, agentType: 'codex' } })
+
+    vi.setSystemTime(at)
+    relay(server, { payload: { state: 'working', prompt, agentType: 'claude' } })
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ state: 'working', prompt, agentType: 'claude', receivedAt: at })
+    ])
   })
 
   it('lets remote Claude permission clear when matching approved tool execution starts', () => {
     const server = new AgentHookServer()
-    const waiting = parseAgentStatusPayload(
-      JSON.stringify({
-        state: 'waiting',
-        agentType: 'claude',
-        toolName: 'Bash',
-        toolInput: 'pnpm test'
-      })
-    )
-    const working = parseAgentStatusPayload(
-      JSON.stringify({
-        state: 'working',
-        agentType: 'claude',
-        toolName: 'Bash',
-        toolInput: 'pnpm test'
-      })
-    )
-    if (!waiting || !working) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
-
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        hookEventName: 'PermissionRequest',
-        toolAgentId: 'agent-subagent-a',
-        toolAgentType: 'Review',
-        payload: waiting
-      },
-      'conn-1'
-    )
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        hookEventName: 'PreToolUse',
-        toolUseId: 'toolu-approved-remote',
-        toolAgentId: 'agent-subagent-a',
-        toolAgentType: 'Review',
-        payload: working
-      },
-      'conn-1'
-    )
+    const bash = { agentType: 'claude', toolName: 'Bash', toolInput: 'pnpm test' }
+    const owner = { toolAgentId: 'agent-subagent-a', toolAgentType: 'Review' }
+    relay(server, {
+      ...owner,
+      hookEventName: 'PermissionRequest',
+      payload: parsed({ state: 'waiting', ...bash })
+    })
+    relay(server, {
+      ...owner,
+      hookEventName: 'PreToolUse',
+      toolUseId: 'toolu-approved-remote',
+      payload: parsed({ state: 'working', ...bash })
+    })
 
     expect(server.getStatusSnapshot()).toEqual([
       expect.objectContaining({
         paneKey: PANE,
         connectionId: 'conn-1',
         state: 'working',
-        agentType: 'claude',
-        toolName: 'Bash',
-        toolInput: 'pnpm test'
+        ...bash
       })
     ])
   })
 
-  it('drops envelopes whose payload state is not in AGENT_STATUS_STATES', () => {
-    const server = new AgentHookServer()
-    const listener = vi.fn()
-    server.setListener(listener)
-    // Why: bypass parseAgentStatusPayload with an invalid payload — ingestRemote is the trust boundary under test, not the parser.
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'nonsense', prompt: '', agentType: 'claude' }
-      },
-      'conn-1'
-    )
-    expect(listener).not.toHaveBeenCalled()
-  })
-
-  it('drops envelopes whose paneKey exceeds MAX_PANE_KEY_LEN', () => {
-    const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
+  // Why: these bypass parseAgentStatusPayload where needed — ingestRemote is the trust boundary under test, not the parser.
+  it.each<{ name: string; envelope: () => Partial<Envelope>; connectionId?: string }>([
+    {
+      name: 'drops envelopes whose payload state is not in AGENT_STATUS_STATES',
+      envelope: () => ({ payload: { state: 'nonsense', prompt: '', agentType: 'claude' } })
+    },
+    {
+      // 201 chars — one past the listener's 200-char cap.
+      name: 'drops envelopes whose paneKey exceeds MAX_PANE_KEY_LEN',
+      envelope: () => ({ paneKey: 'a'.repeat(201), payload: workingClaude() })
+    },
+    {
+      name: 'drops remote relay envelopes with legacy numeric paneKeys before cache mutation',
+      envelope: () => ({ paneKey: 'tab-1:0', payload: workingClaude() })
+    },
+    {
+      name: 'drops remote relay envelopes whose tabId disagrees with the paneKey tab',
+      envelope: () => ({ tabId: 'tab-other', payload: workingClaude() })
+    },
+    {
+      name: 'rejects whitespace-only connectionId',
+      envelope: () => ({ payload: workingClaude() }),
+      connectionId: '   '
+    },
+    {
+      name: 'rejects non-string tabId',
+      envelope: () => ({ tabId: 123 as unknown as string, payload: workingClaude() })
+    },
+    {
+      name: 'rejects empty paneKey after trim',
+      envelope: () => ({ paneKey: '   ', payload: workingClaude() })
     }
-    const listener = vi.fn()
-    server.setListener(listener)
-    // 201 chars — one past the listener's 200-char cap.
-    const oversized = 'a'.repeat(201)
-    server.ingestRemote(
-      { paneKey: oversized, tabId: 'tab-1', worktreeId: 'wt-1', payload },
-      'conn-1'
-    )
-    expect(listener).not.toHaveBeenCalled()
-  })
-
-  it('drops remote relay envelopes with legacy numeric paneKeys before cache mutation', () => {
-    const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
-    const listener = vi.fn()
-    server.setListener(listener)
-    server.ingestRemote(
-      { paneKey: 'tab-1:0', tabId: 'tab-1', worktreeId: 'wt-1', payload },
-      'conn-1'
-    )
+  ])('$name', ({ envelope, connectionId }) => {
+    const { server, listener } = listening()
+    relay(server, envelope(), connectionId)
     expect(listener).not.toHaveBeenCalled()
     expect(server.getStatusSnapshot()).toEqual([])
   })
 
   it('maps registered legacy numeric relay pane keys to stable pane keys', () => {
     const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
+    const payload = workingClaude()
     const listener = vi.fn()
     server.registerPaneKeyAlias('tab-1:0', PANE)
     server.setListener(listener)
-    server.ingestRemote(
-      { paneKey: 'tab-1:0', tabId: 'tab-1', worktreeId: 'wt-1', payload },
-      'conn-1'
-    )
+    relay(server, { paneKey: 'tab-1:0', payload })
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({
         paneKey: PANE,
@@ -517,122 +319,74 @@ describe('AgentHookServer ingestRemote', () => {
       })
     )
     expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({
-        paneKey: PANE,
-        tabId: 'tab-1',
-        state: 'working',
-        prompt: 'p'
-      })
+      expect.objectContaining({ paneKey: PANE, tabId: 'tab-1', state: 'working', prompt: 'p' })
     ])
-  })
-
-  it('drops remote relay envelopes whose tabId disagrees with the paneKey tab', () => {
-    const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
-    const listener = vi.fn()
-    server.setListener(listener)
-    server.ingestRemote(
-      { paneKey: PANE, tabId: 'tab-other', worktreeId: 'wt-1', payload },
-      'conn-1'
-    )
-    expect(listener).not.toHaveBeenCalled()
-    expect(server.getStatusSnapshot()).toEqual([])
-  })
-
-  it('rejects whitespace-only connectionId', () => {
-    const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
-    const listener = vi.fn()
-    server.setListener(listener)
-    server.ingestRemote({ paneKey: PANE, tabId: 'tab-1', worktreeId: 'wt-1', payload }, '   ')
-    expect(listener).not.toHaveBeenCalled()
-  })
-
-  it('rejects non-string tabId', () => {
-    const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
-    const listener = vi.fn()
-    server.setListener(listener)
-    server.ingestRemote(
-      { paneKey: PANE, tabId: 123 as unknown as string, worktreeId: 'wt-1', payload },
-      'conn-1'
-    )
-    expect(listener).not.toHaveBeenCalled()
-  })
-
-  it('rejects empty paneKey after trim', () => {
-    const server = new AgentHookServer()
-    const payload = parseAgentStatusPayload(
-      JSON.stringify({ state: 'working', prompt: 'p', agentType: 'claude' })
-    )
-    if (!payload) {
-      throw new Error('parseAgentStatusPayload returned null for a known-good fixture')
-    }
-    const listener = vi.fn()
-    server.setListener(listener)
-    server.ingestRemote({ paneKey: '   ', tabId: 'tab-1', worktreeId: 'wt-1', payload }, 'conn-1')
-    expect(listener).not.toHaveBeenCalled()
   })
 
   it('normalizes inner payload via normalizeAgentStatusPayload — clamps oversized prompt', () => {
     // Why: a buggy/malicious relay could forward an over-cap field, so ingestRemote re-runs the normalizer to enforce the AGENT_STATUS_MAX_FIELD_LENGTH cap at the trust boundary.
-    const server = new AgentHookServer()
-    const listener = vi.fn()
-    server.setListener(listener)
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', prompt: 'x'.repeat(500), agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    const { server, listener } = listening()
+    relay(server, {
+      payload: { state: 'working', prompt: 'x'.repeat(500), agentType: 'claude' }
+    })
     expect(listener).toHaveBeenCalledTimes(1)
-    const event = listener.mock.calls[0][0] as { payload: { prompt: string } }
-    expect(event.payload.prompt.length).toBe(200)
+    expect(listener.mock.calls[0][0].payload.prompt.length).toBe(200)
   })
 
   it('never falls back to the legacy writer for a run-capable peer', () => {
     const server = new AgentHookServer()
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        advertisedAgentStatusCapabilities: [],
-        payload: { state: 'working', prompt: 'unsupported peer', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relay(server, {
+      advertisedAgentStatusCapabilities: [],
+      payload: { state: 'working', prompt: 'unsupported peer', agentType: 'claude' }
+    })
     const olderPeerRow = server.getStatusSnapshot()[0]
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        advertisedAgentStatusCapabilities: [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY],
-        payload: { state: 'done', prompt: 'capable peer', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relay(server, {
+      advertisedAgentStatusCapabilities: [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY],
+      payload: { state: 'done', prompt: 'capable peer', agentType: 'claude' }
+    })
 
     expect(server.getStatusSnapshot()).toEqual([olderPeerRow])
+  })
+})
+
+describe('AgentHookServer AI Vault liveness identity', () => {
+  const vaultPane = makePaneKey('external-live', '11111111-1111-4111-8111-111111111111')
+  const providerSession = { key: 'session_id' as const, id: 'session-live' }
+
+  function seedLocalIdentity(server: AgentHookServer): void {
+    const payload = { state: 'working' as const, prompt: 'test', agentType: 'gemini' }
+    server.ingestRemote({ paneKey: vaultPane, providerSession, payload }, 'seed-connection')
+    server.ingestTerminalStatus({ paneKey: vaultPane, connectionId: null, payload })
+  }
+
+  it('retains provider identity after a live row is dismissed', () => {
+    const server = new AgentHookServer()
+    seedLocalIdentity(server)
+    server.dropStatusEntry(vaultPane)
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ connectionId: null, providerSession, providerSessionOnly: true })
+    ])
+    expect(server.getStatusChangeSnapshot()).toEqual([])
+  })
+
+  it('hydrates dismissed provider identity without reviving visible status', async () => {
+    const userDataPath = tempDir('quirky-ai-vault-liveness-')
+    const first = await startHookServer({ env: 'production', userDataPath })
+    seedLocalIdentity(first)
+    first.dropStatusEntry(vaultPane)
+    first.flushStatusPersistSync()
+    first.stop()
+
+    const second = await startHookServer({ env: 'production', userDataPath })
+    expect(second.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        providerSession,
+        providerSessionOnly: true,
+        restoredUnconfirmed: true
+      })
+    ])
+    expect(second.getStatusChangeSnapshot()).toEqual([])
   })
 })

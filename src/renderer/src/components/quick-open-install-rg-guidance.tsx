@@ -1,7 +1,7 @@
 import type React from 'react'
-import { useCallback, useRef, useState } from 'react'
 import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { useClipboardTextCopyFeedback } from '@/hooks/use-clipboard-text-copy-feedback'
 
 export type QuickOpenInstallRgGuidanceParts = {
   reason: string
@@ -47,54 +47,8 @@ export function QuickOpenInstallRgGuidance({
   command,
   guidance
 }: QuickOpenInstallRgGuidanceParts): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
-  const copiedResetTimerRef = useRef<number | null>(null)
-  // Why: clipboard IPC can resolve after this guidance unmounts; avoid
-  // starting a reset timer that will outlive the component.
-  const isMountedRef = useRef(false)
-
-  const clearCopiedResetTimer = useCallback((): void => {
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current)
-      copiedResetTimerRef.current = null
-    }
-  }, [])
-
-  const setCopyButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      isMountedRef.current = node !== null
-      if (node === null) {
-        clearCopiedResetTimer()
-      }
-    },
-    [clearCopiedResetTimer]
-  )
-
-  const handleCopy = useCallback(() => {
-    if (!command) {
-      return
-    }
-    // Why: use Electron's clipboard IPC instead of navigator.clipboard; the
-    // latter often fails silently in the renderer due to focus/permission
-    // quirks inside Radix dialogs. All other copy buttons in the app go
-    // through window.api.ui.writeClipboardText for consistency.
-    void window.api.ui
-      .writeClipboardText(command)
-      .then(() => {
-        if (!isMountedRef.current) {
-          return
-        }
-        clearCopiedResetTimer()
-        setCopied(true)
-        copiedResetTimerRef.current = window.setTimeout(() => {
-          copiedResetTimerRef.current = null
-          setCopied(false)
-        }, 1500)
-      })
-      .catch(() => {
-        /* best-effort */
-      })
-  }, [clearCopiedResetTimer, command])
+  const { copyText, status } = useClipboardTextCopyFeedback(command ?? '')
+  const copied = status === 'copied'
 
   return (
     <div className="px-4 py-5 text-sm text-muted-foreground space-y-3">
@@ -122,9 +76,8 @@ export function QuickOpenInstallRgGuidance({
         <div className="flex items-center gap-2 rounded border border-border bg-muted/50 px-3 py-2 font-mono text-xs text-foreground">
           <span className="flex-1 truncate">{command}</span>
           <button
-            ref={setCopyButtonRef}
             type="button"
-            onClick={handleCopy}
+            onClick={() => void copyText()}
             className="flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             aria-label={translate('auto.components.QuickOpen.73b44e7bde', 'Copy install command')}
           >

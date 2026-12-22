@@ -4,34 +4,30 @@ import {
   markRpcDeliveryUnknown
 } from '../../transport/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../transport/types'
-import { createFakeRpcClient } from '../bridge-host-test-fakes'
+import { createFakeRpcClient, rpcSuccess } from '../bridge-host-test-fakes'
+import { readError } from './bridge-page-client-test-harness'
 import { BRIDGE_MAX_MESSAGE_BYTES, BRIDGE_MAX_SUBSCRIPTIONS } from './bridge-caps'
 import { BRIDGE_PROTOCOL_VERSION } from './bridge-envelope'
 import { createFakeBridgePortPair, type BridgePortPair } from './bridge-port-pair-test-harness'
 
-/**
- * The page's client and the shell's host, over one FIFO per direction.
- *
- * That `createBridgeRpcClient` returns an `RpcClient` is the type system's job and it is already
- * done; what a test has to prove is that each member still means the same thing after a round trip,
- * because the screens above it cannot tell which client they are holding.
- */
-
-function success(id: string, result: unknown): RpcResponse {
-  return { id, ok: true, result, _meta: { runtimeId: 'runtime-a' } }
-}
-
-/** Narrows what a rejection handed back, so a test reads an error rather than asserting one. */
-function readError(thrown: unknown): Error {
-  if (!(thrown instanceof Error)) {
-    throw new Error(`expected an Error, got ${typeof thrown}`)
-  }
-  return thrown
-}
-
-async function ready(pair: BridgePortPair): Promise<BridgePortPair> {
+async function ready(pair = createFakeBridgePortPair()): Promise<BridgePortPair> {
   await pair.flush()
   return pair
+}
+
+async function requested(method = 'worktree.ps') {
+  const pair = await ready()
+  const answer = pair.client.sendRequest(method)
+  await pair.flush()
+  return { pair, answer }
+}
+
+async function subscribed(params: Record<string, unknown> = {}) {
+  const pair = await ready()
+  const onData = vi.fn()
+  const dispose = pair.client.subscribe('terminal.stream', params, onData)
+  await pair.flush()
+  return { pair, onData, dispose }
 }
 
 beforeEach(() => {
@@ -44,7 +40,7 @@ afterEach(() => {
 
 describe('bridge round trip: requests', () => {
   it('reaches the shell with the arity the page called with', async () => {
-    const pair = await ready(createFakeBridgePortPair())
+    const pair = await ready()
     void pair.client.sendRequest('worktree.ps')
     void pair.client.sendRequest('worktree.ps', { host: 'a' })
     void pair.client.sendRequest('worktree.ps', { host: 'a' }, { timeoutMs: 50 })
@@ -56,41 +52,34 @@ describe('bridge round trip: requests', () => {
     ])
   })
 
-  it('resolves the response the shell answered with, field for field', async () => {
-    const pair = await ready(createFakeBridgePortPair())
-    const answer = pair.client.sendRequest('worktree.ps')
+  async function expectResolved(response: RpcResponse): Promise<void> {
+    const { pair, answer } = await requested()
+    pair.rpc.requests[0]?.resolve(response)
     await pair.flush()
-    const response: RpcResponse = {
+    await expect(answer).resolves.toEqual(response)
+  }
+
+  it('resolves the response the shell answered with, field for field', async () => {
+    await expectResolved({
       id: 'shell-side-id',
       ok: true,
       result: { rows: [1, 2, 3] },
       streaming: true,
       _meta: { runtimeId: 'runtime-a' }
-    }
-    pair.rpc.requests[0]?.resolve(response)
-    await pair.flush()
-    await expect(answer).resolves.toEqual(response)
+    })
   })
 
   it('resolves a host failure, because a failure is data and not a rejection', async () => {
-    const pair = await ready(createFakeBridgePortPair())
-    const answer = pair.client.sendRequest('worktree.ps')
-    await pair.flush()
-    const failure: RpcResponse = {
+    await expectResolved({
       id: 'shell-side-id',
       ok: false,
       error: { code: 'not_found', message: 'no such worktree', data: { host: 'a' } },
       _meta: { runtimeId: 'runtime-a' }
-    }
-    pair.rpc.requests[0]?.resolve(failure)
-    await pair.flush()
-    await expect(answer).resolves.toEqual(failure)
+    })
   })
 
   it('rejects with the class, the code and the delivery mark the shell captured', async () => {
-    const pair = await ready(createFakeBridgePortPair())
-    const answer = pair.client.sendRequest('worktree.ps')
-    await pair.flush()
+    const { pair, answer } = await requested()
     class RpcTimeoutError extends Error {
       code = 'ETIMEDOUT'
     }
@@ -107,23 +96,18 @@ describe('bridge round trip: requests', () => {
   })
 
   it('reassembles a reply too big for one frame', async () => {
-    const pair = await ready(createFakeBridgePortPair())
-    const answer = pair.client.sendRequest('source-control.diff')
-    await pair.flush()
+    const { pair, answer } = await requested('source-control.diff')
     const result = { diff: 'z'.repeat(BRIDGE_MAX_MESSAGE_BYTES + 60_000) }
-    pair.rpc.requests[0]?.resolve(success('shell-side-id', result))
+    pair.rpc.requests[0]?.resolve(rpcSuccess('shell-side-id', result))
     await pair.flush()
-    await expect(answer).resolves.toEqual(success('shell-side-id', result))
+    await expect(answer).resolves.toEqual(rpcSuccess('shell-side-id', result))
     expect(pair.toPage.length).toBeGreaterThan(2)
   })
 })
 
 describe('bridge round trip: subscriptions', () => {
   it('streams what the shell emits and stops when the page disposes', async () => {
-    const pair = await ready(createFakeBridgePortPair())
-    const onData = vi.fn()
-    const dispose = pair.client.subscribe('terminal.stream', { terminal: 't' }, onData)
-    await pair.flush()
+    const { pair, onData, dispose } = await subscribed({ terminal: 't' })
     expect(pair.rpc.streams[0]?.method).toBe('terminal.stream')
     expect(pair.rpc.streams[0]?.params).toEqual({ terminal: 't' })
     pair.rpc.streams[0]?.emit({ type: 'data', chunk: 'hello' })
@@ -138,7 +122,7 @@ describe('bridge round trip: subscriptions', () => {
   })
 
   it('frees the page slot when the shell refuses the subscribe', async () => {
-    const pair = await ready(createFakeBridgePortPair())
+    const pair = await ready()
     const onData = vi.fn()
     const refuse = vi.spyOn(pair.rpc, 'subscribe').mockImplementation(() => {
       throw new Error('the terminal is gone')
@@ -149,11 +133,9 @@ describe('bridge round trip: subscriptions', () => {
     expect(pair.diagnostics).toEqual([
       { kind: 'stream-failed', error: expect.objectContaining({ message: 'the terminal is gone' }) }
     ])
-    // The shell's own message reaches the listener, the way the native client passes one through.
     expect(onData.mock.calls).toEqual([
       [{ type: 'error', message: 'the terminal is gone', error: expect.any(Error) }]
     ])
-    // A leaked slot is invisible until the page reaches its own cap, so that is where it is read.
     for (let index = 0; index < BRIDGE_MAX_SUBSCRIPTIONS; index += 1) {
       pair.client.subscribe('terminal.stream', {}, vi.fn())
     }
@@ -162,10 +144,7 @@ describe('bridge round trip: subscriptions', () => {
   })
 
   it('keeps a long stream alive, because the acks free the shell window', async () => {
-    const pair = await ready(createFakeBridgePortPair())
-    const onData = vi.fn()
-    pair.client.subscribe('terminal.stream', {}, onData)
-    await pair.flush()
+    const { pair, onData } = await subscribed()
     for (let batch = 0; batch < 8; batch += 1) {
       for (let frame = 0; frame < 50; frame += 1) {
         pair.rpc.streams[0]?.emit(`frame-${batch}-${frame}`)
@@ -177,10 +156,7 @@ describe('bridge round trip: subscriptions', () => {
   })
 
   it('ends the stream when the page never gets a chance to ack', async () => {
-    const pair = await ready(createFakeBridgePortPair())
-    const onData = vi.fn()
-    pair.client.subscribe('terminal.stream', {}, onData)
-    await pair.flush()
+    const { pair, onData } = await subscribed()
     for (let frame = 0; frame < 400; frame += 1) {
       pair.rpc.streams[0]?.emit(`frame-${frame}`)
     }
@@ -192,7 +168,7 @@ describe('bridge round trip: subscriptions', () => {
 
 describe('bridge round trip: notifications and state', () => {
   it('carries both notifies to the shell client, with the arity each was called with', async () => {
-    const pair = await ready(createFakeBridgePortPair())
+    const pair = await ready()
     pair.client.notifyForeground()
     pair.client.notifyForeground('app-resume')
     pair.client.updateTerminalSubscriptionViewport('terminal-a', { cols: 120, rows: 40 })
@@ -202,24 +178,15 @@ describe('bridge round trip: notifications and state', () => {
   })
 
   it('asks the shell to open a screen the page does not render', async () => {
-    const pair = await ready(createFakeBridgePortPair())
+    const pair = await ready()
     expect(pair.client.notifyNavigate('/h/host-a/session/wt-1?name=a+b')).toBe(true)
     await pair.flush()
     expect(pair.navigations).toEqual(['/h/host-a/session/wt-1?name=a+b'])
-    // One way: the page hears nothing back, and nothing about it reaches the shell's client.
     expect(pair.rpc.requests).toEqual([])
   })
 
-  /**
-   * The page's normalization and the host's are separate calls on the same rule, and the frame in
-   * between is the only place they could disagree.
-   *
-   * Two halves, because the first cannot see the second: the page normalizes before it posts, so
-   * over the client the host only ever receives an already-normalized URL and forwarding it raw
-   * would pass. The injected frame at the end is what holds the host to the rule on its own.
-   */
   it('asks the shell to open a URL outside the app, normalized once and the same on both sides', async () => {
-    const pair = await ready(createFakeBridgePortPair())
+    const pair = await ready()
     const inputs = [
       'https://github.com/stablyai/orca/pull/1',
       'ht\ntps://example.com',
@@ -232,7 +199,6 @@ describe('bridge round trip: notifications and state', () => {
       expect(pair.client.notifyExternalLink(url), url).toBe(true)
     }
     await pair.flush()
-    // Byte-equal to what the page put on the wire, read back off the frames rather than recomputed.
     const posted = pair.toShell
       .map((json: string) => JSON.parse(json))
       .filter((frame: { name?: string }) => frame.name === 'externalLink')
@@ -246,7 +212,6 @@ describe('bridge round trip: notifications and state', () => {
       'https://example.com/',
       'mailto:someone@example.com'
     ])
-    // The host's own half: a frame the page client never shaped, delivered straight to the host.
     pair.host.receive(
       JSON.stringify({
         v: BRIDGE_PROTOCOL_VERSION,
@@ -257,12 +222,11 @@ describe('bridge round trip: notifications and state', () => {
     )
     await pair.flush()
     expect(pair.externalLinks.at(-1)).toBe('https://example.com/b')
-    // One way: the page hears nothing back, and nothing about it reaches the shell's client.
     expect(pair.rpc.requests).toEqual([])
   })
 
   it('refuses a URL outside the grant without putting a frame on the wire', async () => {
-    const pair = await ready(createFakeBridgePortPair())
+    const pair = await ready()
     expect(pair.client.notifyExternalLink('javascript:alert(1)')).toBe(false)
     await pair.flush()
     expect(pair.externalLinks).toEqual([])
@@ -308,7 +272,6 @@ describe('bridge round trip: notifications and state', () => {
     expect(pair.diagnostics).toEqual([{ kind: 'state-out-of-order' }])
     expect(listener).not.toHaveBeenCalled()
     expect(pair.readToShell().filter((frame) => frame.type === 'ready').length).toBe(asked + 1)
-    // The fresh init is what re-primes the cache; the refused frame never touched it.
     expect(pair.client.getState()).toBe('connected')
     expect(pair.client.getGeneration?.()).toBe(2)
   })
@@ -316,7 +279,7 @@ describe('bridge round trip: notifications and state', () => {
 
 describe('bridge round trip: close', () => {
   it('settles pendings delivery-unknown, retires the streams, and leaves the shell client open', async () => {
-    const pair = await ready(createFakeBridgePortPair())
+    const pair = await ready()
     const closeShellClient = vi.spyOn(pair.rpc, 'close')
     const answer = pair.client.sendRequest('worktree.ps')
     pair.client.subscribe('terminal.stream', {}, vi.fn())

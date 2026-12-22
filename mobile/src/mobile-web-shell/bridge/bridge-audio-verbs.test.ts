@@ -1,13 +1,3 @@
-/**
- * Every audio verb `BRIDGE_NATIVE_VERB_NAMES` holds: what their schemas refuse, and what the
- * shell's capture answers. Named off the table rather than counted, because the count was four
- * until #22072 retired the wake-lock verb and a number in a header has nothing to hold it.
- *
- * The handler is driven through its engine seam rather than through `@quirky/expo-two-way-audio`,
- * for the reason the media verbs' device half is driven through one: the arms worth pinning — a
- * denied microphone, a ring that filled, a read after the capture ended — are exactly the ones a
- * simulator makes expensive, and none of them is a fact about Swift.
- */
 import { describe, expect, it } from 'vitest'
 import { MobileWebBundleRouteSchema } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
 import { MAX_DICTATION_AUDIO_CHUNK_BYTES } from '../../../../src/shared/rpc-contract/speech/speech-params'
@@ -29,7 +19,6 @@ import { BRIDGE_NATIVE_VERB_NAMES, BRIDGE_NATIVE_VERBS } from './bridge-native-v
 
 const AUDIO_VERBS = ['native.audio.start', 'native.audio.read', 'native.audio.stop'] as const
 
-/** An engine whose every call is a value a case can set, and whose events a case can fire. */
 function createTestEngine(
   overrides: Partial<{
     permission: NativeAudioEngine['requestPermission']
@@ -40,8 +29,6 @@ function createTestEngine(
   const microphone: ((bytes: Uint8Array) => void)[] = []
   const interruptions: ((kind: 'began' | 'ended' | 'blocked') => void)[] = []
   const log: string[] = []
-  /** The screen lock's calls, apart from the engine's own: whether the capture is holding is a
-   *  different question from what the engine was asked to do. */
   const screen: string[] = []
   const engine: NativeAudioEngine = {
     requestPermission: overrides.permission ?? (async () => 'granted'),
@@ -77,7 +64,6 @@ function createTestEngine(
     engine,
     log,
     screen,
-    /** How many handlers the engine is still calling. One per live capture, or a leak. */
     liveListeners: () => ({ microphone: microphone.length, interruptions: interruptions.length }),
     emit: (bytes: Uint8Array) => {
       for (const handler of microphone) {
@@ -109,20 +95,70 @@ function decode(base64: string): Uint8Array {
   return bytes
 }
 
+const DRAIN = { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES }
+const RATE = { sampleRate: 16_000 }
+const EMPTY_STOP = { base64: '', droppedBytes: 0 }
+
+function captureOf(overrides: Parameters<typeof createTestEngine>[0] = {}) {
+  const test = createTestEngine(overrides)
+  const capture = createNativeAudioCapture(test.engine)
+  return {
+    ...test,
+    capture,
+    start: () => capture.serve('native.audio.start', RATE),
+    stop: () => capture.serve('native.audio.stop', {}),
+    read: async (params = DRAIN) =>
+      audioReadResultSchema.parse(await capture.serve('native.audio.read', params))
+  }
+}
+
+async function capturing(overrides: Parameters<typeof createTestEngine>[0] = {}) {
+  const test = captureOf(overrides)
+  await test.start()
+  return test
+}
+
+function started(sampleRate = 16_000) {
+  return { started: true, sampleRate, permission: 'granted' }
+}
+
+const NOT_STARTED = { started: false, sampleRate: 16_000, permission: 'granted' }
+
+async function expectReadRefused(capture: ReturnType<typeof captureOf>['capture']): Promise<void> {
+  await expect(capture.serve('native.audio.read', { maxBytes: 1_024 })).rejects.toSatisfy(
+    (error: unknown) =>
+      error instanceof BridgeNativeVerbRefusedError && error.code === 'native_audio_not_capturing'
+  )
+}
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => {}
+  const promise = new Promise<void>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
+/** A permission prompt that stays up until the case answers it. */
+function heldPermission() {
+  const prompt = deferred()
+  const requesting = deferred()
+  const permission: NativeAudioEngine['requestPermission'] = async () => {
+    requesting.resolve()
+    await prompt.promise
+    return 'granted'
+  }
+  return { prompt, requesting, permission }
+}
+
 describe('the audio verbs in the table', () => {
   it('lists every audio verb the table holds, each under a name a manifest grant may carry', () => {
-    // AUDIO_VERBS is what every case below walks, so it has to be the table's audio rows and not a
-    // copy of them: a verb added to one and not the other would leave these cases pinning the old
-    // set while reading as coverage of the new one.
     expect(BRIDGE_NATIVE_VERB_NAMES.filter((name) => name.startsWith('native.audio.'))).toEqual([
       ...AUDIO_VERBS
     ])
     for (const verb of AUDIO_VERBS) {
       expect(BRIDGE_NATIVE_VERB_NAMES, verb).toContain(verb)
       expect(BRIDGE_NATIVE_VERBS[verb], verb).toBeDefined()
-      // The ruling-6a trap, pinned against the schema itself rather than against a copy of its
-      // regex: `native.audio.readChunk` is not a route that falls back to native, it is a bundle
-      // the phone refuses entire.
       expect(
         MobileWebBundleRouteSchema.safeParse({ pathname: '/h', grants: [verb] }).success,
         verb
@@ -139,379 +175,271 @@ describe('the audio verbs in the table', () => {
 })
 
 describe('what the audio schemas refuse', () => {
-  it('refuses a start with no rate, a rate off the grid, and an unknown param', () => {
-    expect(audioStartParamsSchema.safeParse({}).success).toBe(false)
-    expect(audioStartParamsSchema.safeParse({ sampleRate: 16_000.5 }).success).toBe(false)
-    expect(audioStartParamsSchema.safeParse({ sampleRate: 96_000 }).success).toBe(false)
-    expect(audioStartParamsSchema.safeParse({ sampleRate: 0 }).success).toBe(false)
-    expect(audioStartParamsSchema.safeParse({ sampleRate: 16_000, channels: 1 }).success).toBe(
+  it.each([
+    ['a start with no rate', audioStartParamsSchema, {}, false],
+    ['a rate off the grid', audioStartParamsSchema, { sampleRate: 16_000.5 }, false],
+    ['a rate over the grid', audioStartParamsSchema, { sampleRate: 96_000 }, false],
+    ['a zero rate', audioStartParamsSchema, { sampleRate: 0 }, false],
+    ['an unknown start param', audioStartParamsSchema, { ...RATE, channels: 1 }, false],
+    ['a plain start', audioStartParamsSchema, RATE, true],
+    ['an empty read', audioReadParamsSchema, { maxBytes: 0 }, false],
+    [
+      'a read past the ring',
+      audioReadParamsSchema,
+      { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES + 1 },
       false
-    )
-    expect(audioStartParamsSchema.safeParse({ sampleRate: 16_000 }).success).toBe(true)
-  })
-
-  it('holds a read to the ring, which is the largest audio chunk the host takes', () => {
-    expect(BRIDGE_AUDIO_RING_MAX_BYTES).toBe(MAX_DICTATION_AUDIO_CHUNK_BYTES)
-    expect(audioReadParamsSchema.safeParse({ maxBytes: 0 }).success).toBe(false)
-    expect(
-      audioReadParamsSchema.safeParse({ maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES + 1 }).success
-    ).toBe(false)
-    expect(audioReadParamsSchema.safeParse({ maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES }).success).toBe(
-      true
-    )
-  })
-
-  it('refuses a stop carrying anything', () => {
-    expect(audioStopParamsSchema.safeParse({ why: 'done' }).success).toBe(false)
-    expect(audioStopParamsSchema.safeParse({}).success).toBe(true)
-  })
-
-  it('declares a base64 field a full drain still fits in', () => {
-    expect(BRIDGE_AUDIO_READ_MAX_BASE64_CHARS).toBe(Math.ceil(BRIDGE_AUDIO_RING_MAX_BYTES / 3) * 4)
-    expect(
-      audioReadResultSchema.safeParse({
+    ],
+    ['a read of the whole ring', audioReadParamsSchema, DRAIN, true],
+    ['a stop carrying anything', audioStopParamsSchema, { why: 'done' }, false],
+    ['a plain stop', audioStopParamsSchema, {}, true],
+    [
+      'a read reply past the drain budget',
+      audioReadResultSchema,
+      {
         base64: 'A'.repeat(BRIDGE_AUDIO_READ_MAX_BASE64_CHARS + 1),
         droppedBytes: 0,
         recording: true,
         interruption: null
-      }).success
-    ).toBe(false)
+      },
+      false
+    ],
+    [
+      'a tail past the drain budget',
+      audioStopResultSchema,
+      {
+        stopped: true,
+        base64: 'A'.repeat(BRIDGE_AUDIO_READ_MAX_BASE64_CHARS + 1),
+        droppedBytes: 0
+      },
+      false
+    ],
+    [
+      'a tail that is not base64',
+      audioStopResultSchema,
+      { stopped: true, base64: 'not base64!', droppedBytes: 0 },
+      false
+    ]
+  ])('judges %s', (_name, schema, value, accepted) => {
+    expect(schema.safeParse(value).success).toBe(accepted)
+  })
+
+  it('holds a read to the ring, which is the largest audio chunk the host takes', () => {
+    expect(BRIDGE_AUDIO_RING_MAX_BYTES).toBe(MAX_DICTATION_AUDIO_CHUNK_BYTES)
+    expect(BRIDGE_AUDIO_READ_MAX_BASE64_CHARS).toBe(Math.ceil(BRIDGE_AUDIO_RING_MAX_BYTES / 3) * 4)
+  })
+
+  // the page updates over the air and the shell does not: an older one answers `stopped` alone
+  it('reads a reply from a shell too old to carry a tail', () => {
+    expect(audioStopResultSchema.parse({ stopped: true })).toEqual({
+      stopped: true,
+      ...EMPTY_STOP
+    })
   })
 })
 
 describe('the shell capture', () => {
   it('surfaces a denied microphone as data rather than as a throw', async () => {
-    const { engine, log } = createTestEngine({ permission: async () => 'denied' })
-    const capture = createNativeAudioCapture(engine)
-    await expect(capture.serve('native.audio.start', { sampleRate: 16_000 })).resolves.toEqual({
+    const test = captureOf({ permission: async () => 'denied' })
+    await expect(test.start()).resolves.toEqual({
       started: false,
       sampleRate: 16_000,
       permission: 'denied'
     })
-    // Nothing was opened, so nothing has to be torn down.
-    expect(log).toEqual([])
+    expect(test.log).toEqual([])
   })
 
-  it('surfaces an engine that would not open on a granted microphone', async () => {
-    const { engine } = createTestEngine({
-      open: async () => ({ opened: false, sampleRate: 16_000 })
-    })
-    const capture = createNativeAudioCapture(engine)
-    await expect(capture.serve('native.audio.start', { sampleRate: 16_000 })).resolves.toEqual({
-      started: false,
-      sampleRate: 16_000,
-      permission: 'granted'
-    })
-  })
-
-  it('answers the rate the device opened at, not the one that was asked for', async () => {
-    const { engine } = createTestEngine({
-      open: async () => ({ opened: true, sampleRate: 48_000 })
-    })
-    const capture = createNativeAudioCapture(engine)
-    await expect(capture.serve('native.audio.start', { sampleRate: 16_000 })).resolves.toEqual({
-      started: true,
-      sampleRate: 48_000,
-      permission: 'granted'
-    })
+  it.each([
+    [
+      'surfaces an engine that would not open on a granted microphone',
+      { opened: false, sampleRate: 16_000 },
+      NOT_STARTED
+    ],
+    [
+      'answers the rate the device opened at, not the one that was asked for',
+      { opened: true, sampleRate: 48_000 },
+      started(48_000)
+    ]
+  ])('%s', async (_name, opened, expected) => {
+    const test = captureOf({ open: async () => opened })
+    await expect(test.start()).resolves.toEqual(expected)
   })
 
   it('drains what the microphone produced, in order, and reports no drop', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    emit(pcm(1_024, 1))
-    emit(pcm(1_024, 2))
-    const read = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    expect(read.droppedBytes).toBe(0)
-    expect(read.recording).toBe(true)
-    expect(read.interruption).toBeNull()
-    expect(Array.from(decode(read.base64))).toEqual([
-      ...Array.from(pcm(1_024, 1)),
-      ...Array.from(pcm(1_024, 2))
-    ])
+    const test = await capturing()
+    test.emit(pcm(1_024, 1))
+    test.emit(pcm(1_024, 2))
+    const read = await test.read()
+    expect(read).toMatchObject({ droppedBytes: 0, recording: true, interruption: null })
+    expect(Array.from(decode(read.base64))).toEqual([...pcm(1_024, 1), ...pcm(1_024, 2)])
   })
 
   it('serves a partial drain from the front and keeps the rest for the next read', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    emit(pcm(3_000, 5))
-    const first = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: 1_200 })
-    )
-    const second = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
+    const test = await capturing()
+    test.emit(pcm(3_000, 5))
+    const first = await test.read({ maxBytes: 1_200 })
+    const second = await test.read()
     expect(decode(first.base64).byteLength).toBe(1_200)
     expect(decode(second.base64).byteLength).toBe(1_800)
     expect(Array.from(decode(second.base64))).toEqual(Array.from(pcm(3_000, 5).subarray(1_200)))
   })
 
+  // the newcomer is dropped, so what the page drains is never a splice of two moments
   it('rings at the budget and answers what it could not hold', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    // One byte short of the ring, then a chunk that cannot fit: the newcomer is dropped, so what
-    // the page drains is still contiguous audio and never a splice of two moments.
-    emit(pcm(BRIDGE_AUDIO_RING_MAX_BYTES - 1, 3))
-    emit(pcm(64, 4))
-    const read = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
+    const test = await capturing()
+    test.emit(pcm(BRIDGE_AUDIO_RING_MAX_BYTES - 1, 3))
+    test.emit(pcm(64, 4))
+    const read = await test.read()
     expect(decode(read.base64).byteLength).toBe(BRIDGE_AUDIO_RING_MAX_BYTES - 1)
     expect(read.droppedBytes).toBe(64)
-    // Cleared by the read that reported it: two reads must never count the same dropped byte.
-    const next = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    expect(next.droppedBytes).toBe(0)
+    expect((await test.read()).droppedBytes).toBe(0)
   })
 
   it('never holds more than the ring however many chunks arrive', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
+    const test = await capturing()
     for (let index = 0; index < 400; index += 1) {
-      emit(pcm(1_024, index))
+      test.emit(pcm(1_024, index))
     }
-    const read = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
+    const read = await test.read()
     expect(decode(read.base64).byteLength).toBeLessThanOrEqual(BRIDGE_AUDIO_RING_MAX_BYTES)
     expect(decode(read.base64).byteLength + read.droppedBytes).toBe(400 * 1_024)
   })
 
   it('carries an interruption on the next read and stops reporting it after', async () => {
-    const { engine, emit, interrupt } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    emit(pcm(256, 9))
-    interrupt('began')
-    const read = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
+    const test = await capturing()
+    test.emit(pcm(256, 9))
+    test.interrupt('began')
+    const read = await test.read()
     expect(read.interruption).toBe('began')
-    // The capture is gone, but the bytes it produced are still the page's to drain.
     expect(read.recording).toBe(false)
     expect(decode(read.base64).byteLength).toBe(256)
-    const next = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    expect(next.interruption).toBeNull()
+    expect((await test.read()).interruption).toBeNull()
   })
 
   it('keeps a capture the OS handed back, and ends the two it took away', async () => {
-    const { engine, interrupt } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    interrupt('ended')
-    const kept = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    // The kind still crosses — the page is told what happened — but the capture is still live, so
-    // the ring goes on filling and the page goes on draining it.
-    expect(kept.interruption).toBe('ended')
-    expect(kept.recording).toBe(true)
-    interrupt('blocked')
-    const lost = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    expect(lost.recording).toBe(false)
+    const test = await capturing()
+    test.interrupt('ended')
+    expect(await test.read()).toMatchObject({ interruption: 'ended', recording: true })
+    test.interrupt('blocked')
+    expect((await test.read()).recording).toBe(false)
   })
 
   it('refuses a read once the page has stopped', async () => {
-    const { engine } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    await expect(capture.serve('native.audio.stop', {})).resolves.toEqual({
-      stopped: true,
-      base64: '',
-      droppedBytes: 0
-    })
-    await expect(capture.serve('native.audio.read', { maxBytes: 1_024 })).rejects.toSatisfy(
-      (error: unknown) =>
-        error instanceof BridgeNativeVerbRefusedError && error.code === 'native_audio_not_capturing'
-    )
-    // A second stop is the state the page already has, not a fault.
-    await expect(capture.serve('native.audio.stop', {})).resolves.toEqual({
-      stopped: false,
-      base64: '',
-      droppedBytes: 0
-    })
+    const test = await capturing()
+    await expect(test.stop()).resolves.toEqual({ stopped: true, ...EMPTY_STOP })
+    await expectReadRefused(test.capture)
+    await expect(test.stop()).resolves.toEqual({ stopped: false, ...EMPTY_STOP })
   })
 
   it('refuses a read before any start', async () => {
-    const { engine } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await expect(capture.serve('native.audio.read', { maxBytes: 1_024 })).rejects.toSatisfy(
-      (error: unknown) =>
-        error instanceof BridgeNativeVerbRefusedError && error.code === 'native_audio_not_capturing'
-    )
+    await expectReadRefused(captureOf().capture)
   })
 
   it('takes the microphone off the moment a capture ends', async () => {
-    const { engine, emit, log } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    await capture.serve('native.audio.stop', {})
-    expect(log).toContain('end')
-    expect(log).toContain('microphone-off')
-    // A late event from an engine that has not finished shutting down reaches nothing.
-    emit(pcm(1_024, 1))
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    const read = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    expect(read.base64).toBe('')
+    const test = await capturing()
+    await test.stop()
+    expect(test.log).toContain('end')
+    expect(test.log).toContain('microphone-off')
+    test.emit(pcm(1_024, 1))
+    await test.start()
+    expect((await test.read()).base64).toBe('')
   })
 
+  // the page can navigate or fault mid-capture, and only the shell can notice
   it('replaces a capture a page left behind rather than refusing the new one', async () => {
-    // The page is a document that can navigate, fault or be swiped away mid-capture, and the shell
-    // is the only side that can notice. A second start therefore ends the first.
-    const { engine, emit, log } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    emit(pcm(2_048, 6))
-    await expect(capture.serve('native.audio.start', { sampleRate: 16_000 })).resolves.toEqual({
-      started: true,
-      sampleRate: 16_000,
-      permission: 'granted'
-    })
-    expect(log.filter((entry) => entry === 'end')).toHaveLength(1)
-    const read = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    expect(read.base64).toBe('')
+    const test = await capturing()
+    test.emit(pcm(2_048, 6))
+    await expect(test.start()).resolves.toEqual(started())
+    expect(test.log.filter((entry) => entry === 'end')).toHaveLength(1)
+    expect((await test.read()).base64).toBe('')
   })
 
+  // a reload under the OS prompt leaves two starts that both reach `listen()`
   it('leaves one capture behind when two starts race the permission prompt', async () => {
-    // A page can be reloaded while the OS prompt is up — the shell's own reason for replacing a
-    // capture rather than refusing one — and both starts then reach `listen()`. The second
-    // overwriting the first left the first's handlers subscribed for the app's lifetime, so the
-    // engine kept filling a ring nobody could read and `dispose` freed one of two.
-    const prompt: { release: () => void } = { release: () => {} }
-    const gate = new Promise<void>((resolve) => {
-      prompt.release = resolve
-    })
-    const { engine, log, liveListeners } = createTestEngine({
-      permission: async () => {
-        await gate
-        return 'granted'
-      }
-    })
-    const capture = createNativeAudioCapture(engine)
-    const first = capture.serve('native.audio.start', { sampleRate: 16_000 })
-    const second = capture.serve('native.audio.start', { sampleRate: 16_000 })
-    prompt.release()
+    const held = heldPermission()
+    const test = captureOf({ permission: held.permission })
+    const first = test.start()
+    const second = test.start()
+    held.prompt.resolve()
     await expect(first).resolves.toMatchObject({ started: true })
     await expect(second).resolves.toMatchObject({ started: true })
-    expect(liveListeners()).toEqual({ microphone: 1, interruptions: 1 })
-    capture.dispose()
-    expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
-    // Two captures were opened and both were ended: one by the replacement, one by the dispose.
-    expect(log.filter((entry) => entry === 'end')).toHaveLength(2)
+    expect(test.liveListeners()).toEqual({ microphone: 1, interruptions: 1 })
+    test.capture.dispose()
+    expect(test.liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
+    expect(test.log.filter((entry) => entry === 'end')).toHaveLength(2)
   })
 
   it('does not open a capture for a start that lands after the session ended', async () => {
-    const prompt = Promise.withResolvers<void>()
-    const requesting = Promise.withResolvers<void>()
+    const held = heldPermission()
     let opened = false
-    const { engine, liveListeners, log } = createTestEngine({
-      permission: async () => {
-        requesting.resolve()
-        await prompt.promise
-        return 'granted'
-      },
+    const test = captureOf({
+      permission: held.permission,
       open: async (sampleRate) => {
         opened = true
         return { opened: true, sampleRate }
       }
     })
-    const capture = createNativeAudioCapture(engine)
-    const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
-    await requesting.promise
-    capture.dispose()
-    prompt.resolve()
+    const pending = test.start()
+    await held.requesting.promise
+    test.capture.dispose()
+    held.prompt.resolve()
     await expect(pending).resolves.toMatchObject({ started: false })
-    expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
+    expect(test.liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
     expect(opened).toBe(false)
-    expect(log).not.toContain('end')
+    expect(test.log).not.toContain('end')
   })
 
   it('never opens the device for a start queued behind the session ending', async () => {
     let opens = 0
-    const { engine, log, liveListeners } = createTestEngine({
+    const test = captureOf({
       open: async (sampleRate) => {
         opens += 1
         return { opened: true, sampleRate }
       }
     })
-    const capture = createNativeAudioCapture(engine)
-    const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
-    capture.dispose()
+    const pending = test.start()
+    test.capture.dispose()
     await expect(pending).resolves.toMatchObject({ started: false, sampleRate: 16_000 })
     expect(opens).toBe(0)
-    expect(log).not.toContain('end')
-    expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
+    expect(test.log).not.toContain('end')
+    expect(test.liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
   })
 
   it('tears the device down for a start that lost the race after opening', async () => {
-    const prompt = Promise.withResolvers<void>()
-    const opening = Promise.withResolvers<void>()
-    const { engine, log, liveListeners } = createTestEngine({
+    const prompt = deferred()
+    const opening = deferred()
+    const test = captureOf({
       open: async (sampleRate) => {
         opening.resolve()
         await prompt.promise
         return { opened: true, sampleRate }
       }
     })
-    const capture = createNativeAudioCapture(engine)
-    const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
+    const pending = test.start()
     // starts queue behind the shared device, so dispose only once the open is under way
     await opening.promise
-    capture.dispose()
+    test.capture.dispose()
     prompt.resolve()
-    await expect(pending).resolves.toEqual({
-      started: false,
-      sampleRate: 16_000,
-      permission: 'granted'
-    })
-    expect(log.filter((entry) => entry === 'end')).toHaveLength(1)
-    expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
+    await expect(pending).resolves.toEqual(NOT_STARTED)
+    expect(test.log.filter((entry) => entry === 'end')).toHaveLength(1)
+    expect(test.liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
   })
 
   it('ends a capture a stop asked for while its start was still opening', async () => {
-    const prompt: { release: () => void } = { release: () => {} }
-    const gate = new Promise<void>((resolve) => {
-      prompt.release = resolve
-    })
-    const { engine, liveListeners } = createTestEngine({
-      permission: async () => {
-        await gate
-        return 'granted'
-      }
-    })
-    const capture = createNativeAudioCapture(engine)
-    const started = capture.serve('native.audio.start', { sampleRate: 16_000 })
-    const stopped = capture.serve('native.audio.stop', {})
-    prompt.release()
-    await started
-    // The stop runs after the start it followed, so it ends the capture that start opened rather
-    // than finding nothing and leaving a live microphone behind it.
-    await expect(stopped).resolves.toEqual({ stopped: true, base64: '', droppedBytes: 0 })
-    expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
+    const held = heldPermission()
+    const test = captureOf({ permission: held.permission })
+    const pending = test.start()
+    const stopped = test.stop()
+    held.prompt.resolve()
+    await pending
+    await expect(stopped).resolves.toEqual({ stopped: true, ...EMPTY_STOP })
+    expect(test.liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
   })
 
   it('ends the capture when the page session does', async () => {
-    const { engine, log } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    capture.dispose()
-    expect(log).toContain('end')
-    await expect(capture.serve('native.audio.read', { maxBytes: 16 })).rejects.toBeInstanceOf(
+    const test = await capturing()
+    test.capture.dispose()
+    expect(test.log).toContain('end')
+    await expect(test.capture.serve('native.audio.read', { maxBytes: 16 })).rejects.toBeInstanceOf(
       BridgeNativeVerbRefusedError
     )
   })
@@ -519,136 +447,83 @@ describe('the shell capture', () => {
 
 describe('the screen the shell holds awake while it is capturing', () => {
   it('takes the screen on a start and gives it back on a stop', async () => {
-    const { engine, screen } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    expect(screen).toEqual(['+'])
-    await capture.serve('native.audio.stop', {})
-    expect(screen).toEqual(['+', '-'])
+    const test = await capturing()
+    expect(test.screen).toEqual(['+'])
+    await test.stop()
+    expect(test.screen).toEqual(['+', '-'])
   })
 
   it('gives it back when the page session ends with a capture still open', async () => {
-    const { engine, screen } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    capture.dispose()
-    expect(screen).toEqual(['+', '-'])
+    const test = await capturing()
+    test.capture.dispose()
+    expect(test.screen).toEqual(['+', '-'])
   })
 
   it('holds nothing for a start the device refused', async () => {
-    const { engine, screen } = createTestEngine({ permission: async () => 'denied' })
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    expect(screen).toEqual([])
+    expect((await capturing({ permission: async () => 'denied' })).screen).toEqual([])
   })
 
   it('gives it back when the engine throws after the capture is open', async () => {
-    const { engine, screen } = createTestEngine({
+    const test = captureOf({
       begin: () => {
         throw new Error('the audio engine would not start')
       }
     })
-    const capture = createNativeAudioCapture(engine)
-    await expect(capture.serve('native.audio.start', { sampleRate: 16_000 })).rejects.toThrow(
-      'would not start'
-    )
-    // The throw leaves no capture behind, so it leaves no screen held either.
-    expect(screen).toEqual(['+', '-'])
+    await expect(test.start()).rejects.toThrow('would not start')
+    expect(test.screen).toEqual(['+', '-'])
   })
 
   it('does not take it twice when a second start replaces the first', async () => {
-    const { engine, screen } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    // The replacement ends the first capture and opens its own: one tag out at a time, never two
-    // activations the second of which nothing will ever give back.
-    expect(screen).toEqual(['+', '-', '+'])
-    capture.dispose()
-    expect(screen).toEqual(['+', '-', '+', '-'])
+    const test = await capturing()
+    await test.start()
+    expect(test.screen).toEqual(['+', '-', '+'])
+    test.capture.dispose()
+    expect(test.screen).toEqual(['+', '-', '+', '-'])
   })
 })
 
 describe('the tail the stop reply carries', () => {
+  async function stopResult(test: ReturnType<typeof captureOf>) {
+    return audioStopResultSchema.parse(await test.stop())
+  }
+
   it('answers with everything the ring still held', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
+    const test = await capturing()
     const tail = pcm(12_288, 11)
-    emit(tail)
-    const stopped = audioStopResultSchema.parse(await capture.serve('native.audio.stop', {}))
+    test.emit(tail)
+    const stopped = await stopResult(test)
     expect(stopped.stopped).toBe(true)
     expect(Array.from(decode(stopped.base64))).toEqual(Array.from(tail))
     expect(stopped.droppedBytes).toBe(0)
   })
 
   it('hands a byte to the read or to the stop, never to both and never to neither', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
+    const test = await capturing()
     const spoken = pcm(2_048, 3)
-    emit(spoken)
-    const read = audioReadResultSchema.parse(
-      await capture.serve('native.audio.read', { maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES })
-    )
-    // What the microphone produced between that read and the stop, which is the audio no timer is
-    // ever coming for.
+    test.emit(spoken)
+    const read = await test.read()
     const after = pcm(1_024, 7)
-    emit(after)
-    const stopped = audioStopResultSchema.parse(await capture.serve('native.audio.stop', {}))
+    test.emit(after)
+    const stopped = await stopResult(test)
     expect(Array.from(decode(read.base64))).toEqual(Array.from(spoken))
     expect(Array.from(decode(stopped.base64))).toEqual(Array.from(after))
   })
 
   it('carries what the ring refused since the last read', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    emit(pcm(BRIDGE_AUDIO_RING_MAX_BYTES))
-    emit(pcm(2_048))
-    const stopped = audioStopResultSchema.parse(await capture.serve('native.audio.stop', {}))
-    expect(stopped.droppedBytes).toBe(2_048)
+    const test = await capturing()
+    test.emit(pcm(BRIDGE_AUDIO_RING_MAX_BYTES))
+    test.emit(pcm(2_048))
+    expect((await stopResult(test)).droppedBytes).toBe(2_048)
   })
 
   it('answers no tail for a session that was not capturing', async () => {
-    const { engine } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    const stopped = audioStopResultSchema.parse(await capture.serve('native.audio.stop', {}))
-    expect(stopped).toEqual({ stopped: false, base64: '', droppedBytes: 0 })
+    expect(await stopResult(captureOf())).toEqual({ stopped: false, ...EMPTY_STOP })
   })
 
   it('leaves nothing behind for a second stop to answer with', async () => {
-    const { engine, emit } = createTestEngine()
-    const capture = createNativeAudioCapture(engine)
-    await capture.serve('native.audio.start', { sampleRate: 16_000 })
-    emit(pcm(512, 5))
-    await capture.serve('native.audio.stop', {})
-    const again = audioStopResultSchema.parse(await capture.serve('native.audio.stop', {}))
-    expect(again).toEqual({ stopped: false, base64: '', droppedBytes: 0 })
-  })
-
-  it('reads a reply from a shell too old to carry a tail', () => {
-    // The page updates over the air and the shell does not, so the page parses a stop reply from a
-    // build that answers `stopped` alone. It loses that dictation's tail; it must not lose the
-    // stop, which is what a required field would have cost.
-    expect(audioStopResultSchema.parse({ stopped: true })).toEqual({
-      stopped: true,
-      base64: '',
-      droppedBytes: 0
-    })
-  })
-
-  it('bounds the tail by the same budget a read is bounded by', () => {
-    expect(
-      audioStopResultSchema.safeParse({
-        stopped: true,
-        base64: 'A'.repeat(BRIDGE_AUDIO_READ_MAX_BASE64_CHARS + 1),
-        droppedBytes: 0
-      }).success
-    ).toBe(false)
-    expect(
-      audioStopResultSchema.safeParse({ stopped: true, base64: 'not base64!', droppedBytes: 0 })
-        .success
-    ).toBe(false)
+    const test = await capturing()
+    test.emit(pcm(512, 5))
+    await test.stop()
+    expect(await stopResult(test)).toEqual({ stopped: false, ...EMPTY_STOP })
   })
 })

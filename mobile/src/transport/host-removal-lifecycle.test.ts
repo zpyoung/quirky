@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const removeHostMock = vi.hoisted(() => vi.fn())
-const unregisterPushMock = vi.hoisted(() => vi.fn(async () => vi.fn()))
-const forgetUpdateFailuresMock = vi.hoisted(() => vi.fn(async () => undefined))
-const deletePageCacheMock = vi.hoisted(() => vi.fn(async () => undefined))
+const unregisterPushMock = vi.hoisted(() => vi.fn(async (_hostId: string) => vi.fn()))
+const forgetUpdateFailuresMock = vi.hoisted(() => vi.fn(async (_hostId: string) => undefined))
+const deletePageCacheMock = vi.hoisted(() => vi.fn(async (_hostId: string) => undefined))
 const wipeHostStoreMock = vi.hoisted(() => vi.fn(async (_hostId: string) => undefined))
 vi.mock('../device-store/device-store', () => ({ wipeHostStore: wipeHostStoreMock }))
 
@@ -23,26 +23,28 @@ vi.mock('../mobile-web-shell/removed-host-shell-cache', () => ({
 import { removeHostAndCloseClient } from './host-removal-lifecycle'
 
 describe('host removal lifecycle', () => {
+  const storageFailure = new Error('storage unavailable')
+
   beforeEach(() => {
-    removeHostMock.mockReset()
+    removeHostMock.mockReset().mockResolvedValue(undefined)
     unregisterPushMock.mockClear()
     forgetUpdateFailuresMock.mockClear()
     deletePageCacheMock.mockClear()
   })
 
   it('closes the client only after metadata removal commits', async () => {
-    let commitRemoval: (() => void) | null = null
+    let commitRemoval!: () => void
     removeHostMock.mockReturnValue(new Promise<void>((resolve) => (commitRemoval = resolve)))
     const closeHostClient = vi.fn()
     const removal = removeHostAndCloseClient('host-1', closeHostClient)
     expect(closeHostClient).not.toHaveBeenCalled()
-    commitRemoval?.()
+    commitRemoval()
     await removal
     expect(closeHostClient).toHaveBeenCalledWith('host-1')
   })
 
   it('keeps the client open when metadata removal fails', async () => {
-    removeHostMock.mockRejectedValue(new Error('storage unavailable'))
+    removeHostMock.mockRejectedValue(storageFailure)
     const closeHostClient = vi.fn()
     await expect(removeHostAndCloseClient('host-1', closeHostClient)).rejects.toThrow(
       'storage unavailable'
@@ -51,7 +53,6 @@ describe('host removal lifecycle', () => {
   })
 
   it('drops the gateway push registration before the credentials it needs are gone', async () => {
-    removeHostMock.mockResolvedValue(undefined)
     await removeHostAndCloseClient('host-1', vi.fn())
     expect(unregisterPushMock).toHaveBeenCalledWith('host-1')
     expect(unregisterPushMock.mock.invocationCallOrder[0]).toBeLessThan(
@@ -60,19 +61,17 @@ describe('host removal lifecycle', () => {
   })
 
   it("forgets the host's recorded update failures once it is gone", async () => {
-    removeHostMock.mockResolvedValue(undefined)
     await removeHostAndCloseClient('host-1', vi.fn())
     expect(forgetUpdateFailuresMock).toHaveBeenCalledWith('host-1')
   })
 
   it('keeps them while the host is still paired', async () => {
-    removeHostMock.mockRejectedValue(new Error('storage unavailable'))
+    removeHostMock.mockRejectedValue(storageFailure)
     await expect(removeHostAndCloseClient('host-1', vi.fn())).rejects.toThrow()
     expect(forgetUpdateFailuresMock).not.toHaveBeenCalled()
   })
 
   it('still closes the client when forgetting them fails', async () => {
-    removeHostMock.mockResolvedValue(undefined)
     forgetUpdateFailuresMock.mockRejectedValueOnce(new Error('disk'))
     const closeHostClient = vi.fn()
     await removeHostAndCloseClient('host-1', closeHostClient)
@@ -80,10 +79,9 @@ describe('host removal lifecycle', () => {
   })
 
   it("deletes the host's page cache once it is gone, and keeps it while it is still paired", async () => {
-    removeHostMock.mockRejectedValueOnce(new Error('storage unavailable'))
+    removeHostMock.mockRejectedValueOnce(storageFailure)
     await expect(removeHostAndCloseClient('host-1', vi.fn())).rejects.toThrow()
     expect(deletePageCacheMock).not.toHaveBeenCalled()
-    removeHostMock.mockResolvedValue(undefined)
     await removeHostAndCloseClient('host-1', vi.fn())
     expect(deletePageCacheMock).toHaveBeenCalledWith('host-1')
     expect(removeHostMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
@@ -92,7 +90,6 @@ describe('host removal lifecycle', () => {
   })
 
   it('still removes the host when its page cache cannot be deleted', async () => {
-    removeHostMock.mockResolvedValue(undefined)
     deletePageCacheMock.mockRejectedValueOnce(new Error('disk'))
     const closeHostClient = vi.fn()
     await expect(removeHostAndCloseClient('host-1', closeHostClient)).resolves.toBeUndefined()

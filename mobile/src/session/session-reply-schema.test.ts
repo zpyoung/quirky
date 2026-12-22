@@ -43,10 +43,7 @@ import {
 } from './session-read-reply-schema'
 import { sessionCreatedTerminalTabSchema } from './session-write-reply-schema'
 
-// One suite per claim the session schemas make. The three kinds of case here are the three kinds of
-// decision the schemas encode: a member a consumer reads unguarded is required, an arm set a reader
-// compares against degrades rather than refusing, and a reply whose arms need different members is
-// declared as variants.
+// A member read unguarded is required, a compared arm set degrades, differing arms are variants.
 
 function reads<T>(schema: z.ZodType<T, unknown>, value: unknown): T {
   const parsed = schema.safeParse(value)
@@ -60,18 +57,19 @@ function refuses(schema: z.ZodType<unknown, unknown>, value: unknown): boolean {
   return !schema.safeParse(value).success
 }
 
+function expectRefused(schema: z.ZodType<unknown, unknown>, ...values: unknown[]): void {
+  expect(values.filter((value) => !refuses(schema, value))).toEqual([])
+}
+
 describe('required members', () => {
   it('requires the upload slot the chunk loop is addressed to', () => {
     expect(reads(clipboardImageUploadSlotSchema, { uploadId: 'u-1' }).uploadId).toBe('u-1')
-    expect(refuses(clipboardImageUploadSlotSchema, {})).toBe(true)
-    expect(refuses(clipboardImageUploadSlotSchema, { uploadId: 7 })).toBe(true)
-    expect(refuses(clipboardImageUploadSlotSchema, null)).toBe(true)
+    expectRefused(clipboardImageUploadSlotSchema, {}, { uploadId: 7 }, null)
   })
 
   it('requires the commit path to be a string', () => {
     expect(reads(clipboardImagePathSchema, '/tmp/a.png')).toBe('/tmp/a.png')
-    expect(refuses(clipboardImagePathSchema, { path: '/tmp/a.png' })).toBe(true)
-    expect(refuses(clipboardImagePathSchema, undefined)).toBe(true)
+    expectRefused(clipboardImagePathSchema, { path: '/tmp/a.png' }, undefined)
   })
 
   it('reads the two clipboard legs whose body nothing reads', () => {
@@ -83,9 +81,12 @@ describe('required members', () => {
   it('requires a created terminal to name the handle the prompt is sent to', () => {
     const tab = { id: 'tab-1', type: 'terminal', title: 'codex', terminal: 'terminal-1' }
     expect(reads(reviewCreatedTerminalSchema, { tab }).terminal).toBe('terminal-1')
-    expect(refuses(reviewCreatedTerminalSchema, {})).toBe(true)
-    expect(refuses(reviewCreatedTerminalSchema, { tab: { ...tab, terminal: '' } })).toBe(true)
-    expect(refuses(reviewCreatedTerminalSchema, { tab: { ...tab, id: '' } })).toBe(true)
+    expectRefused(
+      reviewCreatedTerminalSchema,
+      {},
+      { tab: { ...tab, terminal: '' } },
+      { tab: { ...tab, id: '' } }
+    )
   })
 
   it('requires the strip to be able to address the tab a New Tab create seated', () => {
@@ -93,8 +94,7 @@ describe('required members', () => {
     const created = reads(sessionCreatedTerminalTabSchema, { tab })
     expect(created.id).toBe('tab-9')
     expect(created.terminal).toBe('terminal-9')
-    expect(refuses(sessionCreatedTerminalTabSchema, {})).toBe(true)
-    expect(refuses(sessionCreatedTerminalTabSchema, { tab: { ...tab, id: '' } })).toBe(true)
+    expectRefused(sessionCreatedTerminalTabSchema, {}, { tab: { ...tab, id: '' } })
     // A create that answered some other tab kind would be spread into the strip as a terminal.
     expect(refuses(sessionCreatedTerminalTabSchema, { tab: { ...tab, type: 'markdown' } })).toBe(
       true
@@ -124,8 +124,7 @@ describe('required members', () => {
       ]
     })
     expect(tabs).toEqual([{ id: 'tab-1', terminal: 'terminal-1', title: 'Terminal' }])
-    expect(refuses(reviewTerminalTabsSchema, {})).toBe(true)
-    expect(refuses(reviewTerminalTabsSchema, { tabs: 'none' })).toBe(true)
+    expectRefused(reviewTerminalTabsSchema, {}, { tabs: 'none' })
   })
 
   it('requires the three compare members every summary line reads', () => {
@@ -134,12 +133,10 @@ describe('required members', () => {
       'origin/main'
     )
     for (const missing of ['baseRef', 'compareRef', 'changedFiles']) {
-      const partial: Record<string, unknown> = { ...summary }
-      delete partial[missing]
-      expect(refuses(branchCompareProjectionSchema, { summary: partial, entries: [] })).toBe(true)
+      const partial = { ...summary, [missing]: undefined }
+      expectRefused(branchCompareProjectionSchema, { summary: partial, entries: [] })
     }
-    expect(refuses(branchCompareProjectionSchema, { summary })).toBe(true)
-    expect(refuses(branchCompareProjectionSchema, { summary, entries: {} })).toBe(true)
+    expectRefused(branchCompareProjectionSchema, { summary }, { summary, entries: {} })
   })
 
   it('requires each committed change to have a path and a status it can draw', () => {
@@ -162,7 +159,7 @@ describe('required members', () => {
     for (const missing of ['content', 'version', 'isDirty']) {
       const partial: Record<string, unknown> = { ...doc }
       delete partial[missing]
-      expect(refuses(markdownTabDocumentSchema, partial)).toBe(true)
+      expectRefused(markdownTabDocumentSchema, partial)
     }
     expect(reads(markdownTabDocumentSchema, { ...doc, editable: 'yes' }).editable).toBeUndefined()
   })
@@ -172,8 +169,7 @@ describe('required members', () => {
       terminals: [{ handle: 'h1', title: 'One' }, { title: 'no handle' }]
     })
     expect(inventory.terminals).toEqual([{ handle: 'h1', title: 'One' }])
-    expect(refuses(sessionTerminalInventorySchema, {})).toBe(true)
-    expect(refuses(sessionTerminalInventorySchema, { terminals: null })).toBe(true)
+    expectRefused(sessionTerminalInventorySchema, {}, { terminals: null })
   })
 
   it('requires the repo list, and keeps only rows a worktree can be matched against', () => {
@@ -182,14 +178,12 @@ describe('required members', () => {
         repos: [{ id: 'repo-1', connectionId: null }, { path: '/x' }]
       })
     ).toEqual([{ id: 'repo-1', connectionId: null }])
-    expect(refuses(runtimeRepoListSchema, {})).toBe(true)
-    expect(refuses(runtimeRepoListSchema, { repos: 'one' })).toBe(true)
+    expectRefused(runtimeRepoListSchema, {}, { repos: 'one' })
   })
 
   it('requires detected agents to be an array the loader can spread', () => {
     expect(reads(detectedAgentsSchema, ['codex', 'claude'])).toEqual(['codex', 'claude'])
-    expect(refuses(detectedAgentsSchema, 'codex')).toBe(true)
-    expect(refuses(detectedAgentsSchema, null)).toBe(true)
+    expectRefused(detectedAgentsSchema, 'codex', null)
   })
 
   it('requires files to be a list when present, and reads absence as no suggestions', () => {
@@ -203,14 +197,13 @@ describe('required members', () => {
 
   it('requires the open verdict the tap routes on', () => {
     expect(reads(fileTapOpenedSchema, { opened: true }).opened).toBe(true)
-    expect(refuses(fileTapOpenedSchema, {})).toBe(true)
-    expect(refuses(fileTapOpenedSchema, { opened: 1 })).toBe(true)
+    expectRefused(fileTapOpenedSchema, {}, { opened: 1 })
   })
 
   it('requires the browser tab payload but not the page id inside it', () => {
     expect(reads(browserTabCreatedSchema, { browserPageId: 'p1' }).browserPageId).toBe('p1')
     expect(reads(browserTabCreatedSchema, {}).browserPageId).toBeUndefined()
-    expect(refuses(browserTabCreatedSchema, null)).toBe(true)
+    expectRefused(browserTabCreatedSchema, null)
   })
 
   it('reads the resume repin through its guards, absence included', () => {
@@ -219,7 +212,7 @@ describe('required members', () => {
     expect(
       reads(aiVaultResumePreparationSchema, { useRealCodexHome: true })?.useRealCodexHome
     ).toBe(true)
-    expect(refuses(aiVaultResumePreparationSchema, 'repinned')).toBe(true)
+    expectRefused(aiVaultResumePreparationSchema, 'repinned')
   })
 
   it('reads a worktree record it cannot parse as no record, the way main did', () => {
@@ -228,13 +221,13 @@ describe('required members', () => {
     expect(
       reads(sessionWorktreeRecordSchema, { worktree: { displayName: 'wt' } })?.displayName
     ).toBe('wt')
-    expect(refuses(sessionWorktreeRecordSchema, 7)).toBe(true)
+    expectRefused(sessionWorktreeRecordSchema, 7)
   })
 
   it('reads the quick-command member through the container, and refuses a bare reply', () => {
     expect(reads(terminalQuickCommandsSchema, { terminalQuickCommands: [] })).toEqual([])
     expect(reads(terminalQuickCommandsSchema, null)).toBeUndefined()
-    expect(refuses(terminalQuickCommandsSchema, 'commands')).toBe(true)
+    expectRefused(terminalQuickCommandsSchema, 'commands')
   })
 
   it('requires the review notes container but neither member inside it', () => {
@@ -245,32 +238,25 @@ describe('required members', () => {
     expect(
       reads(reviewWorktreeMetadataSchema, { worktree: { diffComments: [1] } }).diffComments
     ).toEqual([1])
-    expect(refuses(reviewWorktreeMetadataSchema, null)).toBe(true)
+    expectRefused(reviewWorktreeMetadataSchema, null)
   })
 })
 
 describe('degrading arm sets', () => {
-  it('reads a known check status, degrades one it does not know, and defaults absence', () => {
-    const review = { provider: 'github', number: 7 }
-    expect(reads(hostedReviewForBranchSchema, { ...review, status: 'success' })?.status).toBe(
-      'success'
-    )
-    expect(reads(hostedReviewForBranchSchema, { ...review, status: 'flaky' })?.status).toBe(
-      'pending'
-    )
-    expect(reads(hostedReviewForBranchSchema, review)?.status).toBe('pending')
-  })
+  const review = { provider: 'github', number: 7 }
 
-  it('reads a known mergeable state, degrades one it does not know, and defaults absence', () => {
-    const review = { provider: 'github', number: 7 }
-    expect(
-      reads(hostedReviewForBranchSchema, { ...review, mergeable: 'CONFLICTING' })?.mergeable
-    ).toBe('CONFLICTING')
-    expect(reads(hostedReviewForBranchSchema, { ...review, mergeable: 'BEHIND' })?.mergeable).toBe(
-      'UNKNOWN'
-    )
-    expect(reads(hostedReviewForBranchSchema, review)?.mergeable).toBe('UNKNOWN')
-  })
+  it.each([
+    ['check status', 'status', 'success', 'flaky', 'pending'],
+    ['mergeable state', 'mergeable', 'CONFLICTING', 'BEHIND', 'UNKNOWN']
+  ] as const)(
+    'reads a known %s, degrades one it does not know, and defaults absence',
+    (_name, member, known, unknown, fallback) => {
+      const read = (value: object) => reads(hostedReviewForBranchSchema, value)?.[member]
+      expect(read({ ...review, [member]: known })).toBe(known)
+      expect(read({ ...review, [member]: unknown })).toBe(fallback)
+      expect(read(review)).toBe(fallback)
+    }
+  )
 
   it('reads a provider it does not know as no review rather than as an arm', () => {
     expect(reads(hostedReviewForBranchSchema, { provider: 'gitlab', number: 3 })?.provider).toBe(
@@ -281,21 +267,19 @@ describe('degrading arm sets', () => {
     expect(reads(hostedReviewForBranchSchema, null)).toBeNull()
   })
 
-  // Why these three degrade on a NON-STRING too: `openEnum` is `z.enum(...).or(z.string()...)`,
-  // so it refuses a number where main mapped it to the conservative arm. Swapping these to
-  // `openEnum(..., fallback).optional()` keeps every other test green and flips exactly these.
-  it('degrades a non-string check status to pending rather than refusing the review', () => {
-    const review = { provider: 'github', number: 7 }
-    expect(reads(hostedReviewForBranchSchema, { ...review, status: 3 })?.status).toBe('pending')
-    expect(reads(hostedReviewForBranchSchema, { ...review, status: null })?.status).toBe('pending')
-  })
-
-  it('degrades a non-string mergeable state to UNKNOWN rather than refusing the review', () => {
-    const review = { provider: 'github', number: 7 }
-    expect(reads(hostedReviewForBranchSchema, { ...review, mergeable: 3 })?.mergeable).toBe(
-      'UNKNOWN'
-    )
-  })
+  // `openEnum` alone would refuse a non-string where the conservative arm is wanted.
+  it.each([
+    ['check status', 'status', [3, null], 'pending'],
+    ['mergeable state', 'mergeable', [3], 'UNKNOWN']
+  ] as const)(
+    'degrades a non-string %s rather than refusing the review',
+    (_name, member, values, fallback) => {
+      for (const value of values) {
+        const read = reads(hostedReviewForBranchSchema, { ...review, [member]: value })
+        expect(read?.[member]).toBe(fallback)
+      }
+    }
+  )
 
   it('degrades a non-string PR checksStatus to pending rather than refusing the PR', () => {
     const found = reads(githubPrForBranchSchema, {
@@ -318,9 +302,7 @@ describe('degrading arm sets', () => {
   })
 })
 
-// The other half of the same decision: where main DROPPED the row or block rather than mapping it
-// to an arm, the arm set stays closed and required. Defaulting these would invent a status the host
-// never sent, so the row leaving is the honest answer.
+// A dropped row is honest where defaulting would invent a status the host never sent.
 describe('closed arm sets drop rather than default', () => {
   it('drops a check row whose status is an arm the icon cannot draw', () => {
     const rows = reads(prChecksSchema, [
@@ -343,7 +325,7 @@ describe('closed arm sets drop rather than default', () => {
   })
 
   it('refuses a diff whose kind names no arm the screen can render', () => {
-    expect(refuses(reviewGitDiffSchema, { kind: 'lfs-pointer' })).toBe(true)
+    expectRefused(reviewGitDiffSchema, { kind: 'lfs-pointer' })
   })
 
   it('drops a checks summary whose state is an arm the header cannot colour', () => {
@@ -376,9 +358,7 @@ describe('closed arm sets drop rather than default', () => {
   })
 })
 
-// A third answer, distinct from both: `null` on these two flags is GitHub saying it knows the
-// answer and the answer is no, where `undefined` is the host not carrying the member. Coalescing
-// the null away would read a well-formed reply differently from main, which preserved it.
+// `null` is GitHub answering no; `undefined` is a host that doesn't carry the member.
 describe('tri-state flags keep an explicit null', () => {
   const review = { provider: 'github', number: 7 }
   const pr = { number: 7, state: 'open' }
@@ -428,8 +408,7 @@ describe('declared variants', () => {
   })
 
   it('refuses the envelope arm for a reply with no ok member, which the void arm takes', () => {
-    expect(refuses(envelopeSchema, { error: 'nope' })).toBe(true)
-    expect(refuses(envelopeSchema, [])).toBe(true)
+    expectRefused(envelopeSchema, { error: 'nope' }, [])
     expect(reads(voidSchema, { error: 'nope' })).toEqual({ structured: false })
     expect(reads(voidSchema, undefined)).toEqual({ structured: false })
   })
@@ -437,8 +416,7 @@ describe('declared variants', () => {
   it('requires the confirmation mutations to answer a boolean', () => {
     expect(reads(githubPrMutationConfirmationSchema, true)).toBe(true)
     expect(reads(githubPrMutationConfirmationSchema, false)).toBe(false)
-    expect(refuses(githubPrMutationConfirmationSchema, undefined)).toBe(true)
-    expect(refuses(githubPrMutationConfirmationSchema, { ok: true })).toBe(true)
+    expectRefused(githubPrMutationConfirmationSchema, undefined, { ok: true })
   })
 
   it('reads each file-diff arm and refuses a kind the screen cannot render', () => {
@@ -450,8 +428,7 @@ describe('declared variants', () => {
       kind: 'too-large',
       byteLength: 2048
     })
-    expect(refuses(reviewGitDiffSchema, { kind: 'unknown' })).toBe(true)
-    expect(refuses(reviewGitDiffSchema, { kind: 'text', originalContent: 'a' })).toBe(true)
+    expectRefused(reviewGitDiffSchema, { kind: 'unknown' }, { kind: 'text', originalContent: 'a' })
   })
 
   it('reads each branch-lookup outcome arm, legacy and classified alike', () => {
@@ -469,7 +446,7 @@ describe('declared variants', () => {
     expect(classified?.kind === 'found' && classified.pr.number).toBe(4)
     const legacy = reads(githubPrForBranchSchema, { number: 9, state: 'merged' })
     expect(legacy?.kind === 'found' && legacy.pr.state).toBe('merged')
-    expect(refuses(githubPrForBranchSchema, { number: 9 })).toBe(true)
+    expectRefused(githubPrForBranchSchema, { number: 9 })
   })
 
   it('reads the repo slug, and null for a repo with no GitHub remote', () => {
@@ -483,15 +460,14 @@ describe('declared variants', () => {
       repo: 'r'
     })
     expect(reads(githubPrRepoSlugSchema, null)).toBeNull()
-    expect(refuses(githubPrRepoSlugSchema, { owner: 'o' })).toBe(true)
+    expectRefused(githubPrRepoSlugSchema, { owner: 'o' })
   })
 
-  // The plain terminal-send envelope is pinned once, in terminal-reply-schema.test.ts; this is the
-  // review variant only, whose absent arm reads the other way.
+  // Unlike the plain terminal-send envelope, an absent verdict reads as delivered here.
   it('reads a review terminal send as delivered unless the runtime said otherwise', () => {
     expect(reads(reviewTerminalSendAcceptedSchema, { send: { accepted: false } })).toBe(false)
     expect(reads(reviewTerminalSendAcceptedSchema, {})).toBe(true)
-    expect(refuses(reviewTerminalSendAcceptedSchema, null)).toBe(true)
+    expectRefused(reviewTerminalSendAcceptedSchema, null)
   })
 })
 

@@ -26,6 +26,7 @@ import {
   useNotesInFlightVersion
 } from '@/lib/notes-send-in-flight'
 import { translate } from '@/i18n/i18n'
+import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/annotate/prevent-agent-send-target-outside-dismiss'
 
 const ENABLED_SEND_TOOLTIP = 'Send notes to an agent'
 
@@ -345,20 +346,6 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
-
-function preventAgentSendTargetOutsideDismiss(event: CustomEvent<{ originalEvent: Event }>) {
-  const target = event.detail.originalEvent.target
-  if (!(target instanceof Element)) {
-    return
-  }
-  if (
-    target.closest(
-      '[data-agent-send-target="eligible"], [data-agent-send-target="disabled"], [data-agent-send-target="sending"]'
-    )
-  ) {
-    event.preventDefault()
-  }
 }
 
 function NoteScopeMenuRow({ label, count }: { label: string; count: number }): React.JSX.Element {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import type * as AgentStatusModule from '@/lib/agent-status'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -130,25 +131,61 @@ function closeAndRestart(
   return restartedStore.getState()
 }
 
+type Session = ReturnType<typeof corruptSession>
+type PersistedTab = NonNullable<Session['unifiedTabs']>[string][number]
+
+const persistedTabs = (session: Session) => session.unifiedTabs![WORKTREE_ID]!
+const group = (id: string, activeTabId: string, tabOrder = [activeTabId]) => ({
+  id,
+  worktreeId: WORKTREE_ID,
+  activeTabId,
+  tabOrder
+})
+const namedTab = (
+  base: PersistedTab,
+  id: string,
+  groupId: string,
+  name: string,
+  sortOrder: number
+): PersistedTab => ({
+  ...base,
+  id,
+  entityId: `/workspace/.scratch/${name}.png`,
+  groupId,
+  label: `${name}.png`,
+  sortOrder
+})
+const expectedGroup = (id: string, tabOrder: string[], activeTabId?: string) =>
+  expect.objectContaining({ id, tabOrder, ...(activeTabId ? { activeTabId } : {}) })
+
+function hydrateTabs(session: Session) {
+  const store = prepareStore()
+  store.getState().hydrateTabsSession(session)
+  return store
+}
+
 describe('corrupt editor session restore', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('does not preserve duplicate records that resurrect a closed editor', () => {
-    const restarted = closeAndRestart(prepareStore, corruptSession(), WORKTREE_ID)
+  it.each([
+    {
+      name: 'does not preserve duplicate records that resurrect a closed editor',
+      prepare: prepareStore,
+      workspaceId: WORKTREE_ID,
+      filePath: FILE_PATH
+    },
+    {
+      name: 'cleans the same corruption for an SSH-hosted folder workspace',
+      prepare: prepareSshFolderStore,
+      workspaceId: SSH_FOLDER_KEY,
+      filePath: SSH_FILE_PATH
+    }
+  ])('$name', ({ prepare, workspaceId, filePath }) => {
+    const restarted = closeAndRestart(prepare, corruptSession(workspaceId, filePath), workspaceId)
     expect(restarted.openFiles).toEqual([])
-    expect(restarted.unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
-  })
-
-  it('cleans the same corruption for an SSH-hosted folder workspace', () => {
-    const restarted = closeAndRestart(
-      prepareSshFolderStore,
-      corruptSession(SSH_FOLDER_KEY, SSH_FILE_PATH),
-      SSH_FOLDER_KEY
-    )
-    expect(restarted.openFiles).toEqual([])
-    expect(restarted.unifiedTabsByWorktree[SSH_FOLDER_KEY] ?? []).toEqual([])
+    expect(restarted.unifiedTabsByWorktree[workspaceId] ?? []).toEqual([])
   })
 
   it('rewrites group references from a duplicate editor row to the survivor', () => {
@@ -176,69 +213,43 @@ describe('corrupt editor session restore', () => {
   })
 
   it('does not redirect a stale alias reference into another group', () => {
-    const store = prepareStore()
     const session = corruptSession()
-    const [left, right] = session.unifiedTabs![WORKTREE_ID]!
+    const [left, right] = persistedTabs(session)
     session.unifiedTabs![WORKTREE_ID] = [
       { ...left, id: 'editor-group-a-left', groupId: 'group-a' },
       { ...right, id: 'editor-group-a-duplicate', groupId: 'group-a' },
-      {
-        ...right,
-        id: 'editor-group-b',
-        entityId: '/workspace/.scratch/other.png',
-        groupId: 'group-b',
-        label: 'other.png',
-        sortOrder: 2
-      }
+      namedTab(right, 'editor-group-b', 'group-b', 'other', 2)
     ]
     session.tabGroups![WORKTREE_ID] = [
-      {
-        id: 'group-a',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'editor-group-a-duplicate',
-        tabOrder: ['editor-group-a-left', 'editor-group-a-duplicate']
-      },
-      {
-        id: 'group-b',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'editor-group-b',
-        // This stale reference must not be rewritten with group-a's alias.
-        tabOrder: ['editor-group-a-duplicate', 'editor-group-b']
-      }
+      group('group-a', 'editor-group-a-duplicate', [
+        'editor-group-a-left',
+        'editor-group-a-duplicate'
+      ]),
+      // This stale reference must not be rewritten with group-a's alias.
+      group('group-b', 'editor-group-b', ['editor-group-a-duplicate', 'editor-group-b'])
     ]
 
-    store.getState().hydrateTabsSession(session)
+    const store = hydrateTabs(session)
 
     expect(store.getState().groupsByWorktree[WORKTREE_ID]).toEqual([
-      expect.objectContaining({ id: 'group-a', tabOrder: ['editor-group-a-left'] }),
-      expect.objectContaining({ id: 'group-b', tabOrder: ['editor-group-b'] })
+      expectedGroup('group-a', ['editor-group-a-left']),
+      expectedGroup('group-b', ['editor-group-b'])
     ])
   })
 
   it('preserves shared editor entities in separate split groups', () => {
-    const store = prepareStore()
     const session = corruptSession()
-    const [left, right] = session.unifiedTabs![WORKTREE_ID]!
+    const [left, right] = persistedTabs(session)
     session.unifiedTabs![WORKTREE_ID] = [
       { ...left, id: 'editor-left', groupId: 'group-left' },
       { ...right, id: 'editor-right', groupId: 'group-right' }
     ]
     session.tabGroups![WORKTREE_ID] = [
-      {
-        id: 'group-left',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'editor-left',
-        tabOrder: ['editor-left']
-      },
-      {
-        id: 'group-right',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'editor-right',
-        tabOrder: ['editor-right']
-      }
+      group('group-left', 'editor-left'),
+      group('group-right', 'editor-right')
     ]
 
-    store.getState().hydrateTabsSession(session)
+    const store = hydrateTabs(session)
     store.getState().hydrateEditorSession(session)
 
     expect(store.getState().openFiles).toHaveLength(1)
@@ -249,118 +260,80 @@ describe('corrupt editor session restore', () => {
   })
 
   it('does not let a globally duplicated id hydrate into another group', () => {
-    const store = prepareStore()
     const session = corruptSession()
+    const [left, right] = persistedTabs(session)
     session.unifiedTabs![WORKTREE_ID] = [
-      {
-        ...session.unifiedTabs![WORKTREE_ID]![0],
-        id: 'shared-id',
-        entityId: '/workspace/.scratch/group-a.png',
-        groupId: 'group-a',
-        label: 'group-a.png',
-        sortOrder: 0
-      },
-      {
-        ...session.unifiedTabs![WORKTREE_ID]![1],
-        id: 'shared-id',
-        entityId: '/workspace/.scratch/group-b.png',
-        groupId: 'group-b',
-        label: 'group-b.png',
-        sortOrder: 1
-      },
-      {
-        ...session.unifiedTabs![WORKTREE_ID]![1],
-        id: 'group-b-only',
-        entityId: '/workspace/.scratch/group-b-only.png',
-        groupId: 'group-b',
-        label: 'group-b-only.png',
-        sortOrder: 2
-      }
+      namedTab(left, 'shared-id', 'group-a', 'group-a', 0),
+      namedTab(right, 'shared-id', 'group-b', 'group-b', 1),
+      namedTab(right, 'group-b-only', 'group-b', 'group-b-only', 2)
     ]
     session.tabGroups![WORKTREE_ID] = [
-      {
-        id: 'group-a',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'shared-id',
-        tabOrder: ['shared-id']
-      },
-      {
-        id: 'group-b',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'shared-id',
-        tabOrder: ['shared-id', 'group-b-only']
-      }
+      group('group-a', 'shared-id'),
+      group('group-b', 'shared-id', ['shared-id', 'group-b-only'])
     ]
 
-    store.getState().hydrateTabsSession(session)
+    const store = hydrateTabs(session)
 
     expect(store.getState().groupsByWorktree[WORKTREE_ID]).toEqual([
-      expect.objectContaining({ id: 'group-a', tabOrder: ['shared-id'] }),
-      expect.objectContaining({
-        id: 'group-b',
-        tabOrder: ['group-b-only'],
-        activeTabId: 'group-b-only'
-      })
+      expectedGroup('group-a', ['shared-id']),
+      expectedGroup('group-b', ['group-b-only'], 'group-b-only')
     ])
   })
 
   it('keeps a stale cross-group reference away from a surviving declared owner', () => {
-    const store = prepareStore()
     const session = corruptSession()
+    const [left, right] = persistedTabs(session)
     session.unifiedTabs![WORKTREE_ID] = [
-      {
-        ...session.unifiedTabs![WORKTREE_ID]![0],
-        id: 'shared-id',
-        entityId: '/workspace/.scratch/shared.png',
-        groupId: 'group-a',
-        label: 'shared.png',
-        sortOrder: 0
-      },
-      {
-        ...session.unifiedTabs![WORKTREE_ID]![0],
-        id: 'group-a-only',
-        entityId: '/workspace/.scratch/group-a-only.png',
-        groupId: 'group-a',
-        label: 'group-a-only.png',
-        sortOrder: 1
-      },
-      {
-        ...session.unifiedTabs![WORKTREE_ID]![1],
-        id: 'group-b-only',
-        entityId: '/workspace/.scratch/group-b-only.png',
-        groupId: 'group-b',
-        label: 'group-b-only.png',
-        sortOrder: 2
-      }
+      namedTab(left, 'shared-id', 'group-a', 'shared', 0),
+      namedTab(left, 'group-a-only', 'group-a', 'group-a-only', 1),
+      namedTab(right, 'group-b-only', 'group-b', 'group-b-only', 2)
     ]
     session.tabGroups![WORKTREE_ID] = [
-      {
-        id: 'group-b',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'shared-id',
-        tabOrder: ['shared-id', 'group-b-only']
-      },
-      {
-        id: 'group-a',
-        worktreeId: WORKTREE_ID,
-        activeTabId: 'group-a-only',
-        tabOrder: ['group-a-only']
-      }
+      group('group-b', 'shared-id', ['shared-id', 'group-b-only']),
+      group('group-a', 'group-a-only')
     ]
 
-    store.getState().hydrateTabsSession(session)
+    const store = hydrateTabs(session)
 
     expect(store.getState().groupsByWorktree[WORKTREE_ID]).toEqual([
-      expect.objectContaining({
-        id: 'group-b',
-        tabOrder: ['group-b-only'],
-        activeTabId: 'group-b-only'
-      }),
-      expect.objectContaining({
-        id: 'group-a',
-        tabOrder: ['group-a-only', 'shared-id'],
-        activeTabId: 'group-a-only'
-      })
+      expectedGroup('group-b', ['group-b-only'], 'group-b-only'),
+      expectedGroup('group-a', ['group-a-only', 'shared-id'], 'group-a-only')
     ])
   })
+})
+
+it('restores a large editor session without rescanning earlier file owners', () => {
+  const store = createTestStore()
+  const count = 2_000
+  let pathReads = 0
+  const files = Array.from({ length: count }, (_, index) => ({
+    get filePath() {
+      pathReads++
+      return `/project/file-${index}.ts`
+    },
+    relativePath: `file-${index}.ts`,
+    worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+    language: 'typescript',
+    runtimeEnvironmentId: index % 2 ? ' peer ' : null,
+    dirtyDraftContent: `unsaved ${index}`
+  }))
+  const session: WorkspaceSessionState = {
+    activeRepoId: null,
+    activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+    activeTabId: null,
+    tabsByWorktree: {},
+    terminalLayoutsByTabId: {},
+    openFilesByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: files }
+  }
+  store.setState({ activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID })
+  store.getState().hydrateEditorSession(session)
+  const state = store.getState()
+  expect(state.openFiles).toHaveLength(count)
+  expect(pathReads).toBeLessThan(count * 20)
+  for (let index = 0; index < count; index++) {
+    const file = state.openFiles[index]
+    expect(file.filePath).toBe(`/project/file-${index}.ts`)
+    expect(state.editorDrafts[file.id]).toBe(`unsaved ${index}`)
+  }
+  expect(state.activeFileId).toBe(state.openFiles[0].id)
 })

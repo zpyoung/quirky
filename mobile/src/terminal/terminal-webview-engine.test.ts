@@ -150,10 +150,8 @@ describe('terminal WebView bundled engine', () => {
     }
   })
 
-  // Why: the context deliberately omits WeakRef (Chrome 84+) / structuredClone
-  // (Chrome 98+) and supplies an Element without replaceChildren (Chrome 86+) —
-  // the engine must evaluate on older WebViews via its own guarded runtime shims,
-  // which are the linchpin of the old-WebView support (esbuild lowers syntax only).
+  // The context omits what old WebViews lack: esbuild lowers syntax only, so the engine's own
+  // runtime shims must supply WeakRef, structuredClone and replaceChildren.
   it('exposes the xterm globals and installs the old-WebView runtime shims', () => {
     const window: Record<string, unknown> = {}
     class ElementStub {}
@@ -192,9 +190,7 @@ describe('terminal WebView bundled engine', () => {
   })
 
   it('keeps the bundled engine from breaking out of its inline script/style tags', () => {
-    // Why: the engine JS/CSS are inlined into <script>/<style> blocks. </script
-    // and </style are neutralized at build time; the tokenizer-escape openers that
-    // could swallow the rest of the document must also be absent from the bundle.
+    // Inlined into <script>/<style>, so neither closers nor tokenizer-escape openers may appear.
     expect(XTERM_ENGINE_JS).not.toMatch(/<\/script/i)
     expect(XTERM_ENGINE_JS).not.toMatch(/<script/i)
     expect(XTERM_ENGINE_JS).not.toContain('<!--')

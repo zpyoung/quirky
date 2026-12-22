@@ -1,37 +1,16 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type { GitHubWorkItem } from '../../../src/shared/github/work-item-types'
 import type { LinearIssue } from '../../../src/shared/linear/issue-types'
 import { useMobileComposerSource } from './use-mobile-composer-source'
 import { buildTaskWorkspaceCreateParams } from './workspace-create-params'
 
-const mounted: ReactTestRenderer[] = []
-afterEach(() => {
-  act(() => {
-    for (const renderer of mounted.splice(0)) {
-      renderer.unmount()
-    }
-  })
-})
-
 function renderMobileComposerSource() {
-  const holder: { value?: ReturnType<typeof useMobileComposerSource> } = {}
-  function Probe() {
-    holder.value = useMobileComposerSource({ client: null, selectedRepoId: 'fixture-repo' })
-    return null
-  }
-  act(() => {
-    mounted.push(create(createElement(Probe)))
-  })
-  return {
-    get current() {
-      if (!holder.value) {
-        throw new Error('Composer source did not render')
-      }
-      return holder.value
-    }
-  }
+  return mountHook(
+    () => useMobileComposerSource({ client: null, selectedRepoId: 'fixture-repo' }),
+    undefined
+  )
 }
 
 function issue(number: number): GitHubWorkItem {

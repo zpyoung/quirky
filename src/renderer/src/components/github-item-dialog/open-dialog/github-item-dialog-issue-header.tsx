@@ -1,25 +1,8 @@
 import React from 'react'
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  CircleDashed,
-  CircleDot,
-  Copy,
-  ExternalLink,
-  FolderKanban,
-  Plus
-} from 'lucide-react'
+import { ChevronLeft, CircleDashed, CircleDot, FolderKanban } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ButtonGroup } from '@/components/ui/button-group'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { WorkspaceStartButton } from '@/components/workspace-start-button'
+import { GitHubLinkButtons } from '@/components/github/work-item-detail/link-buttons'
 import { cn } from '@/lib/utils'
 import { parseOwnerRepoFromItemUrl } from '@/components/github/github-work-item-identity'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
@@ -31,32 +14,28 @@ export function GitHubItemDialogIssueHeader({
   workItem,
   backLabel,
   onClose,
-  linkCopied,
-  setLinkCopyButtonRef,
-  handleCopyWorkItemLink,
-  issueAttachedWorkspace,
-  handleOpenOrUseIssueWorkspace,
-  onUse,
+  onOpenOrStartWorkspace,
+  onStartWorkspace,
   localState,
   effectiveRepoId,
   repoPath,
-  issueAttachedWorkspaceLabel
+  attachedWorkspaceLabel
 }: {
   workItem: GitHubWorkItem
   backLabel: string
   onClose: () => void
-  linkCopied: boolean
-  setLinkCopyButtonRef: (node: HTMLButtonElement | null) => void
-  handleCopyWorkItemLink: () => Promise<void>
-  issueAttachedWorkspace: object | null
-  handleOpenOrUseIssueWorkspace: (item: GitHubWorkItem) => void
-  onUse: (item: GitHubWorkItem) => void
+  onOpenOrStartWorkspace: () => void
+  onStartWorkspace: () => void
   localState: GitHubWorkItem['state']
   effectiveRepoId: string | null
   repoPath: string | null
-  issueAttachedWorkspaceLabel: string | null
+  attachedWorkspaceLabel: string | null
 }): React.JSX.Element {
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
+  const startLabel = translate(
+    'auto.components.GitHubItemDialog.0ab4664a8b',
+    'Start workspace from issue'
+  )
   const issueStateBadgeTone =
     localState === 'closed'
       ? 'bg-destructive/10 text-destructive'
@@ -90,50 +69,7 @@ export function GitHubItemDialogIssueHeader({
           ) : null}
           <span className="font-mono text-muted-foreground">#{workItem.number}</span>
           <div className="ml-auto flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  ref={setLinkCopyButtonRef}
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => void handleCopyWorkItemLink()}
-                  aria-label={translate(
-                    'auto.components.GitHubItemDialog.c43fe79ee0',
-                    'Copy GitHub link'
-                  )}
-                >
-                  {linkCopied ? (
-                    <Check className="size-4 text-status-success-foreground" />
-                  ) : (
-                    <Copy className="size-4" />
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={6}>
-                {linkCopied
-                  ? translate('auto.components.GitHubItemDialog.038b3d39b1', 'Copied')
-                  : translate('auto.components.GitHubItemDialog.c43fe79ee0', 'Copy GitHub link')}
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => window.api.shell.openUrl(workItem.url)}
-                  aria-label={translate(
-                    'auto.components.GitHubItemDialog.3fdf777817',
-                    'Open on GitHub'
-                  )}
-                >
-                  <ExternalLink className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={6}>
-                {translate('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
-              </TooltipContent>
-            </Tooltip>
+            <GitHubLinkButtons key={workItem.id} item={workItem} />
           </div>
         </div>
       </div>
@@ -146,67 +82,32 @@ export function GitHubItemDialogIssueHeader({
           </h1>
           <div className="flex shrink-0 items-center gap-2">
             {/* Why: Quirky's signature affordance — keep primary so it stands out against GitHub's familiar surface. */}
-            {issueAttachedWorkspace ? (
-              <DropdownMenu modal={false}>
-                <ButtonGroup>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => handleOpenOrUseIssueWorkspace(workItem)}
-                    className="gap-1.5 whitespace-nowrap"
-                    aria-label={translate(
-                      'auto.components.GitHubItemDialog.84855fedd0',
-                      'Open workspace attached to issue'
-                    )}
-                  >
-                    {translate('auto.components.GitHubItemDialog.726db41722', 'Open workspace')}
-                    <ArrowRight className="size-3.5" />
-                  </Button>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      aria-label={translate(
-                        'auto.components.GitHubItemDialog.fe6ff12dc2',
-                        'More issue workspace actions'
-                      )}
-                    >
-                      <ChevronDown className="size-3.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                </ButtonGroup>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => onUse(workItem)}>
-                    <Plus className="size-4" />
-                    {translate(
-                      'auto.components.GitHubItemDialog.36182aa57f',
-                      'Start new workspace'
-                    )}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => window.api.shell.openUrl(workItem.url)}>
-                    <ExternalLink className="size-4" />
-                    {translate('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => onUse(workItem)}
-                className="gap-1.5 whitespace-nowrap"
-                aria-label={translate(
-                  'auto.components.GitHubItemDialog.0ab4664a8b',
-                  'Start workspace from issue'
-                )}
-              >
-                {translate(
-                  'auto.components.GitHubItemDialog.0ab4664a8b',
-                  'Start workspace from issue'
-                )}
-                <ArrowRight className="size-3.5" />
-              </Button>
-            )}
+            <WorkspaceStartButton
+              attached={attachedWorkspaceLabel !== null}
+              labels={{
+                open: translate('auto.components.GitHubItemDialog.726db41722', 'Open workspace'),
+                openAria: translate(
+                  'auto.components.GitHubItemDialog.84855fedd0',
+                  'Open workspace attached to issue'
+                ),
+                start: startLabel,
+                startAria: startLabel,
+                startNew: translate(
+                  'auto.components.GitHubItemDialog.36182aa57f',
+                  'Start new workspace'
+                ),
+                more: translate(
+                  'auto.components.GitHubItemDialog.fe6ff12dc2',
+                  'More issue workspace actions'
+                )
+              }}
+              external={{
+                label: translate('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub'),
+                url: workItem.url
+              }}
+              onOpenOrStart={onOpenOrStartWorkspace}
+              onStartNew={onStartWorkspace}
+            />
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
@@ -243,10 +144,10 @@ export function GitHubItemDialogIssueHeader({
             repoId={effectiveRepoId}
             repoPath={repoPath}
           />
-          {issueAttachedWorkspaceLabel ? (
+          {attachedWorkspaceLabel ? (
             <span className="inline-flex min-w-0 items-center gap-1.5">
               <FolderKanban className="size-3.5 shrink-0" />
-              <span className="truncate">{issueAttachedWorkspaceLabel}</span>
+              <span className="truncate">{attachedWorkspaceLabel}</span>
             </span>
           ) : null}
         </div>

@@ -1,24 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse } from '../transport/types'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { revealMobileSourceControlSessionDiff } from './reveal-mobile-source-control-session-diff'
 
-function success(result: unknown): RpcResponse {
-  return { id: 'rpc-1', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
+type Options = Parameters<typeof revealMobileSourceControlSessionDiff>[0]
+
+function fileTab(id: string, fields: Record<string, unknown> = {}) {
+  return { id, type: 'file', relativePath: 'src/target.ts', ...fields }
 }
 
-function clientWith(sendRequest: RpcClient['sendRequest']): Pick<RpcClient, 'sendRequest'> {
-  return { sendRequest }
+function diffTab(id: string, diffSource = 'staged', relativePath = 'src/target.ts') {
+  return fileTab(id, { mode: 'diff', diffSource, relativePath })
 }
 
-function options(sendRequest: RpcClient['sendRequest']) {
-  return {
-    client: clientWith(sendRequest),
+const tabs = (...list: unknown[]) => rpcOk({ tabs: list })
+const activated = (activeTabId: string) => rpcOk({ activeTabId })
+
+function reveal(client: Options['client'], overrides: Partial<Options> = {}) {
+  return revealMobileSourceControlSessionDiff({
+    client,
     worktreeId: 'worktree-1',
     relativePath: 'src/target.ts',
-    tabMode: 'diff' as const,
-    staged: true
-  }
+    tabMode: 'diff',
+    staged: true,
+    ...overrides
+  })
 }
 
 afterEach(() => {
@@ -27,36 +32,20 @@ afterEach(() => {
 
 describe('revealMobileSourceControlSessionDiff', () => {
   it('activates the requested file when its diff tab is already open', async () => {
-    const sendRequest = vi
-      .fn<RpcClient['sendRequest']>()
-      .mockResolvedValueOnce(
-        success({
-          activeTabId: 'agent-tab',
-          tabs: [
-            { id: 'agent-tab', type: 'terminal' },
-            {
-              id: 'other-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'staged',
-              relativePath: 'src/other.ts'
-            },
-            {
-              id: 'target-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'staged',
-              relativePath: 'src/target.ts'
-            }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(success({ activeTabId: 'target-diff' }))
+    const client = rpcTestClient([
+      rpcOk({
+        activeTabId: 'agent-tab',
+        tabs: [
+          { id: 'agent-tab', type: 'terminal' },
+          diffTab('other-diff', 'staged', 'src/other.ts'),
+          diffTab('target-diff')
+        ]
+      }),
+      activated('target-diff')
+    ])
 
-    await expect(revealMobileSourceControlSessionDiff(options(sendRequest))).resolves.toBe(
-      'revealed'
-    )
-    expect(sendRequest).toHaveBeenNthCalledWith(2, 'session.tabs.activate', {
+    await expect(reveal(client)).resolves.toBe('revealed')
+    expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'session.tabs.activate', {
       worktree: 'id:worktree-1',
       tabId: 'target-diff',
       notifyClients: false,
@@ -65,169 +54,72 @@ describe('revealMobileSourceControlSessionDiff', () => {
     })
   })
 
-  it('selects the staged diff when both versions of a file are open', async () => {
-    const sendRequest = vi
-      .fn<RpcClient['sendRequest']>()
-      .mockResolvedValueOnce(
-        success({
-          tabs: [
-            {
-              id: 'unstaged-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'unstaged',
-              relativePath: 'src/target.ts'
-            },
-            {
-              id: 'staged-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'staged',
-              relativePath: 'src/target.ts'
-            }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(success({ activeTabId: 'staged-diff' }))
-
-    await expect(revealMobileSourceControlSessionDiff(options(sendRequest))).resolves.toBe(
-      'revealed'
-    )
-    expect(sendRequest).toHaveBeenLastCalledWith(
-      'session.tabs.activate',
-      expect.objectContaining({ tabId: 'staged-diff' })
-    )
-  })
-
-  it('waits for the requested diff source instead of activating the other one', async () => {
+  it.each<[string, ReturnType<typeof tabs>[], Partial<Options>, string]>([
+    [
+      'selects the staged diff when both versions of a file are open',
+      [tabs(diffTab('unstaged-diff', 'unstaged'), diffTab('staged-diff'))],
+      {},
+      'staged-diff'
+    ],
+    [
+      'waits for the requested diff source instead of activating the other one',
+      [tabs(diffTab('unstaged-diff', 'unstaged')), tabs(diffTab('staged-diff'))],
+      {},
+      'staged-diff'
+    ],
+    [
+      'activates a legacy edit tab when opening a diff falls back to files.open',
+      [tabs(diffTab('stale-diff'), fileTab('target-edit'))],
+      { tabMode: 'edit' },
+      'target-edit'
+    ]
+  ])('%s', async (_name, snapshots, overrides, tabId) => {
     vi.useFakeTimers()
-    const sendRequest = vi
-      .fn<RpcClient['sendRequest']>()
-      .mockResolvedValueOnce(
-        success({
-          tabs: [
-            {
-              id: 'unstaged-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'unstaged',
-              relativePath: 'src/target.ts'
-            }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(
-        success({
-          tabs: [
-            {
-              id: 'staged-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'staged',
-              relativePath: 'src/target.ts'
-            }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(success({ activeTabId: 'staged-diff' }))
+    const client = rpcTestClient([...snapshots, activated(tabId)])
 
-    const reveal = revealMobileSourceControlSessionDiff(options(sendRequest))
+    const revealing = reveal(client, overrides)
     await vi.advanceTimersByTimeAsync(300)
 
-    await expect(reveal).resolves.toBe('revealed')
-    expect(sendRequest).toHaveBeenLastCalledWith(
+    await expect(revealing).resolves.toBe('revealed')
+    expect(client.sendRequest).toHaveBeenLastCalledWith(
       'session.tabs.activate',
-      expect.objectContaining({ tabId: 'staged-diff' })
-    )
-  })
-
-  it('activates a legacy edit tab when opening a diff falls back to files.open', async () => {
-    const sendRequest = vi
-      .fn<RpcClient['sendRequest']>()
-      .mockResolvedValueOnce(
-        success({
-          tabs: [
-            {
-              id: 'stale-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'staged',
-              relativePath: 'src/target.ts'
-            },
-            {
-              id: 'target-edit',
-              type: 'file',
-              relativePath: 'src/target.ts'
-            }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(success({ activeTabId: 'target-edit' }))
-
-    await expect(
-      revealMobileSourceControlSessionDiff({ ...options(sendRequest), tabMode: 'edit' })
-    ).resolves.toBe('revealed')
-    expect(sendRequest).toHaveBeenLastCalledWith(
-      'session.tabs.activate',
-      expect.objectContaining({ tabId: 'target-edit' })
+      expect.objectContaining({ tabId })
     )
   })
 
   it('retries until the opened diff appears in the session snapshot', async () => {
     vi.useFakeTimers()
-    const sendRequest = vi
-      .fn<RpcClient['sendRequest']>()
-      .mockResolvedValueOnce(success({ tabs: [{ id: 'agent-tab', type: 'terminal' }] }))
-      .mockResolvedValueOnce(
-        success({
-          tabs: [
-            {
-              id: 'target-diff',
-              type: 'file',
-              mode: 'diff',
-              diffSource: 'staged',
-              relativePath: 'src/target.ts'
-            }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(success({ activeTabId: 'target-diff' }))
+    const client = rpcTestClient([
+      tabs({ id: 'agent-tab', type: 'terminal' }),
+      tabs(diffTab('target-diff')),
+      activated('target-diff')
+    ])
 
-    const reveal = revealMobileSourceControlSessionDiff(options(sendRequest))
+    const revealing = reveal(client)
     await vi.advanceTimersByTimeAsync(300)
 
-    await expect(reveal).resolves.toBe('revealed')
-    expect(sendRequest).toHaveBeenCalledTimes(3)
+    await expect(revealing).resolves.toBe('revealed')
+    expect(client.sendRequest).toHaveBeenCalledTimes(3)
   })
 
   it('delegates to the mounted session when the dock callback is available', async () => {
-    const sendRequest = vi.fn<RpcClient['sendRequest']>()
+    const client = rpcTestClient([])
     const onOpenedFileDiff = vi.fn()
 
-    await expect(
-      revealMobileSourceControlSessionDiff({
-        ...options(sendRequest),
-        onOpenedFileDiff
-      })
-    ).resolves.toBe('revealed')
+    await expect(reveal(client, { onOpenedFileDiff })).resolves.toBe('revealed')
 
     expect(onOpenedFileDiff).toHaveBeenCalledWith('src/target.ts')
-    expect(sendRequest).not.toHaveBeenCalled()
+    expect(client.sendRequest).not.toHaveBeenCalled()
   })
 
   it('cancels route-owned polling after the source-control screen unmounts', async () => {
     let current = true
-    const sendRequest = vi.fn<RpcClient['sendRequest']>().mockImplementation(async () => {
+    const client = rpcTestClient(() => {
       current = false
-      return success({ tabs: [] })
+      return tabs()
     })
 
-    await expect(
-      revealMobileSourceControlSessionDiff({
-        ...options(sendRequest),
-        isCurrent: () => current
-      })
-    ).resolves.toBe('cancelled')
-    expect(sendRequest).toHaveBeenCalledOnce()
+    await expect(reveal(client, { isCurrent: () => current })).resolves.toBe('cancelled')
+    expect(client.sendRequest).toHaveBeenCalledOnce()
   })
 })

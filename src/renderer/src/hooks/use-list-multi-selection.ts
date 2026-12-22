@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
-import {
-  areSelectionsEqual,
-  getSelectionIntent,
-  pruneSelection,
-  updateSelection
-} from '@/lib/list-multi-selection'
+import { getSelectionIntent, pruneSelection, updateSelection } from '@/lib/list-multi-selection'
 import { useReusedArrayIdentity } from '@/components/sidebar/worktree-list/listing/use-reused-array-identity'
+import { setsEqual } from '../../../shared/set-membership'
 
 /** Spread onto a bulk-action surface, portaled ones included, so pointing at it keeps the selection. */
 export const KEEP_LIST_SELECTION_ATTRIBUTE = { 'data-keep-list-selection': '' } as const
@@ -49,7 +45,7 @@ export function useListMultiSelection<T>({
 
   const prunedSelection = pruneSelection(selectedKeys, selectionAnchorKey, visibleKeys)
   // Why: filters/grouping can hide selected rows; prune during render so nothing sees stale ids for unrendered items.
-  if (!areSelectionsEqual(selectedKeys, prunedSelection.selectedIds)) {
+  if (!setsEqual(selectedKeys, prunedSelection.selectedIds)) {
     setSelectedKeys(prunedSelection.selectedIds)
   }
   if (selectionAnchorKey !== prunedSelection.anchorId) {

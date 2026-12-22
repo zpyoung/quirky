@@ -1,275 +1,100 @@
 import './unused-default-rpc-methods.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
-import { RpcDispatcher } from './dispatcher'
-import { TERMINAL_METHODS } from './methods/terminal'
-import type { RuntimeTerminalWait } from '../../../shared/runtime-types'
 import {
   TerminalStreamOpcode,
-  decodeTerminalStreamFrame,
-  decodeTerminalStreamJson,
-  decodeTerminalStreamText,
-  encodeTerminalStreamFrame,
-  encodeTerminalStreamJson,
-  encodeTerminalStreamText
+  decodeTerminalStreamJson
 } from '../../../shared/terminal-stream-protocol'
 import {
-  makeRequest,
-  sendDesktopMultiplexSubscribe,
-  startDesktopMultiplexSubscribe,
-  stubRuntime
+  byteTotal,
+  decodeFrames,
+  framesOf,
+  openDesktopPane,
+  outputText,
+  snapshotText,
+  type MultiplexHarness
 } from './terminal-multiplex-test-harness'
+
+type SnapshotMeta = { reason?: string; truncated?: boolean; scrollbackRows?: number }
+
+const isRecoveryStart = (frame: ReturnType<typeof decodeFrames>[number]): boolean =>
+  frame.opcode === TerminalStreamOpcode.SnapshotStart &&
+  decodeTerminalStreamJson<SnapshotMeta>(frame.payload)?.reason === 'ack-pending-overflow'
+
+const sentOutputBytes = (harness: MultiplexHarness): number =>
+  byteTotal(framesOf(harness.binaryFrames, TerminalStreamOpcode.Output))
+
+const flood = (harness: MultiplexHarness, length = 3 * 1024 * 1024): void => {
+  const output = 'x'.repeat(length)
+  harness.emit(output, { seq: length, rawLength: length })
+}
 
 describe('terminal multiplex RPC', () => {
   it('caps stalled ACK output and snapshots before resuming retained tail frames', async () => {
-    const messages: string[] = []
-    const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const cleanups = new Map<string, () => void>()
-    const dataListenerRef: {
-      current?: (data: string, meta?: { seq?: number; rawLength?: number }) => void
-    } = {}
-    const runtime = stubRuntime({
-      resolveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi
-        .fn()
-        .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
-        .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: 99 }),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn(
-        (
-          _: string,
-          listener: (data: string, meta?: { seq?: number; rawLength?: number }) => void
-        ) => {
-          dataListenerRef.current = listener
-          return vi.fn()
-        }
-      ),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-      getTerminalFitOverride: vi.fn().mockReturnValue(null),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn((id: string, cleanup: () => void) => {
-        cleanups.set(id, cleanup)
-      }),
-      cleanupSubscription: vi.fn((id: string) => {
-        const cleanup = cleanups.get(id)
-        cleanups.delete(id)
-        cleanup?.()
-      }),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-      updateDesktopViewport: vi.fn().mockResolvedValue(true)
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.multiplex', {}),
-      (msg) => messages.push(msg),
+    const harness = await openDesktopPane(
       {
-        connectionId: 'conn-ack-overflow',
-        sendBinary: (bytes) => {
-          binaryFrames.push(bytes)
-        },
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
+        serializeTerminalBuffer: vi
+          .fn()
+          .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
+          .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: 99 })
+      },
+      { ackOutput: 1 }
     )
 
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-    )
-    handlers.get(0)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Subscribe,
-          streamId: 0,
-          seq: 1,
-          payload: encodeTerminalStreamJson({
-            streamId: 17,
-            terminal: 'terminal-1',
-            client: { id: 'desktop-1', type: 'desktop' },
-            viewport: { cols: 120, rows: 40 },
-            capabilities: { ackOutput: 1 }
-          })
-        })
-      )!
-    )
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-    )
-    binaryFrames.splice(0)
-
-    const output = 'x'.repeat(3 * 1024 * 1024)
-    dataListenerRef.current?.(output, { seq: output.length, rawLength: output.length })
-
-    const initialOutputFrames = binaryFrames
-      .map((frame) => decodeTerminalStreamFrame(frame))
-      .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-    const initialBytes = initialOutputFrames.reduce(
-      (total, frame) => total + (frame?.payload.byteLength ?? 0),
-      0
-    )
+    flood(harness)
+    const initialBytes = sentOutputBytes(harness)
     expect(initialBytes).toBeLessThanOrEqual(512 * 1024)
 
-    handlers.get(17)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Input,
-          streamId: 17,
-          seq: 2,
-          payload: encodeTerminalStreamText('still interactive\r')
-        })
-      )!
-    )
+    harness.send(7, TerminalStreamOpcode.Input, 'still interactive\r', 2)
     await vi.waitFor(() =>
-      expect(runtime.sendTerminal).toHaveBeenCalledWith(
+      expect(harness.runtime.sendTerminal).toHaveBeenCalledWith(
         'terminal-1',
-        {
-          text: 'still interactive\r',
-          enter: false,
-          interrupt: false
-        },
+        { text: 'still interactive\r', enter: false, interrupt: false },
         { inputKind: 'driving' }
       )
     )
 
-    binaryFrames.splice(0)
-    handlers.get(17)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Ack,
-          streamId: 17,
-          seq: 3,
-          payload: encodeTerminalStreamJson({ bytes: initialBytes })
-        })
-      )!
-    )
+    harness.binaryFrames.splice(0)
+    harness.send(7, TerminalStreamOpcode.Ack, { bytes: initialBytes }, 3)
 
     await vi.waitFor(() =>
-      expect(
-        binaryFrames
-          .map((frame) => decodeTerminalStreamFrame(frame))
-          .some((frame) => {
-            if (frame?.opcode !== TerminalStreamOpcode.SnapshotStart) {
-              return false
-            }
-            const payload = decodeTerminalStreamJson<{ reason?: string }>(frame.payload)
-            return payload?.reason === 'ack-pending-overflow'
-          })
-      ).toBe(true)
+      expect(decodeFrames(harness.binaryFrames).some(isRecoveryStart)).toBe(true)
     )
-    const drainFrames = binaryFrames.map((frame) => decodeTerminalStreamFrame(frame))
-    const recoveryStartIndex = drainFrames.findIndex((frame) => {
-      if (frame?.opcode !== TerminalStreamOpcode.SnapshotStart) {
-        return false
-      }
-      const payload = decodeTerminalStreamJson<{ reason?: string }>(frame.payload)
-      return payload?.reason === 'ack-pending-overflow'
-    })
+    const drainFrames = decodeFrames(harness.binaryFrames)
+    const recoveryStartIndex = drainFrames.findIndex(isRecoveryStart)
     const firstOutputAfterAckIndex = drainFrames.findIndex(
-      (frame) => frame?.opcode === TerminalStreamOpcode.Output
+      (frame) => frame.opcode === TerminalStreamOpcode.Output
     )
     expect(recoveryStartIndex).toBeGreaterThanOrEqual(0)
+    const recovery = decodeTerminalStreamJson<SnapshotMeta>(
+      drainFrames[recoveryStartIndex]!.payload
+    )
     // Why: clients discard truncated snapshots; a usable recovery snapshot
     // must not be marked truncated or the dropped output gap is permanent.
-    expect(
-      decodeTerminalStreamJson<{ truncated?: boolean }>(drainFrames[recoveryStartIndex]!.payload)
-        ?.truncated
-    ).toBe(false)
+    expect(recovery?.truncated).toBe(false)
     // P2-5: the client's history ends before the dropped output, so recovery must carry history to replace it.
-    expect(runtime.serializeTerminalBuffer).toHaveBeenLastCalledWith('pty-1', {
+    expect(harness.runtime.serializeTerminalBuffer).toHaveBeenLastCalledWith('pty-1', {
       scrollbackRows: 1000
     })
-    expect(
-      decodeTerminalStreamJson<{ scrollbackRows?: number }>(
-        drainFrames[recoveryStartIndex]!.payload
-      )?.scrollbackRows
-    ).toBe(1000)
+    expect(recovery?.scrollbackRows).toBe(1000)
     expect(firstOutputAfterAckIndex).toBeGreaterThan(recoveryStartIndex)
-    expect(
-      drainFrames
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-    ).toBe('recovered snapshot')
+    expect(snapshotText(harness.binaryFrames)).toBe('recovered snapshot')
+    expect(sentOutputBytes(harness)).toBeLessThanOrEqual(256 * 1024)
 
-    const outputBytesAfterRecovery = drainFrames
-      .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-      .reduce((total, frame) => total + (frame?.payload.byteLength ?? 0), 0)
-    expect(outputBytesAfterRecovery).toBeLessThanOrEqual(256 * 1024)
-
-    runtime.cleanupSubscription('terminal-multiplex:conn-ack-overflow')
-    await dispatchPromise
+    await harness.close()
   })
 
   it.each([
-    {
-      failure: 'throws',
-      recover: () => Promise.reject(new Error('snapshot unavailable'))
-    },
-    {
-      failure: 'returns no snapshot',
-      recover: () => Promise.resolve(null)
-    }
+    { failure: 'throws', recover: () => Promise.reject(new Error('snapshot unavailable')) },
+    { failure: 'returns no snapshot', recover: () => Promise.resolve(null) }
   ])('ends a stream when ACK overflow recovery serialization $failure', async ({ recover }) => {
-    const dataListenerRef: {
-      current?: (data: string, meta?: { seq?: number; rawLength?: number }) => void
-    } = {}
     const serializeTerminalBuffer = vi
       .fn()
       .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
       .mockImplementation(recover)
-    const harness = startDesktopMultiplexSubscribe({
-      serializeTerminalBuffer,
-      subscribeToTerminalData: vi.fn(
-        (
-          _: string,
-          listener: (data: string, meta?: { seq?: number; rawLength?: number }) => void
-        ) => {
-          dataListenerRef.current = listener
-          return vi.fn()
-        }
-      )
-    })
+    const harness = await openDesktopPane({ serializeTerminalBuffer })
 
-    await vi.waitFor(() =>
-      expect(harness.messages.some((message) => JSON.parse(message).result?.type === 'ready')).toBe(
-        true
-      )
-    )
-    sendDesktopMultiplexSubscribe(harness.handlers)
-    await vi.waitFor(() =>
-      expect(
-        harness.messages.some((message) => JSON.parse(message).result?.type === 'subscribed')
-      ).toBe(true)
-    )
-    harness.binaryFrames.splice(0)
-
-    const output = 'x'.repeat(3 * 1024 * 1024)
-    dataListenerRef.current?.(output, { seq: output.length, rawLength: output.length })
-    const inFlightBytes = harness.binaryFrames
-      .map((bytes) => decodeTerminalStreamFrame(bytes))
-      .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-      .reduce((total, frame) => total + (frame?.payload.byteLength ?? 0), 0)
-    harness.handlers.get(7)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Ack,
-          streamId: 7,
-          seq: 2,
-          payload: encodeTerminalStreamJson({ bytes: inFlightBytes })
-        })
-      )!
-    )
+    flood(harness)
+    harness.send(7, TerminalStreamOpcode.Ack, { bytes: sentOutputBytes(harness) }, 2)
 
     await vi.waitFor(() => {
       const eventTypes = harness.messages.map((message) => JSON.parse(message).result?.type)
@@ -282,157 +107,108 @@ describe('terminal multiplex RPC', () => {
     await Promise.resolve()
     expect(serializeTerminalBuffer).toHaveBeenCalledTimes(2)
 
-    harness.registry.cleanupSubscription('terminal-multiplex:conn-desktop-first-paint')
-    await harness.dispatchPromise
+    await harness.close()
   })
 
   it('trims recovery-covered ACK pending output instead of replaying it', async () => {
-    const messages: string[] = []
-    const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const cleanups = new Map<string, () => void>()
-    const dataListenerRef: {
-      current?: (data: string, meta?: { seq?: number; rawLength?: number }) => void
-    } = {}
     const floodedChars = 3 * 1024 * 1024
-    const runtime = stubRuntime({
-      resolveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi
-        .fn()
-        .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
-        // Why: the recovery snapshot seq covers the entire flood, so every
-        // retained pending chunk is already contained in the snapshot.
-        .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: floodedChars }),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn(
-        (
-          _: string,
-          listener: (data: string, meta?: { seq?: number; rawLength?: number }) => void
-        ) => {
-          dataListenerRef.current = listener
-          return vi.fn()
-        }
-      ),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-      getTerminalFitOverride: vi.fn().mockReturnValue(null),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn((id: string, cleanup: () => void) => {
-        cleanups.set(id, cleanup)
-      }),
-      cleanupSubscription: vi.fn((id: string) => {
-        const cleanup = cleanups.get(id)
-        cleanups.delete(id)
-        cleanup?.()
-      }),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-      updateDesktopViewport: vi.fn().mockResolvedValue(true)
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.multiplex', {}),
-      (msg) => messages.push(msg),
+    const harness = await openDesktopPane(
       {
-        connectionId: 'conn-ack-trim',
-        sendBinary: (bytes) => {
-          binaryFrames.push(bytes)
-        },
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
+        serializeTerminalBuffer: vi
+          .fn()
+          .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
+          // Why: the recovery snapshot seq covers the entire flood, so every
+          // retained pending chunk is already contained in the snapshot.
+          .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: floodedChars })
+      },
+      { ackOutput: 1 }
     )
 
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-    )
-    handlers.get(0)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Subscribe,
-          streamId: 0,
-          seq: 1,
-          payload: encodeTerminalStreamJson({
-            streamId: 31,
-            terminal: 'terminal-1',
-            client: { id: 'desktop-1', type: 'desktop' },
-            viewport: { cols: 120, rows: 40 },
-            capabilities: { ackOutput: 1 }
-          })
-        })
-      )!
-    )
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-    )
-    binaryFrames.splice(0)
-
-    const output = 'x'.repeat(floodedChars)
-    dataListenerRef.current?.(output, { seq: floodedChars, rawLength: floodedChars })
-    const initialBytes = binaryFrames
-      .map((frame) => decodeTerminalStreamFrame(frame))
-      .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-      .reduce((total, frame) => total + (frame?.payload.byteLength ?? 0), 0)
+    flood(harness, floodedChars)
+    const initialBytes = sentOutputBytes(harness)
     expect(initialBytes).toBeLessThanOrEqual(512 * 1024)
 
-    binaryFrames.splice(0)
-    handlers.get(31)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Ack,
-          streamId: 31,
-          seq: 2,
-          payload: encodeTerminalStreamJson({ bytes: initialBytes })
-        })
-      )!
-    )
+    harness.binaryFrames.splice(0)
+    harness.send(7, TerminalStreamOpcode.Ack, { bytes: initialBytes }, 2)
     await vi.waitFor(() =>
-      expect(
-        binaryFrames
-          .map((frame) => decodeTerminalStreamFrame(frame))
-          .some((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotEnd)
-      ).toBe(true)
+      expect(framesOf(harness.binaryFrames, TerminalStreamOpcode.SnapshotEnd)).not.toEqual([])
     )
 
-    const framesAfterRecovery = binaryFrames.map((frame) => decodeTerminalStreamFrame(frame))
-    expect(
-      framesAfterRecovery
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-    ).toBe('recovered snapshot')
+    expect(snapshotText(harness.binaryFrames)).toBe('recovered snapshot')
     // Why: every retained chunk is covered by the recovery snapshot seq;
     // replaying any of them would duplicate snapshot content.
-    expect(
-      framesAfterRecovery.filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-    ).toEqual([])
+    expect(framesOf(harness.binaryFrames, TerminalStreamOpcode.Output)).toEqual([])
 
-    binaryFrames.splice(0)
+    harness.binaryFrames.splice(0)
     const fresh = 'fresh-after-recovery\r\n'
-    dataListenerRef.current?.(fresh, {
-      seq: floodedChars + fresh.length,
-      rawLength: fresh.length
-    })
-    await vi.waitFor(() => {
-      const freshOutput = binaryFrames
-        .map((frame) => decodeTerminalStreamFrame(frame))
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-      expect(freshOutput).toBe(fresh)
-    })
+    harness.emit(fresh, { seq: floodedChars + fresh.length, rawLength: fresh.length })
+    await vi.waitFor(() => expect(outputText(harness.binaryFrames)).toBe(fresh))
 
-    runtime.cleanupSubscription('terminal-multiplex:conn-ack-trim')
-    await dispatchPromise
+    await harness.close()
+  })
+})
+
+// Snapshot frames bypass the ACK window, so a history-carrying recovery on every ACK of a
+// sustained flood outgrew what the client could take in and the host backlog never settled.
+describe('ACK-overflow recovery history under a sustained flood', () => {
+  it('stays screen-only while the link is saturated and sends history once it drains', async () => {
+    let seq = 0
+    const serializeTerminalBuffer = vi.fn(
+      async (_ptyId: string, opts?: { scrollbackRows?: number }) => ({
+        data: (opts?.scrollbackRows ?? 0) > 0 ? 'history\r\nscreen' : 'screen',
+        cols: 120,
+        rows: 40,
+        seq
+      })
+    )
+    const harness = await openDesktopPane({ serializeTerminalBuffer })
+
+    let inFlight = 0
+    let ackSeq = 2
+    const takeSent = (): { recoveryRows: number[] } => {
+      const sent = harness.binaryFrames.splice(0)
+      inFlight += byteTotal(framesOf(sent, TerminalStreamOpcode.Output))
+      const recoveryRows = decodeFrames(sent)
+        .filter(isRecoveryStart)
+        .map((frame) => decodeTerminalStreamJson<SnapshotMeta>(frame.payload)?.scrollbackRows ?? -1)
+      return { recoveryRows }
+    }
+    const ack = async (bytes: number): Promise<{ recoveryRows: number[] }> => {
+      inFlight -= bytes
+      harness.send(7, TerminalStreamOpcode.Ack, { bytes }, ackSeq++)
+      await vi.waitFor(() =>
+        expect(serializeTerminalBuffer.mock.results.at(-1)?.type).toBe('return')
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      return takeSent()
+    }
+    const sustain = (): void => {
+      const chunk = 'x'.repeat(1024 * 1024)
+      seq += chunk.length
+      harness.emit(chunk, { seq, rawLength: chunk.length })
+    }
+
+    sustain()
+    takeSent()
+    const duringFlood: number[] = []
+    for (let round = 0; round < 5; round++) {
+      // The client acks one batch while the flood keeps the window full.
+      duringFlood.push(...(await ack(192 * 1024)).recoveryRows)
+      sustain()
+      takeSent()
+    }
+    expect(duringFlood.length).toBeGreaterThan(0)
+    expect(duringFlood.every((rows) => rows === 0)).toBe(true)
+
+    // The flood stops and the client catches up: one recovery replaces the screen-only image.
+    const settled: number[] = []
+    for (let round = 0; round < 10 && inFlight > 0; round++) {
+      settled.push(...(await ack(inFlight)).recoveryRows)
+    }
+    expect(inFlight).toBe(0)
+    expect(settled).toEqual([1000])
+    expect(serializeTerminalBuffer).toHaveBeenLastCalledWith('pty-1', { scrollbackRows: 1000 })
+
+    await harness.close()
   })
 })

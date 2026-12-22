@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { SettingsSearchEntry } from './settings-search'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 
 export function getBrowserLinkRoutingShortcutLabel(platform: { isMac: boolean }): string {
   return platform.isMac ? '⇧⌘-click' : 'Shift+Ctrl+click'
@@ -83,24 +83,15 @@ function getLinkRoutingBackgroundDescription(): string {
 }
 
 export function getLinkRoutingBackgroundSearchEntry(): SettingsSearchEntry {
-  return {
+  return catalogEntry('auto.components.settings.browser.search.linkRoutingBackground.', {
     title: getLinkRoutingBackgroundTitle(),
     description: getLinkRoutingBackgroundDescription(),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
-      ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links'),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.search.linkRoutingBackground.background',
-        'background'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.search.linkRoutingBackground.focus',
-        'focus'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.search.linkRoutingBackground.tab',
-        'tab'
-      )
-    ]
-  }
+    keywords: {
+      'auto.components.settings.browser.search.2d2d995c58': 'browser',
+      'auto.components.settings.browser.search.bea27bac4b': 'links',
+      background: 'background',
+      focus: 'focus',
+      tab: 'tab'
+    }
+  })
 }

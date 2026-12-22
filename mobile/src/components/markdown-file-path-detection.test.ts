@@ -6,264 +6,144 @@ import {
   splitFilePathLineSuffix
 } from './markdown-file-path-detection'
 
+const text = (value: string) => ({ type: 'text', value })
+const file = (value: string, path = value) => ({ type: 'file', value, path })
+const filesIn = (input: string) =>
+  detectFilePathSegments(input).filter((segment) => segment.type === 'file')
+
 describe('detectFilePathSegments', () => {
-  it('returns a single text segment when there is no path', () => {
-    expect(detectFilePathSegments('just some prose here')).toEqual([
-      { type: 'text', value: 'just some prose here' }
-    ])
+  it.each([
+    ['prose without a path', 'just some prose here', [text('just some prose here')]],
+    [
+      'a relative source path with surrounding prose',
+      'Edit src/app/Main.tsx now',
+      [text('Edit '), file('src/app/Main.tsx'), text(' now')]
+    ],
+    [
+      'a leading ./, stripped from the path but displayed',
+      'see ./lib/x.ts',
+      [text('see '), file('./lib/x.ts', 'lib/x.ts')]
+    ],
+    ['a ../ parent-relative path', '../shared/util.ts', [file('../shared/util.ts')]],
+    [
+      'a POSIX absolute path in prose',
+      'Wrote /Users/me/wt/src/app.tsx today',
+      [text('Wrote '), file('/Users/me/wt/src/app.tsx'), text(' today')]
+    ],
+    ['a POSIX absolute path', '/repo/src/index.ts', [file('/repo/src/index.ts')]],
+    ['a file at the POSIX root', '/root.ts', [file('/root.ts')]],
+    ['a file under ./', './root.ts', [file('./root.ts', 'root.ts')]],
+    ['a file under ../', '../root.ts', [file('../root.ts')]],
+    [
+      'a :line suffix',
+      'see src/foo.ts:42 here',
+      [text('see '), file('src/foo.ts:42'), text(' here')]
+    ],
+    [
+      'a colon tail that is not a line, left out',
+      'edit src/foo.ts: then run',
+      [text('edit '), file('src/foo.ts'), text(': then run')]
+    ],
+    [
+      'an exponent-looking tail, left unparsed',
+      'log src/app.ts:1e3 oops',
+      [text('log '), file('src/app.ts'), text(':1e3 oops')]
+    ],
+    [
+      'a percentage tail, left unparsed',
+      'coverage src/app.ts:80% of lines',
+      [text('coverage '), file('src/app.ts'), text(':80% of lines')]
+    ],
+    [
+      'a scoped-package path with a segment-leading @',
+      'open @types/react/index.d.ts here',
+      [text('open '), file('@types/react/index.d.ts'), text(' here')]
+    ]
+  ])('segments %s', (_name, input, segments) => {
+    expect(detectFilePathSegments(input)).toEqual(segments)
   })
 
-  it('detects a relative source path with surrounding prose', () => {
-    const segments = detectFilePathSegments('Edit src/app/Main.tsx now')
-    expect(segments).toEqual([
-      { type: 'text', value: 'Edit ' },
-      { type: 'file', value: 'src/app/Main.tsx', path: 'src/app/Main.tsx' },
-      { type: 'text', value: ' now' }
-    ])
+  it.each([
+    ['multiple paths in one run', 'a/b.ts and c/d/e.json', ['a/b.ts', 'c/d/e.json']],
+    [
+      'paths with :line:col and :line suffixes',
+      '/wt/src/app.tsx:120:7 and /repo/a.ts:3',
+      ['/wt/src/app.tsx:120:7', '/repo/a.ts:3']
+    ],
+    [
+      'a scope below node_modules',
+      'node_modules/@scope/pkg/file.ts',
+      ['node_modules/@scope/pkg/file.ts']
+    ],
+    [
+      'a path in a long-but-under-cap run',
+      `${'context '.repeat(200)}src/app/Main.tsx`,
+      ['src/app/Main.tsx']
+    ]
+  ])('detects %s', (_name, input, paths) => {
+    expect(filesIn(input)).toEqual(paths.map((path) => file(path)))
   })
 
-  it('strips a leading ./ in the path but keeps the displayed value', () => {
-    const segments = detectFilePathSegments('see ./lib/x.ts')
-    expect(segments).toEqual([
-      { type: 'text', value: 'see ' },
-      { type: 'file', value: './lib/x.ts', path: 'lib/x.ts' }
-    ])
-  })
-
-  it('keeps ../ parent-relative paths intact', () => {
-    const segments = detectFilePathSegments('../shared/util.ts')
-    expect(segments).toEqual([
-      { type: 'file', value: '../shared/util.ts', path: '../shared/util.ts' }
-    ])
-  })
-
-  it('detects multiple paths in one run', () => {
-    const segments = detectFilePathSegments('a/b.ts and c/d/e.json')
-    expect(segments.filter((s) => s.type === 'file')).toEqual([
-      { type: 'file', value: 'a/b.ts', path: 'a/b.ts' },
-      { type: 'file', value: 'c/d/e.json', path: 'c/d/e.json' }
-    ])
-  })
-
-  it('detects POSIX absolute paths', () => {
-    expect(detectFilePathSegments('Wrote /Users/me/wt/src/app.tsx today')).toEqual([
-      { type: 'text', value: 'Wrote ' },
-      { type: 'file', value: '/Users/me/wt/src/app.tsx', path: '/Users/me/wt/src/app.tsx' },
-      { type: 'text', value: ' today' }
-    ])
-    expect(detectFilePathSegments('/repo/src/index.ts')).toEqual([
-      { type: 'file', value: '/repo/src/index.ts', path: '/repo/src/index.ts' }
-    ])
-    expect(detectFilePathSegments('/root.ts')).toEqual([
-      { type: 'file', value: '/root.ts', path: '/root.ts' }
-    ])
-  })
-
-  it('detects files directly under explicit relative roots', () => {
-    expect(detectFilePathSegments('./root.ts')).toEqual([
-      { type: 'file', value: './root.ts', path: 'root.ts' }
-    ])
-    expect(detectFilePathSegments('../root.ts')).toEqual([
-      { type: 'file', value: '../root.ts', path: '../root.ts' }
-    ])
-  })
-
-  it('detects paths with :line and :line:col suffixes', () => {
-    expect(detectFilePathSegments('see src/foo.ts:42 here')).toEqual([
-      { type: 'text', value: 'see ' },
-      { type: 'file', value: 'src/foo.ts:42', path: 'src/foo.ts:42' },
-      { type: 'text', value: ' here' }
-    ])
-    expect(
-      detectFilePathSegments('/wt/src/app.tsx:120:7 and /repo/a.ts:3').filter(
-        (s) => s.type === 'file'
-      )
-    ).toEqual([
-      { type: 'file', value: '/wt/src/app.tsx:120:7', path: '/wt/src/app.tsx:120:7' },
-      { type: 'file', value: '/repo/a.ts:3', path: '/repo/a.ts:3' }
-    ])
-  })
-
-  it('keeps a non-line colon tail out of the match', () => {
-    expect(detectFilePathSegments('edit src/foo.ts: then run')).toEqual([
-      { type: 'text', value: 'edit ' },
-      { type: 'file', value: 'src/foo.ts', path: 'src/foo.ts' },
-      { type: 'text', value: ': then run' }
-    ])
-  })
-
-  it('does not partially parse numeric-looking non-line tails', () => {
-    expect(detectFilePathSegments('log src/app.ts:1e3 oops')).toEqual([
-      { type: 'text', value: 'log ' },
-      { type: 'file', value: 'src/app.ts', path: 'src/app.ts' },
-      { type: 'text', value: ':1e3 oops' }
-    ])
-    expect(detectFilePathSegments('coverage src/app.ts:80% of lines')).toEqual([
-      { type: 'text', value: 'coverage ' },
-      { type: 'file', value: 'src/app.ts', path: 'src/app.ts' },
-      { type: 'text', value: ':80% of lines' }
-    ])
-  })
-
-  it('does not match bare filenames without a slash', () => {
-    expect(detectFilePathSegments('open Main.tsx please')).toEqual([
-      { type: 'text', value: 'open Main.tsx please' }
-    ])
-  })
-
-  it('does not match URLs', () => {
-    expect(detectFilePathSegments('https://example.com/path/file.ts')).toEqual([
-      { type: 'text', value: 'https://example.com/path/file.ts' }
-    ])
-    expect(detectFilePathSegments('see https://example.com/path/file.ts:42 now')).toEqual([
-      { type: 'text', value: 'see https://example.com/path/file.ts:42 now' }
-    ])
-  })
-
-  it('does not match protocol-relative URLs', () => {
-    expect(detectFilePathSegments('load //cdn.example.com/lib/app.js')).toEqual([
-      { type: 'text', value: 'load //cdn.example.com/lib/app.js' }
-    ])
-  })
-
-  it('does not match version numbers', () => {
-    expect(detectFilePathSegments('upgraded to 1.2.3 today')).toEqual([
-      { type: 'text', value: 'upgraded to 1.2.3 today' }
-    ])
-  })
-
-  it('does not match unknown extensions', () => {
-    expect(detectFilePathSegments('path/to/thing.whatever')).toEqual([
-      { type: 'text', value: 'path/to/thing.whatever' }
-    ])
-  })
-
-  it('detects scoped-package file paths with a segment-leading @', () => {
-    expect(detectFilePathSegments('open @types/react/index.d.ts here')).toEqual([
-      { type: 'text', value: 'open ' },
-      {
-        type: 'file',
-        value: '@types/react/index.d.ts',
-        path: '@types/react/index.d.ts'
-      },
-      { type: 'text', value: ' here' }
-    ])
-    expect(
-      detectFilePathSegments('node_modules/@scope/pkg/file.ts').filter((s) => s.type === 'file')
-    ).toEqual([
-      {
-        type: 'file',
-        value: 'node_modules/@scope/pkg/file.ts',
-        path: 'node_modules/@scope/pkg/file.ts'
-      }
-    ])
-  })
-
-  it('does not match emails or git URLs with a mid-token @', () => {
-    expect(detectFilePathSegments('clone git@github.com:user/repo.git')).toEqual([
-      { type: 'text', value: 'clone git@github.com:user/repo.git' }
-    ])
-    expect(detectFilePathSegments('open user@host.com/path/file.txt')).toEqual([
-      { type: 'text', value: 'open user@host.com/path/file.txt' }
-    ])
-  })
-
-  it('returns a single text segment when the run has no dot', () => {
-    const text = 'a/'.repeat(8192)
-    expect(detectFilePathSegments(text)).toEqual([{ type: 'text', value: text }])
-  })
-
-  it('skips detection for runs over the length cap even with dots', () => {
-    // 'a.b/'-repeats pass the dot precheck, so this exercises the length cap that
-    // bounds CANDIDATE_PATTERN's worst-case backtracking.
-    const text = 'a.b/'.repeat(2000)
-    expect(detectFilePathSegments(text)).toEqual([{ type: 'text', value: text }])
-  })
-
-  it('still detects a path in a long-but-under-cap run', () => {
-    const prefix = 'context '.repeat(200)
-    const segments = detectFilePathSegments(`${prefix}src/app/Main.tsx`)
-    expect(segments.filter((s) => s.type === 'file')).toEqual([
-      { type: 'file', value: 'src/app/Main.tsx', path: 'src/app/Main.tsx' }
-    ])
+  it.each([
+    ['a bare filename without a slash', 'open Main.tsx please'],
+    ['a URL', 'https://example.com/path/file.ts'],
+    ['a URL with a line suffix', 'see https://example.com/path/file.ts:42 now'],
+    ['a protocol-relative URL', 'load //cdn.example.com/lib/app.js'],
+    ['a version number', 'upgraded to 1.2.3 today'],
+    ['an unknown extension', 'path/to/thing.whatever'],
+    ['a git URL with a mid-token @', 'clone git@github.com:user/repo.git'],
+    ['an email-like path with a mid-token @', 'open user@host.com/path/file.txt'],
+    ['a run with no dot', 'a/'.repeat(8192)],
+    // Passes the dot precheck, so only the length cap bounds the pattern's backtracking.
+    ['a dotted run over the length cap', 'a.b/'.repeat(2000)]
+  ])('leaves %s as one text segment', (_name, input) => {
+    expect(detectFilePathSegments(input)).toEqual([text(input)])
   })
 })
 
 describe('isFilePathCodeSpan', () => {
-  it('accepts a slashed path code span', () => {
-    expect(isFilePathCodeSpan('src/app/Main.tsx')).toBe(true)
+  it.each([
+    'src/app/Main.tsx',
+    'package.json',
+    '@types/react/index.d.ts',
+    'node_modules/@scope/pkg/file.ts',
+    '/Users/me/wt/src/app.tsx',
+    'src/foo.ts:42',
+    'src/foo.ts:42:7',
+    'MobileNativeChatComposer.tsx:23',
+    '/repo/Main.tsx:12'
+  ])('accepts %s', (span) => {
+    expect(isFilePathCodeSpan(span)).toBe(true)
   })
 
-  it('accepts a bare filename code span', () => {
-    expect(isFilePathCodeSpan('package.json')).toBe(true)
-  })
-
-  it('rejects multi-word code spans', () => {
-    expect(isFilePathCodeSpan('npm run build')).toBe(false)
-  })
-
-  it('rejects non-file code spans', () => {
-    expect(isFilePathCodeSpan('someVariable')).toBe(false)
-  })
-
-  it('rejects urls in code spans', () => {
-    expect(isFilePathCodeSpan('https://x.com/a.ts')).toBe(false)
-  })
-
-  it('accepts scoped-package paths with a segment-leading @', () => {
-    expect(isFilePathCodeSpan('@types/react/index.d.ts')).toBe(true)
-    expect(isFilePathCodeSpan('node_modules/@scope/pkg/file.ts')).toBe(true)
-  })
-
-  it('accepts POSIX absolute paths and :line citations', () => {
-    expect(isFilePathCodeSpan('/Users/me/wt/src/app.tsx')).toBe(true)
-    expect(isFilePathCodeSpan('src/foo.ts:42')).toBe(true)
-    expect(isFilePathCodeSpan('src/foo.ts:42:7')).toBe(true)
-    expect(isFilePathCodeSpan('MobileNativeChatComposer.tsx:23')).toBe(true)
-    expect(isFilePathCodeSpan('/repo/Main.tsx:12')).toBe(true)
-  })
-
-  it('rejects emails and git URLs with a mid-token @', () => {
-    expect(isFilePathCodeSpan('git@github.com:user/repo.git')).toBe(false)
-    expect(isFilePathCodeSpan('user@host.com/path/file.txt')).toBe(false)
+  it.each([
+    'npm run build',
+    'someVariable',
+    'https://x.com/a.ts',
+    'git@github.com:user/repo.git',
+    'user@host.com/path/file.txt'
+  ])('rejects %s', (span) => {
+    expect(isFilePathCodeSpan(span)).toBe(false)
   })
 })
 
 describe('splitFilePathLineSuffix', () => {
-  it('splits :line and :line:col suffixes', () => {
-    expect(splitFilePathLineSuffix('src/foo.ts:42')).toEqual({
-      path: 'src/foo.ts',
-      line: 42,
-      column: null
-    })
-    expect(splitFilePathLineSuffix('src/foo.ts:42:7')).toEqual({
-      path: 'src/foo.ts',
-      line: 42,
-      column: 7
-    })
-  })
-
-  it('ignores non-numeric and zero suffixes', () => {
-    expect(splitFilePathLineSuffix('src/foo.ts')).toEqual({
-      path: 'src/foo.ts',
-      line: null,
-      column: null
-    })
-    expect(splitFilePathLineSuffix('src/foo.ts:0')).toEqual({
-      path: 'src/foo.ts:0',
-      line: null,
-      column: null
-    })
+  it.each([
+    ['src/foo.ts:42', 'src/foo.ts', 42, null],
+    ['src/foo.ts:42:7', 'src/foo.ts', 42, 7],
+    ['src/foo.ts', 'src/foo.ts', null, null],
+    ['src/foo.ts:0', 'src/foo.ts:0', null, null]
+  ])('splits %s', (input, path, line, column) => {
+    expect(splitFilePathLineSuffix(input)).toEqual({ path, line, column })
   })
 })
 
 describe('normalizeFilePath', () => {
-  it('strips a leading ./', () => {
-    expect(normalizeFilePath('./a/b.ts')).toBe('a/b.ts')
-  })
-
-  it('leaves other paths unchanged', () => {
-    expect(normalizeFilePath('../a/b.ts')).toBe('../a/b.ts')
-    expect(normalizeFilePath('a/b.ts')).toBe('a/b.ts')
+  it.each([
+    ['./a/b.ts', 'a/b.ts'],
+    ['../a/b.ts', '../a/b.ts'],
+    ['a/b.ts', 'a/b.ts']
+  ])('normalizes %s to %s', (input, normalized) => {
+    expect(normalizeFilePath(input)).toBe(normalized)
   })
 })

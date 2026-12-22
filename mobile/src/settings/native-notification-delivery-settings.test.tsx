@@ -1,6 +1,8 @@
 import { createElement, useEffect } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { NativeNotificationDeliverySettings } from './native-notification-delivery-settings'
 
 const mocks = vi.hoisted(() => ({
@@ -38,114 +40,87 @@ vi.mock('../notifications/push-registration', () => ({
 vi.mock('../notifications/use-remote-push-capable-hosts', () => ({
   useRemotePushCapableHosts: () => mocks.support
 }))
-let renderer: ReactTestRenderer
 const preferences = { onlyWhenDesktopAway: false, sound: false, suppressWhileViewing: true }
 beforeEach(() => {
   mocks.load.mockReset().mockResolvedValue(preferences)
   mocks.save.mockReset().mockResolvedValue(undefined)
   mocks.support = { resolved: true, supported: false }
 })
-afterEach(() => {
-  act(() => renderer?.unmount())
-})
-const section = () => renderer.root.findByType('Delivery').props
+
+async function mount(enabled = true) {
+  const element = (next: boolean) =>
+    createElement(NativeNotificationDeliverySettings, { enabled: next })
+  const renderer = await mountTreeAsync(element(enabled))
+  return {
+    section: () => renderer.root.findByType('Delivery').props,
+    text: () => JSON.stringify(renderer.toJSON()),
+    update: (next: boolean) => act(async () => renderer.update(element(next)))
+  }
+}
+
 it('keeps stored controls visible but disabled without consent and explains an old host', async () => {
-  await act(async () => {
-    renderer = create(createElement(NativeNotificationDeliverySettings, { enabled: false }))
-  })
-  expect(section().value).toEqual(preferences)
-  expect(section().disabled).toBe(true)
-  expect(JSON.stringify(renderer.toJSON())).toContain('Pair an updated desktop')
-  await act(async () => {
-    renderer.update(createElement(NativeNotificationDeliverySettings, { enabled: true }))
-  })
-  expect(section().disabled).toBe(false)
+  const screen = await mount(false)
+  expect(screen.section().value).toEqual(preferences)
+  expect(screen.section().disabled).toBe(true)
+  expect(screen.text()).toContain('Pair an updated desktop')
+  await screen.update(true)
+  expect(screen.section().disabled).toBe(false)
 })
+
 it('disables edits until preferences load, then waits for save and retains the prior value on failure', async () => {
-  let load!: (value: typeof preferences) => void
-  mocks.load.mockReturnValue(
-    new Promise((resolve) => {
-      load = resolve
-    })
-  )
-  await act(async () => {
-    renderer = create(createElement(NativeNotificationDeliverySettings, { enabled: true }))
-  })
-  expect(section().disabled).toBe(true)
-  await act(async () => {
-    load(preferences)
-  })
-  let reject!: (error: Error) => void
-  mocks.save.mockReturnValue(
-    new Promise((_resolve, fail) => {
-      reject = fail
-    })
-  )
-  await act(async () => {
-    section().onChange({ ...preferences, sound: true })
-  })
-  expect(section().disabled).toBe(true)
-  await act(async () => {
-    reject(new Error('storage unavailable'))
-  })
-  expect(section().value).toEqual(preferences)
-  expect(section().disabled).toBe(false)
-  expect(JSON.stringify(renderer.toJSON())).toContain('Could not save delivery settings')
+  const load = deferredPromise<typeof preferences>()
+  mocks.load.mockReturnValue(load.promise)
+  const screen = await mount()
+  expect(screen.section().disabled).toBe(true)
+  await act(async () => load.resolve(preferences))
+  const save = deferredPromise<void>()
+  mocks.save.mockReturnValue(save.promise)
+  await act(async () => screen.section().onChange({ ...preferences, sound: true }))
+  expect(screen.section().disabled).toBe(true)
+  await act(async () => save.reject(new Error('storage unavailable')))
+  expect(screen.section().value).toEqual(preferences)
+  expect(screen.section().disabled).toBe(false)
+  expect(screen.text()).toContain('Could not save delivery settings')
 })
+
 it('does not claim an upgrade is needed while probing or when a host supports push', async () => {
   mocks.support = { resolved: false, supported: false }
-  await act(async () => {
-    renderer = create(createElement(NativeNotificationDeliverySettings, { enabled: true }))
-  })
-  expect(JSON.stringify(renderer.toJSON())).not.toContain('Pair an updated desktop')
+  const screen = await mount()
+  expect(screen.text()).not.toContain('Pair an updated desktop')
   mocks.support = { resolved: true, supported: true }
-  await act(async () => {
-    renderer.update(createElement(NativeNotificationDeliverySettings, { enabled: true }))
-  })
-  expect(JSON.stringify(renderer.toJSON())).not.toContain('Pair an updated desktop')
+  await screen.update(true)
+  expect(screen.text()).not.toContain('Pair an updated desktop')
 })
 
 it.each(['resolve', 'reject'])('ignores a pre-save refresh that later %ss', async (outcome) => {
-  await act(async () => {
-    renderer = create(createElement(NativeNotificationDeliverySettings, { enabled: true }))
-  })
-  let resolve!: (value: typeof preferences) => void
-  let reject!: (error: Error) => void
-  mocks.load.mockReturnValue(
-    new Promise((ok, fail) => {
-      resolve = ok
-      reject = fail
-    })
-  )
+  const screen = await mount()
+  const refresh = deferredPromise<typeof preferences>()
+  mocks.load.mockReturnValue(refresh.promise)
   await act(async () => mocks.appState!('active'))
   const saved = { ...preferences, sound: true }
-  await act(async () => section().onChange(saved))
+  await act(async () => screen.section().onChange(saved))
   await act(async () => {
     if (outcome === 'resolve') {
-      resolve(preferences)
+      refresh.resolve(preferences)
     } else {
-      reject(new Error('old read failed'))
+      refresh.reject(new Error('old read failed'))
     }
   })
-  expect(section().value).toEqual(saved)
-  expect(JSON.stringify(renderer.toJSON())).not.toContain('Could not load')
-  await act(async () => section().onChange({ ...section().value, suppressWhileViewing: false }))
+  expect(screen.section().value).toEqual(saved)
+  expect(screen.text()).not.toContain('Could not load')
+  await act(async () =>
+    screen.section().onChange({ ...screen.section().value, suppressWhileViewing: false })
+  )
   expect(mocks.save).toHaveBeenLastCalledWith({ ...saved, suppressWhileViewing: false })
 })
 
 it('does not refresh while a save is in flight', async () => {
-  await act(async () => {
-    renderer = create(createElement(NativeNotificationDeliverySettings, { enabled: true }))
-  })
-  let finish!: () => void
-  mocks.save.mockReturnValue(
-    new Promise<void>((resolve) => {
-      finish = resolve
-    })
-  )
-  await act(async () => section().onChange({ ...preferences, sound: true }))
+  const screen = await mount()
+  const save = deferredPromise<void>()
+  mocks.save.mockReturnValue(save.promise)
+  await act(async () => screen.section().onChange({ ...preferences, sound: true }))
   await act(async () => mocks.appState!('active'))
   expect(mocks.load).toHaveBeenCalledTimes(1)
-  await act(async () => finish())
-  expect(section().value.sound).toBe(true)
+  await act(async () => save.resolve())
+  expect(screen.section().value.sound).toBe(true)
 })

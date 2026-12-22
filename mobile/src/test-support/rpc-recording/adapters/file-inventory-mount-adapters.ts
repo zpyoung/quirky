@@ -2,6 +2,7 @@ import { hookMount, performHookAction } from '../hook-mount'
 import type { MountOptions } from '../mounted-operation-module'
 import { operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
+import { actionTable } from '../action-table'
 
 /** The native-chat file search behind the legacy inventory seeds. */
 export function fileInventoryMountAdapters(
@@ -27,32 +28,26 @@ export function fileInventoryMountAdapters(
         >[0])
       })
       return {
-        action(name, args) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'select') {
+        action: actionTable('inventory action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          select: (args) => {
             workspace = String(args.workspace)
             return hook.update()
-          }
-          if (name === 'reset') {
+          },
+          reset: () => {
             const previous = workspace
             workspace = `${workspace}-reset`
             hook.update()
             workspace = previous
             return hook.update()
-          }
-          if (name === 'query') {
-            return performHookAction(() => state.loadNativeChatFiles(String(args.query)))
-          }
-          if (name === 'blur') {
+          },
+          query: (args) => performHookAction(() => state.loadNativeChatFiles(String(args.query))),
+          blur: () => {
             return
           }
-          throw new Error(`Unknown inventory action: ${name}`)
-        },
+        }),
         state: () => ({ files: state?.nativeChatFilePaths ?? [] }),
         dispose: hook.unmount
       }

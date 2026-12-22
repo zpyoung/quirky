@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync } from '../test-support/mounted-react'
 import { saveCustomKeys, type CustomKey } from '../terminal/terminal-custom-keys'
 import { useMobileSessionLifecycle } from './use-mobile-session-lifecycle'
 
@@ -39,22 +40,11 @@ vi.mock('expo-router', async () => {
     }
   }
 })
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(), setItem: vi.fn() }
-}))
 vi.mock('../transport/host-store', () => ({ loadHosts: vi.fn().mockResolvedValue([]) }))
 vi.mock('../terminal/terminal-foreground-recovery', () => ({
   recoverActiveTerminalAfterForeground: vi.fn(() => 'recovered'),
   shouldRecoverTerminalOnAppStateChange: vi.fn(() => false)
 }))
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
 
 function refocus() {
   act(() => {
@@ -84,18 +74,11 @@ function sessionScope() {
   }
 }
 
-let renderer: ReactTestRenderer | null = null
-
 beforeEach(() => {
   focusEffects.callbacks.clear()
   focusEffects.appStateListeners.clear()
   vi.mocked(AsyncStorage.getItem).mockReset().mockResolvedValue(null)
   vi.mocked(AsyncStorage.setItem).mockReset().mockResolvedValue(undefined)
-})
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
 })
 
 describe('session custom shortcuts after saved settings change', () => {
@@ -112,18 +95,15 @@ describe('session custom shortcuts after saved settings change', () => {
   async function mountWithKeys(keys: CustomKey[]) {
     storeCustomKeys(async () => JSON.stringify(keys))
     const scope = sessionScope()
-    function Harness() {
+    const hook = await mountHookAsync(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lifecycle reads only the supplied session members.
-      useMobileSessionLifecycle(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
+      () => useMobileSessionLifecycle(scope as never),
+      undefined
+    )
     scope.customKeys = keys
-    await act(async () => renderer?.update(createElement(Harness)))
+    await hook.rerenderAsync(undefined)
     scope.setCustomKeys.mockClear()
-    return { scope, rerender: () => renderer?.update(createElement(Harness)) }
+    return { scope, rerender: () => hook.rerenderAsync(undefined) }
   }
 
   it('rereads saved shortcuts on focus and on foreground', async () => {
@@ -150,11 +130,11 @@ describe('session custom shortcuts after saved settings change', () => {
 
   it('keeps a newer in-session edit when an older focus read settles', async () => {
     const { scope, rerender } = await mountWithKeys([oldKey])
-    const read = deferred<string | null>()
+    const read = deferredPromise<string | null>()
     storeCustomKeys(() => read.promise)
     refocus()
     scope.customKeys = [newKey]
-    await act(async () => rerender())
+    await rerender()
     await act(async () => read.resolve(JSON.stringify([oldKey])))
     expect(scope.setCustomKeys).not.toHaveBeenCalled()
   })
@@ -165,7 +145,7 @@ describe('session custom shortcuts after saved settings change', () => {
     vi.mocked(AsyncStorage.setItem).mockImplementation(async (_key, value) => {
       stored = value
     })
-    const intermediateRead = deferred<string | null>()
+    const intermediateRead = deferredPromise<string | null>()
     let focusRead = true
     storeCustomKeys(async () => {
       if (focusRead) {

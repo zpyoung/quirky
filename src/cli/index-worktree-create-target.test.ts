@@ -1,641 +1,378 @@
-import { describe, expect, it, vi } from 'vitest'
-
-const {
+import { describe, expect, it } from 'vitest'
+import {
   callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
+  calledMethods,
+  createParams,
+  created,
+  expectUsageError,
   listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
+  listing,
+  logged,
+  stdout,
+  projectSetup,
+  rejectNext,
+  reply,
+  run,
+  runtimeClientConstructorMock,
+  useCli,
+  worktree
+} from './cli-main-fixture'
+import { pairRuntimeEnvironment } from './index-test-harness'
 
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
+const CREATE = 'worktree create --name feature --no-parent --json'
+const LOCAL = projectSetup({ id: 'setup-local', repoId: 'repo-local' })
+const GPU = projectSetup({
+  id: 'setup-gpu',
+  hostId: 'runtime:gpu',
+  repoId: 'repo-gpu',
+  path: '/srv/quirky'
 })
-
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
-
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
+const GPU_CREATED = created('/srv/quirky/feature', 'feature', 'repo-gpu')
+const SCALP = projectSetup({
+  id: 'setup-local',
+  repoId: 'repo-local',
+  projectId: 'github:stablyai/scalp-it',
+  displayName: 'scalp-it'
 })
-
-import { main } from './index'
-import { buildWorktree, okFixture, queueFixtures, worktreeListFixture } from './test-fixtures'
-import { pairRuntimeEnvironment, useWorktreeAwarenessEnvironment } from './index-test-harness'
-import { RuntimeRpcFailureError } from './runtime-client'
-
-function buildSetup(overrides: {
-  id: string
-  hostId: string
-  repoId: string
-  projectId?: string
-  path?: string
-  displayName?: string
-}) {
-  return {
-    projectId: 'github:stablyai/orca',
-    path: '/tmp/quirky',
-    displayName: 'Quirky',
-    setupState: 'ready',
-    setupMethod: 'legacy-repo',
-    createdAt: 1,
-    updatedAt: 1,
-    ...overrides
-  }
+const SCALP_CREATED = created('/tmp/scalp-it/feature', 'feature', 'repo-local')
+const QUIRKY_PROJECT = {
+  id: 'github:stablyai/orca',
+  displayName: 'Quirky',
+  badgeColor: '#7c3aed',
+  sourceRepoIds: ['repo-1'],
+  createdAt: 1,
+  updatedAt: 1
 }
 
-describe('quirky cli worktree awareness', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
+const createdOn = (repo: string) => expect.objectContaining({ repo })
 
-  it('passes explicit activation through worktree.create', async () => {
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/repo/feature', 'feature', 'abc', 'repo-1')
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'feature', '--activate', '--json'],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      repo: 'id:repo-1',
-      name: 'feature',
-      displayName: 'feature',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: true,
-      navigation: 'host',
-      parentWorktree: undefined,
-      cwdParentWorktree: 'id:repo-1::/tmp/repo',
-      noParent: false,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
-  })
+describe('quirky worktree create project and host targets', () => {
+  useCli()
 
   it('resolves project and host flags to the matching repo for worktree.create', async () => {
     pairRuntimeEnvironment(listEnvironmentsMock, 'gpu')
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          {
-            id: 'setup-local',
-            projectId: 'github:stablyai/orca',
-            hostId: 'local',
-            repoId: 'repo-local',
-            path: '/tmp/quirky',
-            displayName: 'Quirky',
-            setupState: 'ready',
-            setupMethod: 'legacy-repo',
-            createdAt: 1,
-            updatedAt: 1
-          },
-          {
-            id: 'setup-gpu',
-            projectId: 'github:stablyai/orca',
-            hostId: 'runtime:gpu',
-            repoId: 'repo-gpu',
-            path: '/srv/quirky',
-            displayName: 'Quirky',
-            setupState: 'ready',
-            setupMethod: 'legacy-repo',
-            createdAt: 1,
-            updatedAt: 1
-          }
-        ]
-      }),
-      okFixture('req_create', {
-        worktree: buildWorktree('/srv/quirky/feature', 'feature', 'abc', 'repo-gpu'),
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply({ setups: [LOCAL, GPU] }, GPU_CREATED)
 
-    await main(
-      [
-        'worktree',
-        'create',
-        '--project',
-        'github:stablyai/orca',
-        '--host',
-        'runtime:gpu',
-        '--name',
-        'feature',
-        '--no-parent',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project github:stablyai/orca --host runtime:gpu`)
 
     expect(runtimeClientConstructorMock).toHaveBeenCalledWith(null, 'gpu')
     expect(callMock).toHaveBeenNthCalledWith(1, 'projectHostSetup.list')
-    expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      repo: 'id:repo-gpu',
-      repoHostId: 'runtime:gpu',
-      name: 'feature',
-      displayName: 'feature',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: undefined,
-      noParent: true,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
-  })
-
-  it('resolves project-host-setup directly for worktree.create', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          {
-            id: 'setup-gpu',
-            projectId: 'github:stablyai/orca',
-            hostId: 'runtime:gpu',
-            repoId: 'repo-gpu',
-            path: '/srv/quirky',
-            displayName: 'Quirky',
-            setupState: 'ready',
-            setupMethod: 'legacy-repo',
-            createdAt: 1,
-            updatedAt: 1
-          }
-        ]
-      }),
-      okFixture('req_create', {
-        worktree: buildWorktree('/srv/quirky/feature', 'feature', 'abc', 'repo-gpu'),
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'worktree',
-        'create',
-        '--project-host-setup',
-        'setup-gpu',
-        '--name',
-        'feature',
-        '--no-parent',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
     expect(callMock).toHaveBeenNthCalledWith(
       2,
       'worktree.create',
-      expect.objectContaining({ repo: 'id:repo-gpu' })
+      createParams('feature', { repo: 'id:repo-gpu', repoHostId: 'runtime:gpu', noParent: true })
     )
+  })
+
+  it('resolves project-host-setup directly for worktree.create', async () => {
+    reply({ setups: [GPU] }, GPU_CREATED)
+
+    await run(`${CREATE} --project-host-setup setup-gpu`)
+
+    expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', createdOn('id:repo-gpu'))
   })
 
   // Why: swallowing every project.list failure made a network blip or a permission error
   // indistinguishable from "no project by that name", and the caller was then told their project
   // was not set up on any host.
   it('surfaces a project.list failure instead of reporting the project as not set up', async () => {
-    const { RuntimeClientError } = await import('./runtime/types.js')
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [buildSetup({ id: 'setup-local', hostId: 'local', repoId: 'repo-local' })]
-      })
-    )
-    callMock.mockRejectedValueOnce(
-      new RuntimeClientError('internal_error', 'project store offline')
-    )
+    reply({ setups: [LOCAL] })
+    rejectNext('internal_error', 'project store offline')
 
-    await main(
-      ['worktree', 'create', '--project', 'scalp-it', '--name', 'feature', '--no-parent', '--json'],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project scalp-it`)
 
-    const printed = [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')
-    expect(printed).toContain('project store offline')
-    expect(printed).not.toContain('Project is not set up')
-    expect(callMock).not.toHaveBeenCalledWith('worktree.create', expect.anything())
+    expect(stdout()).toContain('project store offline')
+    expect(stdout()).not.toContain('Project is not set up')
+    expect(calledMethods()).not.toContain('worktree.create')
     expect(process.exitCode).toBe(1)
-
-    process.exitCode = priorExitCode
   })
 
   // Why: the legacy fallback matches a repo folder name, and two projects can hold repos with the
   // same folder name. Selecting either would target a project the caller never named.
   it('refuses a legacy display-name match that spans two projects', async () => {
-    const { RuntimeClientError } = await import('./runtime/types.js')
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          buildSetup({
-            id: 'setup-a',
-            hostId: 'local',
-            repoId: 'repo-a',
-            projectId: 'github:acme/scalp-it',
-            displayName: 'scalp-it'
-          }),
-          buildSetup({
-            id: 'setup-b',
-            hostId: 'local',
-            repoId: 'repo-b',
-            projectId: 'gitlab:other/scalp-it',
-            displayName: 'scalp-it'
-          })
-        ]
-      })
-    )
-    callMock.mockRejectedValueOnce(
-      new RuntimeClientError('method_not_found', 'Unknown method: project.list')
-    )
+    reply({
+      setups: [
+        { ...SCALP, id: 'setup-a', repoId: 'repo-a', projectId: 'github:acme/scalp-it' },
+        { ...SCALP, id: 'setup-b', repoId: 'repo-b', projectId: 'gitlab:other/scalp-it' }
+      ]
+    })
+    rejectNext('method_not_found', 'Unknown method: project.list')
 
-    await main(
-      ['worktree', 'create', '--project', 'scalp-it', '--name', 'feature', '--no-parent', '--json'],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project scalp-it`)
 
-    const printed = [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')
-    expect(printed).toContain('2 projects have a setup named that')
-    expect(printed).toContain('github:acme/scalp-it')
-    expect(printed).toContain('gitlab:other/scalp-it')
-    expect(callMock).not.toHaveBeenCalledWith('worktree.create', expect.anything())
+    expect(stdout()).toContain('2 projects have a setup named that')
+    expect(stdout()).toContain('github:acme/scalp-it')
+    expect(stdout()).toContain('gitlab:other/scalp-it')
+    expect(calledMethods()).not.toContain('worktree.create')
     expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
   })
 
   // Only a version gap earns the weaker match against the setup's own display name.
   it('falls back to the setup display name when the server has no project.list', async () => {
-    const { RuntimeClientError } = await import('./runtime/types.js')
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          buildSetup({
-            id: 'setup-local',
-            hostId: 'local',
-            repoId: 'repo-local',
-            projectId: 'github:stablyai/scalp-it',
-            displayName: 'scalp-it'
-          })
-        ]
-      })
-    )
-    callMock.mockRejectedValueOnce(
-      new RuntimeClientError('method_not_found', 'Unknown method: project.list')
-    )
-    queueFixtures(
-      callMock,
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/scalp-it/feature', 'feature', 'abc', 'repo-local'),
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply({ setups: [SCALP] })
+    rejectNext('method_not_found', 'Unknown method: project.list')
+    reply(SCALP_CREATED)
 
-    await main(
-      ['worktree', 'create', '--project', 'scalp-it', '--name', 'feature', '--no-parent', '--json'],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project scalp-it`)
 
-    expect(callMock).toHaveBeenNthCalledWith(
-      3,
-      'worktree.create',
-      expect.objectContaining({ repo: 'id:repo-local' })
-    )
+    expect(callMock).toHaveBeenNthCalledWith(3, 'worktree.create', createdOn('id:repo-local'))
   })
 
   // Why: the reported failure. `quirky project list` shows the display name, so that is what gets
   // typed; matching the provider-scoped projectId alone reported "not set up" for a project that
   // was sitting right there, and blamed the missing --host for it.
   it('resolves --project by display name and infers the only host it is set up on', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          buildSetup({
-            id: 'setup-local',
-            hostId: 'local',
-            repoId: 'repo-local',
-            projectId: 'github:stablyai/scalp-it',
-            path: '/tmp/scalp-it',
-            displayName: 'scalp-it'
-          })
-        ]
-      }),
-      okFixture('req_projects', {
-        projects: [{ id: 'github:stablyai/scalp-it', displayName: 'scalp-it' }]
-      }),
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/scalp-it/feature', 'feature', 'abc', 'repo-local'),
-        lineage: null,
-        warnings: []
-      })
+    reply(
+      { setups: [SCALP] },
+      { projects: [{ id: 'github:stablyai/scalp-it', displayName: 'scalp-it' }] },
+      SCALP_CREATED
     )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
 
-    await main(
-      ['worktree', 'create', '--project', 'scalp-it', '--name', 'feature', '--no-parent', '--json'],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project scalp-it`)
 
     expect(callMock).toHaveBeenNthCalledWith(1, 'projectHostSetup.list')
     expect(callMock).toHaveBeenNthCalledWith(2, 'project.list')
-    expect(callMock).toHaveBeenNthCalledWith(
-      3,
-      'worktree.create',
-      expect.objectContaining({ repo: 'id:repo-local' })
-    )
+    expect(callMock).toHaveBeenNthCalledWith(3, 'worktree.create', createdOn('id:repo-local'))
   })
 
   // Why: a project that matched nothing used to be reported as a host problem.
   it('reports an unknown project as a project miss, not a host one', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', { setups: [] }),
-      okFixture('req_projects', { projects: [] })
-    )
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
+    reply({ setups: [] }, { projects: [] })
 
-    await main(
-      ['worktree', 'create', '--project', 'nope', '--name', 'feature', '--no-parent', '--json'],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project nope`)
 
-    const printed = [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')
-    expect(printed).toContain('No ready setup found for --project nope on any host.')
-    expect(printed).not.toContain('selected host')
+    expect(stdout()).toContain('No ready setup found for --project nope on any host.')
+    expect(stdout()).not.toContain('selected host')
     expect(process.exitCode).toBe(2)
-    process.exitCode = priorExitCode
   })
 
   // Why: one host is not a choice. Two are, and picking one would create the worktree on a
   // machine the caller never named.
   it('asks which host only when the project is set up on more than one', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          buildSetup({
-            id: 'setup-local',
-            hostId: 'local',
-            repoId: 'repo-local',
-            path: '/tmp/quirky'
-          }),
-          buildSetup({
-            id: 'setup-gpu',
-            hostId: 'runtime:gpu',
-            repoId: 'repo-gpu',
-            path: '/srv/quirky'
-          })
-        ]
-      })
-    )
+    reply({ setups: [LOCAL, GPU] })
 
-    await main(
-      [
-        'worktree',
-        'create',
-        '--project',
-        'github:stablyai/orca',
-        '--name',
-        'feature',
-        '--no-parent',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project github:stablyai/orca`)
 
     expect(callMock).toHaveBeenCalledTimes(1)
-    const printed = [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')
-    expect(printed).toContain('it is set up on 2 hosts')
-    expect(printed).toContain('--host local')
-    expect(printed).toContain('--host runtime:gpu')
+    expect(stdout()).toContain('it is set up on 2 hosts')
+    expect(stdout()).toContain('--host local')
+    expect(stdout()).toContain('--host runtime:gpu')
     expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
   })
 
   // Why: `quirky host list` prints `trader-local`, so that is what gets typed. Only the generated
   // `ssh:ssh-<timestamp>-<random>` spelling used to be accepted.
   it('accepts the host alias that `quirky host list` prints', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_ssh_targets', {
-        targets: [{ id: 'ssh-1783599077486-fyasux', label: 'trader-local' }]
-      }),
-      okFixture('req_project_setups', {
-        setups: [
-          buildSetup({ id: 'setup-local', hostId: 'local', repoId: 'repo-local' }),
-          buildSetup({
-            id: 'setup-trader',
-            hostId: 'ssh:ssh-1783599077486-fyasux',
-            repoId: 'repo-trader',
-            path: '/home/trader/quirky'
-          })
-        ]
-      }),
-      okFixture('req_create', {
-        worktree: buildWorktree('/home/trader/quirky/feature', 'feature', 'abc', 'repo-trader'),
-        lineage: null,
-        warnings: []
-      })
+    const trader = projectSetup({
+      id: 'setup-trader',
+      hostId: 'ssh:ssh-1783599077486-fyasux',
+      repoId: 'repo-trader',
+      path: '/home/trader/quirky'
+    })
+    reply(
+      { targets: [{ id: 'ssh-1783599077486-fyasux', label: 'trader-local' }] },
+      { setups: [LOCAL, trader] },
+      created('/home/trader/quirky/feature', 'feature', 'repo-trader')
     )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
 
-    await main(
-      [
-        'worktree',
-        'create',
-        '--project',
-        'github:stablyai/orca',
-        '--host',
-        'trader-local',
-        '--name',
-        'feature',
-        '--no-parent',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
+    await run(`${CREATE} --project github:stablyai/orca --host trader-local`)
 
     expect(callMock).toHaveBeenNthCalledWith(1, 'ssh.listTargetSummaries')
-    expect(callMock).toHaveBeenNthCalledWith(
-      3,
-      'worktree.create',
-      expect.objectContaining({ repo: 'id:repo-trader' })
-    )
+    expect(callMock).toHaveBeenNthCalledWith(3, 'worktree.create', createdOn('id:repo-trader'))
   })
 
   it('rejects mixing repo and project target flags on worktree.create', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-local',
-        '--project',
-        'github:stablyai/orca',
-        '--name',
-        'feature',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).not.toHaveBeenCalled()
-    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(
+    await expectUsageError(
+      'worktree create --repo id:repo-local --project github:stablyai/orca --name feature --json',
       'Choose either --repo or project target flags, not both.'
     )
+  })
+})
+
+describe('quirky worktree create carries the selected host', () => {
+  useCli()
+
+  // Why one repo id on two setups: a project copied between hosts keeps its id (Codex review 6 #6).
+  const TWINS = [
+    { ...LOCAL, id: 'setup-1', repoId: 'repo-1' },
+    { ...GPU, id: 'setup-1', repoId: 'repo-1' }
+  ]
+  const queueCreate = () =>
+    reply({ setups: TWINS }, created('/tmp/quirky/feature', 'feature', 'repo-1'))
+  const onLocal = expect.objectContaining({ repo: 'id:repo-1', repoHostId: 'local' })
+
+  it.each([
+    [
+      'sends the host --project --host chose, not just the repo id',
+      '--project github:stablyai/orca'
+    ],
+    [
+      'applies --host to a --project-host-setup id that repeats across hosts',
+      '--project-host-setup setup-1'
+    ]
+  ])('%s', async (_name, target) => {
+    queueCreate()
+
+    await run(`${CREATE} ${target} --host local`)
+
+    expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', onLocal)
+  })
+
+  it('asks for --host when a repeated --project-host-setup id names two hosts', async () => {
+    queueCreate()
+
+    await run(`${CREATE} --project-host-setup setup-1`)
+
+    expect(callMock).toHaveBeenCalledTimes(1)
+    expect(stdout()).toContain('Ambiguous --project-host-setup setup-1')
     expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
   })
 
-  it('passes caller terminal handle through worktree.create with cwd fallback', async () => {
-    process.env.QUIRKY_TERMINAL_HANDLE = 'term_parent'
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    await main(
-      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'child', '--json'],
-      '/tmp/repo'
+  it('checks a GitLab link against the repo on the selected host', async () => {
+    reply(
+      { setups: TWINS },
+      {
+        repo: { id: 'repo-1', gitRemoteIdentity: { remoteUrl: 'https://gitlab.com/acme/app.git' } }
+      },
+      created('/tmp/quirky/feature', 'feature', 'repo-1')
     )
 
-    expect(callMock).toHaveBeenCalledTimes(2)
-    expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
+    await run(
+      `${CREATE} --project github:stablyai/orca --host local --gitlab-mr https://gitlab.com/acme/app/-/merge_requests/5`
+    )
+
+    expect(callMock).toHaveBeenNthCalledWith(2, 'repo.show', {
       repo: 'id:repo-1',
-      name: 'child',
-      displayName: 'child',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: undefined,
-      cwdParentWorktree: 'id:repo-1::/tmp/repo',
-      noParent: false,
-      callerTerminalHandle: 'term_parent',
-      cliProvenanceRequest: { callerTerminalHandle: 'term_parent' }
+      repoHostId: 'local'
     })
+    expect(callMock).toHaveBeenNthCalledWith(3, 'worktree.create', onLocal)
   })
 
-  it('marks every worktree.create as CLI-created even from an external shell', async () => {
-    // Why: the sidebar badge/filter must catch hand-typed creates too, so the
-    // provenance request is sent with no terminal handle rather than omitted.
-    delete process.env.QUIRKY_TERMINAL_HANDLE
-    queueFixtures(
-      callMock,
-      okFixture('req_create_external', {
-        worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+  it('names the host when a --project-host-setup id is missing there', async () => {
+    reply({ setups: [TWINS[1]] })
 
-    await main(
-      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'child', '--no-parent', '--json'],
-      '/tmp/repo'
+    await run(`${CREATE} --project-host-setup setup-1 --host local`)
+
+    expect(stdout()).toContain('not ready or was not found: setup-1 on local')
+  })
+
+  it('keeps --repo selector-only', async () => {
+    reply(listing(worktree()), { worktree: worktree('/tmp/repo/feature', 'feature') })
+
+    await run('worktree create --repo id:repo-1 --name f --json')
+
+    expect(callMock.mock.calls[1]?.[1]).not.toHaveProperty('repoHostId')
+  })
+})
+
+// Why: #30367 — the names `quirky project list` and `quirky host list` print were rejected by the
+// commands that take --project and --host; only the generated ids worked.
+describe('quirky cli project and host names', () => {
+  useCli()
+
+  // Why: the issue's own repro — the names `quirky project list` and `quirky host list` print were
+  // rejected, and only the generated ids worked.
+  it('filters project setups by the display name and host name the list commands print', async () => {
+    const simnode = projectSetup({
+      id: 'setup-simnode',
+      projectId: 'github:younghwan91/scalp-it',
+      hostId: 'ssh:ssh-1789189705224-tq82n1',
+      repoId: 'repo-simnode',
+      path: '/home/young/git/scalp-it',
+      displayName: 'scalp-it'
+    })
+    reply(
+      { targets: [{ id: 'ssh-1789189705224-tq82n1', label: 'simnode-local' }] },
+      {
+        setups: [
+          simnode,
+          {
+            ...simnode,
+            id: 'setup-other',
+            projectId: 'github:stablyai/orca',
+            repoId: 'repo-other',
+            path: '/home/young/git/quirky',
+            displayName: 'quirky'
+          }
+        ]
+      },
+      {
+        projects: [
+          { ...QUIRKY_PROJECT, id: 'github:younghwan91/scalp-it', displayName: 'Scalp It' },
+          QUIRKY_PROJECT
+        ]
+      }
     )
+
+    await run(['project', 'setups', '--project', 'scalp it', '--host', 'simnode-local'])
+
+    expect(logged()).toContain('setup-simnode')
+    expect(logged()).not.toContain('setup-other')
+  })
+
+  it('refuses a project display name two projects share instead of guessing', async () => {
+    reply(
+      { setups: [] },
+      { projects: [QUIRKY_PROJECT, { ...QUIRKY_PROJECT, id: 'repo:second-quirky' }] }
+    )
+
+    await run('project setups --project quirky --json')
+
+    expect(stdout()).toContain('Ambiguous --project quirky')
+    expect(stdout()).toContain('--project repo:second-quirky')
+    expect(process.exitCode).toBe(2)
+  })
+
+  it('sends the project id when a setup command names the project by display name', async () => {
+    reply({ targets: [] }, { projects: [QUIRKY_PROJECT] }, { result: {} })
+
+    await run([
+      'project',
+      'setup-create',
+      '--project',
+      'Quirky',
+      '--host',
+      'this machine',
+      '--json'
+    ])
 
     expect(callMock).toHaveBeenCalledWith(
-      'worktree.create',
-      expect.objectContaining({ cliProvenanceRequest: {} })
+      'projectHostSetup.create',
+      expect.objectContaining({ projectId: 'github:stablyai/orca', hostId: 'local' })
     )
   })
 
-  it('tells the user which --setup flag answers an undecided ask repo', async () => {
-    callMock.mockRejectedValueOnce(
-      new RuntimeRpcFailureError({
-        id: 'req_create',
-        ok: false,
-        error: { code: 'runtime_error', message: 'Setup decision required for this repository' },
-        _meta: { runtimeId: 'runtime-1' }
-      })
+  // Why: a project whose only setup is not ready must not fall through to another project whose
+  // display name happens to equal the id that was typed.
+  it('keeps an exact project id even when another project is named that id', async () => {
+    const pending = projectSetup({
+      id: 'setup-pending',
+      projectId: 'repo:alpha',
+      repoId: 'repo-alpha',
+      path: '/tmp/alpha',
+      displayName: 'alpha',
+      setupState: 'setting-up'
+    })
+    const impostor = projectSetup({
+      id: 'setup-impostor',
+      projectId: 'repo:beta',
+      repoId: 'repo-beta',
+      path: '/tmp/beta',
+      displayName: 'repo:alpha'
+    })
+    reply(
+      { setups: [pending, impostor] },
+      {
+        projects: [
+          { ...QUIRKY_PROJECT, id: 'repo:alpha', displayName: 'alpha' },
+          { ...QUIRKY_PROJECT, id: 'repo:beta', displayName: 'repo:alpha' }
+        ]
+      }
     )
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
 
-    await main(
-      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'child', '--no-parent'],
-      '/tmp/repo'
-    )
+    await run('worktree create --project repo:alpha --name x --no-parent --json')
 
-    expect(errSpy.mock.calls.flat().join('\n')).toBe(
-      'Setup decision required for this repository\n' +
-        'Next step: Pass --setup run to run the setup script, or --setup skip to create without it.'
-    )
-    expect(process.exitCode).toBe(1)
-    process.exitCode = priorExitCode
+    expect(calledMethods()).not.toContain('worktree.create')
+    expect(stdout()).toContain('No ready setup found for --project repo:alpha')
   })
 })

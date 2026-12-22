@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createElement, type ReactElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import type { ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 
 const route = vi.hoisted(() => {
@@ -28,13 +28,6 @@ vi.mock('expo-router', () => ({
     route.redirects.push(href)
     return null
   }
-}))
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active' },
-  StyleSheet: { create: (styles: unknown) => styles },
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable'
 }))
 vi.mock('../transport/host-client-hooks', () => ({
   useHostClient: () => ({ client: route.client, state: 'connected' })
@@ -64,6 +57,8 @@ vi.mock('../agent-history/MobileAgentSessionHistoryPanel', () => ({
   MobileAgentSessionHistoryPanel: Probe
 }))
 
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk } from '../test-support/rpc-test-client'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
 import {
   HostStatusGatesContext,
@@ -116,12 +111,9 @@ function desktopGates(hostCapabilities: string[], statusPending = false): HostSt
 /** A desktop whose own status is settled as given; a status it is asked for is the server's. */
 function desktop(serverCapabilities: string[] = []): FakeSession {
   const session = new FakeSession('connected')
-  session.sendRequest.mockImplementation(async (method: string) => ({
-    id: 'reply',
-    ok: true,
-    result: method === 'status.get' ? { capabilities: serverCapabilities } : {},
-    _meta: { runtimeId: 'runtime-1' }
-  }))
+  session.sendRequest.mockImplementation(async (method: string) =>
+    rpcOk(method === 'status.get' ? { capabilities: serverCapabilities } : {})
+  )
   route.client = session
   return session
 }
@@ -140,14 +132,7 @@ async function render(element: ReactElement, gates: HostStatusGates): Promise<Re
   below.client = null
   below.state = null
   below.capabilities = null
-  let renderer: ReactTestRenderer | null = null
-  await act(async () => {
-    renderer = create(createElement(HostStatusGatesContext.Provider, { value: gates }, element))
-  })
-  if (!renderer) {
-    throw new Error('did not render')
-  }
-  return renderer
+  return mountTreeAsync(createElement(HostStatusGatesContext.Provider, { value: gates }, element))
 }
 
 function texts(renderer: ReactTestRenderer): string[] {

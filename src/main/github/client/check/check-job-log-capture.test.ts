@@ -1,23 +1,11 @@
-import type { ChildProcess } from 'node:child_process'
+import { spawnMock, children, installFakeProcessHooks } from './check-process-fixture'
 import type * as ProcessHostModule from '@quirky/process-host'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  completeFakeSpawn,
-  createFakeSpawnedChild
-} from '../../../../shared/__fixtures__/fake-spawned-child'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { completeFakeSpawn } from '../../../../shared/__fixtures__/fake-spawned-child'
 import { startCheckJobLogDownload } from './check-job-log-download'
 import fixture from './__fixtures__/gh-api-unknown-escape-flag.json'
-const { spawnMock, signalMock, forceMock, captureCap } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
-  signalMock: vi.fn(),
-  forceMock: vi.fn(),
-  captureCap: { bytes: 64 }
-}))
-vi.mock('node:child_process', async (original) => ({ ...(await original()), spawn: spawnMock }))
-vi.mock('@quirky/process-host/process-tree-termination', () => ({
-  signalProcessTree: signalMock,
-  forceTerminateProcessTree: forceMock
-}))
+
+const { captureCap } = vi.hoisted(() => ({ captureCap: { bytes: 64 } }))
 vi.mock('@quirky/process-host', async (original) => {
   const actual = await original<typeof ProcessHostModule>()
   return {
@@ -26,13 +14,6 @@ vi.mock('@quirky/process-host', async (original) => {
       actual.runProcess({ ...spec, maxOutputBytes: captureCap.bytes })
   }
 })
-const children: ChildProcess[] = []
-function spawn(): ChildProcess {
-  const child = createFakeSpawnedChild(children.length + 300)
-  child.kill = vi.fn(() => false)
-  children.push(child)
-  return child
-}
 function download(controller = new AbortController(), deadlineAt = Date.now() + 25_000) {
   return startCheckJobLogDownload(
     { owner: 'acme', repo: 'widgets' },
@@ -42,24 +23,11 @@ function download(controller = new AbortController(), deadlineAt = Date.now() + 
     vi.fn()
   )
 }
+installFakeProcessHooks()
+
 describe('download exclusions through real process-host capture and gh', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    children.length = 0
     captureCap.bytes = 64
-    spawnMock.mockReset().mockImplementation(spawn)
-    signalMock.mockReset().mockResolvedValue(false)
-    forceMock.mockReset().mockResolvedValue(false)
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-  })
-  afterEach(async () => {
-    for (const child of children) {
-      child.emit('close', 0, null)
-    }
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(vi.getTimerCount()).toBe(0)
-    vi.useRealTimers()
-    vi.restoreAllMocks()
   })
   it.each([0, 1])(
     'does not fall back on ordinary exit %s with overflow, false killed and null signal',

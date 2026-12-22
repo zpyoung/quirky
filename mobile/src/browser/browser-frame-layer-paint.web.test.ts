@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module'
 import { act, createElement, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Image, View } from 'react-native'
 import {
   updateBrowserImageSource,
@@ -15,13 +15,9 @@ import {
   whenBrowserFrameDisplayable as whenBrowserFrameDisplayableOnWeb
 } from './browser-frame-layer-paint.web'
 
-/** A 1x1 gif, so the probe in the web sibling has something a real decoder would accept. */
 const FRAME_URI = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
-/**
- * What RN Web renders an `<Image>` as: the ref is the outer element and the frame is painted as a
- * `background-image` on its first child, which is where `resizeMode` already put `background-size`.
- */
+// RN Web renders an `<Image>` as an outer element whose first child carries the background-image.
 function mountImageHost(): HTMLElement {
   const host = document.createElement('div')
   host.append(document.createElement('div'))
@@ -97,9 +93,7 @@ describe('the web siblings', () => {
     await vi.waitFor(() => expect(onDisplayable).toHaveBeenCalledTimes(1))
   })
 
-  // happy-dom resolves `decode()` for anything, because it has no decoder; a browser rejects on a
-  // corrupt frame. Stubbed rather than skipped: the rejection is the only thing that frees the
-  // pending layer, and an untested one strands the pane on the frame before it for good.
+  // happy-dom resolves any `decode()`, so the rejection a browser gives a corrupt frame is stubbed.
   it('reports a frame that cannot decode, so the pending layer is not stranded', async () => {
     const onUndecodable = vi.fn()
     const realImage = window.Image
@@ -122,23 +116,9 @@ describe('the web siblings', () => {
   })
 })
 
-/**
- * The same write against the component it is written for, rather than against a shape this file
- * built to match it.
- *
- * `updateBrowserImageSource` paints the host's first element child because that is where RN Web
- * puts the frame today. Every other test here hands it a `div > div` of its own making, so an RN
- * Web release that reorders the host's children — it also renders an accessibility `<img>` in
- * there — would keep all of them green and paint nothing on screen. This one asks RN Web which
- * element it painted and then checks the write lands on that one.
- */
+// Against RN Web's own tree, so a release that reorders the host's children is noticed.
 describe('against a real react-native-web Image', () => {
-  /**
-   * Loaded through `createRequire` rather than imported: react-native-web ships no type
-   * declarations, so a bare import is an implicit `any` and drops this file out of the
-   * tests-typecheck ratchet. `require` is typed as returning `any` at its own signature, so the
-   * one prop this renders with can be declared here instead of asserted.
-   */
+  // `createRequire` because react-native-web ships no type declarations.
   const { Image: ReactNativeWebImage }: { Image: ComponentType<{ source: { uri: string } }> } =
     createRequire(import.meta.url)('react-native-web')
 
@@ -150,7 +130,6 @@ describe('against a real react-native-web Image', () => {
     rerenderWith: (uri: string) => Promise<void>
     unmount: () => void
   }> {
-    // React 19 refuses `act` outside a test environment it has been told about.
     Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
     const container = document.createElement('div')
     document.body.append(container)
@@ -176,7 +155,17 @@ describe('against a real react-native-web Image', () => {
     }
   }
 
-  /** The child RN Web put the frame on, found by the frame rather than by its position. */
+  let unmountImage = () => {}
+  afterEach(() => unmountImage())
+
+  /** A mounted image with the next streamed frame not yet written. */
+  async function mountedImage() {
+    const image = await renderImage()
+    unmountImage = image.unmount
+    return image
+  }
+
+  // Found by the frame rather than by position.
   function paintedChild(host: HTMLElement): HTMLElement {
     const painted = [...host.children].filter(
       (child): child is HTMLElement =>
@@ -190,19 +179,14 @@ describe('against a real react-native-web Image', () => {
   }
 
   it('writes the frame onto the element react-native-web paints it on', async () => {
-    const { host, unmount } = await renderImage()
-    try {
-      const painted = paintedChild(host)
+    const { host } = await mountedImage()
+    const painted = paintedChild(host)
 
-      updateBrowserImageSourceOnWeb(asImageRef(host), STREAMED_URI)
+    updateBrowserImageSourceOnWeb(asImageRef(host), STREAMED_URI)
 
-      expect(painted.style.backgroundImage).toBe(`url("${STREAMED_URI}")`)
-    } finally {
-      unmount()
-    }
+    expect(painted.style.backgroundImage).toBe(`url("${STREAMED_URI}")`)
   })
 
-  /** The one RN Web renders beside the frame, for a screen reader and the image context menu. */
   function accessibilityImageSource(host: HTMLElement): string | null {
     const images = [...host.querySelectorAll('img')]
     if (images.length !== 1) {
@@ -211,38 +195,20 @@ describe('against a real react-native-web Image', () => {
     return images[0]?.getAttribute('src') ?? null
   }
 
-  /**
-   * The streaming write never reaches the accessibility `<img>`: it is a prop of RN Web's own
-   * making, and the frame path writes styles.
-   */
   it('leaves the accessibility image alone when a frame is written imperatively', async () => {
-    const { host, unmount } = await renderImage()
-    try {
-      updateBrowserImageSourceOnWeb(asImageRef(host), STREAMED_URI)
+    const { host } = await mountedImage()
+    updateBrowserImageSourceOnWeb(asImageRef(host), STREAMED_URI)
 
-      expect(accessibilityImageSource(host)).toBe(MOUNTED_URI)
-    } finally {
-      unmount()
-    }
+    expect(accessibilityImageSource(host)).toBe(MOUNTED_URI)
   })
 
-  /**
-   * A render does reach it, which is what stops the case above being "for the life of the pane".
-   *
-   * RN Web derives the hidden image's `src` from the same `source` prop it paints the background
-   * from, so the pane's next render for any other reason — address focus, a dialog, the view mode,
-   * zoom — carries `renderedFrameSource` and moves it to whatever frame is newest then.
-   */
+  // The next render for any other reason catches the accessibility image up.
   it('moves the accessibility image on the next render from the pane state', async () => {
-    const { host, rerenderWith, unmount } = await renderImage()
-    try {
-      updateBrowserImageSourceOnWeb(asImageRef(host), STREAMED_URI)
+    const { host, rerenderWith } = await mountedImage()
+    updateBrowserImageSourceOnWeb(asImageRef(host), STREAMED_URI)
 
-      await rerenderWith(STREAMED_URI)
+    await rerenderWith(STREAMED_URI)
 
-      expect(accessibilityImageSource(host)).toBe(STREAMED_URI)
-    } finally {
-      unmount()
-    }
+    expect(accessibilityImageSource(host)).toBe(STREAMED_URI)
   })
 })

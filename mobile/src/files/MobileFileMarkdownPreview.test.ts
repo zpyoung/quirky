@@ -1,24 +1,12 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { MobileFileMarkdownPreview } from './MobileFileMarkdownPreview'
 
-vi.mock('react-native', () => ({
-  Alert: { alert },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  Text: 'Text',
-  StyleSheet: { create: (value: unknown) => value },
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Code: 'Code',
-  Pencil: 'Pencil',
-  Copy: 'Copy',
-  Check: 'Check'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({ Alert: { alert } })
+)
 
 const { writeText, alert } = vi.hoisted(() => ({ writeText: vi.fn(), alert: vi.fn() }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText }) }))
@@ -52,16 +40,8 @@ vi.mock('./mobile-file-preview-styles', () => ({
 
 type PreviewProps = Parameters<typeof MobileFileMarkdownPreview>[0]
 
-async function renderPreview(props: PreviewProps): Promise<ReactTestRenderer> {
-  let renderer: ReactTestRenderer | null = null
-  await act(async () => {
-    renderer = create(createElement(MobileFileMarkdownPreview, props))
-  })
-  if (!renderer) {
-    throw new Error('MobileFileMarkdownPreview did not render')
-  }
-  return renderer
-}
+const renderPreview = (props: PreviewProps) =>
+  mountTreeAsync(createElement(MobileFileMarkdownPreview, props))
 
 async function updatePreview(renderer: ReactTestRenderer, props: PreviewProps): Promise<void> {
   await act(async () => {
@@ -90,18 +70,12 @@ function isSelected(renderer: ReactTestRenderer, label: string): boolean {
 }
 
 describe('MobileFileMarkdownPreview', () => {
-  let renderer: ReactTestRenderer | null = null
+  let renderer: ReactTestRenderer
 
   beforeEach(() => {
     writeText.mockClear()
     alert.mockClear()
     writeText.mockResolvedValue(undefined)
-  })
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    vi.restoreAllMocks()
   })
 
   it.each(['View rendered Markdown preview', 'View Markdown source'])(
@@ -176,7 +150,7 @@ describe('MobileFileMarkdownPreview', () => {
       onOpenFile
     })
     await act(async () => {
-      renderer?.root.findByType('MobileMarkdown').props.onOpenFile('details.md')
+      renderer.root.findByType('MobileMarkdown').props.onOpenFile('details.md')
     })
     expect(onOpenFile).toHaveBeenCalledWith('details.md')
   })

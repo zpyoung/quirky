@@ -74,24 +74,32 @@ describe('work item checksSummary', () => {
     getOwnerRepoMock.mockResolvedValue({ owner: 'acme', repo: 'widgets' })
   })
 
-  it('counts a skipped run as passing and reads a StatusContext state as its conclusion', async () => {
+  const run = (conclusion: string | null, status = 'COMPLETED') => ({
+    __typename: 'CheckRun',
+    status,
+    conclusion
+  })
+  async function summaryFor(number: number, statusCheckRollup: unknown[]) {
     mockPullRequestDetail({
-      number: 42,
+      number,
       title: 'Add feature',
       state: 'OPEN',
-      url: 'https://github.com/acme/widgets/pull/42',
+      url: `https://github.com/acme/widgets/pull/${number}`,
       updatedAt: '2026-04-01T00:00:00Z',
-      statusCheckRollup: [
-        { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SKIPPED' },
-        // Why: StatusContext carries no status/conclusion — only `state`.
-        { __typename: 'StatusContext', state: 'SUCCESS' },
-        { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'NEUTRAL' }
-      ]
+      statusCheckRollup
     })
+    const item = await getWorkItem('/repo-root', number, 'pr', null, {}, 'origin')
+    return item?.checksSummary
+  }
 
-    const item = await getWorkItem('/repo-root', 42, 'pr', null, {}, 'origin')
-
-    expect(item?.checksSummary).toEqual({
+  it('counts a skipped run as passing and reads a StatusContext state as its conclusion', async () => {
+    const rollup = [
+      run('SKIPPED'),
+      // Why: StatusContext carries no status/conclusion — only `state`.
+      { __typename: 'StatusContext', state: 'SUCCESS' },
+      run('NEUTRAL')
+    ]
+    expect(await summaryFor(42, rollup)).toEqual({
       state: 'success',
       total: 3,
       passed: 2,
@@ -103,21 +111,7 @@ describe('work item checksSummary', () => {
   })
 
   it('reports a still-running check as pending', async () => {
-    mockPullRequestDetail({
-      number: 43,
-      title: 'Add feature',
-      state: 'OPEN',
-      url: 'https://github.com/acme/widgets/pull/43',
-      updatedAt: '2026-04-01T00:00:00Z',
-      statusCheckRollup: [
-        { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' },
-        { __typename: 'CheckRun', status: 'IN_PROGRESS', conclusion: null }
-      ]
-    })
-
-    const item = await getWorkItem('/repo-root', 43, 'pr', null, {}, 'origin')
-
-    expect(item?.checksSummary).toEqual({
+    expect(await summaryFor(43, [run('SUCCESS'), run(null, 'IN_PROGRESS')])).toEqual({
       state: 'pending',
       total: 2,
       passed: 1,
@@ -129,31 +123,21 @@ describe('work item checksSummary', () => {
   })
 
   it('fails the summary on a failing run and leaves an empty rollup with no state', async () => {
-    mockPullRequestDetail({
-      number: 44,
-      title: 'Add feature',
-      state: 'OPEN',
-      url: 'https://github.com/acme/widgets/pull/44',
-      updatedAt: '2026-04-01T00:00:00Z',
-      statusCheckRollup: [
-        { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' },
-        { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }
-      ]
+    expect(await summaryFor(44, [run('SUCCESS'), run('FAILURE')])).toMatchObject({
+      state: 'failure',
+      total: 2,
+      passed: 1,
+      failed: 1,
+      pending: 0,
+      neutral: 0
     })
-    await expect(getWorkItem('/repo-root', 44, 'pr', null, {}, 'origin')).resolves.toMatchObject({
-      checksSummary: { state: 'failure', total: 2, passed: 1, failed: 1, pending: 0, neutral: 0 }
-    })
-
-    mockPullRequestDetail({
-      number: 45,
-      title: 'Add feature',
-      state: 'OPEN',
-      url: 'https://github.com/acme/widgets/pull/45',
-      updatedAt: '2026-04-01T00:00:00Z',
-      statusCheckRollup: []
-    })
-    await expect(getWorkItem('/repo-root', 45, 'pr', null, {}, 'origin')).resolves.toMatchObject({
-      checksSummary: { state: 'none', total: 0, passed: 0, failed: 0, pending: 0, neutral: 0 }
+    expect(await summaryFor(45, [])).toMatchObject({
+      state: 'none',
+      total: 0,
+      passed: 0,
+      failed: 0,
+      pending: 0,
+      neutral: 0
     })
   })
 })

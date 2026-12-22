@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type * as SettingsSearchKeywords from './settings-search-keywords'
 
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
@@ -11,7 +12,8 @@ vi.mock('@/i18n/localized-catalog', () => ({
       loader()
 }))
 
-vi.mock('./settings-search-keywords', () => ({
+vi.mock('./settings-search-keywords', async (importOriginal) => ({
+  ...(await importOriginal<typeof SettingsSearchKeywords>()),
   translateSearchKeyword: (_key: string, fallback: string) => [fallback]
 }))
 
@@ -45,8 +47,8 @@ describe('getAccountsMiniMaxSearchEntries', () => {
     expect(entries).toHaveLength(1)
     const [entry] = entries
     expect(entry.title).toBe('MiniMax Usage')
-    expect(entry.description.toLowerCase()).toContain('cookie')
-    expect(entry.description.toLowerCase()).toContain('api key')
+    expect(entry.description?.toLowerCase()).toContain('cookie')
+    expect(entry.description?.toLowerCase()).toContain('api key')
   })
 
   it('exposes the keywords that drive the Settings search index', () => {

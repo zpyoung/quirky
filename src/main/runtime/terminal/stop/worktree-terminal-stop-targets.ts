@@ -1,5 +1,5 @@
 import { QuirkyRuntimeWithSleepResolvedWorktreeTerminals } from './worktree-terminal-sleep'
-import { setsEqual } from '../../runtime-worktree-binding-index'
+import { setsEqual } from '../../../../shared/set-membership'
 import type { RuntimeLeafRecord } from '../../runtime-terminal-state-records'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { worktreePtyBelongsToHost, type WorktreePtyHostFence } from '../../worktree-pty-host-fence'

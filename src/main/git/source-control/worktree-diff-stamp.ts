@@ -197,7 +197,7 @@ async function readHeadComponent(gitDir: string): Promise<StampComponent | null>
 }
 
 /** Keep a hand-edited HEAD from steering the stamp outside the repo's ref store. */
-function isSafeRefName(refName: string): boolean {
+export function isSafeRefName(refName: string): boolean {
   const segments = refName.split(/[\\/]/)
   return (
     segments[0] === 'refs' &&
@@ -207,7 +207,8 @@ function isSafeRefName(refName: string): boolean {
   )
 }
 
-async function readTrimmedFile(filePath: string): Promise<string | null> {
+/** The file's trimmed text, or null when it is missing or blank; other read failures throw. */
+export async function readTrimmedFile(filePath: string): Promise<string | null> {
   try {
     const trimmed = (await readFile(filePath, 'utf-8')).trim()
     return trimmed.length > 0 ? trimmed : null

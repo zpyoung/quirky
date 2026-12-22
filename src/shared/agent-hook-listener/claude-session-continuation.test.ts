@@ -1,9 +1,9 @@
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ClaudeSessionContinuationTracker } from './claude-session-continuation'
 import { scanFileRegionsBackward } from './reverse-file-region-scan'
+import { trackTempDirs } from '../agent-hook-listener-test-harness'
 import type * as ReverseFileRegionScan from './reverse-file-region-scan'
 
 vi.mock('./reverse-file-region-scan', async (importOriginal) => {
@@ -17,18 +17,14 @@ const SECOND_FORK = '33333333-3333-4333-8333-333333333333'
 const CLEARED = '44444444-4444-4444-8444-444444444444'
 const FILE_ID = '55555555-5555-4555-8555-555555555555'
 
-const createdDirs: string[] = []
+const newConfigDir = trackTempDirs('claude-continuation-')
 
 afterEach(() => {
   vi.mocked(scanFileRegionsBackward).mockClear()
-  for (const dir of createdDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
 })
 
 function makeProject(): { configDir: string; projectDir: string } {
-  const configDir = mkdtempSync(join(tmpdir(), 'claude-continuation-'))
-  createdDirs.push(configDir)
+  const configDir = newConfigDir()
   const projectDir = join(configDir, 'projects', '-work-repo')
   mkdirSync(projectDir, { recursive: true })
   return { configDir, projectDir }
@@ -62,35 +58,46 @@ function session(id: string, transcriptPath: string, cwd?: string) {
   return { key: 'session_id' as const, id, transcriptPath, ...(cwd ? { cwd } : {}) }
 }
 
+/** A transcript of one finished turn, named after its session. */
+function writeSession(projectDir: string, id: string, turnSessionId = id, uuid = 'u1'): string {
+  return writeTranscript(projectDir, id, turn(turnSessionId, uuid))
+}
+
+/** An old session whose transcript points at FORK, with both files on disk. */
+function forkedProject(later = '') {
+  const project = makeProject()
+  const oldPath = writeTranscript(
+    project.projectDir,
+    OLD,
+    turn(OLD, 'u1') + pointer(OLD, FORK) + later
+  )
+  return { ...project, oldPath, forkPath: writeSession(project.projectDir, FORK) }
+}
+
+const resolveOnce = (id: string, transcriptPath: string) =>
+  new ClaudeSessionContinuationTracker().resolve(session(id, transcriptPath))
+
 describe('ClaudeSessionContinuationTracker', () => {
   it('follows a continued-in pointer that is not the last line', () => {
-    const { projectDir } = makeProject()
-    const oldPath = writeTranscript(
-      projectDir,
-      OLD,
-      turn(OLD, 'u1') + pointer(OLD, FORK) + line({ type: 'cost-state', sessionId: OLD })
-    )
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const { oldPath, forkPath } = forkedProject(line({ type: 'cost-state', sessionId: OLD }))
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toEqual(
-      session(FORK, forkPath)
-    )
+    expect(resolveOnce(OLD, oldPath)).toEqual(session(FORK, forkPath))
   })
 
   it('returns null when the transcript has no pointer out of this session', () => {
     const { projectDir } = makeProject()
     const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1') + pointer(SECOND_FORK, FORK))
-    writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    writeSession(projectDir, FORK)
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toBeNull()
+    expect(resolveOnce(OLD, oldPath)).toBeNull()
   })
 
   it('does not rebind to a file that never names the forked session', () => {
     const { projectDir } = makeProject()
     const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1') + pointer(OLD, FORK))
-    writeTranscript(projectDir, FORK, turn(SECOND_FORK, 'u1'))
+    writeSession(projectDir, FORK, SECOND_FORK)
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toBeNull()
+    expect(resolveOnce(OLD, oldPath)).toBeNull()
   })
 
   it('retries a pointer whose fork reaches disk after the first check, without rescanning', () => {
@@ -100,22 +107,20 @@ describe('ClaudeSessionContinuationTracker', () => {
     expect(tracker.resolve(session(OLD, oldPath))).toBeNull()
     expect(tracker.resolve(session(OLD, oldPath))).toBeNull()
 
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const forkPath = writeSession(projectDir, FORK)
     expect(tracker.resolve(session(OLD, oldPath))).toEqual(session(FORK, forkPath))
     const oldScans = vi.mocked(scanFileRegionsBackward).mock.calls.filter(([p]) => p === oldPath)
     expect(oldScans).toHaveLength(1)
   })
 
   it('keeps the folder the session ran in when following a fork or a /clear', () => {
-    const { configDir, projectDir } = makeProject()
-    const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1') + pointer(OLD, FORK))
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const { configDir, projectDir, oldPath, forkPath } = forkedProject()
     const tracker = new ClaudeSessionContinuationTracker()
     expect(tracker.resolve(session(OLD, oldPath, '/work/repo/pkg'))).toEqual(
       session(FORK, forkPath, '/work/repo/pkg')
     )
 
-    const clearedPath = writeTranscript(projectDir, CLEARED, turn(CLEARED, 'u2'))
+    const clearedPath = writeSession(projectDir, CLEARED, CLEARED, 'u2')
     writeJobState(configDir, {
       sessionId: FORK,
       resumeSessionId: CLEARED,
@@ -133,23 +138,16 @@ describe('ClaudeSessionContinuationTracker', () => {
       line({ type: 'assistant', sessionId: OLD, message: { stop_reason: 'end_turn' } })
     ]
   ])('ignores a pointer the old session overtook with %s', (_label, later) => {
-    const { projectDir } = makeProject()
-    const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1') + pointer(OLD, FORK) + later)
-    writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const { oldPath } = forkedProject(later)
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toBeNull()
+    expect(resolveOnce(OLD, oldPath)).toBeNull()
   })
 
   it('still follows a pointer after a tool result, an errored reply, a command or an interrupt', () => {
-    const { projectDir } = makeProject()
     const userText = (content: unknown) =>
       line({ type: 'user', sessionId: OLD, message: { content } })
-    const oldPath = writeTranscript(
-      projectDir,
-      OLD,
-      turn(OLD, 'u1') +
-        pointer(OLD, FORK) +
-        userText('<command-name>/clear</command-name>') +
+    const { oldPath, forkPath } = forkedProject(
+      userText('<command-name>/clear</command-name>') +
         userText([{ type: 'text', text: '[Request interrupted by user]' }]) +
         userText([{ type: 'text', text: '<system-reminder>x</system-reminder>' }]) +
         line({ type: 'user', sessionId: OLD, message: { content: [{ type: 'tool_result' }] } }) +
@@ -160,11 +158,8 @@ describe('ClaudeSessionContinuationTracker', () => {
           message: { stop_reason: 'stop_sequence' }
         })
     )
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toEqual(
-      session(FORK, forkPath)
-    )
+    expect(resolveOnce(OLD, oldPath)).toEqual(session(FORK, forkPath))
   })
 
   it('follows a fork whose first record is larger than the head it reads', () => {
@@ -173,9 +168,7 @@ describe('ClaudeSessionContinuationTracker', () => {
     const huge = line({ type: 'user', sessionId: FORK, message: { content: 'x'.repeat(300_000) } })
     const forkPath = writeTranscript(projectDir, FORK, huge)
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toEqual(
-      session(FORK, forkPath)
-    )
+    expect(resolveOnce(OLD, oldPath)).toEqual(session(FORK, forkPath))
   })
 
   it('rejects ids and job paths that are not Claude session ids', () => {
@@ -183,28 +176,28 @@ describe('ClaudeSessionContinuationTracker', () => {
     const escaped = '../../escaped'
     writeTranscript(projectDir, escaped, turn(escaped, 'u1'))
     const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1') + pointer(OLD, escaped))
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toBeNull()
+    expect(resolveOnce(OLD, oldPath)).toBeNull()
 
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const forkPath = writeSession(projectDir, FORK)
     writeJobState(configDir, {
       sessionId: FORK,
       resumeSessionId: escaped,
       linkScanPath: join(projectDir, `${escaped}.jsonl`)
     })
-    expect(new ClaudeSessionContinuationTracker().resolve(session(FORK, forkPath))).toBeNull()
+    expect(resolveOnce(FORK, forkPath)).toBeNull()
 
     writeJobState(configDir, {
       sessionId: FORK,
       resumeSessionId: CLEARED,
       linkScanPath: writeTranscript(projectDir, 'not-a-session', turn(CLEARED, 'u2'))
     })
-    expect(new ClaudeSessionContinuationTracker().resolve(session(FORK, forkPath))).toBeNull()
+    expect(resolveOnce(FORK, forkPath)).toBeNull()
   })
 
   it('finds a pointer appended after a scan that found none', () => {
     const { projectDir } = makeProject()
     const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1'))
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const forkPath = writeSession(projectDir, FORK)
     const tracker = new ClaudeSessionContinuationTracker()
     expect(tracker.resolve(session(OLD, oldPath))).toBeNull()
 
@@ -216,27 +209,18 @@ describe('ClaudeSessionContinuationTracker', () => {
     const { projectDir } = makeProject()
     const filler = turn(OLD, 'filler').repeat(Math.ceil((3 * 1024 * 1024) / 90))
     const oldPath = writeTranscript(projectDir, OLD, filler + pointer(OLD, FORK))
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const forkPath = writeSession(projectDir, FORK)
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toEqual(
-      session(FORK, forkPath)
-    )
+    expect(resolveOnce(OLD, oldPath)).toEqual(session(FORK, forkPath))
   })
 
   it("uses the job's state when the fork is not named after its session", () => {
     const { configDir, projectDir } = makeProject()
     const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1') + pointer(OLD, FORK))
     const forkPath = writeTranscript(projectDir, FILE_ID, turn(FORK, 'u1'))
-    const jobDir = join(configDir, 'jobs', FORK.slice(0, 8))
-    mkdirSync(jobDir, { recursive: true })
-    writeFileSync(
-      join(jobDir, 'state.json'),
-      JSON.stringify({ sessionId: FORK, linkScanPath: forkPath })
-    )
+    writeJobState(configDir, { sessionId: FORK, linkScanPath: forkPath })
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toEqual(
-      session(FORK, forkPath)
-    )
+    expect(resolveOnce(OLD, oldPath)).toEqual(session(FORK, forkPath))
   })
 
   it("ignores a job state that points outside the old transcript's project", () => {
@@ -245,14 +229,9 @@ describe('ClaudeSessionContinuationTracker', () => {
     const elsewhere = join(configDir, 'projects', '-other-repo')
     mkdirSync(elsewhere, { recursive: true })
     const forkPath = writeTranscript(elsewhere, 'transcript-file-uuid', turn(FORK, 'u1'))
-    const jobDir = join(configDir, 'jobs', FORK.slice(0, 8))
-    mkdirSync(jobDir, { recursive: true })
-    writeFileSync(
-      join(jobDir, 'state.json'),
-      JSON.stringify({ sessionId: FORK, linkScanPath: forkPath })
-    )
+    writeJobState(configDir, { sessionId: FORK, linkScanPath: forkPath })
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toBeNull()
+    expect(resolveOnce(OLD, oldPath)).toBeNull()
   })
 
   it('follows a chain of forks and stops on a cycle', () => {
@@ -265,21 +244,19 @@ describe('ClaudeSessionContinuationTracker', () => {
       turn(SECOND_FORK, 'u1') + pointer(SECOND_FORK, OLD)
     )
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(OLD, oldPath))).toEqual(
-      session(SECOND_FORK, secondPath)
-    )
+    expect(resolveOnce(OLD, oldPath)).toEqual(session(SECOND_FORK, secondPath))
   })
 
   it('follows /clear inside a job through the job state, after the transcripts stop growing', () => {
     const { configDir, projectDir } = makeProject()
     const oldPath = writeTranscript(projectDir, OLD, turn(OLD, 'u1') + pointer(OLD, FORK))
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const forkPath = writeSession(projectDir, FORK)
     writeJobState(configDir, { sessionId: FORK, resumeSessionId: FORK, linkScanPath: forkPath })
     const tracker = new ClaudeSessionContinuationTracker()
     expect(tracker.resolve(session(OLD, oldPath))).toEqual(session(FORK, forkPath))
     expect(tracker.resolve(session(FORK, forkPath))).toBeNull()
 
-    const clearedPath = writeTranscript(projectDir, CLEARED, turn(CLEARED, 'u2'))
+    const clearedPath = writeSession(projectDir, CLEARED, CLEARED, 'u2')
     writeJobState(configDir, {
       sessionId: FORK,
       resumeSessionId: CLEARED,
@@ -289,7 +266,7 @@ describe('ClaudeSessionContinuationTracker', () => {
     expect(tracker.resolve(session(OLD, oldPath))).toEqual(session(CLEARED, clearedPath))
 
     // A second `/clear`: the job state stays under FORK, so the row on CLEARED must still find it.
-    const reclearedPath = writeTranscript(projectDir, SECOND_FORK, turn(SECOND_FORK, 'u3'))
+    const reclearedPath = writeSession(projectDir, SECOND_FORK, SECOND_FORK, 'u3')
     writeJobState(configDir, {
       sessionId: FORK,
       resumeSessionId: SECOND_FORK,
@@ -325,9 +302,9 @@ describe('ClaudeSessionContinuationTracker', () => {
     ]
   ])('ignores a job state that %s', (_label, makeState) => {
     const { configDir, projectDir } = makeProject()
-    const forkPath = writeTranscript(projectDir, FORK, turn(FORK, 'u1'))
+    const forkPath = writeSession(projectDir, FORK)
     writeJobState(configDir, { sessionId: FORK, ...makeState(configDir, forkPath) })
 
-    expect(new ClaudeSessionContinuationTracker().resolve(session(FORK, forkPath))).toBeNull()
+    expect(resolveOnce(FORK, forkPath)).toBeNull()
   })
 })

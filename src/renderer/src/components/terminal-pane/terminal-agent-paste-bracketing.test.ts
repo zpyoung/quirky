@@ -5,7 +5,7 @@ import type { PaneForegroundAgentEntry } from '../../store/slices/pane-foregroun
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
 import { pasteTerminalText } from './terminal-bracketed-paste'
 import { executeTerminalPastePlan } from './terminal-paste-executor'
-import { planTerminalPaste } from './terminal-paste-coordinator'
+import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
 import type { TerminalPasteTarget, TerminalPasteTextOptions } from './terminal-paste-model'
 import { resolveTerminalPasteRuntime } from './terminal-paste-runtime'
 
@@ -155,7 +155,7 @@ describe('leading-newline paste into a remote agent pane', () => {
       input: vi.fn(),
       paste: vi.fn()
     }
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: PASTED,
       source: 'keyboard',
       target: remoteTarget(),
@@ -172,8 +172,8 @@ describe('leading-newline paste into a remote agent pane', () => {
     expect(terminal.paste).not.toHaveBeenCalled()
   })
 
-  it('a single-line paste stays on the direct path', () => {
-    const plan = planTerminalPaste({
+  it('a single-line paste stays on the direct path', async () => {
+    const plan = await planTerminalPasteWithYield({
       text: 'no newline here',
       source: 'keyboard',
       target: remoteTarget(),

@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { runRecording } from './run-recording'
 import { recordUnhandledRejections } from './unhandled-recording'
 import { vitestRecordingScheduler } from './vitest-recording-scheduler'
-import type { RecordingScenario } from './recording-scenario'
+import { syntheticScenario, type RecordingScenario } from './recording-scenario'
 
-// No golden records an unhandled rejection any more, so these are the only things pinning the
-// capture: the helper, and its wiring into a recording, where a dropped hookup would pass every
-// golden.
+// No golden records an unhandled rejection, so only these pin the capture and its wiring.
 describe('recordUnhandledRejections', () => {
   it('records a detached rejection as an effect and restores the prior listeners', async () => {
     const before = process.rawListeners('unhandledRejection')
@@ -31,14 +29,10 @@ describe('recordUnhandledRejections', () => {
   })
 
   it('reaches a checkpoint and the cleanup checkpoint through a real recording', async () => {
-    const scenario: RecordingScenario = {
-      id: 'detached',
-      operation: 'op',
-      family: 'op',
-      sites: [],
-      schedules: [],
-      steps: [{ action: 'fire', id: 'fire' }, { checkpoint: 'after-fire' }]
-    }
+    const scenario: RecordingScenario = syntheticScenario('detached', [
+      { action: 'fire', id: 'fire' },
+      { checkpoint: 'after-fire' }
+    ])
     const recording = await runRecording(
       scenario,
       () => ({

@@ -17,26 +17,16 @@ vi.mock('../transport/mobile-web-bundle-fetch', () => ({
 
 import { MobileWebBundleFetchError } from '../transport/mobile-web-bundle-fetch-refusal'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import { createFakeGenerationFileSystem } from './generation-file-system-fake'
 import { createGenerationStore, type GenerationStore } from './generation-store'
 import { deriveHostCacheKey } from './host-cache-key'
 import { download, openCache, readManifest } from './mobile-web-shell-session-effects'
+import { inertGenerationStore } from './mobile-web-shell-session-test-fixtures'
 
-// The mocked operations never touch the client; they only need one to exist.
-const CLIENT: RpcClient = {
-  sendRequest: async () => {
-    throw new Error('unused')
-  },
-  subscribe: () => () => {},
-  updateTerminalSubscriptionViewport: () => {},
-  getState: () => 'connected',
-  getReconnectAttempt: () => 0,
-  getLastConnectedAt: () => 1,
-  onStateChange: () => () => {},
-  notifyForeground: () => {},
-  close: () => {}
-}
+// The mocked operations never touch the client; it only has to exist.
+const CLIENT = rpcTestClient([])
 
 const MANIFEST = {
   schemaVersion: 1,
@@ -52,20 +42,18 @@ function storeThat(fail: 'stage' | 'commit' | null): GenerationStore {
   const reject = async (): Promise<never> => {
     throw new Error('simulated disk-full write')
   }
-  const staged = { hostKey: 'k', buildId: MANIFEST.buildId, directory: 'd', manifest: MANIFEST }
+  return inertGenerationStore({
+    ...(fail === 'stage' ? { stageGeneration: reject } : {}),
+    ...(fail === 'commit' ? { commitGeneration: reject } : {})
+  })
+}
+
+function runtimeOver(store: GenerationStore) {
   return {
-    readActiveGeneration: async () => null,
-    stageGeneration: fail === 'stage' ? reject : async () => staged,
-    commitGeneration:
-      fail === 'commit'
-        ? reject
-        : async () => ({ buildId: 'c', directory: 'd', manifest: MANIFEST }),
-    abortStagedGeneration: async () => undefined,
-    sweepStagedGenerations: async () => undefined,
-    deleteHostCache: async () => undefined,
-    recordUpdateFailure: async () => undefined,
-    readUpdateFailures: async () => [],
-    forgetHostUpdateFailures: async () => undefined
+    createStore: () => store,
+    mintSessionId: () => 's',
+    now: () => 0,
+    setTimer: () => () => {}
   }
 }
 
@@ -84,12 +72,7 @@ async function runDownload(client: RpcClient | null, store: GenerationStore) {
     store,
     hostKey: 'k',
     flow: 3,
-    runtime: {
-      createStore: () => store,
-      mintSessionId: () => 's',
-      now: () => 0,
-      setTimer: () => () => {}
-    },
+    runtime: runtimeOver(store),
     startedAt: 0,
     downloads: new Set(),
     send
@@ -110,21 +93,22 @@ describe('the manifest read', () => {
     ])
   })
 
-  it('cut off by the link reports the link', async () => {
-    doubles.manifest = () => Promise.reject(markRpcDeliveryUnknown(new Error('socket closed')))
+  it.each([
+    [
+      'cut off by the link reports the link',
+      markRpcDeliveryUnknown(new Error('socket closed')),
+      { reason: 'connection-lost' }
+    ],
+    [
+      "refused by the host reports the host's code",
+      new Error('invalid_argument: mobile_web_bundle_unavailable'),
+      { reason: 'host-refused', hostCode: 'mobile_web_bundle_unavailable' }
+    ]
+  ])('%s', async (_name, rejection, cause) => {
+    doubles.manifest = () => Promise.reject(rejection)
     const { events, send } = collect()
     await readManifest(CLIENT, 3, send)
-    expect(events).toMatchObject([{ cause: { reason: 'connection-lost' } }])
-  })
-
-  it("refused by the host reports the host's code", async () => {
-    doubles.manifest = () =>
-      Promise.reject(new Error('invalid_argument: mobile_web_bundle_unavailable'))
-    const { events, send } = collect()
-    await readManifest(CLIENT, 3, send)
-    expect(events).toMatchObject([
-      { cause: { reason: 'host-refused', hostCode: 'mobile_web_bundle_unavailable' } }
-    ])
+    expect(events).toMatchObject([{ cause }])
   })
 })
 
@@ -174,17 +158,14 @@ describe('the download', () => {
     ])
   })
 
-  it('whose staging this phone could not write reports the cache write', async () => {
-    expect(await runDownload(CLIENT, storeThat('stage'))).toMatchObject([
-      { cause: { reason: 'cache-write-failed' } }
-    ])
-  })
-
-  it('whose commit this phone could not write reports the cache write', async () => {
-    expect(await runDownload(CLIENT, storeThat('commit'))).toMatchObject([
-      { cause: { reason: 'cache-write-failed' } }
-    ])
-  })
+  it.each(['stage', 'commit'] as const)(
+    'whose %s this phone could not write reports the cache write',
+    async (step) => {
+      expect(await runDownload(CLIENT, storeThat(step))).toMatchObject([
+        { cause: { reason: 'cache-write-failed' } }
+      ])
+    }
+  )
 
   it('that lands whole reports no failure', async () => {
     expect(await runDownload(CLIENT, storeThat(null))).toEqual([])
@@ -248,12 +229,7 @@ describe('the download', () => {
       store: wrappedStore,
       hostKey,
       flow: 3,
-      runtime: {
-        createStore: () => wrappedStore,
-        mintSessionId: () => 's',
-        now: () => 0,
-        setTimer: () => () => {}
-      },
+      runtime: runtimeOver(wrappedStore),
       startedAt: 0,
       downloads,
       send

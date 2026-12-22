@@ -27,7 +27,6 @@ export type SeveredDaemonController = {
 
 let severedDaemon: SeveredDaemonIncarnation | null = null
 let controller: SeveredDaemonController | null = null
-const listeners = new Set<() => void>()
 
 export function installSeveredDaemonController(next: SeveredDaemonController): void {
   controller = next
@@ -79,27 +78,14 @@ export function noteSeveredDaemon(inspection: DaemonHostImageInspection): void {
     linuxStartTicks: inspection.linuxStartTicks,
     bootId: inspection.bootId
   }
-  notify()
 }
 
 export function clearSeveredDaemon(): void {
   if (severedDaemon) {
     severedDaemon = null
-    notify()
   }
 }
 
 export function getSeveredDaemon(): SeveredDaemonIncarnation | null {
   return severedDaemon
-}
-
-export function onSeveredDaemonChanged(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
 }

@@ -1,70 +1,42 @@
 import { describe, expect, it } from 'vitest'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import { resolveMobileBranchCompareBaseRef } from './mobile-branch-base-ref'
-import type { RpcClient } from '../transport/rpc-client'
 
-type RpcResponse =
-  | { ok: true; result: unknown }
-  | { ok: false; error: { code: string; message: string } }
+const repoList = (worktreeBaseRef: string | null) =>
+  rpcOk({ repos: [{ id: 'repo-1', worktreeBaseRef }] })
 
-function ok(result: unknown): RpcResponse {
-  return { ok: true, result }
-}
-
-function fail(message: string): RpcResponse {
-  return { ok: false, error: { code: 'runtime_error', message } }
-}
-
-function clientWith(responses: RpcResponse[]) {
-  const calls: { method: string; params?: Record<string, unknown> }[] = []
-  return {
-    calls,
-    client: {
-      sendRequest: async (method: string, params?: Record<string, unknown>) => {
-        calls.push({ method, params })
-        return responses.shift() ?? fail(`unexpected ${method}`)
-      }
-    } as Pick<RpcClient, 'sendRequest'> as RpcClient
-  }
+async function resolve(...replies: RpcResponse[]) {
+  const client = rpcTestClient(replies)
+  const baseRef = await resolveMobileBranchCompareBaseRef(client, 'repo-1::/tmp/wt')
+  return { baseRef, methods: client.sendRequest.mock.calls.map(([method]) => method) }
 }
 
 describe('resolveMobileBranchCompareBaseRef', () => {
   it('prefers the per-worktree base ref over the repo default', async () => {
-    const { client, calls } = clientWith([
-      ok({ worktree: { baseRef: 'origin/release' } }),
-      ok({ repos: [{ id: 'repo-1', worktreeBaseRef: 'origin/main' }] })
-    ])
-
-    await expect(resolveMobileBranchCompareBaseRef(client, 'repo-1::/tmp/wt')).resolves.toBe(
-      'origin/release'
-    )
-    expect(calls.map((call) => call.method)).toEqual(['worktree.show', 'repo.list'])
+    await expect(
+      resolve(rpcOk({ worktree: { baseRef: 'origin/release' } }), repoList('origin/main'))
+    ).resolves.toEqual({ baseRef: 'origin/release', methods: ['worktree.show', 'repo.list'] })
   })
 
   it('falls back to repo worktreeBaseRef when the worktree has no pinned base', async () => {
-    const { client } = clientWith([
-      ok({ worktree: { baseRef: null } }),
-      ok({ repos: [{ id: 'repo-1', worktreeBaseRef: 'origin/main' }] })
-    ])
-
-    await expect(resolveMobileBranchCompareBaseRef(client, 'repo-1::/tmp/wt')).resolves.toBe(
-      'origin/main'
+    const { baseRef } = await resolve(
+      rpcOk({ worktree: { baseRef: null } }),
+      repoList('origin/main')
     )
+    expect(baseRef).toBe('origin/main')
   })
 
   it('falls back to repo.baseRefDefault when metadata reads have no base', async () => {
-    const { client, calls } = clientWith([
-      fail('old host'),
-      ok({ repos: [{ id: 'repo-1', worktreeBaseRef: null }] }),
-      ok({ defaultBaseRef: 'origin/main' })
-    ])
-
-    await expect(resolveMobileBranchCompareBaseRef(client, 'repo-1::/tmp/wt')).resolves.toBe(
-      'origin/main'
-    )
-    expect(calls.map((call) => call.method)).toEqual([
-      'worktree.show',
-      'repo.list',
-      'repo.baseRefDefault'
-    ])
+    await expect(
+      resolve(
+        rpcFail('old host', 'runtime_error'),
+        repoList(null),
+        rpcOk({ defaultBaseRef: 'origin/main' })
+      )
+    ).resolves.toEqual({
+      baseRef: 'origin/main',
+      methods: ['worktree.show', 'repo.list', 'repo.baseRefDefault']
+    })
   })
 })

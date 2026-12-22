@@ -21,6 +21,7 @@ vi.mock('./push-tray-dismissal', async (importOriginal) => {
 import * as Notifications from 'expo-notifications'
 import { dismissPresentedPushNotification } from './push-tray-dismissal'
 import { registerPushDismissalTask } from './push-background-dismissal'
+import { presentedPush } from './push-world.test-fixture'
 
 it('handles native background JSON and scopes dismissal to the originating host', async () => {
   await registerPushDismissalTask()
@@ -53,19 +54,8 @@ it('does not turn ordinary alerts into dismissals', async () => {
 it('an ID-only background dismissal preserves versioned tray alerts', async () => {
   const base = { hostFingerprint: 'host-a', notificationId: 'same-id' }
   vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-    { request: { identifier: 'legacy', content: { data: base } } },
-    {
-      request: {
-        identifier: 'versioned',
-        content: {
-          data: {
-            ...base,
-            notificationEpoch: 'epoch',
-            notificationSeq: 3
-          }
-        }
-      }
-    }
+    presentedPush('legacy', base),
+    presentedPush('versioned', { ...base, notificationEpoch: 'epoch', notificationSeq: 3 })
   ] as never)
   await state.task!({ data: { data: { ...base, kind: 'dismiss' } } })
   expect(Notifications.dismissNotificationAsync).toHaveBeenCalledExactlyOnceWith('legacy')

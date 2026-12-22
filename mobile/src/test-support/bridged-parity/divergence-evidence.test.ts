@@ -12,6 +12,10 @@ import {
   withReplyMeta
 } from './divergence-evidence'
 
+const ID = 'aaaaaaaaaaaaaaaaaaaaaa'
+const frame = (type: string, body: Record<string, unknown>): string =>
+  JSON.stringify({ v: 1, type, id: ID, ...body })
+
 const scenario = (steps: RecordingScenario['steps']): RecordingScenario => ({
   id: 's',
   operation: 'o',
@@ -41,48 +45,39 @@ const recording = (
 })
 
 describe('reading the refused frames back', () => {
-  const id = 'aaaaaaaaaaaaaaaaaaaaaa'
-
   it('keeps only what the page would drop', () => {
-    const dropped = JSON.stringify({ v: 1, type: 'reply', id, payload: { id: 'f', ok: true } })
-    const kept = JSON.stringify({ v: 1, type: 'end', id, reason: 'closed' })
+    const dropped = frame('reply', { payload: { id: 'f', ok: true } })
+    const kept = frame('end', { reason: 'closed' })
     expect(refusedFrames([dropped, kept])).toEqual([dropped])
   })
 
   it('changes no verdict on a reply, now that the field is not what the page reads for', () => {
-    // The class this counterfactual was built to measure is closed: the page's reader is
-    // `isRpcResponse`, which asks for no `_meta` on either arm. The lane stays because it is what
-    // tells a future narrowing apart from a payload that genuinely moved, and a run where it
-    // changes a verdict is that narrowing coming back.
-    const reply = JSON.stringify({
-      v: 1,
-      type: 'reply',
-      id,
-      payload: { id: 'f', ok: true, result: 1 }
-    })
+    // The class is closed; the counterfactual stays so a narrowed reader shows up as a changed
+    // verdict.
+    const reply = frame('reply', { payload: { id: 'f', ok: true, result: 1 } })
     expect(readBridgeHostMessage(reply).ok).toBe(true)
     expect(readBridgeHostMessage(withReplyMeta(reply)).ok).toBe(true)
   })
 
   it('leaves a payload the page refuses for its own shape refused', () => {
-    const absent = JSON.stringify({ v: 1, type: 'reply', id, payload: { id: 'f', ok: true } })
+    const absent = frame('reply', { payload: { id: 'f', ok: true } })
     expect(readBridgeHostMessage(withReplyMeta(absent)).ok).toBe(false)
   })
 
   it('leaves anything that is not a reply alone', () => {
-    const end = JSON.stringify({ v: 1, type: 'end', id, reason: 'closed' })
+    const end = frame('end', { reason: 'closed' })
     expect(withReplyMeta(end)).toBe(end)
   })
 
   it('adds the field a reply payload is missing', () => {
-    const reply = JSON.stringify({ v: 1, type: 'reply', id, payload: { id: 'f', ok: true } })
+    const reply = frame('reply', { payload: { id: 'f', ok: true } })
     expect(JSON.parse(withReplyMeta(reply)).payload._meta).toEqual({
       runtimeId: 'counterfactual-runtime'
     })
   })
 
   it('leaves an event payload alone, which carries a `payload` of its own', () => {
-    const event = JSON.stringify({ v: 1, type: 'event', id, seq: 0, payload: { chunk: 'a' } })
+    const event = frame('event', { seq: 0, payload: { chunk: 'a' } })
     expect(withReplyMeta(event)).toBe(event)
   })
 })
@@ -149,13 +144,7 @@ describe('reading the throw the scripted transport raised', () => {
   const mismatch = new Error('Request params mismatch: linear.listIssues#1')
   const posted = (params: unknown): string[] => [
     JSON.stringify({ v: 1, type: 'ready' }),
-    JSON.stringify({
-      v: 1,
-      type: 'request',
-      id: 'aaaaaaaaaaaaaaaaaaaaaa',
-      method: 'linear.listIssues',
-      params
-    })
+    frame('request', { method: 'linear.listIssues', params })
   ]
 
   it('names the key the bridge dropped and the one the scenario valued `undefined`', () => {
@@ -182,13 +171,7 @@ describe('reading the throw the scripted transport raised', () => {
     ])
     expect(
       paramsMismatchEvidence(new Error('Request params mismatch: gitlab.updateMR#1'), nested, [
-        JSON.stringify({
-          v: 1,
-          type: 'request',
-          id: 'aaaaaaaaaaaaaaaaaaaaaa',
-          method: 'gitlab.updateMR',
-          params: { iid: 7, updates: {} }
-        })
+        frame('request', { method: 'gitlab.updateMR', params: { iid: 7, updates: {} } })
       ])
     ).toEqual({
       step: 'gitlab.updateMR#1',

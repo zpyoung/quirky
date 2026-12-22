@@ -6,7 +6,7 @@ import {
   scopeRpcClientToExecutionHost,
   workspaceRouteExecutionHost
 } from '../transport/execution-host-scoped-rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrow } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import type { Worktree } from '../worktree/workspace-list-types'
@@ -31,66 +31,47 @@ export function workspaceRowOwner(
   }
 }
 
-export const folderWorkspaceCreate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.mobile-create',
-    method: 'folderWorkspace.create',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-folder-workspace',
-      z.object({
-        folderWorkspace: z
-          .object({
-            id: z.string(),
-            name: z.string(),
-            executionHostId: z.string().nullish(),
-            connectionId: z.string().nullish()
-          })
-          .transform((row) => ({ ...row, hostId: getRepoExecutionHostId(row) }))
-      })
-    )
-  })
-)
+export const folderWorkspaceCreate = rpcResultOrThrow({
+  name: 'folderWorkspace.mobile-create',
+  method: 'folderWorkspace.create',
+  read: rpcResultVariant(
+    'mobile-folder-workspace',
+    z.object({
+      folderWorkspace: z
+        .object({
+          id: z.string(),
+          name: z.string(),
+          executionHostId: z.string().nullish(),
+          connectionId: z.string().nullish()
+        })
+        .transform((row) => ({ ...row, hostId: getRepoExecutionHostId(row) }))
+    })
+  )
+})
 
-export const folderWorkspaceUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.mobile-row-update',
-    method: 'folderWorkspace.update',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-folder-workspace-updated',
-      z.object({ folderWorkspace: z.object({ id: z.string() }) })
-    )
-  })
-)
+export const folderWorkspaceUpdate = rpcResultOrThrow({
+  name: 'folderWorkspace.mobile-row-update',
+  method: 'folderWorkspace.update',
+  read: rpcResultVariant(
+    'mobile-folder-workspace-updated',
+    z.object({ folderWorkspace: z.object({ id: z.string() }) })
+  )
+})
 
-export const folderWorkspaceDelete = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.mobile-row-delete',
-    method: 'folderWorkspace.delete',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-folder-workspace-deleted',
-      z.object({ deleted: z.literal(true) })
-    )
-  })
-)
+export const folderWorkspaceDelete = rpcResultOrThrow({
+  name: 'folderWorkspace.mobile-row-delete',
+  method: 'folderWorkspace.delete',
+  read: rpcResultVariant('mobile-folder-workspace-deleted', z.object({ deleted: z.literal(true) }))
+})
 
-export const worktreeUnreadWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.mobile-row-unread',
-    method: 'worktree.set',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-worktree-updated',
-      z.object({ worktree: z.object({ id: z.string() }) })
-    )
-  })
-)
+export const worktreeUnreadWrite = rpcResultOrThrow({
+  name: 'worktree.mobile-row-unread',
+  method: 'worktree.set',
+  read: rpcResultVariant(
+    'mobile-worktree-updated',
+    z.object({ worktree: z.object({ id: z.string() }) })
+  )
+})
 
 const archiveReview = z.object({
   kind: z.enum(['git', 'folder']),
@@ -98,53 +79,41 @@ const archiveReview = z.object({
   hash: z.string()
 })
 
-export const workspaceArchiveReview = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'repo.mobile-archive-review',
-    method: 'repo.hooks',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-archive-review',
-      z.object({ archiveReview: archiveReview.nullable().optional() })
-    )
-  })
-)
+export const workspaceArchiveReview = rpcResultOrThrow({
+  name: 'repo.mobile-archive-review',
+  method: 'repo.hooks',
+  read: rpcResultVariant(
+    'mobile-archive-review',
+    z.object({ archiveReview: archiveReview.nullable().optional() })
+  )
+})
 
-export const folderWorkspaceArchiveGroups = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'projectGroup.mobile-archive-review',
-    method: 'projectGroup.list',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-folder-archive-groups',
-      z.object({
-        groups: z.array(
-          z.object({
-            id: z.string(),
-            folderScripts: z.object({ archive: z.string() }).nullish()
-          })
-        )
-      })
-    )
-  })
-)
+export const folderWorkspaceArchiveGroups = rpcResultOrThrow({
+  name: 'projectGroup.mobile-archive-review',
+  method: 'projectGroup.list',
+  read: rpcResultVariant(
+    'mobile-folder-archive-groups',
+    z.object({
+      groups: z.array(
+        z.object({
+          id: z.string(),
+          folderScripts: z.object({ archive: z.string() }).nullish()
+        })
+      )
+    })
+  )
+})
 
-export const folderWorkspaceArchiveList = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.mobile-archive-review',
-    method: 'folderWorkspace.list',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-folder-archive-list',
-      z.object({
-        folderWorkspaces: z.array(z.object({ id: z.string(), projectGroupId: z.string() }))
-      })
-    )
-  })
-)
+export const folderWorkspaceArchiveList = rpcResultOrThrow({
+  name: 'folderWorkspace.mobile-archive-review',
+  method: 'folderWorkspace.list',
+  read: rpcResultVariant(
+    'mobile-folder-archive-list',
+    z.object({
+      folderWorkspaces: z.array(z.object({ id: z.string(), projectGroupId: z.string() }))
+    })
+  )
+})
 
 export const dirtyWorktreeRemovalError = z.object({
   code: z.literal('conflict'),

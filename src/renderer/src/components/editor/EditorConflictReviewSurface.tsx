@@ -11,6 +11,7 @@ import { EditorFileLoadErrorView } from './EditorFileLoadErrorView'
 import type { FileContent } from './editor-panel-content-types'
 import { translate } from '@/i18n/i18n'
 import type { EditorConflictNavigation } from './useEditorConflictNavigation'
+import { matchesPendingEditorReveal } from './pending-editor-reveal-match'
 
 export function EditorConflictReviewSurface({
   activeFile,
@@ -303,15 +304,4 @@ export function EditorConflictReviewSurface({
       onReturnToSourceControl={() => setRightSidebarTab('source-control')}
     />
   )
-}
-
-function matchesPendingEditorReveal(
-  reveal: PendingEditorReveal | null,
-  file: Pick<OpenFile, 'id' | 'filePath'>,
-  viewStateId: string
-): reveal is PendingEditorReveal {
-  if (!reveal || (reveal.viewStateId && reveal.viewStateId !== viewStateId)) {
-    return false
-  }
-  return reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath
 }

@@ -1,16 +1,13 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createElement, type ComponentProps } from 'react'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalStatusItem } from '../../../src/shared/agent-session-journal-types'
 import { projectStructuredItemToNativeChat } from '../../../src/shared/structured-agent-session-projection'
 import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatMessage
 } from '../../../src/shared/native-chat-types'
-import type {
-  NativeChatTurnEnding,
-  NativeChatTurnPlace
-} from '../../../src/shared/native-chat-turn-layout'
+import type { NativeChatTurnPlace } from '../../../src/shared/native-chat-turn-layout'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../src/shared/agent-session-host-status-rows'
 import {
   agentSessionFailureFact,
@@ -24,62 +21,16 @@ import { ANSWERED_PROMPT_ITEMS } from './mobile-native-chat-answered-prompts.tes
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { styles } from './mobile-native-chat-message-styles'
 import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
+import { mountTree } from '../test-support/mounted-react'
+import {
+  chatMessage,
+  hostNodes,
+  press,
+  pressableWithText,
+  proseMessage,
+  textIn
+} from './mobile-native-chat-message-row.test-fixture'
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  const Text = ({ children, ...props }: { children?: unknown }): unknown =>
-    React.createElement('Text', props, children)
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-    ActivityIndicator: 'ActivityIndicator',
-    Animated: {
-      Text,
-      Value: class {
-        setValue(): void {}
-      },
-      loop: (animation: unknown) => animation,
-      sequence: () => ({ start: vi.fn(), stop: vi.fn() }),
-      timing: () => ({ start: vi.fn(), stop: vi.fn() })
-    },
-    Image: 'Image',
-    Platform: { OS: 'ios' },
-    Pressable: 'Pressable',
-    ScrollView: ({ children, ...props }: { children?: unknown }) =>
-      React.createElement('ScrollView', props, children),
-    Text,
-    View: ({ children, ...props }: { children?: unknown }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-    useWindowDimensions: () => ({ width: 400, height: 800 })
-  }
-})
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
-vi.mock('lucide-react-native', () => ({
-  AlertCircle: 'AlertCircle',
-  AlertTriangle: 'AlertTriangle',
-  ArrowUp: 'ArrowUp',
-  AtSign: 'AtSign',
-  Bot: 'Bot',
-  Brain: 'Brain',
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight',
-  Copy: 'Copy',
-  Eye: 'Eye',
-  FileMinus2: 'FileMinus2',
-  FilePen: 'FilePen',
-  FilePlus2: 'FilePlus2',
-  Folder: 'Folder',
-  Globe: 'Globe',
-  ListChecks: 'ListChecks',
-  MessageSquareMore: 'MessageSquareMore',
-  Pencil: 'Pencil',
-  Plug: 'Plug',
-  Search: 'Search',
-  SquareChevronRight: 'SquareChevronRight',
-  SquareTerminal: 'SquareTerminal',
-  Wrench: 'Wrench'
-}))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
@@ -87,61 +38,56 @@ vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
 
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 
-function userMessage(blocks: NativeChatMessage['blocks']): NativeChatMessage {
-  return { id: 'u1', role: 'user', blocks, timestamp: null, source: 'transcript' }
-}
+type RowProps = Omit<ComponentProps<typeof MobileNativeChatMessage>, 'message'>
 
-function toolMessage(blocks: NativeChatMessage['blocks']): NativeChatMessage {
-  return { id: 'a1', role: 'assistant', blocks, timestamp: null, source: 'transcript' }
+const element = (message: NativeChatMessage, props: RowProps = {}) =>
+  createElement(MobileNativeChatMessage, { message, ...props })
+const render = (message: NativeChatMessage, props: RowProps = {}): ReactTestRenderer =>
+  mountTree(element(message, props))
+
+const markdownNodes = (tree: ReactTestRenderer): ReactTestInstance[] =>
+  hostNodes(tree.root, 'MobileMarkdown')
+const markdownIn = (tree: ReactTestRenderer): string[] =>
+  markdownNodes(tree).map((markdown) => markdown.props.content)
+const words = (node: ReactTestInstance): string[] =>
+  node.children.flatMap((child) => (typeof child === 'string' ? [child] : words(child)))
+const drawnWords = (message: NativeChatMessage, props: RowProps = {}): string =>
+  words(render(message, props).root).join('')
+const flatStyle = (node: ReactTestInstance) => Object.assign({}, ...[node.props.style].flat())
+const viewsLabelled = (tree: ReactTestRenderer, label: string): ReactTestInstance[] =>
+  hostNodes(tree.root, 'View').filter((node) => node.props.accessibilityLabel === label)
+const selectableText = (tree: ReactTestRenderer): ReactTestInstance =>
+  tree.root.find((node) => String(node.type) === 'Text' && node.props.selectable === true)
+const hasUserRow = (tree: ReactTestRenderer): boolean =>
+  hostNodes(tree.root, 'View').some(
+    (row) => Array.isArray(row.props.style) && row.props.style.includes(styles.rowUser)
+  )
+const fromCoder: NativeChatMessage['from'] = {
+  kind: 'agent',
+  senders: [
+    {
+      party: { address: 'term_a', terminalHandle: 'term_a', quirkySessionId: null },
+      name: 'Coder'
+    }
+  ],
+  orchestration: null
+}
+const statusRow = (body: AgentJournalStatusItem): NativeChatMessage =>
+  projectStructuredItemToNativeChat({
+    itemId: 'status',
+    revision: 1,
+    sequence: 2,
+    observedAt: 2,
+    body
+  })!
+
+function answered(kind: 'approval' | 'question') {
+  const { messages, receipts } = structuredQuestionTranscript(ANSWERED_PROMPT_ITEMS)
+  const row = messages.find((message) => receipts.get(message.id)?.kind === kind)!
+  return { row, receipt: receipts.get(row.id) }
 }
 
 describe('MobileNativeChatMessage', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function render(
-    message: NativeChatMessage,
-    props: {
-      fontScale?: number
-      structuredActivityUi?: boolean
-      activeTurnIsWorking?: boolean
-      trailingRun?: boolean
-      foldedAway?: boolean
-      turnExpanded?: boolean
-      turnStatus?: {
-        startedAt: number | null
-        thinking: boolean
-        workedSeconds: number | null
-      } | null
-      place?: NativeChatTurnPlace
-      turnEnding?: NativeChatTurnEnding
-      turnCopyText?: string
-      onToggleTurn?: () => void
-      reasoningIsLive?: boolean
-      unsentNotice?: string
-      receipt?: NativeChatResolvedPrompt
-      userMessageOpen?: boolean
-      onToggleUserMessage?: (messageId: string) => void
-      awaiting?: boolean
-    } = {}
-  ): ReactTestRenderer {
-    act(() => {
-      renderer = create(createElement(MobileNativeChatMessage, { message, ...props }))
-    })
-    return renderer!
-  }
-
-  const markdownIn = (node: ReactTestInstance): string[] =>
-    node
-      .findAll((child) => String(child.type) === 'MobileMarkdown')
-      .map((markdown) => markdown.props.content)
-  const textIn = (node: ReactTestInstance): string[] =>
-    node.findAllByType('Text' as never).map((text) => String(text.children.join('')))
-
   it('renders the shared clear boundary as one muted divider with prior history retained', () => {
     const message = projectStructuredItemToNativeChat({
       itemId: 'clear',
@@ -157,23 +103,15 @@ describe('MobileNativeChatMessage', () => {
     })!
     const tree = render(message)
     expect(textIn(tree.root)).toEqual(['Context cleared'])
-    expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
-    expect(
-      tree.root.findAll(
-        (node) =>
-          String(node.type) === 'View' && node.props.accessibilityLabel === 'Context cleared'
-      )
-    ).toHaveLength(1)
+    expect(markdownNodes(tree)).toHaveLength(0)
+    expect(viewsLabelled(tree, 'Context cleared')).toHaveLength(1)
   })
-
-  const words = (node: ReactTestInstance): string[] =>
-    node.children.flatMap((child) => (typeof child === 'string' ? [child] : words(child)))
 
   it('draws an answered approval and question as their receipts', () => {
     const { messages, receipts } = structuredQuestionTranscript(ANSWERED_PROMPT_ITEMS)
     const drawn = messages.flatMap((message) => {
       const receipt = receipts.get(message.id)
-      return receipt ? [words(render(message, { receipt }).root).join('')] : []
+      return receipt ? [drawnWords(message, { receipt })] : []
     })
     // Each ends with when it was answered, in the device's own clock.
     expect(drawn).toEqual([
@@ -187,33 +125,28 @@ describe('MobileNativeChatMessage', () => {
   })
 
   it("keeps an answered prompt's receipt when its settled turn folds away, as desktop does", () => {
-    const { messages, receipts } = structuredQuestionTranscript(ANSWERED_PROMPT_ITEMS)
-    const question = messages.find((message) => receipts.get(message.id)?.kind === 'question')!
-    const tree = render(question, { receipt: receipts.get(question.id), foldedAway: true })
-    expect(words(tree.root).join('')).toContain('Asked: Do you prefer tea or coffee?')
+    const { row, receipt } = answered('question')
+    expect(drawnWords(row, { receipt, foldedAway: true })).toContain(
+      'Asked: Do you prefer tea or coffee?'
+    )
   })
 
   it('zooms a receipt with the chat, as its words were before it became a receipt', () => {
-    const { messages, receipts } = structuredQuestionTranscript(ANSWERED_PROMPT_ITEMS)
-    const question = messages.find((message) => receipts.get(message.id)?.kind === 'question')!
-    const tree = render(question, { receipt: receipts.get(question.id), fontScale: 1.5 })
+    const { row, receipt } = answered('question')
+    const tree = render(row, { receipt, fontScale: 1.5 })
     const sizeOf = (first: string) =>
-      Object.assign(
-        {},
-        ...[
-          tree.root.find((node) => String(node.type) === 'Text' && node.children[0] === first).props
-            .style
-        ].flat()
+      flatStyle(
+        tree.root.find((node) => String(node.type) === 'Text' && node.children[0] === first)
       ).fontSize
     expect(sizeOf('Asked:')).toBe(typography.bodySize * 1.5)
     expect(sizeOf('Coffee')).toBe(typography.metaSize * 1.5)
-    expect(tree.root.find((node) => String(node.type) === 'MessageSquareMore').props.size).toBe(
+    expect(hostNodes(tree.root, 'MessageSquareMore').map((icon) => icon.props.size)).toEqual([
       15 * 1.5
-    )
+    ])
     const time = tree.root.find(
       (node) => String(node.type) === 'Text' && node.props.accessibilityLabel
     )
-    expect(Object.assign({}, ...[time.props.style].flat()).fontSize).toBe(typography.metaSize * 1.5)
+    expect(flatStyle(time).fontSize).toBe(typography.metaSize * 1.5)
   })
 
   it("lists a group's questions once nobody can answer them here, as desktop does", () => {
@@ -227,23 +160,18 @@ describe('MobileNativeChatMessage', () => {
       ],
       resolution: { state, selectedOptionId: null, resolvedBy: null, resolvedAt: null }
     })
-    const row: NativeChatMessage = {
+    const row = proseMessage('system', '2 grouped questions from Claude', {
       id: 'grouped',
-      role: 'system',
-      blocks: [{ type: 'text', text: '2 grouped questions from Claude' }],
-      timestamp: 1,
-      source: 'transcript'
-    }
-    expect(words(render(row, { receipt: group('cancelled') }).root).join('')).toBe(
+      timestamp: 1
+    })
+    expect(drawnWords(row, { receipt: group('cancelled') })).toBe(
       'Asked: 2 questions1. Which targets?2. Proceed?Cancelled'
     )
-    expect(words(render(row, { receipt: group('pending'), awaiting: false }).root).join('')).toBe(
+    expect(drawnWords(row, { receipt: group('pending'), awaiting: false })).toBe(
       'Asked: 2 questions1. Which targets?2. Proceed?'
     )
     // While the host waits, the answer card shows them.
-    expect(words(render(row, { receipt: group('pending') }).root).join('')).toBe(
-      'Awaiting user input: 2 questions'
-    )
+    expect(drawnWords(row, { receipt: group('pending') })).toBe('Awaiting user input: 2 questions')
   })
 
   it('draws a pending question the host no longer waits on as asked, as desktop does', () => {
@@ -268,31 +196,22 @@ describe('MobileNativeChatMessage', () => {
     )
     const row = messages.find((message) => receipts.get(message.id)?.kind === 'question')!
     const receipt = receipts.get(row.id)
-    expect(words(render(row, { receipt }).root).join('')).toBe(
-      'Awaiting user input: Do you prefer tea or coffee?'
-    )
-    expect(words(render(row, { receipt, awaiting: false }).root).join('')).toBe(
+    expect(drawnWords(row, { receipt })).toBe('Awaiting user input: Do you prefer tea or coffee?')
+    expect(drawnWords(row, { receipt, awaiting: false })).toBe(
       'Asked: Do you prefer tea or coffee?'
     )
   })
 
   it('shows when your message and the reply were written, beside copy, zoomed with the chat, as desktop does', () => {
     const at = new Date(2026, 9, 15, 15, 42).getTime()
-    const timeIn = (message: NativeChatMessage) =>
-      render(message, { fontScale: 1.5 })
+    const timeIn = (role: 'user' | 'assistant', text: string, timestamp: number | null) =>
+      render(proseMessage(role, text, { timestamp }), { fontScale: 1.5 })
         .root.findAll((node) => String(node.type) === 'Text' && node.props.accessibilityLabel)
-        .map((node) => [
-          node.children.join(''),
-          Object.assign({}, ...[node.props.style].flat()).fontSize
-        ])
+        .map((node) => [node.children.join(''), flatStyle(node).fontSize])
     const shown = [[expect.stringMatching(/^(3:42\sPM|15:42)$/), typography.metaSize * 1.5]]
-    expect(timeIn({ ...userMessage([{ type: 'text', text: 'ship it' }]), timestamp: at })).toEqual(
-      shown
-    )
-    expect(timeIn({ ...toolMessage([{ type: 'text', text: 'Shipped.' }]), timestamp: at })).toEqual(
-      shown
-    )
-    expect(timeIn(userMessage([{ type: 'text', text: 'ship it' }]))).toEqual([])
+    expect(timeIn('user', 'ship it', at)).toEqual(shown)
+    expect(timeIn('assistant', 'Shipped.', at)).toEqual(shown)
+    expect(timeIn('user', 'ship it', null)).toEqual([])
   })
 
   it('draws a question call as the question awaited, then as asked, never as a raw tool line', () => {
@@ -315,38 +234,28 @@ describe('MobileNativeChatMessage', () => {
       },
       callId: 'toolu_01D2nEEE5zhVRVmAvtmLBz5T'
     }
-    const call = toolMessage([ask])
+    const call = chatMessage('assistant', [ask])
     const answer = {
       type: 'tool-result' as const,
       output:
         'Your questions have been answered: "Do you prefer red or blue?"="Blue". You can now continue with these answers in mind.',
       callId: 'toolu_01D2nEEE5zhVRVmAvtmLBz5T'
     }
-    expect(words(render(call).root).join('')).toBe(
-      'Awaiting user input: Do you prefer red or blue?'
-    )
-    expect(words(render({ ...call, blocks: [...call.blocks, answer] }).root).join('')).toBe(
+    expect(drawnWords(call)).toBe('Awaiting user input: Do you prefer red or blue?')
+    expect(drawnWords({ ...call, blocks: [...call.blocks, answer] })).toBe(
       'Asked: Do you prefer red or blue?'
     )
     // A native chat asks desktop's selector.
     const live = { structuredActivityUi: true, activeTurnIsWorking: true }
-    expect(words(render(toolMessage([{ ...ask, state: 'running' }]), live).root).join('')).toBe(
+    expect(drawnWords(chatMessage('assistant', [{ ...ask, state: 'running' }]), live)).toBe(
       'Awaiting user input: Do you prefer red or blue?'
     )
-    expect(words(render(toolMessage([{ ...ask, state: 'completed' }]), live).root).join('')).toBe(
+    expect(drawnWords(chatMessage('assistant', [{ ...ask, state: 'completed' }]), live)).toBe(
       'Asked: Do you prefer red or blue?'
     )
   })
 
   // Each row as its host writes it: Claude's API retry and sign-in rows use these shared words.
-  const statusRow = (body: AgentJournalStatusItem): NativeChatMessage =>
-    projectStructuredItemToNativeChat({
-      itemId: 'status',
-      revision: 1,
-      sequence: 2,
-      observedAt: 2,
-      body
-    })!
   it.each([
     [
       'an API retry as a warning',
@@ -382,21 +291,16 @@ describe('MobileNativeChatMessage', () => {
     ],
     [
       'an interruption as a faint aside',
-      {
+      proseMessage('system', NATIVE_CHAT_INTERRUPTED_STATUS_TEXT, {
         id: 'interrupted',
-        role: 'system',
-        blocks: [{ type: 'text', text: NATIVE_CHAT_INTERRUPTED_STATUS_TEXT }],
-        timestamp: 1,
-        source: 'transcript'
-      } satisfies NativeChatMessage,
+        timestamp: 1
+      }),
       colors.textMuted
     ]
   ])('draws %s, never as the agent speaking', (_, message, color) => {
     const tree = render(message)
-    expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
-    const text = tree.root.find(
-      (node) => String(node.type) === 'Text' && node.props.selectable === true
-    )
+    expect(markdownNodes(tree)).toHaveLength(0)
+    const text = selectableText(tree)
     expect(text.props.children).toBe(message.blocks.find((block) => block.type === 'text')?.text)
     expect(Object.assign({}, ...text.props.style)).toMatchObject({ color })
   })
@@ -413,34 +317,24 @@ describe('MobileNativeChatMessage', () => {
         ...(compaction ? { compaction } : {})
       })
     )
-    expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
-    expect(
-      tree.root.findAll(
-        (node) => String(node.type) === 'View' && node.props.accessibilityLabel === label
-      )
-    ).toHaveLength(1)
+    expect(markdownNodes(tree)).toHaveLength(0)
+    expect(viewsLabelled(tree, label)).toHaveLength(1)
   })
 
   it.each(['system', 'user'] as const)(
     'renders a %s host notice as selectable muted text rather than a markdown answer',
     (role) => {
       const tree = render(
-        {
-          id: 'notice',
+        chatMessage(
           role,
-          timestamp: 1,
-          blocks: [
-            { type: 'text', text: 'provider fallback', presentation: 'history-item-too-large' }
-          ]
-        },
+          [{ type: 'text', text: 'provider fallback', presentation: 'history-item-too-large' }],
+          { id: 'notice', timestamp: 1 }
+        ),
         { fontScale: 1.5 }
       )
-      expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
-      const text = tree.root.find(
-        (node) => String(node.type) === 'Text' && node.props.selectable === true
-      )
+      expect(markdownNodes(tree)).toHaveLength(0)
+      const text = selectableText(tree)
       expect(text.props.children).toBe(AGENT_SESSION_HOST_STATUS_COPY['history-item-too-large'])
-      expect(text.props.selectable).toBe(true)
       // Zoomed 1.5× with its leading zoomed too, so wrapped lines never overlap.
       expect(Object.assign({}, ...text.props.style)).toMatchObject({
         color: colors.textMuted,
@@ -451,27 +345,13 @@ describe('MobileNativeChatMessage', () => {
   )
 
   it("names another agent's message and sets it apart from the person's bubble", () => {
-    const agentMessage: NativeChatMessage = {
-      ...userMessage([{ type: 'text', text: 'You have 1 orchestration message.' }]),
-      from: {
-        kind: 'agent',
-        senders: [
-          {
-            party: { address: 'term_a', terminalHandle: 'term_a', quirkySessionId: null },
-            name: 'Coder'
-          }
-        ],
-        orchestration: null
-      }
-    }
-    const tree = render(agentMessage)
+    const tree = render(
+      proseMessage('user', 'You have 1 orchestration message.', { from: fromCoder })
+    )
     expect(textIn(tree.root)[0]).toBe('Message from Coder')
     // Left-aligned agent prose, not the person's inverted bubble.
-    expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(1)
-    const rows = tree.root.findAll(
-      (node) => String(node.type) === 'View' && Array.isArray(node.props.style)
-    )
-    expect(rows.some((row) => row.props.style.includes(styles.rowUser))).toBe(false)
+    expect(markdownNodes(tree)).toHaveLength(1)
+    expect(hasUserRow(tree)).toBe(false)
   })
 
   describe('agent pings by handle', () => {
@@ -497,10 +377,7 @@ describe('MobileNativeChatMessage', () => {
         observedAt: 1,
         body: item
       })!
-      act(() => {
-        renderer = create(createElement(MobileNativeChatMessage, { message, mention: item }))
-      })
-      return renderer!
+      return render(message, { mention: item })
     }
 
     it.each([
@@ -512,13 +389,13 @@ describe('MobileNativeChatMessage', () => {
       (direction, replyTo, heading) => {
         const tree = renderMention(mention(direction, replyTo))
         expect(textIn(tree.root)).toEqual([heading])
-        expect(markdownIn(tree.root)).toEqual(['check the failing test'])
+        expect(markdownIn(tree)).toEqual(['check the failing test'])
       }
     )
 
     it("names a ping turn by the sender's handle, apart from the person's bubble", () => {
       const ping = (replyTo: string | null): NativeChatMessage => ({
-        ...userMessage([{ type: 'text', text: '[Quirky ping from @alpha (chat)]' }]),
+        ...proseMessage('user', '[Quirky ping from @alpha (chat)]'),
         from: {
           kind: 'agent',
           senders: [
@@ -540,57 +417,40 @@ describe('MobileNativeChatMessage', () => {
       expect(textIn(render(ping(null)).root)[0]).toBe('Ping from @@alpha')
       const reply = render(ping('ping_1'))
       expect(textIn(reply.root)[0]).toBe('Reply from @@alpha')
-      const rows = reply.root.findAll(
-        (node) => String(node.type) === 'View' && Array.isArray(node.props.style)
-      )
-      expect(rows.some((row) => row.props.style.includes(styles.rowUser))).toBe(false)
+      expect(hasUserRow(reply)).toBe(false)
     })
   })
 
   describe('a message the host recorded and did not deliver', () => {
-    const notSent = { ...userMessage([{ type: 'text', text: 'fix it' }]), unsent: true as const }
+    const notSent = proseMessage('user', 'fix it', { unsent: true })
     const lineIn = (tree: ReactTestRenderer) =>
-      tree.root.findAll(
-        (node) => String(node.type) === 'Text' && node.props.style === styles.unsentNotice
-      )
+      hostNodes(tree.root, 'Text').filter((node) => node.props.style === styles.unsentNotice)
 
     it('says why under the bubble, and draws no line without a reason, as the desktop', () => {
       const tree = render(notSent, { unsentNotice: 'Claude is not signed in.' })
-      expect(markdownIn(tree.root)).toEqual(['fix it'])
+      expect(markdownIn(tree)).toEqual(['fix it'])
       expect(textIn(tree.root)).toEqual(['Claude is not signed in.'])
       expect(lineIn(render(notSent))).toHaveLength(0)
     })
 
     it("draws the line under another agent's message too", () => {
-      const fromAgent: NativeChatMessage = {
-        ...notSent,
-        from: {
-          kind: 'agent',
-          senders: [
-            {
-              party: { address: 'term_a', terminalHandle: 'term_a', quirkySessionId: null },
-              name: 'Coder'
-            }
-          ],
-          orchestration: null
-        }
-      }
-      expect(
-        lineIn(render(fromAgent, { unsentNotice: 'Your message was not sent.' }))
-      ).toHaveLength(1)
+      const tree = render(
+        { ...notSent, from: fromCoder },
+        { unsentNotice: 'Your message was not sent.' }
+      )
+      expect(lineIn(tree)).toHaveLength(1)
     })
   })
 
   it('preserves an ordinary assistant answer without interpreting its text as a host notice', () => {
-    const tree = render(toolMessage([{ type: 'text', text: 'provider fallback' }]))
-    expect(tree.root.find((node) => String(node.type) === 'MobileMarkdown').props.content).toBe(
-      'provider fallback'
-    )
+    const tree = render(proseMessage('assistant', 'provider fallback'))
+    expect(markdownIn(tree)).toEqual(['provider fallback'])
   })
 
+  const photo = chatMessage('user', [{ type: 'image-ref', url: 'file:///a.jpg', alt: 'a photo' }])
+
   it('renders a loadable preview URI as an image thumbnail', () => {
-    const tree = render(userMessage([{ type: 'image-ref', url: 'file:///a.jpg', alt: 'a photo' }]))
-    const image = tree.root.findByType('Image' as never)
+    const image = render(photo).root.findByType('Image' as never)
     expect(image.props.source).toEqual({ uri: 'file:///a.jpg' })
     expect(image.parent?.props).toMatchObject({
       accessibilityRole: 'imagebutton',
@@ -600,24 +460,19 @@ describe('MobileNativeChatMessage', () => {
 
   it('opens an attachment full size when tapped', () => {
     const openImage = vi.fn()
-    act(() => {
-      renderer = create(
-        createElement(
-          MobileNativeChatRowOverlaysContext.Provider,
-          { value: { openImage, openActions: vi.fn() } },
-          createElement(MobileNativeChatMessage, {
-            message: userMessage([{ type: 'image-ref', url: 'file:///a.jpg', alt: 'a photo' }])
-          })
-        )
+    const tree = mountTree(
+      createElement(
+        MobileNativeChatRowOverlaysContext.Provider,
+        { value: { openImage, openActions: vi.fn() } },
+        element(photo)
       )
-    })
-    act(() => renderer!.root.findByProps({ accessibilityRole: 'imagebutton' }).props.onPress())
+    )
+    press(tree.root.findByProps({ accessibilityRole: 'imagebutton' }))
     expect(openImage).toHaveBeenCalledWith({ uri: 'file:///a.jpg', label: 'a photo' })
   })
 
   it('draws a picture-only message with nothing else in its bubble, so no gap sits under it', () => {
-    render(userMessage([{ type: 'image-ref', url: 'file:///a.jpg', alt: 'a photo' }]))
-    const bubble = renderer!.root.find(
+    const bubble = render(photo).root.find(
       (node) =>
         String(node.type) === 'View' && [node.props.style].flat().includes(styles.userBubble)
     )
@@ -628,7 +483,7 @@ describe('MobileNativeChatMessage', () => {
 
   it('folds a long message of yours until opened, and the transcript keeps it open', () => {
     const long = Array.from({ length: 12 }, (_, line) => `line ${line + 1}`).join('\n')
-    const message = userMessage([{ type: 'text', text: long }])
+    const message = proseMessage('user', long)
     const onToggleUserMessage = vi.fn()
     const clips = (tree: ReactTestRenderer) =>
       tree.root.findAll(
@@ -647,13 +502,7 @@ describe('MobileNativeChatMessage', () => {
         })
     )
     expect(clips(folded)).toHaveLength(1)
-    act(() =>
-      folded.root
-        .find(
-          (node) => String(node.type) === 'Pressable' && textIn(node).includes('Show full message')
-        )
-        .props.onPress()
-    )
+    press(pressableWithText(folded.root, 'Show full message'))
     expect(onToggleUserMessage).toHaveBeenCalledWith('u1')
     // The list recycles rows; the transcript's state draws it open again.
     expect(clips(render(message, { userMessageOpen: true, onToggleUserMessage }))).toHaveLength(0)
@@ -661,7 +510,7 @@ describe('MobileNativeChatMessage', () => {
 
   it('prefers the url over the path when both are present', () => {
     const tree = render(
-      userMessage([{ type: 'image-ref', url: 'file:///local.jpg', path: '/tmp/host.png' }])
+      chatMessage('user', [{ type: 'image-ref', url: 'file:///local.jpg', path: '/tmp/host.png' }])
     )
     expect(tree.root.findByType('Image' as never).props.source).toEqual({
       uri: 'file:///local.jpg'
@@ -670,16 +519,14 @@ describe('MobileNativeChatMessage', () => {
 
   it('falls back to a text placeholder for a bare host path', () => {
     // A host temp path (e.g. on an SSH host) is not loadable on the device.
-    const tree = render(userMessage([{ type: 'image-ref', path: '/tmp/host.png' }]))
+    const tree = render(chatMessage('user', [{ type: 'image-ref', path: '/tmp/host.png' }]))
     expect(tree.root.findAllByType('Image' as never)).toHaveLength(0)
-    const texts = tree.root
-      .findAllByType('Text' as never)
-      .map((node) => String(node.children.join('')))
+    const texts = textIn(tree.root)
     expect(texts.some((text) => text.includes('/tmp/host.png'))).toBe(true)
   })
 
   it('draws your message as selectable Markdown in the bubble’s text colour', () => {
-    const tree = render(userMessage([{ type: 'text', text: '**Fix** `src/a.ts`' }]))
+    const tree = render(proseMessage('user', '**Fix** `src/a.ts`'))
     const markdown = tree.root.findByType('MobileMarkdown' as never)
     expect(markdown.props).toMatchObject({
       content: '**Fix** `src/a.ts`',
@@ -690,7 +537,7 @@ describe('MobileNativeChatMessage', () => {
   })
 
   it('routes assistant prose through selectable Markdown', () => {
-    const tree = render(toolMessage([{ type: 'text', text: 'Agent reply prose' }]))
+    const tree = render(proseMessage('assistant', 'Agent reply prose'))
     const markdown = tree.root.findByType('MobileMarkdown' as never)
     expect(markdown.props.content).toBe('Agent reply prose')
     expect(markdown.props.rangeSelectable).toBe(true)
@@ -710,26 +557,25 @@ describe('MobileNativeChatMessage', () => {
       state: 'completed' as const
     }
 
+    const live = { structuredActivityUi: true, activeTurnIsWorking: true }
+    const settled = { structuredActivityUi: true, activeTurnIsWorking: false }
+    const go = proseMessage('user', 'go')
+    const turnStatus = () => ({
+      startedAt: Date.now() - 3_000,
+      thinking: false,
+      workedSeconds: 3
+    })
+
     it('keeps one live header while calls start and finish, naming the latest call beside it', () => {
-      const tree = render(toolMessage([runningCall]), {
-        structuredActivityUi: true,
-        activeTurnIsWorking: true
-      })
+      const tree = render(chatMessage('assistant', [runningCall]), live)
       expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Running 1 command', 'npm test']))
       expect(tree.root.findAllByType('SquareTerminal' as never)).toHaveLength(1)
       // A finished call, and a Codex diff that carries no state, keep the same header.
-      act(() =>
-        tree.update(
-          createElement(MobileNativeChatMessage, {
-            message: toolMessage([
-              { ...runningCall, state: 'completed' },
-              { type: 'tool-call', name: 'Diff', input: { path: 'src/a.ts' } }
-            ]),
-            structuredActivityUi: true,
-            activeTurnIsWorking: true
-          })
-        )
-      )
+      const next = chatMessage('assistant', [
+        { ...runningCall, state: 'completed' },
+        { type: 'tool-call', name: 'Diff', input: { path: 'src/a.ts' } }
+      ])
+      act(() => tree.update(element(next, live)))
       expect(textIn(tree.root)).toEqual(
         expect.arrayContaining(['Running 1 command and editing 1 file', 'Diff src/a.ts'])
       )
@@ -737,101 +583,79 @@ describe('MobileNativeChatMessage', () => {
     })
 
     it('settles to the past tense once the agent moves past the run', () => {
-      const tree = render(toolMessage([settledCall, runningCall]), {
-        structuredActivityUi: true,
-        activeTurnIsWorking: true,
+      const tree = render(chatMessage('assistant', [settledCall, runningCall]), {
+        ...live,
         trailingRun: false
       })
       expect(textIn(tree.root)).toContain('Read 1 file and ran 1 command')
     })
 
     it('draws nothing for a row its settled turn folded away', () => {
-      const folded = render(toolMessage([settledCall]), {
-        structuredActivityUi: true,
-        activeTurnIsWorking: false,
+      const folded = render(chatMessage('assistant', [settledCall]), {
+        ...settled,
         foldedAway: true
       })
       expect(textIn(folded.root)).toEqual([])
     })
 
     it("keeps a settled turn's answer row whole, its own run included", () => {
-      const tree = render(toolMessage([{ type: 'text', text: 'Done.' }, settledCall]), {
-        structuredActivityUi: true,
-        activeTurnIsWorking: false
-      })
-      expect(textIn(tree.root)).toContain('Read 1 file')
+      const row = chatMessage('assistant', [{ type: 'text', text: 'Done.' }, settledCall])
+      expect(textIn(render(row, settled).root)).toContain('Read 1 file')
     })
 
     it("closes a settled turn with its footer on the turn's last row", () => {
-      const tree = render(userMessage([{ type: 'text', text: 'go' }]), {
+      const tree = render(go, {
         structuredActivityUi: true,
-        turnStatus: { startedAt: Date.now() - 3_000, thinking: false, workedSeconds: 3 },
+        turnStatus: turnStatus(),
         turnEnding: 'answer'
       })
       expect(textIn(tree.root)).toContain('Worked for 3s')
     })
 
     it('offers Copy on the footer only when the turn hands it the answer', () => {
-      const turnStatus = { startedAt: Date.now() - 3_000, thinking: false, workedSeconds: 3 }
-      const bare = render(userMessage([{ type: 'text', text: 'go' }]), {
-        turnStatus,
-        turnEnding: 'answer'
-      })
+      const footer: RowProps = { turnStatus: turnStatus(), turnEnding: 'answer' }
       const copyAnswer = (tree: ReactTestRenderer) =>
         tree.root.findAll((node) => node.props.accessibilityLabel === 'Copy answer')
+      const bare = render(go, footer)
       expect(copyAnswer(bare)).toHaveLength(0)
       act(() => bare.unmount())
-      const withAnswer = render(userMessage([{ type: 'text', text: 'go' }]), {
-        turnStatus,
-        turnEnding: 'answer',
-        turnCopyText: 'the answer'
-      })
+      const withAnswer = render(go, { ...footer, turnCopyText: 'the answer' })
       expect(copyAnswer(withAnswer).some((node) => node.props.text === 'the answer')).toBe(true)
     })
 
     it('sets rail prose in the quiet tone and answer prose in the default one', () => {
-      const prose = toolMessage([{ type: 'text', text: 'Checking the config.' }])
+      const prose = proseMessage('assistant', 'Checking the config.')
       const toneOf = (place: NativeChatTurnPlace): unknown =>
-        render(prose, { place }).root.findAll((node) => String(node.type) === 'MobileMarkdown')[0]
-          ?.props.tone
+        markdownNodes(render(prose, { place }))[0]?.props.tone
       expect(toneOf('rail')).toBe('rail')
       expect(toneOf('answer')).toBeUndefined()
     })
 
     it('draws no footer on a row that does not close its turn', () => {
-      const tree = render(userMessage([{ type: 'text', text: 'go' }]), {
-        structuredActivityUi: true,
-        turnStatus: { startedAt: Date.now() - 3_000, thinking: false, workedSeconds: 3 }
-      })
+      const tree = render(go, { structuredActivityUi: true, turnStatus: turnStatus() })
       expect(textIn(tree.root)).toEqual([])
     })
 
     it('does not render a turn status row without one', () => {
-      const tree = render(userMessage([{ type: 'text', text: 'go' }]), {
-        structuredActivityUi: true
-      })
-      expect(markdownIn(tree.root)).toEqual(['go'])
+      const tree = render(go, { structuredActivityUi: true })
+      expect(markdownIn(tree)).toEqual(['go'])
       expect(textIn(tree.root)).toEqual([])
     })
   })
 
   describe('a reasoning row', () => {
-    const reasoning = (fields: Partial<NativeChatMessage> = {}): NativeChatMessage => ({
-      id: 'r1',
-      role: 'reasoning',
-      blocks: [{ type: 'text', text: 'Weighing two approaches' }],
-      timestamp: 1_000,
-      source: 'transcript',
-      state: 'completed',
-      completedAt: 4_000,
-      ...fields
-    })
+    const reasoning = (fields: Partial<NativeChatMessage> = {}): NativeChatMessage =>
+      proseMessage('reasoning', 'Weighing two approaches', {
+        id: 'r1',
+        timestamp: 1_000,
+        state: 'completed',
+        completedAt: 4_000,
+        ...fields
+      })
     const toggleOf = (tree: ReactTestRenderer): ReactTestInstance =>
       tree.root.find(
         (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button'
       )
-    const markdownIn = (tree: ReactTestRenderer): ReactTestInstance[] =>
-      tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')
 
     it('starts collapsed to its headline, with its text unmounted', () => {
       const tree = render(reasoning())
@@ -840,7 +664,7 @@ describe('MobileNativeChatMessage', () => {
       // Said with what it is, as desktop's screen-reader prefix does, on a 32 + 2 × 6 pt target.
       expect(toggleOf(tree).props.accessibilityLabel).toBe('Reasoning: Thought for 3s')
       expect(toggleOf(tree).props.hitSlop).toBe(6)
-      expect(markdownIn(tree)).toHaveLength(0)
+      expect(markdownNodes(tree)).toHaveLength(0)
     })
 
     it('leads its headline with the brain, as desktop does', () => {
@@ -850,11 +674,9 @@ describe('MobileNativeChatMessage', () => {
 
     it('mounts its text once opened', () => {
       const tree = render(reasoning())
-      act(() => toggleOf(tree).props.onPress())
+      press(toggleOf(tree))
       expect(toggleOf(tree).props.accessibilityState).toEqual({ expanded: true })
-      expect(markdownIn(tree).map((node) => node.props.content)).toEqual([
-        'Weighing two approaches'
-      ])
+      expect(markdownIn(tree)).toEqual(['Weighing two approaches'])
     })
 
     it('draws nothing while the live line discloses it, or when blank', () => {
@@ -875,7 +697,7 @@ describe('MobileNativeChatMessage', () => {
         turnStatus: { startedAt: 1_000, thinking: true, workedSeconds: null },
         turnEnding: 'running'
       })
-      expect(tree.root.findAll((node) => String(node.type) === 'Pressable')).toHaveLength(0)
+      expect(hostNodes(tree.root, 'Pressable')).toHaveLength(0)
       expect(textIn(tree.root).some((text) => text.startsWith('Working · '))).toBe(true)
     })
 

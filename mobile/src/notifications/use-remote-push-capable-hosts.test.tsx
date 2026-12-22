@@ -1,6 +1,6 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
 import { loadHostCatalog } from '../transport/host-store'
 import type { HostCatalogEntry } from '../transport/types'
 import type { RpcClient } from '../transport/rpc-client'
@@ -32,29 +32,20 @@ function clientFor(hostId: string): RpcClient {
   return { hostId } as unknown as RpcClient
 }
 
-let renderer: ReactTestRenderer | null = null
-let latest: RemotePushHostSupport = { supported: false, resolved: false }
 const answerByHostId = new Map<string, (capabilities: readonly string[]) => void>()
 const stopProbe = vi.fn()
-
-function Harness(): null {
-  latest = useRemotePushCapableHosts()
-  return null
-}
+let hook: MountedHook<void, RemotePushHostSupport>
 
 async function mount(): Promise<void> {
-  await act(async () => {
-    renderer = create(createElement(Harness))
-    await Promise.resolve()
-  })
+  hook = await mountHookAsync<void, RemotePushHostSupport>(
+    () => useRemotePushCapableHosts(),
+    undefined
+  )
 }
 
 async function setClients(entries: readonly ClientEntry[]): Promise<void> {
   vi.mocked(useAllHostClients).mockReturnValue(entries as never)
-  await act(async () => {
-    renderer?.update(createElement(Harness))
-    await Promise.resolve()
-  })
+  await hook.rerenderAsync()
 }
 
 async function answer(hostId: string, capabilities: readonly string[]): Promise<void> {
@@ -64,10 +55,15 @@ async function answer(hostId: string, capabilities: readonly string[]): Promise<
   })
 }
 
+const connected = (hostId: string, client = clientFor(hostId)) => ({
+  hostId,
+  client,
+  state: 'connected'
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
   answerByHostId.clear()
-  latest = { supported: false, resolved: false }
   vi.mocked(useAllHostClients).mockReturnValue([] as never)
   vi.mocked(startRuntimeCapabilityProbe).mockImplementation((client, onCapabilities) => {
     answerByHostId.set((client as unknown as { hostId: string }).hostId, onCapabilities)
@@ -79,11 +75,6 @@ beforeEach(() => {
   ] as unknown as HostCatalogEntry[])
 })
 
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
-
 describe('useRemotePushCapableHosts', () => {
   it('stays unresolved when the host catalog cannot be read', async () => {
     vi.mocked(loadHostCatalog).mockRejectedValue(new Error('keychain locked'))
@@ -92,32 +83,29 @@ describe('useRemotePushCapableHosts', () => {
 
     // Resolving here would render "Update your desktop app" at someone whose desktop
     // is already current, on the strength of a catalog read that simply failed.
-    expect(latest).toEqual({ supported: false, resolved: false })
+    expect(hook.current).toEqual({ supported: false, resolved: false })
   })
 
   it('waits for every connected host before answering', async () => {
     await mount()
-    await setClients([
-      { hostId: 'host-1', client: clientFor('host-1'), state: 'connected' },
-      { hostId: 'host-2', client: clientFor('host-2'), state: 'connected' }
-    ])
+    await setClients([connected('host-1'), connected('host-2')])
 
     await answer('host-1', [CAPABILITY])
-    expect(latest.resolved).toBe(false)
+    expect(hook.current.resolved).toBe(false)
 
     await answer('host-2', ['some-other.v1'])
-    expect(latest).toEqual({ supported: true, resolved: true })
+    expect(hook.current).toEqual({ supported: true, resolved: true })
   })
 
   it('keeps the answer of a host that has since disconnected', async () => {
     await mount()
     const client = clientFor('host-1')
-    await setClients([{ hostId: 'host-1', client, state: 'connected' }])
+    await setClients([connected('host-1', client)])
     await answer('host-1', [CAPABILITY])
 
     await setClients([{ hostId: 'host-1', client, state: 'connecting' }])
 
-    expect(latest).toEqual({ supported: true, resolved: true })
+    expect(hook.current).toEqual({ supported: true, resolved: true })
   })
 
   it('resolves immediately when nothing is paired', async () => {
@@ -125,38 +113,35 @@ describe('useRemotePushCapableHosts', () => {
 
     await mount()
 
-    expect(latest).toEqual({ supported: false, resolved: true })
+    expect(hook.current).toEqual({ supported: false, resolved: true })
   })
 
   it('rechecks a cached answer after disconnecting and reconnecting', async () => {
     await mount()
     const client = clientFor('host-1')
-    await setClients([{ hostId: 'host-1', client, state: 'connected' }])
+    await setClients([connected('host-1', client)])
     await answer('host-1', [CAPABILITY])
     await setClients([{ hostId: 'host-1', client, state: 'connecting' }])
-    expect(latest).toEqual({ supported: true, resolved: true })
-    await setClients([{ hostId: 'host-1', client, state: 'connected' }])
-    expect(latest).toEqual({ supported: false, resolved: false })
+    expect(hook.current).toEqual({ supported: true, resolved: true })
+    await setClients([connected('host-1', client)])
+    expect(hook.current).toEqual({ supported: false, resolved: false })
     await answer('host-1', [])
-    expect(latest).toEqual({ supported: false, resolved: true })
+    expect(hook.current).toEqual({ supported: false, resolved: true })
   })
 
   it('leaves a running probe alone when another host changes state', async () => {
     await mount()
     const first = clientFor('host-1')
-    await setClients([{ hostId: 'host-1', client: first, state: 'connected' }])
+    await setClients([connected('host-1', first)])
     expect(startRuntimeCapabilityProbe).toHaveBeenCalledTimes(1)
 
     // useAllHostClients rebuilds its array on every connection tick, so a plain
     // dependency on it would tear down and restart host-1's probe here.
     await setClients([
-      { hostId: 'host-1', client: first, state: 'connected' },
+      connected('host-1', first),
       { hostId: 'host-2', client: clientFor('host-2'), state: 'connecting' }
     ])
-    await setClients([
-      { hostId: 'host-1', client: first, state: 'connected' },
-      { hostId: 'host-2', client: clientFor('host-2'), state: 'connected' }
-    ])
+    await setClients([connected('host-1', first), connected('host-2')])
 
     expect(stopProbe).not.toHaveBeenCalled()
     expect(
@@ -166,31 +151,29 @@ describe('useRemotePushCapableHosts', () => {
 
   it('restarts the probe when a reconnect replaces the host client', async () => {
     await mount()
-    await setClients([{ hostId: 'host-1', client: clientFor('host-1'), state: 'connected' }])
+    await setClients([connected('host-1')])
     await answer('host-1', [CAPABILITY])
-    expect(latest).toEqual({ supported: true, resolved: true })
+    expect(hook.current).toEqual({ supported: true, resolved: true })
 
-    await setClients([{ hostId: 'host-1', client: clientFor('host-1'), state: 'connected' }])
+    await setClients([connected('host-1')])
 
-    expect(latest).toEqual({ supported: false, resolved: false })
+    expect(hook.current).toEqual({ supported: false, resolved: false })
     expect(stopProbe).toHaveBeenCalledTimes(1)
     expect(startRuntimeCapabilityProbe).toHaveBeenCalledTimes(2)
     await answer('host-1', [])
-    expect(latest).toEqual({ supported: false, resolved: true })
+    expect(hook.current).toEqual({ supported: false, resolved: true })
     await answer('host-1', [CAPABILITY])
-    expect(latest).toEqual({ supported: true, resolved: true })
+    expect(hook.current).toEqual({ supported: true, resolved: true })
   })
 
   it('ignores an answer from a host the catalog no longer lists', async () => {
     await mount()
-    await setClients([
-      { hostId: 'host-ghost', client: clientFor('host-ghost'), state: 'connected' }
-    ])
+    await setClients([connected('host-ghost')])
 
     await answer('host-ghost', [CAPABILITY])
 
     // An unpaired desktop cannot push to this phone, so its vote must not offer
     // the switch — nor count as the answer that resolves the section.
-    expect(latest).toEqual({ supported: false, resolved: false })
+    expect(hook.current).toEqual({ supported: false, resolved: false })
   })
 })

@@ -1,29 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GithubApiRepositoryModule from './github-api-repository'
-import type * as GitHubEnterpriseRepositoryModule from './github-enterprise-repository'
-
-const { clientMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./client-test-mocks')
-  return { clientMocks: moduleMocks.createGitHubClientMocks(), moduleMocks }
-})
-
-vi.mock('./gh-utils', () => moduleMocks.ghUtilsModuleMock(clientMocks))
-vi.mock('../git/runner', () => moduleMocks.gitRunnerModuleMock(clientMocks))
-vi.mock('./local-git-config-signature', () =>
-  moduleMocks.localGitConfigSignatureModuleMock(clientMocks)
-)
-vi.mock('./github-enterprise-repository', async (importOriginal) =>
-  moduleMocks.githubEnterpriseRepositoryModuleMock(
-    await importOriginal<typeof GitHubEnterpriseRepositoryModule>()
-  )
-)
-vi.mock('./rate-limit', () => moduleMocks.rateLimitModuleMock(clientMocks))
-vi.mock('./github-api-repository', async (importOriginal) =>
-  moduleMocks.githubApiRepositoryModuleMock(
-    clientMocks,
-    await importOriginal<typeof GithubApiRepositoryModule>()
-  )
-)
+import { beforeEach, describe, expect, it } from 'vitest'
+import { githubMocks, QUIRKY } from './github-client-fixture'
 
 import { markPRReadyForReview } from './client/update/pr-ready'
 import { updatePRState } from './client/update/pr-state'
@@ -38,7 +14,7 @@ const {
   githubRepoContextMock,
   acquireMock,
   releaseMock
-} = clientMocks
+} = githubMocks
 
 describe('pull request state mutations', () => {
   beforeEach(() => {
@@ -60,7 +36,7 @@ describe('pull request state mutations', () => {
   })
 
   it('reopens pull requests through the gh PR command', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValueOnce(QUIRKY)
     ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: '' })
 
     await expect(updatePRState('/repo-root', 3977, { state: 'open' })).resolves.toEqual({
@@ -76,7 +52,7 @@ describe('pull request state mutations', () => {
   })
 
   it('closes pull requests through the gh PR command', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValueOnce(QUIRKY)
     ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: '' })
 
     await expect(updatePRState('/repo-root', 3977, { state: 'closed' })).resolves.toEqual({
@@ -90,7 +66,7 @@ describe('pull request state mutations', () => {
   })
 
   it('reopens SSH-backed pull requests without local cwd options', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValueOnce(QUIRKY)
     ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: '' })
 
     await expect(
@@ -106,7 +82,7 @@ describe('pull request state mutations', () => {
   })
 
   it('marks pull requests ready for review through gh', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValueOnce(QUIRKY)
     ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: '' })
 
     await expect(markPRReadyForReview('/repo-root', 3977)).resolves.toEqual({ ok: true })

@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { describe, expect, it } from 'vitest'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import {
   buildWorktreeSetHostedReviewLinkParams,
   buildWorktreeSetLinkParams,
@@ -53,45 +54,38 @@ describe('buildWorktreeSetHostedReviewLinkParams', () => {
   })
 })
 
+const rejecting = (message: string) =>
+  rpcTestClient(() => {
+    throw new Error(message)
+  })
+
 describe('fetchWorktreeLinkedPR', () => {
-  const client = (result: unknown, okFlag = true) =>
-    ({
-      sendRequest: vi.fn(async () =>
-        okFlag ? { ok: true, result } : { ok: false, error: { message: 'x' } }
-      )
-    }) as unknown as Pick<RpcClient, 'sendRequest'>
+  const read = (reply: RpcResponse) => fetchWorktreeLinkedPR(rpcTestClient([reply]), 'w')
 
   it('returns the linkedPR number when present', async () => {
-    expect(await fetchWorktreeLinkedPR(client({ worktree: { linkedPR: 12 } }), 'w')).toBe(12)
+    expect(await read(rpcOk({ worktree: { linkedPR: 12 } }))).toBe(12)
   })
 
   it('returns null when unset, null, or non-numeric', async () => {
-    expect(await fetchWorktreeLinkedPR(client({ worktree: {} }), 'w')).toBeNull()
-    expect(await fetchWorktreeLinkedPR(client({ worktree: { linkedPR: null } }), 'w')).toBeNull()
-    expect(await fetchWorktreeLinkedPR(client({ worktree: { linkedPR: 'x' } }), 'w')).toBeNull()
+    expect(await read(rpcOk({ worktree: {} }))).toBeNull()
+    expect(await read(rpcOk({ worktree: { linkedPR: null } }))).toBeNull()
+    expect(await read(rpcOk({ worktree: { linkedPR: 'x' } }))).toBeNull()
   })
 
   it('returns null when the request fails', async () => {
-    expect(await fetchWorktreeLinkedPR(client(null, false), 'w')).toBeNull()
+    expect(await read(rpcFail('x'))).toBeNull()
   })
 
   it('returns null when the request rejects (no escaping rejection)', async () => {
-    const rejecting = {
-      sendRequest: vi.fn(async () => {
-        throw new Error('transport closed')
-      })
-    } as unknown as Pick<RpcClient, 'sendRequest'>
-    expect(await fetchWorktreeLinkedPR(rejecting, 'w')).toBeNull()
+    expect(await fetchWorktreeLinkedPR(rejecting('transport closed'), 'w')).toBeNull()
   })
 })
 
 describe('linkMobilePr transport rejection', () => {
   it('normalizes a thrown sendRequest into { ok:false, error }', async () => {
-    const rejecting = {
-      sendRequest: vi.fn(async () => {
-        throw new Error('socket hung up')
-      })
-    } as unknown as Pick<RpcClient, 'sendRequest'>
-    expect(await linkMobilePr(rejecting, 'w', 5)).toEqual({ ok: false, error: 'socket hung up' })
+    expect(await linkMobilePr(rejecting('socket hung up'), 'w', 5)).toEqual({
+      ok: false,
+      error: 'socket hung up'
+    })
   })
 })

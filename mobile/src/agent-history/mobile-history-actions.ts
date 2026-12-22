@@ -10,7 +10,7 @@ import {
   type AiVaultSession
 } from '../../../src/shared/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   launchAgentInExistingWorkspace,
@@ -64,34 +64,26 @@ const handoffPromptsSchema = z.object({
 })
 export type HistoryHandoffPrompts = z.output<typeof handoffPromptsSchema>
 
-export const historyHandoffPrepare = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'aiVault.prepare-history-handoff',
-    method: 'aiVault.prepareHistoryHandoff',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('history-handoff-prompts', handoffPromptsSchema)
-  })
-)
+export const historyHandoffPrepare = rpcResultOrThrowMessage({
+  name: 'aiVault.prepare-history-handoff',
+  method: 'aiVault.prepareHistoryHandoff',
+  read: rpcResultVariant('history-handoff-prompts', handoffPromptsSchema)
+})
 
-export const historyCliFork = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'session.create-history-fork-terminal',
-    method: 'session.tabs.createTerminal',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'history-fork-terminal',
-      z.object({
-        tab: z.object({
-          type: z.literal('terminal'),
-          parentTabId: z.string().min(1),
-          leafId: z.string().min(1)
-        })
+export const historyCliFork = rpcResultOrThrowMessage({
+  name: 'session.create-history-fork-terminal',
+  method: 'session.tabs.createTerminal',
+  read: rpcResultVariant(
+    'history-fork-terminal',
+    z.object({
+      tab: z.object({
+        type: z.literal('terminal'),
+        parentTabId: z.string().min(1),
+        leafId: z.string().min(1)
       })
-    )
-  })
-)
+    })
+  )
+})
 
 export type HistoryHandoff = {
   session: AiVaultSession

@@ -3,7 +3,6 @@ import {
   buildMobileDiffIdentity,
   clearMobileDiffReviewFileReviewed,
   completeMobileDiffReviewState,
-  createMobileDiffReviewState,
   isMobileDiffReviewFileReviewed,
   markMobileDiffReviewFileReviewed,
   mergeMobileDiffReviewState,
@@ -16,6 +15,8 @@ const descriptor = {
   scope: 'unstaged',
   diffIdentity: 'd1'
 } as const
+
+const emptyState = { version: 1, updatedAt: 1, files: {} } as const
 
 describe('mobile diff review state', () => {
   it('normalizes persisted review metadata', () => {
@@ -54,14 +55,14 @@ describe('mobile diff review state', () => {
   })
 
   it('marks files reviewed against the current diff identity', () => {
-    const state = markMobileDiffReviewFileReviewed(createMobileDiffReviewState(1), descriptor, 5)
+    const state = markMobileDiffReviewFileReviewed(emptyState, descriptor, 5)
 
     expect(isMobileDiffReviewFileReviewed(state.files[descriptor.key], 'd1')).toBe(true)
     expect(isMobileDiffReviewFileReviewed(state.files[descriptor.key], 'd2')).toBe(false)
   })
 
   it('invalidates reviewed state when refreshed identity changes', () => {
-    const reviewed = markMobileDiffReviewFileReviewed(createMobileDiffReviewState(1), descriptor, 5)
+    const reviewed = markMobileDiffReviewFileReviewed(emptyState, descriptor, 5)
 
     const merged = mergeMobileDiffReviewState(reviewed, [{ ...descriptor, diffIdentity: 'd2' }], 8)
 
@@ -70,7 +71,7 @@ describe('mobile diff review state', () => {
   })
 
   it('drops completion when a refreshed identity invalidates a reviewed file', () => {
-    const reviewed = markMobileDiffReviewFileReviewed(createMobileDiffReviewState(1), descriptor, 5)
+    const reviewed = markMobileDiffReviewFileReviewed(emptyState, descriptor, 5)
     const completed = completeMobileDiffReviewState(reviewed, 6)
 
     const merged = mergeMobileDiffReviewState(completed, [{ ...descriptor, diffIdentity: 'd2' }], 8)
@@ -79,7 +80,7 @@ describe('mobile diff review state', () => {
   })
 
   it('keeps completion when refreshed identities are unchanged', () => {
-    const reviewed = markMobileDiffReviewFileReviewed(createMobileDiffReviewState(1), descriptor, 5)
+    const reviewed = markMobileDiffReviewFileReviewed(emptyState, descriptor, 5)
     const completed = completeMobileDiffReviewState(reviewed, 6)
 
     const merged = mergeMobileDiffReviewState(completed, [descriptor], 8)
@@ -89,7 +90,7 @@ describe('mobile diff review state', () => {
   })
 
   it('clears reviewed state for manual unreview', () => {
-    const reviewed = markMobileDiffReviewFileReviewed(createMobileDiffReviewState(1), descriptor, 5)
+    const reviewed = markMobileDiffReviewFileReviewed(emptyState, descriptor, 5)
 
     const unreviewed = clearMobileDiffReviewFileReviewed(reviewed, descriptor.key, 8)
 

@@ -1,15 +1,12 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it } from 'vitest'
 import { pairToolBlocks } from '../../../src/shared/native-chat-tool-fold'
 import { nativeChatTurnMembership } from '../../../src/shared/native-chat-turn-membership'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
-import {
-  useMobileNativeChatSession,
-  type MobileNativeChatSession
-} from './use-mobile-native-chat-session'
+import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
 
 function message(
   id: string,
@@ -32,33 +29,6 @@ function pairOutputs(rows: readonly NativeChatMessage[]): [string | undefined, s
 }
 
 describe('mobile transcript tool result paging', () => {
-  let renderer: ReactTestRenderer | null = null
-  let session: MobileNativeChatSession | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    session = null
-  })
-
-  function current(): MobileNativeChatSession {
-    if (!session) {
-      throw new Error('session hook did not render')
-    }
-    return session
-  }
-
-  function Harness({ client }: { client: RpcClient }): null {
-    session = useMobileNativeChatSession({
-      client,
-      sourceIdentity: 'ssh-host\0folder-workspace',
-      agent: 'claude',
-      sessionId: 'remote-session',
-      transcriptPath: null
-    })
-    return null
-  }
-
   it.each([true, false])(
     'restores exact ownership after an earlier read and reconnect (host cursors: %s)',
     async (hasCursor) => {
@@ -92,38 +62,35 @@ describe('mobile transcript tool result paging', () => {
         ])
       ]
       let emit: (frame: unknown) => void = () => {}
-      const sendRequest = vi.fn<RpcClient['sendRequest']>(async () => ({
-        id: 'older-page',
-        ok: true,
-        result: {
+      const client = rpcTestClient(() =>
+        rpcOk({
           messages: hasCursor ? older : [...older, ...tail],
           hasMore: false,
           ...(hasCursor ? { beforeOffset: 0 } : {})
-        }
-      }))
-      const client: RpcClient = {
-        sendRequest,
-        subscribe: (_method, _params, onData) => {
-          emit = onData
-          onData({
-            type: 'snapshot',
-            messages: structuredClone(tail),
-            hasMore: true,
-            ...(hasCursor ? { beforeOffset: 700 } : {})
-          })
-          return () => {}
-        },
-        updateTerminalSubscriptionViewport: () => {},
-        getState: () => 'connected',
-        getReconnectAttempt: () => 0,
-        getLastConnectedAt: () => 1,
-        onStateChange: () => () => {},
-        notifyForeground: () => {},
-        close: () => {}
-      }
-      await act(async () => {
-        renderer = create(createElement(Harness, { client }))
+        })
+      )
+      client.subscribe.mockImplementation((_method, _params, onData) => {
+        emit = onData
+        onData({
+          type: 'snapshot',
+          messages: structuredClone(tail),
+          hasMore: true,
+          ...(hasCursor ? { beforeOffset: 700 } : {})
+        })
+        return () => {}
       })
+      const hook = await mountHookAsync(
+        () =>
+          useMobileNativeChatSession({
+            client,
+            sourceIdentity: 'ssh-host\0folder-workspace',
+            agent: 'claude',
+            sessionId: 'remote-session',
+            transcriptPath: null
+          }),
+        undefined
+      )
+      const current = () => hook.current
 
       const windowed = foldMobileNativeChatMessages(current().messages, 'claude')
       expect(pairOutputs(windowed)).toEqual([
@@ -147,7 +114,7 @@ describe('mobile transcript tool result paging', () => {
         current().loadEarlier()
         await Promise.resolve()
       })
-      expect(sendRequest).toHaveBeenCalledWith(
+      expect(client.sendRequest).toHaveBeenCalledWith(
         'nativeChat.readSession',
         {
           agent: 'claude',

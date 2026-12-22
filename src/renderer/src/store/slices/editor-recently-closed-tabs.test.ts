@@ -1,27 +1,15 @@
-import type { StoreApi } from 'zustand/vanilla'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorStore,
   createEditorTabsStore,
   ownedEditorFileId
 } from './editor-slice-test-harness'
+import { openRepoFile } from './editor-tab-fixture'
 import type { AppState } from '../types'
 import type { Tab } from '../../../../shared/tab-types'
 
-const { toastErrorMock } = vi.hoisted(() => ({
-  toastErrorMock: vi.fn()
-}))
-
-vi.mock('sonner', () => ({
-  toast: { error: toastErrorMock }
-}))
-
-const { notifyHostOfMirroredEditorCloseMock } = vi.hoisted(() => ({
-  notifyHostOfMirroredEditorCloseMock: vi.fn()
-}))
 vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
-  notifyHostOfMirroredEditorClose: (...args: unknown[]) =>
-    notifyHostOfMirroredEditorCloseMock(...args)
+  notifyHostOfMirroredEditorClose: vi.fn()
 }))
 
 /** Counts how often store code reads `entityId` off a worktree's unified tabs —
@@ -41,71 +29,9 @@ function withCountedEntityIdReads(tabs: readonly Tab[], onRead: () => void): Tab
 }
 
 describe('createEditorSlice recently closed editor tabs', () => {
-  function openMirroredEditor(
-    store: StoreApi<AppState>,
-    filePath: string,
-    preview = false
-  ): string {
-    return store.getState().openFile(
-      {
-        filePath,
-        relativePath: filePath.replace('/repo/', ''),
-        worktreeId: 'wt-1',
-        language: 'markdown',
-        runtimeEnvironmentId: 'env-1',
-        mirroredFromRuntimeSession: true,
-        mode: 'edit'
-      },
-      { preview }
-    )
-  }
+  const mirrored = { runtimeEnvironmentId: 'env-1', mirroredFromRuntimeSession: true }
 
-  it('reopens a closed mirrored editor tab as a local tab', () => {
-    const store = createEditorStore()
-    const fileId = openMirroredEditor(store, '/repo/notes.md')
-
-    store.getState().closeFile(fileId)
-
-    const recent = store.getState().recentlyClosedEditorTabsByWorktree['wt-1']?.[0]
-    expect(recent).toMatchObject({ filePath: '/repo/notes.md' })
-    expect(recent).not.toHaveProperty('mirroredFromRuntimeSession')
-
-    expect(store.getState().reopenClosedEditorTab('wt-1')).toBe(true)
-    expect(store.getState().openFiles[0]).toMatchObject({ filePath: '/repo/notes.md' })
-    expect(store.getState().openFiles[0]).not.toHaveProperty('mirroredFromRuntimeSession')
-  })
-
-  it('reopens close-all mirrored editor tabs as local tabs', () => {
-    const store = createEditorStore()
-    openMirroredEditor(store, '/repo/notes.md')
-
-    store.getState().closeAllFiles()
-
-    const recent = store.getState().recentlyClosedEditorTabsByWorktree['wt-1']?.[0]
-    expect(recent).toMatchObject({ filePath: '/repo/notes.md' })
-    expect(recent).not.toHaveProperty('mirroredFromRuntimeSession')
-
-    expect(store.getState().reopenClosedEditorTab('wt-1')).toBe(true)
-    expect(store.getState().openFiles[0]).toMatchObject({ filePath: '/repo/notes.md' })
-    expect(store.getState().openFiles[0]).not.toHaveProperty('mirroredFromRuntimeSession')
-  })
-
-  it('reopens replaced mirrored preview tabs as local tabs', () => {
-    const store = createEditorStore()
-    openMirroredEditor(store, '/repo/notes.md', true)
-
-    store.getState().openFile(
-      {
-        filePath: '/repo/guide.md',
-        relativePath: 'guide.md',
-        worktreeId: 'wt-1',
-        language: 'markdown',
-        runtimeEnvironmentId: 'env-1',
-        mode: 'edit'
-      },
-      { preview: true, recordReplacedPreview: true }
-    )
-
+  function expectReopensAsLocalTab(store: ReturnType<typeof createEditorStore>): void {
     const recent = store.getState().recentlyClosedEditorTabsByWorktree['wt-1']?.[0]
     expect(recent).toMatchObject({ filePath: '/repo/notes.md' })
     expect(recent).not.toHaveProperty('mirroredFromRuntimeSession')
@@ -113,25 +39,44 @@ describe('createEditorSlice recently closed editor tabs', () => {
     expect(store.getState().reopenClosedEditorTab('wt-1')).toBe(true)
     expect(store.getState().openFiles.at(-1)).toMatchObject({ filePath: '/repo/notes.md' })
     expect(store.getState().openFiles.at(-1)).not.toHaveProperty('mirroredFromRuntimeSession')
+  }
+
+  it('reopens a closed mirrored editor tab as a local tab', () => {
+    const store = createEditorStore()
+    const fileId = openRepoFile(store, 'notes.md', mirrored)
+
+    store.getState().closeFile(fileId)
+
+    expectReopensAsLocalTab(store)
+  })
+
+  it('reopens close-all mirrored editor tabs as local tabs', () => {
+    const store = createEditorStore()
+    openRepoFile(store, 'notes.md', mirrored)
+
+    store.getState().closeAllFiles()
+
+    expectReopensAsLocalTab(store)
+  })
+
+  it('reopens replaced mirrored preview tabs as local tabs', () => {
+    const store = createEditorStore()
+    openRepoFile(store, 'notes.md', mirrored, { preview: true })
+
+    openRepoFile(
+      store,
+      'guide.md',
+      { runtimeEnvironmentId: 'env-1' },
+      { preview: true, recordReplacedPreview: true }
+    )
+
+    expectReopensAsLocalTab(store)
   })
 
   it('restores the exact same-path owner instead of moving the local editor', () => {
     const store = createEditorTabsStore()
-    const localId = store.getState().openFile({
-      filePath: '/repo/notes.md',
-      relativePath: 'notes.md',
-      worktreeId: 'wt-1',
-      language: 'markdown',
-      mode: 'edit'
-    })
-    const remoteId = store.getState().openFile({
-      filePath: '/repo/notes.md',
-      relativePath: 'notes.md',
-      worktreeId: 'wt-1',
-      language: 'markdown',
-      runtimeEnvironmentId: 'env-1',
-      mode: 'edit'
-    })
+    const localId = openRepoFile(store, 'notes.md')
+    const remoteId = openRepoFile(store, 'notes.md', { runtimeEnvironmentId: 'env-1' })
     store.getState().setTabBarOrder('wt-1', [localId, remoteId])
 
     store.getState().closeFile(remoteId)
@@ -144,13 +89,7 @@ describe('createEditorSlice recently closed editor tabs', () => {
 
   it('keeps same-path edit and diff tabs as separate entities on reopen', () => {
     const store = createEditorTabsStore()
-    const editId = store.getState().openFile({
-      filePath: '/repo/notes.md',
-      relativePath: 'notes.md',
-      worktreeId: 'wt-1',
-      language: 'markdown',
-      mode: 'edit'
-    })
+    const editId = openRepoFile(store, 'notes.md')
     store.getState().openDiff('wt-1', '/repo/notes.md', 'notes.md', 'markdown', false)
     const diffId = 'wt-1::diff::unstaged::notes.md'
     store.getState().setTabBarOrder('wt-1', [editId, diffId])
@@ -164,27 +103,9 @@ describe('createEditorSlice recently closed editor tabs', () => {
 
   it('keeps close-all editor snapshots positioned for reopen', () => {
     const store = createEditorTabsStore()
-    const firstId = store.getState().openFile({
-      filePath: '/repo/first.md',
-      relativePath: 'first.md',
-      worktreeId: 'wt-1',
-      language: 'markdown',
-      mode: 'edit'
-    })
-    const middleId = store.getState().openFile({
-      filePath: '/repo/middle.md',
-      relativePath: 'middle.md',
-      worktreeId: 'wt-1',
-      language: 'markdown',
-      mode: 'edit'
-    })
-    const lastId = store.getState().openFile({
-      filePath: '/repo/last.md',
-      relativePath: 'last.md',
-      worktreeId: 'wt-1',
-      language: 'markdown',
-      mode: 'edit'
-    })
+    const firstId = openRepoFile(store, 'first.md')
+    const middleId = openRepoFile(store, 'middle.md')
+    const lastId = openRepoFile(store, 'last.md')
     store.getState().setTabBarOrder('wt-1', [firstId, middleId, lastId])
 
     store.getState().closeAllFiles()
@@ -198,16 +119,7 @@ describe('createEditorSlice recently closed editor tabs', () => {
     const countEntityIdReads = (fileCount: number): number => {
       const store = createEditorTabsStore()
       for (let index = 0; index < fileCount; index += 1) {
-        store.getState().openFile(
-          {
-            filePath: `/repo/file-${index}.ts`,
-            relativePath: `file-${index}.ts`,
-            worktreeId: 'wt-1',
-            language: 'typescript',
-            mode: 'edit'
-          },
-          { preview: false }
-        )
+        openRepoFile(store, `file-${index}.ts`, {}, { preview: false })
       }
       let reads = 0
       store.setState({
@@ -250,12 +162,10 @@ describe('createEditorSlice recently closed editor tabs', () => {
     } as unknown as Partial<AppState>)
     const sharedPath = '/home/me/.zshrc'
     const openShared = (worktreeId: string): string =>
-      store.getState().openFile({
+      openRepoFile(store, '.zshrc', {
         filePath: sharedPath,
-        relativePath: '.zshrc',
         worktreeId,
-        language: 'shell',
-        mode: 'edit'
+        language: 'shell'
       })
 
     // Bare path id: nothing else owns this path yet.

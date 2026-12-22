@@ -1,13 +1,7 @@
-import { toast } from 'sonner'
-
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import {
-  activateAndRevealFolderWorkspace,
-  activateAndRevealWorktree
-} from '@/lib/worktree-activation'
+import { openAttachedWorkspaceOrStart } from '@/lib/attached-workspace-open'
 import { folderWorkspaceToWorktree } from '../../../shared/folder-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import {
   findLinearIssueWorkspaceAttachment,
   type LinearIssueAttachmentRef
@@ -23,34 +17,15 @@ export function openLinearIssueWorkspaceOrStart(
   startWorkspace: () => void
 ): 'opened' | 'started' | 'failed' {
   const state = useAppStore.getState()
-  const attached = findLinearIssueWorkspaceAttachment(
-    [...state.allWorktrees(), ...state.folderWorkspaces.map(folderWorkspaceToWorktree)],
-    issue
-  )
-  if (!attached) {
-    startWorkspace()
-    return 'started'
-  }
-
-  const workspaceScope = parseWorkspaceKey(attached.id)
-  const activation =
-    workspaceScope?.type === 'folder'
-      ? activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
-          navigationIntent: 'user-open',
-          ...(attached.hostId ? { executionHostId: attached.hostId } : {})
-        })
-      : activateAndRevealWorktree(attached.id, {
-          navigationIntent: 'user-open',
-          ...(attached.hostId ? { executionHostId: attached.hostId } : {})
-        })
-  if (activation === false) {
-    toast.error(
-      translate(
-        'auto.lib.linear.issue.workspace.open.4f2c1d8a3b',
-        'Unable to open the workspace attached to this issue.'
-      )
+  return openAttachedWorkspaceOrStart({
+    attached: findLinearIssueWorkspaceAttachment(
+      [...state.allWorktrees(), ...state.folderWorkspaces.map(folderWorkspaceToWorktree)],
+      issue
+    ),
+    start: startWorkspace,
+    failureMessage: translate(
+      'auto.lib.linear.issue.workspace.open.4f2c1d8a3b',
+      'Unable to open the workspace attached to this issue.'
     )
-    return 'failed'
-  }
-  return 'opened'
+  })
 }

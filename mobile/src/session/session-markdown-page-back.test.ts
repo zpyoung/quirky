@@ -1,5 +1,6 @@
 import { createElement, type SetStateAction } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
+import { mountTree } from '../test-support/mounted-react'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import {
   createPageBackConsumers,
@@ -31,7 +32,6 @@ vi.mock('../transport/client-context.web', () => ({
 vi.mock('../platform/clipboard', () => ({
   useClipboardWriter: () => ({ writeText: async () => {} })
 }))
-vi.mock('../platform/haptics', () => ({ triggerSuccess: () => {}, triggerError: () => {} }))
 vi.mock('./mobile-session-write-operations', () => ({ markdownTabSave: () => ({}) }))
 
 import {
@@ -86,16 +86,10 @@ function Probe({ docs }: { docs: Map<string, MarkdownDocState> }): null {
   return null
 }
 
-function render(docs: Map<string, MarkdownDocState>): ReturnType<typeof create> {
-  let renderer: ReturnType<typeof create> | null = null
-  act(() => {
-    renderer = create(createElement(Probe, { docs }))
-  })
-  if (renderer === null) {
-    throw new Error('the probe did not render')
-  }
-  return renderer
-}
+const render = (docs: Map<string, MarkdownDocState>) => mountTree(createElement(Probe, { docs }))
+
+const draftDocs = (content: string, localContent: string) =>
+  new Map([['tab-1', readyDoc(content, localContent)]])
 
 beforeEach(() => {
   page.claims.length = 0
@@ -111,13 +105,10 @@ beforeEach(() => {
   setLeaveDrafts.mockClear()
 })
 
-/**
- * Inside the shell's page an unclaimed Back is the shell's own pop, so an unsaved Markdown draft
- * has to hold the key or it is dropped without the prompt.
- */
+// An unclaimed Back is the shell's own pop, which would drop an unsaved draft without the prompt.
 describe("the session's Back on the page", () => {
   it('claims the key while a draft is dirty, and a press opens the unsaved-drafts prompt', () => {
-    render(new Map([['tab-1', readyDoc('saved', 'edited')]]))
+    render(draftDocs('saved', 'edited'))
     expect(page.claims).toEqual([true])
     act(() => stack().press())
     expect(page.unclaimed).not.toHaveBeenCalled()
@@ -129,7 +120,7 @@ describe("the session's Back on the page", () => {
   })
 
   it('claims nothing while every draft is clean, so the press stays the shell pop', () => {
-    render(new Map([['tab-1', readyDoc('saved', 'saved')]]))
+    render(draftDocs('saved', 'saved'))
     expect(page.claims).toEqual([])
     act(() => stack().press())
     expect(page.unclaimed).toHaveBeenCalledTimes(1)
@@ -138,21 +129,13 @@ describe("the session's Back on the page", () => {
 
   it('takes the key when a draft goes dirty and lets it go when the draft is saved', () => {
     const renderer = render(new Map())
-    act(() => {
-      renderer.update(
-        createElement(Probe, { docs: new Map([['tab-1', readyDoc('saved', 'edited')]]) })
-      )
-    })
-    act(() => {
-      renderer.update(
-        createElement(Probe, { docs: new Map([['tab-1', readyDoc('edited', 'edited')]]) })
-      )
-    })
+    act(() => renderer.update(createElement(Probe, { docs: draftDocs('saved', 'edited') })))
+    act(() => renderer.update(createElement(Probe, { docs: draftDocs('edited', 'edited') })))
     expect(page.claims).toEqual([true, false])
   })
 
   it('never reaches for the native key', () => {
-    render(new Map([['tab-1', readyDoc('saved', 'edited')]]))
+    render(draftDocs('saved', 'edited'))
     expect(native.addEventListener).not.toHaveBeenCalled()
   })
 })

@@ -1,22 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SidebarInputsFeed } from '../../../src/main/runtime/sidebar-inputs/sidebar-inputs-feed'
 import { testDomain } from '../../../src/main/runtime/sidebar-inputs/sidebar-inputs-feed.test-fixture'
 import {
   SIDEBAR_INPUTS_SEMANTICS_VERSION,
   type SidebarInputsChangedEvent
 } from '../../../src/shared/sidebar-list/sidebar-inputs-feed-contract'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import type { UnvalidatedRpcRequestPort } from '../transport/unvalidated-rpc-request-port'
 import { HostSidebarFeedReader, type HostSidebarFeedRead } from './host-sidebar-feed-reader'
 import { readHostSidebarFeed } from './use-host-sidebar-feed'
-
-function ok(result: unknown): RpcResponse {
-  return { id: 'r', ok: true, result, _meta: { runtimeId: 'runtime' } }
-}
-
-function refused(code: string, message = 'nope'): RpcResponse {
-  return { id: 'r', ok: false, error: { code, message }, _meta: { runtimeId: 'runtime' } }
-}
 
 /** The host's real feed behind a phone client that answers every read from it. */
 function hostWithFeed() {
@@ -27,15 +20,20 @@ function hostWithFeed() {
     (event) => notices.push(event)
   )
   feed.acquire('phone')
-  const sendRequest = vi.fn(async (_method: string, params: unknown) =>
+  const sendRequest = vi.fn(async (_method: string, params: unknown): Promise<RpcResponse> =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader sends only sidebarInputs.read params.
-    ok(await feed.read(params as Parameters<typeof feed.read>[0]))
+    rpcOk(await feed.read(params as Parameters<typeof feed.read>[0]))
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader calls only sendRequest.
   const client = { sendRequest } as unknown as UnvalidatedRpcRequestPort
   const reads: HostSidebarFeedRead[] = []
   const reader = new HostSidebarFeedReader(client, (read) => reads.push(read))
-  return { feed, workspaces, notices, sendRequest, reader, reads }
+  const refresh = async () => {
+    reader.refresh()
+    await settle()
+  }
+  const latest = () => reads.at(-1)!.installed!
+  return { feed, workspaces, notices, sendRequest, reader, reads, refresh, latest }
 }
 
 async function settle(): Promise<void> {
@@ -45,11 +43,14 @@ async function settle(): Promise<void> {
 }
 
 describe('HostSidebarFeedReader', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('installs the host’s snapshot, then follows each notice to the newer revision', async () => {
     const host = hostWithFeed()
-    host.reader.refresh()
-    await settle()
-    const first = host.reads.at(-1)!.installed!
+    await host.refresh()
+    const first = host.latest()
     expect(first.domains.get('workspaces')?.get('a')).toEqual({ id: 'a' })
 
     host.workspaces.set('b', { id: 'b' })
@@ -57,7 +58,7 @@ describe('HostSidebarFeedReader', () => {
     const notice = host.notices.at(-1)!
     host.reader.changed(notice)
     await settle()
-    const next = host.reads.at(-1)!.installed!
+    const next = host.latest()
     expect(next.revision).toBeGreaterThan(first.revision)
     expect(next.domains.get('workspaces')?.get('b')).toEqual({ id: 'b' })
 
@@ -75,7 +76,7 @@ describe('HostSidebarFeedReader', () => {
     const reads: HostSidebarFeedRead[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader calls only sendRequest.
     const client = {
-      sendRequest: async () => refused(code, message)
+      sendRequest: async () => rpcFail(message, code)
     } as unknown as UnvalidatedRpcRequestPort
     new HostSidebarFeedReader(client, (read) => reads.push(read)).refresh()
     await settle()
@@ -85,91 +86,76 @@ describe('HostSidebarFeedReader', () => {
 
   it('keeps what it installed through a dropped read, and reads again on the next refresh', async () => {
     const host = hostWithFeed()
-    host.reader.refresh()
-    await settle()
+    await host.refresh()
     host.sendRequest.mockRejectedValueOnce(new Error('client_disconnected'))
-    host.reader.refresh()
-    await settle()
+    await host.refresh()
     expect(host.reads.at(-1)!.installed).not.toBeNull()
     host.workspaces.set('c', { id: 'c' })
-    host.reader.refresh()
-    await settle()
-    expect(host.reads.at(-1)!.installed!.domains.get('workspaces')?.get('c')).toEqual({ id: 'c' })
+    await host.refresh()
+    expect(host.latest().domains.get('workspaces')?.get('c')).toEqual({ id: 'c' })
   })
 
   it('catches up on its own when a read times out with the connection still up', async () => {
     vi.useFakeTimers()
-    try {
-      const host = hostWithFeed()
-      host.reader.refresh()
-      await vi.advanceTimersByTimeAsync(0)
-      const first = host.reads.at(-1)!.installed!
+    const host = hostWithFeed()
+    host.reader.refresh()
+    await vi.advanceTimersByTimeAsync(0)
+    const first = host.latest()
 
-      let timeOut: (error: Error) => void = () => {}
-      host.sendRequest.mockImplementationOnce(
-        () => new Promise<RpcResponse>((_resolve, reject) => (timeOut = reject))
-      )
-      host.workspaces.set('b', { id: 'b' })
-      await vi.advanceTimersByTimeAsync(1_000)
-      host.reader.changed(host.notices.at(-1)!)
-      // A newer notice lands while that read waits; nothing else will repeat it.
-      host.workspaces.set('c', { id: 'c' })
-      await vi.advanceTimersByTimeAsync(1_000)
-      host.reader.changed(host.notices.at(-1)!)
-      timeOut(new Error('Request timed out: sidebarInputs.read'))
+    let timeOut: (error: Error) => void = () => {}
+    host.sendRequest.mockImplementationOnce(
+      () => new Promise<RpcResponse>((_resolve, reject) => (timeOut = reject))
+    )
+    host.workspaces.set('b', { id: 'b' })
+    await vi.advanceTimersByTimeAsync(1_000)
+    host.reader.changed(host.notices.at(-1)!)
+    // A newer notice lands while that read waits; nothing else will repeat it.
+    host.workspaces.set('c', { id: 'c' })
+    await vi.advanceTimersByTimeAsync(1_000)
+    host.reader.changed(host.notices.at(-1)!)
+    timeOut(new Error('Request timed out: sidebarInputs.read'))
 
-      await vi.advanceTimersByTimeAsync(30_000)
-      const caughtUp = host.reads.at(-1)!.installed!
-      expect(caughtUp.revision).toBeGreaterThan(first.revision)
-      expect(caughtUp.domains.get('workspaces')?.get('c')).toEqual({ id: 'c' })
-    } finally {
-      vi.useRealTimers()
-    }
+    await vi.advanceTimersByTimeAsync(30_000)
+    const caughtUp = host.latest()
+    expect(caughtUp.revision).toBeGreaterThan(first.revision)
+    expect(caughtUp.domains.get('workspaces')?.get('c')).toEqual({ id: 'c' })
   })
 
   it('stops retrying a host that keeps failing, and when the screen lets go', async () => {
     vi.useFakeTimers()
-    try {
-      const host = hostWithFeed()
-      host.sendRequest.mockRejectedValue(new Error('Request timed out: sidebarInputs.read'))
-      host.reader.refresh()
-      await vi.advanceTimersByTimeAsync(10 * 60_000)
-      const attempts = host.sendRequest.mock.calls.length
-      expect(attempts).toBeGreaterThan(1)
-      expect(attempts).toBeLessThan(10)
+    const host = hostWithFeed()
+    host.sendRequest.mockRejectedValue(new Error('Request timed out: sidebarInputs.read'))
+    host.reader.refresh()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    const attempts = host.sendRequest.mock.calls.length
+    expect(attempts).toBeGreaterThan(1)
+    expect(attempts).toBeLessThan(10)
 
-      // A fresh trigger gets a fresh budget, which disposal cancels.
-      host.reader.refresh()
-      await vi.advanceTimersByTimeAsync(0)
-      host.reader.dispose()
-      await vi.advanceTimersByTimeAsync(10 * 60_000)
-      expect(host.sendRequest.mock.calls.length).toBe(attempts + 1)
-    } finally {
-      vi.useRealTimers()
-    }
+    // A fresh trigger gets a fresh budget, which disposal cancels.
+    host.reader.refresh()
+    await vi.advanceTimersByTimeAsync(0)
+    host.reader.dispose()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(host.sendRequest.mock.calls.length).toBe(attempts + 1)
   })
 
   it('stays bounded when a batch’s first page answers but a later page keeps failing', async () => {
     vi.useFakeTimers()
-    try {
-      const host = hostWithFeed()
-      const answer = host.sendRequest.getMockImplementation()!
-      host.sendRequest.mockImplementation(async (method: string, params: unknown) => {
-        const reply = await answer(method, params)
-        const pageToken = new Map(Object.entries(Object(params))).get('pageToken')
-        if (pageToken !== undefined) {
-          throw new Error('Request timed out: sidebarInputs.read')
-        }
-        // Every first page says more follows, so no batch ever installs.
-        return { ...reply, result: { ...Object(reply.ok ? reply.result : {}), next: 'p#1' } }
-      })
-      host.reader.refresh()
-      await vi.advanceTimersByTimeAsync(10 * 60_000)
-      expect(host.reads).toEqual([])
-      expect(host.sendRequest.mock.calls.length).toBeLessThan(20)
-    } finally {
-      vi.useRealTimers()
-    }
+    const host = hostWithFeed()
+    const answer = host.sendRequest.getMockImplementation()!
+    host.sendRequest.mockImplementation(async (method: string, params: unknown) => {
+      const reply = await answer(method, params)
+      const pageToken = new Map(Object.entries(Object(params))).get('pageToken')
+      if (pageToken !== undefined) {
+        throw new Error('Request timed out: sidebarInputs.read')
+      }
+      // Every first page says more follows, so no batch ever installs.
+      return { ...reply, result: { ...Object(reply.ok ? reply.result : {}), next: 'p#1' } }
+    })
+    host.reader.refresh()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(host.reads).toEqual([])
+    expect(host.sendRequest.mock.calls.length).toBeLessThan(20)
   })
 
   it('drops a reply that lands after the screen let go of its host', async () => {

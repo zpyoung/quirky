@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentCompletionCoordinator } from './agent-completion-coordinator'
 import {
+  createCoordinatorRig,
   createDeferred,
   flushAsyncTicks,
   processResult,
   useAgentCompletionCoordinatorLifecycle
 } from './agent-completion-coordinator-test-harness'
+import type { AgentCompletionCoordinatorOptions } from './agent-completion-coordinator-types'
 import type { RuntimeTerminalProcessInspection } from '@/runtime/runtime-terminal-inspection'
 
 describe('agent completion coordinator queued inspections', () => {
@@ -16,14 +17,17 @@ describe('agent completion coordinator queued inspections', () => {
       createDeferred<RuntimeTerminalProcessInspection>()
     )
     const blockerInspectors = blockers.map((inspection) => vi.fn(() => inspection.promise))
+    const createPane = (
+      name: string,
+      inspectProcess: AgentCompletionCoordinatorOptions['inspectProcess']
+    ) =>
+      createCoordinatorRig({
+        paneKey: `tab-1:${name}`,
+        getPtyId: () => `pty-${name}`,
+        inspectProcess
+      }).coordinator
     const blockerCoordinators = blockerInspectors.map((inspectProcess, index) =>
-      createAgentCompletionCoordinator({
-        paneKey: `tab-1:blocked-${index}`,
-        getPtyId: () => `pty-blocked-${index}`,
-        inspectProcess,
-        dispatchCompletion: vi.fn(),
-        isLive: () => true
-      })
+      createPane(`blocked-${index}`, inspectProcess)
     )
 
     blockerCoordinators.forEach((coordinator) => coordinator.startProcessTracking())
@@ -36,22 +40,10 @@ describe('agent completion coordinator queued inspections', () => {
       vi.fn(async () => processResult(null, false))
     )
     const staleCoordinators = staleInspectProcesses.map((inspectProcess, index) =>
-      createAgentCompletionCoordinator({
-        paneKey: `tab-1:stale-${index}`,
-        getPtyId: () => `pty-stale-${index}`,
-        inspectProcess,
-        dispatchCompletion: vi.fn(),
-        isLive: () => true
-      })
+      createPane(`stale-${index}`, inspectProcess)
     )
     const liveInspectProcess = vi.fn(async () => processResult(null, false))
-    const liveCoordinator = createAgentCompletionCoordinator({
-      paneKey: 'tab-1:live',
-      getPtyId: () => 'pty-live',
-      inspectProcess: liveInspectProcess,
-      dispatchCompletion: vi.fn(),
-      isLive: () => true
-    })
+    const liveCoordinator = createPane('live', liveInspectProcess)
 
     for (const [index, coordinator] of staleCoordinators.entries()) {
       coordinator.observeTitle(`Codex working ${index}`)

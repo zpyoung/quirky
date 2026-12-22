@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { McpServerWorkspacesSchema } from '../../../src/shared/mcp-servers/mcp-servers'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrow } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
 
@@ -21,15 +21,11 @@ const secret = z.object({ key: z.string(), configured: z.boolean() })
 const changed = z.object({ server })
 
 function operation<Method extends RpcMethodName, Value>(method: Method, result: z.ZodType<Value>) {
-  return bindDeferredRpcOperation(
-    defineRpcOperation({
-      name: `mobile-mcp:${method}`,
-      method,
-      acceptance: 'require-result-or-throw',
-      barrier: 'after-caller-barrier',
-      read: rpcResultVariant('mobile-mcp', result)
-    })
-  )
+  return rpcResultOrThrow({
+    name: `mobile-mcp:${method}`,
+    method: method,
+    read: rpcResultVariant('mobile-mcp', result)
+  })
 }
 
 export const mobileMcpList = operation(

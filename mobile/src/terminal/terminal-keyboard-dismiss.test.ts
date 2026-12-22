@@ -20,48 +20,31 @@ describe('dismissTerminalKeyboard', () => {
     expect(calls).toEqual(['clear', 'live-blur', 'command-blur', 'dismiss'])
   })
 
-  it('blurs both live and buffered command inputs', () => {
-    const liveInput = { blur: vi.fn() }
-    const commandInput = { blur: vi.fn() }
-
-    dismissTerminalKeyboard({
-      clearPendingLiveInputFocus: vi.fn(),
-      commandInput,
-      dismissKeyboard: vi.fn(),
-      liveInput
-    })
-
-    expect(liveInput.blur).toHaveBeenCalledTimes(1)
-    expect(commandInput.blur).toHaveBeenCalledTimes(1)
-  })
-
-  it('dismisses the keyboard without a live input handle', () => {
-    const commandInput = { blur: vi.fn() }
+  it.each([
+    { name: 'blurs both live and buffered command inputs', live: true, command: true },
+    { name: 'dismisses the keyboard without a live input handle', live: false, command: true },
+    {
+      name: 'dismisses the keyboard without a buffered command input handle',
+      live: true,
+      command: false
+    }
+  ])('$name', ({ live, command }) => {
+    const liveInput = live ? { blur: vi.fn() } : null
+    const commandInput = command ? { blur: vi.fn() } : undefined
     const dismissKeyboard = vi.fn()
 
     dismissTerminalKeyboard({
       clearPendingLiveInputFocus: vi.fn(),
       commandInput,
       dismissKeyboard,
-      liveInput: null
-    })
-
-    expect(commandInput.blur).toHaveBeenCalledTimes(1)
-    expect(dismissKeyboard).toHaveBeenCalledTimes(1)
-  })
-
-  it('dismisses the keyboard without a buffered command input handle', () => {
-    const liveInput = { blur: vi.fn() }
-    const dismissKeyboard = vi.fn()
-
-    dismissTerminalKeyboard({
-      clearPendingLiveInputFocus: vi.fn(),
-      commandInput: undefined,
-      dismissKeyboard,
       liveInput
     })
 
-    expect(liveInput.blur).toHaveBeenCalledTimes(1)
+    for (const input of [liveInput, commandInput]) {
+      if (input) {
+        expect(input.blur).toHaveBeenCalledTimes(1)
+      }
+    }
     expect(dismissKeyboard).toHaveBeenCalledTimes(1)
   })
 

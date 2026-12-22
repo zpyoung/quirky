@@ -1,110 +1,51 @@
-// Why: separate from rpc-client.test.ts — that file sits at its max-lines cap,
-// and the silent-4001 mapping (desktop lost its device registry / regenerated
-// its keypair, so the encrypted e2ee_error never decrypts) is its own scenario.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connect } from './rpc-client'
+import { describe, expect, it, vi } from 'vitest'
+import { mockSockets, MockWebSocket } from '../test-support/mock-web-socket'
+import {
+  authenticate,
+  connectAuthenticated,
+  connectClient,
+  flushMicrotasks,
+  latestSocket,
+  receiveStreaming,
+  receiveUnauthorized,
+  rejectHandshake,
+  sendReady,
+  sentRequest,
+  sentRequests,
+  terminalOutput,
+  useMockSocketClock
+} from './rpc-client-socket.test-fixture'
 
 vi.mock('./direct-e2ee-framing-policy', () => import('./legacy-direct-framing-test-policy'))
+vi.mock('./e2ee', () => import('./prefixed-e2ee.test-fixture'))
+vi.mock(
+  './mobile-runtime-capability-negotiation',
+  () => import('./immediate-capability-negotiation.test-fixture')
+)
 
-vi.mock('./e2ee', () => ({
-  generateKeyPair: () => ({
-    publicKey: new Uint8Array(32),
-    secretKey: new Uint8Array(32)
-  }),
-  deriveSharedKey: () => new Uint8Array(32),
-  publicKeyFromBase64: () => new Uint8Array(32),
-  publicKeyToBase64: () => 'client-public-key',
-  encrypt: (plaintext: string) => `encrypted:${plaintext}`,
-  decrypt: (raw: string) => (raw === 'undecryptable' ? null : raw.replace(/^encrypted:/, '')),
-  decryptBytes: (bytes: Uint8Array) => bytes
-}))
+// A desktop with a regenerated keypair can't send a decryptable e2ee_error: the phone only sees this.
+const close4001 = (socket: MockWebSocket) => socket.serverClose(4001, 'Unauthorized')
 
-vi.mock('./mobile-runtime-capability-negotiation', () => ({
-  negotiateMobileRuntimeCapabilities: (args: { onReady: () => void }) => args.onReady()
-}))
-
-class MockWebSocket {
-  static CONNECTING = 0
-  static OPEN = 1
-  static CLOSING = 2
-  static CLOSED = 3
-
-  readonly CONNECTING = MockWebSocket.CONNECTING
-  readonly OPEN = MockWebSocket.OPEN
-  readonly CLOSING = MockWebSocket.CLOSING
-  readonly CLOSED = MockWebSocket.CLOSED
-
-  readyState = MockWebSocket.CONNECTING
-  onopen: (() => void) | null = null
-  onclose: ((event?: { code?: number; reason?: string; wasClean?: boolean }) => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onerror: (() => void) | null = null
-  sent: string[] = []
-  close = vi.fn(() => {
-    if (this.readyState === MockWebSocket.CLOSED) {
-      return
+/** Opens each dial and refuses its handshake; failed handshakes grow the backoff past 500ms. */
+async function failHandshakes(refusals: ((socket: MockWebSocket) => void)[], gapMs = 1_000) {
+  for (const [index, refuse] of refusals.entries()) {
+    if (index > 0) {
+      await vi.advanceTimersByTimeAsync(gapMs)
     }
-    this.readyState = MockWebSocket.CLOSED
-    this.onclose?.()
-  })
-
-  constructor(readonly endpoint: string) {
-    mockSockets.push(this)
+    const socket = latestSocket()
+    socket.open()
+    sendReady(socket)
+    refuse(socket)
   }
-
-  send(payload: string): void {
-    this.sent.push(payload)
-  }
-
-  open(): void {
-    this.readyState = MockWebSocket.OPEN
-    this.onopen?.()
-  }
-
-  receive(payload: unknown): void {
-    this.onmessage?.({ data: payload })
-  }
-
-  serverClose(code: number, reason = ''): void {
-    this.readyState = MockWebSocket.CLOSED
-    this.onclose?.({ code, reason, wasClean: true })
-  }
-}
-
-const mockSockets: MockWebSocket[] = []
-const originalWebSocket = globalThis.WebSocket
-
-function lastSocket(): MockWebSocket {
-  return mockSockets[mockSockets.length - 1]!
 }
 
 describe('unauthorized close-code mapping (silent 4001)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    mockSockets.length = 0
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    globalThis.WebSocket = originalWebSocket
-  })
+  useMockSocketClock()
 
   it('counts a bare 4001 close against the auth retry budget and latches auth-failed', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
+    const { client } = connectClient()
 
-    // A desktop with a regenerated keypair can't send a decryptable e2ee_error —
-    // the phone only ever sees the 4001 close. Three of those must latch.
-    // Why 1_000: failed handshakes grow the backoff since issue #10119.
-    for (let i = 0; i < 3; i++) {
-      if (i > 0) {
-        await vi.advanceTimersByTimeAsync(1_000)
-      }
-      const socket = lastSocket()
-      socket.open()
-      socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-      socket.serverClose(4001, 'Unauthorized')
-    }
+    await failHandshakes([close4001, close4001, close4001])
 
     expect(client.getState()).toBe('auth-failed')
     expect(mockSockets).toHaveLength(3)
@@ -117,40 +58,21 @@ describe('unauthorized close-code mapping (silent 4001)', () => {
   })
 
   it('recovers when a 4001 close was transient and the next handshake succeeds', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
-    const first = mockSockets[0]!
-    first.open()
-    first.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    first.serverClose(4001, 'Unauthorized')
+    const { client } = connectClient()
+    await failHandshakes([close4001])
     expect(client.getState()).toBe('reconnecting')
 
     await vi.advanceTimersByTimeAsync(500)
-    const next = lastSocket()
-    next.open()
-    next.receive(JSON.stringify({ type: 'e2ee_ready' }))
-    next.receive('encrypted:{"type":"e2ee_authenticated"}')
+    authenticate(latestSocket())
     expect(client.getState()).toBe('connected')
 
     client.close()
   })
 
   it('shares one budget between decrypted e2ee_error rejections and 4001 closes', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
+    const { client } = connectClient()
 
-    // Why 1_000: failed handshakes grow the backoff since issue #10119.
-    for (let i = 0; i < 3; i++) {
-      if (i > 0) {
-        await vi.advanceTimersByTimeAsync(1_000)
-      }
-      const socket = lastSocket()
-      socket.open()
-      socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-      if (i < 2) {
-        socket.receive('encrypted:{"type":"e2ee_error","error":{"code":"unauthorized"}}')
-      } else {
-        socket.serverClose(4001, 'Unauthorized')
-      }
-    }
+    await failHandshakes([rejectHandshake, rejectHandshake, close4001])
 
     expect(client.getState()).toBe('auth-failed')
 
@@ -158,20 +80,92 @@ describe('unauthorized close-code mapping (silent 4001)', () => {
   })
 
   it('keeps the generic reconnect loop for non-4001 closes', async () => {
-    const client = connect('ws://desktop.invalid', 'token', 'server-key')
+    const { client } = connectClient()
+    const drop = (socket: MockWebSocket) => socket.serverClose(1006)
 
-    for (let i = 0; i < 5; i++) {
-      if (i > 0) {
-        await vi.advanceTimersByTimeAsync(60_000)
-      }
-      const socket = lastSocket()
-      socket.open()
-      socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-      socket.serverClose(1006)
-    }
+    await failHandshakes([drop, drop, drop, drop, drop], 60_000)
 
     expect(client.getState()).toBe('reconnecting')
 
+    client.close()
+  })
+})
+
+describe('auth rejection retry', () => {
+  useMockSocketClock()
+
+  it('retries the handshake on a transient e2ee_error instead of latching auth-failed', async () => {
+    const { client } = connectClient()
+
+    await failHandshakes([rejectHandshake])
+    expect(client.getState()).toBe('reconnecting')
+
+    await vi.advanceTimersByTimeAsync(500)
+    authenticate(latestSocket())
+    expect(client.getState()).toBe('connected')
+
+    client.close()
+  })
+
+  it('latches auth-failed once the retry budget is exhausted', async () => {
+    const { client } = connectClient()
+
+    await failHandshakes([rejectHandshake, rejectHandshake, rejectHandshake])
+
+    expect(client.getState()).toBe('auth-failed')
+
+    client.close()
+  })
+
+  it('resets the budget after a successful connect between rejections', async () => {
+    const { client } = connectClient()
+
+    await failHandshakes([rejectHandshake, rejectHandshake])
+    await vi.advanceTimersByTimeAsync(1_000)
+    authenticate(latestSocket())
+    expect(client.getState()).toBe('connected')
+
+    // A later mid-session rejection gets the full budget again.
+    const live = latestSocket()
+    const request = client.sendRequest('status.get').catch(() => undefined)
+    await Promise.resolve()
+    receiveUnauthorized(live, sentRequest(live, 'status.get').id)
+    await request
+    expect(client.getState()).toBe('reconnecting')
+
+    client.close()
+  })
+
+  it('re-subscribes active streams after auth retry without routing stale stream ids', async () => {
+    const { client, socket: first } = connectAuthenticated()
+    const terminalEvents: unknown[] = []
+    client.subscribe('terminal.subscribe', { terminal: 'term-1' }, (event) => {
+      terminalEvents.push(event)
+    })
+    const initialSubscribe = sentRequest(first, 'terminal.subscribe')
+    receiveStreaming(first, initialSubscribe.id, { type: 'subscribed', streamId: 76 })
+
+    const request = client.sendRequest('status.get').catch(() => undefined)
+    await Promise.resolve()
+    receiveUnauthorized(first, sentRequest(first, 'status.get').id)
+    await request
+
+    await vi.advanceTimersByTimeAsync(500)
+    const second = latestSocket()
+    authenticate(second)
+    expect(sentRequests(second, 'terminal.subscribe')).toHaveLength(1)
+    const resumed = sentRequest(second, 'terminal.subscribe')
+    receiveStreaming(second, resumed.id, { type: 'subscribed', streamId: 77 })
+    second.receive(terminalOutput(77, 'after-reconnect'))
+    second.receive(terminalOutput(76, 'stale-before-reconnect'))
+    await flushMicrotasks()
+
+    expect(terminalEvents).toContainEqual({ type: 'data', streamId: 77, chunk: 'after-reconnect' })
+    expect(terminalEvents).not.toContainEqual({
+      type: 'data',
+      streamId: 76,
+      chunk: 'stale-before-reconnect'
+    })
     client.close()
   })
 })

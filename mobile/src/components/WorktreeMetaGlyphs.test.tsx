@@ -2,18 +2,6 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  CalendarClock: 'CalendarClock',
-  CircleDot: 'CircleDot',
-  GitMerge: 'GitMerge',
-  SquareTerminal: 'SquareTerminal',
-  StickyNote: 'StickyNote'
-}))
 vi.mock('./TaskProviderLogo', () => ({ TaskProviderLogo: 'TaskProviderLogo' }))
 
 import { WorktreeMetaGlyphs } from './WorktreeMetaGlyphs'

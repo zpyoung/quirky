@@ -1,8 +1,6 @@
-import type { WorkspaceAttentionSlice } from '@/store/slices/workspace-attention/workspace-attention-contract'
 import type { NotificationWorkspaceOwner } from '../../../../shared/notification-source'
 import type { IDisposable } from '@xterm/xterm'
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status-types'
-import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal-kitty-keyboard-mode-tracker'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-types'
 import type {
@@ -12,13 +10,10 @@ import type {
 } from '@/lib/pane-manager/pane-manager'
 import type { EffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/detect-option-as-alt'
 import type { PaneCwdMap } from './resolve-split-cwd'
-import type { PaneProcessExit, PtyPaneStartup } from './pty-connection-types'
-import type { PtyTransport, PtyTransportRecoveryState } from './pty-transport-types'
-import type { ReplayingPanesRef } from './replay-guard'
+import type { PtyConnectionDeps, PtyPaneStartup } from './pty-connection-types'
 import type { TerminalLinkActionRequester } from './terminal-link-action-request'
 import type { TerminalLinkRoutingPreferenceRequester } from './terminal-url-link-hit-testing'
 import type { DetachTerminalPaneToNewTab } from './terminal-pane-tab-detach'
-import type { SessionRestoredBannerReason } from './session-restored-banner-pane-state'
 
 export type TerminalPaneStartup = Exclude<PtyPaneStartup, null>
 
@@ -27,7 +22,37 @@ export type TerminalPaneIssueCommandSplit = {
   env?: Record<string, string>
 }
 
-export type UseTerminalPaneLifecycleDeps = {
+export type UseTerminalPaneLifecycleDeps = Pick<
+  PtyConnectionDeps,
+  | 'paneTransportsRef'
+  | 'paneMode2031Ref'
+  | 'paneKittyKeyboardModesRef'
+  | 'replayingPanesRef'
+  | 'isActiveRef'
+  | 'isVisibleRef'
+  | 'onPtyExitRef'
+  | 'onAgentExitedRef'
+  | 'onPtyErrorRef'
+  | 'onPtyErrorClearedRef'
+  | 'onPaneProcessDied'
+  | 'onPtyRecoveryStateRef'
+  | 'clearTabPtyId'
+  | 'consumeSuppressedPtyExit'
+  | 'isPtyShutdownPending'
+  | 'updateTabTitle'
+  | 'setRuntimePaneTitle'
+  | 'clearRuntimePaneTitle'
+  | 'updateTabPtyId'
+  | 'markTerminalBell'
+  | 'onShowSessionRestoredBanner'
+  | 'setCacheTimerStartedAt'
+  | 'syncPanePtyLayoutBinding'
+  | 'syncPanePtyLayoutBindingForLeaf'
+  | 'clearExitedPanePtyLayoutBinding'
+  | 'clearExitedPanePtyLayoutBindingForLeaf'
+  | 'onStartupBound'
+  | 'refreshMobileOverlays'
+> & {
   tabId: string
   worktreeId: string
   cwd?: string
@@ -52,33 +77,10 @@ export type UseTerminalPaneLifecycleDeps = {
   expandedStyleSnapshotRef: React.MutableRefObject<
     Map<HTMLElement, { display: string; flex: string }>
   >
-  paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   /** Per-pane live cwd (from the OSC 7 handler). */
   paneCwdRef: React.RefObject<PaneCwdMap>
-  paneMode2031Ref: React.RefObject<Map<number, boolean>>
-  paneKittyKeyboardModesRef: React.RefObject<Map<number, TerminalKittyKeyboardModeTracker>>
   paneLastThemeModeRef: React.RefObject<Map<number, 'dark' | 'light'>>
   panePtyBindingsRef: React.RefObject<Map<number, IDisposable>>
-  replayingPanesRef: ReplayingPanesRef
-  isActiveRef: React.RefObject<boolean>
-  isVisibleRef: React.RefObject<boolean>
-  onPtyExitRef: React.RefObject<(ptyId: string, exitCode?: number) => void>
-  onAgentExitedRef: React.RefObject<(leafId: string) => void>
-  onPtyErrorRef?: React.RefObject<(paneId: number, message: string) => void>
-  onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
-  onPaneProcessDied?: (processExit: PaneProcessExit) => void
-  onPtyRecoveryStateRef?: React.RefObject<
-    (paneId: number, state: PtyTransportRecoveryState | null) => void
-  >
-  clearTabPtyId: (tabId: string, ptyId: string) => void
-  consumeSuppressedPtyExit: (ptyId: string) => boolean
-  isPtyShutdownPending: (ptyId: string) => boolean
-  updateTabTitle: (tabId: string, title: string) => void
-  setRuntimePaneTitle: (tabId: string, paneId: number, title: string) => void
-  clearRuntimePaneTitle: (tabId: string, paneId: number) => void
-  updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void
-  markTerminalBell: WorkspaceAttentionSlice['markTerminalBell']
-  onShowSessionRestoredBanner: (paneId: number, reason?: SessionRestoredBannerReason) => void
   dispatchNotification: (event: {
     source: 'terminal-bell' | 'agent-task-complete'
     ptyId?: string | null
@@ -87,19 +89,6 @@ export type UseTerminalPaneLifecycleDeps = {
     paneKey?: string
     agentStatusSnapshot?: ParsedAgentStatusPayload
   }) => void
-  setCacheTimerStartedAt: (key: string, ts: number | null) => void
-  syncPanePtyLayoutBinding: (paneId: number, ptyId: string | null) => void
-  syncPanePtyLayoutBindingForLeaf?: (
-    leafId: string,
-    ptyId: string | null,
-    sourcePaneId: number
-  ) => void
-  clearExitedPanePtyLayoutBinding: (paneId: number, exitedPtyId: string) => void
-  clearExitedPanePtyLayoutBindingForLeaf?: (leafId: string, exitedPtyId: string) => void
-  /** Settles the captured one-shot startup only after a pane owns a concrete PTY. */
-  onStartupBound?: () => void
-  /** Re-renders mobile lock overlays for fit/driver state that arrived before a pane bound its PTY. */
-  refreshMobileOverlays?: () => void
   setTabPaneExpanded: (tabId: string, expanded: boolean) => void
   setTabCanExpandPane: (tabId: string, canExpand: boolean) => void
   setExpandedPane: (paneId: number | null) => void

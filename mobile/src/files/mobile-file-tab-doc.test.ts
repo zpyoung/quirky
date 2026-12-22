@@ -1,35 +1,20 @@
 import { describe, expect, it } from 'vitest'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import { resolveMobileFileTabDoc } from './mobile-file-tab-doc'
 
 const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l8sm7wAAAABJRU5ErkJggg=='
 
-function ok(result: unknown): RpcResponse {
-  return { id: 'x', ok: true, result, _meta: { runtimeId: 'r' } }
-}
-
-function fail(code: string, message: string): RpcResponse {
-  return { id: 'x', ok: false, error: { code, message }, _meta: { runtimeId: 'r' } }
-}
-
 // Fake client that returns a canned response per RPC method.
-function clientOf(byMethod: Record<string, RpcResponse>): {
-  sendRequest: (method: string) => Promise<RpcResponse>
-  calls: string[]
-} {
-  const calls: string[] = []
-  return {
-    calls,
-    sendRequest: (method: string) => {
-      calls.push(method)
-      const response = byMethod[method]
-      if (!response) {
-        throw new Error(`unexpected method ${method}`)
-      }
-      return Promise.resolve(response)
+function clientOf(byMethod: Record<string, RpcResponse>) {
+  return rpcTestClient((method) => {
+    const response = byMethod[method]
+    if (!response) {
+      throw new Error(`unexpected method ${method}`)
     }
-  }
+    return response
+  })
 }
 
 const WT = { worktreeId: 'wt1' }
@@ -49,12 +34,12 @@ describe('resolveMobileFileTabDoc', () => {
         }
       )
     }
-    expect(client.calls).toEqual([])
+    expect(client.sendRequest).not.toHaveBeenCalled()
   })
 
   it('renders a staged text diff', async () => {
     const client = clientOf({
-      'git.diff': ok({ kind: 'text', originalContent: 'a\n', modifiedContent: 'a\nb\n' })
+      'git.diff': rpcOk({ kind: 'text', originalContent: 'a\n', modifiedContent: 'a\nb\n' })
     })
     const doc = await resolveMobileFileTabDoc(client, {
       ...WT,
@@ -62,12 +47,12 @@ describe('resolveMobileFileTabDoc', () => {
       diffSource: 'staged'
     })
     expect(doc.kind).toBe('diff')
-    expect(client.calls).toEqual(['git.diff'])
+    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual(['git.diff'])
   })
 
   it('renders an unstaged image diff from the modified bytes', async () => {
     const client = clientOf({
-      'git.diff': ok({
+      'git.diff': rpcOk({
         kind: 'binary',
         originalContent: PNG_BASE64,
         modifiedContent: PNG_BASE64,
@@ -88,32 +73,29 @@ describe('resolveMobileFileTabDoc', () => {
     })
   })
 
-  it('throws binary_file for an image modify whose bytes are empty (no stale fallback)', async () => {
-    const client = clientOf({
-      'git.diff': ok({
-        kind: 'binary',
+  it.each([
+    [
+      'an image modify whose bytes are empty (no stale fallback)',
+      'm1.png',
+      {
         originalContent: 'b2xk',
         modifiedContent: '',
         modifiedIsBinary: true,
         isImage: true,
         mimeType: 'image/png'
-      })
-    })
+      }
+    ],
+    ['a non-image binary diff', 'a.bin', { modifiedContent: 'AAAA' }]
+  ])('throws binary_file for %s', async (_name, relativePath, diff) => {
+    const client = clientOf({ 'git.diff': rpcOk({ kind: 'binary', ...diff }) })
     await expect(
-      resolveMobileFileTabDoc(client, { ...WT, relativePath: 'm1.png', diffSource: 'unstaged' })
-    ).rejects.toThrow('binary_file')
-  })
-
-  it('throws binary_file for a non-image binary diff', async () => {
-    const client = clientOf({ 'git.diff': ok({ kind: 'binary', modifiedContent: 'AAAA' }) })
-    await expect(
-      resolveMobileFileTabDoc(client, { ...WT, relativePath: 'a.bin', diffSource: 'unstaged' })
+      resolveMobileFileTabDoc(client, { ...WT, relativePath, diffSource: 'unstaged' })
     ).rejects.toThrow('binary_file')
   })
 
   it('renders a live image preview via files.readPreview', async () => {
     const client = clientOf({
-      'files.readPreview': ok({ content: PNG_BASE64, isImage: true, mimeType: 'image/png' })
+      'files.readPreview': rpcOk({ content: PNG_BASE64, isImage: true, mimeType: 'image/png' })
     })
     const doc = await resolveMobileFileTabDoc(client, { ...WT, relativePath: 'logo.png' })
     expect(doc).toEqual({
@@ -121,12 +103,12 @@ describe('resolveMobileFileTabDoc', () => {
       kind: 'image',
       dataUri: `data:image/png;base64,${PNG_BASE64}`
     })
-    expect(client.calls).toEqual(['files.readPreview'])
+    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual(['files.readPreview'])
   })
 
   it('throws binary_file when readPreview returns no image bytes', async () => {
     const client = clientOf({
-      'files.readPreview': ok({ content: '', isImage: true, mimeType: 'image/png' })
+      'files.readPreview': rpcOk({ content: '', isImage: true, mimeType: 'image/png' })
     })
     await expect(
       resolveMobileFileTabDoc(client, { ...WT, relativePath: 'logo.png' })
@@ -135,7 +117,7 @@ describe('resolveMobileFileTabDoc', () => {
 
   it('renders html source via files.read', async () => {
     const client = clientOf({
-      'files.read': ok({ content: '<h1>hi</h1>', truncated: false, byteLength: 11 })
+      'files.read': rpcOk({ content: '<h1>hi</h1>', truncated: false, byteLength: 11 })
     })
     const doc = await resolveMobileFileTabDoc(client, { ...WT, relativePath: 'page.html' })
     expect(doc).toEqual({ status: 'ready', kind: 'html', content: '<h1>hi</h1>' })
@@ -143,7 +125,7 @@ describe('resolveMobileFileTabDoc', () => {
 
   it('renders a plain text file via files.read', async () => {
     const client = clientOf({
-      'files.read': ok({ content: 'hello', truncated: true, byteLength: 5 })
+      'files.read': rpcOk({ content: 'hello', truncated: true, byteLength: 5 })
     })
     const doc = await resolveMobileFileTabDoc(client, { ...WT, relativePath: 'notes.txt' })
     expect(doc).toEqual({
@@ -159,7 +141,10 @@ describe('resolveMobileFileTabDoc', () => {
   // about the code must still surface the message instead of rendering an empty diff.
   it('propagates a host diff_too_large failure instead of rendering an empty diff', async () => {
     const client = clientOf({
-      'git.diff': fail('diff_too_large', 'This diff is too large to open over a remote connection.')
+      'git.diff': rpcFail(
+        'This diff is too large to open over a remote connection.',
+        'diff_too_large'
+      )
     })
     await expect(
       resolveMobileFileTabDoc(client, { ...WT, relativePath: 'a.ts', diffSource: 'staged' })
@@ -167,7 +152,7 @@ describe('resolveMobileFileTabDoc', () => {
   })
 
   it('propagates the RPC error message when a read fails', async () => {
-    const client = clientOf({ 'files.read': fail('EIO', 'file_too_large') })
+    const client = clientOf({ 'files.read': rpcFail('file_too_large', 'EIO') })
     await expect(
       resolveMobileFileTabDoc(client, { ...WT, relativePath: 'notes.txt' })
     ).rejects.toThrow('file_too_large')

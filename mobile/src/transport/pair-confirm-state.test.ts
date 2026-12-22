@@ -20,35 +20,25 @@ describe('resolvePairConfirmRouteState', () => {
     publicKeyB64: 'pubkey-xyz'
   }
 
-  it('accepts a valid pairing code', () => {
-    expect(resolvePairConfirmRouteState(encodeOffer(offer))).toEqual({
+  it.each([
+    ['a valid pairing code', encodeOffer(offer)],
+    ['a full pairing URL', `quirky://pair#${encodeOffer(offer)}`]
+  ])('accepts %s', (_name, input) => {
+    expect(resolvePairConfirmRouteState(input)).toEqual({
       kind: 'ready',
       offer,
       errorMessage: ''
     })
   })
 
-  it('accepts a full pairing URL', () => {
-    expect(resolvePairConfirmRouteState(`quirky://pair#${encodeOffer(offer)}`)).toEqual({
-      kind: 'ready',
-      offer,
-      errorMessage: ''
-    })
-  })
-
-  it('reports a missing pairing code', () => {
-    expect(resolvePairConfirmRouteState(undefined)).toEqual({
+  it.each([
+    ['a missing', undefined, 'Missing pairing code'],
+    ['an invalid', 'not a pairing code', 'Not a valid pairing code']
+  ])('reports %s pairing code', (_name, input, errorMessage) => {
+    expect(resolvePairConfirmRouteState(input)).toEqual({
       kind: 'error',
       offer: null,
-      errorMessage: 'Missing pairing code'
-    })
-  })
-
-  it('reports an invalid pairing code', () => {
-    expect(resolvePairConfirmRouteState('not a pairing code')).toEqual({
-      kind: 'error',
-      offer: null,
-      errorMessage: 'Not a valid pairing code'
+      errorMessage
     })
   })
 })

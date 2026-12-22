@@ -1,7 +1,8 @@
-import { createElement, useRef, useState } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, useRef, useState } from 'react'
+import { describe, expect, it, vi } from 'vitest'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import type { DiffNotesDelivery, MobileSessionTab } from './mobile-session-route-types'
@@ -11,13 +12,6 @@ import { useMobileSessionDiffComments } from './use-mobile-session-diff-comments
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 import { useMobileSessionTerminalCreateActions } from './use-mobile-session-terminal-create-actions'
 
-vi.mock('../platform/haptics', () => ({
-  triggerSuccess: vi.fn(),
-  triggerError: vi.fn(),
-  triggerSelection: vi.fn()
-}))
-vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }))
-vi.mock('lucide-react-native', () => ({ Bot: 'Bot' }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 
 const LAUNCH_CAPABILITIES = [
@@ -37,43 +31,27 @@ const NOTE: DiffComment = {
 }
 
 function launchReply(promptOutcome: 'handed-to-terminal' | 'not-delivered'): RpcResponse {
-  return {
-    id: 'x',
-    ok: true,
-    result: {
-      outcome: { kind: 'terminal', handle: 'term_7' },
-      worktreeId: 'workspace-1',
-      receipt: { mode: 'terminal', preferred: 'terminal', reason: 'user_default', detail: 'd' },
-      prompt: { delivery: 'submit', outcome: promptOutcome }
-    },
-    _meta: { runtimeId: 'r' }
-  }
+  return rpcOk({
+    outcome: { kind: 'terminal', handle: 'term_7' },
+    worktreeId: 'workspace-1',
+    receipt: { mode: 'terminal', preferred: 'terminal', reason: 'user_default', detail: 'd' },
+    prompt: { delivery: 'submit', outcome: promptOutcome }
+  })
 }
 
 /** Launch replies answered by hand; the notes reader never answers, so the seeded notes stand. */
 function launchClient() {
   const replies: ((reply: RpcResponse) => void)[] = []
-  const sendRequest = vi.fn(
-    (method: string) =>
+  const client = rpcTestClient(
+    (method) =>
       new Promise<RpcResponse>((resolve) => {
         if (method === 'agent.launchReplay') {
           replies.push(resolve)
         }
       })
   )
-  const client: RpcClient = {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
   const launches = () =>
-    sendRequest.mock.calls.filter(([method]) => method === 'agent.launchReplay')
+    client.sendRequest.mock.calls.filter(([method]) => method === 'agent.launchReplay')
   return { client, replies, launches }
 }
 
@@ -85,23 +63,17 @@ type Screen = {
   creatingTerminalRef: { current: string | null }
 }
 
-let renderer: ReactTestRenderer | undefined
-let rendered: Screen | undefined
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = undefined
-  rendered = undefined
-})
+let readScreen: (() => Screen) | undefined
 
 function screen(): Screen {
-  if (!rendered) {
+  if (!readScreen) {
     throw new Error('session screen not mounted')
   }
-  return rendered
+  return readScreen()
 }
 
 async function mountSessionScreen(client: RpcClient): Promise<void> {
-  function Harness() {
+  function useSessionScreen(): Screen {
     const [diffComments, setDiffComments] = useState<DiffComment[]>([NOTE])
     const diffCommentsRef = useRef(diffComments)
     diffCommentsRef.current = diffComments
@@ -162,18 +134,16 @@ async function mountSessionScreen(client: RpcClient): Promise<void> {
       ...notes,
       ...createActions
     } as never)
-    rendered = {
+    return {
       send: notes.sendDiffCommentsToAgent,
       sendActions: route.sendDiffNotesAgentActions,
       pendingDelivery: pendingDiffNotesDelivery,
       sendingIds: notes.sendingDiffCommentIds,
       creatingTerminalRef
     }
-    return null
   }
-  await act(async () => {
-    renderer = create(createElement(Harness))
-  })
+  const hook = await mountHookAsync(useSessionScreen, undefined)
+  readScreen = () => hook.current
 }
 
 /** "Send review notes to AI", then the sheet's first new agent session. */

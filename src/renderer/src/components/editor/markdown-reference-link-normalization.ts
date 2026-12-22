@@ -3,6 +3,7 @@ import {
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
 } from './markdown-fence-scanner'
+import { foldWhitespace } from '../../../../shared/whitespace-code'
 
 type ReferenceLinkDefinition = {
   label: string
@@ -14,39 +15,7 @@ const REFERENCE_DEFINITION_PATTERN =
   /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
 
 function normalizeReferenceLabel(label: string): string {
-  let normalized = ''
-  let pendingWhitespace = false
-  for (let index = 0; index < label.length; index += 1) {
-    const code = label.charCodeAt(index)
-    if (isMarkdownReferenceLabelWhitespace(code)) {
-      pendingWhitespace = normalized.length > 0
-      continue
-    }
-    if (pendingWhitespace) {
-      normalized += ' '
-      pendingWhitespace = false
-    }
-    normalized += label.charAt(index)
-  }
-  return normalized.toLowerCase()
-}
-
-// Why: pasted markdown labels can be large; matching only needs collapsed
-// reference-label whitespace, not a full-string whitespace regex pass.
-function isMarkdownReferenceLabelWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
+  return foldWhitespace(label).toLowerCase()
 }
 
 function unwrapReferenceUrl(rawUrl: string): string {
@@ -109,7 +78,8 @@ function forEachReferenceDefinitionLine(
   }
 }
 
-function isEscaped(content: string, index: number): boolean {
+/** Whether an odd run of backslashes precedes `index`. */
+export function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
   for (let cursor = index - 1; cursor >= 0 && content[cursor] === '\\'; cursor -= 1) {
     backslashCount += 1

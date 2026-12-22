@@ -1,188 +1,101 @@
 import type { SettingsSearchEntry } from './settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 
-export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
-  title: translate(
-    'auto.components.settings.appearance.search.leftSidebarAppearance.title',
-    'Left Sidebar Appearance'
-  ),
-  description: translate(
-    'settings.appearance.appTheme.sidebarTintDescription',
-    'Use the app theme or add a tint to the left sidebar.'
-  ),
-  keywords: [
-    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.leftSidebarAppearance.project',
-      'project'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.leftSidebarAppearance.background',
-      'background'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.leftSidebarAppearance.tint',
-      'tint'
-    )
-  ]
-}))
+export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry =>
+  catalogEntry('auto.components.settings.appearance.search.leftSidebarAppearance.', {
+    title: ['title', 'Left Sidebar Appearance'],
+    description: [
+      'settings.appearance.appTheme.sidebarTintDescription',
+      'Use the app theme or add a tint to the left sidebar.'
+    ],
+    keywords: {
+      'auto.components.settings.appearance.search.5bff6a2ef0': 'sidebar',
+      project: 'project',
+      background: 'background',
+      tint: 'tint'
+    }
+  })
+)
 
-export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
-  title: translate(
-    'auto.components.settings.appearance.search.workspaceCardLayout.title',
-    'Workspace Card Layout'
-  ),
-  description: translate(
-    'auto.components.settings.appearance.search.workspaceCardLayout.description',
-    'Workspace cards can use compact or detailed layouts.'
-  ),
-  keywords: [
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.workspaceCardLayout.compact',
-      'compact'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.workspaceCardLayout.compactDisplay',
-      'compact display'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.workspaceCardLayout.workspaceCards',
-      'workspace cards'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.workspaceCardLayout.worktreeCards',
-      'worktree cards'
-    ),
-    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.workspaceCardLayout.cardLayout',
-      'card layout'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.workspaceCardLayout.workspaceOptions',
-      'workspace options'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.appearance.search.workspaceCardLayout.detailed',
-      'detailed'
-    )
-  ]
-}))
+export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSearchEntry =>
+  catalogEntry('auto.components.settings.appearance.search.workspaceCardLayout.', {
+    title: ['title', 'Workspace Card Layout'],
+    description: ['description', 'Workspace cards can use compact or detailed layouts.'],
+    keywords: {
+      compact: 'compact',
+      compactDisplay: 'compact display',
+      workspaceCards: 'workspace cards',
+      worktreeCards: 'worktree cards',
+      'auto.components.settings.appearance.search.5bff6a2ef0': 'sidebar',
+      cardLayout: 'card layout',
+      workspaceOptions: 'workspace options',
+      detailed: 'detailed'
+    }
+  })
+)
 
-export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
-  (): SettingsSearchEntry => ({
-    title: translate(
-      'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.title',
-      'Also show pinned worktrees in their original lists'
-    ),
-    description: translate(
-      'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.description',
+export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog((): SettingsSearchEntry =>
+  catalogEntry('auto.components.settings.appearance.search.showPinnedWorktreesInGroups.', {
+    title: ['title', 'Also show pinned worktrees in their original lists'],
+    description: [
+      'description',
       'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.pinned',
-        'pinned'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.worktree',
-        'worktree'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.workspace',
-        'workspace'
-      ),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.all',
-        'all'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.project',
-        'project'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.status',
-        'status'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.pr',
-        'pr'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.duplicate',
-        'duplicate'
-      )
-    ]
+    ],
+    keywords: {
+      pinned: 'pinned',
+      worktree: 'worktree',
+      workspace: 'workspace',
+      'auto.components.settings.appearance.search.5bff6a2ef0': 'sidebar',
+      all: 'all',
+      project: 'project',
+      status: 'status',
+      pr: 'pr',
+      duplicate: 'duplicate'
+    }
   })
 )
 
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.appearance.search.155a1e7438', 'Show Tasks Button'),
-    description: translate(
-      'auto.components.settings.appearance.search.9a248333c7',
-      'Show the Tasks button at the top of the left sidebar.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.0d5a74b606', 'tasks'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.6cf5f54ce1', 'button'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.648eeada79', 'hide'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.2ee4810f38', 'github'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.6b846424cc', 'linear')
-    ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.appearance.search.caa27e1a8e',
-      'Show Automations Button'
-    ),
-    description: translate(
-      'auto.components.settings.appearance.search.ae13a0d340',
-      'Show the Automations button at the top of the left sidebar.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.b186f3cefb',
-        'automations'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.58f4e22fa2',
-        'automation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.4c920ab2d1',
-        'schedule'
-      ),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.6cf5f54ce1', 'button'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.648eeada79', 'hide'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show')
-    ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.appearance.search.1de96ec8a6',
-      'Show Quirky Mobile Button'
-    ),
-    description: translate(
-      'auto.components.settings.appearance.search.682293cadf',
-      'Show the Quirky Mobile button at the top of the left sidebar.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.74618577c7', 'mobile'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.5e5b8878bf', 'phone'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.6cf5f54ce1', 'button'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.648eeada79', 'hide'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.839fb1e3ed', 'toolbox')
-    ]
-  },
+  catalogEntry('auto.components.settings.appearance.search.', {
+    title: ['155a1e7438', 'Show Tasks Button'],
+    description: ['9a248333c7', 'Show the Tasks button at the top of the left sidebar.'],
+    keywords: {
+      '0d5a74b606': 'tasks',
+      '5bff6a2ef0': 'sidebar',
+      '6cf5f54ce1': 'button',
+      '648eeada79': 'hide',
+      ac79fe4a04: 'show',
+      '2ee4810f38': 'github',
+      '6b846424cc': 'linear'
+    }
+  }),
+  catalogEntry('auto.components.settings.appearance.search.', {
+    title: ['caa27e1a8e', 'Show Automations Button'],
+    description: ['ae13a0d340', 'Show the Automations button at the top of the left sidebar.'],
+    keywords: {
+      b186f3cefb: 'automations',
+      '58f4e22fa2': 'automation',
+      '4c920ab2d1': 'schedule',
+      '5bff6a2ef0': 'sidebar',
+      '6cf5f54ce1': 'button',
+      '648eeada79': 'hide',
+      ac79fe4a04: 'show'
+    }
+  }),
+  catalogEntry('auto.components.settings.appearance.search.', {
+    title: ['1de96ec8a6', 'Show Quirky Mobile Button'],
+    description: ['682293cadf', 'Show the Quirky Mobile button at the top of the left sidebar.'],
+    keywords: {
+      '74618577c7': 'mobile',
+      '5e5b8878bf': 'phone',
+      '5bff6a2ef0': 'sidebar',
+      '6cf5f54ce1': 'button',
+      '648eeada79': 'hide',
+      ac79fe4a04: 'show',
+      '839fb1e3ed': 'toolbox'
+    }
+  }),
   getLeftSidebarAppearanceEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

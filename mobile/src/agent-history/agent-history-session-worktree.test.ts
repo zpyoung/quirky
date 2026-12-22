@@ -25,34 +25,38 @@ function worktree(overrides: Partial<Worktree> & { worktreeId: string; path: str
   }
 }
 
-describe('resolveMobileAgentHistorySessionWorktree', () => {
-  it('matches the active worktree when session cwd is inside it', () => {
-    const resolved = resolveMobileAgentHistorySessionWorktree({
-      session: session('/Users/ada/repo/app/src'),
-      worktrees: [worktree({ worktreeId: 'wt-1', path: '/Users/ada/repo/app' })],
-      activeWorktreeId: 'wt-1'
-    })
-    expect(resolved).toMatchObject({ status: 'current', worktreeId: 'wt-1' })
-  })
+const app = (worktreeId: string, extra: Partial<Worktree> = {}) =>
+  worktree({ worktreeId, path: '/Users/ada/repo/app', ...extra })
 
-  it('prefers the longest active path match', () => {
+describe('resolveMobileAgentHistorySessionWorktree', () => {
+  it.each([
+    {
+      title: 'matches the active worktree when session cwd is inside it',
+      cwd: '/Users/ada/repo/app/src',
+      worktrees: [app('wt-1')],
+      activeWorktreeId: 'wt-1',
+      expected: { status: 'current', worktreeId: 'wt-1' }
+    },
+    {
+      title: 'prefers the longest active path match',
+      cwd: '/Users/ada/repo/app/packages/mobile',
+      worktrees: [worktree({ worktreeId: 'root', path: '/Users/ada/repo' }), app('app')],
+      activeWorktreeId: 'root',
+      expected: { status: 'active', worktreeId: 'app' }
+    }
+  ])('$title', ({ cwd, worktrees, activeWorktreeId, expected }) => {
     const resolved = resolveMobileAgentHistorySessionWorktree({
-      session: session('/Users/ada/repo/app/packages/mobile'),
-      worktrees: [
-        worktree({ worktreeId: 'root', path: '/Users/ada/repo' }),
-        worktree({ worktreeId: 'app', path: '/Users/ada/repo/app' })
-      ],
-      activeWorktreeId: 'root'
+      session: session(cwd),
+      worktrees,
+      activeWorktreeId
     })
-    expect(resolved).toMatchObject({ status: 'active', worktreeId: 'app' })
+    expect(resolved).toMatchObject(expected)
   })
 
   it('marks archived worktrees as unavailable for resume', () => {
     const resolved = resolveMobileAgentHistorySessionWorktree({
       session: session('/Users/ada/repo/app'),
-      worktrees: [
-        worktree({ worktreeId: 'archived', path: '/Users/ada/repo/app', isArchived: true })
-      ],
+      worktrees: [app('archived', { isArchived: true })],
       activeWorktreeId: 'other'
     })
     expect(resolved).toMatchObject({ status: 'archived', worktreeId: 'archived' })
@@ -63,7 +67,7 @@ describe('resolveMobileAgentHistorySessionWorktree', () => {
     expect(
       resolveMobileAgentHistorySessionWorktree({
         session: session('/Users/ada/missing'),
-        worktrees: [worktree({ worktreeId: 'wt-1', path: '/Users/ada/repo/app' })],
+        worktrees: [app('wt-1')],
         activeWorktreeId: 'wt-1'
       })
     ).toBeNull()

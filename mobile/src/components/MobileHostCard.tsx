@@ -6,8 +6,9 @@ import { mobileConnectionPathLabel } from '../transport/mobile-connection-path-l
 import { useHostDisplay } from '../transport/use-host-display'
 import type { MobileConnectionPath } from '../transport/stable-logical-rpc-client'
 import type { ConnectionState, HostCatalogEntry, HostProfile } from '../transport/types'
-import { colors, radii, spacing } from '../theme/mobile-theme'
+import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
+import { hostCardFrameStyles } from './mobile-host-card-frame-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { homeHostWorktreeSummary, type HostWorktreeInfo } from '../worktree/home-worktree-info'
 import { StatusDot } from './StatusDot'
@@ -140,34 +141,7 @@ export function MobileHostCard(props: {
 }
 
 const styles = themedStyleSheet(() => ({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.card,
-    backgroundColor: colors.bgPanel,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    overflow: 'hidden'
-  },
-  cardMain: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: spacing.md,
-    paddingVertical: 12
-  },
-  cardPressed: { backgroundColor: colors.bgRaised },
-  icon: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    marginRight: 14
-  },
-  main: { flex: 1, minWidth: 0, marginRight: spacing.sm },
+  ...hostCardFrameStyles(),
   name: { color: colors.textPrimary, fontSize: 15, fontWeight: '600', lineHeight: 20 },
   platformText: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3, minWidth: 0 },
@@ -182,16 +156,5 @@ const styles = themedStyleSheet(() => ({
     fontSize: 11,
     lineHeight: 15,
     color: colors.textMuted
-  },
-  actionButton: {
-    width: 40,
-    height: 40,
-    marginHorizontal: spacing.xs,
-    borderRadius: radii.row,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  actionButtonPressed: {
-    backgroundColor: colors.bgRaised
   }
 }))

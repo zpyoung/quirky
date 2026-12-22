@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import { hookMount, performHookAction } from '../test-support/rpc-recording/hook-mount'
 import { mountFixture } from '../test-support/rpc-recording/recorder-fixture-shape'
 import type { RpcResponse } from '../transport/types'
@@ -8,7 +10,12 @@ import { useMobileSessionCloseActions } from './use-mobile-session-close-actions
 import { useMobileSessionDocumentReaders } from './use-mobile-session-document-readers'
 
 type FileTab = Extract<MobileSessionTab, { type: 'file' }>
-const META = { runtimeId: 'runtime-1' }
+const disposals: (() => void)[] = []
+afterEach(() => {
+  for (const dispose of disposals.splice(0)) {
+    dispose()
+  }
+})
 
 function fileTab(id: string): FileTab {
   return {
@@ -22,30 +29,18 @@ function fileTab(id: string): FileTab {
   }
 }
 
-function acceptedReply(result: unknown): RpcResponse {
-  return { id: 'reply-1', ok: true, result, _meta: META }
-}
+const refusedReply = () => rpcFail('Unable to read or close', 'runtime_error')
 
-function refusedReply(): RpcResponse {
-  return {
-    id: 'reply-1',
-    ok: false,
-    error: { code: 'runtime_error', message: 'Unable to read or close' },
-    _meta: META
-  }
-}
+const textReply = (content: string) =>
+  rpcOk({ content, truncated: false, byteLength: content.length })
 
-function textReply(content: string): RpcResponse {
-  return acceptedReply({ content, truncated: false, byteLength: content.length })
-}
-
-function pendingReadReply() {
-  let resolve!: (reply: RpcResponse) => void
-  const promise = new Promise<RpcResponse>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
+const readyText = (content: string): FileDocState => ({
+  status: 'ready',
+  kind: 'file',
+  content,
+  truncated: false,
+  byteLength: content.length
+})
 
 function previewSession() {
   const keptTab = fileTab('kept')
@@ -56,8 +51,8 @@ function previewSession() {
   }
   let docs = new Map<string, FileDocState>([[keptTab.id, keptDoc]])
   const sessionTabsRef: { current: MobileSessionTab[] } = { current: [keptTab] }
-  const reads: ReturnType<typeof pendingReadReply>[] = []
-  let closeReply: RpcResponse | Error = acceptedReply({})
+  const reads: ReturnType<typeof deferredPromise<RpcResponse>>[] = []
+  let closeReply: RpcResponse | Error = rpcOk({})
   const client = {
     sendRequest: vi.fn(async (method: string): Promise<RpcResponse> => {
       if (method === 'session.tabs.close') {
@@ -67,7 +62,7 @@ function previewSession() {
         return closeReply
       }
       expect(method).toBe('files.read')
-      const read = pendingReadReply()
+      const read = deferredPromise<RpcResponse>()
       reads.push(read)
       return read.promise
     })
@@ -102,6 +97,7 @@ function previewSession() {
     )
   })
   hook.mount()
+  disposals.push(hook.unmount)
   return {
     keptTab,
     keptDoc,
@@ -136,25 +132,20 @@ function previewSession() {
         throw new Error(`Missing pending read ${index}`)
       }
       read.resolve(response)
-    },
-    dispose: hook.unmount
+    }
   }
 }
 
 describe('mobile file preview lifetime', () => {
   it('releases successfully closed previews through repeated tab churn and keeps open caches', async () => {
     const session = previewSession()
-    try {
-      for (let index = 0; index < 64; index++) {
-        const tab = fileTab(`closed-${index}`)
-        session.open(tab, { status: 'ready', kind: 'html', content: `Preview ${index}` })
-        await session.close(tab)
-      }
-      expect(session.tabs()).toEqual([session.keptTab])
-      expect([...session.docs()]).toEqual([[session.keptTab.id, session.keptDoc]])
-    } finally {
-      session.dispose()
+    for (let index = 0; index < 64; index++) {
+      const tab = fileTab(`closed-${index}`)
+      session.open(tab, { status: 'ready', kind: 'html', content: `Preview ${index}` })
+      await session.close(tab)
     }
+    expect(session.tabs()).toEqual([session.keptTab])
+    expect([...session.docs()]).toEqual([[session.keptTab.id, session.keptDoc]])
   })
 
   it.each([refusedReply(), new Error('Disconnected')])(
@@ -167,16 +158,12 @@ describe('mobile file preview lifetime', () => {
         kind: 'image',
         dataUri: 'data:image/png;base64,AQ=='
       }
-      try {
-        session.open(tab, doc)
-        session.setCloseReply(reply)
-        await session.close(tab)
-        expect(session.tabs()).toContain(tab)
-        expect(session.docs().get(tab.id)).toBe(doc)
-        expect(session.docs().get(session.keptTab.id)).toBe(session.keptDoc)
-      } finally {
-        session.dispose()
-      }
+      session.open(tab, doc)
+      session.setCloseReply(reply)
+      await session.close(tab)
+      expect(session.tabs()).toContain(tab)
+      expect(session.docs().get(tab.id)).toBe(doc)
+      expect(session.docs().get(session.keptTab.id)).toBe(session.keptDoc)
     }
   )
 
@@ -185,18 +172,14 @@ describe('mobile file preview lifetime', () => {
     async (reply) => {
       const session = previewSession()
       const tab = fileTab('closing')
-      try {
-        session.open(tab)
-        const reading = session.read(tab)
-        expect(session.docs().get(tab.id)).toEqual({ status: 'loading' })
-        await session.close(tab)
-        session.reply(0, reply)
-        await reading
-        expect(session.docs().has(tab.id)).toBe(false)
-        expect(session.docs().get(session.keptTab.id)).toBe(session.keptDoc)
-      } finally {
-        session.dispose()
-      }
+      session.open(tab)
+      const reading = session.read(tab)
+      expect(session.docs().get(tab.id)).toEqual({ status: 'loading' })
+      await session.close(tab)
+      session.reply(0, reply)
+      await reading
+      expect(session.docs().has(tab.id)).toBe(false)
+      expect(session.docs().get(session.keptTab.id)).toBe(session.keptDoc)
     }
   )
 
@@ -205,86 +188,62 @@ describe('mobile file preview lifetime', () => {
     async (oldReply) => {
       const session = previewSession()
       const tab = fileTab('reopened')
-      try {
-        session.open(tab)
-        const oldReading = session.read(tab)
-        await session.close(tab)
-        session.open(tab)
-        const newReading = session.read(tab)
-        session.reply(1, textReply('New content'))
-        await newReading
-        const newDoc = session.docs().get(tab.id)
-        expect(newDoc).toMatchObject({ status: 'ready', kind: 'file', content: 'New content' })
-        session.reply(0, oldReply)
-        await oldReading
-        expect(session.docs().get(tab.id)).toBe(newDoc)
-        expect(session.tabs()).toContain(tab)
-      } finally {
-        session.dispose()
-      }
+      session.open(tab)
+      const oldReading = session.read(tab)
+      await session.close(tab)
+      session.open(tab)
+      const newReading = session.read(tab)
+      session.reply(1, textReply('New content'))
+      await newReading
+      const newDoc = session.docs().get(tab.id)
+      expect(newDoc).toMatchObject({ status: 'ready', kind: 'file', content: 'New content' })
+      session.reply(0, oldReply)
+      await oldReading
+      expect(session.docs().get(tab.id)).toBe(newDoc)
+      expect(session.tabs()).toContain(tab)
     }
   )
 
   it('keeps a ready preview mounted across a revisit and a failed refresh', async () => {
     const session = previewSession()
     const tab = fileTab('revisit')
-    const ready: FileDocState = {
+    const ready = readyText('Same')
+    session.open(tab, ready)
+    const unchanged = session.read(tab)
+    expect(session.docs().get(tab.id)).toBe(ready)
+    session.reply(0, textReply('Same'))
+    await unchanged
+    expect(session.docs().get(tab.id)).toBe(ready)
+
+    const failed = session.read(tab)
+    session.reply(1, refusedReply())
+    await failed
+    expect(session.docs().get(tab.id)).toBe(ready)
+
+    const changed = session.read(tab)
+    session.reply(2, textReply('Changed'))
+    await changed
+    expect(session.docs().get(tab.id)).toMatchObject({
       status: 'ready',
       kind: 'file',
-      content: 'Same',
-      truncated: false,
-      byteLength: 4
-    }
-    try {
-      session.open(tab, ready)
-      const unchanged = session.read(tab)
-      expect(session.docs().get(tab.id)).toBe(ready)
-      session.reply(0, textReply('Same'))
-      await unchanged
-      expect(session.docs().get(tab.id)).toBe(ready)
-
-      const failed = session.read(tab)
-      session.reply(1, refusedReply())
-      await failed
-      expect(session.docs().get(tab.id)).toBe(ready)
-
-      const changed = session.read(tab)
-      session.reply(2, textReply('Changed'))
-      await changed
-      expect(session.docs().get(tab.id)).toMatchObject({
-        status: 'ready',
-        kind: 'file',
-        content: 'Changed'
-      })
-    } finally {
-      session.dispose()
-    }
+      content: 'Changed'
+    })
   })
 
   it('keeps the newer file reread when an older one finishes later', async () => {
     const session = previewSession()
     const tab = fileTab('raced')
-    const ready: FileDocState = {
-      status: 'ready',
-      kind: 'file',
-      content: 'Cached',
-      truncated: false,
-      byteLength: 6
-    }
-    try {
-      session.open(tab, ready)
-      const older = session.read(tab)
-      const newer = session.read(tab)
-      expect(session.docs().get(tab.id)).toBe(ready)
-      session.reply(1, textReply('New content'))
-      await newer
-      const current = session.docs().get(tab.id)
-      session.reply(0, textReply('Old content'))
-      await older
-      expect(session.docs().get(tab.id)).toBe(current)
-      expect(current).toMatchObject({ content: 'New content' })
-    } finally {
-      session.dispose()
-    }
+    const ready = readyText('Cached')
+    session.open(tab, ready)
+    const older = session.read(tab)
+    const newer = session.read(tab)
+    expect(session.docs().get(tab.id)).toBe(ready)
+    session.reply(1, textReply('New content'))
+    await newer
+    const current = session.docs().get(tab.id)
+    session.reply(0, textReply('Old content'))
+    await older
+    expect(session.docs().get(tab.id)).toBe(current)
+    expect(current).toMatchObject({ content: 'New content' })
   })
 })

@@ -1,7 +1,9 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { NotificationOnboardingPreview } from './NotificationOnboardingPreview'
+import { mountWithoutConsoleErrors } from './onboarding-mount.test-fixture'
 
 const mocks = vi.hoisted(() => {
   const anim = () => ({ start: vi.fn(), stop: vi.fn() })
@@ -15,13 +17,9 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('react-native', async () => {
   const React = await import('react')
-  class AnimatedValue {
-    interpolate() {
-      return 0
-    }
-    setValue() {}
-  }
-  return {
+  const { onboardingAnimationStub } = await import('./onboarding-mount.test-fixture')
+  const { Animated, Easing } = onboardingAnimationStub()
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     AccessibilityInfo: {
       addEventListener: vi.fn(() => ({ remove: vi.fn() })),
       isReduceMotionEnabled: vi.fn(
@@ -29,30 +27,22 @@ vi.mock('react-native', async () => {
       )
     },
     Animated: {
-      Value: AnimatedValue,
+      ...Animated,
       View: ({ children, ...props }: { children?: unknown }) =>
         React.createElement('AnimatedView', props, children),
-      delay: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
       loop: mocks.loop,
-      parallel: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
-      sequence: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
       timing: mocks.timing
     },
-    Easing: { cubic: (t: number) => t, in: (e: unknown) => e, out: (e: unknown) => e },
-    StyleSheet: { create: (styles: unknown) => styles },
-    Text: 'Text',
-    View: 'View'
-  }
+    Easing
+  })
 })
 
 vi.mock('../components/QuirkyLogo', () => ({ QuirkyLogo: 'QuirkyLogo' }))
 
 describe('NotificationOnboardingPreview', () => {
-  let renderer: ReactTestRenderer | null = null
+  let renderer: ReactTestRenderer
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     mocks.reducedMotion = true
     mocks.reducedMotionResult = null
     mocks.timing.mockClear()
@@ -61,21 +51,15 @@ describe('NotificationOnboardingPreview', () => {
   })
 
   async function renderPreview(active = true) {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
-      if (typeof args[0] !== 'string' || !args[0].includes('react-test-renderer is deprecated')) {
-        throw new Error(String(args[0]))
-      }
-    })
-    await act(async () => {
-      renderer = create(createElement(NotificationOnboardingPreview, { active }))
-    })
-    consoleError.mockRestore()
+    renderer = await mountWithoutConsoleErrors(
+      createElement(NotificationOnboardingPreview, { active })
+    )
   }
 
   it('shows sample agent-done and needs-input banners as a decorative mock', async () => {
     await renderPreview()
-    const preview = renderer!.root.findByProps({ testID: 'notification-onboarding-preview' })
-    const copy = renderer!.root
+    const preview = renderer.root.findByProps({ testID: 'notification-onboarding-preview' })
+    const copy = renderer.root
       .findAllByType('Text')
       .flatMap((node) => node.props.children)
       .join(' ')
@@ -99,16 +83,14 @@ describe('NotificationOnboardingPreview', () => {
   })
 
   it('does not start the loop until reduced-motion is known', async () => {
-    let resolvePreference: (enabled: boolean) => void = () => {}
-    mocks.reducedMotionResult = new Promise((resolve) => {
-      resolvePreference = resolve
-    })
+    const preference = deferredPromise<boolean>()
+    mocks.reducedMotionResult = preference.promise
 
     await renderPreview(true)
     expect(mocks.loop).not.toHaveBeenCalled()
 
     await act(async () => {
-      resolvePreference(false)
+      preference.resolve(false)
     })
     expect(mocks.loop).toHaveBeenCalledOnce()
   })

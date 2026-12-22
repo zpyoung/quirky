@@ -7,20 +7,19 @@ import {
 } from './new-workspace-project-targets'
 
 const LOCAL_HOST_LABEL = getLocalExecutionHostLabel('darwin')
+const local = { id: 'local', displayName: 'quirky', path: '/src/quirky' }
+const upstream = { owner: 'stablyai', repo: 'quirky' }
+const ssh = {
+  id: 'ssh',
+  displayName: 'quirky',
+  path: '/home/dev/quirky',
+  connectionId: 'build-server',
+  upstream
+}
 
 describe('new workspace project targets', () => {
   it('groups local and SSH checkouts of the same project', () => {
-    const upstream = { owner: 'stablyai', repo: 'quirky' }
-    const options = buildNewWorkspaceProjectOptions([
-      { id: 'local', displayName: 'quirky', path: '/src/quirky', upstream },
-      {
-        id: 'ssh',
-        displayName: 'quirky',
-        path: '/home/dev/quirky',
-        connectionId: 'build-server',
-        upstream
-      }
-    ])
+    const options = buildNewWorkspaceProjectOptions([{ ...local, upstream }, ssh])
 
     expect(options).toHaveLength(1)
     expect(options[0]).toMatchObject({ label: 'quirky', detail: 'stablyai/quirky' })
@@ -29,9 +28,7 @@ describe('new workspace project targets', () => {
   it('shows the provider slug recovered from canonical git identity', () => {
     const options = buildNewWorkspaceProjectOptions([
       {
-        id: 'local',
-        displayName: 'quirky',
-        path: '/src/quirky',
+        ...local,
         gitRemoteIdentity: {
           canonicalKey: 'github.com/stablyai/quirky',
           remoteName: 'origin',
@@ -44,18 +41,13 @@ describe('new workspace project targets', () => {
   })
 
   it('labels local, SSH, and paired runtime targets as the host list names them', () => {
-    expect(
-      getNewWorkspaceRunTarget(
-        { id: 'local', displayName: 'quirky', path: '/src/quirky' },
-        'darwin'
-      )
-    ).toEqual({ hostId: 'local', label: LOCAL_HOST_LABEL, detail: '/src/quirky' })
-    expect(
-      getNewWorkspaceRunTarget({ id: 'local', displayName: 'quirky', path: '/src/quirky' })
-    ).toMatchObject({ label: 'This computer' })
-    expect(
-      getNewWorkspaceRunTarget({ id: 'local', displayName: 'quirky', path: '/src/quirky' }, 'linux')
-    ).toMatchObject({ label: 'Local Linux' })
+    expect(getNewWorkspaceRunTarget(local, 'darwin')).toEqual({
+      hostId: 'local',
+      label: LOCAL_HOST_LABEL,
+      detail: '/src/quirky'
+    })
+    expect(getNewWorkspaceRunTarget(local)).toMatchObject({ label: 'This computer' })
+    expect(getNewWorkspaceRunTarget(local, 'linux')).toMatchObject({ label: 'Local Linux' })
     expect(
       getNewWorkspaceRunTarget({
         id: 'ssh',
@@ -65,9 +57,8 @@ describe('new workspace project targets', () => {
       })
     ).toEqual({ hostId: 'ssh:Build%20VM', label: 'Build VM', detail: '/src/quirky' })
     const server = {
+      ...local,
       id: 'runtime',
-      displayName: 'quirky',
-      path: '/src/quirky',
       executionHostId: 'runtime:20269ff3-60aa-4e79-a581-513a3f8e394b'
     } as const
     const labels = new Map([[server.executionHostId, 'scratch-server']] as const)
@@ -79,17 +70,10 @@ describe('new workspace project targets', () => {
   })
 
   it('shows one target per host when the project has multiple local worktrees', () => {
-    const upstream = { owner: 'stablyai', repo: 'quirky' }
     const repos = [
       { id: 'local-a', displayName: 'quirky-a', path: '/src/quirky-a', upstream },
       { id: 'local-b', displayName: 'quirky-b', path: '/src/quirky-b', upstream },
-      {
-        id: 'ssh',
-        displayName: 'quirky',
-        path: '/home/dev/quirky',
-        connectionId: 'build-server',
-        upstream
-      }
+      ssh
     ]
     const projectId = buildNewWorkspaceProjectOptions(repos)[0]?.id ?? null
 

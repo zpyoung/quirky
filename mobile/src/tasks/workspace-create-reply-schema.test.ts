@@ -4,38 +4,35 @@ import {
   worktreeCreateReceiptSchema,
   worktreeHostedBaseSchema
 } from './workspace-create-reply-schema'
+import { reads, refuses } from './reply-schema-parse.test-fixture'
 
-// Pins the one requirement on a create receipt, the arm order of the hosted-base union, and the
-// two paths that must stay reachable: an empty worktree id and an empty soft-error message.
+const UNTRIMMED = '  startup terminal failed  '
 
 describe('the worktree create receipt', () => {
   it('reads every recorded create', () => {
     for (const result of [
       { worktree: { id: 'wt-1', displayName: 'ORC-1 Recorded issue' } },
       { worktree: { id: 'wt-2' }, warning: 'shallow clone' },
-      { worktree: { id: 'repo-1::/w' }, warning: '  startup terminal failed  ' }
+      { worktree: { id: 'repo-1::/w' }, warning: UNTRIMMED }
     ]) {
-      expect(worktreeCreateReceiptSchema.safeParse(result)).toMatchObject({ success: true })
+      expect(refuses(worktreeCreateReceiptSchema, result)).toBe(false)
     }
   })
 
   it('keeps the warning untrimmed, because both readers trim it themselves', () => {
-    const parsed = worktreeCreateReceiptSchema.safeParse({
-      worktree: { id: 'w' },
-      warning: '  startup terminal failed  '
-    })
-    expect(parsed.success && parsed.data).toMatchObject({ warning: '  startup terminal failed  ' })
+    const reply = { worktree: { id: 'w' }, warning: UNTRIMMED }
+    expect(reads(worktreeCreateReceiptSchema, reply)).toMatchObject({ warning: UNTRIMMED })
   })
 
   it('leaves the empty-id arm reachable rather than making it a decode failure', () => {
-    const parsed = worktreeCreateReceiptSchema.safeParse({ worktree: { id: '' } })
-    expect(parsed.success && parsed.data).toMatchObject({ worktree: { id: '' } })
+    const reply = { worktree: { id: '' } }
+    expect(reads(worktreeCreateReceiptSchema, reply)).toMatchObject(reply)
   })
 
   it('names a receipt with no worktree record, which routed the phone to /session/undefined', () => {
-    expect(worktreeCreateReceiptSchema.safeParse({ warning: 'x' }).success).toBe(false)
-    expect(worktreeCreateReceiptSchema.safeParse({ worktree: {} }).success).toBe(false)
-    expect(worktreeCreateReceiptSchema.safeParse(null).success).toBe(false)
+    for (const result of [{ warning: 'x' }, { worktree: {} }, null]) {
+      expect(refuses(worktreeCreateReceiptSchema, result)).toBe(true)
+    }
   })
 })
 
@@ -44,7 +41,7 @@ describe('the agent.launch receipt', () => {
     const result = {
       outcome: { kind: 'structured', sessionId: 'sess-1', handle: 't-1' },
       worktreeId: 'repo-1::/w',
-      warning: '  startup terminal failed  ',
+      warning: UNTRIMMED,
       receipt: {
         mode: 'structured',
         preferred: 'structured',
@@ -52,62 +49,50 @@ describe('the agent.launch receipt', () => {
         detail: 'Structured session created.'
       }
     }
-    expect(agentLaunchCreateReceiptSchema.safeParse(result)).toMatchObject({
-      success: true,
-      data: result
-    })
+    expect(reads(agentLaunchCreateReceiptSchema, result)).toMatchObject(result)
   })
 
   it('requires nothing under the container, because the reader guards every member', () => {
-    expect(agentLaunchCreateReceiptSchema.safeParse({}).success).toBe(true)
+    expect(refuses(agentLaunchCreateReceiptSchema, {})).toBe(false)
   })
 
   it('names a receipt that is not an object at all', () => {
     for (const result of [null, 'launched', 7, true]) {
-      expect(agentLaunchCreateReceiptSchema.safeParse(result).success).toBe(false)
+      expect(refuses(agentLaunchCreateReceiptSchema, result)).toBe(true)
     }
   })
 })
 
 describe('the hosted base resolvers', () => {
   it('reads both recorded successes', () => {
-    expect(worktreeHostedBaseSchema.safeParse({ baseBranch: 'main' }).success).toBe(true)
-    expect(
-      worktreeHostedBaseSchema.safeParse({ baseBranch: 'main', compareBaseRef: 'origin/main' })
-        .success
-    ).toBe(true)
+    const forked = { baseBranch: 'main', compareBaseRef: 'origin/main' }
+    expect(refuses(worktreeHostedBaseSchema, { baseBranch: 'main' })).toBe(false)
+    expect(refuses(worktreeHostedBaseSchema, forked)).toBe(false)
   })
 
   it('takes the error arm first, so a soft failure is never read as a base branch', () => {
-    const parsed = worktreeHostedBaseSchema.safeParse({
-      error: 'pull request not found',
-      baseBranch: 'main'
+    const reply = { error: 'pull request not found', baseBranch: 'main' }
+    expect(reads(worktreeHostedBaseSchema, reply)).toMatchObject({
+      error: 'pull request not found'
     })
-    expect(parsed.success && parsed.data).toMatchObject({ error: 'pull request not found' })
   })
 
   it('keeps an empty soft-error message, which the create replaces with its own copy', () => {
-    const parsed = worktreeHostedBaseSchema.safeParse({ error: '' })
-    expect(parsed.success && parsed.data).toMatchObject({ error: '' })
+    expect(reads(worktreeHostedBaseSchema, { error: '' })).toMatchObject({ error: '' })
   })
 
   it('forwards the rest of a start point the create spreads into its params', () => {
-    const parsed = worktreeHostedBaseSchema.safeParse({
-      baseBranch: 'main',
+    const rest = {
       pushTarget: { kind: 'fork', remote: 'origin' },
       branchNameOverride: 'pr-12',
       maintainerCanModify: false
-    })
-    expect(parsed.success && parsed.data).toMatchObject({
-      pushTarget: { kind: 'fork', remote: 'origin' },
-      branchNameOverride: 'pr-12',
-      maintainerCanModify: false
-    })
+    }
+    expect(reads(worktreeHostedBaseSchema, { baseBranch: 'main', ...rest })).toMatchObject(rest)
   })
 
   it('names a reply that is neither arm, where `in` was a TypeError', () => {
-    expect(worktreeHostedBaseSchema.safeParse({}).success).toBe(false)
-    expect(worktreeHostedBaseSchema.safeParse('main').success).toBe(false)
-    expect(worktreeHostedBaseSchema.safeParse(null).success).toBe(false)
+    for (const reply of [{}, 'main', null]) {
+      expect(refuses(worktreeHostedBaseSchema, reply)).toBe(true)
+    }
   })
 })

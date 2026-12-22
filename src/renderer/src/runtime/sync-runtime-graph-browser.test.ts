@@ -4,55 +4,27 @@ import {
   getRuntimeMobileSessionSyncKey,
   runtimeMobileSessionSyncKeysEqual
 } from './sync-runtime-graph/sync-key'
-import type { AppState } from '../store/types'
+import {
+  browserPage,
+  browserWorkspace,
+  makeGraphState,
+  tabGroup,
+  unifiedTab
+} from './sync-runtime-graph-test-harness'
 
-function makeState(overrides: Partial<AppState> = {}): AppState {
-  return {
-    tabsByWorktree: {},
-    terminalLayoutsByTabId: {} as AppState['terminalLayoutsByTabId'],
-    runtimePaneTitlesByTabId: {} as AppState['runtimePaneTitlesByTabId'],
-    groupsByWorktree: {},
-    activeGroupIdByWorktree: {},
-    unifiedTabsByWorktree: {},
-    tabBarOrderByWorktree: {},
-    activeFileId: null,
-    activeFileIdByWorktree: {},
-    activeBrowserTabIdByWorktree: {},
-    browserTabsByWorktree: {},
-    browserPagesByWorkspace: {},
-    browserCertificateFailuresByPageId: {},
-    openFiles: [],
-    editorDrafts: {},
-    activeTabId: null,
-    ...overrides
-  } as AppState
-}
-
-function makeBrowserWorkspace(
-  title = 'Example'
-): NonNullable<AppState['browserTabsByWorktree'][string]>[number] {
-  return {
-    id: 'browser-1',
-    worktreeId: 'wt-1',
-    activePageId: 'page-1',
-    pageIds: ['page-1'],
-    url: 'https://example.com',
-    title,
-    loading: false,
-    faviconUrl: null,
+function exampleWorkspace(title = 'Example', extra: object = {}) {
+  return browserWorkspace('browser-1', 'https://example.com', title, {
     canGoBack: true,
-    canGoForward: false,
-    loadError: null,
-    createdAt: 1
-  }
+    ...extra
+  })
 }
 
 describe('browser mobile session sync', () => {
   it.each([{ sessionProfileId: 'isolated-login' }, { sessionPartition: 'persist:changed-login' }])(
     'invalidates profile-only changes (%o)',
     (profileChange) => {
-      const workspace = { ...makeBrowserWorkspace(), sessionProfileId: null }
-      const base = makeState({ browserTabsByWorktree: { 'wt-1': [workspace] } })
+      const workspace = { ...exampleWorkspace(), sessionProfileId: null }
+      const base = makeGraphState({ browserTabsByWorktree: { 'wt-1': [workspace] } })
       const initialKey = getRuntimeMobileSessionSyncKey(base)
       const initialSnapshot = buildMobileSessionTabSnapshots(base)[0]
       const changed = {
@@ -80,16 +52,16 @@ describe('browser mobile session sync', () => {
   )
 
   it('changes when browser tab page state changes', () => {
-    const base = makeState({
+    const base = makeGraphState({
       browserTabsByWorktree: {
-        'wt-1': [makeBrowserWorkspace()]
+        'wt-1': [exampleWorkspace()]
       }
     })
     const changed = getRuntimeMobileSessionSyncKey(
-      makeState({
+      makeGraphState({
         ...base,
         browserTabsByWorktree: {
-          'wt-1': [makeBrowserWorkspace('Changed')]
+          'wt-1': [exampleWorkspace('Changed')]
         }
       })
     )
@@ -100,14 +72,14 @@ describe('browser mobile session sync', () => {
   })
 
   it('withdraws local profile authority when the active page becomes a remote mirror', () => {
-    const workspace = { ...makeBrowserWorkspace(), sessionProfileId: 'local-login' }
+    const workspace = { ...exampleWorkspace(), sessionProfileId: 'local-login' }
     const page = {
       ...workspace,
       id: 'page-1',
       workspaceId: workspace.id,
       browserRuntimeEnvironmentId: null
     }
-    const base = makeState({
+    const base = makeGraphState({
       browserTabsByWorktree: { 'wt-1': [workspace] },
       browserPagesByWorkspace: { [workspace.id]: [page] }
     })
@@ -133,42 +105,18 @@ describe('browser mobile session sync', () => {
   })
 
   it('publishes browser tabs with active page metadata', () => {
-    const state = makeState({
+    const state = makeGraphState({
       activeGroupIdByWorktree: { 'wt-1': 'group-1' },
-      groupsByWorktree: {
-        'wt-1': [
-          { id: 'group-1', activeTabId: 'unified-browser-1', tabOrder: ['unified-browser-1'] }
-        ]
-      } as unknown as AppState['groupsByWorktree'],
+      groupsByWorktree: { 'wt-1': [tabGroup('group-1', 'unified-browser-1')] },
       unifiedTabsByWorktree: {
-        'wt-1': [
-          {
-            id: 'unified-browser-1',
-            groupId: 'group-1',
-            contentType: 'browser',
-            entityId: 'browser-1',
-            title: 'Browser'
-          }
-        ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      browserTabsByWorktree: { 'wt-1': [makeBrowserWorkspace()] },
+        'wt-1': [unifiedTab('unified-browser-1', 'browser', 'browser-1', 'Browser')]
+      },
+      browserTabsByWorktree: { 'wt-1': [exampleWorkspace()] },
       browserPagesByWorkspace: {
         'browser-1': [
-          {
-            id: 'page-1',
-            workspaceId: 'browser-1',
-            worktreeId: 'wt-1',
-            url: 'https://example.com/path',
-            title: 'Example Page',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: true,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1
-          }
+          browserPage('browser-1', 'https://example.com/path', 'Example Page', { canGoBack: true })
         ]
-      } as unknown as AppState['browserPagesByWorkspace'],
+      },
       browserCertificateFailuresByPageId: {
         'page-1': {
           challengeId: 'challenge-1',
@@ -207,14 +155,14 @@ describe('browser mobile session sync', () => {
       description: 'ERR_CERT_AUTHORITY_INVALID',
       validatedUrl: 'https://localhost:3443/'
     }
-    const workspace = { ...makeBrowserWorkspace(), loadError: staleError }
+    const workspace = { ...exampleWorkspace(), loadError: staleError }
     const activePage = {
       ...workspace,
       id: 'page-1',
       workspaceId: workspace.id,
       loadError: null
     }
-    const state = makeState({
+    const state = makeGraphState({
       activeBrowserTabIdByWorktree: { 'wt-1': workspace.id },
       browserTabsByWorktree: { 'wt-1': [workspace] },
       browserPagesByWorkspace: { [workspace.id]: [activePage] }
@@ -227,9 +175,9 @@ describe('browser mobile session sync', () => {
   })
 
   it('publishes fallback browser tabs by workspace id when no unified tab exists', () => {
-    const state = makeState({
+    const state = makeGraphState({
       activeBrowserTabIdByWorktree: { 'wt-1': 'browser-1' },
-      browserTabsByWorktree: { 'wt-1': [makeBrowserWorkspace()] }
+      browserTabsByWorktree: { 'wt-1': [exampleWorkspace()] }
     })
 
     expect(buildMobileSessionTabSnapshots(state)[0]?.tabs).toMatchObject([

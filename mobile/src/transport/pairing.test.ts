@@ -18,30 +18,21 @@ afterEach(() => {
 })
 
 describe('pairing deep links', () => {
-  it('extracts the QR pairing code from the hash payload', () => {
-    expect(extractPairingCodeFromUrl('quirky://pair#abc123')).toBe('abc123')
-  })
-
-  it('extracts the pairing code from a query param', () => {
-    expect(extractPairingCodeFromUrl('quirky://pair?code=abc123')).toBe('abc123')
-  })
-
-  it('accepts scanner casing and surrounding whitespace', () => {
-    expect(extractPairingCodeFromUrl('  QUIRKY://PAIR?code=abc123\n')).toBe('abc123')
-  })
-
-  it('rejects lookalike routes', () => {
-    expect(extractPairingCodeFromUrl('quirky://pairing?code=abc123')).toBeNull()
-    expect(extractPairingCodeFromUrl('quirky://pair-extra?code=abc123')).toBeNull()
-  })
-
-  it('prefers the query pairing code when both query and hash are present', () => {
-    expect(extractPairingCodeFromUrl('quirky://pair?code=query-code#hash-code')).toBe('query-code')
-  })
-
-  it('ignores empty and unrelated URLs', () => {
-    expect(extractPairingCodeFromUrl('quirky://pair')).toBeNull()
-    expect(extractPairingCodeFromUrl('https://example.com/pair#abc123')).toBeNull()
+  it.each([
+    ['extracts the QR pairing code from the hash payload', 'quirky://pair#abc123', 'abc123'],
+    ['extracts the pairing code from a query param', 'quirky://pair?code=abc123', 'abc123'],
+    ['accepts scanner casing and whitespace', '  QUIRKY://PAIR?code=abc123\n', 'abc123'],
+    ['rejects a lookalike route', 'quirky://pairing?code=abc123', null],
+    ['rejects a suffixed route', 'quirky://pair-extra?code=abc123', null],
+    [
+      'prefers the query code over the hash',
+      'quirky://pair?code=query-code#hash-code',
+      'query-code'
+    ],
+    ['ignores an empty URL', 'quirky://pair', null],
+    ['ignores an unrelated URL', 'https://example.com/pair#abc123', null]
+  ])('%s', (_name, url, code) => {
+    expect(extractPairingCodeFromUrl(url)).toBe(code)
   })
 
   it('decodes desktop QR payloads when atob requires base64 padding', () => {

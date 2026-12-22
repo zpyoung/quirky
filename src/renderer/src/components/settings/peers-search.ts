@@ -1,22 +1,20 @@
-import { translate } from '@/i18n/i18n'
-import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalog } from './settings-search-catalog'
 
-export const getPeersPaneSearchEntries = createLocalizedCatalog(() => [
+export const getPeersPaneSearchEntries = catalog('components.settings.peers.', [
   {
-    title: translate('components.settings.peers.searchTitle', 'Peers'),
-    description: translate(
-      'components.settings.peers.searchDescription',
+    title: ['searchTitle', 'Peers'],
+    description: [
+      'searchDescription',
       'Saved harness and model pairs a chat can consult or debate with.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('components.settings.peers.keywordPeer', 'peer'),
-      ...translateSearchKeyword('components.settings.peers.keywordConsult', 'consult'),
-      ...translateSearchKeyword('components.settings.peers.keywordDebate', 'debate'),
-      ...translateSearchKeyword('components.settings.peers.keywordModel', 'model'),
-      ...translateSearchKeyword('components.settings.peers.keywordHarness', 'harness'),
-      ...translateSearchKeyword('components.settings.peers.keywordRounds', 'rounds'),
-      ...translateSearchKeyword('components.settings.peers.keywordSecondOpinion', 'second opinion')
-    ]
+    ],
+    keywords: {
+      keywordPeer: 'peer',
+      keywordConsult: 'consult',
+      keywordDebate: 'debate',
+      keywordModel: 'model',
+      keywordHarness: 'harness',
+      keywordRounds: 'rounds',
+      keywordSecondOpinion: 'second opinion'
+    }
   }
 ])

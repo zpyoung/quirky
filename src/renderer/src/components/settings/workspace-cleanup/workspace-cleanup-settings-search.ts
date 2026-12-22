@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { WORKSPACE_ARCHIVE_SUPPORTED } from '../../../../../shared/workspace-cleanup-policy'
 import type { SettingsSearchEntry } from '../settings-search'
 import { translateSearchKeyword } from '../settings-search-keywords'
+import { catalogEntry } from '../settings-search-catalog'
 
 function cleanupKeywords(): string[] {
   return [
@@ -16,59 +17,38 @@ function cleanupKeywords(): string[] {
 export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
   () =>
     ({
-      review: {
-        title: translate('components.settings.workspaceCleanup.manual.review', 'Review workspaces'),
-        description: translate(
-          'components.settings.workspaceCleanup.manual.description',
-          'See every workspace and choose which to delete.'
-        ),
-        keywords: [
-          ...cleanupKeywords(),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.manual', 'manual')
-        ]
-      },
-      status: {
-        title: translate(
-          'components.settings.workspaceCleanup.automatic.title',
-          'Automatic cleanup'
-        ),
-        description: translate(
-          'components.settings.workspaceCleanup.search.automaticDescription',
+      review: catalogEntry('components.settings.workspaceCleanup.manual.', {
+        title: ['review', 'Review workspaces'],
+        description: ['description', 'See every workspace and choose which to delete.'],
+        keywords: {
+          'components.settings.workspaceCleanup.search.manual': 'manual'
+        },
+        extraKeywords: cleanupKeywords()
+      }),
+      status: catalogEntry('components.settings.workspaceCleanup.search.', {
+        title: ['components.settings.workspaceCleanup.automatic.title', 'Automatic cleanup'],
+        description: [
+          'automaticDescription',
           'Whether automatic cleanup is on, when it runs next, and running the rules now.'
-        ),
-        keywords: [
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.runRulesNow',
-            'run rules now'
-          ),
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.cleanUpNow',
-            'clean up now'
-          ),
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.automatic',
-            'automatic'
-          ),
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.schedule',
-            'schedule'
-          )
-        ]
-      },
-      merged: {
-        title: translate(
-          'components.settings.workspaceCleanup.rules.merged',
-          'Delete merged workspaces'
-        ),
-        description: translate(
-          'components.settings.workspaceCleanup.rules.mergedDescription',
+        ],
+        keywords: {
+          runRulesNow: 'run rules now',
+          cleanUpNow: 'clean up now',
+          automatic: 'automatic',
+          schedule: 'schedule'
+        }
+      }),
+      merged: catalogEntry('components.settings.workspaceCleanup.rules.', {
+        title: ['merged', 'Delete merged workspaces'],
+        description: [
+          'mergedDescription',
           'The pull request is merged and everything in the workspace is in it.'
-        ),
-        keywords: [
-          ...cleanupKeywords(),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.pullRequest', 'PR')
-        ]
-      },
+        ],
+        keywords: {
+          'components.settings.workspaceCleanup.search.pullRequest': 'PR'
+        },
+        extraKeywords: cleanupKeywords()
+      }),
       unchanged: {
         title: translate(
           'components.settings.workspaceCleanup.rules.unchanged',
@@ -80,7 +60,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         keywords: cleanupKeywords()
       },
-      inactive: {
+      inactive: catalogEntry('components.settings.workspaceCleanup.search.', {
         title: WORKSPACE_ARCHIVE_SUPPORTED
           ? translate(
               'components.settings.workspaceCleanup.rules.inactiveCleanUp',
@@ -90,102 +70,67 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
               'components.settings.workspaceCleanup.rules.inactive',
               'Delete inactive workspaces'
             ),
-        description: translate(
-          'components.settings.workspaceCleanup.search.inactiveDescription',
-          'No activity for a number of days.'
-        ),
-        keywords: [
-          ...cleanupKeywords(),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.stale', 'stale'),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.days', 'days')
-        ]
-      },
-      automationRuns: {
-        title: translate(
-          'components.settings.workspaceCleanup.rules.automationRuns',
-          'Delete finished automation workspaces'
-        ),
-        description: translate(
-          'components.settings.workspaceCleanup.rules.automationRunsDescription',
+        description: ['inactiveDescription', 'No activity for a number of days.'],
+        keywords: {
+          stale: 'stale',
+          days: 'days'
+        },
+        extraKeywords: cleanupKeywords()
+      }),
+      automationRuns: catalogEntry('components.settings.workspaceCleanup.rules.', {
+        title: ['automationRuns', 'Delete finished automation workspaces'],
+        description: [
+          'automationRunsDescription',
           'Workspaces an automation run created, once the run has finished.'
-        ),
-        keywords: [
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.automations',
-            'automations'
-          )
-        ]
-      },
-      orchestrationWorkers: {
-        title: translate(
-          'components.settings.workspaceCleanup.rules.orchestrationWorkers',
-          'Delete released orchestration worker workspaces'
-        ),
-        description: translate(
-          'components.settings.workspaceCleanup.rules.orchestrationWorkersDescription',
+        ],
+        keywords: {
+          'components.settings.workspaceCleanup.search.automations': 'automations'
+        }
+      }),
+      orchestrationWorkers: catalogEntry('components.settings.workspaceCleanup.rules.', {
+        title: ['orchestrationWorkers', 'Delete released orchestration worker workspaces'],
+        description: [
+          'orchestrationWorkersDescription',
           'Workspaces an orchestration worker used, once the coordinator has released it.'
-        ),
-        keywords: [
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.orchestration',
-            'orchestration'
-          )
-        ]
-      },
-      keepIgnoredFiles: {
-        title: translate(
-          'components.settings.workspaceCleanup.protection.keepIgnoredFiles',
-          'Keep workspaces with ignored files'
-        ),
-        description: translate(
-          'components.settings.workspaceCleanup.protection.keepIgnoredFilesDescription',
+        ],
+        keywords: {
+          'components.settings.workspaceCleanup.search.orchestration': 'orchestration'
+        }
+      }),
+      keepIgnoredFiles: catalogEntry('components.settings.workspaceCleanup.protection.', {
+        title: ['keepIgnoredFiles', 'Keep workspaces with ignored files'],
+        description: [
+          'keepIgnoredFilesDescription',
           "Files like .env and local config can't be recovered. node_modules and build output don't count."
-        ),
-        keywords: [
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.protection',
-            'protection'
-          ),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.envFile', '.env', {
-            englishOnly: true
-          })
-        ]
-      },
-      deleteChatHistory: {
-        title: translate(
+        ],
+        keywords: {
+          'components.settings.workspaceCleanup.search.protection': 'protection'
+        },
+        extraKeywords: ['.env']
+      }),
+      deleteChatHistory: catalogEntry('components.settings.workspaceCleanup.search.', {
+        title: [
           'components.settings.workspaceCleanup.chatHistory.deleteWithWorkspace',
           'Trash Claude Code transcripts from deleted workspaces'
-        ),
-        description: translate(
+        ],
+        description: [
           'components.settings.workspaceCleanup.chatHistory.deleteWithWorkspaceDescription',
           'Claude Code transcripts from deleted workspaces are moved to Trash automatically to free disk space.'
-        ),
-        keywords: [
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.chat', 'chat'),
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.transcripts',
-            'transcripts'
-          ),
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.diskSpace',
-            'disk space'
-          )
-        ]
-      },
-      activity: {
-        title: translate('components.settings.workspaceCleanup.activity.title', 'Activity'),
-        description: translate(
-          'components.settings.workspaceCleanup.search.activityDescription',
-          'What each cleanup run removed and kept.'
-        ),
-        keywords: [
-          ...translateSearchKeyword(
-            'components.settings.workspaceCleanup.search.history',
-            'history'
-          ),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.runs', 'runs')
-        ]
-      }
+        ],
+        keywords: {
+          chat: 'chat',
+          transcripts: 'transcripts',
+          diskSpace: 'disk space'
+        }
+      }),
+      activity: catalogEntry('components.settings.workspaceCleanup.search.', {
+        title: ['components.settings.workspaceCleanup.activity.title', 'Activity'],
+        description: ['activityDescription', 'What each cleanup run removed and kept.'],
+        keywords: {
+          history: 'history',
+          runs: 'runs'
+        }
+      })
     }) satisfies Record<string, SettingsSearchEntry>
 )
 

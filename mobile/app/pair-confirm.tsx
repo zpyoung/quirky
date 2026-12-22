@@ -1,49 +1,25 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { View, Text, Pressable, ActivityIndicator, BackHandler } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronLeft } from 'lucide-react-native'
 import { resolvePairConfirmRouteState } from '../src/transport/pair-confirm-state'
-import {
-  pairingFailureMessage,
-  startPreProfilePairing,
-  type PreProfilePairingAttempt
-} from '../src/transport/pre-profile-pairing-coordinator'
-import type { ConnectionLogEntry } from '../src/transport/types'
-import { useRefreshHostClient } from '../src/transport/host-client-hooks'
 import { colors, spacing, radii, typography } from '../src/theme/mobile-theme'
 import { themedStyleSheet } from '../src/theme/themed-styles'
 import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { ConnectionLog } from '../src/components/ConnectionLog'
-import {
-  loadMobileOnboardingSteps,
-  mobileOnboardingDestination
-} from '../src/onboarding/mobile-onboarding-plan'
+import { usePreProfilePairing } from '../src/onboarding/use-pre-profile-pairing'
 
 type Status = 'awaiting-confirm' | 'connecting' | 'error'
-
-// Why: cap how long the user stares at "Connecting…" during pairing.
-// rpc-client retries forever by design (good for live sessions), but for
-// the *initial* pair we want a hard ceiling so a half-broken Tailscale
-// route surfaces an actionable error with the log visible, instead of
-// spinning silently. ~25s allows for one full connect-timeout + a retry.
-const PAIRING_OVERALL_TIMEOUT_MS = 25_000
 
 export default function PairConfirmScreen() {
   useMobileColorScheme()
   const router = useRouter()
-  const refreshHostClient = useRefreshHostClient()
   const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<{ code?: string }>()
   const [status, setStatus] = useState<Status>('awaiting-confirm')
   const [errorMessage, setErrorMessage] = useState('')
-  const [logs, setLogs] = useState<ConnectionLogEntry[]>([])
-  // Why: collect logs in a ref so the rpc-client callback (which closures
-  // over the initial state setter) always sees the freshest list and we
-  // batch fewer setState calls when entries arrive in bursts.
-  const logsRef = useRef<ConnectionLogEntry[]>([])
-  const mountedRef = useRef(true)
-  const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
+  const { logs, setRootRef, pair } = usePreProfilePairing('pair-confirm')
 
   const routeState = resolvePairConfirmRouteState(params.code)
   const offer = routeState.offer
@@ -68,81 +44,21 @@ export default function PairConfirmScreen() {
     }, [cancel])
   )
 
-  const setPairConfirmRootRef = useCallback((node: View | null): void => {
-    if (node !== null) {
-      mountedRef.current = true
-      return
-    }
-    // Why: pairing attempts can outlive the visible route; dispose them when
-    // the confirm screen detaches without a passive cleanup-only Effect.
-    mountedRef.current = false
-    activePairingAttemptRef.current?.dispose()
-    activePairingAttemptRef.current = null
-  }, [])
-
   async function confirm() {
     if (!offer) {
       return
     }
     setStatus('connecting')
-    logsRef.current = []
-    setLogs([])
-    activePairingAttemptRef.current?.dispose()
-
-    const attempt = startPreProfilePairing({
-      offer,
-      timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
-      connectOptions: {
-        onLog: (entry) => {
-          if (!mountedRef.current || activePairingAttemptRef.current !== attempt) {
-            return
-          }
-          logsRef.current = [...logsRef.current, entry]
-          setLogs(logsRef.current)
-        }
-      }
-    })
-    activePairingAttemptRef.current = attempt
-    try {
-      const { hostId } = await attempt.result
-      const attemptIsCurrent = activePairingAttemptRef.current === attempt
-      attempt.dispose()
-      if (activePairingAttemptRef.current === attempt) {
-        activePairingAttemptRef.current = null
-      }
-      if (!mountedRef.current || !attemptIsCurrent) {
-        return
-      }
-      // Why: re-pairing the same desktop now reuses its existing host id
-      // (STA-1840 dedup), so a client cached under that id from an earlier
-      // pairing would keep the stale endpoint. Close it so the
-      // Refresh any cached client from the newly persisted pairing profile.
-      refreshHostClient(hostId)
-      const onboardingSteps = await loadMobileOnboardingSteps()
-      if (!mountedRef.current) {
-        return
-      }
-      router.replace(mobileOnboardingDestination(onboardingSteps, hostId))
-    } catch (err) {
-      const timedOut = attempt.timedOut
-      const attemptIsCurrent = activePairingAttemptRef.current === attempt
-      attempt.dispose()
-      if (activePairingAttemptRef.current === attempt) {
-        activePairingAttemptRef.current = null
-      }
-      if (!mountedRef.current || !attemptIsCurrent) {
-        return
-      }
-      console.warn('[pair-confirm] connect failed', err)
+    await pair(offer, (message) => {
       setStatus('error')
-      setErrorMessage(pairingFailureMessage(err, timedOut, PAIRING_OVERALL_TIMEOUT_MS))
-    }
+      setErrorMessage(message)
+    })
   }
 
   const containerPadding = { paddingTop: insets.top + spacing.sm }
 
   return (
-    <View ref={setPairConfirmRootRef} style={[styles.container, containerPadding]}>
+    <View ref={setRootRef} style={[styles.container, containerPadding]}>
       <Pressable
         style={styles.backButton}
         onPress={cancel}

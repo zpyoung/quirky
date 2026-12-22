@@ -5,24 +5,16 @@ import {
   type TerminalLiveMirrorStep
 } from './terminal-live-preedit-mirror'
 
-type MirrorRun = {
-  readonly payloads: readonly string[]
-  readonly sentText: string
-  readonly heldText: string
-}
-
 type MirrorFrame = { readonly text: string; readonly composing?: boolean }
 
 function runMirrorSequence(
   fieldStates: readonly (string | MirrorFrame)[],
-  options: { readonly commitAtEnd: boolean } = { commitAtEnd: false }
-): MirrorRun {
+  { commitAtEnd = false }: { readonly commitAtEnd?: boolean } = {}
+) {
   const payloads: string[] = []
   let sentText = ''
   let heldText = ''
-  for (const frame of fieldStates) {
-    const { text, composing } = typeof frame === 'string' ? { text: frame } : frame
-    const step = computeTerminalLiveMirrorStep(sentText, text, { commitHeld: false, composing })
+  const apply = (step: TerminalLiveMirrorStep) => {
     const payload = buildTerminalLiveMirrorPayload(step)
     if (payload.length > 0) {
       payloads.push(payload)
@@ -30,112 +22,77 @@ function runMirrorSequence(
     sentText = step.nextSentText
     heldText = step.heldText
   }
-  if (options.commitAtEnd) {
-    const lastField = sentText + heldText
-    const step = computeTerminalLiveMirrorStep(sentText, lastField, { commitHeld: true })
-    const payload = buildTerminalLiveMirrorPayload(step)
-    if (payload.length > 0) {
-      payloads.push(payload)
-    }
-    sentText = step.nextSentText
-    heldText = step.heldText
+  for (const frame of fieldStates) {
+    const { text, composing } = typeof frame === 'string' ? { text: frame } : frame
+    apply(computeTerminalLiveMirrorStep(sentText, text, { commitHeld: false, composing }))
+  }
+  if (commitAtEnd) {
+    apply(computeTerminalLiveMirrorStep(sentText, sentText + heldText, { commitHeld: true }))
   }
   return { payloads, sentText, heldText }
 }
 
+/** Frames the IME marks as preedit, followed by the committed text. */
+const composed = (preedit: string[], committed: string): MirrorFrame[] => [
+  ...preedit.map((text) => ({ text, composing: true })),
+  { text: committed, composing: false }
+]
+
+const held = (sentText: string, field: string) =>
+  computeTerminalLiveMirrorStep(sentText, field, { commitHeld: false })
+
 describe('terminal live preedit mirror with a reported marked-text range', () => {
-  it('Given Japanese romaji composition When steps run Then no reading reaches the PTY and no DEL repairs it', () => {
-    // Given / When: `sa` composes to さ, then `sakura` converts to 桜
-    const run = runMirrorSequence(
-      [
-        { text: 's', composing: true },
-        { text: 'さ', composing: true },
-        { text: 'さく', composing: true },
-        { text: 'さくら', composing: true },
-        { text: '桜', composing: false }
-      ],
-      { commitAtEnd: true }
-    )
-
-    // Then
-    expect(run.payloads).toEqual(['桜'])
-    expect(run.sentText).toBe('桜')
-    expect(run.heldText).toBe('')
-  })
-
-  it('Given ASCII Chinese pinyin preedit When steps run Then the reading never leaks, which no code-point rule could achieve', () => {
-    // Given / When
-    const run = runMirrorSequence(
-      [
-        { text: 'n', composing: true },
-        { text: 'ni', composing: true },
-        { text: 'niha', composing: true },
-        { text: 'nihao', composing: true },
-        { text: '你好', composing: false }
-      ],
-      { commitAtEnd: true }
-    )
-
-    // Then
-    expect(run.payloads).toEqual(['你好'])
-    expect(run.sentText).toBe('你好')
-  })
-
-  it('Given Hangul composition When the range is reported Then the syllable lands once with no DEL correction', () => {
-    // Given / When
-    const run = runMirrorSequence(
-      [
-        { text: 'ㅎ', composing: true },
-        { text: '하', composing: true },
-        { text: '한', composing: true },
-        { text: '한', composing: false }
-      ],
-      { commitAtEnd: true }
-    )
-
-    // Then
-    expect(run.payloads).toEqual(['한'])
-    expect(run.sentText).toBe('한')
+  it.each([
+    {
+      name: 'Japanese romaji, with no reading on the PTY and no DEL to repair it',
+      frames: composed(['s', 'さ', 'さく', 'さくら'], '桜'),
+      sent: '桜'
+    },
+    {
+      name: 'ASCII pinyin preedit, which no code-point rule could keep back',
+      frames: composed(['n', 'ni', 'niha', 'nihao'], '你好'),
+      sent: '你好'
+    },
+    {
+      name: 'Hangul, landing the syllable once with no DEL correction',
+      frames: composed(['ㅎ', '하', '한'], '한'),
+      sent: '한'
+    }
+  ])('sends only the commit of $name', ({ frames, sent }) => {
+    expect(runMirrorSequence(frames, { commitAtEnd: true })).toEqual({
+      payloads: [sent],
+      sentText: sent,
+      heldText: ''
+    })
   })
 
   it('Given ASCII typing When the range is reported empty Then every character mirrors immediately', () => {
-    // Given / When
-    const run = runMirrorSequence([
-      { text: 'a', composing: false },
-      { text: 'ab', composing: false },
-      { text: 'abc', composing: false }
-    ])
+    const run = runMirrorSequence(['a', 'ab', 'abc'].map((text) => ({ text, composing: false })))
 
-    // Then
     expect(run.payloads).toEqual(['a', 'b', 'c'])
     expect(run.heldText).toBe('')
   })
 
   it('Given committed text When a new composition starts Then the commit stays and only the preedit is held', () => {
-    // Given
     const committed = computeTerminalLiveMirrorStep('', 'ls ', {
       commitHeld: false,
       composing: false
     })
     expect(committed.nextSentText).toBe('ls ')
 
-    // When
     const step = computeTerminalLiveMirrorStep('ls ', 'ls さ', {
       commitHeld: false,
       composing: true
     })
 
-    // Then
     expect(buildTerminalLiveMirrorPayload(step)).toBe('')
     expect(step.nextSentText).toBe('ls ')
     expect(step.heldText).toBe('さ')
   })
 
   it('Given a composition that rewrites already-sent text When the step runs Then DEL erases only the difference', () => {
-    // Given / When: the input method reclaimed a code point the PTY already has
     const step = computeTerminalLiveMirrorStep('abc', 'abX', { commitHeld: false, composing: true })
 
-    // Then
     expect(buildTerminalLiveMirrorPayload(step)).toBe('\x7f')
     expect(step.nextSentText).toBe('ab')
     expect(step.heldText).toBe('X')
@@ -143,236 +100,134 @@ describe('terminal live preedit mirror with a reported marked-text range', () =>
 })
 
 describe('terminal live preedit mirror with no marked-text report', () => {
-  it('Given Japanese romaji When nothing is reported Then the whole multi-code-point reading is held as one unit', () => {
-    // Given / When: きょう is three code points, so holding one trailing code point would leak きょ
-    const run = runMirrorSequence(['k', 'ky', 'きょ', 'きょう'], { commitAtEnd: true })
+  it.each([
+    {
+      // The ASCII part still leaks and is DEL-repaired, but no partial kana reaches the PTY.
+      name: 'Japanese romaji, holding the whole multi-code-point reading as one unit',
+      fields: ['k', 'ky', 'きょ', 'きょう'],
+      payloads: ['k', 'y', '\x7f\x7f', 'きょう'],
+      sent: 'きょう'
+    },
+    {
+      name: 'Hangul with no jamo leaking',
+      fields: ['ㅎ', '하', '한'],
+      payloads: ['한'],
+      sent: '한'
+    },
+    {
+      name: 'multi-syllable Hangul, held until commit',
+      fields: ['ㅎ', '하', '한', '한ㄱ', '한그', '한글'],
+      payloads: ['한글'],
+      sent: '한글'
+    },
+    {
+      name: 'dubeolsik resplit 간→가나 with no intermediate syllable',
+      fields: ['ㄱ', '가', '간', '가나'],
+      payloads: ['가나'],
+      sent: '가나'
+    }
+  ])('mirrors $name', ({ fields, payloads, sent }) => {
+    const run = runMirrorSequence(fields, { commitAtEnd: true })
 
-    // The ASCII part of the reading still leaks and is DEL-repaired — only a
-    // marked-text range can see an ASCII preedit — but no partial kana reaches the
-    // PTY, which a trailing-single-code-point hold could not achieve.
-    expect(run.payloads).toEqual(['k', 'y', '\x7f\x7f', 'きょう'])
-    expect(run.sentText).toBe('きょう')
-  })
-
-  it('Given Hangul composition When nothing is reported Then no jamo leaks and only the final syllable commits', () => {
-    // Given / When
-    const run = runMirrorSequence(['ㅎ', '하', '한'], { commitAtEnd: true })
-
-    // Then
-    expect(run.payloads).toEqual(['한'])
-    expect(run.sentText).toBe('한')
+    expect(run.payloads).toEqual(payloads)
+    expect(run.sentText).toBe(sent)
     expect(run.heldText).toBe('')
   })
 
-  it('Given multi-syllable Hangul When nothing is reported Then the whole run stays held until commit', () => {
-    // Given / When
-    const run = runMirrorSequence(['ㅎ', '하', '한', '한ㄱ', '한그', '한글'], { commitAtEnd: true })
-
-    // Then
-    expect(run.payloads).toEqual(['한글'])
-    expect(run.sentText).toBe('한글')
-  })
-
-  it('Given dubeolsik resplit 간→가나 When nothing is reported Then no intermediate syllable is ever sent', () => {
-    // Given / When
-    const run = runMirrorSequence(['ㄱ', '가', '간', '가나'], { commitAtEnd: true })
-
-    // Then
-    expect(run.payloads).toEqual(['가나'])
-    expect(run.sentText).toBe('가나')
-  })
-
   it('Given a timer-committed hold When composition continues Then DEL corrections repair the premature commit', () => {
-    // Given: '하' was committed by the settle timer
     const commit = computeTerminalLiveMirrorStep('', '하', { commitHeld: true })
     expect(buildTerminalLiveMirrorPayload(commit)).toBe('하')
 
-    // When: user keeps composing '하' → '한'
-    const correction = computeTerminalLiveMirrorStep(commit.nextSentText, '한', {
-      commitHeld: false
-    })
+    const correction = held(commit.nextSentText, '한')
 
-    // Then
     expect(buildTerminalLiveMirrorPayload(correction)).toBe('\x7f')
     expect(correction.nextSentText).toBe('')
     expect(correction.heldText).toBe('한')
   })
 
   it('Given pure ASCII typing When nothing is reported Then mirroring stays immediate with no held text', () => {
-    // Given / When
     const run = runMirrorSequence(['a', 'ab', 'abc'])
 
-    // Then
     expect(run.payloads).toEqual(['a', 'b', 'c'])
     expect(run.heldText).toBe('')
   })
 
   it('Given a trailing space after held text When the step runs Then the space commits the hold', () => {
-    // Given
     const beforeSpace = runMirrorSequence(['ㅎ', '하', '한'])
     expect(beforeSpace.heldText).toBe('한')
 
-    // When
-    const step = computeTerminalLiveMirrorStep(beforeSpace.sentText, '한 ', { commitHeld: false })
+    const step = held(beforeSpace.sentText, '한 ')
 
-    // Then
     expect(buildTerminalLiveMirrorPayload(step)).toBe('한 ')
     expect(step.heldText).toBe('')
   })
 
   it('Given a trailing ASCII letter after held text When the step runs Then the hold commits with the letter', () => {
-    // Given
-    const held = computeTerminalLiveMirrorStep('', '한', { commitHeld: false })
-    expect(held.heldText).toBe('한')
+    const before = held('', '한')
+    expect(before.heldText).toBe('한')
 
-    // When
-    const step = computeTerminalLiveMirrorStep(held.nextSentText, '한a', { commitHeld: false })
+    const step = held(before.nextSentText, '한a')
 
-    // Then
     expect(buildTerminalLiveMirrorPayload(step)).toBe('한a')
     expect(step.heldText).toBe('')
   })
 
   it('Given Vietnamese telex whose commit ends in ASCII When the step runs Then it mirrors immediately', () => {
-    // Given / When
-    const step = computeTerminalLiveMirrorStep('', 'tiếng', { commitHeld: false })
+    const step = held('', 'tiếng')
 
-    // Then
     expect(buildTerminalLiveMirrorPayload(step)).toBe('tiếng')
     expect(step.heldText).toBe('')
   })
 
   it('Given sent text When the user deletes everything Then erases with one DEL per code point', () => {
-    // Given / When
-    const step = computeTerminalLiveMirrorStep('한글a', '', { commitHeld: false })
+    const step = held('한글a', '')
 
-    // Then
-    expect(step).toEqual<TerminalLiveMirrorStep>({
-      eraseCount: 3,
-      appendText: '',
-      nextSentText: '',
-      heldText: ''
-    })
+    expect(step).toEqual({ eraseCount: 3, appendText: '', nextSentText: '', heldText: '' })
     expect(buildTerminalLiveMirrorPayload(step)).toBe('\x7f\x7f\x7f')
   })
 
-  // A settle-timer commit promotes the held run to sent text. The next keystroke must not reach
-  // back over it: the fallback has no composing signal, so without a bound it re-holds everything
-  // already delivered and the caller erases it with DEL. Measured at 120 DELs for this word.
+  // The fallback has no composing signal, so after a settle commit it must not reach back and
+  // re-hold delivered text for the caller to erase with DEL.
   it('Given a non-composing script on the fallback path When the settle timer commits between keystrokes Then nothing already sent is erased', () => {
-    // Given
     const word = Array.from('приветмир')
+    const fields = word.map((_, index) => word.slice(0, index + 1).join(''))
     let sentText = ''
-    let field = ''
     const payloads: string[] = []
 
-    // When — every keystroke is followed by a settle commit, the Android shape
-    for (const codePoint of word) {
-      field += codePoint
-      const live = computeTerminalLiveMirrorStep(sentText, field, { commitHeld: false })
-      const livePayload = buildTerminalLiveMirrorPayload(live)
-      if (livePayload.length > 0) {
-        payloads.push(livePayload)
-      }
+    // Every keystroke is followed by a settle commit, the Android shape.
+    for (const field of fields) {
+      const live = held(sentText, field)
       const settled = computeTerminalLiveMirrorStep(live.nextSentText, field, { commitHeld: true })
-      const settledPayload = buildTerminalLiveMirrorPayload(settled)
-      if (settledPayload.length > 0) {
-        payloads.push(settledPayload)
-      }
+      payloads.push(...[live, settled].map(buildTerminalLiveMirrorPayload))
       sentText = settled.nextSentText
     }
 
-    // Then
     const wire = payloads.join('')
     expect(wire, 'a DEL erases a character the pty already received').not.toContain('\x7f')
     expect(wire).toBe(word.join(''))
   })
 
   it('Given empty field and empty sent text When committing Then produces a zero step', () => {
-    // Given / When
     const step = computeTerminalLiveMirrorStep('', '', { commitHeld: true })
 
-    // Then
     expect(buildTerminalLiveMirrorPayload(step)).toBe('')
-    expect(step).toEqual<TerminalLiveMirrorStep>({
-      eraseCount: 0,
-      appendText: '',
-      nextSentText: '',
-      heldText: ''
-    })
+    expect(step).toEqual({ eraseCount: 0, appendText: '', nextSentText: '', heldText: '' })
   })
 })
 
 // Captured iPhone input events; preserve intermediate deletions and repeated values.
+// prettier-ignore
 const cheonjiinFields = [
-  'ㅇ',
-  '',
-  '이',
-  '',
-  '아',
-  '',
-  '안',
-  '안ㄴ',
-  '안ㄴㆍ',
-  '안ㄴ',
-  '안ㄴᆢ',
-  '안ㄴ',
-  '안',
-  '안녀',
-  '안',
-  '안녕',
-  '안녕ㅅ',
-  '안녕',
-  '안녕ㅎ',
-  '안녕',
-  '안녕히',
-  '안녕',
-  '안녕하',
-  '안녕',
-  '안녕핫',
-  '안녕',
-  '안녕하ᄉᆞ',
-  '안녕하',
-  '안녕하서',
-  '안녕하',
-  '안녕하세',
-  '안녕하',
-  '안녕하셍',
-  '안녕하',
-  '안녕하세ᄋᆞ',
-  '안녕하세',
-  '안녕하세ᄋᆢ',
-  '안녕하세',
-  '안녕하세요'
+  'ㅇ', '', '이', '', '아', '', '안', '안ㄴ', '안ㄴㆍ', '안ㄴ',
+  '안ㄴᆢ', '안ㄴ', '안', '안녀', '안', '안녕', '안녕ㅅ', '안녕', '안녕ㅎ', '안녕',
+  '안녕히', '안녕', '안녕하', '안녕', '안녕핫', '안녕', '안녕하ᄉᆞ', '안녕하', '안녕하서', '안녕하',
+  '안녕하세', '안녕하', '안녕하셍', '안녕하', '안녕하세ᄋᆞ', '안녕하세', '안녕하세ᄋᆢ', '안녕하세', '안녕하세요'
 ] as const
+// prettier-ignore
 const twoSetFields = [
-  'ㅇ',
-  '',
-  '아',
-  '',
-  '안',
-  '안ㄴ',
-  '안',
-  '안녀',
-  '안',
-  '안녕',
-  '안녕ㅎ',
-  '안녕',
-  '안녕하',
-  '안녕',
-  '안녕핫',
-  '안녕핫ㅇ',
-  '안녕핫',
-  '안녕',
-  '안녕하',
-  '안녕',
-  '안녕핫',
-  '안녕',
-  '안녕하세',
-  '안녕하',
-  '안녕하셍',
-  '안녕하',
-  '안녕하세요'
+  'ㅇ', '', '아', '', '안', '안ㄴ', '안', '안녀', '안', '안녕',
+  '안녕ㅎ', '안녕', '안녕하', '안녕', '안녕핫', '안녕핫ㅇ', '안녕핫', '안녕', '안녕하', '안녕',
+  '안녕핫', '안녕', '안녕하세', '안녕하', '안녕하셍', '안녕하', '안녕하세요'
 ] as const
 
 describe('terminal live mirror with iOS keyboard edits', () => {

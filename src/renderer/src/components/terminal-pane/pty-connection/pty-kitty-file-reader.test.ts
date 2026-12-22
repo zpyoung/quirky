@@ -168,36 +168,27 @@ describe('PTY Kitty file execution-host routing', () => {
       expect(mocks.rpc).not.toHaveBeenCalled()
     }
   )
-  it('refuses a resolved terminal belonging to another native PTY', async () => {
-    const value = fixture()
-    mocks.rpc.mockResolvedValueOnce(resolved('other-pty'))
-    await expect(readTerminalKittyFile(value.terminal, request())).rejects.toThrow(
-      'binding changed'
-    )
-    expect(mocks.rpc).toHaveBeenCalledTimes(1)
-  })
-  it('refuses a foreign remote terminal handle despite a matching native PTY ID', async () => {
-    const value = fixture('remote-host')
-    mocks.rpc.mockResolvedValueOnce({
-      terminal: { ...resolved().terminal, handle: 'term_22222222-2222-4222-8222-222222222222' }
-    })
-    await expect(readTerminalKittyFile(value.terminal, request())).rejects.toThrow(
-      'binding changed'
-    )
-    expect(mocks.rpc).toHaveBeenCalledTimes(1)
-  })
-  it('refuses a remote handle owned by another environment', async () => {
-    const value = fixture('remote-host')
-    value.setPtyId(toRemoteRuntimePtyId(resolved().terminal.handle, 'different-host'))
-    mocks.rpc.mockResolvedValueOnce(resolved())
-    await expect(readTerminalKittyFile(value.terminal, request())).rejects.toThrow(
-      'binding changed'
-    )
-    expect(mocks.rpc).toHaveBeenCalledTimes(1)
-  })
-  it('refuses a remote terminal with no live native PTY', async () => {
-    const value = fixture('remote-host')
-    mocks.rpc.mockResolvedValueOnce(resolved(''))
+  it.each([
+    ['a resolved terminal belonging to another native PTY', null, resolved('other-pty'), null],
+    [
+      'a foreign remote terminal handle despite a matching native PTY ID',
+      'remote-host',
+      { terminal: { ...resolved().terminal, handle: 'term_22222222-2222-4222-8222-222222222222' } },
+      null
+    ],
+    [
+      'a remote handle owned by another environment',
+      'remote-host',
+      resolved(),
+      toRemoteRuntimePtyId(resolved().terminal.handle, 'different-host')
+    ],
+    ['a remote terminal with no live native PTY', 'remote-host', resolved(''), null]
+  ])('refuses %s', async (_name, environmentId, response, reboundPtyId) => {
+    const value = fixture(environmentId)
+    if (reboundPtyId) {
+      value.setPtyId(reboundPtyId)
+    }
+    mocks.rpc.mockResolvedValueOnce(response)
     await expect(readTerminalKittyFile(value.terminal, request())).rejects.toThrow(
       'binding changed'
     )

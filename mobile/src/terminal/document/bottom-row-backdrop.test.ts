@@ -8,10 +8,10 @@ import { startTerminalDocument, stopTerminalDocument } from './create-terminal-d
 import { elementInRoot, type TerminalDocumentHost } from './document-host-seams'
 import { createTerminalDocumentScope, type TerminalDocumentScope } from './document-scope'
 import type { TerminalDocumentCell, TerminalDocumentLine } from './document-terminal-shape'
-import { terminalDocumentDouble } from './document-terminal-double.test-support'
+import { nextFrame, terminalDocumentDouble } from './document-terminal-double.test-support'
 import { handleMsg } from './host-message-router'
 
-// The phone in the report: a 55x41 grid of 17px rows, with 0.67px of frame left under row 41.
+// A 55x41 grid of 17px rows, with 0.67px of frame left under row 41.
 const CELL = { width: 8, height: 17 }
 const COLS = 55
 const ROWS = 41
@@ -221,22 +221,18 @@ function startedDocument(last: TerminalDocumentLine) {
   document.body.innerHTML = TERMINAL_DOCUMENT_MARKUP
   const rows = { last }
   const terminal = gridTerminal(rows)
-  const parsed: (() => void)[] = []
-  const scroll: (() => void)[] = []
-  const render: (() => void)[] = []
-  const listeners = { parsed, scroll, render }
-  terminal.onWriteParsed = (listener) => {
-    listeners.parsed.push(listener)
+  const listeners = {
+    parsed: new Array<() => void>(),
+    scroll: new Array<() => void>(),
+    render: new Array<() => void>()
+  }
+  const collect = (into: (() => void)[]) => (listener: () => void) => {
+    into.push(listener)
     return { dispose() {} }
   }
-  terminal.onScroll = (listener) => {
-    listeners.scroll.push(listener)
-    return { dispose() {} }
-  }
-  terminal.onRender = (listener) => {
-    render.push(listener)
-    return { dispose() {} }
-  }
+  terminal.onWriteParsed = collect(listeners.parsed)
+  terminal.onScroll = collect(listeners.scroll)
+  terminal.onRender = collect(listeners.render)
   const scope = createTerminalDocumentScope({
     installHostTransport: () => () => {},
     hasEngine: () => true,
@@ -248,8 +244,6 @@ function startedDocument(last: TerminalDocumentLine) {
   handleMsg(scope, { type: 'init', cols: COLS, rows: ROWS, initialData: '', preserveScroll: false })
   return { scope, rows, listeners }
 }
-
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 describe('the running document', () => {
   it('repaints after a renderer or DPR change without requiring terminal output', () => {

@@ -1,88 +1,48 @@
-import { describe, expect, it, vi } from 'vitest'
-
-const {
+import { describe, expect, it } from 'vitest'
+import {
   callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
-  listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
+  expectUsageError,
+  listing,
+  loggedJson,
+  reply,
+  run,
+  stdout,
+  useCli,
+  worktree
+} from './cli-main-fixture'
 
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
+const FEATURE = 'path:/tmp/repo/feature'
+const REMOTE = 'id:repo-1::/srv/quirky/feature'
+const CLIENT_SRC = '/tmp/client/repo/src'
+const BACKGROUND_TAB = { focus: false, rendererBacked: true, activate: false }
+const noTerminals = { terminals: [], totalCount: 0, truncated: false }
+const featureList = () => listing(worktree('/tmp/repo/feature', 'feature/foo', 'repo'))
+const createdTerminal = () => ({
+  terminal: { handle: 'term_1', worktreeId: 'repo-1::/tmp/repo/feature', title: 'Codex' }
 })
 
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
+/** `terminal create` argv; `title` and `command` may contain spaces. */
+function terminalCreate(title: string, command: string, ...extra: string[]): string[] {
+  return [
+    ...`terminal create --worktree ${FEATURE}`.split(' '),
+    '--title',
+    title,
+    ...(command ? ['--command', command] : []),
+    ...extra,
+    '--json'
+  ]
+}
 
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { main } from './index'
-import { buildWorktree, okFixture, queueFixtures, worktreeListFixture } from './test-fixtures'
-import { useWorktreeAwarenessEnvironment } from './index-test-harness'
-
-describe('quirky cli worktree awareness', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
+describe('quirky cli terminal commands', () => {
+  useCli()
 
   it('passes explicit focus through terminal.create', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'RUNNER'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(createdTerminal())
 
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'RUNNER',
-        '--focus',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
+    await run(terminalCreate('RUNNER', '', '--focus'))
 
     expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
+      worktree: FEATURE,
       command: undefined,
       title: 'RUNNER',
       focus: true,
@@ -90,111 +50,75 @@ describe('quirky cli worktree awareness', () => {
     })
   })
 
-  it('prints terminal.read fallback screen lines in json mode', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_read', {
-        terminal: {
-          handle: 'term_worker',
-          status: 'running',
-          tail: ['Claude Code', 'Checking files', 'Waiting for input'],
-          truncated: false,
-          limited: true,
-          oldestCursor: '0',
-          nextCursor: '3000',
-          latestCursor: '3000',
-          returnedLineCount: 3
-        }
-      })
-    )
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+  it.each([
+    [
+      'keeps interactive Codex startup commands backgrounded unless focus is explicit',
+      'Codex',
+      'codex',
+      BACKGROUND_TAB
+    ],
+    [
+      'keeps Codex prompts after global options backgrounded unless focus is explicit',
+      'Codex prompt',
+      'codex -m gpt-5 "fix the flaky test"',
+      BACKGROUND_TAB
+    ],
+    [
+      'keeps interactive Claude startup commands backgrounded unless focus is explicit',
+      'Claude',
+      'claude',
+      BACKGROUND_TAB
+    ],
+    [
+      'does not force the visible terminal path for explicit Codex exec commands',
+      'Codex exec',
+      'codex exec summarize',
+      { focus: false }
+    ],
+    [
+      'does not force the visible terminal path for Codex exec commands after global options',
+      'Codex exec',
+      'codex -m gpt-5 --sandbox workspace-write exec summarize',
+      { focus: false }
+    ],
+    [
+      'does not force the visible terminal path for Codex review commands after long options',
+      'Codex review',
+      'codex --model=gpt-5 --sandbox=workspace-write review',
+      { focus: false }
+    ],
+    [
+      'does not force the visible terminal path for Codex help commands',
+      'Codex help',
+      'codex --help',
+      { focus: false }
+    ],
+    [
+      'keeps Claude print commands on the background terminal path',
+      'Claude print',
+      'claude -p "summarize"',
+      { focus: false }
+    ]
+  ])('%s', async (_name, title, command, placement) => {
+    reply(createdTerminal())
 
-    await main(
-      ['terminal', 'read', '--terminal', 'term_worker', '--limit', '120', '--json'],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.read', {
-      terminal: 'term_worker',
-      limit: 120
-    })
-    const printed = JSON.parse(String(logSpy.mock.calls[0]?.[0]))
-    expect(printed.result.terminal.tail).toEqual([
-      'Claude Code',
-      'Checking files',
-      'Waiting for input'
-    ])
-  })
-
-  it('keeps interactive Codex startup commands backgrounded unless focus is explicit', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Codex'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Codex',
-        '--command',
-        'codex',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
+    await run(terminalCreate(title, command))
 
     expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'codex',
-      title: 'Codex',
-      focus: false,
-      rendererBacked: true,
-      activate: false
+      worktree: FEATURE,
+      command,
+      title,
+      ...placement
     })
   })
 
   it('keeps explicit focus semantics when forcing Codex through the renderer path', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Codex'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(createdTerminal())
 
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Codex',
-        '--command',
-        'codex',
-        '--focus',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
+    await run(terminalCreate('Codex', 'codex', '--focus'))
 
     expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
+      worktree: FEATURE,
       command: 'codex',
       title: 'Codex',
       focus: true,
@@ -204,271 +128,36 @@ describe('quirky cli worktree awareness', () => {
     })
   })
 
-  it('does not force the visible terminal path for explicit Codex exec commands', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Codex exec'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Codex exec',
-        '--command',
-        'codex exec summarize',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'codex exec summarize',
-      title: 'Codex exec',
-      focus: false
+  it('prints terminal.read fallback screen lines in json mode', async () => {
+    const tail = ['Claude Code', 'Checking files', 'Waiting for input']
+    reply({
+      terminal: {
+        handle: 'term_worker',
+        status: 'running',
+        tail,
+        truncated: false,
+        limited: true,
+        oldestCursor: '0',
+        nextCursor: '3000',
+        latestCursor: '3000',
+        returnedLineCount: 3
+      }
     })
-  })
 
-  it('does not force the visible terminal path for Codex exec commands after global options', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Codex exec'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await run('terminal read --terminal term_worker --limit 120 --json')
 
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Codex exec',
-        '--command',
-        'codex -m gpt-5 --sandbox workspace-write exec summarize',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'codex -m gpt-5 --sandbox workspace-write exec summarize',
-      title: 'Codex exec',
-      focus: false
-    })
-  })
-
-  it('does not force the visible terminal path for Codex review commands after long options', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Codex review'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Codex review',
-        '--command',
-        'codex --model=gpt-5 --sandbox=workspace-write review',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'codex --model=gpt-5 --sandbox=workspace-write review',
-      title: 'Codex review',
-      focus: false
-    })
-  })
-
-  it('does not force the visible terminal path for Codex help commands', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Codex help'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Codex help',
-        '--command',
-        'codex --help',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'codex --help',
-      title: 'Codex help',
-      focus: false
-    })
-  })
-
-  it('keeps Codex prompts after global options backgrounded unless focus is explicit', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Codex prompt'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Codex prompt',
-        '--command',
-        'codex -m gpt-5 "fix the flaky test"',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'codex -m gpt-5 "fix the flaky test"',
-      title: 'Codex prompt',
-      focus: false,
-      rendererBacked: true,
-      activate: false
-    })
-  })
-
-  it('keeps interactive Claude startup commands backgrounded unless focus is explicit', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Claude'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Claude',
-        '--command',
-        'claude',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'claude',
-      title: 'Claude',
-      focus: false,
-      rendererBacked: true,
-      activate: false
-    })
-  })
-
-  it('keeps Claude print commands on the background terminal path', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/tmp/repo/feature',
-          title: 'Claude print'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'path:/tmp/repo/feature',
-        '--title',
-        'Claude print',
-        '--command',
-        'claude -p "summarize"',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'path:/tmp/repo/feature',
-      command: 'claude -p "summarize"',
-      title: 'Claude print',
-      focus: false
-    })
+    expect(callMock).toHaveBeenCalledWith('terminal.read', { terminal: 'term_worker', limit: 120 })
+    expect(loggedJson().result.terminal.tail).toEqual([
+      'Claude Code',
+      'Checking files',
+      'Waiting for input'
+    ])
   })
 
   it('uses the resolved enclosing worktree for terminal consumers', async () => {
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo')]),
-      okFixture('req_term', { terminals: [], totalCount: 0, truncated: false })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(featureList(), noTerminals)
 
-    await main(['terminal', 'list', '--worktree', 'active', '--json'], '/tmp/repo/feature/src')
+    await run('terminal list --worktree active --json', '/tmp/repo/feature/src')
 
     expect(callMock).toHaveBeenNthCalledWith(2, 'terminal.list', {
       worktree: 'id:repo::/tmp/repo/feature',
@@ -478,14 +167,9 @@ describe('quirky cli worktree awareness', () => {
   })
 
   it('requests visual layouts only for the human-readable terminal list', async () => {
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo')]),
-      okFixture('req_term', { terminals: [], totalCount: 0, truncated: false })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(featureList(), noTerminals)
 
-    await main(['terminal', 'list', '--worktree', 'active'], '/tmp/repo/feature/src')
+    await run('terminal list --worktree active', '/tmp/repo/feature/src')
 
     expect(callMock).toHaveBeenNthCalledWith(
       2,
@@ -502,20 +186,10 @@ describe('quirky cli worktree awareness', () => {
         root: { type: 'group', groupId: null, activeTabId: null, tabs: [] }
       }
     ]
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo')]),
-      okFixture('req_term', {
-        terminals: [],
-        visualLayouts,
-        totalCount: 0,
-        truncated: false
-      })
-    )
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(featureList(), { ...noTerminals, visualLayouts })
 
-    await main(
-      ['terminal', 'list', '--worktree', 'active', '--include-visual-layouts', '--json'],
+    await run(
+      'terminal list --worktree active --include-visual-layouts --json',
       '/tmp/repo/feature/src'
     )
 
@@ -524,140 +198,64 @@ describe('quirky cli worktree awareness', () => {
       'terminal.list',
       expect.objectContaining({ includeVisualLayouts: true })
     )
-    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
-      result: { visualLayouts }
-    })
+    expect(loggedJson()).toMatchObject({ result: { visualLayouts } })
   })
 
   it('rejects implicit remote terminal create instead of resolving from client cwd', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
-      ['terminal', 'create', '--pairing-code', 'remote-runtime', '--json'],
-      '/tmp/client/repo/src'
+    await expectUsageError(
+      'terminal create --pairing-code remote-runtime --json',
+      'Remote terminal create requires --worktree',
+      CLIENT_SRC
     )
-
-    expect(callMock).not.toHaveBeenCalled()
-    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(
-      'Remote terminal create requires --worktree'
-    )
-    expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
   })
 
-  it('sends explicit remote terminal create worktree selectors unchanged', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/srv/quirky/feature',
-          title: 'Server terminal'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+  it.each([
+    [
+      'sends explicit remote terminal create worktree selectors unchanged',
+      '',
+      { command: undefined, title: undefined }
+    ],
+    [
+      'does not force remote Codex terminal creates through a local renderer path',
+      ' --command codex --title Codex',
+      { command: 'codex', title: 'Codex' }
+    ]
+  ])('%s', async (_name, flags, sent) => {
+    reply(createdTerminal())
 
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'id:repo-1::/srv/quirky/feature',
-        '--pairing-code',
-        'remote-runtime',
-        '--json'
-      ],
-      '/tmp/client/repo/src'
+    await run(
+      `terminal create --worktree ${REMOTE}${flags} --pairing-code remote-runtime --json`,
+      CLIENT_SRC
     )
 
     expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'id:repo-1::/srv/quirky/feature',
-      command: undefined,
-      title: undefined,
+      worktree: REMOTE,
+      ...sent,
       focus: false
     })
   })
 
   it('exits nonzero when terminal wait returns an unsatisfied blocked result', async () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_worker'
-    callMock.mockResolvedValueOnce({
-      id: 'req_terminal_wait',
-      ok: true,
-      result: {
-        wait: {
-          handle: 'term_worker',
-          condition: 'tui-idle',
-          satisfied: false,
-          status: 'running',
-          exitCode: null,
-          blockedReason: 'codex-cwd-prompt'
-        }
-      },
-      _meta: {
-        runtimeId: 'runtime-1'
+    reply({
+      wait: {
+        handle: 'term_worker',
+        condition: 'tui-idle',
+        satisfied: false,
+        status: 'running',
+        exitCode: null,
+        blockedReason: 'codex-cwd-prompt'
       }
     })
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
 
-    await main(['terminal', 'wait', '--terminal', 'term_worker', '--for', 'tui-idle'], '/tmp/repo')
+    await run('terminal wait --terminal term_worker --for tui-idle')
 
     expect(callMock).toHaveBeenCalledWith(
       'terminal.wait',
-      {
-        terminal: 'term_worker',
-        for: 'tui-idle',
-        timeoutMs: undefined
-      },
-      {
-        timeoutMs: 300000
-      }
+      { terminal: 'term_worker', for: 'tui-idle', timeoutMs: undefined },
+      { timeoutMs: 300000 }
     )
-    expect(logSpy.mock.calls.flat().join('\n')).toContain('blockedReason: codex-cwd-prompt')
+    expect(stdout()).toContain('blockedReason: codex-cwd-prompt')
     expect(process.exitCode).toBe(1)
-
-    process.exitCode = priorExitCode
-  })
-
-  it('does not force remote Codex terminal creates through a local renderer path', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_terminal_create', {
-        terminal: {
-          handle: 'term_1',
-          worktreeId: 'repo-1::/srv/quirky/feature',
-          title: 'Codex'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'terminal',
-        'create',
-        '--worktree',
-        'id:repo-1::/srv/quirky/feature',
-        '--command',
-        'codex',
-        '--title',
-        'Codex',
-        '--pairing-code',
-        'remote-runtime',
-        '--json'
-      ],
-      '/tmp/client/repo/src'
-    )
-
-    expect(callMock).toHaveBeenCalledWith('terminal.create', {
-      worktree: 'id:repo-1::/srv/quirky/feature',
-      command: 'codex',
-      title: 'Codex',
-      focus: false
-    })
   })
 })

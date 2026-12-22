@@ -24,6 +24,7 @@ import {
   MobileE2EEV2PhysicalChannel,
   type MobileE2EEV2Socket
 } from './mobile-e2ee-v2-physical-channel'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
 const client = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(2))
@@ -93,21 +94,39 @@ function serverFrame(
   })
 }
 
+const utf8 = (text: string) => new TextEncoder().encode(text)
+const base64 = (frame: Uint8Array) => Buffer.from(frame).toString('base64')
+
+function textFrame(ctx: ReturnType<typeof setup>, counter: bigint, plaintext: string): string {
+  return base64(serverFrame(utf8(plaintext), 'text', counter, ctx.schedule))
+}
+
+/** Holds the first binary conversion open, then queues a later text frame behind it. */
+async function stallBinaryBeforeText(laterText: string) {
+  const pendingBinary = deferredPromise<Uint8Array>()
+  const ctx = setup(async () => pendingBinary.promise)
+  await authenticate(ctx)
+  ctx.events.length = 0
+
+  const binary = serverFrame(new Uint8Array([7]), 'binary', 1n, ctx.schedule)
+  const first = ctx.channel.handleMessage({ delayedBlob: true })
+  const second = ctx.channel.handleMessage(textFrame(ctx, 2n, laterText))
+  await Promise.resolve()
+  const release = async () => {
+    pendingBinary.resolve(binary)
+    await Promise.all([first, second])
+  }
+  return { ctx, release }
+}
+
 async function authenticate(ctx: ReturnType<typeof setup>): Promise<void> {
   await ctx.channel.handleMessage(JSON.stringify(ctx.ready))
-  const response = serverFrame(
-    new TextEncoder().encode(
-      JSON.stringify({
-        type: 'e2ee_authenticated',
-        v: 2,
-        transcriptHashB64: ctx.session.transcriptHashB64
-      })
-    ),
-    'text',
-    0n,
-    ctx.schedule
-  )
-  await ctx.channel.handleMessage(Buffer.from(response).toString('base64'))
+  const response = JSON.stringify({
+    type: 'e2ee_authenticated',
+    v: 2,
+    transcriptHashB64: ctx.session.transcriptHashB64
+  })
+  await ctx.channel.handleMessage(textFrame(ctx, 0n, response))
 }
 
 describe('mobile E2EE v2 physical channel', () => {
@@ -127,37 +146,19 @@ describe('mobile E2EE v2 physical channel', () => {
   it('classifies the encrypted desktop device-token rejection as global auth failure', async () => {
     const ctx = setup(async () => null)
     await ctx.channel.handleMessage(JSON.stringify(ctx.ready))
-    const rejection = serverFrame(
-      new TextEncoder().encode(
-        JSON.stringify({ type: 'e2ee_error', error: { code: 'unauthorized' } })
-      ),
-      'text',
-      0n,
-      ctx.schedule
-    )
+    const rejection = JSON.stringify({ type: 'e2ee_error', error: { code: 'unauthorized' } })
 
-    await ctx.channel.handleMessage(Buffer.from(rejection).toString('base64'))
+    await ctx.channel.handleMessage(textFrame(ctx, 0n, rejection))
 
     expect(ctx.onError.mock.calls[0]![0]).toBeInstanceOf(MobileE2EEAuthenticationError)
     expect(ctx.onAuthenticated).not.toHaveBeenCalled()
   })
 
   it('serializes delayed binary conversion before a later text counter', async () => {
-    let releaseBinary!: (bytes: Uint8Array) => void
-    const pendingBinary = new Promise<Uint8Array>((resolve) => (releaseBinary = resolve))
-    const ctx = setup(async () => pendingBinary)
-    await authenticate(ctx)
-    ctx.events.length = 0
-
-    const binary = serverFrame(new Uint8Array([7]), 'binary', 1n, ctx.schedule)
-    const text = serverFrame(new TextEncoder().encode('later'), 'text', 2n, ctx.schedule)
-    const first = ctx.channel.handleMessage({ delayedBlob: true })
-    const second = ctx.channel.handleMessage(Buffer.from(text).toString('base64'))
-    await Promise.resolve()
+    const { ctx, release } = await stallBinaryBeforeText('later')
     expect(ctx.events).toEqual([])
 
-    releaseBinary(binary)
-    await Promise.all([first, second])
+    await release()
     expect(ctx.events).toEqual(['binary:7', 'text:later'])
     expect(ctx.onError).not.toHaveBeenCalled()
   })
@@ -223,33 +224,20 @@ describe('mobile E2EE v2 physical channel', () => {
   })
 
   it('ignores queued and newly arriving frames after disposal', async () => {
-    let releaseBinary!: (bytes: Uint8Array) => void
-    const pendingBinary = new Promise<Uint8Array>((resolve) => (releaseBinary = resolve))
-    const ctx = setup(async () => pendingBinary)
-    await authenticate(ctx)
-    ctx.events.length = 0
-
-    const binary = serverFrame(new Uint8Array([7]), 'binary', 1n, ctx.schedule)
-    const text = serverFrame(new TextEncoder().encode('retired'), 'text', 2n, ctx.schedule)
-    const first = ctx.channel.handleMessage({ delayedBlob: true })
-    const second = ctx.channel.handleMessage(Buffer.from(text).toString('base64'))
-    await Promise.resolve()
+    const { ctx, release } = await stallBinaryBeforeText('retired')
     ctx.channel.dispose()
 
     const successor = setup(async () => null)
     await authenticate(successor)
     successor.events.length = 0
-    const live = serverFrame(new TextEncoder().encode('successor'), 'text', 1n, successor.schedule)
-    await successor.channel.handleMessage(Buffer.from(live).toString('base64'))
+    await successor.channel.handleMessage(textFrame(successor, 1n, 'successor'))
     expect(successor.events).toEqual(['text:successor'])
     expect(successor.onError).not.toHaveBeenCalled()
 
-    releaseBinary(binary)
-    await Promise.all([first, second])
+    await release()
     expect(ctx.events).toEqual([])
 
-    const late = serverFrame(new TextEncoder().encode('late'), 'text', 1n, ctx.schedule)
-    await ctx.channel.handleMessage(Buffer.from(late).toString('base64'))
+    await ctx.channel.handleMessage(textFrame(ctx, 1n, 'late'))
     expect(ctx.events).toEqual([])
     expect(ctx.onError).not.toHaveBeenCalled()
   })

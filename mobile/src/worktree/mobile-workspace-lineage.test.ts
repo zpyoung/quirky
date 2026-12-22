@@ -1,36 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import {
-  applyMobileWorkspaceLineage,
-  getMobileWorkspaceLineageGroupKey
-} from './mobile-workspace-lineage'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
+import { getMobileWorkspaceLineageGroupKey } from './mobile-workspace-lineage'
 import {
   buildSections,
   buildMobileWorkspacePlan,
   NO_PROJECT_SECTION_CATALOG,
   type Worktree
 } from './workspace-list-sections'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 
 function worktree(overrides: Partial<Worktree> = {}): Worktree {
-  return {
+  return mobileWorktree({
     workspaceKind: 'git',
     worktreeId: 'worktree',
-    repoId: 'repo-1',
-    repo: 'quirky',
-    branch: 'feature/mobile-parity',
     displayName: 'worktree',
-    path: '/tmp/worktree',
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    unread: false,
-    isPinned: false,
-    linkedPR: null,
     status: 'inactive',
     agents: [],
     ...overrides
-  }
+  })
 }
 
-describe('applyMobileWorkspaceLineage', () => {
+function lineageRows(worktrees: Worktree[]): Worktree[] {
+  return buildSections(worktrees, 'name', NO_WORKSPACE_ROW_FILTERS, '', 'none', new Set()).flatMap(
+    (section) => section.data
+  )
+}
+
+describe('mobile workspace lineage', () => {
   it.each([false, true])(
     'keeps deep project identity in each occurrence (duplicate pins: %s)',
     (duplicate) => {
@@ -42,17 +38,7 @@ describe('applyMobileWorkspaceLineage', () => {
         parentWorktreeId: parent.worktreeId
       })
       const grandchild = { ...child, worktreeId: 'grandchild', parentWorktreeId: child.worktreeId }
-      const filters = {
-        hideSleepingWorkspaces: false,
-        alwaysShowDefaultBranchWorkspace: true,
-        hideDefaultBranchWorkspace: false,
-        hideAutomationGeneratedWorkspaces: false,
-        hideCliCreatedWorkspaces: false,
-        hideDetachedHeadWorkspaces: false,
-        hideWorkspacesFromOtherDevices: false,
-        filterRepoIds: [],
-        visibleHostIds: null
-      }
+      const filters = NO_WORKSPACE_ROW_FILTERS
       const plan = buildMobileWorkspacePlan(
         [grandchild, child, parent],
         'name',
@@ -106,16 +92,21 @@ describe('applyMobileWorkspaceLineage', () => {
   )
 
   it('does not nest stale lineage when instance ids no longer match', () => {
-    const parent = worktree({ worktreeId: 'parent', worktreeInstanceId: 'new-parent-instance' })
+    const parent = worktree({
+      worktreeId: 'parent',
+      displayName: 'b',
+      worktreeInstanceId: 'new-parent-instance'
+    })
     const child = worktree({
       worktreeId: 'child',
+      displayName: 'a',
       parentWorktreeId: 'parent',
       worktreeInstanceId: 'child-instance',
       lineageWorktreeInstanceId: 'child-instance',
       parentWorktreeInstanceId: 'old-parent-instance'
     })
 
-    const rows = applyMobileWorkspaceLineage([child, parent])
+    const rows = lineageRows([child, parent])
 
     expect(rows.map((row) => row.worktreeId)).toEqual(['child', 'parent'])
     expect(rows.map((row) => row.lineageDepth)).toEqual([0, 0])
@@ -125,16 +116,16 @@ describe('applyMobileWorkspaceLineage', () => {
     const first = worktree({ worktreeId: 'first', parentWorktreeId: 'second' })
     const second = worktree({ worktreeId: 'second', parentWorktreeId: 'first' })
 
-    const rows = applyMobileWorkspaceLineage([first, second])
+    const rows = lineageRows([first, second])
 
     expect(rows.map((row) => row.worktreeId).sort()).toEqual(['first', 'second'])
   })
 
   it('keeps same-id rows on different hosts visible', () => {
-    const local = worktree({ worktreeId: 'shared', hostId: 'local' })
-    const remote = worktree({ worktreeId: 'shared', hostId: 'ssh:builder' })
+    const local = worktree({ worktreeId: 'shared', displayName: 'a', hostId: 'local' })
+    const remote = worktree({ worktreeId: 'shared', displayName: 'b', hostId: 'ssh:builder' })
 
-    const rows = applyMobileWorkspaceLineage([local, remote])
+    const rows = lineageRows([local, remote])
 
     expect(rows.map((row) => row.hostId)).toEqual(['local', 'ssh:builder'])
   })

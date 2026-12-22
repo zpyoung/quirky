@@ -1,21 +1,16 @@
-import type { ChildProcess, SpawnOptions } from 'node:child_process'
+import { spawnMock, children, endpointOf, installFakeProcessHooks } from './check-process-fixture'
+import type { SpawnOptions } from 'node:child_process'
 import type * as ProcessHostModule from '@quirky/process-host'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   completeFakeSpawn,
   createFakeSpawnedChild
 } from '../../../../shared/__fixtures__/fake-spawned-child'
 import type { GhExecOptions } from '../../../git/command-runner/gh-exec-file'
-import { clearGhAccountTokenCacheForTests } from '../../gh-account-token'
-import { clearGhCapabilityStateForTests } from '../../gh-capability-state'
 import { getPRCheckDetails } from './get-pr-check-details'
 import { prCheckLogTailCache } from './check-job-log-tails'
 
-const { spawnMock, resolverMock } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
-  resolverMock: vi.fn()
-}))
-vi.mock('node:child_process', async (original) => ({ ...(await original()), spawn: spawnMock }))
+const { resolverMock } = vi.hoisted(() => ({ resolverMock: vi.fn() }))
 vi.mock('../../github-api-repository', () => ({ resolveGitHubRepoExecution: resolverMock }))
 vi.mock('@quirky/process-host', async (original) => {
   const actual = await original<typeof ProcessHostModule>()
@@ -30,37 +25,23 @@ vi.mock('@quirky/process-host', async (original) => {
     }
   }
 })
-const children: ChildProcess[] = []
 const captures: {
   spec: Parameters<typeof ProcessHostModule.runProcess>[0] & { args: readonly string[] }
   startedAt: number
 }[] = []
 const repo = { owner: 'acme', repo: 'widgets', host: 'github.com' }
 
+installFakeProcessHooks({ drainMs: 0 })
+
 describe('full check details snapshot before admission', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    children.length = 0
     captures.length = 0
-    clearGhAccountTokenCacheForTests()
-    clearGhCapabilityStateForTests()
-    prCheckLogTailCache.clear()
     resolverMock.mockReset().mockResolvedValue({ ownerRepo: repo, ghOptions: { env: {} } })
     spawnMock.mockReset().mockImplementation(() => {
       const child = createFakeSpawnedChild(children.length + 800)
       children.push(child)
       return child
     })
-  })
-  afterEach(async () => {
-    for (const child of children) {
-      child.emit('close', 0, null)
-    }
-    await vi.advanceTimersByTimeAsync(0)
-    expect(vi.getTimerCount()).toBe(0)
-    vi.unstubAllEnvs()
-    vi.useRealTimers()
-    vi.restoreAllMocks()
   })
 
   it('uses queued A for metadata and both parser children, isolates B, and warms only restored A', async () => {
@@ -104,7 +85,7 @@ describe('full check details snapshot before admission', () => {
     spawnMock.mockImplementation((_program: string, argv: string[], spawnOptions: SpawnOptions) => {
       const child = createFakeSpawnedChild(children.length + 800)
       children.push(child)
-      const endpoint = argv.find((arg) => arg.startsWith('repos/')) ?? ''
+      const endpoint = endpointOf(argv)
       if (argv.includes('--help')) {
         queueMicrotask(() => completeFakeSpawn(child, { stdout: '--user' }))
       } else if (argv[0] === 'auth') {

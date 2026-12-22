@@ -1,5 +1,6 @@
 import type { MountAdapter } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const WORKTREE = 'repo-9::/w'
 
@@ -16,12 +17,7 @@ const BRANCH_COMPARE = {
   entries: []
 }
 
-/**
- * The review screen's three loaders, mounted as the plain async senders they are. `scope` picks the
- * diff arm: a worktree item asks `git.diff`, a branch item asks `git.branchDiff` from the compare
- * summary above. Text diffs are deliberately not scripted — highlighting them reaches `lowlight`,
- * which the module loader refuses as an unspecified native dependency.
- */
+/** No text diffs: highlighting reaches `lowlight`, which the loader refuses. */
 export function diffReviewMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -57,21 +53,19 @@ export function diffReviewMountAdapters(
         }
       }
       return {
-        action(name, args) {
-          if (name === 'snapshot') {
-            return loaders.loadMobileDiffReviewSnapshot(client, WORKTREE).then((value) => {
+        action: actionTable('diff review action', {
+          snapshot: () =>
+            loaders.loadMobileDiffReviewSnapshot(client, WORKTREE).then((value) => {
               snapshot = value
               return value
-            })
-          }
-          if (name === 'branch-compare') {
-            return loaders.loadMobileDiffReviewBranchCompare(client, WORKTREE).then((value) => {
+            }),
+          'branch-compare': () =>
+            loaders.loadMobileDiffReviewBranchCompare(client, WORKTREE).then((value) => {
               branchCompare = value
               return value
-            })
-          }
-          if (name === 'diff') {
-            return loaders
+            }),
+          diff: (args) =>
+            loaders
               .loadMobileDiffReviewDiff({
                 client,
                 worktreeId: WORKTREE,
@@ -88,9 +82,7 @@ export function diffReviewMountAdapters(
                 diff = value
                 return value
               })
-          }
-          throw new Error(`Unknown diff review action: ${name}`)
-        },
+        }),
         state: () => ({ snapshot, branchCompare, diff }),
         dispose: () => {}
       }

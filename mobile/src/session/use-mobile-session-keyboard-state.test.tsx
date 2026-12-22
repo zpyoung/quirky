@@ -1,19 +1,15 @@
 // @vitest-environment happy-dom
-import { createElement, type Dispatch, type SetStateAction } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type Dispatch, type SetStateAction } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SoftKeyboardState } from '../platform/keyboard-occlusion'
+import { mountHookAsync } from '../test-support/mounted-react'
 import type { RouteHandoff } from '../navigation/route-handoff'
 import type { CustomKey } from '../terminal/terminal-custom-keys'
 
 const harness = vi.hoisted(() => {
   const keyboard: SoftKeyboardState = { height: 0, visible: false }
-  const deleteCustomKey: { current: ((key: CustomKey) => Promise<void>) | null } = {
-    current: null
-  }
   return {
     keyboard,
-    deleteCustomKey,
     notifyKeyboardVisibility: vi.fn<(visible: boolean) => void>(),
     notifyTerminalFrameHeight: vi.fn<(height: number) => void>(),
     setKeyboardHeight: vi.fn<Dispatch<SetStateAction<number>>>(),
@@ -55,8 +51,8 @@ const router: RouteHandoff = {
   setParams: () => {}
 }
 
-function Harness(): null {
-  const { handleDeleteCustomKey } = useMobileSessionKeyboardState({
+function useKeyboardScreen() {
+  return useMobileSessionKeyboardState({
     hostId: 'host-1',
     worktreeId: 'wt-1',
     router,
@@ -79,26 +75,9 @@ function Harness(): null {
     viewportMeasuredRef: { current: false },
     viewportRef: { current: null }
   })
-  harness.deleteCustomKey.current = handleDeleteCustomKey
-  return null
 }
 
-async function mount(): Promise<ReactTestRenderer> {
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
-  await act(async () => {
-    rendered.tree = create(createElement(Harness))
-  })
-  if (rendered.tree === null) {
-    throw new Error('the harness did not mount')
-  }
-  return rendered.tree
-}
-
-async function rerender(tree: ReactTestRenderer): Promise<void> {
-  await act(async () => {
-    tree.update(createElement(Harness))
-  })
-}
+const mount = () => mountHookAsync(useKeyboardScreen, undefined)
 
 describe('what the session screen hears about the keyboard', () => {
   beforeEach(() => {
@@ -109,14 +88,14 @@ describe('what the session screen hears about the keyboard', () => {
   })
 
   it('lifts by the height the seam reports and drops back when it closes', async () => {
-    const tree = await mount()
+    const hook = await mount()
     harness.keyboard = { height: 336, visible: true }
-    await rerender(tree)
+    await hook.rerenderAsync(undefined)
     expect(harness.setKeyboardHeight).toHaveBeenLastCalledWith(336)
     expect(harness.notifyKeyboardVisibility).toHaveBeenLastCalledWith(true)
 
     harness.keyboard = { height: 0, visible: false }
-    await rerender(tree)
+    await hook.rerenderAsync(undefined)
     expect(harness.setKeyboardHeight).toHaveBeenLastCalledWith(0)
     expect(harness.notifyKeyboardVisibility).toHaveBeenLastCalledWith(false)
   })
@@ -125,9 +104,9 @@ describe('what the session screen hears about the keyboard', () => {
     // A floating keyboard reports no occlusion, so the dock needs no lift. Refitting on that height
     // change would reflow the desktop PTY on every keyboard open, which is the reflow the
     // visibility flag exists to defer.
-    const tree = await mount()
+    const hook = await mount()
     harness.keyboard = { height: 0, visible: true }
-    await rerender(tree)
+    await hook.rerenderAsync(undefined)
     expect(harness.notifyKeyboardVisibility).toHaveBeenLastCalledWith(true)
     expect(harness.setKeyboardHeight.mock.calls.every(([height]) => height === 0)).toBe(true)
   })
@@ -144,18 +123,18 @@ describe('removing a custom shortcut from the session sheet', () => {
   it('keeps the key on screen when the store refuses the removal', async () => {
     harness.removeCustomKey.mockRejectedValue(new Error('refused'))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await mount()
+    const hook = await mount()
     await act(async () => {
-      await harness.deleteCustomKey.current?.(key)
+      await hook.current.handleDeleteCustomKey(key)
     })
     expect(harness.setCustomKeys).not.toHaveBeenCalled()
   })
 
   it('shows the list the store took once the removal lands', async () => {
     harness.removeCustomKey.mockResolvedValue([])
-    await mount()
+    const hook = await mount()
     await act(async () => {
-      await harness.deleteCustomKey.current?.(key)
+      await hook.current.handleDeleteCustomKey(key)
     })
     expect(harness.removeCustomKey).toHaveBeenCalledWith('custom-1')
     expect(harness.setCustomKeys).toHaveBeenCalledWith([])

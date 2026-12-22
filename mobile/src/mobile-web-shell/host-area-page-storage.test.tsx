@@ -8,8 +8,8 @@
  * only workspace-scoped keys in `page-storage-keys.ts`; `init` carries none of them for this page,
  * which reads each from the shell when it opens that workspace.
  */
-import { act, create } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const store = vi.hoisted(() => new Map<string, string>())
 // Writes wait here until a case lands them, as a native store's queue holds them.
@@ -40,7 +40,8 @@ vi.mock('../transport/host-store', () => ({
 }))
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { usePageHostSnapshot, type PageHostSnapshotView } from './use-page-host-snapshot'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { usePageHostSnapshot } from './use-page-host-snapshot'
 import { createFakeBridgePortPair } from './bridge/bridge-port-pair-test-harness'
 import { storageReadParamsSchema, storageReadResultSchema } from './bridge/bridge-native-verbs'
 import pageAsyncStorage, { publishPageStorage } from './bridge/page-async-storage'
@@ -64,31 +65,17 @@ function persisted(): void {
   }
 }
 
-const mounted: ReturnType<typeof create>[] = []
-
-afterEach(() => {
-  act(() => {
-    for (const tree of mounted.splice(0)) {
-      tree.unmount()
-    }
-  })
-})
-
-async function snapshotFor(routePathname: string, hostArea: boolean) {
-  const held: { view: PageHostSnapshotView | null } = { view: null }
-  function Probe() {
-    held.view = usePageHostSnapshot('host-a', routePathname, hostArea)
-    return null
-  }
-  await act(async () => {
-    mounted.push(create(<Probe />))
-  })
+async function mountSnapshot(routePathname: string, hostArea: boolean) {
+  const hook = await mountHookAsync(
+    () => usePageHostSnapshot('host-a', routePathname, hostArea),
+    undefined
+  )
   await act(async () => {})
-  if (held.view === null) {
-    throw new Error('nothing mounted')
-  }
-  return held.view
+  return hook
 }
+
+const snapshotFor = async (routePathname: string, hostArea: boolean) =>
+  (await mountSnapshot(routePathname, hostArea)).current
 
 /** The shell as `MobileWebShellScreen` wires it, and the page as the web entry publishes it. */
 async function hostAreaPage() {
@@ -143,13 +130,9 @@ beforeEach(async () => {
 
 describe('the per-workspace keys of a host-area page', () => {
   it('keeps unmounted workspace writes readable until native persistence settles', async () => {
-    const detail = await snapshotFor('/h/host-a/session/wt-1', false)
-    detail.writeStorage(CHAT_TABS, '["pending"]')
-    act(() => {
-      for (const tree of mounted.splice(0)) {
-        tree.unmount()
-      }
-    })
+    const detail = await mountSnapshot('/h/host-a/session/wt-1', false)
+    detail.current.writeStorage(CHAT_TABS, '["pending"]')
+    detail.unmount()
     expect(store.get(CHAT_TABS)).toBe('["tab-1"]')
     expect(await readMirroredKeyOrStore(CHAT_TABS)).toBe('["pending"]')
     await act(async () => persisted())

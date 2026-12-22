@@ -1,22 +1,20 @@
-beforeEach(() => {
-  _internals.resetCachesForTests()
-})
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentHookServer, _internals } from './server'
 import { makePaneKey } from '../../shared/stable-pane-id'
-import {
-  buildBody,
-  PANE,
-  GOOD_PANE,
-  type AgentHookServerCacheInternals
-} from './server.test-fixtures'
+import { PANE, GOOD_PANE, type AgentHookServerCacheInternals } from './server.test-fixtures'
+import { postHook, relayStatus, statusRow } from './hook-status-row-fixture'
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+const WORKING = { state: 'working', agentType: 'claude' } as const
+
+beforeEach(() => {
+  _internals.resetCachesForTests()
 })
 
 describe('AgentHookServer listener replay', () => {
@@ -27,30 +25,15 @@ describe('AgentHookServer listener replay', () => {
     server.subscribeStatusChanges(first)
     server.subscribeStatusChanges(second)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, WORKING)
 
-    expect(first).toHaveBeenCalledWith([
-      expect.objectContaining({
-        state: 'working',
-        receivedAt: expect.any(Number),
-        observedInCurrentRuntime: true
-      })
-    ])
-    expect(second).toHaveBeenCalledWith([
-      expect.objectContaining({
-        state: 'working',
-        receivedAt: expect.any(Number),
-        observedInCurrentRuntime: true
-      })
-    ])
+    const live = expect.objectContaining({
+      state: 'working',
+      receivedAt: expect.any(Number),
+      observedInCurrentRuntime: true
+    })
+    expect(first).toHaveBeenCalledWith([live])
+    expect(second).toHaveBeenCalledWith([live])
   })
 
   it('notifies provider-session subscribers without changing status listener arguments', () => {
@@ -94,15 +77,7 @@ describe('AgentHookServer listener replay', () => {
     server.setListener(rendererListener)
     server.setListener(null)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, WORKING)
 
     expect(statusChangeListener).toHaveBeenCalledTimes(1)
     expect(rendererListener).not.toHaveBeenCalled()
@@ -110,15 +85,7 @@ describe('AgentHookServer listener replay', () => {
 
   it('marks listener replay callbacks as replayed', () => {
     const server = new AgentHookServer()
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', prompt: 'cached task', agentType: 'codex' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, { state: 'working', prompt: 'cached task', agentType: 'codex' })
 
     const listener = vi.fn()
     server.setListener(listener)
@@ -140,15 +107,7 @@ describe('AgentHookServer listener replay', () => {
     server.subscribeStatusChanges(remaining)
 
     unsubscribe()
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, WORKING)
 
     expect(removed).not.toHaveBeenCalled()
     expect(remaining).toHaveBeenCalledWith([
@@ -164,25 +123,9 @@ describe('AgentHookServer listener replay', () => {
     const listener = vi.fn()
     server.subscribeStatusChanges(listener)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, WORKING)
     server.dropStatusEntry(PANE)
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, WORKING)
     server.clearPaneState(PANE)
 
     expect(listener).toHaveBeenNthCalledWith(2, [])
@@ -191,28 +134,15 @@ describe('AgentHookServer listener replay', () => {
 
   it('evicts only the matching persisted status identity', () => {
     const server = new AgentHookServer()
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        providerSession: { key: 'session_id', id: 'resume-me' },
-        payload: { state: 'done', prompt: 'old run', agentType: 'claude' }
-      },
-      'conn-1'
+    relayStatus(
+      server,
+      { state: 'done', prompt: 'old run', agentType: 'claude' },
+      { providerSession: { key: 'session_id', id: 'resume-me' } }
     )
     const old = server.getStatusSnapshot()[0]
     expect(old).toBeDefined()
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', prompt: 'new run', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, { state: 'working', prompt: 'new run', agentType: 'claude' })
     server.dropPersistedStatusEntry({
       paneKey: old!.paneKey,
       receivedAt: old!.receivedAt,
@@ -224,15 +154,10 @@ describe('AgentHookServer listener replay', () => {
     // A matching eviction follows ordinary dismissal semantics, including
     // preserving a resumable provider session for the still-live TUI.
     const resumed = new AgentHookServer()
-    resumed.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        providerSession: { key: 'session_id', id: 'resume-me' },
-        payload: { state: 'done', prompt: 'old run', agentType: 'claude' }
-      },
-      'conn-1'
+    relayStatus(
+      resumed,
+      { state: 'done', prompt: 'old run', agentType: 'claude' },
+      { providerSession: { key: 'session_id', id: 'resume-me' } }
     )
     const resumedIdentity = resumed.getStatusSnapshot()[0]!
     expect(
@@ -252,15 +177,7 @@ describe('AgentHookServer listener replay', () => {
     // Runtime-sync and recovery entries stamp updatedAt with Date.now()/capturedAt, which is
     // at or after main's receivedAt; the eviction must still land for those rows.
     const server = new AgentHookServer()
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'done', prompt: 'run', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, { state: 'done', prompt: 'run', agentType: 'claude' })
     const entry = server.getStatusSnapshot()[0]!
     expect(
       server.dropPersistedStatusEntry({
@@ -272,16 +189,8 @@ describe('AgentHookServer listener replay', () => {
 
     // A different turn never matches, whatever the receivedAt relationship.
     const other = new AgentHookServer()
-    other.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'done', prompt: 'run', agentType: 'claude' }
-      },
-      'conn-1'
-    )
-    const otherEntry = other.getStatusSnapshot()[0]!
+    relayStatus(other, { state: 'done', prompt: 'run', agentType: 'claude' })
+    const otherEntry = statusRow(other)
     expect(
       other.dropPersistedStatusEntry({
         paneKey: otherEntry.paneKey,
@@ -332,15 +241,7 @@ describe('AgentHookServer listener replay', () => {
     const listener = vi.fn()
     server.setPaneStatusClearListener(listener)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relayStatus(server, WORKING)
     server.clearPaneState(PANE)
     server.clearPaneState(PANE)
 
@@ -472,15 +373,7 @@ describe('AgentHookServer listener replay', () => {
     const secondServer = new AgentHookServer()
     try {
       await firstServer.start({ env: 'production', userDataPath: dir })
-      firstServer.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', agentType: 'claude' }
-        },
-        'conn-1'
-      )
+      relayStatus(firstServer, WORKING)
       firstServer.flushStatusPersistSync()
       firstServer.stop()
 
@@ -507,20 +400,7 @@ describe('AgentHookServer listener replay', () => {
       expect(env.QUIRKY_AGENT_HOOK_PORT).toBeTruthy()
       expect(env.QUIRKY_AGENT_HOOK_TOKEN).toBeTruthy()
 
-      const response = await fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-        },
-        body: JSON.stringify(
-          buildBody({
-            hook_event_name: 'UserPromptSubmit',
-            prompt: 'replay me'
-          })
-        )
-      })
-      expect(response.status).toBe(204)
+      await postHook(server, { hook_event_name: 'UserPromptSubmit', prompt: 'replay me' })
 
       const listener = vi.fn()
       server.setListener(listener)

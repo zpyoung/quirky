@@ -17,7 +17,10 @@ import type {
   GitHubPRFileContents
 } from '../../../../../shared/github/pull-request-types'
 import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import { evictPRFileContentRequest, loadPRFileContents } from '../cache/file-content'
+import {
+  evictPRFileContentRequest,
+  loadPRFileContents
+} from '@/components/github/work-item-detail/file-content'
 
 // Why: the local IPC path carries no timeout, so a wedged host would leave the section spinning
 // forever with no error and therefore no retry button. Above the 30s remote RPC timeout so a

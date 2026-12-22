@@ -25,7 +25,7 @@ import {
 import { createPiBoltStandIn, type PiBoltStandIn } from './helpers/plugin-agent-stub'
 import { expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
-import { SUPPORTED, test as claudeTest } from './helpers/structured-claude-stub'
+import { test as claudeTest } from './helpers/structured-claude-stub'
 
 const test = claudeTest.extend<{ standIn: PiBoltStandIn }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
@@ -195,8 +195,6 @@ function readWindow(app: ElectronApplication, windowId: number, code: string): P
 }
 
 test.describe('plugin chat views', () => {
-  test.skip(!SUPPORTED, 'the stand-in wrappers are POSIX-only')
-
   test('allow Pi-Bolt’s view, chat in it, and choose or leave it', async ({
     claudeStub,
     standIn,

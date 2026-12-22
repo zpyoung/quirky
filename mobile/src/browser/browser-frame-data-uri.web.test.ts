@@ -1,7 +1,4 @@
-// The encoder the page really runs. A bare `buffer` specifier reaches Node's builtin under vitest,
-// which encodes in C++; the page bundle resolves it to this shim, which encodes in JS and is
-// roughly twenty times slower on a frame-sized buffer. Measuring against the builtin would put the
-// cost of the re-encode an order of magnitude below what a phone pays for it.
+// The JS shim the page bundle resolves; Node's builtin `buffer` is ~20x faster and would mislead.
 import { Buffer } from 'buffer/index.js'
 import { describe, expect, it } from 'vitest'
 import {
@@ -11,10 +8,9 @@ import {
 import { createBrowserFrameDataUri } from './browser-frame-data-uri'
 import { createBrowserFrameDataUri as createBrowserFrameDataUriOnWeb } from './browser-frame-data-uri.web'
 
-/** The phone's own mobile-mode frame, near the p50 a real screencast produced at quality 72. */
 const FRAME_BYTES = 45_815
 
-/** High entropy, as a JPEG is: a run of zeros would encode at a speed no frame ever sees. */
+// High entropy, as a JPEG is.
 function makeImageBytes(byteLength: number): Uint8Array {
   const bytes = new Uint8Array(byteLength)
   let state = 0x9e37_79b9
@@ -54,8 +50,7 @@ describe('the browser frame data URI', () => {
     )
   })
 
-  // The oracle for "it did not re-encode": a frame whose two halves disagree, which the bridge
-  // never produces. A web sibling that encoded `image` anyway would answer the native string.
+  // A frame whose halves disagree shows that the web sibling did not re-encode `image`.
   it('uses the base64 the bridge carried rather than the bytes beside it', () => {
     const uri = createBrowserFrameDataUriOnWeb(makeFrame(makeImageBytes(64), 'Y2FycmllZA=='))
 
@@ -77,14 +72,12 @@ describe('the browser frame data URI', () => {
     const reEncode = (): string => `data:image/jpeg;base64,${Buffer.from(image).toString('base64')}`
     const carried = (): string => createBrowserFrameDataUriOnWeb(makeFrame(image, b64))
 
-    // Both warmed in the same harness before either is timed, so neither pays for a cold JIT.
     millisecondsPerFrame(reEncode, 20)
     millisecondsPerFrame(carried, 20)
     const reEncodeMs = millisecondsPerFrame(reEncode, frames)
     const carriedMs = millisecondsPerFrame(carried, frames)
 
-    // Loose on purpose: the measured gap is three orders of magnitude, and a bound near it would
-    // make a shared CI runner's noise a red build rather than a finding.
+    // loose on purpose: the real gap is three orders of magnitude and CI runners are noisy
     expect(carriedMs).toBeLessThan(reEncodeMs / 10)
   })
 })

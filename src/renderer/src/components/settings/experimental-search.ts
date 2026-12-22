@@ -1,184 +1,79 @@
 import type { SettingsSearchEntry } from './settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 import { getNewWorktreeCardStyleSearchEntry } from './new-worktree-card-style-search-entry'
 import { getTerminalDockExperimentalSearchEntry } from './fork-terminal-dock/terminal-dock-experimental-search-entry'
 import { getEphemeralVmsSearchEntry } from './ephemeral-vms-search'
 
 export const getExperimentalPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
-    {
-      title: translate('auto.components.settings.experimental.search.87d99e634b', 'Pet'),
-      description: translate(
-        'auto.components.settings.experimental.search.6b5a56ac35',
-        'Floating animated pet in the bottom-right corner.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.0d24759f14',
-          'experimental'
-        ),
-        ...translateSearchKeyword('auto.components.settings.experimental.search.051203d37c', 'pet'),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.b54cea709b',
-          'sidekick'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.2a33975d72',
-          'mascot'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.9f5609bfb8',
-          'overlay'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.65df471ab2',
-          'animated'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.791fefc0b0',
-          'corner'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.9af7a518db',
-          'character'
-        )
-      ]
-    },
+    catalogEntry('auto.components.settings.experimental.search.', {
+      title: ['87d99e634b', 'Pet'],
+      description: ['6b5a56ac35', 'Floating animated pet in the bottom-right corner.'],
+      keywords: {
+        '0d24759f14': 'experimental',
+        '051203d37c': 'pet',
+        b54cea709b: 'sidekick',
+        '2a33975d72': 'mascot',
+        '9f5609bfb8': 'overlay',
+        '65df471ab2': 'animated',
+        '791fefc0b0': 'corner',
+        '9af7a518db': 'character'
+      }
+    }),
     getTerminalDockExperimentalSearchEntry(),
-    {
-      title: translate(
-        'auto.components.settings.experimental.search.agentDashboard.title',
-        'Agent Dashboard'
-      ),
-      description: translate(
-        'auto.components.settings.experimental.search.agentDashboard.description',
+    catalogEntry('auto.components.settings.experimental.search.agentDashboard.', {
+      title: ['title', 'Agent Dashboard'],
+      description: [
+        'description',
         'Kanban board for monitoring agents across worktrees, in-window or as a pop-out.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.0d24759f14',
-          'experimental'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentDashboard.agent',
-          'agent'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentDashboard.dashboard',
-          'dashboard'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentDashboard.kanban',
-          'kanban'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentDashboard.popout',
-          'pop-out'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentDashboard.board',
-          'board'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentDashboard.inWindow',
-          'in-window'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentDashboard.worktrees',
-          'worktrees'
-        )
-      ]
-    },
-    {
-      title: translate(
-        'auto.components.settings.experimental.search.9e4ddf776d',
-        'Terminal attention'
-      ),
-      description: translate(
-        'auto.components.settings.experimental.search.11877246fc',
+      ],
+      keywords: {
+        'auto.components.settings.experimental.search.0d24759f14': 'experimental',
+        agent: 'agent',
+        dashboard: 'dashboard',
+        kanban: 'kanban',
+        popout: 'pop-out',
+        board: 'board',
+        inWindow: 'in-window',
+        worktrees: 'worktrees'
+      }
+    }),
+    catalogEntry('auto.components.settings.experimental.search.', {
+      title: ['9e4ddf776d', 'Terminal attention'],
+      description: [
+        '11877246fc',
         'Persistent pane highlight for terminal bell and agent-completion events.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.0d24759f14',
-          'experimental'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.9bb3bd5098',
-          'terminal'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.01567f19ca',
-          'attention'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.268e99d957',
-          'highlight'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.edc49480a1',
-          'pane'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.8facf10138',
-          'bell'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.7695fd30e9',
-          'notification'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.5f067ba0f9',
-          'agent'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.f10d307468',
-          'completion'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.7b79081695',
-          'unread'
-        )
-      ]
-    },
-    {
-      title: translate(
-        'auto.components.settings.experimental.search.agentHibernation.title',
-        'Agent sleep'
-      ),
-      description: translate(
-        'auto.components.settings.experimental.search.agentHibernation.description',
+      ],
+      keywords: {
+        '0d24759f14': 'experimental',
+        '9bb3bd5098': 'terminal',
+        '01567f19ca': 'attention',
+        '268e99d957': 'highlight',
+        edc49480a1: 'pane',
+        '8facf10138': 'bell',
+        '7695fd30e9': 'notification',
+        '5f067ba0f9': 'agent',
+        f10d307468: 'completion',
+        '7b79081695': 'unread'
+      }
+    }),
+    catalogEntry('auto.components.settings.experimental.search.agentHibernation.', {
+      title: ['title', 'Agent sleep'],
+      description: [
+        'description',
         'Stops idle background agent terminals after the configured idle window and resumes supported sessions when opened again. Agent sleep preserves launch options for agents started by Quirky; manually started agents may resume with current Quirky defaults.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.0d24759f14',
-          'experimental'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentHibernation.agent',
-          'agent'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentHibernation.agents',
-          'agents'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentHibernation.sleep',
-          'sleep'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentHibernation.minutes',
-          'minutes'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.experimental.search.agentHibernation.terminal',
-          'terminal'
-        )
-      ]
-    },
+      ],
+      keywords: {
+        'auto.components.settings.experimental.search.0d24759f14': 'experimental',
+        agent: 'agent',
+        agents: 'agents',
+        sleep: 'sleep',
+        minutes: 'minutes',
+        terminal: 'terminal'
+      }
+    }),
     getNewWorktreeCardStyleSearchEntry(),
     getEphemeralVmsSearchEntry()
   ]

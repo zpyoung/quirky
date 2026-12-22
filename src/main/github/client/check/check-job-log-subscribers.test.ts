@@ -1,54 +1,36 @@
-import type { ChildProcess } from 'node:child_process'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  completeFakeSpawn,
-  createFakeSpawnedChild
-} from '../../../../shared/__fixtures__/fake-spawned-child'
+  spawnMock,
+  signalMock,
+  forceMock,
+  children,
+  spawnChild,
+  endpointOf,
+  installFakeProcessHooks,
+  completedJobsPayload
+} from './check-process-fixture'
+import type { ChildProcess } from 'node:child_process'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { completeFakeSpawn } from '../../../../shared/__fixtures__/fake-spawned-child'
 import { attachLogFixture, failedLogJob } from './check-job-log-test-fixture'
 import { prCheckLogTailCache } from './check-job-log-tails'
 import { createCheckDetailsAdmissionLifetime } from './check-details-admission-lifetime'
 import { getPRCheckDetails } from './get-pr-check-details'
-const { spawnMock, signalMock, forceMock, resolverMock } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
-  signalMock: vi.fn(),
-  forceMock: vi.fn(),
-  resolverMock: vi.fn()
-}))
-vi.mock('node:child_process', async (original) => ({ ...(await original()), spawn: spawnMock }))
-vi.mock('@quirky/process-host/process-tree-termination', () => ({
-  signalProcessTree: signalMock,
-  forceTerminateProcessTree: forceMock
-}))
+import { resolveGhAccountToken } from '../../gh-account-token'
+import { getGhMultiAccountCapability } from '../../gh-capability-state'
+
+const { resolverMock } = vi.hoisted(() => ({ resolverMock: vi.fn() }))
 vi.mock('../../github-api-repository', () => ({ resolveGitHubRepoExecution: resolverMock }))
-const children: ChildProcess[] = []
-function spawn(): ChildProcess {
-  const child = createFakeSpawnedChild(children.length + 100)
-  child.kill = vi.fn(() => false)
-  children.push(child)
-  return child
-}
+installFakeProcessHooks()
+
+const attachOne = (settings?: Parameters<typeof attachLogFixture>[1]) =>
+  attachLogFixture([failedLogJob()], settings)
+
 describe('independent readers and positively closed retirement', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    children.length = 0
-    spawnMock.mockReset().mockImplementation(spawn)
-    signalMock.mockReset().mockResolvedValue(false)
-    forceMock.mockReset().mockResolvedValue(false)
-    prCheckLogTailCache.clear()
     resolverMock.mockReset().mockResolvedValue({
       ownerRepo: { owner: 'acme', repo: 'widgets' },
       ghOptions: { cwd: '/folder', env: { GH_TOKEN: 'fixture-token' } }
     })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-  })
-  afterEach(async () => {
-    for (const child of children) {
-      child.emit('close', 0, null)
-    }
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(vi.getTimerCount()).toBe(0)
-    vi.useRealTimers()
-    vi.restoreAllMocks()
   })
   it.each(['creator', 'follower'])(
     'cancels the %s alone without stopping the remaining reader',
@@ -89,8 +71,8 @@ describe('independent readers and positively closed retirement', () => {
   it('keeps a last-detach tombstone through unverified grace, then replaces only after close', async () => {
     const creator = new AbortController(),
       follower = new AbortController()
-    const a = attachLogFixture([failedLogJob()], { controller: creator }).catch(() => {})
-    const b = attachLogFixture([failedLogJob()], { controller: follower }).catch(() => {})
+    const a = attachOne({ controller: creator }).catch(() => {})
+    const b = attachOne({ controller: follower }).catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     creator.abort()
     follower.abort()
@@ -104,7 +86,7 @@ describe('independent readers and positively closed retirement', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(children).toHaveLength(2)
     children[0].emit('close', null, 'SIGKILL')
-    const joiner = attachLogFixture([failedLogJob()])
+    const joiner = attachOne()
     await vi.advanceTimersByTimeAsync(0)
     expect(children).toHaveLength(2)
     completeFakeSpawn(children[1], { stdout: 'replacement' })
@@ -113,7 +95,7 @@ describe('independent readers and positively closed retirement', () => {
   })
   it('bounds retiring joiners by their own deadline and does not start background replacements', async () => {
     const creator = new AbortController()
-    const initial = attachLogFixture([failedLogJob()], { controller: creator }).catch(() => {})
+    const initial = attachOne({ controller: creator }).catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     creator.abort()
     await initial
@@ -125,9 +107,7 @@ describe('independent readers and positively closed retirement', () => {
     expect(jobs[0]).toMatchObject({ logState: 'not_requested', logTail: null })
     const aborted = new AbortController()
     aborted.abort()
-    await expect(attachLogFixture([failedLogJob()], { controller: aborted })).rejects.toMatchObject(
-      { name: 'AbortError' }
-    )
+    await expect(attachOne({ controller: aborted })).rejects.toMatchObject({ name: 'AbortError' })
     children[0].emit('close', null, 'SIGKILL')
     await vi.advanceTimersByTimeAsync(0)
     expect(children).toHaveLength(1)
@@ -138,15 +118,13 @@ describe('independent readers and positively closed retirement', () => {
       follower = new AbortController()
     const add = vi.spyOn(follower.signal, 'addEventListener'),
       remove = vi.spyOn(follower.signal, 'removeEventListener')
-    const first = attachLogFixture([failedLogJob()], { controller: creator })
-    const second = attachLogFixture([failedLogJob()], { controller: follower }).catch(() => {})
+    const first = attachOne({ controller: creator })
+    const second = attachOne({ controller: follower }).catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     follower.abort()
     await second
     const before = children.length
-    await expect(
-      attachLogFixture([failedLogJob()], { controller: follower })
-    ).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(attachOne({ controller: follower })).rejects.toMatchObject({ name: 'AbortError' })
     expect(children).toHaveLength(before)
     expect(remove.mock.calls.filter((call) => call[0] === 'abort').length).toBe(
       add.mock.calls.filter((call) => call[0] === 'abort').length
@@ -168,9 +146,9 @@ describe('independent readers and positively closed retirement', () => {
     expect(jobs[0]).toMatchObject({ logState: 'not_requested', logTail: null })
   })
   it('an earlier follower deadline departs independently; a later follower cannot extend shared work', async () => {
-    const first = attachLogFixture([failedLogJob()], { deadlineAt: Date.now() + 1000 })
+    const first = attachOne({ deadlineAt: Date.now() + 1000 })
     const firstReject = expect(first).rejects.toMatchObject({ name: 'AbortError' })
-    const earlier = attachLogFixture([failedLogJob()], { deadlineAt: Date.now() + 100 })
+    const earlier = attachOne({ deadlineAt: Date.now() + 100 })
     const earlierReject = expect(earlier).rejects.toMatchObject({ name: 'AbortError' })
     const laterJobs = [failedLogJob()]
     const later = attachLogFixture(laterJobs, { deadlineAt: Date.now() + 2000 })
@@ -187,25 +165,15 @@ describe('independent readers and positively closed retirement', () => {
   it('four retained shared creators prevent a fifth admitted log at unverified grace', async () => {
     const logs: ChildProcess[] = []
     spawnMock.mockImplementation((_program, argv: string[]) => {
-      const child = spawn()
-      const endpoint = argv.find((arg) => arg.startsWith('repos/')) ?? ''
+      const child = spawnChild()
+      const endpoint = endpointOf(argv)
       if (endpoint.endsWith('/logs')) {
         logs.push(child)
       } else {
         const id = Number(endpoint.match(/runs\/(\d+)/)?.[1])
         queueMicrotask(() =>
           completeFakeSpawn(child, {
-            stdout: JSON.stringify({
-              jobs: [
-                {
-                  id,
-                  name: 'job',
-                  status: 'completed',
-                  conclusion: 'failure',
-                  completed_at: 'done'
-                }
-              ]
-            })
+            stdout: completedJobsPayload(id)
           })
         )
       }
@@ -242,5 +210,140 @@ describe('independent readers and positively closed retirement', () => {
     expect(logs).toHaveLength(5)
     fifthController.abort()
     await fifth
+  })
+})
+
+describe('shared log auth prerequisite retirement', () => {
+  it('keeps the creator permit through signal-less help to token after every reader departs', async () => {
+    const options = {
+      cwd: '/folder',
+      host: 'github.com',
+      ghAccount: { host: 'github.com', user: 'Alice' },
+      env: {}
+    }
+    const creator = new AbortController(),
+      follower = new AbortController()
+    const release = vi.fn(),
+      gate = createCheckDetailsAdmissionLifetime(release)
+    const a = attachOne({
+      options,
+      controller: creator,
+      retainUntil: gate.retainUntil
+    }).catch(() => {})
+    const b = attachOne({ options, controller: follower }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    expect(children).toHaveLength(1)
+    expect(spawnMock.mock.calls[0][1]).toEqual(['auth', 'token', '--help'])
+    creator.abort()
+    follower.abort()
+    await Promise.all([a, b])
+    gate.finish()
+    expect(release).not.toHaveBeenCalled()
+    completeFakeSpawn(children[0], { stdout: '--user' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(children).toHaveLength(2)
+    expect(spawnMock.mock.calls[1][1]).toContain('Alice')
+    children[1].emit('error', new Error('private token capture'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(release).not.toHaveBeenCalled()
+    children[1].emit('close', 1, null)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(release).toHaveBeenCalledOnce()
+    expect(spawnMock.mock.calls.filter((call) => call[1][0] === 'api')).toHaveLength(0)
+    expect(prCheckLogTailCache.size).toBe(0)
+  })
+
+  it('adopts an untracked pending help lifetime even after its result fails before close', async () => {
+    const target = { cwd: '/folder' }
+    const nowMs = Date.now()
+    const untracked = getGhMultiAccountCapability(target, nowMs)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(children).toHaveLength(1)
+    const independent = getGhMultiAccountCapability(target, nowMs)
+    const controller = new AbortController()
+    const release = vi.fn()
+    const gate = createCheckDetailsAdmissionLifetime(release)
+    const jobs = [failedLogJob()]
+    const result = attachLogFixture(jobs, {
+      options: { ...target, ghAccount: { host: 'github.com', user: 'Alice' }, env: {} },
+      controller,
+      retainUntil: gate.retainUntil
+    })
+    const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(children).toHaveLength(1)
+    controller.abort()
+    await rejected
+    gate.finish()
+    expect(release).not.toHaveBeenCalled()
+    expect(children[0].kill).not.toHaveBeenCalled()
+    children[0].emit('error', new Error('help delivery failed'))
+    await expect(untracked).resolves.toBe('unknown')
+    await expect(independent).resolves.toBe('unknown')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(release).not.toHaveBeenCalled()
+    expect(children).toHaveLength(1)
+    children[0].emit('close', 1, null)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(release).toHaveBeenCalledOnce()
+    children[0].emit('close', 1, null)
+    gate.finish()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(release).toHaveBeenCalledOnce()
+    expect(jobs[0]).toMatchObject({ logTail: null, logState: 'not_requested' })
+    expect(prCheckLogTailCache.size).toBe(0)
+    expect(signalMock).not.toHaveBeenCalled()
+    expect(forceMock).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('retains a late tracked join through help to token without cancelling an independent auth reader', async () => {
+    const target = { cwd: '/folder' }
+    const nowMs = Date.now()
+    const untracked = getGhMultiAccountCapability(target, nowMs)
+    await vi.advanceTimersByTimeAsync(0)
+    const independent = resolveGhAccountToken({ host: 'github.com', user: 'Bob' }, target, nowMs)
+    const controller = new AbortController()
+    const release = vi.fn()
+    const gate = createCheckDetailsAdmissionLifetime(release)
+    const jobs = [failedLogJob()]
+    const result = attachLogFixture(jobs, {
+      options: { ...target, ghAccount: { host: 'github.com', user: 'Alice' }, env: {} },
+      controller,
+      retainUntil: gate.retainUntil
+    })
+    const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(children).toHaveLength(1)
+    expect(spawnMock.mock.calls[0][1]).toEqual(['auth', 'token', '--help'])
+    controller.abort()
+    await rejected
+    gate.finish()
+    expect(release).not.toHaveBeenCalled()
+    completeFakeSpawn(children[0], { stdout: '--user' })
+    await expect(untracked).resolves.toBe('supported')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(children).toHaveLength(3)
+    const aliceIndex = spawnMock.mock.calls.findIndex((call) => call[1].includes('Alice'))
+    const bobIndex = spawnMock.mock.calls.findIndex((call) => call[1].includes('Bob'))
+    expect(aliceIndex).toBeGreaterThan(0)
+    expect(bobIndex).toBeGreaterThan(0)
+    expect(release).not.toHaveBeenCalled()
+    completeFakeSpawn(children[aliceIndex], { stdout: 'alice-fixture-token' })
+    // Physical close alone cannot release before the token/API continuation seals.
+    expect(release).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(release).toHaveBeenCalledOnce()
+    expect(children[bobIndex].kill).not.toHaveBeenCalled()
+    completeFakeSpawn(children[bobIndex], { stdout: 'bob-fixture-token' })
+    await expect(independent).resolves.toBe('bob-fixture-token')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(spawnMock.mock.calls.filter((call) => call[1][0] === 'api')).toHaveLength(0)
+    expect(jobs[0]).toMatchObject({ logTail: null, logState: 'not_requested' })
+    expect(prCheckLogTailCache.size).toBe(0)
+    expect(release).toHaveBeenCalledOnce()
+    expect(signalMock).not.toHaveBeenCalled()
+    expect(forceMock).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

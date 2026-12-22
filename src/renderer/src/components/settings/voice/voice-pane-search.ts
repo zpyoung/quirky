@@ -1,6 +1,7 @@
 import type { SettingsSearchEntry } from '../settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../settings-search-keywords'
+import { catalog, catalogEntry } from '../settings-search-catalog'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { isWebClientLocation } from '@/lib/web-client-location'
 
@@ -12,302 +13,204 @@ export const VOICE_SETTING_ANCHORS = {
 } as const
 
 // The OpenAI key row shows only on the Cloud tab once a key is saved, so the result lands on the model card.
-export const getOpenaiTranscriptionSearchEntry = createLocalizedCatalog(
-  (): SettingsSearchEntry => ({
+export const getOpenaiTranscriptionSearchEntry = createLocalizedCatalog((): SettingsSearchEntry =>
+  catalogEntry('auto.components.settings.voice.pane.search.', {
     targetSectionId: VOICE_SETTING_ANCHORS.speechModel,
-    title: translate(
-      'auto.components.settings.voice.pane.search.ffaa3efe7c',
-      'OpenAI transcription'
-    ),
-    description: translate(
-      'auto.components.settings.voice.pane.search.dcc7846641',
+    title: ['ffaa3efe7c', 'OpenAI transcription'],
+    description: [
+      'dcc7846641',
       'Configure the OpenAI API key used for cloud speech-to-text models.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.3d8b853963', 'speech'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.04c25a6fb0', 'openai'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.2d206de105', 'api key'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.f6e0dfa61c', 'cloud'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.322d457a0d',
-        'transcription'
-      )
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '3d8b853963': 'speech',
+      '10d45a9fce': 'stt',
+      '04c25a6fb0': 'openai',
+      '2d206de105': 'api key',
+      f6e0dfa61c: 'cloud',
+      '322d457a0d': 'transcription'
+    }
   })
 )
 
-export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
+export const getVoicePaneSearchEntries = catalog('auto.components.settings.voice.pane.search.', [
   {
-    title: translate('auto.components.settings.voice.pane.search.dictationTitle', 'Dictation'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.698376a38d',
-      'Master toggle for voice dictation features.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.3d8b853963', 'speech'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.e360027a65',
-        'microphone'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt')
-    ]
+    title: ['dictationTitle', 'Dictation'],
+    description: ['698376a38d', 'Master toggle for voice dictation features.'],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      '3d8b853963': 'speech',
+      e360027a65: 'microphone',
+      '10d45a9fce': 'stt'
+    }
   },
   {
-    title: translate('auto.components.settings.voice.pane.search.shortcutTitle', 'Shortcut'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.shortcutDescription',
-      'The key that starts dictation.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.shortcutKeyword',
-        'keyboard'
-      )
-    ]
+    title: ['shortcutTitle', 'Shortcut'],
+    description: ['shortcutDescription', 'The key that starts dictation.'],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      shortcutKeyword: 'keyboard'
+    }
   },
   {
     targetSectionId: VOICE_SETTING_ANCHORS.mode,
-    title: translate('auto.components.settings.voice.pane.search.d0c230c061', 'Dictation mode'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.748b33e531',
-      'Toggle or hold-to-talk dictation behavior.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.d86f5600da', 'mode'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.6fa48bcd41', 'toggle'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.064a9bd94a', 'hold'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.931b1a9e53',
-        'push to talk'
-      )
-    ]
+    title: ['d0c230c061', 'Dictation mode'],
+    description: ['748b33e531', 'Toggle or hold-to-talk dictation behavior.'],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      d86f5600da: 'mode',
+      '6fa48bcd41': 'toggle',
+      '064a9bd94a': 'hold',
+      '931b1a9e53': 'push to talk'
+    }
   },
   {
-    title: translate('auto.components.settings.voice.pane.search.microphoneTitle', 'Microphone'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.microphoneDescription',
-      'Choose which input device voice dictation uses.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.e360027a65',
-        'microphone'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.micInput', 'input'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.micDevice', 'device'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.micAirpods', 'airpods'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.micDefault',
-        'system default'
-      )
-    ]
+    title: ['microphoneTitle', 'Microphone'],
+    description: ['microphoneDescription', 'Choose which input device voice dictation uses.'],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      e360027a65: 'microphone',
+      micInput: 'input',
+      micDevice: 'device',
+      micAirpods: 'airpods',
+      micDefault: 'system default'
+    }
   },
   {
     targetSectionId: VOICE_SETTING_ANCHORS.language,
-    title: translate('auto.components.settings.voice.pane.search.9d83747eae', 'Dictation language'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.dictationLanguageDescription',
+    title: ['9d83747eae', 'Dictation language'],
+    description: [
+      'dictationLanguageDescription',
       'Tell the speech model which language you speak.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.dictationLanguageKeyword',
-        'language'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt')
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      dictationLanguageKeyword: 'language',
+      '10d45a9fce': 'stt'
+    }
   },
   {
-    title: translate('auto.components.settings.voice.pane.search.vocabularyTitle', 'Vocabulary'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.vocabularyDescription',
+    title: ['vocabularyTitle', 'Vocabulary'],
+    description: [
+      'vocabularyDescription',
       'Names and code terms dictation spells your way, for you or for one repo.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.vocabularyKeyword',
-        'dictionary'
-      )
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      vocabularyKeyword: 'dictionary'
+    }
   },
   {
-    title: translate(
-      'auto.components.settings.voice.pane.search.c7a7eaa0da',
-      'Remove filler words'
-    ),
-    description: translate(
-      'auto.components.settings.voice.pane.search.fillerWordsDescription',
+    title: ['c7a7eaa0da', 'Remove filler words'],
+    description: [
+      'fillerWordsDescription',
       'Drop “um”, “uh” and similar sounds from dictated text.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.fillerWordsKeyword',
-        'filler words'
-      )
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      fillerWordsKeyword: 'filler words'
+    }
   },
-  ...(!isWebClientLocation()
-    ? [
-        {
-          targetSectionId: VOICE_SETTING_ANCHORS.spokenReplies,
-          title: translate('components.settings.voice.spokenReplies', 'Spoken chat replies'),
-          description: translate(
-            'components.settings.voice.spokenRepliesDescription',
-            'Read the reply to a dictated message aloud while its native chat is in front. Uses a voice on this device.'
-          ),
-          keywords: [
-            ...translateSearchKeyword(
-              'auto.components.settings.voice.pane.search.7640ed9848',
-              'voice'
+  () =>
+    !isWebClientLocation()
+      ? [
+          {
+            targetSectionId: VOICE_SETTING_ANCHORS.spokenReplies,
+            title: translate('components.settings.voice.spokenReplies', 'Spoken chat replies'),
+            description: translate(
+              'components.settings.voice.spokenRepliesDescription',
+              'Read the reply to a dictated message aloud while its native chat is in front. Uses a voice on this device.'
             ),
-            ...translateSearchKeyword(
-              'auto.components.settings.voice.pane.search.089d31a45b',
-              'dictation'
-            ),
-            ...translateSearchKeyword('components.settings.voice.spokenRepliesKeyword', 'playback')
-          ]
-        }
-      ]
-    : []),
+            keywords: [
+              ...translateSearchKeyword(
+                'auto.components.settings.voice.pane.search.7640ed9848',
+                'voice'
+              ),
+              ...translateSearchKeyword(
+                'auto.components.settings.voice.pane.search.089d31a45b',
+                'dictation'
+              ),
+              ...translateSearchKeyword(
+                'components.settings.voice.spokenRepliesKeyword',
+                'playback'
+              )
+            ]
+          }
+        ]
+      : [],
   {
-    title: translate('components.settings.voice.cleanup.label', 'AI cleanup'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.cleanupDescription',
+    title: ['components.settings.voice.cleanup.label', 'AI cleanup'],
+    description: [
+      'cleanupDescription',
       'Fix punctuation, numbers and spoken corrections with your agent before text lands.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.cleanupKeyword',
-        'correction word'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.cleanupScratchKeyword',
-        'scratch that'
-      )
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      cleanupKeyword: 'correction word',
+      cleanupScratchKeyword: 'scratch that'
+    }
   },
   {
-    title: translate(
-      'auto.components.settings.voice.pane.search.silenceStopTitle',
-      'Stop after silence'
-    ),
-    description: translate(
-      'auto.components.settings.voice.pane.search.silenceStopDescription',
+    title: ['silenceStopTitle', 'Stop after silence'],
+    description: [
+      'silenceStopDescription',
       'Choose how long dictation keeps listening when you stop talking.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.silenceStopKeyword',
-        'silence'
-      )
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      silenceStopKeyword: 'silence'
+    }
   },
   {
-    title: translate(
-      'auto.components.settings.voice.pane.search.keepLoadedTitle',
-      'Keep model loaded'
-    ),
-    description: translate(
-      'auto.components.settings.voice.pane.search.modelUnloadDescription',
+    title: ['keepLoadedTitle', 'Keep model loaded'],
+    description: [
+      'modelUnloadDescription',
       'Choose when the on-device speech model is unloaded from memory.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.080202facb', 'model'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.modelUnloadKeyword',
-        'unload'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.modelMemoryKeyword',
-        'memory'
-      )
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '080202facb': 'model',
+      modelUnloadKeyword: 'unload',
+      modelMemoryKeyword: 'memory'
+    }
   },
   {
-    title: translate('auto.components.settings.VoicePane.speechGpuLabel', 'Use GPU'),
-    description: translate(
+    title: ['auto.components.settings.VoicePane.speechGpuLabel', 'Use GPU'],
+    description: [
       'components.settings.voice.gpu.description',
       'Turn off if dictation freezes your computer.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.gpuKeyword',
-        'graphics card'
-      )
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '089d31a45b': 'dictation',
+      gpuKeyword: 'graphics card'
+    }
   },
-  getOpenaiTranscriptionSearchEntry(),
+  getOpenaiTranscriptionSearchEntry,
   {
-    title: translate('auto.components.settings.voice.pane.search.7f5a2416a6', 'Speech model'),
-    description: translate(
-      'auto.components.settings.voice.pane.search.56defcd6c3',
+    title: ['7f5a2416a6', 'Speech model'],
+    description: [
+      '56defcd6c3',
       'Select a local or cloud speech-to-text model to use for dictation.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.080202facb', 'model'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.3d8b853963', 'speech'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.b9dee49cd7',
-        'download'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.04c25a6fb0', 'openai'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.2d206de105', 'api key'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.f6e0dfa61c', 'cloud')
-    ]
+    ],
+    keywords: {
+      '7640ed9848': 'voice',
+      '080202facb': 'model',
+      '3d8b853963': 'speech',
+      '10d45a9fce': 'stt',
+      b9dee49cd7: 'download',
+      '04c25a6fb0': 'openai',
+      '2d206de105': 'api key',
+      f6e0dfa61c: 'cloud'
+    }
   }
 ])

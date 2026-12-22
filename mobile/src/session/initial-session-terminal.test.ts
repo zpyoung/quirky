@@ -69,7 +69,7 @@ describe('shouldAutoCreateInitialSessionTerminal', () => {
     expect(route.gate()).toBe(true)
   })
 
-  it('does not re-create after the user closes the last tab (#9717, #7345)', () => {
+  it('does not re-create after the user closes the last tab', () => {
     const route = new SessionRouteState()
     route.applySessionTabs(['tab-1'])
     expect(route.gate()).toBe(false)
@@ -116,31 +116,17 @@ describe('shouldAutoCreateInitialSessionTerminal', () => {
     expect(route.gate()).toBe(false)
   })
 
-  it('stays armed while an empty workspace is still loading', () => {
-    expect(shouldAutoCreateInitialSessionTerminal(baseInput({ tabsLoaded: false }))).toBe(false)
-  })
-
-  it('waits for the host connection', () => {
-    expect(shouldAutoCreateInitialSessionTerminal(baseInput({ connected: false }))).toBe(false)
-  })
-
-  it('defers to a lagging snapshot that still has a streaming terminal', () => {
-    expect(
-      shouldAutoCreateInitialSessionTerminal(baseInput({ hasActiveTerminalHandle: true }))
-    ).toBe(false)
-  })
-
-  it('does not stack a second create on an in-flight one', () => {
-    expect(shouldAutoCreateInitialSessionTerminal(baseInput({ createInFlight: true }))).toBe(false)
-  })
-
-  it('fires at most once per workspace on this route', () => {
-    expect(
-      shouldAutoCreateInitialSessionTerminal(baseInput({ autoCreatedForWorktree: true }))
-    ).toBe(false)
-  })
-
-  it('does not fire while tabs are visible', () => {
-    expect(shouldAutoCreateInitialSessionTerminal(baseInput({ visibleTabCount: 2 }))).toBe(false)
+  it.each<[string, Partial<InitialSessionTerminalAutoCreateInput>]>([
+    ['stays armed while an empty workspace is still loading', { tabsLoaded: false }],
+    ['waits for the host connection', { connected: false }],
+    [
+      'defers to a lagging snapshot that still has a streaming terminal',
+      { hasActiveTerminalHandle: true }
+    ],
+    ['does not stack a second create on an in-flight one', { createInFlight: true }],
+    ['fires at most once per workspace on this route', { autoCreatedForWorktree: true }],
+    ['does not fire while tabs are visible', { visibleTabCount: 2 }]
+  ])('%s', (_name, overrides) => {
+    expect(shouldAutoCreateInitialSessionTerminal(baseInput(overrides))).toBe(false)
   })
 })

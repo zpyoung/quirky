@@ -14,10 +14,9 @@ import { BrowserLinkRoutingSetting } from './BrowserLinkRoutingSetting'
 import { BrowserLinkRoutingModifierSetting } from './BrowserLinkRoutingModifierSetting'
 import { BrowserLinkRoutingBackgroundSetting } from './BrowserLinkRoutingBackgroundSetting'
 import { BrowserTerminalLinkActionsSetting } from './BrowserTerminalLinkActionsSetting'
-import { BrowserLocalhostWorktreeLabelsSetting } from './BrowserLocalhostWorktreeLabelsSetting'
+import { BrowserLocalhostWorktreeLabelsRow, BrowserProfileScopeRow } from './browser-setting-rows'
 import { BrowserClientHostedRemoteSetting } from './BrowserClientHostedRemoteSetting'
 import { BrowserSshWorkspaceRoutingSetting } from './BrowserSshWorkspaceRoutingSetting'
-import { BrowserProfileScopeSetting } from './BrowserProfileScopeSetting'
 import { BrowserUserAgentSetting } from './BrowserUserAgentSetting'
 import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
 import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
@@ -297,14 +296,11 @@ export function BrowserPane({
       ) : null}
 
       {showLocalhostLabels ? (
-        <BrowserLocalhostWorktreeLabelsSetting
-          settings={settings}
-          updateSettings={updateSettings}
-        />
+        <BrowserLocalhostWorktreeLabelsRow settings={settings} updateSettings={updateSettings} />
       ) : null}
 
       {showProfileScope ? (
-        <BrowserProfileScopeSetting settings={settings} updateSettings={updateSettings} />
+        <BrowserProfileScopeRow settings={settings} updateSettings={updateSettings} />
       ) : null}
 
       {showClientHostedRemote || showSshWorkspaceRouting ? (

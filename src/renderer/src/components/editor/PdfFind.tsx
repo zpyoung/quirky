@@ -1,10 +1,7 @@
-import { ImeInput } from '@/lib/ime-text-field'
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronUp, ChevronDown, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import type { EventBus } from 'pdfjs-dist/web/pdf_viewer.mjs'
-import { translate } from '@/i18n/i18n'
 import { getFindRequestQuery } from '@/lib/find-query-bounds'
+import { FindInPageBar } from '@/components/find-in-page-bar'
 
 type PdfFindProps = {
   isOpen: boolean
@@ -96,20 +93,6 @@ export default function PdfFind({
     dispatchFind('')
   }, [requestQuery, isOpen, dispatchFind, eventBusRef])
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      e.stopPropagation()
-      if (e.key === 'Escape') {
-        onClose()
-      } else if (e.key === 'Enter' && e.shiftKey) {
-        findPrevious()
-      } else if (e.key === 'Enter') {
-        findNext()
-      }
-    },
-    [onClose, findNext, findPrevious]
-  )
-
   // Why: close hides the bar immediately; reset counters before the next commit
   // so reopening with the same query never paints stale match totals.
   if ((!isOpen || !requestQuery) && (activeMatch !== 0 || totalMatches !== 0)) {
@@ -122,61 +105,14 @@ export default function PdfFind({
   }
 
   return (
-    <div
-      className="absolute top-2 right-2 z-50 flex items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 shadow-lg backdrop-blur-sm"
-      style={{ width: 300 }}
-      onKeyDown={handleKeyDown}
-    >
-      <ImeInput
-        ref={handleInputRef}
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={translate('auto.components.editor.PdfFind.2fc3ba0ea8', 'Find in page...')}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-      />
-      {query ? (
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {totalMatches > 0
-            ? translate('auto.components.editor.PdfFind.db56fcd6d2', '{{value0}} of {{value1}}', {
-                value0: activeMatch,
-                value1: totalMatches
-              })
-            : translate('auto.components.editor.PdfFind.d080ab37d6', 'No matches')}
-        </span>
-      ) : null}
-      <div className="mx-0.5 h-4 w-px bg-border" />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={findPrevious}
-        className="shrink-0"
-        title={translate('auto.components.editor.PdfFind.30de726ad0', 'Previous match')}
-      >
-        <ChevronUp size={14} />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={findNext}
-        className="shrink-0"
-        title={translate('auto.components.editor.PdfFind.eeba2547a1', 'Next match')}
-      >
-        <ChevronDown size={14} />
-      </Button>
-      <div className="mx-0.5 h-4 w-px bg-border" />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={onClose}
-        className="shrink-0"
-        title={translate('auto.components.editor.PdfFind.cd65b1d6b0', 'Close')}
-      >
-        <X size={14} />
-      </Button>
-    </div>
+    <FindInPageBar
+      inputRef={handleInputRef}
+      query={query}
+      onQueryChange={setQuery}
+      matches={{ active: activeMatch, total: totalMatches }}
+      onFindPrevious={findPrevious}
+      onFindNext={findNext}
+      onClose={onClose}
+    />
   )
 }

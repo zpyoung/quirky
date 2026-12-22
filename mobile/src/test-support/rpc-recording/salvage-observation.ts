@@ -12,26 +12,12 @@ type Classify = (
 
 let sink: ((name: string, value: unknown) => void) | null = null
 
-/**
- * Routes salvaged reads to the recording being driven. Module-level for the same reason the
- * declared device's sink is: the product module is loaded once per adapter module and the mount
- * that drives it is what knows where its observations go.
- */
+/** Module-level because the product module loads once per adapter module. */
 export function bindSalvageObserver(effect: (name: string, value: unknown) => void): void {
   sink = effect
 }
 
-/**
- * Records what a checked read threw away. `collectSalvageDrops` already builds the report on every
- * decoded reply — a salvaged array drops the elements that do not parse, a salvaged optional drops
- * a member that is present but malformed — and no product code reads it, so which rows a reply lost
- * was invisible to every projection downstream of it. Wrapping the classifier rather than a reader
- * is what makes it every checked read: one seam, carrying the operation the drop happened under.
- *
- * Only a non-empty report is recorded. `droppedCount: 0` on every decoded reply in the corpus is
- * bytes with no observation in them, and an empty report arriving where one used to be non-empty
- * still moves the golden by leaving.
- */
+/** Records what a checked read dropped as a `reply-salvage` effect. */
 export function observeSalvagedReads(file: string, module: Record<string, unknown>): void {
   if (!file.endsWith(SALVAGE_REPORTING_MODULE)) {
     return

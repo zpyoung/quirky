@@ -23,6 +23,7 @@ import {
   type CombinedDiffTreeGroup,
   type CombinedDiffTreeNode
 } from './combined-diff-file-tree-model'
+import { toggleSetMember } from '../../../../../../shared/set-membership'
 
 // Why: a collapsed tree renders nothing, so every memo below short-circuits to one of these instead
 // of building and flattening the whole tree behind a hidden panel. Expanding rebuilds them, which
@@ -67,15 +68,7 @@ export function CombinedDiffFileTree({
   const { handleResizeKeyDown, handleResizeStart, maxWidth, minWidth, treeRef, width } =
     useCombinedDiffFileTreeResize(collapsed)
   const toggleDirectory = React.useCallback((key: string) => {
-    setCollapsedDirectoryKeys((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
+    setCollapsedDirectoryKeys((prev) => toggleSetMember(prev, key))
   }, [])
 
   const availableExtensions = React.useMemo(
@@ -99,15 +92,7 @@ export function CombinedDiffFileTree({
     [collapsed, entries, excludedExtensions, query]
   )
   const toggleExtension = React.useCallback((extension: string) => {
-    setExcludedExtensions((prev) => {
-      const next = new Set(prev)
-      if (next.has(extension)) {
-        next.delete(extension)
-      } else {
-        next.add(extension)
-      }
-      return next
-    })
+    setExcludedExtensions((prev) => toggleSetMember(prev, extension))
   }, [])
   const resetFilters = React.useCallback(() => {
     setQuery('')

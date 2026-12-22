@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import { loadMobileNewTabAgentOptions } from '../session/mobile-new-tab-agent-loader'
 import { FLOATING_WORKSPACE_WORKTREE_ID } from '../session/floating-workspace'
 import { FakeSession } from './rpc-session-test-fake'
@@ -13,29 +14,7 @@ import {
   hostListSettingsRead
 } from './settings-read-operations'
 import type { RpcResponse } from './types'
-
-function success(result: unknown): RpcResponse {
-  return { id: 'reply', ok: true, result, _meta: { runtimeId: 'runtime' } }
-}
-
-function refusal(message = 'settings refused'): RpcResponse {
-  return {
-    id: 'reply',
-    ok: false,
-    error: { code: 'runtime_error', message },
-    _meta: { runtimeId: 'runtime' }
-  }
-}
-
-function deferred() {
-  let resolve!: (response: RpcResponse) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<RpcResponse>((done, fail) => {
-    resolve = done
-    reject = fail
-  })
-  return { promise, resolve, reject }
-}
+import { deferredPromise } from '../test-support/deferred-promise'
 
 function replyWith(response: RpcResponse) {
   const client = new FakeSession('connected')
@@ -51,15 +30,15 @@ async function drain() {
 
 describe('settings historical acceptance', () => {
   it('distinguishes a skipped refusal from an accepted absent settings member', async () => {
-    const skipped = await settingsRead.request(replyWith(refusal()))
-    const missing = await settingsRead.request(replyWith(success({})))
+    const skipped = await settingsRead.request(replyWith(rpcFail('settings refused')))
+    const missing = await settingsRead.request(replyWith(rpcOk({})))
     expect(settingsRead.interpret(skipped)).toEqual({ accepted: false })
     expect(settingsRead.interpret(missing)).toEqual({ accepted: true, value: undefined })
   })
 
   it('retains opaque settings fields and reference identity without tightening acceptance', async () => {
     const value = { futureField: { nested: ['kept'] }, disabledTuiAgents: 'legacy-value' }
-    const reply = await settingsRead.request(replyWith(success({ settings: value })))
+    const reply = await settingsRead.request(replyWith(rpcOk({ settings: value })))
     const result = settingsRead.interpret(reply)
     expect(result.accepted && result.value).toBe(value)
   })
@@ -67,36 +46,36 @@ describe('settings historical acceptance', () => {
   it.each([null, undefined])(
     'preserves the unguarded settings read for %s only when interpreted',
     async (value) => {
-      const reply = await settingsRead.request(replyWith(success(value)))
+      const reply = await settingsRead.request(replyWith(rpcOk(value)))
       expect(() => settingsRead.interpret(reply)).toThrow(TypeError)
       expect(() => settingsRead.interpret(reply)).toThrow(
         `Cannot read properties of ${String(value)} (reading 'settings')`
       )
-      const optional = await optionalSettingsRead.request(replyWith(success(value)))
+      const optional = await optionalSettingsRead.request(replyWith(rpcOk(value)))
       expect(optionalSettingsRead.interpret(optional)).toEqual({ accepted: true, value: undefined })
     }
   )
 
   it.each([true, false, 0, 'text', []])('preserves property boxing for %j', async (value) => {
-    const reply = await settingsRead.request(replyWith(success(value)))
+    const reply = await settingsRead.request(replyWith(rpcOk(value)))
     expect(settingsRead.interpret(reply)).toEqual({ accepted: true, value: undefined })
   })
 
   it('filters bot logins while distinguishing a refused refresh', async () => {
     const reply = await botOverridesRead.request(
-      replyWith(success({ settings: { prBotAuthorOverrides: ['bot', 3, null, ''] } }))
+      replyWith(rpcOk({ settings: { prBotAuthorOverrides: ['bot', 3, null, ''] } }))
     )
     expect(botOverridesRead.interpret(reply)).toEqual({ accepted: true, value: ['bot', ''] })
-    const refused = await botOverridesRead.request(replyWith(refusal()))
+    const refused = await botOverridesRead.request(replyWith(rpcFail('settings refused')))
     expect(botOverridesRead.interpret(refused)).toEqual({ accepted: false })
-    const empty = await botOverridesRead.request(replyWith(success(null)))
+    const empty = await botOverridesRead.request(replyWith(rpcOk(null)))
     expect(botOverridesRead.interpret(empty)).toEqual({ accepted: true, value: [] })
   })
 
   it('mirrors terminal selection and caps the host scrollback on the phone', async () => {
     const readFor = async (result: unknown) =>
       terminalDisplaySettingsRead.interpret(
-        await terminalDisplaySettingsRead.request(replyWith(success(result)))
+        await terminalDisplaySettingsRead.request(replyWith(rpcOk(result)))
       )
     expect(
       await readFor({
@@ -114,15 +93,15 @@ describe('settings historical acceptance', () => {
       accepted: true,
       value: { trimsGutter: true, display: { scrollback: 5_000 } }
     })
-    const refused = await terminalDisplaySettingsRead.request(replyWith(refusal()))
+    const refused = await terminalDisplaySettingsRead.request(
+      replyWith(rpcFail('settings refused'))
+    )
     expect(terminalDisplaySettingsRead.interpret(refused)).toEqual({ accepted: false })
   })
 
   it('reads the list settings, treating an absent or malformed key as the desktop default (off)', async () => {
     const readFor = async (settings: unknown) =>
-      hostListSettingsRead.interpret(
-        await hostListSettingsRead.request(replyWith(success(settings)))
-      )
+      hostListSettingsRead.interpret(await hostListSettingsRead.request(replyWith(rpcOk(settings))))
     const off = {
       showPinnedWorktreesInGroups: false,
       compactWorktreeCards: false,
@@ -146,7 +125,7 @@ describe('settings historical acceptance', () => {
       await readFor({ settings: { showPinnedWorktreesInGroups: 'true', compactWorktreeCards: 1 } })
     ).toEqual({ accepted: true, value: off })
     expect(await readFor(null)).toEqual({ accepted: true, value: off })
-    const refused = await hostListSettingsRead.request(replyWith(refusal()))
+    const refused = await hostListSettingsRead.request(replyWith(rpcFail('settings refused')))
     expect(hostListSettingsRead.interpret(refused)).toEqual({ accepted: false })
   })
 
@@ -154,7 +133,7 @@ describe('settings historical acceptance', () => {
     const read = vi.fn(() => ({}))
     const reply = await settingsRead.request(
       replyWith(
-        success({
+        rpcOk({
           get settings() {
             return read()
           }
@@ -167,7 +146,7 @@ describe('settings historical acceptance', () => {
   })
 
   it('keeps sender argument presence and options intact', async () => {
-    const client = replyWith(success({ settings: {} }))
+    const client = replyWith(rpcOk({ settings: {} }))
     await settingsRead.request(client)
     await settingsRead.request(client, undefined)
     const options = { timeoutMs: 1234, failWhenDisconnected: true }
@@ -200,10 +179,10 @@ describe('new-tab settlement barriers', () => {
   }
 
   it('waits for the peer after a settings refusal and reports only the host message', async () => {
-    const peer = deferred()
+    const peer = deferredPromise<RpcResponse>()
     const client = new FakeSession('connected')
     client.sendRequest.mockImplementation((method) =>
-      method === 'settings.get' ? Promise.resolve(refusal()) : peer.promise
+      method === 'settings.get' ? Promise.resolve(rpcFail('settings refused')) : peer.promise
     )
     let settled = false
     const outcome = load(client).catch((error: unknown) => {
@@ -212,15 +191,15 @@ describe('new-tab settlement barriers', () => {
     })
     await drain()
     expect(settled).toBe(false)
-    peer.resolve(success([]))
+    peer.resolve(rpcOk([]))
     expect(await outcome).toEqual(new Error('settings refused'))
   })
 
   it('lets a peer transport failure win over a fulfilled settings refusal', async () => {
-    const peer = deferred()
+    const peer = deferredPromise<RpcResponse>()
     const client = new FakeSession('connected')
     client.sendRequest.mockImplementation((method) =>
-      method === 'settings.get' ? Promise.resolve(refusal()) : peer.promise
+      method === 'settings.get' ? Promise.resolve(rpcFail('settings refused')) : peer.promise
     )
     const outcome = load(client).catch((error: unknown) => error)
     await drain()
@@ -230,7 +209,7 @@ describe('new-tab settlement barriers', () => {
   })
 
   it('rejects immediately on settings transport failure while its peer stays pending', async () => {
-    const peer = deferred()
+    const peer = deferredPromise<RpcResponse>()
     const client = new FakeSession('connected')
     const error = new Error('settings disconnected')
     client.sendRequest.mockImplementation((method) =>
@@ -242,17 +221,17 @@ describe('new-tab settlement barriers', () => {
     })
     await drain()
     expect(caught).toBe(error)
-    peer.resolve(success([]))
+    peer.resolve(rpcOk([]))
     await outcome
   })
 
   it('checks the peer refusal before accessing a null settings payload', async () => {
     const client = new FakeSession('connected')
     client.sendRequest.mockImplementation(async (method) =>
-      method === 'settings.get' ? success(null) : refusal('agents refused')
+      method === 'settings.get' ? rpcOk(null) : rpcFail('agents refused')
     )
     await expect(load(client)).rejects.toThrow('agents refused')
-    const reply = await newTabSettingsRead.request(replyWith(success(null)))
+    const reply = await newTabSettingsRead.request(replyWith(rpcOk(null)))
     const readSettings = newTabSettingsRead.interpret(reply)
     expect(() => readSettings()).toThrow(TypeError)
   })
@@ -265,18 +244,18 @@ describe('the bound descriptor', () => {
   // terminalArtifactImageRead and terminalArtifactWrite.
   it('interprets the same reply when taken as an unbound reference', async () => {
     const settings = { futureField: 'kept' }
-    const accepted = await settingsRead.request(replyWith(success({ settings })))
+    const accepted = await settingsRead.request(replyWith(rpcOk({ settings })))
     const readSettings = settingsRead.interpret
     expect(readSettings(accepted)).toEqual(settingsRead.interpret(accepted))
     expect(readSettings(accepted)).toEqual({ accepted: true, value: settings })
 
-    const refused = await botOverridesRead.request(replyWith(refusal()))
+    const refused = await botOverridesRead.request(replyWith(rpcFail('settings refused')))
     const readOverrides = botOverridesRead.interpret
     expect(readOverrides(refused)).toEqual(botOverridesRead.interpret(refused))
     expect(readOverrides(refused)).toEqual({ accepted: false })
 
     // The throwing acceptance family keeps its throw unbound rather than losing it.
-    const missing = await newTabSettingsRead.request(replyWith(success(null)))
+    const missing = await newTabSettingsRead.request(replyWith(rpcOk(null)))
     const readNewTab = newTabSettingsRead.interpret
     expect(() => readNewTab(missing)()).toThrow(TypeError)
   })

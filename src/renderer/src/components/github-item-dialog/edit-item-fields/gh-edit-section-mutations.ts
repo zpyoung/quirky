@@ -3,8 +3,6 @@ import { useAppStore } from '@/store'
 import type { useImmediateMutation } from '@/hooks/useIssueMetadata'
 import {
   buildTaskPageGitHubCloseUpdate,
-  getTaskPageGitHubDuplicateTargetErrorMessage,
-  validateTaskPageGitHubDuplicateTarget,
   type TaskPageGitHubCloseAction
 } from '@/components/task-page-github-status-actions'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page-github-dialog-state-authority'
@@ -13,8 +11,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-item-type
 import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
 import type { TaskSourceContext } from '../../../../../shared/task-source-context'
 import type { GitHubPatchWorkItemOptions } from '@/store/github/cache-model'
-import { translate } from '@/i18n/i18n'
-import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 
 export type GHEditProjectRowPatch = {
   state?: GitHubWorkItem['state']
@@ -29,7 +26,7 @@ type GHEditMutationBase = {
   itemRepoId: GitHubWorkItem['repoId']
   repoPath: string | null
   sourceContext?: TaskSourceContext | null
-  projectOrigin: GitHubItemDialogProjectOrigin | undefined
+  projectOrigin: GitHubWorkItemProjectOrigin | undefined
   issueRepo?: GitHubOwnerRepo | null
   run: GHEditMutationRun
   patchProjectRowIfNeeded: (patch: GHEditProjectRowPatch) => void
@@ -123,32 +120,6 @@ export function runGHEditStateChange({
     },
     onError: (err) => toast.error(err)
   })
-}
-
-export function closeGHEditAsDuplicate({
-  targetIssueNumber,
-  itemNumber,
-  setDuplicateError,
-  handleStateChange,
-  setStatusPopoverOpen,
-  setDuplicatePickerOpen
-}: {
-  targetIssueNumber: number | string
-  itemNumber: number
-  setDuplicateError: (value: string | null) => void
-  handleStateChange: (newState: 'open' | 'closed', closeAction?: TaskPageGitHubCloseAction) => void
-  setStatusPopoverOpen: (value: boolean) => void
-  setDuplicatePickerOpen: (value: boolean) => void
-}): void {
-  const validation = validateTaskPageGitHubDuplicateTarget(String(targetIssueNumber), itemNumber)
-  if (!validation.ok) {
-    setDuplicateError(getTaskPageGitHubDuplicateTargetErrorMessage(validation, translate))
-    return
-  }
-  setDuplicateError(null)
-  handleStateChange('closed', { stateReason: 'duplicate', duplicateOf: validation.duplicateOf })
-  setStatusPopoverOpen(false)
-  setDuplicatePickerOpen(false)
 }
 
 export function runGHEditLabelToggle({
@@ -249,37 +220,6 @@ export function runGHEditAssigneeToggle({
 
   // Why: scope the optimistic guard to this repo item so switching items doesn't suppress the next item's assignee sync.
   editedAssigneesItemKeyRef.current = assigneesItemKey
-  if (isAssigned) {
-    void run('assignees', {
-      mutate: () =>
-        runIssueUpdate({
-          repoId: itemRepoId,
-          repoPath,
-          sourceContext,
-          projectOrigin,
-          issueRepo,
-          number: itemNumber,
-          updates: { removeAssignees: [login] }
-        }),
-      onOptimistic: () => {
-        setLocalAssignees(newAssignees)
-        patchProjectRowIfNeeded({ assignees: newAssignees })
-      },
-      onRevert: () => {
-        // Why: leaving the guard set after a failed toggle suppresses assignee prop syncs indefinitely.
-        editedAssigneesItemKeyRef.current = null
-        setLocalAssignees(prevAssignees)
-        patchProjectRowIfNeeded({ assignees: prevAssignees })
-      },
-      onSuccess: () => {
-        useAppStore.getState().recordFeatureInteraction('github-tasks')
-        publishAssigneeChange?.(login, false)
-        onMutated()
-      },
-      onError: (err) => toast.error(err)
-    })
-    return
-  }
   void run('assignees', {
     mutate: () =>
       runIssueUpdate({
@@ -289,22 +229,22 @@ export function runGHEditAssigneeToggle({
         projectOrigin,
         issueRepo,
         number: itemNumber,
-        updates: { addAssignees: [login] }
+        updates: isAssigned ? { removeAssignees: [login] } : { addAssignees: [login] }
       }),
     onOptimistic: () => {
       setLocalAssignees(newAssignees)
       patchProjectRowIfNeeded({ assignees: newAssignees })
-    },
-    onSuccess: () => {
-      useAppStore.getState().recordFeatureInteraction('github-tasks')
-      publishAssigneeChange?.(login, true)
-      onMutated()
     },
     onRevert: () => {
       // Why: leaving the guard set after a failed toggle suppresses assignee prop syncs indefinitely.
       editedAssigneesItemKeyRef.current = null
       setLocalAssignees(prevAssignees)
       patchProjectRowIfNeeded({ assignees: prevAssignees })
+    },
+    onSuccess: () => {
+      useAppStore.getState().recordFeatureInteraction('github-tasks')
+      publishAssigneeChange?.(login, !isAssigned)
+      onMutated()
     },
     onError: (err) => toast.error(err)
   })

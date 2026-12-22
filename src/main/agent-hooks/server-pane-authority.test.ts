@@ -1,6 +1,10 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { AgentHookServer, PANE_KEY_ALIASES_MAX } from './server'
+import { GOOD_PANE, PANE } from './server.test-fixtures'
+import { restartableHookServers } from './hook-server-restart-fixture'
+import { postHook } from './hook-status-row-fixture'
 
 const SOURCE = makePaneKey('tab-source', '11111111-1111-4111-8111-111111111111')
 const TARGET = makePaneKey('tab-target', '22222222-2222-4222-8222-222222222222')
@@ -170,5 +174,97 @@ describe('AgentHookServer pane authority', () => {
         expect.objectContaining({ legacyPaneKey: expect.stringContaining('source-0:') })
       ])
     )
+  })
+})
+
+const REMINTED = '$$MFRGGZDFMY:L$$'
+const FOREIGN = '$$ONXW2ZJAON:L$$'
+
+describe('reminted $$ pane keys on the OMP hook pipeline', () => {
+  const hooks = restartableHookServers('quirky-reminted-pane-')
+
+  const beforeAgent = (prompt: string) => ({ hook_event_name: 'before_agent_start', prompt })
+  const omp = (
+    server: AgentHookServer,
+    payload: Record<string, unknown>,
+    overrides: { paneKey?: string; tabId?: string; launchToken?: string } = {}
+  ) => postHook(server, payload, 'omp', overrides)
+
+  const ompRow = (state: 'working' | 'done', prompt: string) => [
+    expect.objectContaining({ paneKey: PANE, tabId: 'tab-1', state, prompt, agentType: 'omp' })
+  ]
+
+  it('routes a reminted $$ key to its canonical pane and settles at done', async () => {
+    const server = await hooks.start()
+    server.registerPaneKeyAlias(REMINTED, PANE, 'pty-remint')
+    const remint = { paneKey: REMINTED, launchToken: 'launch-remint' }
+    await omp(server, beforeAgent('finish the reminted pane'), remint)
+    await omp(server, { hook_event_name: 'agent_end' }, remint)
+
+    expect(server.getStatusSnapshot()).toEqual(ompRow('done', 'finish the reminted pane'))
+    server.flushStatusPersistSync()
+    expect(existsSync(hooks.lastStatusPath())).toBe(true)
+    const file = hooks.readLastStatus()
+    expect(file.entries[PANE]?.payload.state).toBe('done')
+    expect(file.entries[REMINTED]).toBeUndefined()
+  })
+
+  it('leaves a canonical UUID pane key on the same path', async () => {
+    const server = await hooks.start()
+    await omp(server, beforeAgent('canonical omp'))
+    await omp(server, { hook_event_name: 'agent_end' })
+
+    expect(server.getStatusSnapshot()).toEqual(ompRow('done', 'canonical omp'))
+  })
+
+  it('does not let a foreign reminted key stamp another pane', async () => {
+    const server = await hooks.start()
+    server.registerPaneKeyAlias(REMINTED, PANE, 'pty-remint')
+    await omp(server, beforeAgent('owned turn'), { paneKey: REMINTED })
+    await omp(
+      server,
+      { hook_event_name: 'agent_end', prompt: 'stolen done' },
+      { paneKey: FOREIGN, tabId: 'tab-1' }
+    )
+
+    expect(server.getStatusSnapshot()).toEqual(ompRow('working', 'owned turn'))
+  })
+
+  // Why: spawn A then spawn B can share one $$ token in env with different tab/leaf.
+  // Overwriting would let leftover remint posts stamp spawn B's pane.
+  it.each([
+    {
+      name: 'does not rebind a reminted token onto a different pane',
+      options: { authorityVerified: true },
+      prompt: 'owned remint turn'
+    },
+    {
+      name: 'does not let a later persist row rebind a reminted token',
+      options: { overwriteExisting: false },
+      prompt: 'restored remint'
+    }
+  ])('$name', async ({ options, prompt }) => {
+    const server = await hooks.start()
+    server.registerPaneKeyAlias(REMINTED, PANE, 'pty-a', 10, { authorityVerified: true })
+    server.registerPaneKeyAlias(REMINTED, GOOD_PANE, 'pty-b', 20, options)
+    await omp(server, beforeAgent(prompt), { paneKey: REMINTED, tabId: 'tab-good' })
+
+    expect(server.getStatusSnapshot()).toEqual(ompRow('working', prompt))
+  })
+
+  it('updates the remint alias pty when the destination pane is unchanged', () => {
+    const server = new AgentHookServer()
+    const listener = vi.fn()
+    server.setPaneKeyAliasPersistenceListener(listener)
+    server.registerPaneKeyAlias(REMINTED, PANE, 'pty-a', 10, { authorityVerified: true })
+    server.registerPaneKeyAlias(REMINTED, PANE, 'pty-b', 20, { authorityVerified: true })
+    expect(listener).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        legacyPaneKey: REMINTED,
+        stablePaneKey: PANE,
+        ptyId: 'pty-b',
+        updatedAt: 20
+      })
+    ])
   })
 })

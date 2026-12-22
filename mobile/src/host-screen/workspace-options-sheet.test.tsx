@@ -1,20 +1,12 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
-  Switch: 'Switch',
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' }
+  })
+)
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../platform/use-reduced-motion', () => ({ useReducedMotionEnabled: () => false }))
 // The slide settles at once, so a back press unmounts the page in the same act.
@@ -36,15 +28,11 @@ vi.mock('../components/MobileSearchField', () => ({ MobileSearchField: 'MobileSe
 
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
 import type { SavedWorkspaceView } from '../../../src/shared/workspace-view/workspace-view-ui'
+import { mountTree } from '../test-support/mounted-react'
 import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 
-let renderer: ReactTestRenderer | null = null
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
+let renderer: ReactTestRenderer
 
 type SheetOptions = {
   newCardStyle: boolean
@@ -104,25 +92,19 @@ function buildController(options: SheetOptions) {
   return { controller, settings }
 }
 
-function sheet(options: SheetOptions, settings?: ReturnType<typeof buildController>['settings']) {
-  const built = buildController(options)
-  const controller = settings ? { ...built.controller, settings } : built.controller
-  return createElement(WorkspaceOptionsSheet, {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sheet reads only these members.
-    controller: controller as unknown as Parameters<typeof WorkspaceOptionsSheet>[0]['controller']
-  })
-}
-
 function render(options: SheetOptions) {
-  const { settings } = buildController(options)
-  act(() => {
-    renderer = create(sheet(options, settings))
-  })
+  const { controller, settings } = buildController(options)
+  renderer = mountTree(
+    createElement(WorkspaceOptionsSheet, {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sheet reads only these members.
+      controller: controller as unknown as Parameters<typeof WorkspaceOptionsSheet>[0]['controller']
+    })
+  )
   return settings
 }
 
 const texts = () =>
-  renderer!.root
+  renderer.root
     .findAll((node) => String(node.type) === 'Text')
     .map((node) => node.props.children)
     .filter((child): child is string => typeof child === 'string')
@@ -130,7 +112,7 @@ const texts = () =>
 /** Taps the control whose accessibility label is `label`. */
 const press = (label: string) => {
   act(() => {
-    renderer!.root
+    renderer.root
       .find((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === label)
       .props.onPress()
   })
@@ -141,7 +123,7 @@ const back = () => press('Back to Workspace options')
 /** Flips the filter switch whose accessibility label is `label`. */
 const flip = (label: string, value: boolean) => {
   act(() => {
-    renderer!.root
+    renderer.root
       .find((node) => String(node.type) === 'Switch' && node.props.accessibilityLabel === label)
       .props.onValueChange(value)
   })

@@ -7,8 +7,7 @@ import {
   PROTOCOL_VERSION,
   type HelloMessage,
   type HelloResponse,
-  type SystemResolverHealth,
-  type SystemResolverHealthResult
+  type SystemResolverHealth
 } from './types'
 
 const HEALTH_CHECK_TIMEOUT_MS = 3_000
@@ -28,67 +27,54 @@ export type DaemonHealthCheck = {
   coverage: 'pty-spawn' | 'handshake'
 }
 
-function readPtySpawnHealthCoverage(
-  payload: unknown,
-  fallback: DaemonHealthCheck['coverage']
-): DaemonHealthCheck['coverage'] {
-  if (typeof payload !== 'object' || payload === null) {
-    return fallback
-  }
-  const coverage = 'coverage' in payload ? payload.coverage : undefined
-  return coverage === 'pty-spawn' || coverage === 'handshake' ? coverage : fallback
+type DaemonProbe<T> = {
+  socketPath: string
+  tokenPath: string
+  protocolVersion: number
+  clientId: string
+  request: { id: string; type: string }
+  timeoutMs: number
+  /** Whether a peer that hangs up settles at once instead of using the rest of the budget. */
+  settleOnClose: boolean
+  unavailable: T
+  rejected: T
+  readReply: (message: Record<string, unknown>) => T
 }
 
-export function checkDaemonHealthWithCoverage(
-  socketPath: string,
-  tokenPath: string
-): Promise<DaemonHealthCheck> {
+/** Opens a one-shot control socket, says hello, sends one request and settles exactly once. */
+function probeDaemon<T>(probe: DaemonProbe<T>): Promise<T> {
   return new Promise((resolve) => {
-    const fallbackCoverage = 'pty-spawn'
-    const resolveVerdict = (verdict: DaemonHealth): void =>
-      resolve({ verdict, coverage: fallbackCoverage })
-    if (process.env[E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV] === '1') {
-      resolveVerdict('unreachable')
-      return
-    }
-
-    if (!existsSync(socketPath)) {
-      resolveVerdict('unreachable')
-      return
-    }
-
     let token: string
     try {
-      token = readFileSync(tokenPath, 'utf8').trim()
+      token = readFileSync(probe.tokenPath, 'utf8').trim()
     } catch {
-      resolveVerdict('unreachable')
+      resolve(probe.unavailable)
       return
     }
 
     let settled = false
     let sock: Socket | null = null
-    const settle = (result: DaemonHealthCheck): void => {
+    let buffer = ''
+    const settle = (result: T): void => {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timer)
-      removeSocketListeners()
+      sock?.off('error', onError)
+      sock?.off('close', onError)
+      sock?.off('connect', onConnect)
+      sock?.off('data', onData)
       sock?.destroy()
       resolve(result)
     }
-    const removeSocketListeners = (): void => {
-      sock?.off('error', onError)
-      sock?.off('connect', onConnect)
-      sock?.off('data', onData)
-    }
-    const onError = (): void => settle({ verdict: 'unreachable', coverage: fallbackCoverage })
+    const onError = (): void => settle(probe.unavailable)
     const onConnect = (): void => {
       const hello: HelloMessage = {
         type: 'hello',
-        version: PROTOCOL_VERSION,
+        version: probe.protocolVersion,
         token,
-        clientId: 'health-check',
+        clientId: probe.clientId,
         role: 'control'
       }
       sock?.write(encodeNdjson(hello))
@@ -113,46 +99,83 @@ export function checkDaemonHealthWithCoverage(
         try {
           message = JSON.parse(line) as Record<string, unknown>
         } catch {
-          settle({ verdict: 'rejected', coverage: fallbackCoverage })
+          settle(probe.rejected)
           return
         }
 
         if (message.type === 'hello') {
           if (!(message as HelloResponse).ok) {
-            settle({ verdict: 'rejected', coverage: fallbackCoverage })
+            settle(probe.rejected)
             return
           }
-          // Why: a protocol-live daemon with a stale cwd or node-pty helper
-          // will answer ping but cannot create terminals, so reuse must check
-          // the PTY spawn prerequisites too.
-          sock?.write(encodeNdjson({ id: 'health-1', type: 'ptySpawnHealth' }))
+          sock?.write(encodeNdjson(probe.request))
           continue
         }
 
-        if (message.id === 'health-1') {
-          settle({
-            verdict: message.ok === true ? 'healthy' : 'pty-spawn-unhealthy',
-            coverage: readPtySpawnHealthCoverage(message.payload, fallbackCoverage)
-          })
+        if (message.id === probe.request.id) {
+          settle(probe.readReply(message))
           return
         }
       }
     }
-    const timer = setTimeout(
-      () => settle({ verdict: 'unreachable', coverage: fallbackCoverage }),
-      HEALTH_CHECK_TIMEOUT_MS
-    )
+    const timer = setTimeout(onError, probe.timeoutMs)
 
-    if (!daemonSocketDirIsTrusted(socketPath)) {
-      settle({ verdict: 'unreachable', coverage: fallbackCoverage })
+    if (!daemonSocketDirIsTrusted(probe.socketPath)) {
+      settle(probe.unavailable)
       return
     }
-    sock = connect({ path: socketPath })
+    sock = connect({ path: probe.socketPath })
     sock.on('error', onError)
+    if (probe.settleOnClose) {
+      sock.on('close', onError)
+    }
     sock.on('connect', onConnect)
-
-    let buffer = ''
     sock.on('data', onData)
+  })
+}
+
+function readPtySpawnHealthCoverage(
+  payload: unknown,
+  fallback: DaemonHealthCheck['coverage']
+): DaemonHealthCheck['coverage'] {
+  if (typeof payload !== 'object' || payload === null) {
+    return fallback
+  }
+  const coverage = 'coverage' in payload ? payload.coverage : undefined
+  return coverage === 'pty-spawn' || coverage === 'handshake' ? coverage : fallback
+}
+
+export function checkDaemonHealthWithCoverage(
+  socketPath: string,
+  tokenPath: string
+): Promise<DaemonHealthCheck> {
+  const fallbackCoverage = 'pty-spawn'
+  const unavailable: DaemonHealthCheck = { verdict: 'unreachable', coverage: fallbackCoverage }
+  if (process.env[E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV] === '1') {
+    return Promise.resolve(unavailable)
+  }
+
+  if (!existsSync(socketPath)) {
+    return Promise.resolve(unavailable)
+  }
+
+  return probeDaemon<DaemonHealthCheck>({
+    socketPath,
+    tokenPath,
+    protocolVersion: PROTOCOL_VERSION,
+    clientId: 'health-check',
+    // Why: a protocol-live daemon with a stale cwd or node-pty helper
+    // will answer ping but cannot create terminals, so reuse must check
+    // the PTY spawn prerequisites too.
+    request: { id: 'health-1', type: 'ptySpawnHealth' },
+    timeoutMs: HEALTH_CHECK_TIMEOUT_MS,
+    settleOnClose: false,
+    unavailable,
+    rejected: { verdict: 'rejected', coverage: fallbackCoverage },
+    readReply: (message) => ({
+      verdict: message.ok === true ? 'healthy' : 'pty-spawn-unhealthy',
+      coverage: readPtySpawnHealthCoverage(message.payload, fallbackCoverage)
+    })
   })
 }
 
@@ -180,113 +203,29 @@ export function getMacDaemonSystemResolverHealth(
     return Promise.resolve('unknown')
   }
 
-  return new Promise((resolve) => {
-    if (!existsSync(socketPath)) {
-      resolve('unknown')
-      return
-    }
+  if (!existsSync(socketPath)) {
+    return Promise.resolve('unknown')
+  }
 
-    let token: string
-    try {
-      token = readFileSync(tokenPath, 'utf8').trim()
-    } catch {
-      resolve('unknown')
-      return
-    }
-
-    let settled = false
-    let sock: Socket | null = null
-    const settle = (result: SystemResolverHealth): void => {
-      if (settled) {
-        return
+  return probeDaemon<SystemResolverHealth>({
+    socketPath,
+    tokenPath,
+    protocolVersion,
+    // unique per probe: the daemon evicts an older control socket that reuses a clientId
+    clientId: `resolver-health-check-${randomUUID()}`,
+    // Why: the daemon must report health from inside its own process;
+    // external launchctl bsexec probes can misclassify healthy PTYs.
+    request: { id: 'resolver-health-1', type: 'systemResolverHealth' },
+    timeoutMs: RESOLVER_HEALTH_CHECK_TIMEOUT_MS,
+    settleOnClose: true,
+    unavailable: 'unknown',
+    rejected: 'unknown',
+    readReply: (message) => {
+      if (!message.ok || typeof message.payload !== 'object' || message.payload === null) {
+        return 'unknown'
       }
-      settled = true
-      clearTimeout(timer)
-      removeSocketListeners()
-      sock?.destroy()
-      resolve(result)
+      const health = 'health' in message.payload ? message.payload.health : undefined
+      return isSystemResolverHealth(health) ? health : 'unknown'
     }
-    const removeSocketListeners = (): void => {
-      sock?.off('error', onError)
-      sock?.off('close', onError)
-      sock?.off('connect', onConnect)
-      sock?.off('data', onData)
-    }
-    const onError = (): void => settle('unknown')
-    const onConnect = (): void => {
-      const hello: HelloMessage = {
-        type: 'hello',
-        version: protocolVersion,
-        token,
-        // unique per probe: the daemon evicts an older control socket that reuses a clientId
-        clientId: `resolver-health-check-${randomUUID()}`,
-        role: 'control'
-      }
-      sock?.write(encodeNdjson(hello))
-    }
-    const onData = (chunk: Buffer): void => {
-      if (settled) {
-        return
-      }
-      buffer += chunk.toString()
-      for (;;) {
-        const newlineIdx = buffer.indexOf('\n')
-        if (newlineIdx === -1) {
-          break
-        }
-        const line = buffer.slice(0, newlineIdx)
-        buffer = buffer.slice(newlineIdx + 1)
-        if (!line) {
-          continue
-        }
-
-        let message: Record<string, unknown>
-        try {
-          message = JSON.parse(line) as Record<string, unknown>
-        } catch {
-          settle('unknown')
-          return
-        }
-
-        if (message.type === 'hello') {
-          if (!(message as HelloResponse).ok) {
-            settle('unknown')
-            return
-          }
-          // Why: the daemon must report health from inside its own process;
-          // external launchctl bsexec probes can misclassify healthy PTYs.
-          sock?.write(
-            encodeNdjson({
-              id: 'resolver-health-1',
-              type: 'systemResolverHealth'
-            })
-          )
-          continue
-        }
-
-        if (message.id === 'resolver-health-1') {
-          if (!message.ok || typeof message.payload !== 'object' || message.payload === null) {
-            settle('unknown')
-            return
-          }
-          const payload = message.payload as Partial<SystemResolverHealthResult>
-          settle(isSystemResolverHealth(payload.health) ? payload.health : 'unknown')
-          return
-        }
-      }
-    }
-    const timer = setTimeout(() => settle('unknown'), RESOLVER_HEALTH_CHECK_TIMEOUT_MS)
-
-    if (!daemonSocketDirIsTrusted(socketPath)) {
-      settle('unknown')
-      return
-    }
-    sock = connect({ path: socketPath })
-    sock.on('error', onError)
-    sock.on('close', onError)
-    sock.on('connect', onConnect)
-
-    let buffer = ''
-    sock.on('data', onData)
   })
 }

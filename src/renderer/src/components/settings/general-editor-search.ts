@@ -1,219 +1,196 @@
-import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
-import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { catalog, catalogEntry, type LocalizedSearchEntry } from './settings-search-catalog'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
-import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
-import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
-import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
 
-export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
-  getFormatOnSaveSearchEntry(),
-  getInsertFinalNewlineSearchEntry(),
-  getEndOfLineSearchEntry(),
-  {
-    title: translate('auto.components.settings.general.search.ae21e806ce', 'Auto Save Files'),
-    description: translate(
-      'auto.components.settings.general.search.e9d948d3c3',
-      'Save editor and editable diff changes automatically after a short pause.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.86f54575c7', 'autosave'),
-      ...translateSearchKeyword('auto.components.settings.general.search.4469b6fa4e', 'save')
+export function getFormatOnSaveSearchEntry(): LocalizedSearchEntry {
+  return catalogEntry('settings.editorFormatOnSave.', {
+    title: ['title', 'Format on Save'],
+    description: [
+      'description',
+      'Format text before manual saves and auto save. Configure a formatter command in Settings > Projects. Off by default.'
     ],
+    keywords: { keywords: 'formatter format on save prettier biome gofmt' }
+  })
+}
+
+export function getInsertFinalNewlineSearchEntry(): LocalizedSearchEntry {
+  return catalogEntry('settings.editorInsertFinalNewline.', {
+    title: ['title', 'Insert Final Newline'],
+    description: [
+      'description',
+      'Add a line break when saving a non-empty code file that does not end with one. Off by default.'
+    ],
+    keywords: {
+      keywordNewline: ['newline', 'final newline', 'trailing newline'],
+      keywordEndOfFile: ['end of file', 'eof', 'save']
+    }
+  })
+}
+
+export function getEndOfLineSearchEntry(): LocalizedSearchEntry {
+  return catalogEntry('settings.editorEndOfLine.', {
+    title: ['title', 'End of line'],
+    description: [
+      'description',
+      'Line ending for new files and files with no line breaks yet. Auto keeps LF. Files with line breaks keep theirs.'
+    ],
+    keywords: { keywordLineEnding: ['line ending', 'eol', 'lf', 'crlf', 'newline'] }
+  })
+}
+
+export const getGeneralEditorSearchEntries = catalog('auto.components.settings.general.search.', [
+  getFormatOnSaveSearchEntry,
+  getInsertFinalNewlineSearchEntry,
+  getEndOfLineSearchEntry,
+  {
+    title: ['ae21e806ce', 'Auto Save Files'],
+    description: [
+      'e9d948d3c3',
+      'Save editor and editable diff changes automatically after a short pause.'
+    ],
+    keywords: {
+      '86f54575c7': 'autosave',
+      '4469b6fa4e': 'save'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.autoSave
   },
   {
-    title: translate('auto.components.settings.general.search.14e46c745b', 'Auto Save Delay'),
-    description: translate(
-      'auto.components.settings.general.search.8ea61ad55c',
+    title: ['14e46c745b', 'Auto Save Delay'],
+    description: [
+      '8ea61ad55c',
       'How long Quirky waits after your last edit before saving automatically.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.86f54575c7', 'autosave'),
-      ...translateSearchKeyword('auto.components.settings.general.search.146728ac2c', 'delay'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.b2799ba622',
-        'milliseconds'
-      )
     ],
+    keywords: {
+      '86f54575c7': 'autosave',
+      '146728ac2c': 'delay',
+      b2799ba622: 'milliseconds'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.autoSaveDelay
   },
   {
-    title: translate(
-      'auto.components.settings.general.search.editorFontFamily',
-      'Editor Font Family'
-    ),
-    description: translate(
-      'auto.components.settings.general.search.editorFontFamilyDesc',
+    title: ['editorFontFamily', 'Editor Font Family'],
+    description: [
+      'editorFontFamilyDesc',
       'Font used by file editors and diff views. Leave empty to follow the terminal font.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
-      ...translateSearchKeyword('auto.components.settings.general.search.editorFontKw', 'font'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
     ],
+    keywords: {
+      e1ee631696: 'editor',
+      editorFontKw: 'font',
+      '3ca5ab78a5': 'code'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.fontFamily
   },
   {
-    title: translate('auto.components.settings.general.search.e61157e926', 'Editor Word Wrap'),
-    description: translate(
-      'auto.components.settings.general.search.005be5c699',
+    title: ['e61157e926', 'Editor Word Wrap'],
+    description: [
+      '005be5c699',
       'Wrap long lines in file editors instead of requiring horizontal scrolling.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
     ],
+    keywords: {
+      e1ee631696: 'editor',
+      '3ca5ab78a5': 'code'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.editorWrap
   },
   {
-    title: translate('editor.gitBlame.inlineTitle', 'Inline git blame'),
-    description: translate(
+    title: ['editor.gitBlame.inlineTitle', 'Inline git blame'],
+    description: [
       'editor.gitBlame.inlineDescription',
       'Show who last changed the cursor line next to the code.'
-    ),
-    keywords: [
-      translate('auto.components.settings.general.editor.search.7f73010a2b', 'git'),
-      translate('auto.components.settings.general.editor.search.97afa04b81', 'blame'),
-      translate('auto.components.settings.general.editor.search.3e629de883', 'author'),
-      translate('auto.components.settings.general.editor.search.eb3896c28b', 'commit')
-    ]
+    ],
+    keywords: {
+      'auto.components.settings.general.editor.search.7f73010a2b': 'git',
+      'auto.components.settings.general.editor.search.97afa04b81': 'blame',
+      'auto.components.settings.general.editor.search.3e629de883': 'author',
+      'auto.components.settings.general.editor.search.eb3896c28b': 'commit'
+    }
   },
   {
-    title: translate(
-      'auto.components.settings.general.search.collapseUnchanged',
-      'Collapse Unchanged Regions'
-    ),
-    description: translate(
-      'auto.components.settings.general.search.collapseUnchangedDesc',
+    title: ['collapseUnchanged', 'Collapse Unchanged Regions'],
+    description: [
+      'collapseUnchangedDesc',
       'Show only changed lines and a little surrounding context in a file diff, hiding the rest behind expandable bands. The View All Changes diff always collapses this way.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.3b5733573e', 'diff'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.collapseUnchangedKw',
-        'collapse'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.hideUnchangedKw',
-        'hide unchanged'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.foldKw', 'fold')
     ],
+    keywords: {
+      '3b5733573e': 'diff',
+      collapseUnchangedKw: 'collapse',
+      hideUnchangedKw: 'hide unchanged',
+      foldKw: 'fold'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.collapseUnchanged
   },
   {
-    title: translate('auto.components.settings.general.search.2760c9933f', 'Default Diff View'),
-    description: translate(
-      'auto.components.settings.general.search.ecb9415c80',
-      'Preferred presentation format for showing git diffs by default.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.3b5733573e', 'diff'),
-      ...translateSearchKeyword('auto.components.settings.general.search.2b463f0bf9', 'view'),
-      ...translateSearchKeyword('auto.components.settings.general.search.0a5fa65926', 'inline'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.233f7e2f37',
-        'side-by-side'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.be24c7cd67', 'split')
-    ],
+    title: ['2760c9933f', 'Default Diff View'],
+    description: ['ecb9415c80', 'Preferred presentation format for showing git diffs by default.'],
+    keywords: {
+      '3b5733573e': 'diff',
+      '2b463f0bf9': 'view',
+      '0a5fa65926': 'inline',
+      '233f7e2f37': 'side-by-side',
+      be24c7cd67: 'split'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.diffView
   },
   {
-    title: translate(
-      'auto.components.settings.general.search.adec13f2ef',
-      'Default Diff File Tree'
-    ),
-    description: translate(
-      'auto.components.settings.general.search.dec71988f0',
-      'Show or hide the file tree when opening combined diff views.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.3b5733573e', 'diff'),
-      ...translateSearchKeyword('auto.components.settings.general.search.2f42852568', 'tree'),
-      ...translateSearchKeyword('auto.components.settings.general.search.0a02059549', 'file tree'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.973ed6bfbf',
-        'combined diff'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.19baae651b', 'sidebar')
-    ],
+    title: ['adec13f2ef', 'Default Diff File Tree'],
+    description: ['dec71988f0', 'Show or hide the file tree when opening combined diff views.'],
+    keywords: {
+      '3b5733573e': 'diff',
+      '2f42852568': 'tree',
+      '0a02059549': 'file tree',
+      '973ed6bfbf': 'combined diff',
+      '19baae651b': 'sidebar'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.diffTree
   },
   {
-    title: translate('auto.components.settings.general.search.6f584fcb48', 'Minimap'),
-    description: translate(
-      'auto.components.settings.general.search.716a4dfb1f',
-      'Show the minimap overview when editing a file.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.9c72990db8', 'minimap'),
-      ...translateSearchKeyword('auto.components.settings.general.search.e3919429c0', 'overview'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code'),
-      ...translateSearchKeyword('auto.components.settings.general.search.a0014961ae', 'scroll')
-    ],
+    title: ['6f584fcb48', 'Minimap'],
+    description: ['716a4dfb1f', 'Show the minimap overview when editing a file.'],
+    keywords: {
+      '9c72990db8': 'minimap',
+      e3919429c0: 'overview',
+      '3ca5ab78a5': 'code',
+      a0014961ae: 'scroll'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.minimap
   },
   {
-    title: translate(
-      'auto.components.settings.general.search.markdownDefaultView',
-      'Default Markdown View'
-    ),
-    description: translate(
-      'auto.components.settings.general.search.markdownDefaultViewDesc',
+    title: ['markdownDefaultView', 'Default Markdown View'],
+    description: [
+      'markdownDefaultViewDesc',
       'The view Markdown files open in. Right-click the view switcher in a Markdown tab to change it there.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.d05f629d2c', 'markdown'),
-      ...translateSearchKeyword('auto.components.settings.general.search.2b463f0bf9', 'view'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.markdownSourceKw',
-        'source'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.markdownRichKw', 'rich')
-    ]
+    ],
+    keywords: {
+      d05f629d2c: 'markdown',
+      '2b463f0bf9': 'view',
+      markdownSourceKw: 'source',
+      markdownRichKw: 'rich'
+    }
   },
   {
-    title: translate(
-      'auto.components.settings.general.search.d2d2d929c0',
-      'Rich Markdown Spellcheck'
-    ),
-    description: translate(
-      'auto.components.settings.general.search.4497e2e2bb',
+    title: ['d2d2d929c0', 'Rich Markdown Spellcheck'],
+    description: [
+      '4497e2e2bb',
       'Show browser spelling underlines and suggestions while editing rich Markdown.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.f96cdaf37d', 'spellcheck'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.a51d23f4a1',
-        'spell check'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.641358460a', 'spelling'),
-      ...translateSearchKeyword('auto.components.settings.general.search.d05f629d2c', 'markdown'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.d755962089',
-        'red underline'
-      )
     ],
+    keywords: {
+      f96cdaf37d: 'spellcheck',
+      a51d23f4a1: 'spell check',
+      '641358460a': 'spelling',
+      d05f629d2c: 'markdown',
+      d755962089: 'red underline'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.spellcheck
   },
   {
-    title: translate('auto.components.settings.general.search.128bc09325', 'Markdown Review Notes'),
-    description: translate(
-      'auto.components.settings.general.search.694613d47f',
-      'Show local markdown review note controls in rich editor mode.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.d05f629d2c', 'markdown'),
-      ...translateSearchKeyword('auto.components.settings.general.search.4dd5684836', 'review'),
-      ...translateSearchKeyword('auto.components.settings.general.search.1ff67ba40c', 'notes'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.22572e99c1',
-        'annotations'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.baa263d6d8', 'agents')
-    ],
+    title: ['128bc09325', 'Markdown Review Notes'],
+    description: ['694613d47f', 'Show local markdown review note controls in rich editor mode.'],
+    keywords: {
+      d05f629d2c: 'markdown',
+      '4dd5684836': 'review',
+      '1ff67ba40c': 'notes',
+      '22572e99c1': 'annotations',
+      baa263d6d8: 'agents'
+    },
     targetSectionId: GENERAL_SETTING_ANCHORS.reviewNotes
   }
 ])

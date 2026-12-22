@@ -1,7 +1,7 @@
 import { ArrowRight, LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { HeaderIconButton } from '@/components/header-icon-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { JiraIssueAssigneeControl } from '@/components/jira-issue-assignee-control'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import type { TaskSourceContext } from '../../../shared/task-source-context'
@@ -53,25 +53,17 @@ export function JiraIssueWorkspaceHeader({
           {translate('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
           <ArrowRight className="size-4" />
         </Button>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="shrink-0"
-              onClick={onClose}
-              aria-label={translate(
-                'auto.components.JiraIssueWorkspace.76513c7898',
-                'Close Jira issue preview'
-              )}
-            >
-              <X className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {translate('auto.components.JiraIssueWorkspace.7a96985ca0', 'Close')}
-          </TooltipContent>
-        </Tooltip>
+        <HeaderIconButton
+          label={translate(
+            'auto.components.JiraIssueWorkspace.76513c7898',
+            'Close Jira issue preview'
+          )}
+          tooltip={translate('auto.components.JiraIssueWorkspace.7a96985ca0', 'Close')}
+          className="shrink-0"
+          onClick={onClose}
+        >
+          <X className="size-4" />
+        </HeaderIconButton>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type { BridgeInitRoute } from '../mobile-web-shell/bridge/bridge-envelope'
 import type { MobileSessionTab } from './mobile-session-route-types'
 
@@ -34,8 +34,7 @@ vi.mock('../transport/client-context.web', () => ({
 
 import { useNotificationPaneNavigation } from './use-notification-pane-navigation'
 
-/** A real leaf id: `parsePaneKey` refuses anything that is not one, so a made-up key parses to
- *  nothing and every case below would read as "the pane closed". */
+// `parsePaneKey` refuses a made-up leaf id, which would read as "the pane closed".
 const LEAF = '11111111-1111-4111-8111-111111111111'
 
 const TABS: MobileSessionTab[] = [
@@ -59,27 +58,23 @@ const TABS: MobileSessionTab[] = [
   }
 ]
 
+const OPENED_ON_SECOND: BridgeInitRoute = {
+  pathname: '/h/host-1/session/wt-1',
+  params: { paneKey: `tab-b:${LEAF}` }
+}
+
 const switched: MobileSessionTab[] = []
 
-function Probe({ terminalsLoaded }: { terminalsLoaded: boolean }): null {
-  useNotificationPaneNavigation({
-    sessionTabs: TABS,
-    terminalsLoaded,
-    switchSessionTab: (tab) => switched.push(tab)
-  })
-  return null
-}
-
-function render(terminalsLoaded: boolean): ReactTestRenderer {
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
-  act(() => {
-    rendered.tree = create(createElement(Probe, { terminalsLoaded }))
-  })
-  if (rendered.tree === null) {
-    throw new Error('the probe did not render')
-  }
-  return rendered.tree
-}
+const render = (terminalsLoaded: boolean) =>
+  mountHook(
+    (loaded: boolean) =>
+      useNotificationPaneNavigation({
+        sessionTabs: TABS,
+        terminalsLoaded: loaded,
+        switchSessionTab: (tab) => switched.push(tab)
+      }),
+    terminalsLoaded
+  )
 
 /** What the shell does: re-send `init`, which the client publishes as a route that moved. */
 function deliver(paneKey: string): void {
@@ -97,44 +92,30 @@ beforeEach(() => {
   switched.length = 0
 })
 
-/**
- * The page's pane hook, which has no route to read and no param to write back.
- *
- * Its native sibling reads `paneKey` off the app's route and clears it with `setParams`; inside
- * the page the document is served at `/` with one history entry, so the request arrives as a
- * re-sent `init` instead (ruling 33.1) and the shell clears the native param once this page has
- * been handed one. The native file's test mounts the native file, and the bridge test stops at
- * the client, so this is the only cover this half has.
- */
 describe('the page pane hook', () => {
   it('switches to the pane the page was opened on, which arrives in the first init', () => {
-    bridge.route = { pathname: '/h/host-1/session/wt-1', params: { paneKey: `tab-b:${LEAF}` } }
+    bridge.route = OPENED_ON_SECOND
     render(true)
     expect(switched.map((tab) => tab.id)).toEqual(['second'])
   })
 
   it('holds that request until the terminals have loaded, rather than dropping it', () => {
-    bridge.route = { pathname: '/h/host-1/session/wt-1', params: { paneKey: `tab-b:${LEAF}` } }
-    const tree = render(false)
+    bridge.route = OPENED_ON_SECOND
+    const hook = render(false)
     expect(switched).toEqual([])
-    act(() => {
-      tree.update(createElement(Probe, { terminalsLoaded: true }))
-    })
+    hook.rerender(true)
     expect(switched.map((tab) => tab.id)).toEqual(['second'])
   })
 
   it('erases the param that carried the pane it applied', () => {
-    // The reader erases (ruling 34). The shell holds the request until the page that applied it
-    // says so, naming the value: a tap that moved on since leaves a newer one on the route, and
-    // the shell refuses this by comparison rather than by a sequence number.
-    bridge.route = { pathname: '/h/host-1/session/wt-1', params: { paneKey: `tab-b:${LEAF}` } }
+    // The value is named so the shell can refuse the erase when a newer tap replaced it.
+    bridge.route = OPENED_ON_SECOND
     render(true)
     expect(bridge.cleared).toEqual([{ param: 'paneKey', value: `tab-b:${LEAF}` }])
   })
 
   it('switches again for a repeat tap on the pane already showing', () => {
-    // The clear between the two is what makes the second a request rather than a repetition: the
-    // shell erases the param, re-sends the route without it, and the tap writes it back.
+    // The shell's erase between the two is what makes the second a request, not a repetition.
     render(true)
     deliver(`tab-a:${LEAF}`)
     deliver('')
@@ -147,9 +128,7 @@ describe('the page pane hook', () => {
   })
 
   it('applies one pane once however many inits carry it', () => {
-    // A re-asked `ready` is answered with the route the shell holds, which is still this one while
-    // the clear is in flight or was lost. Applying is a no-op the second time; asking again is not,
-    // because a clear that never arrived is repaired by this.
+    // Asking to clear again repairs a clear that never arrived.
     render(true)
     deliver(`tab-a:${LEAF}`)
     deliver(`tab-a:${LEAF}`)
@@ -174,8 +153,7 @@ describe('the page pane hook', () => {
   })
 
   it('asks for nothing and applies nothing when the route carries no pane', () => {
-    // Load-bearing rather than defensive: the shell's own erase comes back as a route that moved,
-    // and so does every `ready` answered after it.
+    // The shell's own erase comes back as a route that moved.
     render(true)
     deliver(`tab-a:${LEAF}`)
     bridge.cleared.length = 0

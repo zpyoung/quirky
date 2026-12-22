@@ -1,4 +1,4 @@
-import { hookMount, performHookAction } from '../hook-mount'
+import { hookMount, performHookAction, nextState } from '../hook-mount'
 import { mountFixture } from '../recorder-fixture-shape'
 import type { DiffComment } from '../../../../../src/shared/diff-comment-types'
 import type { MobileDiffReviewQueueItem } from '../../../session/mobile-diff-review-queue'
@@ -14,15 +14,7 @@ const HOST = 'host-1'
 const FILE = 'src/app.ts'
 const TERMINAL = 'terminal-1'
 
-/**
- * Everything the review screen writes: the note/review-state metadata save, the stage/unstage/
- * discard mutations, the reveal-in-session open, and the two ways review notes reach a terminal.
- *
- * One mount, because the screen composes the comment, git and send hooks into a single interaction
- * surface and they share the client and the error setter. The send arm also drives the stale-input
- * heal, whose clearing write only happens when a prior image paste marked the handle — so the
- * marker is set by an action rather than assumed.
- */
+/** The stale-input heal only writes for a marked handle, so marking is its own action. */
 export function diffReviewActionMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -109,17 +101,17 @@ export function diffReviewActionMountAdapters(
             composerBody: '',
             listRef: { current: null },
             setScreenState: (update) => {
-              screenState = typeof update === 'function' ? update(screenState) : update
+              screenState = nextState(update, screenState)
             },
             setFilter: () => {},
             setCurrentIndex: () => {},
             setActiveHunkIndex: () => {},
             setComposerBody: () => {},
             setActionError: (update) => {
-              actionError = typeof update === 'function' ? update(actionError) : update
+              actionError = nextState(update, actionError)
             },
             setBusyAction: (update) => {
-              busyAction = typeof update === 'function' ? update(busyAction) : update
+              busyAction = nextState(update, busyAction)
             },
             sheets: sheetIntents,
             loadReviewData: () => {

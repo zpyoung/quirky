@@ -96,13 +96,6 @@ async function drain(): Promise<void> {
   }
 }
 
-async function seedHosts(store: GenerationStore): Promise<void> {
-  for (const hostId of [REMOVED, KEPT]) {
-    const key = deriveHostCacheKey(hostId)
-    await store.commitGeneration(await store.stageGeneration(key, bundle()))
-  }
-}
-
 function indexedHostKeys(fileSystem: FakeGenerationFileSystem): string[] {
   return [...JSON.parse(fileSystem.text(INDEX) ?? '[]')].sort()
 }
@@ -134,7 +127,10 @@ function requireFileSystem(): FakeGenerationFileSystem {
 async function removeDuringCommit(sides: Sides): Promise<FakeGenerationFileSystem> {
   const fileSystem = requireFileSystem()
   const session = sides.session()
-  await seedHosts(session)
+  for (const hostId of [REMOVED, KEPT]) {
+    const key = deriveHostCacheKey(hostId)
+    await session.commitGeneration(await session.stageGeneration(key, bundle()))
+  }
   const staged = await session.stageGeneration(deriveHostCacheKey(OPENED), bundle())
   slowReadsOf(fileSystem, INDEX, () => void sides.removeHost(REMOVED))
   await session.commitGeneration(staged)

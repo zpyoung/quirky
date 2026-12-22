@@ -12,9 +12,12 @@ const secureStoreMock = vi.hoisted(() => ({
   setItemAsync: vi.fn()
 }))
 
-const scheduleCleanupMock = vi.hoisted(() => vi.fn())
-const cancelCleanupMock = vi.hoisted(() => vi.fn())
-const recordCleanupIntentMock = vi.hoisted(() => vi.fn())
+const cleanupMock = vi.hoisted(() => ({
+  cancelPendingHostCredentialCleanup: vi.fn(),
+  recordHostCredentialCleanupIntent: vi.fn(),
+  scheduleHostCredentialCleanup: vi.fn(),
+  retryPendingHostCredentialCleanups: vi.fn()
+}))
 const platformMock = vi.hoisted(() => ({ OS: 'ios' }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -26,16 +29,8 @@ vi.mock('expo-secure-store', () => ({
   ...secureStoreMock
 }))
 
-vi.mock('react-native', () => ({
-  Platform: platformMock
-}))
-
-vi.mock('./host-credential-cleanup', () => ({
-  cancelPendingHostCredentialCleanup: (...args: unknown[]) => cancelCleanupMock(...args),
-  recordHostCredentialCleanupIntent: (...args: unknown[]) => recordCleanupIntentMock(...args),
-  scheduleHostCredentialCleanup: (...args: unknown[]) => scheduleCleanupMock(...args),
-  retryPendingHostCredentialCleanups: vi.fn()
-}))
+vi.mock('react-native', () => ({ Platform: platformMock }))
+vi.mock('./host-credential-cleanup', () => cleanupMock)
 
 import {
   loadHostCatalog,
@@ -63,41 +58,82 @@ const HOST_TWO = {
   publicKeyB64: 'key-2',
   lastConnected: 0
 }
+const HOST_ONE_DUPLICATE = {
+  ...HOST_TWO,
+  id: 'host-duplicate',
+  publicKeyB64: HOST_ONE.publicKeyB64
+}
+const HOST_ONE_REPLACEMENT = {
+  ...HOST_TWO,
+  id: 'host-replacement',
+  publicKeyB64: HOST_ONE.publicKeyB64,
+  deviceToken: 'replacement-token'
+}
+const HOST_ONE_NEW_ADDRESS = {
+  ...HOST_ONE,
+  endpoint: 'ws://127.0.0.1:3',
+  deviceToken: 'replacement-token'
+}
+const NEW_HOST = {
+  id: 'host-new',
+  name: 'New Host',
+  endpoint: 'ws://127.0.0.1:3',
+  publicKeyB64: 'key-new',
+  deviceToken: 'token-new',
+  lastConnected: 0
+}
+const {
+  cancelPendingHostCredentialCleanup: cancelCleanupMock,
+  recordHostCredentialCleanupIntent: recordCleanupIntentMock,
+  scheduleHostCredentialCleanup: scheduleCleanupMock
+} = cleanupMock
+
+let storedHostsRaw: string
+
+const storedHosts = () => JSON.parse(storedHostsRaw)
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+function knownToken(key: string): string | null {
+  return key.endsWith(HOST_ONE.id) || key.endsWith(HOST_TWO.id) ? `token-${key.at(-1)}` : null
+}
+
 function scheduledCleanup(hostId: string): (id: string) => Promise<void> {
   const cleanup = scheduleCleanupMock.mock.calls.find(([id]) => id === hostId)?.[1]
   expect(cleanup).toBeTypeOf('function')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: asserted to be a function on the line above.
   return cleanup as (id: string) => Promise<void>
 }
 
-describe('host-store list mutations', () => {
-  let storedHostsRaw: string
+function resetHostStoreMocks(): void {
+  vi.clearAllMocks()
+  resetHostStoreForTests()
+  for (const mock of [scheduleCleanupMock, cancelCleanupMock, recordCleanupIntentMock]) {
+    mock.mockReset().mockResolvedValue(undefined)
+  }
+}
 
+describe('host-store list mutations', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    resetHostStoreForTests()
+    resetHostStoreMocks()
     platformMock.OS = 'ios'
-    scheduleCleanupMock.mockReset()
-    scheduleCleanupMock.mockResolvedValue(undefined)
-    cancelCleanupMock.mockReset()
-    cancelCleanupMock.mockResolvedValue(undefined)
-    recordCleanupIntentMock.mockReset()
-    recordCleanupIntentMock.mockResolvedValue(undefined)
     storedHostsRaw = JSON.stringify([HOST_ONE, HOST_TWO])
-    asyncStorageMock.getItem.mockImplementation(async (key: string) => {
-      if (key === HOSTS_STORAGE_KEY) {
-        return storedHostsRaw
-      }
-      return null
-    })
+    asyncStorageMock.getItem.mockImplementation(async (key: string) =>
+      key === HOSTS_STORAGE_KEY ? storedHostsRaw : null
+    )
     asyncStorageMock.setItem.mockImplementation(async (key: string, raw: string) => {
       if (key === HOSTS_STORAGE_KEY) {
         storedHostsRaw = raw
       }
     })
     secureStoreMock.setItemAsync.mockResolvedValue(undefined)
-    secureStoreMock.getItemAsync.mockImplementation(async (key: string) =>
-      key.endsWith(HOST_ONE.id) || key.endsWith(HOST_TWO.id) ? `token-${key.at(-1)}` : null
-    )
+    secureStoreMock.getItemAsync.mockImplementation(async (key: string) => knownToken(key))
   })
 
   it('resolves an existing host by pinned key with one durable read', async () => {
@@ -158,7 +194,7 @@ describe('host-store list mutations', () => {
       lastConnected: 0
     })
 
-    expect(JSON.parse(storedHostsRaw).map(({ id }: { id: string }) => id)).toEqual([
+    expect(storedHosts().map(({ id }: { id: string }) => id)).toEqual([
       HOST_ONE.id,
       HOST_TWO.id,
       'host-new'
@@ -173,18 +209,11 @@ describe('host-store list mutations', () => {
   })
 
   it('collapses already-persisted duplicates when the desktop is re-paired', async () => {
-    storedHostsRaw = JSON.stringify([
-      HOST_ONE,
-      { ...HOST_TWO, id: 'host-duplicate', publicKeyB64: HOST_ONE.publicKeyB64 }
-    ])
+    storedHostsRaw = JSON.stringify([HOST_ONE, HOST_ONE_DUPLICATE])
 
-    await savePairedHost({
-      ...HOST_ONE,
-      endpoint: 'ws://127.0.0.1:3',
-      deviceToken: 'replacement-token'
-    })
+    await savePairedHost(HOST_ONE_NEW_ADDRESS)
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([{ ...HOST_ONE, endpoint: 'ws://127.0.0.1:3' }])
+    expect(storedHosts()).toEqual([{ ...HOST_ONE, endpoint: 'ws://127.0.0.1:3' }])
     expect(recordCleanupIntentMock.mock.invocationCallOrder[0]).toBeLessThan(
       asyncStorageMock.setItem.mock.invocationCallOrder[0]!
     )
@@ -192,103 +221,61 @@ describe('host-store list mutations', () => {
   })
 
   it('does not remove same-key metadata when the replacement credential write fails', async () => {
-    const duplicate = {
-      ...HOST_TWO,
-      id: 'host-duplicate',
-      publicKeyB64: HOST_ONE.publicKeyB64
-    }
-    storedHostsRaw = JSON.stringify([HOST_ONE, duplicate])
+    storedHostsRaw = JSON.stringify([HOST_ONE, HOST_ONE_DUPLICATE])
     secureStoreMock.setItemAsync.mockRejectedValue(new Error('keychain write failed'))
 
-    await expect(
-      savePairedHost({
-        ...HOST_ONE,
-        endpoint: 'ws://127.0.0.1:3',
-        deviceToken: 'replacement-token'
-      })
-    ).rejects.toThrow('keychain write failed')
+    await expect(savePairedHost(HOST_ONE_NEW_ADDRESS)).rejects.toThrow('keychain write failed')
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([HOST_ONE, duplicate])
-    expect(cancelCleanupMock).toHaveBeenCalledWith(duplicate.id)
+    expect(storedHosts()).toEqual([HOST_ONE, HOST_ONE_DUPLICATE])
+    expect(cancelCleanupMock).toHaveBeenCalledWith(HOST_ONE_DUPLICATE.id)
     expect(scheduleCleanupMock).not.toHaveBeenCalled()
   })
 
   it('serves a committed replacement token when same-key metadata persistence fails', async () => {
-    const duplicate = {
-      ...HOST_TWO,
-      id: 'host-duplicate',
-      publicKeyB64: HOST_ONE.publicKeyB64
-    }
-    storedHostsRaw = JSON.stringify([HOST_ONE, duplicate])
+    storedHostsRaw = JSON.stringify([HOST_ONE, HOST_ONE_DUPLICATE])
     await loadHosts()
     asyncStorageMock.setItem.mockRejectedValueOnce(new Error('metadata write failed'))
 
-    await expect(
-      savePairedHost({
-        ...HOST_ONE,
-        endpoint: 'ws://127.0.0.1:3',
-        deviceToken: 'replacement-token'
-      })
-    ).rejects.toThrow('metadata write failed')
+    await expect(savePairedHost(HOST_ONE_NEW_ADDRESS)).rejects.toThrow('metadata write failed')
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([HOST_ONE, duplicate])
+    expect(storedHosts()).toEqual([HOST_ONE, HOST_ONE_DUPLICATE])
     await expect(
       loadHosts().then((hosts) => hosts.find(({ id }) => id === HOST_ONE.id)?.deviceToken)
     ).resolves.toBe('replacement-token')
   })
 
   it('records cleanup when new same-key metadata fails after its credential commits', async () => {
-    const replacement = {
-      ...HOST_TWO,
-      id: 'host-replacement',
-      publicKeyB64: HOST_ONE.publicKeyB64,
-      deviceToken: 'replacement-token'
-    }
     asyncStorageMock.setItem.mockRejectedValueOnce(new Error('metadata write failed'))
 
-    await expect(savePairedHost(replacement)).rejects.toThrow('metadata write failed')
+    await expect(savePairedHost(HOST_ONE_REPLACEMENT)).rejects.toThrow('metadata write failed')
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([HOST_ONE, HOST_TWO])
-    expect(recordCleanupIntentMock).toHaveBeenCalledWith(replacement.id)
+    expect(storedHosts()).toEqual([HOST_ONE, HOST_TWO])
+    expect(recordCleanupIntentMock).toHaveBeenCalledWith(HOST_ONE_REPLACEMENT.id)
     expect(recordCleanupIntentMock.mock.invocationCallOrder[0]).toBeLessThan(
       secureStoreMock.setItemAsync.mock.invocationCallOrder[0]!
     )
-    expect(scheduleCleanupMock).toHaveBeenCalledWith(replacement.id, expect.any(Function))
+    expect(scheduleCleanupMock).toHaveBeenCalledWith(HOST_ONE_REPLACEMENT.id, expect.any(Function))
   })
 
   it('does not clean a duplicate id that a later same-key save made authoritative', async () => {
-    const duplicate = {
-      ...HOST_TWO,
-      id: 'host-duplicate',
-      publicKeyB64: HOST_ONE.publicKeyB64
-    }
-    storedHostsRaw = JSON.stringify([HOST_ONE, duplicate])
+    storedHostsRaw = JSON.stringify([HOST_ONE, HOST_ONE_DUPLICATE])
     await savePairedHost({ ...HOST_ONE, deviceToken: 'token-a' })
-    const staleCleanup = scheduledCleanup(duplicate.id)
+    const staleCleanup = scheduledCleanup(HOST_ONE_DUPLICATE.id)
 
-    await savePairedHost({ ...duplicate, deviceToken: 'token-b' })
-    await staleCleanup(duplicate.id)
+    await savePairedHost({ ...HOST_ONE_DUPLICATE, deviceToken: 'token-b' })
+    await staleCleanup(HOST_ONE_DUPLICATE.id)
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([duplicate])
+    expect(storedHosts()).toEqual([HOST_ONE_DUPLICATE])
     expect(secureStoreMock.deleteItemAsync).not.toHaveBeenCalled()
   })
 
   it('keeps the normal iOS save on the existing default keychain service', async () => {
-    await savePairedHost({
-      id: 'host-new',
-      name: 'New Host',
-      endpoint: 'ws://127.0.0.1:3',
-      publicKeyB64: 'key-new',
-      deviceToken: 'new-token',
-      lastConnected: 0
-    })
+    await savePairedHost({ ...NEW_HOST, deviceToken: 'new-token' })
 
     expect(secureStoreMock.setItemAsync).toHaveBeenCalledWith(
       'quirky.host-token.host-new',
       'new-token',
-      {
-        keychainAccessible: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY'
-      }
+      { keychainAccessible: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY' }
     )
   })
 
@@ -297,7 +284,7 @@ describe('host-store list mutations', () => {
 
     await expect(removeHost(HOST_ONE.id)).resolves.toBeUndefined()
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([HOST_TWO])
+    expect(storedHosts()).toEqual([HOST_TWO])
     expect(scheduleCleanupMock).toHaveBeenCalledWith(HOST_ONE.id, expect.any(Function))
   })
 
@@ -306,42 +293,32 @@ describe('host-store list mutations', () => {
 
     await expect(removeHost(HOST_ONE.id)).rejects.toThrow('metadata write failed')
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([HOST_ONE, HOST_TWO])
+    expect(storedHosts()).toEqual([HOST_ONE, HOST_TWO])
     expect(cancelCleanupMock).toHaveBeenCalledWith(HOST_ONE.id)
   })
 
   it('does not cancel cleanup from a removal committed during a stalled save', async () => {
-    let releaseTokenWrite: () => void = () => {}
-    secureStoreMock.setItemAsync.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        releaseTokenWrite = resolve
-      })
-    )
+    const tokenWrite = deferred<void>()
+    secureStoreMock.setItemAsync.mockReturnValueOnce(tokenWrite.promise)
 
     const save = savePairedHost({ ...HOST_ONE, deviceToken: 'replacement-token' })
     await vi.waitFor(() => expect(secureStoreMock.setItemAsync).toHaveBeenCalledOnce())
     await removeHost(HOST_ONE.id)
-    releaseTokenWrite()
+    tokenWrite.resolve()
     await save
     await loadHostCatalog()
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([HOST_TWO])
+    expect(storedHosts()).toEqual([HOST_TWO])
     expect(scheduleCleanupMock).toHaveBeenCalledWith(HOST_ONE.id, expect.any(Function))
     expect(cancelCleanupMock).not.toHaveBeenCalled()
   })
 
   it('refuses an early same-key token write without durable cleanup intent', async () => {
-    const replacement = {
-      ...HOST_TWO,
-      id: 'host-replacement',
-      publicKeyB64: HOST_ONE.publicKeyB64,
-      deviceToken: 'replacement-token'
-    }
     recordCleanupIntentMock.mockRejectedValueOnce(new Error('intent storage unavailable'))
 
-    await expect(savePairedHost(replacement)).rejects.toThrow('intent storage unavailable')
+    await expect(savePairedHost(HOST_ONE_REPLACEMENT)).rejects.toThrow('intent storage unavailable')
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([HOST_ONE, HOST_TWO])
+    expect(storedHosts()).toEqual([HOST_ONE, HOST_TWO])
     expect(secureStoreMock.setItemAsync).not.toHaveBeenCalled()
   })
 
@@ -358,35 +335,28 @@ describe('host-store list mutations', () => {
   })
 
   it('awaits cleanup scheduling after metadata commit', async () => {
-    let resolveSchedule: (() => void) | null = null
-    scheduleCleanupMock.mockReturnValue(
-      new Promise<void>((resolve) => {
-        resolveSchedule = resolve
-      })
-    )
+    const schedule = deferred<void>()
+    scheduleCleanupMock.mockReturnValue(schedule.promise)
 
     let settled = false
     const removal = removeHost(HOST_ONE.id).then(() => {
       settled = true
     })
     await vi.waitFor(() => {
-      expect(JSON.parse(storedHostsRaw)).toEqual([HOST_TWO])
+      expect(storedHosts()).toEqual([HOST_TWO])
     })
     expect(settled).toBe(false)
     expect(recordCleanupIntentMock.mock.invocationCallOrder[0]).toBeLessThan(
       asyncStorageMock.setItem.mock.invocationCallOrder[0]!
     )
 
-    resolveSchedule?.()
+    schedule.resolve()
     await removal
     expect(settled).toBe(true)
   })
 
   it('applies concurrent rename and remove without clobbering either', async () => {
-    let releaseReads: (() => void) | null = null
-    const readsReleased = new Promise<void>((resolve) => {
-      releaseReads = resolve
-    })
+    const reads = deferred<void>()
     let pendingReads = 0
     asyncStorageMock.getItem.mockImplementation(async (key: string) => {
       if (key !== HOSTS_STORAGE_KEY) {
@@ -394,7 +364,7 @@ describe('host-store list mutations', () => {
       }
       pendingReads += 1
       if (pendingReads <= 2) {
-        await readsReleased
+        await reads.promise
       }
       return storedHostsRaw
     })
@@ -406,10 +376,10 @@ describe('host-store list mutations', () => {
     await vi.waitFor(() => {
       expect(pendingReads).toBeGreaterThanOrEqual(1)
     })
-    releaseReads?.()
+    reads.resolve()
     await Promise.all([rename, remove])
 
-    expect(JSON.parse(storedHostsRaw)).toEqual([
+    expect(storedHosts()).toEqual([
       { ...HOST_ONE, name: 'Renamed Host', personalName: 'Renamed Host' }
     ])
   })
@@ -422,7 +392,7 @@ describe('host-store list mutations', () => {
       updateHostNameAndEndpoint(HOST_TWO.id, { personalName: 'Beta' })
     ])
 
-    const stored = JSON.parse(storedHostsRaw) as Array<typeof HOST_ONE>
+    const stored = storedHosts() as Array<typeof HOST_ONE>
     expect(stored).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: HOST_ONE.id, name: 'Alpha' }),
@@ -445,15 +415,12 @@ describe('host-store list mutations', () => {
   // Why: gates the (slow, real-device 50-200ms) Keychain pass so a load can be
   // parked mid-flight while a write commits underneath it.
   function gateKeychainReads(): () => void {
-    let release: () => void = () => {}
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const gate = deferred<void>()
     secureStoreMock.getItemAsync.mockImplementation(async (key: string) => {
-      await gate
-      return key.endsWith(HOST_ONE.id) || key.endsWith(HOST_TWO.id) ? `token-${key.at(-1)}` : null
+      await gate.promise
+      return knownToken(key)
     })
-    return release
+    return () => gate.resolve()
   }
 
   it('does not serve a pre-removal snapshot to a load issued after the removal (#8791)', async () => {
@@ -490,37 +457,19 @@ describe('host-store list mutations', () => {
   })
 
   it('does not share a host-list pass started before savePairedHost commits its token', async () => {
-    const newHost = {
-      id: 'host-new',
-      name: 'New Host',
-      endpoint: 'ws://127.0.0.1:3',
-      publicKeyB64: 'key-new',
-      deviceToken: 'token-new',
-      lastConnected: 0
-    }
-    let releaseTokenWrite: () => void = () => {}
-    secureStoreMock.setItemAsync.mockReturnValue(
-      new Promise<void>((resolve) => {
-        releaseTokenWrite = resolve
-      })
-    )
-    let resolveParkedTokenRead: (token: string | null) => void = () => {}
-    const parkedTokenRead = new Promise<string | null>((resolve) => {
-      resolveParkedTokenRead = resolve
-    })
+    const tokenWrite = deferred<void>()
+    secureStoreMock.setItemAsync.mockReturnValue(tokenWrite.promise)
+    const parkedTokenRead = deferred<string | null>()
     let shouldParkHostOneRead = true
     secureStoreMock.getItemAsync.mockImplementation(async (key: string) => {
       if (key.endsWith(HOST_ONE.id) && shouldParkHostOneRead) {
         shouldParkHostOneRead = false
-        return parkedTokenRead
+        return parkedTokenRead.promise
       }
-      if (key.endsWith(newHost.id)) {
-        return newHost.deviceToken
-      }
-      return key.endsWith(HOST_ONE.id) || key.endsWith(HOST_TWO.id) ? `token-${key.at(-1)}` : null
+      return key.endsWith(NEW_HOST.id) ? NEW_HOST.deviceToken : knownToken(key)
     })
 
-    const save = savePairedHost(newHost)
+    const save = savePairedHost(NEW_HOST)
     await vi.waitFor(() => {
       expect(secureStoreMock.setItemAsync).toHaveBeenCalled()
     })
@@ -531,7 +480,7 @@ describe('host-store list mutations', () => {
       ).toHaveLength(2)
     })
 
-    releaseTokenWrite()
+    tokenWrite.resolve()
     await save
     await vi.waitFor(() => {
       expect(secureStoreMock.getItemAsync).toHaveBeenCalledWith(
@@ -540,40 +489,28 @@ describe('host-store list mutations', () => {
       )
     })
     const afterSave = loadHosts()
-    resolveParkedTokenRead(null)
+    parkedTokenRead.resolve(null)
 
     const [parkedHosts, savedHosts] = await Promise.all([parkedLoad, afterSave])
-    expect(savedHosts.map((host) => host.id)).toContain(newHost.id)
+    expect(savedHosts.map((host) => host.id)).toContain(NEW_HOST.id)
     expect(savedHosts).not.toBe(parkedHosts)
   })
 
   it('does not let a late pre-write token read poison the token cache', async () => {
-    const newHost = {
-      id: 'host-new',
-      name: 'New Host',
-      endpoint: 'ws://127.0.0.1:3',
-      publicKeyB64: 'key-new',
-      deviceToken: 'token-new',
-      lastConnected: 0
-    }
-    storedHostsRaw = JSON.stringify([{ ...newHost, deviceToken: undefined }])
-    let resolvePrewriteTokenRead: (token: string) => void = () => {}
-    secureStoreMock.getItemAsync.mockReturnValue(
-      new Promise<string>((resolve) => {
-        resolvePrewriteTokenRead = resolve
-      })
-    )
+    storedHostsRaw = JSON.stringify([{ ...NEW_HOST, deviceToken: undefined }])
+    const prewriteTokenRead = deferred<string>()
+    secureStoreMock.getItemAsync.mockReturnValue(prewriteTokenRead.promise)
 
     const parkedLoad = loadHosts()
     await vi.waitFor(() => {
       expect(secureStoreMock.getItemAsync).toHaveBeenCalled()
     })
-    await savePairedHost(newHost)
-    resolvePrewriteTokenRead('token-old')
+    await savePairedHost(NEW_HOST)
+    prewriteTokenRead.resolve('token-old')
     await parkedLoad
 
     const hosts = await loadHosts()
-    expect(hosts.find((host) => host.id === newHost.id)?.deviceToken).toBe(newHost.deviceToken)
+    expect(hosts.find((host) => host.id === NEW_HOST.id)?.deviceToken).toBe(NEW_HOST.deviceToken)
   })
 
   it('still shares one Keychain pass across loads with no write between them', async () => {
@@ -601,7 +538,7 @@ describe('host-store list mutations', () => {
 })
 
 describe('host-store pairing save after an Android encryption rejection', () => {
-  const NEW_HOST = {
+  const ANDROID_HOST = {
     id: 'host-1782629088232',
     name: 'Host 1',
     endpoint: 'ws://192.168.0.56:6769',
@@ -614,19 +551,26 @@ describe('host-store pairing save after an Android encryption rejection', () => 
     "Could not encrypt the value for key 'quirky.host-token.host-1782629088232' under keychain 'key_v1'. Caused by: unknown"
   )
   const GENERATION_KEY = 'quirky:pairing-keychain-generation'
-  let storedHostsRaw: string
   let storedGenerationRaw: string | null
 
+  /** The reported failure as an alias-local one; returns what each other alias accepted. */
+  function rejectDefaultKeystoreAlias() {
+    const written = new Map<string | undefined, string>()
+    // Why: simulate the unverified alias-local case; no affected physical device was available.
+    secureStoreMock.setItemAsync.mockImplementation(
+      async (_key: string, value: string, options?: { keychainService?: string }) => {
+        if (options?.keychainService === undefined) {
+          throw ENCRYPT_REJECTION
+        }
+        written.set(options.keychainService, value)
+      }
+    )
+    return written
+  }
+
   beforeEach(() => {
-    vi.clearAllMocks()
-    resetHostStoreForTests()
+    resetHostStoreMocks()
     platformMock.OS = 'android'
-    scheduleCleanupMock.mockReset()
-    scheduleCleanupMock.mockResolvedValue(undefined)
-    cancelCleanupMock.mockReset()
-    cancelCleanupMock.mockResolvedValue(undefined)
-    recordCleanupIntentMock.mockReset()
-    recordCleanupIntentMock.mockResolvedValue(undefined)
     storedHostsRaw = '[]'
     storedGenerationRaw = null
     asyncStorageMock.getItem.mockImplementation(async (key: string) => {
@@ -648,27 +592,18 @@ describe('host-store pairing save after an Android encryption rejection', () => 
   })
 
   it('saves the host when the reported Android failure is alias-local (#6600)', async () => {
-    const written = new Map<string | undefined, string>()
-    // Why: simulate the unverified alias-local case; no affected physical device was available.
-    secureStoreMock.setItemAsync.mockImplementation(
-      async (_key: string, value: string, options?: { keychainService?: string }) => {
-        if (options?.keychainService === undefined) {
-          throw ENCRYPT_REJECTION
-        }
-        written.set(options.keychainService, value)
-      }
-    )
+    const written = rejectDefaultKeystoreAlias()
 
-    await expect(savePairedHost(NEW_HOST)).resolves.toBeUndefined()
+    await expect(savePairedHost(ANDROID_HOST)).resolves.toBeUndefined()
 
     expect(written.get('quirky.pairing.v1')).toBe('device-token')
-    expect(JSON.parse(storedHostsRaw)).toEqual([
+    expect(storedHosts()).toEqual([
       {
-        id: NEW_HOST.id,
-        name: NEW_HOST.name,
-        endpoint: NEW_HOST.endpoint,
-        publicKeyB64: NEW_HOST.publicKeyB64,
-        lastConnected: NEW_HOST.lastConnected
+        id: ANDROID_HOST.id,
+        name: ANDROID_HOST.name,
+        endpoint: ANDROID_HOST.endpoint,
+        publicKeyB64: ANDROID_HOST.publicKeyB64,
+        lastConnected: ANDROID_HOST.lastConnected
       }
     ])
   })
@@ -676,20 +611,12 @@ describe('host-store pairing save after an Android encryption rejection', () => 
   it('still surfaces the failure when no keystore alias can accept the token', async () => {
     secureStoreMock.setItemAsync.mockRejectedValue(ENCRYPT_REJECTION)
 
-    await expect(savePairedHost(NEW_HOST)).rejects.toBe(ENCRYPT_REJECTION)
+    await expect(savePairedHost(ANDROID_HOST)).rejects.toBe(ENCRYPT_REJECTION)
   })
 
   it('serves the rotated token to loadHosts so the saved host survives a relaunch', async () => {
-    const written = new Map<string | undefined, string>()
-    secureStoreMock.setItemAsync.mockImplementation(
-      async (_key: string, value: string, options?: { keychainService?: string }) => {
-        if (options?.keychainService === undefined) {
-          throw ENCRYPT_REJECTION
-        }
-        written.set(options.keychainService, value)
-      }
-    )
-    await savePairedHost(NEW_HOST)
+    const written = rejectDefaultKeystoreAlias()
+    await savePairedHost(ANDROID_HOST)
     // Why: a fresh process has no token cache, so the host list has to come back off the rotated alias.
     resetHostStoreForTests()
     secureStoreMock.getItemAsync.mockImplementation(

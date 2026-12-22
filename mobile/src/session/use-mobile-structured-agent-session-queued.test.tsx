@@ -1,30 +1,18 @@
-// The mid-turn queue on mobile: `delivery` rides only capability-gated sends,
-// published drafts render as cards (never optimistic bubbles), and card actions
-// map to the queued-message RPCs. Stop never touches the queue — its cards
-// stay on the host under a queue-level pause, lifted by Resume, and no text
-// travels back over the wire.
-// Older hosts retain the copy-before-delete fallback; capable hosts edit in place.
+// Stop never touches the queue: cards stay on the host under a queue-level pause. Older hosts
+// retain the copy-before-delete Edit fallback.
 
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { structuredAgentSessionPayloadFingerprint } from '../../../src/shared/structured-agent-session-mutation'
 import type { AgentSessionSubscribeEvent } from '../../../src/shared/agent-session-wire'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse } from '../transport/types'
-import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
-import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
-import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
 import { agentSessionVisibleFailureFacts } from '../../../src/shared/agent-session-visible-failures'
 import type * as AgentSessionVisibleFailures from '../../../src/shared/agent-session-visible-failures'
-
-vi.mock('../../../src/shared/agent-session-visible-failures', async (importOriginal) => {
-  const original = await importOriginal<typeof AgentSessionVisibleFailures>()
-  return {
-    ...original,
-    agentSessionVisibleFailureFacts: vi.fn(original.agentSessionVisibleFailureFacts)
-  }
-})
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
+import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import type { RpcResponse } from '../transport/types'
+import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import { structuredSessionHost } from './mobile-structured-session.test-fixture'
 import {
   CAPABLE,
   LEGACY,
@@ -33,168 +21,107 @@ import {
   batchEvent,
   fieldsOf,
   mutationOk,
-  ok,
   queuedDraft,
   snapshotEvent
 } from './use-mobile-structured-agent-session-queued.test-fixture'
 
-const asyncStorage = vi.hoisted(() => ({
-  getItem: vi.fn(),
-  setItem: vi.fn(),
-  removeItem: vi.fn()
-}))
+vi.mock('../../../src/shared/agent-session-visible-failures', async (importOriginal) => {
+  const original = await importOriginal<typeof AgentSessionVisibleFailures>()
+  return {
+    ...original,
+    agentSessionVisibleFailureFacts: vi.fn(original.agentSessionVisibleFailureFacts)
+  }
+})
 
-vi.mock('@react-native-async-storage/async-storage', () => ({ default: asyncStorage }))
+const SEND = 'agentSession.send'
+const CANCEL = 'agentSession.cancel'
+const QUEUED_SEND = 'agentSession.queuedMessageSend'
+const QUEUED_DELETE = 'agentSession.queuedMessageDelete'
+const RESUME = 'agentSession.queuedMessagesResume'
+const DRAFT = queuedDraft({ messageId: 'draft-1' })
+const CONTROLLING = { ...CAPABLE, phoneConversationControl: true }
 
 describe('mobile structured queued messages', () => {
-  let renderer: ReactTestRenderer | null = null
-  let hook: ReturnType<typeof useMobileStructuredAgentSession> | null = null
-  let listener: ((value: unknown) => void) | null = null
-  let stored: Map<string, string>
-  const onSendError = vi.fn()
+  let host: ReturnType<typeof structuredSessionHost>
   const appendText = vi.fn((_text: string) => true)
-  const sendRequest = vi.fn<RpcClient['sendRequest']>()
-  const subscribe = vi.fn<RpcClient['subscribe']>((_method, _params, onData) => {
-    listener = onData
-    return vi.fn()
-  })
-  const client: RpcClient = {
-    sendRequest,
-    subscribe,
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-
-  function Harness({
-    hostSupport,
-    sessionId = SESSION_ID
-  }: {
-    hostSupport: StructuredAgentSessionHostSupport
-    sessionId?: string
-  }): null {
-    hook = useMobileStructuredAgentSession({
-      client,
-      sessionId,
-      sourceIdentity: 'host-a\0workspace-a',
-      enabled: true,
-      connected: true,
-      agent: 'claude',
-      hostSupport,
-      appendComposerText: appendText,
-      onSendError
-    })
-    return null
-  }
 
   async function mountSession(
     hostSupport: StructuredAgentSessionHostSupport,
-    event: AgentSessionSubscribeEvent = snapshotEvent(),
-    sessionId?: string
-  ): Promise<void> {
-    act(() => {
-      renderer = create(
-        createElement(Harness, { hostSupport, ...(sessionId ? { sessionId } : {}) })
-      )
-    })
-    await vi.waitFor(() => expect(listener).toEqual(expect.any(Function)))
-    act(() => listener?.(event))
-  }
-
-  function unmountSession(): void {
-    act(() => renderer?.unmount())
-    renderer = null
-    hook = null
-    listener = null
-  }
-
-  function calls(method: string) {
-    return sendRequest.mock.calls.filter(([calledMethod]) => calledMethod === method)
-  }
-
-  /** Params of the `index`th `method` request, and its envelope. */
-  function requestOf(method: string, index = 0) {
-    const params = fieldsOf(calls(method)[index]?.[1])
-    return { params, envelope: fieldsOf(params.envelope) }
+    event: AgentSessionSubscribeEvent = snapshotEvent()
+  ) {
+    return host.mount({ agent: 'claude', hostSupport, appendComposerText: appendText }, event)
   }
 
   /** Global invocation order of the first `method` request, for cross-spy ordering. */
   function callOrderOf(method: string): number | undefined {
-    return sendRequest.mock.invocationCallOrder.find(
-      (_, index) => sendRequest.mock.calls[index]?.[0] === method
+    return host.sendRequest.mock.invocationCallOrder.find(
+      (_, index) => host.sendRequest.mock.calls[index]?.[0] === method
     )
+  }
+
+  /** A first send whose acknowledgement is lost, then `answer` under the second send's own id. */
+  function loseFirstAck(answer: (id: string) => RpcResponse) {
+    let attempts = 0
+    host.reply({
+      [SEND]: (params) => {
+        if (++attempts === 1) {
+          throw markRpcDeliveryUnknown(new Error('Connection closed'))
+        }
+        return answer(String(fieldsOf(fieldsOf(params).envelope).clientOperationId))
+      }
+    })
   }
 
   beforeEach(() => {
     vi.clearAllMocks()
-
-    stored = new Map()
-    asyncStorage.getItem.mockImplementation(async (key: string) => stored.get(key) ?? null)
-    asyncStorage.setItem.mockImplementation(async (key: string, value: string) => {
-      stored.set(key, value)
-    })
-    asyncStorage.removeItem.mockImplementation(async (key: string) => {
-      stored.delete(key)
-    })
-    sendRequest.mockImplementation(async (method) =>
-      method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-    )
+    host = structuredSessionHost()
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    unmountSession()
   })
 
   describe('capability-gated delivery', () => {
     it('scans failure facts only when a returned card needs them', async () => {
-      await mountSession(CAPABLE)
-      act(() => listener?.(snapshotEvent({ runningTurn: true })))
+      const hook = await mountSession(CAPABLE)
+      host.emit(snapshotEvent({ runningTurn: true }))
       expect(agentSessionVisibleFailureFacts).not.toHaveBeenCalled()
-      act(() =>
-        listener?.(
-          snapshotEvent({
-            queuedMessages: [
-              queuedDraft({
-                messageId: 'returned',
-                state: 'returned',
-                returnedRejection: { kind: 'notSignedIn' }
-              })
-            ]
-          })
-        )
+      host.emit(
+        snapshotEvent({
+          queuedMessages: [
+            queuedDraft({
+              messageId: 'returned',
+              state: 'returned',
+              returnedRejection: { kind: 'notSignedIn' }
+            })
+          ]
+        })
       )
       expect(agentSessionVisibleFailureFacts).toHaveBeenCalledTimes(1)
-      expect(hook!.queued.cards[0]?.caption).toContain('claude auth login')
+      expect(hook.current.queued.cards[0]?.caption).toContain('claude auth login')
     })
+
     it('sends delivery: queue-if-active — fingerprint included — only on a capable host', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.send') {
-          return mutationOk({
-            clientMessageId: 'client-1',
-            queued: { messageId: 'client-1', position: 1, state: 'waiting' }
-          })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
+      host.reply({
+        [SEND]: mutationOk({
+          clientMessageId: 'client-1',
+          queued: { messageId: 'client-1', position: 1, state: 'waiting' }
+        })
       })
-      await mountSession(CAPABLE)
+      const hook = await mountSession(CAPABLE)
       await act(async () => {
-        expect(await hook!.sendWithOutcome('queue me')).toBe('queued')
+        expect(await hook.current.sendWithOutcome('queue me')).toBe('queued')
       })
-      const { params, envelope } = requestOf('agentSession.send')
+      const { params, envelope } = host.request(SEND)
       expect(params.delivery).toBe('queue-if-active')
       expect(envelope.payloadFingerprint).toBe(
         structuredAgentSessionPayloadFingerprint({
-          method: 'agentSession.send',
+          method: SEND,
           sessionId: SESSION_ID,
           fields: { body: params.body, delivery: 'queue-if-active' }
         })
       )
-      expect(asyncStorage.setItem).not.toHaveBeenCalled()
+      expect(AsyncStorage.setItem).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -203,23 +130,15 @@ describe('mobile structured queued messages', () => {
     ])(
       'takes the current desktop preference ($preference) on a tap',
       async ({ preference, delivery }) => {
-        sendRequest.mockImplementation(async (method) => {
-          if (method === 'settings.get') {
-            return ok({ settings: { nativeChatQueueFollowUps: preference } })
-          }
-          if (method === 'agentSession.send') {
-            return mutationOk({ clientMessageId: 'client-1' })
-          }
-          return ok({ models: [], current: {} })
+        host.reply({
+          'settings.get': rpcOk({ settings: { nativeChatQueueFollowUps: preference } }),
+          [SEND]: mutationOk({ clientMessageId: 'client-1' })
         })
-        await mountSession(
-          { ...CAPABLE, phoneConversationControl: true },
-          snapshotEvent({ runningTurn: true })
-        )
+        const hook = await mountSession(CONTROLLING, snapshotEvent({ runningTurn: true }))
         await act(async () => {
-          await hook!.sendWithOutcome('follow up')
+          await hook.current.sendWithOutcome('follow up')
         })
-        expect(requestOf('agentSession.send').params.delivery).toBe(delivery)
+        expect(host.request(SEND).params.delivery).toBe(delivery)
       }
     )
 
@@ -229,51 +148,42 @@ describe('mobile structured queued messages', () => {
     ] as const)(
       'uses a held Send choice ($intent) for this message only',
       async ({ intent, delivery }) => {
-        sendRequest.mockImplementation(async (method) =>
-          method === 'agentSession.send'
-            ? mutationOk({ clientMessageId: 'client-1' })
-            : ok({ models: [], current: {} })
-        )
-        await mountSession(
-          { ...CAPABLE, phoneConversationControl: true },
-          snapshotEvent({ runningTurn: true })
-        )
+        host.reply({ [SEND]: mutationOk({ clientMessageId: 'client-1' }) })
+        const hook = await mountSession(CONTROLLING, snapshotEvent({ runningTurn: true }))
         await act(async () => {
-          await hook!.sendWithOutcome('chosen follow-up', undefined, undefined, undefined, intent)
+          await hook.current.sendWithOutcome(
+            'chosen follow-up',
+            undefined,
+            undefined,
+            undefined,
+            intent
+          )
         })
-        expect(requestOf('agentSession.send').params.delivery).toBe(delivery)
-        expect(calls('settings.get')).toHaveLength(0)
+        expect(host.request(SEND).params.delivery).toBe(delivery)
+        expect(host.calls('settings.get')).toHaveLength(0)
       }
     )
 
     it('keeps today’s request exactly against an incapable host', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.send') {
-          return mutationOk({
-            clientMessageId: 'client-1',
-            submission: {
-              clientMessageId: 'client-1',
-              fence: 3,
-              payloadFingerprint: 'fp',
-              dispatchState: 'accepted',
-              providerItemId: null,
-              reason: null,
-              submittedAt: 10,
-              resolvedAt: 10
-            }
-          })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
+      host.reply({
+        [SEND]: mutationOk({
+          clientMessageId: 'client-1',
+          submission: {
+            ...acceptedSubmission('client-1'),
+            providerItemId: null,
+            resolvedAt: 10
+          }
+        })
       })
-      await mountSession(LEGACY)
+      const hook = await mountSession(LEGACY)
       await act(async () => {
-        expect(await hook!.sendWithOutcome('plain send')).toBe('accepted')
+        expect(await hook.current.sendWithOutcome('plain send')).toBe('accepted')
       })
-      const { params, envelope } = requestOf('agentSession.send')
+      const { params, envelope } = host.request(SEND)
       expect('delivery' in params).toBe(false)
       expect(envelope.payloadFingerprint).toBe(
         structuredAgentSessionPayloadFingerprint({
-          method: 'agentSession.send',
+          method: SEND,
           sessionId: SESSION_ID,
           fields: { body: params.body }
         })
@@ -281,28 +191,18 @@ describe('mobile structured queued messages', () => {
     })
 
     it('a new send follows the current host capability after acknowledgement loss', async () => {
-      let attempts = 0
-      sendRequest.mockImplementation(async (method, params) => {
-        if (method !== 'agentSession.send') {
-          return ok({ models: [], current: {} })
-        }
-        if (++attempts === 1) {
-          throw markRpcDeliveryUnknown(new Error('Connection closed'))
-        }
-        const id = String(fieldsOf(fieldsOf(params).envelope).clientOperationId)
-        return mutationOk({ clientMessageId: id, submission: acceptedSubmission(id) })
-      })
-      await mountSession(CAPABLE)
+      loseFirstAck((id) => mutationOk({ clientMessageId: id, submission: acceptedSubmission(id) }))
+      const capable = await mountSession(CAPABLE)
       await act(async () => {
-        expect(await hook!.sendWithOutcome('again')).toBe('unknown')
+        expect(await capable.current.sendWithOutcome('again')).toBe('unknown')
       })
-      unmountSession()
-      await mountSession(LEGACY)
+      capable.unmount()
+      const legacy = await mountSession(LEGACY)
       await act(async () => {
-        expect(await hook!.sendWithOutcome('again')).toBe('accepted')
+        expect(await legacy.current.sendWithOutcome('again')).toBe('accepted')
       })
-      const first = requestOf('agentSession.send', 0)
-      const second = requestOf('agentSession.send', 1)
+      const first = host.request(SEND, 0)
+      const second = host.request(SEND, 1)
       expect(first.params.delivery).toBe('queue-if-active')
       expect('delivery' in second.params).toBe(false)
       expect(second.envelope.clientOperationId).not.toBe(first.envelope.clientOperationId)
@@ -310,40 +210,26 @@ describe('mobile structured queued messages', () => {
   })
 
   it('an ack-lost queued send never absorbs the next identical message', async () => {
-    let attempts = 0
-    sendRequest.mockImplementation(async (method, params) => {
-      if (method !== 'agentSession.send') {
-        return ok({ models: [], current: {} })
-      }
-      if (++attempts === 1) {
-        throw markRpcDeliveryUnknown(new Error('Connection closed'))
-      }
-      const id = String(fieldsOf(fieldsOf(params).envelope).clientOperationId)
-      return mutationOk({
-        clientMessageId: id,
-        queued: { messageId: id, position: 1, state: 'waiting' }
-      })
-    })
-    await mountSession(CAPABLE, snapshotEvent({ runningTurn: true }))
+    loseFirstAck((id) =>
+      mutationOk({ clientMessageId: id, queued: { messageId: id, position: 1, state: 'waiting' } })
+    )
+    const hook = await mountSession(CAPABLE, snapshotEvent({ runningTurn: true }))
     await act(async () => {
-      expect(await hook!.sendWithOutcome('held')).toBe('unknown')
+      expect(await hook.current.sendWithOutcome('held')).toBe('unknown')
     })
-    const firstId = String(requestOf('agentSession.send').envelope.clientOperationId)
-    act(() => listener?.(batchEvent([queuedDraft({ messageId: firstId })])))
+    const firstId = String(host.request(SEND).envelope.clientOperationId)
+    host.emit(batchEvent([queuedDraft({ messageId: firstId })]))
     await act(async () => {
-      expect(await hook!.sendWithOutcome('held')).toBe('queued')
+      expect(await hook.current.sendWithOutcome('held')).toBe('queued')
     })
-    expect(attempts).toBe(2)
-    expect(requestOf('agentSession.send', 1).envelope.clientOperationId).not.toBe(firstId)
+    expect(host.calls(SEND)).toHaveLength(2)
+    expect(host.request(SEND, 1).envelope.clientOperationId).not.toBe(firstId)
   })
 
   describe('cards from the published list', () => {
     it('renders published drafts as cards and follows later frames', async () => {
-      await mountSession(
-        CAPABLE,
-        snapshotEvent({ queuedMessages: [queuedDraft({ messageId: 'draft-1' })] })
-      )
-      expect(hook!.queued.cards).toEqual([
+      const hook = await mountSession(CAPABLE, snapshotEvent({ queuedMessages: [DRAFT] }))
+      expect(hook.current.queued.cards).toEqual([
         {
           messageId: 'draft-1',
           text: 'text of draft-1',
@@ -355,336 +241,263 @@ describe('mobile structured queued messages', () => {
         }
       ])
       // A frame without the field leaves the list alone; null empties it.
-      act(() => listener?.(batchEvent()))
-      expect(hook!.queued.cards).toHaveLength(1)
-      act(() => listener?.(batchEvent(null)))
-      expect(hook!.queued.cards).toEqual([])
+      host.emit(batchEvent())
+      expect(hook.current.queued.cards).toHaveLength(1)
+      host.emit(batchEvent(null))
+      expect(hook.current.queued.cards).toEqual([])
     })
 
-    it('hides a waiting card once a submission names it as its hand-off, as the desktop does', async () => {
-      await mountSession(
+    it.each([
+      {
+        title:
+          'hides a waiting card once a submission names it as its hand-off, as the desktop does',
+        drafts: ['drained', 'still-waiting'],
+        submission: acceptedSubmission('fresh-hand-off-id', 'drained'),
+        shown: ['still-waiting']
+      },
+      {
+        title: 'never hides a card by a direct send that merely shares its id',
+        drafts: ['same-id'],
+        submission: acceptedSubmission('same-id'),
+        shown: ['same-id']
+      }
+    ])('$title', async ({ drafts, submission, shown }) => {
+      const hook = await mountSession(
         CAPABLE,
         snapshotEvent({
-          queuedMessages: [
-            queuedDraft({ messageId: 'drained' }),
-            queuedDraft({ messageId: 'still-waiting' })
-          ],
-          submissions: [acceptedSubmission('fresh-hand-off-id', 'drained')]
+          queuedMessages: drafts.map((messageId) => queuedDraft({ messageId })),
+          submissions: [submission]
         })
       )
-      expect(hook!.queued.cards.map((card) => card.messageId)).toEqual(['still-waiting'])
+      expect(hook.current.queued.cards.map((card) => card.messageId)).toEqual(shown)
     })
 
-    it('never hides a card by a direct send that merely shares its id', async () => {
-      await mountSession(
-        CAPABLE,
-        snapshotEvent({
-          queuedMessages: [queuedDraft({ messageId: 'same-id' })],
-          submissions: [acceptedSubmission('same-id')]
-        })
-      )
-      expect(hook!.queued.cards.map((card) => card.messageId)).toEqual(['same-id'])
-    })
-
-    // A host that does not queue sends still keeps a message it accepted and never sent across a
-    // restart or a close, and publishes it as a card; only queueing a new send is gated.
+    // A host keeps an accepted, never-sent message across a restart; only queueing is gated.
     it('shows the cards a host that does not queue sends publishes', async () => {
-      await mountSession(LEGACY)
-      act(() =>
-        listener?.(
-          batchEvent(
-            [
-              queuedDraft({ messageId: 'kept-1' }),
-              queuedDraft({ messageId: 'behind', position: 2 })
-            ],
-            [],
-            null
-          )
+      const hook = await mountSession(LEGACY)
+      host.emit(
+        batchEvent(
+          [queuedDraft({ messageId: 'kept-1' }), queuedDraft({ messageId: 'behind', position: 2 })],
+          [],
+          null
         )
       )
-      // Plain waiting cards: the host holds them until the chat's next turn, and shows no row.
-      expect(hook!.queued.cards.map(({ messageId, caption }) => ({ messageId, caption }))).toEqual([
+      expect(
+        hook.current.queued.cards.map(({ messageId, caption }) => ({ messageId, caption }))
+      ).toEqual([
         { messageId: 'kept-1', caption: null },
         { messageId: 'behind', caption: null }
       ])
-      expect(hook!.queued.pause).toBeNull()
+      expect(hook.current.queued.pause).toBeNull()
     })
   })
 
   describe('card actions', () => {
+    const cardIds = (hook: Awaited<ReturnType<typeof mountSession>>) =>
+      hook.current.queued.cards.map((card) => card.messageId)
+    const legacyWithDraft = () => mountSession(LEGACY, snapshotEvent({ queuedMessages: [DRAFT] }))
+    const dispatched = () =>
+      mutationOk({ deleted: false, messageId: 'draft-1', disposition: 'dispatched' })
+
     it('Send-now consumes through agentSession.queuedMessageSend', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.queuedMessageSend') {
-          return mutationOk({
-            clientMessageId: 'draft-1',
-            // Every hand-off goes out under a fresh id and names its draft.
-            submission: {
-              clientMessageId: 'hand-off-1',
-              queuedMessageId: 'draft-1',
-              fence: 3,
-              payloadFingerprint: 'fp',
-              dispatchState: 'pending',
-              providerItemId: null,
-              reason: null,
-              submittedAt: 10,
-              resolvedAt: null
-            }
-          })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
+      host.reply({
+        [QUEUED_SEND]: mutationOk({
+          clientMessageId: 'draft-1',
+          // Every hand-off goes out under a fresh id and names its draft.
+          submission: {
+            ...acceptedSubmission('hand-off-1', 'draft-1'),
+            dispatchState: 'pending',
+            providerItemId: null,
+            resolvedAt: null
+          }
+        })
       })
-      await mountSession(CAPABLE)
+      const hook = await mountSession(CAPABLE)
       await act(async () => {
-        expect(await hook!.queued.send('draft-1')).toBe(true)
+        expect(await hook.current.queued.send('draft-1')).toBe(true)
       })
-      expect(requestOf('agentSession.queuedMessageSend').params.messageId).toBe('draft-1')
+      expect(host.request(QUEUED_SEND).params.messageId).toBe('draft-1')
     })
 
     it('each press of a card action carries its own id, even while an earlier press is unanswered', async () => {
       const held = Promise.withResolvers<RpcResponse>()
-      sendRequest.mockImplementation(async (method) =>
-        method === 'agentSession.queuedMessageSend' || method === 'agentSession.queuedMessageDelete'
-          ? held.promise
-          : method === 'agentSession.options'
-            ? ok({ models: [], current: {} })
-            : ok({})
-      )
-      await mountSession(CAPABLE)
+      host.reply({ [QUEUED_SEND]: () => held.promise, [QUEUED_DELETE]: () => held.promise })
+      const hook = await mountSession(CAPABLE)
       const presses: Promise<boolean>[] = []
       act(() => {
-        presses.push(hook!.queued.send('draft-1'), hook!.queued.send('draft-1'))
-        presses.push(hook!.queued.delete('draft-1'), hook!.queued.delete('draft-1'))
+        const { queued } = hook.current
+        presses.push(queued.send('draft-1'), queued.send('draft-1'))
+        presses.push(queued.delete('draft-1'), queued.delete('draft-1'))
       })
       await act(async () => {
-        held.resolve(ok({}))
+        held.resolve(rpcOk({}))
         await Promise.all(presses)
       })
-      for (const method of ['agentSession.queuedMessageSend', 'agentSession.queuedMessageDelete']) {
-        expect(requestOf(method, 1).envelope.clientOperationId).not.toBe(
-          requestOf(method, 0).envelope.clientOperationId
+      for (const method of [QUEUED_SEND, QUEUED_DELETE]) {
+        expect(host.request(method, 1).envelope.clientOperationId).not.toBe(
+          host.request(method, 0).envelope.clientOperationId
         )
       }
     })
 
     it('Delete reads the union result: a dispatched draft was already sent', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.queuedMessageDelete') {
-          return mutationOk({ deleted: false, messageId: 'draft-1', disposition: 'dispatched' })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-      })
-      await mountSession(CAPABLE)
+      host.reply({ [QUEUED_DELETE]: dispatched() })
+      const hook = await mountSession(CAPABLE)
       await act(async () => {
-        expect(await hook!.queued.delete('draft-1')).toBe(false)
+        expect(await hook.current.queued.delete('draft-1')).toBe(false)
       })
-      expect(onSendError).toHaveBeenCalledWith('This message was already sent.')
+      expect(host.onSendError).toHaveBeenCalledWith('This message was already sent.')
     })
 
     it('Clear all deletes every shown card on the existing host contract', async () => {
       const ids = ['draft-1', 'draft-2']
-      sendRequest.mockImplementation(async (method, params) =>
-        method === 'agentSession.queuedMessageDelete'
-          ? fieldsOf(params).messageId === 'draft-1'
+      host.reply({
+        [QUEUED_DELETE]: (params) =>
+          fieldsOf(params).messageId === 'draft-1'
             ? mutationOk({ deleted: true, messageId: 'draft-1' })
             : mutationOk({ deleted: false, messageId: 'draft-2', disposition: 'missing' })
-          : method === 'agentSession.options'
-            ? ok({ models: [], current: {} })
-            : ok({})
-      )
-      await mountSession(
+      })
+      const hook = await mountSession(
         LEGACY,
         snapshotEvent({ queuedMessages: ids.map((messageId) => queuedDraft({ messageId })) })
       )
-      expect(hook!.queued.clear).toBeDefined()
-      await act(async () => expect(await hook!.queued.clear(ids)).toBe(true))
-      expect(calls('agentSession.queuedMessageDelete')).toHaveLength(2)
-      expect(requestOf('agentSession.queuedMessageDelete', 1).params.messageId).toBe('draft-2')
+      expect(hook.current.queued.clear).toBeDefined()
+      await act(async () => expect(await hook.current.queued.clear(ids)).toBe(true))
+      expect(host.calls(QUEUED_DELETE)).toHaveLength(2)
+      expect(host.request(QUEUED_DELETE, 1).params.messageId).toBe('draft-2')
     })
 
     it('Edit copies the card’s shown text into the composer before its delete leaves', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.queuedMessageDelete') {
-          return mutationOk({ deleted: true, messageId: 'draft-1' })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-      })
-      await mountSession(
-        LEGACY,
-        snapshotEvent({ queuedMessages: [queuedDraft({ messageId: 'draft-1' })] })
-      )
+      host.reply({ [QUEUED_DELETE]: mutationOk({ deleted: true, messageId: 'draft-1' }) })
+      const hook = await legacyWithDraft()
       await act(async () => {
-        expect(await hook!.queued.edit!('draft-1')).toBe(true)
+        expect(await hook.current.queued.edit!('draft-1')).toBe(true)
       })
       // The copy comes from the card the user is looking at, not from any answer.
       expect(appendText.mock.calls).toEqual([['text of draft-1']])
-      // Copy-first: the text was in the composer before the delete RPC left, so
-      // no Delete outcome can lose it.
-      expect(appendText.mock.invocationCallOrder[0]).toBeLessThan(
-        callOrderOf('agentSession.queuedMessageDelete')!
-      )
+      // Copy-first, so no Delete outcome can lose the text.
+      expect(appendText.mock.invocationCallOrder[0]).toBeLessThan(callOrderOf(QUEUED_DELETE)!)
       // A plain delete: only the message id goes out, and nothing durable is written.
-      expect(requestOf('agentSession.queuedMessageDelete').params.messageId).toBe('draft-1')
-      expect(asyncStorage.setItem).not.toHaveBeenCalled()
+      expect(host.request(QUEUED_DELETE).params.messageId).toBe('draft-1')
+      expect(AsyncStorage.setItem).not.toHaveBeenCalled()
     })
 
     it('Edit keeps the copied text when the delete fails; the card stays beside it', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.queuedMessageDelete') {
-          return { id: 'request-1', ok: false, error: { code: 'runtime_error', message: 'boom' } }
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-      })
-      await mountSession(
-        LEGACY,
-        snapshotEvent({ queuedMessages: [queuedDraft({ messageId: 'draft-1' })] })
-      )
+      host.reply({ [QUEUED_DELETE]: rpcFail('boom', 'runtime_error') })
+      const hook = await legacyWithDraft()
       await act(async () => {
-        expect(await hook!.queued.edit!('draft-1')).toBe(false)
+        expect(await hook.current.queued.edit!('draft-1')).toBe(false)
       })
-      // The user sees both copies — composer text and the surviving card — and
-      // can press Delete again; nothing is lost and nothing is restored twice.
       expect(appendText.mock.calls).toEqual([['text of draft-1']])
-      expect(hook!.queued.cards.map((card) => card.messageId)).toEqual(['draft-1'])
+      expect(cardIds(hook)).toEqual(['draft-1'])
     })
 
     it('Edit racing the drain still copies; the user hears it already went out', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.queuedMessageDelete') {
-          return mutationOk({ deleted: false, messageId: 'draft-1', disposition: 'dispatched' })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-      })
-      await mountSession(
-        LEGACY,
-        snapshotEvent({ queuedMessages: [queuedDraft({ messageId: 'draft-1' })] })
-      )
+      host.reply({ [QUEUED_DELETE]: dispatched() })
+      const hook = await legacyWithDraft()
       await act(async () => {
-        expect(await hook!.queued.edit!('draft-1')).toBe(false)
+        expect(await hook.current.queued.edit!('draft-1')).toBe(false)
       })
       expect(appendText.mock.calls).toEqual([['text of draft-1']])
       // The copy is still in the composer: say so, or it reads as unsent and goes out twice.
-      expect(onSendError).toHaveBeenCalledWith('Already sent — your text is still in the composer.')
+      expect(host.onSendError).toHaveBeenCalledWith(
+        'Already sent — your text is still in the composer.'
+      )
     })
 
     it('Edit that copied nothing deletes nothing and does not report a copy', async () => {
-      sendRequest.mockImplementation(async (method) =>
-        method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-      )
-      await mountSession(
-        LEGACY,
-        snapshotEvent({ queuedMessages: [queuedDraft({ messageId: 'draft-1' })] })
-      )
+      const hook = await legacyWithDraft()
       appendText.mockReturnValueOnce(false)
       const onCopied = vi.fn()
       await act(async () => {
-        expect(await hook!.queued.edit!('draft-1', onCopied)).toBe(false)
+        expect(await hook.current.queued.edit!('draft-1', onCopied)).toBe(false)
       })
       expect(appendText.mock.calls).toEqual([['text of draft-1']])
       expect(onCopied).not.toHaveBeenCalled()
-      expect(callOrderOf('agentSession.queuedMessageDelete')).toBeUndefined()
-      expect(hook!.queued.cards.map((card) => card.messageId)).toEqual(['draft-1'])
+      expect(callOrderOf(QUEUED_DELETE)).toBeUndefined()
+      expect(cardIds(hook)).toEqual(['draft-1'])
     })
   })
 
   describe('Stop leaves the queue alone', () => {
+    const cancelled = { [CANCEL]: mutationOk({ cancelled: true, turnId: 'turn-1' }) }
+
     it('a capable Stop is a plain cancel; the cards stay and the queue reads as paused', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.cancel') {
-          return mutationOk({ cancelled: true, turnId: 'turn-1' })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-      })
-      await mountSession(
+      host.reply(cancelled)
+      const hook = await mountSession(
         CAPABLE,
-        snapshotEvent({
-          runningTurn: true,
-          queuedMessages: [queuedDraft({ messageId: 'draft-1' })]
-        })
+        snapshotEvent({ runningTurn: true, queuedMessages: [DRAFT] })
       )
       await act(async () => {
-        expect(await hook!.cancelPrompt()).toBe(true)
+        expect(await hook.current.cancelPrompt()).toBe(true)
       })
       // Exactly today's cancel: no withdrawal ask, no text owed back, nothing durable.
-      const { params } = requestOf('agentSession.cancel')
+      const { params } = host.request(CANCEL)
       expect(Object.keys(params).sort()).toEqual(['envelope', 'turnId'])
       expect(params.turnId).toBe('turn-1')
       expect(appendText).not.toHaveBeenCalled()
-      expect(asyncStorage.setItem).not.toHaveBeenCalled()
-      expect(hook!.queued.cards.map((card) => card.messageId)).toEqual(['draft-1'])
+      expect(AsyncStorage.setItem).not.toHaveBeenCalled()
+      expect(hook.current.queued.cards.map((card) => card.messageId)).toEqual(['draft-1'])
       // The host's pause is the queue's, published beside the list; the card itself is not held.
-      act(() =>
-        listener?.(batchEvent([queuedDraft({ messageId: 'draft-1' })], [], { reason: 'stopped' }))
-      )
-      expect(hook!.queued.pause).toEqual({ reason: 'stopped' })
-      expect(hook!.queued.cards[0]).toMatchObject({
+      host.emit(batchEvent([DRAFT], [], { reason: 'stopped' }))
+      expect(hook.current.queued.pause).toEqual({ reason: 'stopped' })
+      expect(hook.current.queued.cards[0]).toMatchObject({
         messageId: 'draft-1',
         paused: false,
         caption: null
       })
       // A frame without the list leaves the pause alone; one that publishes the list states it.
-      act(() => listener?.(batchEvent()))
-      expect(hook!.queued.pause).toEqual({ reason: 'stopped' })
-      act(() => listener?.(batchEvent([queuedDraft({ messageId: 'draft-1' })], [], null)))
-      expect(hook!.queued.pause).toBeNull()
+      host.emit(batchEvent())
+      expect(hook.current.queued.pause).toEqual({ reason: 'stopped' })
+      host.emit(batchEvent([DRAFT], [], null))
+      expect(hook.current.queued.pause).toBeNull()
     })
 
     it('shows no pause while Resume would send nothing: only returned, blocked or failed cards', async () => {
       const returned = queuedDraft({ messageId: 'r', state: 'returned', returnedReason: 'refused' })
       const behind = queuedDraft({ messageId: 'b', position: 2 })
       const failed = queuedDraft({ messageId: 'f', paused: true, pausedReason: 'send_failed' })
-      await mountSession(CAPABLE, snapshotEvent({ queuedMessages: [] }))
+      const hook = await mountSession(CAPABLE, snapshotEvent({ queuedMessages: [] }))
       for (const list of [[returned], [returned, behind], [failed]]) {
-        act(() => listener?.(batchEvent(list, [], { reason: 'stopped' })))
-        expect(hook!.queued.pause).toBeNull()
+        host.emit(batchEvent(list, [], { reason: 'stopped' }))
+        expect(hook.current.queued.pause).toBeNull()
       }
-      act(() => listener?.(batchEvent([failed, behind], [], { reason: 'stopped' })))
-      expect(hook!.queued.pause).toEqual({ reason: 'stopped' })
+      host.emit(batchEvent([failed, behind], [], { reason: 'stopped' }))
+      expect(hook.current.queued.pause).toEqual({ reason: 'stopped' })
     })
 
     it('Resume lifts the pause through its RPC, and a refusal reaches the error banner', async () => {
       let refuse = false
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.queuedMessagesResume') {
-          return refuse
-            ? ok({
+      host.reply({
+        [RESUME]: () =>
+          refuse
+            ? rpcOk({
                 ok: false,
                 refusal: { code: 'agent_session_operation_invalid', message: 'Could not resume.' }
               })
             : mutationOk({ resumed: true })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
       })
-      await mountSession(
-        CAPABLE,
-        snapshotEvent({ queuedMessages: [queuedDraft({ messageId: 'draft-1' })] })
-      )
+      const hook = await mountSession(CAPABLE, snapshotEvent({ queuedMessages: [DRAFT] }))
       await act(async () => {
-        expect(await hook!.queued.resume()).toBe(true)
+        expect(await hook.current.queued.resume()).toBe(true)
       })
-      expect(Object.keys(requestOf('agentSession.queuedMessagesResume').params)).toEqual([
-        'envelope'
-      ])
+      expect(Object.keys(host.request(RESUME).params)).toEqual(['envelope'])
       refuse = true
       await act(async () => {
-        expect(await hook!.queued.resume()).toBe(false)
+        expect(await hook.current.queued.resume()).toBe(false)
       })
-      expect(onSendError).toHaveBeenCalledWith(expect.any(String))
+      expect(host.onSendError).toHaveBeenCalledWith(expect.any(String))
     })
 
     it('an incapable Stop is exactly today’s cancel', async () => {
-      sendRequest.mockImplementation(async (method) => {
-        if (method === 'agentSession.cancel') {
-          return mutationOk({ cancelled: true, turnId: 'turn-1' })
-        }
-        return method === 'agentSession.options' ? ok({ models: [], current: {} }) : ok({})
-      })
-      await mountSession(LEGACY, snapshotEvent({ runningTurn: true }))
+      host.reply(cancelled)
+      const hook = await mountSession(LEGACY, snapshotEvent({ runningTurn: true }))
       await act(async () => {
-        expect(await hook!.cancelPrompt()).toBe(true)
+        expect(await hook.current.cancelPrompt()).toBe(true)
       })
-      const { params } = requestOf('agentSession.cancel')
+      const { params } = host.request(CANCEL)
       expect(Object.keys(params).sort()).toEqual(['envelope', 'turnId'])
-      expect(asyncStorage.setItem).not.toHaveBeenCalled()
+      expect(AsyncStorage.setItem).not.toHaveBeenCalled()
     })
   })
 })

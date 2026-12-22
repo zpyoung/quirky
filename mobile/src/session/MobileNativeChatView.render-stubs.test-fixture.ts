@@ -29,16 +29,14 @@ const pageScroller = vi.hoisted(() => {
 
 export async function reactNativeStub() {
   const React = await import('react')
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-    ActivityIndicator: 'ActivityIndicator',
+  const stubs = await import('../test-support/native-module-stubs')
+  return stubs.reactNativeStub({
     FlatList: React.forwardRef((props, ref) => {
       const handle = { scrollToEnd, scrollToOffset, getScrollableNode: () => pageScroller }
       React.useImperativeHandle(ref, () => handle, [])
       return React.createElement('FlatList', props)
     }),
     Platform: platform,
-    Pressable: 'Pressable',
     // The page's list scrolls through it.
     ScrollView: React.forwardRef((props, ref) => {
       const handle = {
@@ -49,25 +47,11 @@ export async function reactNativeStub() {
       }
       React.useImperativeHandle(ref, () => handle, [])
       return React.createElement('ScrollView', props)
-    }),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-    Text: 'Text',
-    View: 'View'
-  }
+    })
+  })
 }
 
-export function gestureHandlerStub() {
-  const chain = {
-    runOnJS: () => chain,
-    onStart: () => chain,
-    onUpdate: () => chain
-  }
-  return {
-    Gesture: { Simultaneous: () => ({}), Native: () => ({}), Pinch: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
-}
+export { gestureHandlerStub } from '../test-support/native-module-stubs'
 
 export async function composerStub() {
   const React = await import('react')

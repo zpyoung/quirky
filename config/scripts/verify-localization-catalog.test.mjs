@@ -51,6 +51,27 @@ describe('verify-localization-catalog', () => {
     expect(readJson(path.join(localesDir, 'es.json'))).toEqual({})
   })
 
+  it('bootstraps relative and absolute keys declared in search catalogs', async () => {
+    const { root, localesDir } = makeProject({
+      sourceText: `export const getEntries = catalog('auto.search.', [
+  { title: ['wrap', 'Word wrap'], description: ['auto.shared.hint', 'Wrap lines'],
+    keywords: { eol: ['line ending', 'crlf'] } },
+  () => catalogEntry('auto.nested.', { title: ['zoom', 'Zoom'] })
+])\n`
+    })
+
+    await expect(verifyLocalizationCatalog(root, { fix: false })).resolves.toBe(1)
+    await expect(verifyLocalizationCatalog(root, { fix: true })).resolves.toBe(0)
+
+    expect(readJson(path.join(localesDir, 'en.json'))).toEqual({
+      auto: {
+        search: { wrap: 'Word wrap', eol: 'line ending' },
+        shared: { hint: 'Wrap lines' },
+        nested: { zoom: 'Zoom' }
+      }
+    })
+  })
+
   it('bootstraps keys referenced only through translateSearchKeyword', async () => {
     const { root, localesDir } = makeProject({
       sourceText:

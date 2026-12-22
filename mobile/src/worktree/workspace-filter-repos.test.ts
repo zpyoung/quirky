@@ -2,22 +2,10 @@ import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/wor
 import { describe, expect, it } from 'vitest'
 import { buildFilterRepos } from './workspace-filter-repos'
 import { filterWorktrees, type Worktree } from './workspace-list-sections'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 
 function row(worktreeId: string, repoId: string, hostId: Worktree['hostId']): Worktree {
-  return {
-    worktreeId,
-    repoId,
-    hostId,
-    repo: 'quirky',
-    branch: 'feature',
-    displayName: worktreeId,
-    path: `/tmp/${worktreeId}`,
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    unread: false,
-    isPinned: false,
-    linkedPR: null
-  }
+  return mobileWorktree({ worktreeId, repoId, hostId, displayName: worktreeId })
 }
 
 describe('the repo filter', () => {

@@ -132,5 +132,3 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     href: z.string().min(1).max(BRIDGE_MAX_ROUTE_HREF_CHARS).regex(BRIDGE_ROUTE_HREF_PATTERN)
   })
 ])
-
-export type BridgeNotifyMessage = z.infer<typeof BridgeNotifySchema>

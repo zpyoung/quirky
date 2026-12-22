@@ -73,17 +73,13 @@ describe('a mounted screen', () => {
     expect(renderedElementProps(screen.tree(), 'SectionList')).toEqual([])
   })
 
-  /**
-   * A hook mount projects the hook's own value, never a crash, so the boundary reporting through the
-   * effect sink is the only thing that puts a crash the adapter ignores into a golden.
-   */
+  /** The effect sink is the only way a crash in a hook mount reaches a golden. */
   it('reports a crash through the effect sink with no adapter cooperation', () => {
     const sink = effectSink()
     let renders = 0
     const screen = hookScreenMount(() => {
       renders++
-      // From the second render on, not only on it: React retries a failed concurrent render
-      // synchronously, and a hook that recovers on the retry never reaches the boundary.
+      // React retries a failed concurrent render, and a retry that recovers hides it.
       if (renders >= 2) {
         throw new Error('the second render threw')
       }
@@ -96,11 +92,7 @@ describe('a mounted screen', () => {
     ])
   })
 
-  /**
-   * The screen-mount capability end to end: the real panel, over the real host-client context, over
-   * the scripted socket. Both worktree values on the wire are the adapter's declared prop, and the
-   * fallback is reached only because the first request was refused.
-   */
+  /** The fallback is reached only because the first request was refused. */
   it('sends what the screen sends, with no substitute shaping a param', async () => {
     const scenario = manifest.find(
       (candidate) => candidate.id === 'files-explorer-legacy-fallback'

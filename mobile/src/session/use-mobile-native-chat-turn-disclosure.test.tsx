@@ -1,6 +1,5 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
@@ -9,57 +8,46 @@ import type {
 import { agentJournalSubmissionKey } from '../../../src/shared/agent-session-journal-item-key'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
+import { mountHook } from '../test-support/mounted-react'
+import { mountDisclosure, textRow } from './mobile-native-chat-turn-disclosure-mount.test-fixture'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 
-import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
+const userRow = (id: string) => textRow('user', id)
+const answerRow = (id: string) => textRow('assistant', id)
 
 /** A row the agent worked in, which a settled turn folds away. */
 function workRow(id: string): NativeChatMessage {
   return {
-    id,
-    role: 'assistant',
-    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'ls' }, state: 'completed' }],
-    timestamp: null,
-    source: 'transcript'
+    ...answerRow(id),
+    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'ls' }, state: 'completed' }]
   }
 }
 
-function answerRow(id: string): NativeChatMessage {
-  return {
-    id,
-    role: 'assistant',
-    blocks: [{ type: 'text', text: id }],
-    timestamp: null,
-    source: 'transcript'
-  }
-}
+const running = (startedAt: number) => ({ startedAt, thinking: false, workedSeconds: null })
+const worked = (startedAt: number, workedSeconds: number) => ({
+  startedAt,
+  thinking: false,
+  workedSeconds
+})
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(1_000)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('useMobileNativeChatTurnDisclosure', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   it('does not scan bridge-lane transcripts', () => {
-    const messages: NativeChatMessage[] = [
-      {
-        id: 'u1',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'go' }],
-        timestamp: null,
-        source: 'transcript'
-      }
-    ]
+    const messages = [textRow('user', 'u1', 'go')]
     const findLastIndex = vi.spyOn(messages, 'findLastIndex')
     const slice = vi.spyOn(messages, 'slice')
     const filter = vi.spyOn(messages, 'filter')
     const map = vi.spyOn(messages, 'map')
 
-    act(() => {
-      renderer = create(createElement(Harness, { messages, enabled: false }))
-    })
+    mountDisclosure({ messages, enabled: false })
 
     expect(findLastIndex).not.toHaveBeenCalled()
     expect(slice).not.toHaveBeenCalled()
@@ -68,277 +56,161 @@ describe('useMobileNativeChatTurnDisclosure', () => {
   })
 
   it('keeps a settled turn handler stable for NUL-delimited scope keys', () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000)
-      // A turn offers its stub only when it folds something away, as on desktop.
-      const messages: NativeChatMessage[] = [
-        userMessage('u1'),
-        workRow('a1'),
-        answerRow('a2'),
-        userMessage('u2'),
-        answerRow('a3')
-      ]
-      act(() => {
-        renderer = create(createElement(Harness, { messages, enabled: true }))
-      })
-      vi.setSystemTime(6_000)
-      act(() => {
-        renderer?.update(createElement(Harness, { messages, enabled: true, isWorking: false }))
-      })
-      const first = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, messages[1])
+    // A turn offers its stub only when it folds something away, as on desktop.
+    const messages = [userRow('u1'), workRow('a1'), answerRow('a2'), userRow('u2'), answerRow('a3')]
+    const view = mountDisclosure({ messages, enabled: true })
+    vi.setSystemTime(6_000)
+    view.show({ messages, enabled: true, isWorking: false })
+    const first = view.disclosure.resolveRow(1, messages[1]!)
 
-      const refreshed = [...messages]
-      act(() => {
-        renderer?.update(
-          createElement(Harness, { messages: refreshed, enabled: true, isWorking: false })
-        )
-      })
-      const second = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, refreshed[1])
+    const refreshed = [...messages]
+    view.show({ messages: refreshed, enabled: true, isWorking: false })
+    const second = view.disclosure.resolveRow(1, refreshed[1]!)
 
-      // The stub row carries the key; the handler itself lives on the hook and stays
-      // stable for the scope, so a re-render never disturbs a row's memo.
-      expect(first.turnKey).toBe('u1')
-      expect(second.turnKey).toBe('u1')
-      const firstHandler = renderer!.root.findByType(Result).props.disclosure.onToggleTurn
-      expect(firstHandler).toBeTypeOf('function')
-      act(() => {
-        renderer?.update(
-          createElement(Harness, { messages: [...refreshed], enabled: true, isWorking: false })
-        )
-      })
-      expect(renderer!.root.findByType(Result).props.disclosure.onToggleTurn).toBe(firstHandler)
-    } finally {
-      vi.useRealTimers()
-    }
+    // The stub row carries the key; the handler stays stable so rows keep their memo.
+    expect(first.turnKey).toBe('u1')
+    expect(second.turnKey).toBe('u1')
+    const firstHandler = view.disclosure.onToggleTurn
+    expect(firstHandler).toBeTypeOf('function')
+    view.show({ messages: [...refreshed], enabled: true, isWorking: false })
+    expect(view.disclosure.onToggleTurn).toBe(firstHandler)
   })
 
   it('shows the host-recorded duration over the locally observed one', () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000)
-      const messages = [userMessage('u1'), workRow('a1')]
-      act(() => {
-        renderer = create(createElement(Harness, { messages, enabled: true }))
-      })
-      // Locally this turn ran 5s; the host says 3m 17s and the host wins.
-      vi.setSystemTime(6_000)
-      const settledTurns = new Map([['u1', { startedAt: 500, workedSeconds: 197 }]])
-      act(() => {
-        renderer?.update(
-          createElement(Harness, { messages, enabled: true, isWorking: false, settledTurns })
-        )
-      })
-      // The footer closes the turn, and a turn with no reply never offers a stub.
-      const row = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, messages[1])
-      expect(row.turnStatus).toEqual({ startedAt: 500, thinking: false, workedSeconds: 197 })
-      expect(row.turnEnding).toBe('no-reply')
-      expect(row.turnKey).toBeUndefined()
-    } finally {
-      vi.useRealTimers()
-    }
+    const messages = [userRow('u1'), workRow('a1')]
+    const view = mountDisclosure({ messages, enabled: true })
+    // Locally this turn ran 5s; the host says 3m 17s and the host wins.
+    vi.setSystemTime(6_000)
+    const settledTurns = new Map([['u1', { startedAt: 500, workedSeconds: 197 }]])
+    view.show({ messages, enabled: true, isWorking: false, settledTurns })
+    // The footer closes the turn, and a turn with no reply never offers a stub.
+    const row = view.disclosure.resolveRow(1, messages[1]!)
+    expect(row.turnStatus).toEqual(worked(500, 197))
+    expect(row.turnEnding).toBe('no-reply')
+    expect(row.turnKey).toBeUndefined()
   })
 
   it('keeps the footer on every render until it settles in place', () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000)
-      const messages = [userMessage('u1')]
-      const seen: unknown[] = []
-      function Recorder({ isWorking }: { isWorking: boolean }): React.JSX.Element {
-        const disclosure = useMobileNativeChatTurnDisclosure({
-          messages,
-          enabled: true,
-          isWorking,
-          scopeKey: 'host\0worktree\0tab-a'
-        })
-        seen.push(disclosure.liveFooter?.status ?? disclosure.resolveRow(0, messages[0]).turnStatus)
-        return createElement('result', { disclosure })
-      }
-      act(() => {
-        renderer = create(createElement(Recorder, { isWorking: true }))
+    const messages = [userRow('u1')]
+    const seen: unknown[] = []
+    // Read during each render, so a later pass cannot paper over a blank frame.
+    const hook = mountHook<boolean, void>((isWorking) => {
+      const disclosure = useMobileNativeChatTurnDisclosure({
+        messages,
+        enabled: true,
+        isWorking,
+        scopeKey: 'host\0worktree\0tab-a'
       })
-      vi.setSystemTime(6_000)
-      seen.length = 0
-      // No host duration for this turn: the settle is stamped locally, one pass later.
-      act(() => {
-        renderer?.update(createElement(Recorder, { isWorking: false }))
-      })
-      expect(seen).not.toContain(null)
-      expect(seen.at(-1)).toEqual({ startedAt: 1_000, thinking: false, workedSeconds: 5 })
-    } finally {
-      vi.useRealTimers()
-    }
+      seen.push(disclosure.liveFooter?.status ?? disclosure.resolveRow(0, messages[0]!).turnStatus)
+    }, true)
+    vi.setSystemTime(6_000)
+    seen.length = 0
+    // No host duration for this turn: the settle is stamped locally, one pass later.
+    hook.rerender(false)
+    expect(seen).not.toContain(null)
+    expect(seen.at(-1)).toEqual(worked(1_000, 5))
   })
 
   it('suppresses local duration when the host explicitly cannot verify the end', () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000)
-      const messages = [userMessage('u1')]
-      act(() => {
-        renderer = create(createElement(Harness, { messages, enabled: true }))
-      })
-      vi.setSystemTime(60_000)
-      act(() => {
-        renderer?.update(
-          createElement(Harness, {
-            messages,
-            enabled: true,
-            isWorking: false,
-            settledTurns: new Map([['u1', null]])
-          })
-        )
-      })
-      const row = renderer!.root.findByType(Result).props.disclosure.resolveRow(0, messages[0])
-      expect(row.turnStatus).toBeNull()
-    } finally {
-      vi.useRealTimers()
-    }
+    const messages = [userRow('u1')]
+    const view = mountDisclosure({ messages, enabled: true })
+    vi.setSystemTime(60_000)
+    view.show({ messages, enabled: true, isWorking: false, settledTurns: new Map([['u1', null]]) })
+    expect(view.disclosure.resolveRow(0, messages[0]!).turnStatus).toBeNull()
   })
 
   describe('keeps the live footer on the turn that opened the running turn, not a mid-turn send', () => {
     const tool: NativeChatMessage = {
-      id: 'tool-a',
-      role: 'assistant',
+      ...answerRow('tool-a'),
       blocks: [
         { type: 'tool-call', name: 'Bash', input: { command: 'sleep 15' }, state: 'running' }
-      ],
-      timestamp: null,
-      source: 'transcript'
+      ]
     }
-    const messages = [userMessage('A'), tool, userMessage('B')]
-    const user = (
-      id: string,
+    const messages = [userRow('A'), tool, userRow('B')]
+    const item = (
+      itemId: string,
       sequence: number,
+      body: AgentJournalItemBody,
       turnScope?: AgentJournalTurnScope
     ): AgentJournalRenderItem => ({
-      itemId: id,
+      itemId,
       revision: 0,
       sequence,
       observedAt: sequence,
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }] },
+      body,
       ...(turnScope ? { turnScope } : {})
     })
+    const user = (id: string, sequence: number, turnScope?: AgentJournalTurnScope) =>
+      item(
+        id,
+        sequence,
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }] },
+        turnScope
+      )
     const turn = (
       turnId: string,
       sequence: number,
       state: 'running' | 'interrupted',
       userItemId: string,
       turnScope?: AgentJournalTurnScope
-    ): AgentJournalRenderItem => ({
-      itemId: turnId,
-      revision: 0,
-      sequence,
-      observedAt: sequence,
-      body: { kind: 'turn', turnId, state, userItemId },
-      ...(turnScope ? { turnScope } : {})
+    ) => item(turnId, sequence, { kind: 'turn', turnId, state, userItemId }, turnScope)
+    const toolItem = (sequence: number, turnScope?: AgentJournalTurnScope) =>
+      item(
+        'tool-a',
+        sequence,
+        { kind: 'tool-call', name: 'Bash', input: { command: 'sleep 15' }, state: 'running' },
+        turnScope
+      )
+    const t1 = { kind: 'turn', turnItemId: 't1' } as const
+    const thread = { kind: 'thread' } as const
+    const journalProps = (items: AgentJournalRenderItem[], workingStartedAt: number) => ({
+      messages,
+      enabled: true,
+      workingStartedAt,
+      turnJournal: { items, submissions: [] }
     })
-    const toolItem = (
-      sequence: number,
-      turnScope?: AgentJournalTurnScope
-    ): AgentJournalRenderItem => ({
-      itemId: 'tool-a',
-      revision: 0,
-      sequence,
-      observedAt: sequence,
-      body: {
-        kind: 'tool-call',
-        name: 'Bash',
-        input: { command: 'sleep 15' },
-        state: 'running'
-      },
-      ...(turnScope ? { turnScope } : {})
-    })
-    const rows = () => {
-      const disclosure = renderer!.root.findByType(Result).props.disclosure
-      return messages.map((message, index) => disclosure.resolveRow(index, message))
-    }
-    const liveFooter = () => renderer!.root.findByType(Result).props.disclosure.liveFooter
-    const render = (props: Parameters<typeof Harness>[0]) =>
-      act(() => {
-        if (renderer) {
-          renderer.update(createElement(Harness, props))
-        } else {
-          renderer = create(createElement(Harness, props))
-        }
-      })
+    const aSettled = new Map([['A', { startedAt: 5_000, workedSeconds: 17 }]])
 
     it("on a host that states each row's turn, the steered message and the work are one live turn", () => {
-      vi.useFakeTimers()
-      try {
-        vi.setSystemTime(10_000)
-        const t1 = { kind: 'turn', turnItemId: 't1' } as const
-        const thread = { kind: 'thread' } as const
-        // B was handed over while A's turn runs, so the host scopes it to that turn.
-        const whileA = [
-          user('A', 1, thread),
-          turn('t1', 2, 'running', 'A', thread),
-          toolItem(3, t1),
-          user('B', 4, t1)
-        ]
-        render({
-          messages,
-          enabled: true,
-          workingStartedAt: 5_000,
-          turnJournal: { items: whileA, submissions: [] }
-        })
-        let [rowA, rowTool, rowB] = rows()
-        expect(liveFooter().status).toEqual({
-          startedAt: 5_000,
-          thinking: false,
-          workedSeconds: null
-        })
-        expect([rowA, rowTool, rowB].map((row) => row.turnEnding)).toEqual([
-          undefined,
-          undefined,
-          undefined
-        ])
-        expect([rowA, rowTool, rowB].map((row) => row.activeTurnIsWorking)).toEqual([
-          true,
-          true,
-          true
-        ])
+      vi.setSystemTime(10_000)
+      // B was handed over while A's turn runs, so the host scopes it to that turn.
+      const whileA = [
+        user('A', 1, thread),
+        turn('t1', 2, 'running', 'A', thread),
+        toolItem(3, t1),
+        user('B', 4, t1)
+      ]
+      const view = mountDisclosure(journalProps(whileA, 5_000))
+      let rows = view.rows(messages)
+      expect(view.disclosure.liveFooter?.status).toEqual(running(5_000))
+      expect(rows.map((row) => row.turnEnding)).toEqual([undefined, undefined, undefined])
+      expect(rows.map((row) => row.activeTurnIsWorking)).toEqual([true, true, true])
 
-        // B's own turn opens: A takes the host's settled duration, B counts from A's end.
-        const whileB = [
-          user('A', 1, thread),
-          turn('t1', 2, 'interrupted', 'A', thread),
-          toolItem(3, t1),
-          user('B', 4, t1),
-          turn('t2', 5, 'running', 'B', thread)
-        ]
-        render({
-          messages,
-          enabled: true,
-          workingStartedAt: 22_000,
-          settledTurns: new Map([['A', { startedAt: 5_000, workedSeconds: 17 }]]),
-          turnJournal: { items: whileB, submissions: [] }
-        })
-        ;[rowA, rowTool, rowB] = rows()
-        // A's footer sits on its last drawn row; B's is the live one.
-        expect(rowTool.turnStatus).toEqual({ startedAt: 5_000, thinking: false, workedSeconds: 17 })
-        expect(liveFooter().status).toEqual({
-          startedAt: 22_000,
-          thinking: false,
-          workedSeconds: null
-        })
-        expect(rowB.turnEnding).toBeUndefined()
-        expect(rowB.activeTurnIsWorking).toBe(true)
-        expect(rowTool.activeTurnIsWorking).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
+      // B's own turn opens: A takes the host's settled duration, B counts from A's end.
+      const whileB = [
+        user('A', 1, thread),
+        turn('t1', 2, 'interrupted', 'A', thread),
+        toolItem(3, t1),
+        user('B', 4, t1),
+        turn('t2', 5, 'running', 'B', thread)
+      ]
+      view.show({ ...journalProps(whileB, 22_000), settledTurns: aSettled })
+      rows = view.rows(messages)
+      const [, rowTool, rowB] = rows
+      // A's footer sits on its last drawn row; B's is the live one.
+      expect(rowTool!.turnStatus).toEqual(worked(5_000, 17))
+      expect(view.disclosure.liveFooter?.status).toEqual(running(22_000))
+      expect(rowB!.turnEnding).toBeUndefined()
+      expect(rowB!.activeTurnIsWorking).toBe(true)
+      expect(rowTool!.activeTurnIsWorking).toBe(false)
     })
 
     it("a queued card's Steer joins the running turn: no footer of its own, and live with it", () => {
-      const t1 = { kind: 'turn', turnItemId: 't1' } as const
-      const thread = { kind: 'thread' } as const
-      // Steer hands the draft over under a fresh submission id while A's turn runs, so the host
-      // scopes the row to that turn; the submission names the card it came from.
+      // Steer hands the draft over under a fresh submission id while A's turn runs; the
+      // submission names the card it came from.
       const steerId = agentJournalSubmissionKey('hand-off-1')
-      const steered = [userMessage('A'), tool, userMessage(steerId)]
-      render({
+      const steered = [userRow('A'), tool, userRow(steerId)]
+      const view = mountDisclosure({
         messages: steered,
         enabled: true,
         workingStartedAt: 5_000,
@@ -364,108 +236,64 @@ describe('useMobileNativeChatTurnDisclosure', () => {
           ]
         }
       })
-      const disclosure = renderer!.root.findByType(Result).props.disclosure
-      const [, , rowSteer] = steered.map((message, index) => disclosure.resolveRow(index, message))
-      expect(disclosure.liveFooter?.status).not.toBeNull()
-      expect(rowSteer.turnEnding).toBeUndefined()
-      expect(rowSteer.activeTurnIsWorking).toBe(true)
+      const [, , rowSteer] = view.rows(steered)
+      expect(view.disclosure.liveFooter?.status).not.toBeNull()
+      expect(rowSteer!.turnEnding).toBeUndefined()
+      expect(rowSteer!.activeTurnIsWorking).toBe(true)
     })
 
     it('on a host that states no turn, the footer and liveness follow the running record by journal order', () => {
-      vi.useFakeTimers()
-      try {
-        vi.setSystemTime(10_000)
-        const whileA = [user('A', 1), turn('t1', 2, 'running', 'A'), toolItem(3), user('B', 4)]
-        render({
-          messages,
-          enabled: true,
-          workingStartedAt: 5_000,
-          turnJournal: { items: whileA, submissions: [] }
-        })
-        let [, rowTool, rowB] = rows()
-        expect(liveFooter().status).toEqual({
-          startedAt: 5_000,
-          thinking: false,
-          workedSeconds: null
-        })
-        expect(rowB.turnEnding).toBeUndefined()
-        // Liveness follows the owning turn: A's tool row stays live while B waits.
-        expect(rowTool.activeTurnIsWorking).toBe(true)
-        expect(rowB.activeTurnIsWorking).toBe(false)
+      vi.setSystemTime(10_000)
+      const whileA = [user('A', 1), turn('t1', 2, 'running', 'A'), toolItem(3), user('B', 4)]
+      const view = mountDisclosure(journalProps(whileA, 5_000))
+      let [, rowTool, rowB] = view.rows(messages)
+      expect(view.disclosure.liveFooter?.status).toEqual(running(5_000))
+      expect(rowB!.turnEnding).toBeUndefined()
+      // Liveness follows the owning turn: A's tool row stays live while B waits.
+      expect(rowTool!.activeTurnIsWorking).toBe(true)
+      expect(rowB!.activeTurnIsWorking).toBe(false)
 
-        const whileB = [
-          user('A', 1),
-          turn('t1', 2, 'interrupted', 'A'),
-          toolItem(3),
-          user('B', 4),
-          turn('t2', 5, 'running', 'B')
-        ]
-        render({
-          messages,
-          enabled: true,
-          workingStartedAt: 22_000,
-          settledTurns: new Map([['A', { startedAt: 5_000, workedSeconds: 17 }]]),
-          turnJournal: { items: whileB, submissions: [] }
-        })
-        ;[, rowTool, rowB] = rows()
-        expect(rowTool.turnStatus).toEqual({ startedAt: 5_000, thinking: false, workedSeconds: 17 })
-        expect(liveFooter().status).toEqual({
-          startedAt: 22_000,
-          thinking: false,
-          workedSeconds: null
-        })
-        expect(rowB.turnEnding).toBeUndefined()
-      } finally {
-        vi.useRealTimers()
-      }
+      const whileB = [
+        user('A', 1),
+        turn('t1', 2, 'interrupted', 'A'),
+        toolItem(3),
+        user('B', 4),
+        turn('t2', 5, 'running', 'B')
+      ]
+      view.show({ ...journalProps(whileB, 22_000), settledTurns: aSettled })
+      ;[, rowTool, rowB] = view.rows(messages)
+      expect(rowTool!.turnStatus).toEqual(worked(5_000, 17))
+      expect(view.disclosure.liveFooter?.status).toEqual(running(22_000))
+      expect(rowB!.turnEnding).toBeUndefined()
     })
   })
 
   it('keeps a long message of yours open per message, so a recycled row reopens it', () => {
-    const messages = [userMessage('u1'), userMessage('u2')]
-    act(() => {
-      renderer = create(createElement(Harness, { messages, enabled: false }))
-    })
-    const before = renderer!.root.findByType(Result).props.disclosure
-    expect(before.resolveRow(0, messages[0]).userMessageOpen).toBe(false)
-    act(() => before.resolveRow(0, messages[0]).onToggleUserMessage('u1'))
-    const after = renderer!.root.findByType(Result).props.disclosure
-    expect(after.resolveRow(0, messages[0]).userMessageOpen).toBe(true)
-    expect(after.resolveRow(1, messages[1]).userMessageOpen).toBe(false)
+    const messages = [userRow('u1'), userRow('u2')]
+    const view = mountDisclosure({ messages, enabled: false })
+    const before = view.disclosure.resolveRow(0, messages[0]!)
+    expect(before.userMessageOpen).toBe(false)
+    act(() => before.onToggleUserMessage('u1'))
+    expect(view.rows(messages).map((row) => row.userMessageOpen)).toEqual([true, false])
   })
 
   it('keeps at most the latest 128 turns expanded', () => {
-    vi.useFakeTimers()
-    try {
-      let messages: NativeChatMessage[] = []
-      for (let index = 0; index < 129; index++) {
-        messages = messages.concat(userMessage(`u${index}`))
-        vi.setSystemTime(index * 2_000)
-        act(() => {
-          if (renderer) {
-            renderer.update(createElement(Harness, { messages, enabled: true }))
-          } else {
-            renderer = create(createElement(Harness, { messages, enabled: true }))
-          }
-        })
-        vi.setSystemTime(index * 2_000 + 1_000)
-        act(() => {
-          renderer?.update(createElement(Harness, { messages, enabled: true, isWorking: false }))
-        })
-        const disclosureNow = renderer!.root.findByType(Result).props.disclosure
-        act(() => disclosureNow.onToggleTurn(`u${index}`))
-      }
-
-      const disclosure = renderer!.root.findByType(Result).props.disclosure
-      const expanded = messages.filter(
-        (message, index) => disclosure.resolveRow(index, message).turnExpanded
-      )
-      expect(expanded).toHaveLength(128)
-      expect(disclosure.resolveRow(0, messages[0]).turnExpanded).toBe(false)
-      expect(disclosure.resolveRow(128, messages[128]).turnExpanded).toBe(true)
-    } finally {
-      vi.useRealTimers()
+    let messages = [userRow('u0')]
+    const view = mountDisclosure({ messages, enabled: true })
+    for (let index = 0; index < 129; index++) {
+      messages = index === 0 ? messages : messages.concat(userRow(`u${index}`))
+      vi.setSystemTime(index * 2_000)
+      view.show({ messages, enabled: true })
+      vi.setSystemTime(index * 2_000 + 1_000)
+      view.show({ messages, enabled: true, isWorking: false })
+      const disclosure = view.disclosure
+      act(() => disclosure.onToggleTurn(`u${index}`))
     }
+
+    const expanded = view.rows(messages).map((row) => row.turnExpanded)
+    expect(expanded.filter(Boolean)).toHaveLength(128)
+    expect(expanded[0]).toBe(false)
+    expect(expanded[128]).toBe(true)
   })
 
   it('keeps a turn the provider opened live while it runs, and the turn before it settled', () => {
@@ -491,25 +319,17 @@ describe('useMobileNativeChatTurnDisclosure', () => {
       entry('wake', { kind: 'turn', turnId: 'wake', state: 'running', userItemId: 'claude:wake' }),
       said('wake-note', 'wake')
     ]
-    const messages: NativeChatMessage[] = ['u1', 'a1', 'wake-note'].map((id, index) => ({
-      ...userMessage(id),
-      role: index === 0 ? 'user' : 'assistant'
-    }))
-    act(() => {
-      renderer = create(
-        createElement(Harness, {
-          messages,
-          enabled: true,
-          settledTurns: new Map([['u1', { startedAt: 500, workedSeconds: 4 }]]),
-          turnJournal: { items, submissions: [] }
-        })
-      )
+    const messages = [userRow('u1'), answerRow('a1'), answerRow('wake-note')]
+    const view = mountDisclosure({
+      messages,
+      enabled: true,
+      settledTurns: new Map([['u1', { startedAt: 500, workedSeconds: 4 }]]),
+      turnJournal: { items, submissions: [] }
     })
-    const disclosure = renderer!.root.findByType(Result).props.disclosure
-    const rows = messages.map((message, index) => disclosure.resolveRow(index, message))
+    const rows = view.rows(messages)
     expect(rows.map((row) => row.activeTurnIsWorking)).toEqual([false, false, true])
-    expect(rows[1].turnStatus?.workedSeconds).toBe(4)
-    expect(disclosure.liveFooter).toMatchObject({ turnKey: 'wake', ending: 'running' })
+    expect(rows[1]!.turnStatus?.workedSeconds).toBe(4)
+    expect(view.disclosure.liveFooter).toMatchObject({ turnKey: 'wake', ending: 'running' })
   })
 
   it('draws the live footer on a turn whose record and opening message are not loaded', () => {
@@ -522,26 +342,17 @@ describe('useMobileNativeChatTurnDisclosure', () => {
       body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: itemId }] },
       turnScope: { kind: 'turn', turnItemId: 'turn-record' }
     }))
-    const messages: NativeChatMessage[] = items.map((item) => ({
-      ...userMessage(item.itemId),
-      role: 'assistant'
-    }))
+    const messages = items.map((item) => answerRow(item.itemId))
     const rowsWith = (latestTurn: NativeChatTurnJournal['latestTurn']) => {
-      act(() => {
-        renderer = create(
-          createElement(Harness, {
-            messages,
-            enabled: true,
-            workingStartedAt: 1_000,
-            turnJournal: { items, submissions: [], latestTurn }
-          })
-        )
+      const view = mountDisclosure({
+        messages,
+        enabled: true,
+        workingStartedAt: 1_000,
+        turnJournal: { items, submissions: [], latestTurn }
       })
-      const disclosure = renderer!.root.findByType(Result).props.disclosure
-      const rows = messages.map((message, index) => disclosure.resolveRow(index, message))
-      const live = disclosure.liveFooter
-      act(() => renderer?.unmount())
-      return { rows, live }
+      const result = { rows: view.rows(messages), live: view.disclosure.liveFooter }
+      view.unmount()
+      return result
     }
 
     const hosted = rowsWith({
@@ -558,54 +369,39 @@ describe('useMobileNativeChatTurnDisclosure', () => {
 })
 
 describe('the open reasoning block the live line discloses', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   const block = (id: string, state: 'running' | 'completed'): NativeChatMessage => ({
-    id,
-    role: 'reasoning',
-    blocks: [{ type: 'text', text: `${id} weighs two approaches` }],
-    timestamp: null,
-    source: 'transcript',
+    ...textRow('reasoning', id, `${id} weighs two approaches`),
     state
   })
-  const show = (
-    messages: NativeChatMessage[],
-    props: { thinking?: boolean; lineYields?: boolean }
-  ) =>
-    act(() => {
-      const element = createElement(Harness, { messages, enabled: true, ...props })
-      if (renderer) {
-        renderer.update(element)
-      } else {
-        renderer = create(element)
-      }
-    })
-  const latest = () => renderer!.root.findByType(Result).props.disclosure
 
   it('hides only that block, and lands it open once it ends if the reader opened it live', () => {
-    const prompt = userMessage('u1')
-    show([prompt, block('r-1', 'running')], { thinking: true })
+    const prompt = userRow('u1')
+    const view = mountDisclosure({
+      messages: [prompt, block('r-1', 'running')],
+      enabled: true,
+      thinking: true
+    })
+    const latest = () => view.disclosure
     expect(latest().liveLine).toMatchObject({
       reasoning: { message: { id: 'r-1' } },
       reasoningExpanded: false
     })
     expect(latest().resolveRow(1, block('r-1', 'running')).reasoningIsLive).toBe(true)
     act(() => latest().onToggleReasoning('reasoning:r-1'))
-    expect(latest().liveLine.reasoningExpanded).toBe(true)
+    expect(latest().liveLine?.reasoningExpanded).toBe(true)
 
     // Closed while the turn works on: the line discloses nothing, and the row draws open.
-    show([prompt, block('r-1', 'completed')], { thinking: false })
+    view.show({ messages: [prompt, block('r-1', 'completed')], enabled: true, thinking: false })
     expect(latest().liveLine).toMatchObject({ reasoning: null })
     const row = latest().resolveRow(1, block('r-1', 'completed'))
     expect(row).toMatchObject({ reasoningIsLive: false, reasoningExpanded: true })
 
     // The next block starts collapsed.
-    show([prompt, block('r-1', 'completed'), block('r-2', 'running')], { thinking: true })
+    view.show({
+      messages: [prompt, block('r-1', 'completed'), block('r-2', 'running')],
+      enabled: true,
+      thinking: true
+    })
     expect(latest().liveLine).toMatchObject({
       reasoning: { message: { id: 'r-2' } },
       reasoningExpanded: false
@@ -613,8 +409,33 @@ describe('the open reasoning block the live line discloses', () => {
   })
 
   it('discloses nothing, and hides nothing, while a prompt takes the line', () => {
-    show([userMessage('u1'), block('r-1', 'running')], { thinking: true, lineYields: true })
-    expect(latest().liveLine).toBeNull()
-    expect(latest().resolveRow(1, block('r-1', 'running')).reasoningIsLive).toBe(false)
+    const view = mountDisclosure({
+      messages: [userRow('u1'), block('r-1', 'running')],
+      enabled: true,
+      thinking: true,
+      lineYields: true
+    })
+    expect(view.disclosure.liveLine).toBeNull()
+    expect(view.disclosure.resolveRow(1, block('r-1', 'running')).reasoningIsLive).toBe(false)
+  })
+})
+
+describe('useMobileNativeChatTurnDisclosure growing row', () => {
+  it('marks no row while a prompt is open', () => {
+    const messages = [userRow('u1'), answerRow('a1')]
+    const view = mountDisclosure({ messages, enabled: true, lineYields: true })
+    expect(view.disclosure.resolveRow(1, messages[1]!).mayStillGrow).toBe(false)
+  })
+
+  it('marks only the newest assistant row, even when a user row follows it', () => {
+    const messages = [userRow('u1'), answerRow('a1'), answerRow('a2'), userRow('u2')]
+    const view = mountDisclosure({ messages, enabled: true })
+    expect(view.rows(messages).map((row) => row.mayStillGrow)).toEqual([false, false, true, false])
+  })
+
+  it('puts only the terminal-backed streaming row in the live turn', () => {
+    const messages = [userRow('u1'), answerRow('a1'), answerRow('streaming')]
+    const view = mountDisclosure({ messages, enabled: false })
+    expect(view.rows(messages).map((row) => row.activeTurnIsWorking)).toEqual([false, false, true])
   })
 })
