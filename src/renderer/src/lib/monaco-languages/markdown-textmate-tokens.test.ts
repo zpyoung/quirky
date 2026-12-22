@@ -1,5 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 import { describe, expect, it, vi } from 'vitest'
+import { MONACO_THEME_DARK } from '../monaco-graphite-theme'
 import { loadNodeOniguruma } from '../syntax-highlighting/oniguruma-test-harness'
 import { createMarkdownTokensProvider } from './markdown-textmate-tokens'
 
@@ -31,7 +32,7 @@ describe('createMarkdownTokensProvider', () => {
     })
 
     expect(defineTheme).toHaveBeenCalledWith(
-      'vs-dark',
+      MONACO_THEME_DARK,
       expect.objectContaining({
         rules: expect.arrayContaining([
           { token: 'md.markup.heading', foreground: '#569cd6', fontStyle: 'bold' }
