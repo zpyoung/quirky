@@ -74,7 +74,6 @@ describe('createQuirkydIdleProbes', () => {
       terminals: 'idle',
       agents: 'idle',
       'chat-providers': 'idle',
-      migration: 'idle',
       automations: 'idle',
       activation: 'idle'
     })

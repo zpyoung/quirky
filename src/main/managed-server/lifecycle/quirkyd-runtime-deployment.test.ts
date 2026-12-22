@@ -493,12 +493,12 @@ describe('createManagedQuirkydEnvironment', () => {
 
   it('refuses a host with direct SSH projects before claiming or connecting', async () => {
     setupStore({ repos: [{ connectionId: 'ssh-1' }] })
-    await expect(deploy()).rejects.toThrow('repositories or folder workspaces')
+    await expect(deploy()).rejects.toThrow('projects for this host itself')
     expect(target.quirkydFence).toBeUndefined()
     expect(mocks.connect).not.toHaveBeenCalled()
   })
 
-  it('refuses a host that saved state still references, naming it, before claiming', async () => {
+  it('sets a server up on a host an old terminal lease still names', async () => {
     const leases = [{ ptyId: 'pty-1', state: 'expired' }]
     const store = {
       ...emptyDependentStateStore({
@@ -518,9 +518,8 @@ describe('createManagedQuirkydEnvironment', () => {
       getTarget: () => target,
       getQuirkydRuntimeClaims: () => new SshTargetQuirkydClaims(store)
     }
-    await expect(deploy()).rejects.toThrow('terminal-lease ×1 (pty-1 (expired))')
-    expect(target.quirkydFence).toBeUndefined()
-    expect(mocks.connect).not.toHaveBeenCalled()
+    await expect(deploy()).resolves.toMatchObject({ outcome: 'created' })
+    expect(target.quirkydFence).toBeDefined()
   })
 
   it('refuses a taken server name', async () => {
