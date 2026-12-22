@@ -197,7 +197,13 @@ function getActionPresentation(
       icon: isTuiAgent(option.option.agent) ? (
         <AgentIcon agent={option.option.agent} size={14} />
       ) : (
-        <PluginAgentIcon agent={option.option.agent} size={14} />
+        <PluginAgentIcon
+          agent={option.option.agent}
+          executionHostId={
+            option.option.row?.kind === 'chat' ? option.option.row.executionHostId : undefined
+          }
+          size={14}
+        />
       ),
       label:
         labelOverride ??

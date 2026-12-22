@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatIdentityLabel } from '../../../shared/chat-provider'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
@@ -15,7 +17,12 @@ import {
 } from '@/runtime/host-structured-agents'
 import { pluginAgentPresentation } from './plugin-agent-directory'
 import { structuredAgentLabel } from './structured-agent-session-launch-label'
-import { getAgentLabel } from './agent-catalog'
+import { ChatProviderIcon, getAgentLabel } from './agent-catalog'
+import { AgentTypeIcon } from './agent-type-icon'
+import { PluginAgentIcon } from './plugin-agent-icon'
+import { TerminalTabLeadingIcon } from '@/components/tab-bar/TerminalTabLeadingIcon'
+import { chatRowHint } from '@/components/tab-bar/tab-agent-row-presentation'
+import { chatIdentity } from '../../../shared/chat-provider'
 
 const AGENT = 'pi-bolt-p0123456789'
 const ICON = 'data:image/png;base64,AAAA'
@@ -59,5 +66,43 @@ describe("a plugin agent's name and icon", () => {
     expect(chatIdentityLabel({ engine: AGENT })).toBe('Chat · Pi-Bolt')
     expect(structuredAgentLabel('claude')).toBe('Claude')
     expect(formatAgentTypeLabel('codex')).toBe('Codex')
+  })
+})
+
+describe('a plugin agent two hosts list differently', () => {
+  const OTHER_ICON = 'data:image/png;base64,BBBB'
+
+  it("is drawn and named as the chat's host lists it", async () => {
+    callRuntimeRpc.mockResolvedValueOnce({ agents: [row('Pi-Bolt')] })
+    await loadHostStructuredAgents('local', HOST_CAPABILITIES, null)
+    callRuntimeRpc.mockResolvedValueOnce({
+      agents: [{ ...row('Pi-Bolt Server'), icon: OTHER_ICON }]
+    })
+    await loadHostStructuredAgents('runtime:env-1', HOST_CAPABILITIES, 'runtime-1')
+
+    for (const [executionHostId, icon] of [
+      ['local', ICON],
+      ['runtime:env-1', OTHER_ICON]
+    ]) {
+      for (const element of [
+        createElement(PluginAgentIcon, { agent: AGENT, executionHostId }),
+        createElement(AgentTypeIcon, { agentType: AGENT, executionHostId }),
+        createElement(ChatProviderIcon, { engine: AGENT, executionHostId }),
+        createElement(TerminalTabLeadingIcon, {
+          agent: null,
+          chat: chatIdentity(AGENT),
+          executionHostId,
+          activityStatus: 'inactive',
+          shell: undefined,
+          showUnreadActivity: false,
+          isActive: true
+        })
+      ]) {
+        expect(renderToStaticMarkup(element)).toContain(icon)
+      }
+    }
+    expect(chatRowHint({ kind: 'chat', engine: AGENT, executionHostId: 'runtime:env-1' })).toBe(
+      'Pi-Bolt Server'
+    )
   })
 })

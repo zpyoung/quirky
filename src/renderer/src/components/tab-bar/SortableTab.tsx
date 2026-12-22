@@ -245,6 +245,7 @@ export default function SortableTab({
       <TerminalTabLeadingIcon
         agent={tabAgent}
         chat={chat}
+        executionHostId={nativeChat?.executionHostId}
         activityStatus={activityStatus}
         shell={shellForIcon}
         showUnreadActivity={showUnreadActivity}
@@ -389,6 +390,7 @@ export default function SortableTab({
               <TerminalTabLeadingIcon
                 agent={tabAgent}
                 chat={chat}
+                executionHostId={nativeChat?.executionHostId}
                 activityStatus={activityStatus}
                 shell={shellForIcon}
                 showUnreadActivity={false}

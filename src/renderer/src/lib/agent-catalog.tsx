@@ -139,9 +139,12 @@ export function AgentIcon({
  */
 export function ChatProviderIcon({
   engine,
+  executionHostId,
   size = 14
 }: {
   engine: string | null | undefined
+  /** The chat's host, which decides how a plugin's engine is drawn. */
+  executionHostId?: string
   size?: number
 }): React.JSX.Element {
   const badgeSize = Math.max(8, Math.round(size * 0.65))
@@ -161,7 +164,7 @@ export function ChatProviderIcon({
           data-chat-engine-badge={engine}
         >
           {isPluginAgentId(engine) ? (
-            <PluginAgentIcon agent={engine} size={badgeSize} />
+            <PluginAgentIcon agent={engine} executionHostId={executionHostId} size={badgeSize} />
           ) : isTuiAgent(engine) || engine === 'dsb' ? (
             <AgentIcon agent={engine} size={badgeSize} />
           ) : (

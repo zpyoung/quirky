@@ -5,13 +5,16 @@ import { pluginAgentPresentation, usePluginAgentDirectoryVersion } from './plugi
 /** A plugin agent's own icon, or its initial. The plugin's image is only ever an image source. */
 export function PluginAgentIcon({
   agent,
+  executionHostId,
   size = 14
 }: {
   agent: string
+  /** The host whose chat or launch the icon stands for. */
+  executionHostId?: string
   size?: number
 }): React.JSX.Element {
   usePluginAgentDirectoryVersion()
-  const { name, iconUrl } = pluginAgentPresentation(agent)
+  const { name, iconUrl } = pluginAgentPresentation(agent, executionHostId)
   if (iconUrl) {
     return (
       <img

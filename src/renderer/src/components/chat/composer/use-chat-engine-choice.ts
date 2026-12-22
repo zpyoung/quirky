@@ -10,6 +10,7 @@ import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
 import { switchStructuredDraftEngine } from '@/lib/structured-agent-session-draft-launch'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-session-launch-registry'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { useHostAgentRoster } from '@/runtime/use-switchable-harnesses'
 import { useAppStore } from '@/store'
 import type { ComposerEngineChoice } from './composer-types'
@@ -44,6 +45,7 @@ export function useChatEngineChoice(args: {
   const hasPlugins =
     useHostAgentRoster(target).registered?.some((row) => isPluginAgentId(row.agent)) === true
   const catalog = useHostHarnessCatalog(target, { hold: draft && isVisible && hasPlugins })
+  const executionHostId = executionHostIdForStructuredTarget(target)
   const ownPlugin = isPluginAgentId(agent)
   const listed = draft && inventoryKnown ? runnable : [agent]
   const current = ownPlugin || listed.some((engine) => engine === agent) ? agent : null
@@ -72,7 +74,8 @@ export function useChatEngineChoice(args: {
   const engineChoice: ComposerEngineChoice = {
     engines: shown.map((id) => {
       const plugin = catalog.pluginAgent(id)
-      return { id, label: structuredAgentLabel(id), ...(plugin ? { plugin } : {}) }
+      const label = structuredAgentLabel(id, executionHostId)
+      return { id, label, ...(plugin ? { plugin } : {}) }
     }),
     ...(target.kind !== 'local' && shown.some(isPluginAgentId)
       ? {

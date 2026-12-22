@@ -6,6 +6,7 @@ import {
 import { AUTO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
 import type { TuiAgent } from './tui-agent'
 import { isPluginAgentId } from './plugins/plugin-agent-id'
+import { LOCAL_EXECUTION_HOST_ID } from './execution-host'
 import type { PluginAgentDriver } from './plugins/plugin-agent-manifest'
 
 /** A chat's own permission choice. Saved in chat records and settings: never rename a value. */
@@ -101,21 +102,30 @@ const PLUGIN_AGENT_PERMISSION_MODES: Record<PluginAgentDriver, AgentChatPermissi
   'pi-rpc': { modes: ['full-access'] }
 }
 
+// One plugin agent id can run a different driver on each host.
 const pluginAgentDrivers = new Map<string, PluginAgentDriver>()
 
-/** Records which driver runs a plugin agent, from whoever registers it or reads its row. */
-export function notePluginAgentPermissionDriver(agent: string, driver: PluginAgentDriver): void {
-  pluginAgentDrivers.set(agent, driver)
+/** Records which driver runs a plugin agent on a host, from whoever registers it or reads its row. */
+export function notePluginAgentPermissionDriver(
+  agent: string,
+  driver: PluginAgentDriver,
+  executionHostId: string = LOCAL_EXECUTION_HOST_ID
+): void {
+  pluginAgentDrivers.set(`${executionHostId}\u0000${agent}`, driver)
 }
 
 /** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.
- *  A plugin agent whose driver is unrecorded offers the generic ACP modes. */
-export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+ *  A plugin agent whose driver is unrecorded for that host offers the generic ACP modes. */
+export function agentChatPermissionModes(
+  agent: string,
+  executionHostId: string = LOCAL_EXECUTION_HOST_ID
+): AgentChatPermissionModeSupport | null {
   const listed = AGENT_CHAT_PERMISSION_MODES_BY_AGENT.get(agent)
   if (listed || !isPluginAgentId(agent)) {
     return listed ?? null
   }
-  return PLUGIN_AGENT_PERMISSION_MODES[pluginAgentDrivers.get(agent) ?? 'acp']
+  const driver = pluginAgentDrivers.get(`${executionHostId}\u0000${agent}`) ?? 'acp'
+  return PLUGIN_AGENT_PERMISSION_MODES[driver]
 }
 
 /** The saved choice if this agent offers it; anything else asks, never grants more access. An agent
@@ -207,9 +217,10 @@ export function offeredChatPermissionModes(
 /** The host's new-chat default as an agent's chat starts with it; null for an agent with none. */
 export function newChatPermissionMode(
   agent: string,
-  setting: unknown
+  setting: unknown,
+  executionHostId?: string
 ): AgentChatPermissionMode | null {
-  const support = agentChatPermissionModes(agent)
+  const support = agentChatPermissionModes(agent, executionHostId)
   if (!support) {
     return null
   }
@@ -223,11 +234,16 @@ export function newChatPermissionModeForSettings(
   settings:
     | Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'agentNativeChatPermissionModes'>>
     | null
-    | undefined
+    | undefined,
+  executionHostId?: string
 ): AgentChatPermissionMode | null {
   const overrides = settings?.agentNativeChatPermissionModes
   const override = overrides && Object.getOwnPropertyDescriptor(overrides, agent)?.value
-  return newChatPermissionMode(agent, override ?? settings?.nativeChatPermissionMode)
+  return newChatPermissionMode(
+    agent,
+    override ?? settings?.nativeChatPermissionMode,
+    executionHostId
+  )
 }
 
 export function normalizeAgentNativeChatPermissionModes(
@@ -236,9 +252,13 @@ export function normalizeAgentNativeChatPermissionModes(
   if (!value || typeof value !== 'object') {
     return {}
   }
+  // A plugin agent's choice may be for a host whose driver offers what this computer's doesn't.
+  const pluginModes = Object.values(PLUGIN_AGENT_PERMISSION_MODES).flatMap(({ modes }) => modes)
   return Object.fromEntries(
     Object.entries(value).filter(([agent, mode]) =>
-      agentChatPermissionModes(agent)?.modes.some((offered) => offered === mode)
+      (isPluginAgentId(agent) ? pluginModes : agentChatPermissionModes(agent)?.modes)?.some(
+        (offered) => offered === mode
+      )
     )
   )
 }
