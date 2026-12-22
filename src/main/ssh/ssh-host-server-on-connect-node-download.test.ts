@@ -29,7 +29,6 @@ async function deployFailingWith(error: unknown) {
     const result = await resolveHostServerOnConnect(
       target,
       hostServerDepsStub({
-        isEmptyHost: () => true,
         deploy: async () => {
           throw error
         }

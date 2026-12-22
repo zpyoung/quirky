@@ -4,7 +4,6 @@ import type {
   HostServerOnConnectDeps,
   HostServerOnConnectResult
 } from './ssh-host-server-on-connect'
-import { quirkydMigrationConflictGuidance } from './quirkyd-migration-conflict-guidance'
 import { boundedDetail, setupFailure, type SetupFailure } from './ssh-host-server-setup-failure'
 import { isSshSessionStartFailure } from './ssh-session-start-failure'
 import { classifyQuirkydHostUnavailable } from '../quirkyd/quirkyd-host-unavailable'
@@ -13,73 +12,64 @@ import { SshMacArchitectureUnsupportedError } from './ssh-remote-platform'
 export function setupFailed(
   target: SshTarget,
   deps: HostServerOnConnectDeps,
-  error: unknown,
-  empty: boolean
+  error: unknown
 ): Promise<HostServerOnConnectResult> {
   console.warn('[ssh] Managed Quirky server setup failed:', error)
   if (isSshSessionStartFailure(error)) {
-    return sshSessionStartFailed(target, deps, empty, error)
+    return sshSessionStartFailed(target, deps, error)
   }
   if (error instanceof SshMacArchitectureUnsupportedError) {
-    return unfinished(target, deps, null, empty, 'refused', setupFailure(error))
+    return unfinished(target, deps, null, 'refused', setupFailure(error))
   }
-  const unavailable = classifyQuirkydHostUnavailable(error)
-  const conflict = empty ? null : quirkydMigrationConflictGuidance(error)
-  if (conflict) {
-    return unfinished(target, deps, unavailable, empty, 'refused', { detail: conflict })
-  }
-  return unfinished(target, deps, unavailable, empty, 'failed', setupFailure(error))
+  return unfinished(
+    target,
+    deps,
+    classifyQuirkydHostUnavailable(error),
+    'failed',
+    setupFailure(error)
+  )
 }
 
 /** SSH never connected, so nothing was learned about the server: fail the connect with SSH's reason. */
 async function sshSessionStartFailed(
   target: SshTarget,
   deps: HostServerOnConnectDeps,
-  empty: boolean,
   error: unknown
-): Promise<HostServerOnConnectResult> {
-  const result = await unfinished(target, deps, null, empty, 'failed', setupFailure(error))
-  // a held move keeps its own status, which offers the way to finish or undo it
-  if (result.route === 'unserved' && result.held) {
-    return result
-  }
+): Promise<never> {
+  await unfinished(target, deps, null, 'failed', setupFailure(error))
   throw error
 }
 
 export function deferred(
   target: SshTarget,
   deps: HostServerOnConnectDeps,
-  result: { code: string; reason: string },
-  empty: boolean
+  result: { code: string; reason: string }
 ): Promise<HostServerOnConnectResult> {
   console.warn(`[ssh] Managed Quirky server setup deferred (${result.code}):`, result.reason)
   const unavailable = classifyQuirkydHostUnavailable({ code: result.code })
-  return unfinished(target, deps, unavailable, empty, 'deferred', {
+  return unfinished(target, deps, unavailable, 'deferred', {
     detail: result.reason,
     code: result.code
   })
 }
 
 /**
- * A setup that stopped short: its claim or fence goes first, since a fenced host refuses the relay
- * and nothing remote serves it yet. A host quirkyd can't run on also records why.
+ * A setup that stopped short: its claim goes first, since nothing remote serves the host yet. A
+ * host quirkyd can't run on also records why.
  */
 async function unfinished(
   target: SshTarget,
   deps: HostServerOnConnectDeps,
   unavailable: string | null,
-  empty: boolean,
   reason: 'deferred' | 'failed' | 'refused',
   failure: SetupFailure
 ): Promise<HostServerOnConnectResult> {
   try {
-    await (empty ? deps.abandonDeploy(target) : deps.abandonConversion(target))
+    await deps.abandonDeploy(target)
   } catch (error) {
-    // A staged or registered destination keeps its fence; the connect reports it below.
-    console.warn('[ssh] The managed Quirky server setup keeps its fence:', error)
+    // A registered server keeps its claim; the connect reports the failure below.
+    console.warn('[ssh] The managed Quirky server setup keeps its claim:', error)
   }
-  // Why re-read: only the journal says whether the abort released the host or left it locked.
-  const held = !empty && !unavailable && deps.hasUnfinishedConversion(target)
   if (!unavailable) {
     // Shown under the SSH host, with the host's quirkyd.log tail when the failure carries one.
     return {
@@ -88,8 +78,7 @@ async function unfinished(
       detail: boundedDetail(failure.detail),
       ...(failure.code ? { code: failure.code } : {}),
       ...(failure.contactLost ? { contactLost: true as const } : {}),
-      ...(failure.nodeDownloadBlocked ? { nodeDownloadBlocked: failure.nodeDownloadBlocked } : {}),
-      ...(held ? { held: true as const } : {})
+      ...(failure.nodeDownloadBlocked ? { nodeDownloadBlocked: failure.nodeDownloadBlocked } : {})
     }
   }
   deps.recordUnavailable(target, unavailable)

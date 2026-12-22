@@ -1,6 +1,6 @@
 import { basename, dirname } from 'node:path'
 import { readdir } from 'node:fs/promises'
-import { QuirkyRuntimeWithMigrationCatalog } from './quirky-runtime-migration-catalog'
+import { QuirkyRuntimeWithResolveWaiter } from './quirky-runtime-resolve-waiter'
 import type { RuntimeCommandSurfaceHost } from './quirky-runtime-core'
 import type { Worktree } from '../../shared/worktree/types'
 import {
@@ -29,11 +29,11 @@ import type {
 } from './runtime-ledger-catalog-removal'
 
 /** Owns the profile-scoped ledger store and keeps its catalog in step with the repo graph. */
-export abstract class QuirkyRuntimeWithLedger extends QuirkyRuntimeWithMigrationCatalog {
+export abstract class QuirkyRuntimeWithLedger extends QuirkyRuntimeWithResolveWaiter {
   private readonly ledgerService: LedgerRuntimeService | null
   private ledgerCatalogReconcileQueue: Promise<void> = Promise.resolve()
 
-  constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithMigrationCatalog>) {
+  constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithResolveWaiter>) {
     super(...args)
     const store = args[0]
     const dataFile = store?.getDataFile?.()
@@ -70,7 +70,7 @@ export abstract class QuirkyRuntimeWithLedger extends QuirkyRuntimeWithMigration
   }
 
   notifyWorktreesChanged(
-    ...args: Parameters<QuirkyRuntimeWithMigrationCatalog['notifyWorktreesChanged']>
+    ...args: Parameters<QuirkyRuntimeWithResolveWaiter['notifyWorktreesChanged']>
   ): void {
     this.queueLedgerCatalogReconciliation()
     super.notifyWorktreesChanged(...args)

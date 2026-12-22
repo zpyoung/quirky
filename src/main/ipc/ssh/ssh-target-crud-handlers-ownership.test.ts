@@ -33,9 +33,6 @@ vi.mock('./ssh-session-teardown', () => ({ removeRegisteredSshTarget: mocks.remo
 vi.mock('../runtime-environments/runtime-environment-saved-ids', () => ({
   readSavedRuntimeEnvironmentIds: () => new Set(['environment-1', 'request-1'])
 }))
-vi.mock('../../managed-server/lifecycle/quirkyd-managed-migration-status', () => ({
-  listPendingManagedQuirkydMigrations: () => []
-}))
 vi.mock('../../../shared/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => '/user-data' })
 }))

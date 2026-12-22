@@ -1,36 +1,43 @@
-import { QUIRKYD_MIGRATION_MANIFEST_VERSION } from '../../shared/quirkyd-migration/quirkyd-migration-manifest-validation'
-import type { QuirkydMigrationSourceCutover } from '../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
-import { computeQuirkydMigrationManifestSha256 } from '../quirkyd/quirkyd-migration-manifest-digest'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  quirkydMigrationCutoverJournalDirectory,
+  type QuirkydMigrationSourceCutover
+} from './quirkyd-migration-cutover-journal'
 
-/** A valid journal entry whose manifest is bound to its target, generation and destination. */
+/** A journal as an earlier build wrote it, with fields this build ignores. */
 export function quirkydMigrationCutoverFixture(
   migrationId = 'migration-1',
   sshTargetId = 'ssh-1',
-  binding: { generation?: number; environmentId?: string; name?: string } = {}
-): QuirkydMigrationSourceCutover {
-  const generation = binding.generation ?? 2
-  const environmentId = binding.environmentId ?? 'env-1'
-  const unsigned = {
-    version: QUIRKYD_MIGRATION_MANIFEST_VERSION,
-    migrationId,
-    createdAt: '2026-10-01T00:00:00.000Z',
-    source: { sshTargetId, sshTargetGeneration: generation, targetLabel: 'Prod' },
-    payload: { repositories: [], projectGroups: [], folderWorkspaces: [] },
-    destinationEnvironmentId: environmentId
-  }
-  const manifest = { ...unsigned, manifestSha256: computeQuirkydMigrationManifestSha256(unsigned) }
+  binding: { environmentId?: string; repositoryIds?: string[]; folderWorkspaceIds?: string[] } = {}
+): QuirkydMigrationSourceCutover & Record<string, unknown> {
+  const rows = (ids: string[] = []) => ids.map((id) => ({ id }))
   return {
     version: 1,
     migrationId,
     phase: 'source-fenced',
     startedAt: '2026-10-01T00:00:00.000Z',
     updatedAt: '2026-10-01T00:00:00.000Z',
-    destinationEnvironmentId: environmentId,
-    destinationName: binding.name ?? 'Managed',
+    destinationEnvironmentId: binding.environmentId ?? 'env-1',
+    destinationName: 'Managed',
     sshTargetId,
-    sshTargetGeneration: generation,
-    manifestSha256: manifest.manifestSha256,
+    sshTargetGeneration: 2,
+    manifestSha256: 'a'.repeat(64),
     provenPtyIds: [],
-    manifest
+    manifest: {
+      payload: {
+        repositories: rows(binding.repositoryIds),
+        folderWorkspaces: rows(binding.folderWorkspaceIds)
+      }
+    }
   }
+}
+
+export function seedQuirkydMigrationJournal(
+  userDataPath: string,
+  cutover: QuirkydMigrationSourceCutover
+): void {
+  const directory = quirkydMigrationCutoverJournalDirectory(userDataPath)
+  mkdirSync(directory, { recursive: true })
+  writeFileSync(join(directory, `${cutover.migrationId}.json`), JSON.stringify(cutover))
 }

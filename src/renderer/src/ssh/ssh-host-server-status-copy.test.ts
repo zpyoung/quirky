@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { SshManagedServerUpdateNote } from '../../../shared/ssh-types'
 import { sshConnectFailureText, sshHostServerStatusLine } from './ssh-host-server-status-copy'
 
@@ -142,7 +142,7 @@ describe('SSH host server status line', () => {
         },
         { managedServer: { kind: 'managed', environmentId: 'e' } }
       )
-    ).toMatchObject({ tone: 'warning' })
+    ).toBeNull()
     expect(
       sshHostServerStatusLine(
         {
@@ -204,27 +204,6 @@ describe('SSH host server status line', () => {
         text: expect.stringContaining('install an older version of Quirky')
       })
     }
-  })
-
-  it('names the relay terminals that keep a bridged host unmoved, and how to clear them', () => {
-    const line = sshHostServerStatusLine(plain, {
-      managedServer: {
-        kind: 'relay',
-        reason: 'relay_terminals_live',
-        terminals: 1,
-        bridged: true,
-        detail: 'Terminals an older version of Quirky started in /root/repo are still running…'
-      }
-    })
-    expect(line).toMatchObject({ tone: 'warning' })
-    expect(line?.text).toContain('They keep working here')
-    expect(line?.text).toContain('Close them or end them on the host, then reconnect')
-    expect(line?.detail).toContain('/root/repo')
-    const unverifiable = sshHostServerStatusLine(plain, {
-      managedServer: { kind: 'relay', reason: 'relay_terminals_unverifiable', bridged: true }
-    })
-    expect(unverifiable?.text).toContain('couldn’t confirm')
-    expect(unverifiable?.text).not.toContain('They keep working here')
   })
 
   it('asks for a reconnect while an older Quirky’s terminals still run, counting them', () => {
@@ -320,63 +299,18 @@ describe('SSH host server status line', () => {
     expect(sshConnectFailureText(state, 'raw')).toContain('then connect again.')
   })
 
-  it('says what stays on this computer when Move anyway clears the refusal', () => {
-    const state = {
-      managedServer: {
-        kind: 'relay' as const,
-        reason: 'refused' as const,
-        canLeaveBehind: true as const,
-        detail: 'This SSH host cannot move yet: automations (1), automation runs (4).'
-      }
-    }
-    const line = sshHostServerStatusLine(plain, state)
-    expect(line).toMatchObject({ tone: 'warning' })
-    expect(line?.text).toBe(
-      'Some saved items for this host can’t move to its Quirky server: automations (1), automation runs (4). Move anyway connects the host and keeps them on this computer.'
-    )
-    expect(sshConnectFailureText(state, 'raw')).toBe(line?.text)
-  })
-
-  it('keeps main’s reason on a web client, which can’t move the host', () => {
-    vi.stubGlobal('window', { __QUIRKY_WEB_CLIENT__: true })
-    try {
-      const line = sshHostServerStatusLine(plain, {
-        managedServer: {
-          kind: 'relay',
-          reason: 'refused',
-          canLeaveBehind: true,
-          detail: 'This SSH host cannot move yet: automations (1).'
-        }
-      })
-      expect(line?.text).toBe(
-        'Quirky isn’t set up on this host yet. This SSH host cannot move yet: automations (1).'
-      )
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
   it('keeps the plain refusal line when main named no reason', () => {
     expect(
       sshHostServerStatusLine(plain, { managedServer: { kind: 'relay', reason: 'refused' } })?.text
     ).toContain('Quirky isn’t set up on this host yet')
   })
 
-  it('says a host an older Quirky changed is blocked until moved, not served by the relay', () => {
-    const changed = sshHostServerStatusLine(
-      {
-        label: 'Box',
-        quirkydFence: { environmentId: 'e', sourceChangedAt: '2026-10-05T00:00:00Z' }
-      },
-      undefined
-    )
+  it('passes on an older host’s word that its projects changed', () => {
     const unserved = sshConnectFailureText(
       { managedServer: { kind: 'relay', reason: 'source_changed' } },
       'raw'
     )
-    for (const text of [changed?.text, unserved]) {
-      expect(text).toContain('to connect again')
-      expect(text).not.toContain('relay')
-    }
+    expect(unserved).toContain('to connect again')
+    expect(unserved).not.toContain('relay')
   })
 })

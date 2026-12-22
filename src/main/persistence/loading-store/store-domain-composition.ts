@@ -26,10 +26,7 @@ import { LayoutCommandPersistence } from '../terminal-topology/layout-command-pe
 import { SshProfileOperations } from './ssh-profile-operations'
 import { RetiredWorktreeNamePersistence } from './retired-worktree-name-persistence'
 import { SshLeaseRecoveryOperations } from './ssh-lease-recovery-operations'
-import { QuirkydSourceExportPersistence } from '../migrating-quirkyd-catalog/quirkyd-source-export'
 import { PairedPortForwardPersistence } from '../../ports/paired-port-forward-persistence'
-import { QuirkydCatalogImportPersistence } from '../migrating-quirkyd-catalog/quirkyd-catalog-import'
-import { QuirkydMigrationBlobInstallPersistence } from '../migrating-quirkyd-catalog/quirkyd-migration-blob-install-persistence'
 
 export type StoreDomainOperations = WriteSchedulingOperations &
   PrimaryStateWriteOperations &
@@ -51,9 +48,6 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   SshProfileOperations &
   RetiredWorktreeNamePersistence &
   SshLeaseRecoveryOperations &
-  QuirkydSourceExportPersistence &
-  QuirkydCatalogImportPersistence &
-  QuirkydMigrationBlobInstallPersistence &
   WriteFlushBarrierOperations
 
 export type StoreDomains = {
@@ -83,9 +77,6 @@ export type StoreDomains = {
   sshProfiles: SshProfileOperations
   retiredWorktreeNames: RetiredWorktreeNamePersistence
   sshLeases: SshLeaseRecoveryOperations
-  quirkydSourceExport: QuirkydSourceExportPersistence
-  quirkydCatalogImports: QuirkydCatalogImportPersistence
-  quirkydMigrationBlobInstalls: QuirkydMigrationBlobInstallPersistence
 }
 
 export const STORE_DOMAIN_OPERATION_CLASSES = [
@@ -109,9 +100,6 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   SshProfileOperations,
   RetiredWorktreeNamePersistence,
   SshLeaseRecoveryOperations,
-  QuirkydSourceExportPersistence,
-  QuirkydCatalogImportPersistence,
-  QuirkydMigrationBlobInstallPersistence,
   WriteFlushBarrierOperations
 ] as const
 
@@ -161,7 +149,6 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     bindingRecovery,
     scheduling
   )
-  const quirkydCatalogImports = new QuirkydCatalogImportPersistence(runtime, repos, scheduling)
   return {
     adaptation,
     cohorts,
@@ -193,10 +180,6 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     ),
     sshProfiles,
     retiredWorktreeNames,
-    sshLeases,
-    // Read-only: holds the runtime state and nothing that writes.
-    quirkydSourceExport: new QuirkydSourceExportPersistence(runtime),
-    quirkydCatalogImports,
-    quirkydMigrationBlobInstalls: new QuirkydMigrationBlobInstallPersistence(runtime)
+    sshLeases
   }
 }

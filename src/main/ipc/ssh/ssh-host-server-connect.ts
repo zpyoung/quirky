@@ -2,8 +2,6 @@
 import { getAppEnvironment } from '../../../shared/app-environment'
 import type {
   SshConnectionState,
-  SshManagedServerLinkedProject,
-  SshManagedServerStatus,
   SshManagedServerServingNote,
   SshManagedServerUpdateNote,
   SshTarget
@@ -13,7 +11,6 @@ import { unservedHostServerMessage, unservedServerStatus } from '../../ssh/ssh-h
 import {
   clearSshHostServerStatus,
   getSshHostServerStatus,
-  isSshHostKeptForBridgedTerminals,
   setSshHostServerStatus
 } from '../../ssh/ssh-host-server-status'
 import { connectionManager, getCurrentMainWindow } from './ssh-ipc-context'
@@ -23,7 +20,7 @@ import { isSshSessionStartFailure } from '../../ssh/ssh-session-start-failure'
 import { describeSshConnectFailure } from '../../ssh/ssh-connect-failure-next-step'
 
 export async function decideHostServer(target: SshTarget): Promise<HostServerOnConnectResult> {
-  // Why lazy: the managed-server graph (deploy, migration, tunnel) loads only when a host connects.
+  // Why lazy: the managed-server graph (deploy, tunnel) loads only when a host connects.
   const [{ resolveHostServerOnConnect }, { hostServerOnConnectDeps }] = await Promise.all([
     import('../../ssh/ssh-host-server-on-connect'),
     import('./ssh-host-server-on-connect-wiring')
@@ -76,67 +73,14 @@ export function publishManagedServerConnect(
   targetId: string,
   environmentId: string,
   update?: SshManagedServerUpdateNote,
-  serving?: SshManagedServerServingNote,
-  linked?: SshManagedServerLinkedProject[]
+  serving?: SshManagedServerServingNote
 ): SshConnectionState {
   const managedServer = {
     kind: 'managed' as const,
     environmentId,
     ...(update ? { update } : {}),
-    ...(serving ? { serving } : {}),
-    ...(linked ? { linked } : {})
+    ...(serving ? { serving } : {})
   }
-  setSshHostServerStatus(targetId, managedServer)
-  const state: SshConnectionState = {
-    ...(connectionManager!.getState(targetId) ?? { targetId, reconnectAttempt: 0 }),
-    targetId,
-    status: 'connected',
-    error: null,
-    managedServer
-  }
-  broadcastSshState(getCurrentMainWindow, targetId, state)
-  return getPublicSshState(targetId) ?? state
-}
-
-/**
- * COMPAT(legacy-relay-bridge): a host that can't move only because relay terminals run in it stays
- * connected, so the bridge keeps those terminals working in their tabs until they exit.
- */
-export function publishBridgedUnservedHostServer(
-  target: SshTarget,
-  decision: Extract<HostServerOnConnectResult, { route: 'unserved' }>
-): SshConnectionState {
-  return publishKeptHostServer(target.id, unservedServerStatus(decision))
-}
-
-/**
- * COMPAT(legacy-relay-bridge): after a refused quiet retry, republish the host only if it is still
- * kept for bridged terminals, and as connected only if its transport still is.
- */
-export function restoreKeptHostServer(targetId: string): SshConnectionState {
-  const status = getSshHostServerStatus(targetId)
-  const fallback: SshConnectionState = {
-    targetId,
-    status: 'disconnected',
-    error: null,
-    reconnectAttempt: 0
-  }
-  const state = connectionManager!.getState(targetId) ?? fallback
-  if (!status || !isSshHostKeptForBridgedTerminals(status)) {
-    return getPublicSshState(targetId) ?? state
-  }
-  if (state.status === 'connected') {
-    return publishKeptHostServer(targetId, status)
-  }
-  broadcastSshState(getCurrentMainWindow, targetId, { ...state, managedServer: status })
-  return getPublicSshState(targetId) ?? state
-}
-
-/** Publish the host connected with this status. */
-export function publishKeptHostServer(
-  targetId: string,
-  managedServer: SshManagedServerStatus
-): SshConnectionState {
   setSshHostServerStatus(targetId, managedServer)
   const state: SshConnectionState = {
     ...(connectionManager!.getState(targetId) ?? { targetId, reconnectAttempt: 0 }),

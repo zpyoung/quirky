@@ -114,10 +114,7 @@ export type SshTarget = {
   managedServerUnavailable?: { reason: string; appVersion: string }
   /** Retired with the move offer (hosts convert on connect); kept so a downgraded build doesn't re-offer. */
   managedServerMoveOffered?: { appVersion: string }
-  /**
-   * Main-owned: the user confirmed "Move anyway", so saved state the move can't carry stays in this
-   * desktop's retained profile instead of refusing the move. Cleared once the host moves.
-   */
+  /** Retired with moving projects to a managed server; kept so existing profiles load cleanly. */
   managedServerLeaveBehind?: { confirmedAt: string }
   /** Main-owned: updating the managed server to this app version failed; retried once it changes. */
   managedServerUpdateFailure?: { reason: string; appVersion: string }
@@ -125,7 +122,7 @@ export type SshTarget = {
   managedServerRemoved?: { removedAt: string }
   quirkydFence?: {
     environmentId: string
-    /** The retained source holds projects no move took: the host stays on the relay until moved again. */
+    /** Written by older builds and ignored; kept so existing profiles load cleanly. */
     sourceChangedAt?: string
   }
 }
@@ -329,6 +326,7 @@ export type SshManagedServerLinkedProject = {
 /** A managed server that did not answer and was not proven serving, with why (and quirkyd.log's tail). */
 export type SshManagedServerServingNote = { state: 'unverifiable'; detail: string }
 
+// Hosts on versions that still moved projects publish every one of these; this build sends four.
 export const SSH_MANAGED_SERVER_RELAY_REASONS = [
   'quirkyd_unavailable',
   'relay_terminals_live',
@@ -348,7 +346,7 @@ export type SshManagedServerStatus =
       update?: SshManagedServerUpdateNote
       /** Set when the server did not answer and no start brought it up; never a terminal verdict. */
       serving?: SshManagedServerServingNote
-      /** Set on the connect that moved this host's projects, when some were linked instead. */
+      /** Only from an older host: it moved projects on this connect, and linked some instead. */
       linked?: SshManagedServerLinkedProject[]
       /**
        * macOS 15+: the SSH session that started this server proved exited, so its terminals may
@@ -364,20 +362,16 @@ export type SshManagedServerStatus =
       detail?: string
       /** The deferral code a stopped setup ended on; absent for thrown errors and older hosts. */
       code?: string
-      /** Relay terminals still running, when that is what keeps the host on the relay. */
+      /** Only from an older host: relay terminals still running that keep it unserved. */
       terminals?: number
       /** Those terminals belong to another Quirky desktop or session, so this one offers no move. */
       terminalsElsewhere?: boolean
-      /** The refusal is only saved state the user may leave on this desktop ("Move anyway"). */
-      canLeaveBehind?: true
-      /** A move to the managed server stopped short and keeps the host locked until it resumes. */
+      /** Only from an older host: a move to the managed server stopped short and holds it. */
       held?: true
       /** Setup lost contact with the host, so nothing proves it failed there. */
       contactLost?: true
       /** Neither this computer nor the host could download the pinned Node runtime. */
       nodeDownloadBlocked?: SshManagedServerNodeDownloadBlocked
-      /** COMPAT(legacy-relay-bridge): the connect stayed up so the bridge serves those terminals. */
-      bridged?: true
     }
 
 /** `mirror`: whether that download went through a mirror; admission drops an unknown value. */
@@ -419,15 +413,6 @@ export type SshRemotePtyLease = {
   /** The host listed this ptyId under a different PTY incarnation, so the id no longer routes to
    *  this lease's shell. Written only by the pending-stop replay's `relay-id-recycled` retirement. */
   relayIdRecycled?: true
-}
-
-/**
- * A lease that still claims a running terminal: a client holds it (`attached`) or let it run
- * (`detached`). `expired` lost its owner without an exit record and `terminated` ended; neither is
- * a claim, though only `terminated` is evidence the terminal exited.
- */
-export function isLiveSshPtyLease(lease: Pick<SshRemotePtyLease, 'state'>): boolean {
-  return lease.state === 'attached' || lease.state === 'detached'
 }
 
 /**

@@ -1,9 +1,6 @@
 import type { SshManagedServerStatus } from './ssh-types'
 
-/**
- * A host its Quirky server doesn't serve, so this desktop can't open Quirky terminals there. A bridged
- * host stays connected for its old terminals, so it isn't blocked.
- */
+/** A host its Quirky server doesn't serve, so this desktop can't open Quirky terminals there. */
 export function isSshHostMoveBlocked(status: SshManagedServerStatus | undefined): boolean {
-  return status?.kind === 'relay' && !status.bridged
+  return status?.kind === 'relay'
 }

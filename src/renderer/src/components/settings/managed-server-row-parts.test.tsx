@@ -74,7 +74,6 @@ const status: QuirkydManagedRuntimeStatus = {
   rollbackAvailable: false,
   recovery: null,
   terminals: { liveSessions: null, startedSinceActivation: null, daemonProtocolVersion: null },
-  migration: { migrationId: 'm-1', phase: 'destination-staged', startedAt: 'now' },
   deferredUpdate: {
     outcome: 'deferred',
     candidateVersion: '1.3.0',

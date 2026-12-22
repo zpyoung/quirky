@@ -7,7 +7,6 @@ import {
   resolveLinkedQuirkydContext
 } from './quirkyd-managed-runtime-context'
 import { currentManagedQuirkydUpdateDeferral } from './quirkyd-managed-update-deferrals'
-import { findIncompleteManagedQuirkydMigration } from './quirkyd-managed-migration-status'
 import { collectManagedTerminalCensus } from '../../ssh/quirkyd-terminal-census-client'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import {
@@ -43,7 +42,6 @@ export async function getManagedQuirkydRuntimeStatus(
         rollbackAvailable: Boolean(record.previous && record.snapshot),
         recovery: transaction ? managedRecoveryStatus(transaction) : null,
         terminals: await collectManagedTerminalCensus(userDataPath, environment, record),
-        migration: migrationStatus(userDataPath, environment.id),
         deferredUpdate: currentManagedQuirkydUpdateDeferral(environment.id, record)
       }
       return { status, record, serverTarget: context.serverTarget }
@@ -89,14 +87,4 @@ function managedRecoveryStatus(
         startedAt: transaction.startedAt
       }
   }
-}
-
-function migrationStatus(
-  userDataPath: string,
-  environmentId: string
-): QuirkydManagedRuntimeStatus['migration'] {
-  const migration = findIncompleteManagedQuirkydMigration(userDataPath, environmentId)
-  return migration
-    ? { migrationId: migration.migrationId, phase: migration.phase, startedAt: migration.startedAt }
-    : null
 }

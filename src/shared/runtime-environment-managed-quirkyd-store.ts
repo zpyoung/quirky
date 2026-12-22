@@ -198,32 +198,3 @@ function samePairing(left: PairingOffer, right: PairingOffer): boolean {
     left.pairedDeviceId === right.pairedDeviceId
   )
 }
-
-/**
- * Marks a managed server as holding migrated state from `at` on. Written before a commit is
- * attempted, so a crash after the commit can never leave a rollback across it unblocked.
- */
-export function recordManagedQuirkydMigration(
-  userDataPath: string,
-  environmentId: string,
-  at: string
-): KnownRuntimeEnvironment {
-  const store = readPersistedEnvironmentStore(userDataPath)
-  const persisted = resolveEnvironmentFromStore(store, environmentId)
-  const entry = readCurrentRuntimeEnvironmentSidecarEntry(userDataPath, persisted)
-  if (!entry?.quirkydDeployment) {
-    throw new RuntimeEnvironmentStoreError('invalid_argument', 'This server is not managed.')
-  }
-  const { binding: _binding, ...state } = entry
-  // The latest mark wins and never moves back: a snapshot older than any migration, including a
-  // later delta move, must stay out of reach.
-  const latest =
-    state.quirkydMigratedAt && Date.parse(state.quirkydMigratedAt) >= Date.parse(at)
-      ? state.quirkydMigratedAt
-      : at
-  writeRuntimeEnvironmentSidecarEntry(userDataPath, store.environments, persisted, {
-    ...state,
-    quirkydMigratedAt: latest
-  })
-  return resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), environmentId)
-}

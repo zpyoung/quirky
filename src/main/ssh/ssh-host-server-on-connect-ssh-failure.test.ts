@@ -18,7 +18,6 @@ describe('a connect whose SSH session never opens', () => {
       new Error('All configured authentication methods failed')
     )
     const deps = hostServerDepsStub({
-      isEmptyHost: () => true,
       deploy: async () => {
         throw new Error('Deploy failed', { cause: rejected })
       }
@@ -28,33 +27,5 @@ describe('a connect whose SSH session never opens', () => {
     )
     expect(deps.abandonDeploy).toHaveBeenCalledWith(target)
     expect(deps.recordUnavailable).not.toHaveBeenCalled()
-  })
-
-  it('fails a host with saved projects the same way when its move cannot dial', async () => {
-    const refused = markSshSessionStartFailure(new Error('connect ECONNREFUSED 10.0.0.1:22'))
-    const deps = hostServerDepsStub({
-      convert: async () => {
-        throw refused
-      }
-    })
-    await expect(quietly(() => resolveHostServerOnConnect(target, deps))).rejects.toBe(refused)
-    expect(deps.abandonConversion).toHaveBeenCalledWith(target)
-  })
-
-  it('keeps a held move’s status, which offers the way to finish it', async () => {
-    const timedOut = markSshSessionStartFailure(
-      new Error('Timed out while waiting for SSH authentication')
-    )
-    const deps = hostServerDepsStub({
-      hasUnfinishedConversion: () => true,
-      convert: async () => {
-        throw timedOut
-      }
-    })
-    await expect(quietly(() => resolveHostServerOnConnect(target, deps))).resolves.toMatchObject({
-      route: 'unserved',
-      reason: 'failed',
-      held: true
-    })
   })
 })

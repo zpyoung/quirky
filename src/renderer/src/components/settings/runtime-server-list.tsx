@@ -9,12 +9,8 @@ import type { RemoteServerUpdateEntry } from '@/runtime/remote-server-update-coo
 import type { UpdateCheckOptions } from '../../../../shared/update-status-types'
 import { translate } from '@/i18n/i18n'
 import { duplicatePairedServerNames } from '@/lib/duplicate-paired-servers'
-import { LoadingSpinner } from '../LoadingSpinner'
-import { Button } from '../ui/button'
-import { migrationPhaseLabel } from './managed-server-copy'
 import type { RuntimeHostDetails } from './runtime-environment-host-details'
 import { RuntimeServerRow } from './runtime-server-row'
-import { ServerListRow } from './runtime-server-list-row'
 import type { ManagedServerCatalog } from './use-managed-server-catalog'
 import { useManagedServerLifecycle } from './use-managed-server-lifecycle'
 
@@ -55,7 +51,7 @@ type RuntimeServerListProps = {
   onChanged: () => void
 }
 
-/** Every saved server once: paired, managed over SSH, and managed moves still in progress. */
+/** Every saved server once: paired, or managed over SSH. */
 export function RuntimeServerList({
   environments,
   detailsByEnvironmentId,
@@ -78,9 +74,9 @@ export function RuntimeServerList({
   rechecking,
   onChanged
 }: RuntimeServerListProps): React.JSX.Element {
-  const { api, pending, targets, resumingId, resume, reload } = managedCatalog
+  const { api, targets, reload } = managedCatalog
 
-  if (environments.length === 0 && pending.length === 0) {
+  if (environments.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-10 text-center">
         <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-muted-foreground">
@@ -149,29 +145,6 @@ export function RuntimeServerList({
           <div key={environment.id}>{row}</div>
         )
       })}
-      {pending.map((row) => (
-        <ServerListRow
-          key={row.migrationId}
-          name={targets.find((target) => target.id === row.sshTargetId)?.label ?? row.name}
-          meta={<span className="truncate">{migrationPhaseLabel(row.phase)}</span>}
-          status={{
-            label: translate('auto.components.settings.serverList.movePaused', 'Move paused'),
-            tone: 'muted'
-          }}
-          primaryAction={
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={resumingId !== null}
-              onClick={() => void resume(row)}
-            >
-              {resumingId === row.migrationId ? <LoadingSpinner className="size-3" /> : null}
-              {translate('auto.components.settings.managedServers.pending.resume', 'Resume')}
-            </Button>
-          }
-        />
-      ))}
     </div>
   )
 }

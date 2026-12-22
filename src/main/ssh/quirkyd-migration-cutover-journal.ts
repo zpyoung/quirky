@@ -1,108 +1,93 @@
 /**
- * The cutover journal sidecar: one durable, owner-only file per migration beside the profile.
- *
- * Why not the profile store: shipped builds rewrite quirky-data.json and the profile database with
- * schemas that drop unknown fields, so a journal kept there would vanish across a downgrade while
- * the target's `quirkydFence`, which shipped builds keep, survived it. A missing journal must
- * never look like "no migration"; an unreadable one fails closed.
+ * Read side of the journals an earlier build left when it moved an SSH host's projects onto its
+ * managed quirkyd: one owner-only file per move beside the profile. Nothing writes them now. They
+ * say which of this desktop's rows the server already took, so those stay hidden, and whether a
+ * move stopped halfway. A missing journal must never look like "no move"; an unreadable one throws.
  */
-import {
-  MAX_QUIRKYD_MIGRATION_SOURCE_CUTOVERS,
-  isRetainedQuirkydMigrationSourceCutover,
-  parseQuirkydMigrationSourceCutover,
-  type QuirkydMigrationSourceCutover
-} from '../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
+import { z } from 'zod'
 import {
   createMigrationJournalDirectory,
   orderMigrationJournalChain
 } from '../persistence/migrating-quirkyd-catalog/migration-journal-directory'
 
-export class QuirkydMigrationCutoverJournalUnreadableError extends Error {
+const RowIds = z.array(z.string())
+const Rows = z.array(z.object({ id: z.string() }))
+
+// Why loose: older and newer builds write fields this build never reads.
+const CutoverSchema = z.object({
+  version: z.literal(1),
+  migrationId: z.string().min(1).max(128),
+  phase: z.enum(['source-fenced', 'destination-staged', 'destination-committed', 'source-retired']),
+  startedAt: z.string().datetime(),
+  destinationEnvironmentId: z.string().min(1),
+  sshTargetId: z.string().min(1),
+  supersedesMigrationId: z.string().min(1).optional(),
+  linkedRepositoryIds: RowIds.optional(),
+  linkedFolderWorkspaceIds: RowIds.optional(),
+  keptRepositoryIds: RowIds.optional(),
+  keptFolderWorkspaceIds: RowIds.optional(),
+  manifest: z.object({ payload: z.object({ repositories: Rows, folderWorkspaces: Rows }) })
+})
+
+export type QuirkydMigrationSourceCutover = z.infer<typeof CutoverSchema>
+
+class QuirkydMigrationCutoverJournalUnreadableError extends Error {
   constructor(detail: string) {
     super(`The migration journal cannot be read, so the SSH host stays fenced: ${detail}`)
     this.name = 'QuirkydMigrationCutoverJournalUnreadableError'
   }
 }
 
-type JournalChangeListener = (userDataPath: string) => void
-let journalChangeListener: JournalChangeListener | null = null
-
-/** Persistence state that follows the journal (scrollback retention) re-syncs on every change. */
-export function setQuirkydMigrationJournalChangeListener(
-  listener: JournalChangeListener | null
-): void {
-  journalChangeListener = listener
-}
+const unreadable = (detail: string): Error =>
+  new QuirkydMigrationCutoverJournalUnreadableError(detail)
 
 const journals = createMigrationJournalDirectory({
   directoryName: 'quirkyd-migration-cutovers',
-  // A manifest carries catalog rows and dormant session state, never scrollback bytes.
   maxFileBytes: 16 * 1024 * 1024,
-  parse: parseQuirkydMigrationSourceCutover,
-  unreadable: (detail) => new QuirkydMigrationCutoverJournalUnreadableError(detail),
-  onChange: (userDataPath) => journalChangeListener?.(userDataPath)
+  parse: (value) => CutoverSchema.parse(value),
+  unreadable
 })
 
 export function quirkydMigrationCutoverJournalDirectory(userDataPath: string): string {
   return journals.directory(userDataPath)
 }
 
-/** Every journaled cutover; throws rather than skipping a file it cannot trust. */
+/** Every journaled move; throws rather than skipping a file it cannot trust. */
 export function listQuirkydMigrationSourceCutovers(
   userDataPath: string
 ): QuirkydMigrationSourceCutover[] {
   return journals.list(userDataPath)
 }
 
-/** The target's current cutover: the head of its chain, which no later delta move supersedes. */
-export function findQuirkydMigrationSourceCutoverForTarget(
-  userDataPath: string,
-  sshTargetId: string
-): QuirkydMigrationSourceCutover | null {
-  const chain = listQuirkydMigrationCutoverChainForTarget(userDataPath, sshTargetId)
-  return chain.at(-1) ?? null
-}
-
-/** Oldest first; throws unless the target's journals form one chain of delta moves. */
+/** The target's moves, oldest first; throws unless they form one chain. */
 export function listQuirkydMigrationCutoverChainForTarget(
   userDataPath: string,
   sshTargetId: string
 ): QuirkydMigrationSourceCutover[] {
-  const matches = listQuirkydMigrationSourceCutovers(userDataPath).filter(
-    (cutover) => cutover.sshTargetId === sshTargetId
-  )
   return orderMigrationJournalChain(
-    matches,
-    (detail) => new QuirkydMigrationCutoverJournalUnreadableError(detail),
+    listQuirkydMigrationSourceCutovers(userDataPath).filter(
+      (cutover) => cutover.sshTargetId === sshTargetId
+    ),
+    unreadable,
     `SSH target ${sshTargetId}`
   )
 }
 
-/** Durable before it returns: a fence written after this always has its journal on disk. */
-export function writeQuirkydMigrationSourceCutover(
-  userDataPath: string,
-  cutover: QuirkydMigrationSourceCutover
-): void {
-  const parsed = parseQuirkydMigrationSourceCutover(cutover)
-  const existing = listQuirkydMigrationSourceCutovers(userDataPath)
-  // Why in flight only: a retained cutover is finished and may wait two releases for retirement.
-  const inFlight = existing.filter(
-    (entry) => entry.phase !== 'source-retired' && !isRetainedQuirkydMigrationSourceCutover(entry)
-  )
-  if (
-    !existing.some((entry) => entry.migrationId === parsed.migrationId) &&
-    inFlight.length >= MAX_QUIRKYD_MIGRATION_SOURCE_CUTOVERS
-  ) {
-    throw new Error('quirkyd_migration_cutover_capacity_exceeded')
-  }
-  journals.write(userDataPath, parsed)
+/** The server holds what this move carried; the source rows on this desktop are leftovers. */
+export function isCommittedQuirkydMigration(cutover: QuirkydMigrationSourceCutover): boolean {
+  return cutover.phase === 'destination-committed' || cutover.phase === 'source-retired'
 }
 
-export function removeQuirkydMigrationSourceCutover(
+/**
+ * The host's first move began and never committed, so this desktop still holds the only proven
+ * copy of its projects. A later move that stopped short leaves the earlier commit in charge.
+ */
+export function findUnfinishedQuirkydMigration(
   userDataPath: string,
-  migrationId: string
-): void {
-  journals.remove(userDataPath, migrationId)
+  sshTargetId: string
+): QuirkydMigrationSourceCutover | null {
+  const chain = listQuirkydMigrationCutoverChainForTarget(userDataPath, sshTargetId)
+  return chain.some(isCommittedQuirkydMigration) ? null : (chain.at(-1) ?? null)
 }
 
 /** Every journal a host's stopped or never-registered server leaves behind; they grant nothing. */
@@ -113,7 +98,7 @@ export function removeQuirkydMigrationJournalsForDestination(
 ): void {
   for (const cutover of listQuirkydMigrationSourceCutovers(userDataPath)) {
     if (cutover.sshTargetId === sshTargetId && cutover.destinationEnvironmentId === environmentId) {
-      removeQuirkydMigrationSourceCutover(userDataPath, cutover.migrationId)
+      journals.remove(userDataPath, cutover.migrationId)
     }
   }
 }

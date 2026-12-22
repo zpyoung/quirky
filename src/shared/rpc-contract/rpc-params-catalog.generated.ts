@@ -93,8 +93,6 @@ import { NetworkPortForwardAttachParams } from '../port-forward-loopback-host'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
 import { EventsSubscribeParams, EventsUnsubscribeParams } from '../public-rpc/public-methods/events'
 import { UiListActionsParams, UiRunActionParams } from '../public-rpc/public-methods/ui'
-import { QuirkydMigrationBlobChunkRequestSchema } from '../quirkyd-migration/quirkyd-migration-blob-transfer'
-import { QuirkydMigrationSnapshotChunkRequestSchema } from '../quirkyd-migration/quirkyd-migration-scrollback'
 import { QuirkydTerminalCensusParamsSchema } from '../quirkyd-terminal-census'
 import {
   AccountsUnsubscribeParams,
@@ -785,11 +783,6 @@ import {
   ProjectHostSetupUpdate,
   ProjectUpdate
 } from './project-runtime-params'
-import {
-  QuirkydMigrationCatalogParams,
-  QuirkydMigrationCatalogReferenceParams,
-  QuirkydMigrationCommitCatalogParams
-} from './quirkyd-migration-params'
 import { ReferenceFind, ReferenceList } from './reference-params'
 import {
   ProjectGroupCreate,
@@ -1883,13 +1876,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
-  'quirkyd.migration.abortCatalog': QuirkydMigrationCatalogParams,
-  'quirkyd.migration.abortCatalogByReference': QuirkydMigrationCatalogReferenceParams,
-  'quirkyd.migration.catalogState': QuirkydMigrationCatalogParams,
-  'quirkyd.migration.commitCatalog': QuirkydMigrationCommitCatalogParams,
-  'quirkyd.migration.stageBlobChunk': QuirkydMigrationBlobChunkRequestSchema,
-  'quirkyd.migration.stageCatalog': QuirkydMigrationCatalogParams,
-  'quirkyd.migration.stageSnapshotChunk': QuirkydMigrationSnapshotChunkRequestSchema,
   'quirkyd.terminalCensus': QuirkydTerminalCensusParamsSchema,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,

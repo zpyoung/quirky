@@ -112,7 +112,6 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'network.browserTunnel.v1',
   'network.portForward.v1',
   'notifications.remote-push.v1',
-  'quirkyd.migration-catalog.v1',
   'quirkyd.terminal-census.v1',
   'orchestration.contract.v1',
   'orchestration.federation-control-mail.v1',

@@ -12456,7 +12456,6 @@
           "row": {
             "notRunning": "Non démarré",
             "refresh": "Actualiser le statut",
-            "migration": "Migration : {{phase}}",
             "update": "Mettre à jour",
             "updateAnyway": "Mettre à jour quand même",
             "notNow": "Pas maintenant",
@@ -12489,9 +12488,6 @@
             "submit": "Déployer le serveur",
             "running": "Déploiement…"
           },
-          "pending": {
-            "resume": "Reprendre"
-          },
           "access": {
             "title": "Accès SSH pour les serveurs appairés",
             "linked": "{{name}} via SSH",
@@ -12513,12 +12509,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "serveurs gérés"
           },
-          "phase": {
-            "fenced": "Hôte verrouillé",
-            "staged": "Copie préparée",
-            "committed": "Copie validée",
-            "retired": "Terminé"
-          },
           "recovery": {
             "activate": "Une mise à jour a été interrompue",
             "rollback": "Un retour en arrière a été interrompu",
@@ -12528,36 +12518,12 @@
             "unknown": "Terminaux en cours : inconnu",
             "count": "Terminaux en cours : {{count}}"
           },
-          "blocker": {
-            "notFound": "L'hôte SSH n'existe plus.",
-            "owned": "Quirky s’exécute déjà sur cet hôte SSH.",
-            "catalog": "Les projets de cet hôte ne peuvent pas encore être déplacés.",
-            "terminals": "Des terminaux sont encore en cours sur cet hôte ({{count}}). Fermez-les d'abord.",
-            "portForwards": "Les redirections de port enregistrées restent liées à l'hôte SSH.",
-            "dependents": "État qui ne peut pas encore être déplacé : {{kinds}}.",
-            "unverifiable": "Quirky n'a pas pu lire les données enregistrées pour {{sources}}, il ne peut donc pas déterminer ce qui serait déplacé."
-          },
-          "kind": {
-            "portForward": "redirections de port",
-            "terminalLease": "terminaux",
-            "terminalRecovery": "enregistrements de récupération de terminaux",
-            "workspaceSession": "onglets ouverts et disposition",
-            "worktreeMetadata": "détails de worktree",
-            "worktreeLineage": "historique des worktrees",
-            "workspaceLineage": "historique des espaces de travail",
-            "sparsePreset": "préréglages de sparse checkout",
-            "retiredWorktreeName": "noms de worktrees retirés",
-            "automation": "automatisations",
-            "automationRun": "exécutions d'automatisations",
-            "mobileTabSelection": "sélections d'onglets mobiles",
-            "uiRouting": "paramètres de barre latérale et de filtres"
-          },
           "loadFailed": "Quirky n'a pas pu charger les hôtes SSH et les déplacements inachevés. Rouvrez les Paramètres pour réessayer.",
           "outcome": {
             "activeServer": "Non effectué : ce serveur est l'hôte par défaut des nouveaux projets. Choisissez-en un autre dans Avancé avant de l'arrêter.",
             "live": "Non effectué : des terminaux sont encore en cours sur ce serveur. Fermez-les et réessayez.",
             "unverifiable": "Non effectué : Quirky n'a pas pu confirmer ce qui tourne sur ce serveur. Réessayez lorsque l'hôte est joignable.",
-            "migration": "Non effectué : un déplacement vers ce serveur est inachevé. Reprenez-le d'abord.",
+            "movedProjects": "Non effectué : une version antérieure de Quirky a déplacé des projets sur ce serveur, et un retour en arrière pourrait les faire perdre.",
             "deferred": "Pas encore effectué : le serveur n'est pas prêt pour cela. Réessayez plus tard.",
             "stopIncomplete": "Non effectué : Quirky n’a pas pu confirmer que le serveur actuel s’est arrêté, la mise à jour n’a donc pas démarré. Consultez quirkyd.log dans le dossier d’installation du serveur, sous ~/.quirky-remote sur l’hôte, avant de réessayer.",
             "rollbackStopIncomplete": "Non effectué : Quirky n’a pas pu confirmer que le serveur actuel s’est arrêté, le retour arrière n’a donc pas été lancé. Consultez quirkyd.log dans le dossier d’installation du serveur, sous ~/.quirky-remote sur l’hôte, avant de réessayer.",
@@ -12592,8 +12558,6 @@
           "updateFailedPrevious": "Exécute le serveur Quirky sur sa version précédente ; sa mise à jour a échoué.",
           "refusedBlocked": "Quirky n’est pas encore installé sur cet hôte : un élément de l’hôte bloque le déplacement.",
           "refusedBlockedReason": "Quirky n’est pas encore installé sur cet hôte. {{reason}}",
-          "refusedLeaveBehind": "Certains éléments enregistrés de cet hôte ne peuvent pas passer sur son serveur Quirky : {{items}}. « Déplacer quand même » connecte l’hôte et les garde sur cet ordinateur.",
-          "refusedLeaveBehindUnnamed": "Certains éléments enregistrés de cet hôte ne peuvent pas passer sur son serveur Quirky. « Déplacer quand même » connecte l’hôte et les garde sur cet ordinateur.",
           "unsupported": "Cette version d’Quirky ne prend pas en charge cet hôte ({{reason}}). Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
           "unsupportedUnknown": "Cette version d’Quirky ne prend pas en charge cet hôte. Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
           "tunnelUnsupported": "Cette version d’Quirky ne prend pas en charge cet hôte : son serveur SSH n’autorise pas le transfert de port, et Quirky n’a pas non plus pu joindre son serveur via la session SSH. Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
@@ -12602,7 +12566,6 @@
           "setupStopUnmanagedRuntime": "Un serveur Quirky que cette app n’a pas démarré semble toujours utiliser les données Quirky de cet hôte. Arrêtez-le sur l’hôte, puis reconnectez-vous. Les Détails de cet hôte, dans Réglages > Hôtes SSH, indiquent son processus.",
           "setupSeeDetails": "Quirky n’a pas pu démarrer son serveur sur cet hôte. La cause figure dans les Détails de cet hôte, dans Réglages > Hôtes SSH.",
           "moveHeld": "Quirky a mis en pause le déplacement des projets de cet hôte vers le serveur Quirky de l’hôte, car il n’a pas pu confirmer la copie du serveur. Rien n’est perdu : l’hôte conserve ses projets et reste verrouillé jusqu’à la fin du déplacement. Reconnectez-vous pour reprendre. Si le serveur ne peut pas revenir, arrêtez-le ou oubliez-le dans Paramètres > Quirky sur vos hôtes SSH.",
-          "olderTerminalsBridged": "Quirky n’est pas encore installé sur cet hôte : des terminaux lancés par une version antérieure d’Quirky sont toujours en cours d’exécution dans les projets de cet hôte. Ils continuent de fonctionner ici. Fermez-les ou arrêtez-les sur l’hôte, puis reconnectez-vous.",
           "olderTerminalsUncounted": "Des terminaux lancés par une version antérieure d’Quirky sont toujours en cours d’exécution sur cet hôte et ne s’arrêtent pas d’eux-mêmes. Fermez-les dans cette version d’Quirky ou arrêtez-les sur l’hôte, puis reconnectez-vous.",
           "olderTerminalsUnverifiable": "Quirky n’a pas pu confirmer que les terminaux lancés par une version antérieure d’Quirky sont terminés. Reconnectez-vous pour réessayer.",
           "olderTerminals_one": "{{count}} terminal lancé par une version antérieure d’Quirky est toujours en cours d’exécution sur cet hôte et ne s’arrête pas de lui-même. Fermez-le dans cette version d’Quirky ou arrêtez-le sur l’hôte, puis reconnectez-vous.",
@@ -12621,35 +12584,6 @@
           "behindNoTemplate": "Exécute une version du serveur Quirky que cette app ne peut pas mettre à jour ; cette version d’Quirky n’inclut pas de serveur pour cet hôte.",
           "behindMigrating": "Exécute le serveur Quirky, qui se mettra à jour une fois le déplacement de ses projets terminé.",
           "behindCheckFailed": "Exécute le serveur Quirky ; Quirky n’a pas pu vérifier s’il est en retard sur cette app."
-        },
-        "deltaMove": {
-          "action": "Déplacer les nouveaux projets…",
-          "title": "Déplacer les nouveaux projets",
-          "description": "Une version plus ancienne d’Quirky a modifié cet hôte après le transfert de ses projets vers le serveur Quirky de l’hôte. Cela ajoute au serveur ce qu’elle a créé ; rien n’est jamais fusionné par-dessus ce que le serveur contient déjà.",
-          "added": "Ajouté au serveur",
-          "nothingNew": "Rien de nouveau à ajouter.",
-          "notReflected": "Modifié ou supprimé sur la version plus ancienne ; le serveur conserve sa propre copie",
-          "cancel": "Annuler",
-          "confirm": "Déplacer les nouveaux projets",
-          "kind": {
-            "repository": "Dépôt {{name}}",
-            "folder": "Dossier {{name}}",
-            "group": "Groupe de projets {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "Conserver la version du serveur…",
-          "title": "Conserver la version du serveur",
-          "description": "Cet hôte continue d’utiliser son serveur Quirky tel quel. Ce que la version plus ancienne d’Quirky a ajouté ou modifié ici n’est pas déplacé ; cela reste uniquement dans les paramètres enregistrés de cet ordinateur jusqu’à leur nettoyage.",
-          "cancel": "Annuler",
-          "confirm": "Conserver la version du serveur"
-        },
-        "moveAnyway": {
-          "action": "Déplacer quand même…",
-          "title": "Déplacer cet hôte quand même",
-          "description": "Quirky s’installe sur {{host}} sans les éléments enregistrés ci-dessous. Ils restent sur cet ordinateur et n’apparaissent pas sur {{host}}. Les modifications non enregistrées sont conservées, jamais supprimées.",
-          "cancel": "Annuler",
-          "confirm": "Déplacer quand même"
         },
         "ZcodeCliSetupSection": {
           "title": "Utiliser GLM avec ZCode",
@@ -12852,7 +12786,6 @@
           "pasteAccessLink": "Coller un lien d’accès",
           "checkForUpdates": "Rechercher des mises à jour",
           "emptyDescription": "Associez une machine de développement, une machine cloud ou un ordinateur chez vous. Ses sessions continuent de tourner quand cet ordinateur est en veille.",
-          "movePaused": "Déplacement en pause",
           "shareTitle": "Partager cet ordinateur",
           "done": "Terminé",
           "unreachableLead": "Quirky n’a pas pu joindre ce serveur.",

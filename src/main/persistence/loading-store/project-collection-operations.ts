@@ -30,8 +30,6 @@ import {
 import { scheduleSave } from './write-scheduling'
 import { removeWorkspaceLineageForFolderParent } from './metadata-lineage-operations'
 import { bumpLocalWorktreeScanGeneration } from '../../local-worktree-scan-generation'
-import { dropQuirkydTerminalRestoreHintsForWorktrees } from '../migrating-quirkyd-catalog/quirkyd-terminal-restore-hint-store'
-import { folderWorkspaceKey } from '../../../shared/workspace-scope'
 
 type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -40,7 +38,6 @@ type ProjectCollectionOperationsRuntime = Pick<
   | 'projectGroupOperations'
   | 'projectHostOperations'
   | 'state'
-  | 'quirkydTerminalRestoreHints'
 >
 
 const projectCollectionOperationsContext = Symbol('ProjectCollectionOperations')
@@ -154,15 +151,7 @@ export class ProjectCollectionOperations {
   }
 
   removeFolderWorkspace(id: string): boolean {
-    const removed = getFolderWorkspaceOperations(this).removeFolderWorkspace(id)
-    if (removed) {
-      const workspaceKey = folderWorkspaceKey(id)
-      dropQuirkydTerminalRestoreHintsForWorktrees(
-        this[projectCollectionOperationsContext].runtime.quirkydTerminalRestoreHints,
-        (worktreeId) => worktreeId === workspaceKey
-      )
-    }
-    return removed
+    return getFolderWorkspaceOperations(this).removeFolderWorkspace(id)
   }
 
   moveProjectToGroup(target: RepoHostTarget, groupId: string | null, order?: number): Repo | null {

@@ -48,7 +48,7 @@ import { pruneManagedQuirkydVersions } from '../managed-server/lifecycle/quirkyd
 import { rollbackQuirkyd } from '../managed-server/install/quirkyd-remote-rollback'
 import { collectManagedTerminalCensus } from './quirkyd-terminal-census-client'
 import { updateTerminalCounts } from './quirkyd-update-terminal-counts'
-import { findIncompleteManagedQuirkydMigration } from '../managed-server/lifecycle/quirkyd-managed-migration-status'
+import { hasIncompleteManagedQuirkydMigration } from '../managed-server/lifecycle/quirkyd-managed-migration-status'
 import { latestQuirkydMigrationInto } from './quirkyd-migration-rollback-mark'
 import { tunneledQuirkydPairingCode } from './quirkyd-tunneled-pairing'
 
@@ -335,7 +335,7 @@ function migrationRollbackRefusal(
   environment: KnownRuntimeEnvironment,
   activatedAt: string | null
 ): QuirkydManagedRollbackResult | null {
-  if (findIncompleteManagedQuirkydMigration(userDataPath, environment.id)) {
+  if (hasIncompleteManagedQuirkydMigration(userDataPath, environment.id)) {
     return {
       outcome: 'refused',
       code: 'quirkyd_rollback_migration_in_progress',

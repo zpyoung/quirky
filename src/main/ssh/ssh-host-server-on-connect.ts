@@ -1,21 +1,15 @@
 /**
- * Which server an SSH host runs, decided once per connect before any relay is started.
+ * Which server an SSH host runs, decided once per connect.
  *
- * Every host runs managed quirkyd: an empty host deploys it, a host with Quirky state converts through
- * the journaled migration, and a converted host connects through its tunnel, updating first when
- * it runs an older build and its terminals allow. A host whose relay terminals are live, or can't
- * be proven exited, keeps the relay this session and converts on a later connect. A host quirkyd
- * can't run on keeps the pinned-relay ladder, with the reason recorded so the deploy isn't retried
- * on every connect. A host whose sshd refuses port forwarding reaches its server through the
- * stdio bridge (quirkyd-managed-tunnel-transport.ts) instead.
+ * Every host runs managed quirkyd: a new host deploys it, and a host that has it connects through
+ * its tunnel, updating first when it runs an older build and its terminals allow. Nothing moves
+ * projects an older Quirky kept on this computer, so a host that still has some is refused with the
+ * way out and nothing on it changes. A host quirkyd can't run on records why, so the deploy isn't
+ * retried on every connect. A host whose sshd refuses port forwarding reaches its server through
+ * the stdio bridge (quirkyd-managed-tunnel-transport.ts) instead.
  */
+import type { QuirkydManagedDeployResult } from '../../shared/quirkyd-managed-runtime'
 import type {
-  QuirkydManagedConversionResult,
-  QuirkydManagedDeployResult
-} from '../../shared/quirkyd-managed-runtime'
-import type {
-  SshManagedServerRelayReason,
-  SshManagedServerLinkedProject,
   SshManagedServerNodeDownloadBlocked,
   SshManagedServerServingNote,
   SshManagedServerUpdateNote,
@@ -27,14 +21,10 @@ import {
   type ManagedServerUpdateDeps
 } from './managed-server-update-check'
 import { managedResultAfterUpdate, unservedManagedResult } from './managed-server-serving-gate'
-import { keptForBridgedTerminals, relayTerminalReason } from './ssh-host-server-bridged-unserved'
 import { deferred, setupFailed } from './ssh-host-server-setup-outcome'
-import {
-  classifyQuirkydHostUnavailable,
-  QUIRKYD_TUNNEL_UNAVAILABLE_REASON
-} from '../quirkyd/quirkyd-host-unavailable'
+import { LAST_PROJECT_MOVING_VERSION } from './targets/ssh-target-quirkyd-blockers'
 
-export type HostServerPhase = 'deploying' | 'converting' | 'connecting' | 'updating' | 'starting'
+export type HostServerPhase = 'deploying' | 'connecting' | 'updating' | 'starting'
 
 export type HostServerOnConnectResult =
   | {
@@ -42,113 +32,64 @@ export type HostServerOnConnectResult =
       environmentId: string
       update?: SshManagedServerUpdateNote
       serving?: SshManagedServerServingNote
-      linked?: SshManagedServerLinkedProject[]
       /** Another desktop's update held the host; recheck until it clears. Never published. */
       fenceHeld?: true
     }
   | {
       route: 'unserved'
-      reason: SshManagedServerRelayReason
+      reason: 'quirkyd_unavailable' | 'refused' | 'deferred' | 'failed'
       /** A blocker the user must act on, or why quirkyd can't run on this host. */
       detail?: string
       code?: string
-      terminals?: number
-      terminalsElsewhere?: boolean
-      canLeaveBehind?: true
-      /** A move that stopped short kept the host locked; the next connect resumes it. */
-      held?: true
       /** Setup lost contact with the host, so it is not known to have failed there. */
       contactLost?: true
       nodeDownloadBlocked?: SshManagedServerNodeDownloadBlocked
-      /** COMPAT(legacy-relay-bridge): the connect stays up so the bridge serves the terminals. */
-      bridged?: true
     }
-
-export type HostServerTerminalVerdict = {
-  verdict: 'exited' | 'live' | 'unverifiable'
-  /** Relay terminals known to be running or unproven. */
-  count: number
-  /** Counted only by the host-wide census: another desktop or session runs them. */
-  elsewhere?: boolean
-  /** COMPAT(legacy-relay-bridge): the host converts anyway and the bridge serves them. */
-  bridged?: true
-}
 
 export type HostServerOnConnectDeps = {
   managedEnvironmentId: (target: SshTarget) => string | null
   ensureTunnel: (environmentId: string) => Promise<void>
   /** Behind the tunnel: answers, or is started from its activated slot if proven stopped. */
   ensureServing: (environmentId: string) => Promise<QuirkydManagedServing>
-  /** Marks a commit whose reply outlived the move as finished; its source rows are kept. */
-  retainCommittedSource: (target: SshTarget) => Promise<void>
   /** False when this build carries no quirkyd template, so nothing is tried on the host. */
   hasTemplate: () => boolean
   /** A recorded "quirkyd can't run here" whose key still matches this build. */
   recordedUnavailable: (target: SshTarget) => string | null
   recordUnavailable: (target: SshTarget, reason: string) => void
-  /** True when the host holds no Quirky state, so it deploys without a migration. */
-  isEmptyHost: (target: SshTarget) => boolean
-  relayTerminals: (target: SshTarget) => Promise<HostServerTerminalVerdict>
+  /** Why this host can't be given a server, such as projects still kept on this computer. */
+  setupRefusal: (target: SshTarget) => string | null
   deploy: (target: SshTarget) => Promise<QuirkydManagedDeployResult>
-  /** `hostProof`: the connect's own terminal verdict, for a conversion asked before any session. */
-  convert: (
-    target: SshTarget,
-    hostProof: HostServerTerminalVerdict | null
-  ) => Promise<QuirkydManagedConversionResult>
-  /** A registered server whose conversion has not committed and been kept yet. */
-  hasUnfinishedConversion: (target: SshTarget) => boolean
-  /** Releases a conversion fence once its server provably holds nothing, so the relay serves. */
-  abandonConversion: (target: SshTarget) => Promise<void>
+  /** An earlier version began moving this host's projects to its server and never finished. */
+  hasUnfinishedMove: (target: SshTarget) => boolean
+  /** Frees a host such a move held for a server that was never saved, so nothing serves it. */
+  releaseUnsavedMove: (target: SshTarget) => Promise<void>
   /** Releases an empty-host deploy claim whose server was never registered. */
   abandonDeploy: (target: SshTarget) => Promise<void>
   progress: (target: SshTarget, phase: HostServerPhase) => void
-  /** A conversion fenced the host and registered its server, but staged nothing there yet. */
-  isFencedBeforeStaging: (target: SshTarget) => boolean
-  /** Unregisters that unreachable server and releases its fence, so the relay serves again. */
-  releaseUnreachableSetup: (target: SshTarget) => Promise<void>
 } & ManagedServerUpdateDeps
+
+const UNFINISHED_MOVE_MESSAGE =
+  'An earlier version of Quirky started moving this host’s projects to its Quirky server and didn’t ' +
+  'finish, and this version can’t. Your projects are still on this computer. Connect once with ' +
+  `Quirky ${LAST_PROJECT_MOVING_VERSION} to finish. Or forget this host’s server in Settings > ` +
+  'Quirky on your SSH hosts, remove its projects from this computer, and add them on the host.'
 
 export async function resolveHostServerOnConnect(
   target: SshTarget,
   deps: HostServerOnConnectDeps
 ): Promise<HostServerOnConnectResult> {
-  if (target.quirkydFence?.sourceChangedAt) {
-    return { route: 'unserved', reason: 'source_changed' }
-  }
   const existing = deps.managedEnvironmentId(target)
   if (existing) {
+    // Why before dialing: that server may hold a staged copy only the version that made it can judge.
+    if (deps.hasUnfinishedMove(target)) {
+      return { route: 'unserved', reason: 'refused', detail: UNFINISHED_MOVE_MESSAGE }
+    }
     deps.progress(target, 'connecting')
-    try {
-      await deps.ensureTunnel(existing)
-    } catch (error) {
-      // Why only before staging: once the server holds staged state, only it can say what moved.
-      if (
-        classifyQuirkydHostUnavailable(error) === QUIRKYD_TUNNEL_UNAVAILABLE_REASON &&
-        deps.isFencedBeforeStaging(target)
-      ) {
-        await deps.releaseUnreachableSetup(target)
-        deps.recordUnavailable(target, QUIRKYD_TUNNEL_UNAVAILABLE_REASON)
-        return {
-          route: 'unserved',
-          reason: 'quirkyd_unavailable',
-          detail: QUIRKYD_TUNNEL_UNAVAILABLE_REASON
-        }
-      }
-      throw error
-    }
-    if (deps.hasUnfinishedConversion(target)) {
-      // Why before routing: until the commit lands the server is empty, so finish it or back out.
-      return await convertHost(target, deps, { checkTerminals: false })
-    }
+    await deps.ensureTunnel(existing)
     const serving = await deps.ensureServing(existing)
     const unserved = unservedManagedResult(existing, serving)
     if (unserved) {
       return unserved
-    }
-    try {
-      await deps.retainCommittedSource(target)
-    } catch (error) {
-      console.warn('[ssh] Could not mark a finished migration retained:', error)
     }
     const update = await checkManagedServerUpdate(target, existing, deps, () =>
       deps.progress(target, 'updating')
@@ -162,42 +103,16 @@ export async function resolveHostServerOnConnect(
   if (!deps.hasTemplate()) {
     return { route: 'unserved', reason: 'quirkyd_unavailable', detail: 'artifacts_unavailable' }
   }
-  if (deps.isEmptyHost(target)) {
-    try {
-      deps.progress(target, 'deploying')
-      const deployed = await deps.deploy(target)
-      return await afterDeploy(target, deps, deployed)
-    } catch (error) {
-      return setupFailed(target, deps, error, true)
-    }
+  await deps.releaseUnsavedMove(target)
+  const refusal = deps.setupRefusal(target)
+  if (refusal) {
+    return { route: 'unserved', reason: 'refused', detail: refusal }
   }
-  return convertHost(target, deps, { checkTerminals: true })
-}
-
-async function convertHost(
-  target: SshTarget,
-  deps: HostServerOnConnectDeps,
-  options: { checkTerminals: boolean }
-): Promise<HostServerOnConnectResult> {
-  let terminals: HostServerTerminalVerdict | null = null
   try {
-    terminals = options.checkTerminals ? await deps.relayTerminals(target) : null
-    if (terminals && terminals.verdict !== 'exited' && !terminals.bridged) {
-      // Why unverifiable too: loss of contact is never evidence that a relay terminal exited.
-      return {
-        route: 'unserved',
-        reason: relayTerminalReason(terminals.verdict),
-        terminals: terminals.count,
-        ...(terminals.elsewhere ? { terminalsElsewhere: true } : {})
-      }
-    }
-    deps.progress(target, 'converting')
-    const converted = await deps.convert(target, terminals)
-    return await afterConversion(target, deps, converted)
+    deps.progress(target, 'deploying')
+    return await afterDeploy(target, deps, await deps.deploy(target))
   } catch (error) {
-    // COMPAT(legacy-relay-bridge): the terminals run on in their old tabs until they exit.
-    const failed = await setupFailed(target, deps, error, false)
-    return keptForBridgedTerminals(failed, terminals, error)
+    return setupFailed(target, deps, error)
   }
 }
 
@@ -207,7 +122,7 @@ async function afterDeploy(
   result: QuirkydManagedDeployResult
 ): Promise<HostServerOnConnectResult> {
   if (result.outcome === 'deferred') {
-    return deferred(target, deps, result, true)
+    return deferred(target, deps, result)
   }
   const environmentId = result.environment.id
   if (result.outcome !== 'already-current') {
@@ -218,31 +133,4 @@ async function afterDeploy(
     deps.progress(target, 'updating')
   )
   return managedResultAfterUpdate(environmentId, { state: 'serving' }, update)
-}
-
-async function afterConversion(
-  target: SshTarget,
-  deps: HostServerOnConnectDeps,
-  result: QuirkydManagedConversionResult
-): Promise<HostServerOnConnectResult> {
-  switch (result.outcome) {
-    case 'converted':
-      return {
-        route: 'managed',
-        environmentId: result.environment.id,
-        ...(result.linkedProjects ? { linked: result.linkedProjects } : {})
-      }
-    case 'deferred':
-      return deferred(target, deps, result, false)
-    case 'refused':
-      if (result.code === 'quirkyd_migration_terminals') {
-        return { route: 'unserved', reason: relayTerminalReason(result.verdict) }
-      }
-      return {
-        route: 'unserved',
-        reason: 'refused',
-        detail: result.reason,
-        ...(result.canLeaveBehind ? { canLeaveBehind: true } : {})
-      }
-  }
 }

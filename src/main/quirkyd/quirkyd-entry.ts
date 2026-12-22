@@ -359,11 +359,6 @@ async function startQuirkydRuntime(
   // Why before the RPC server binds: like `--serve`, the first client must find a ready graph.
   const { publishHeadlessRuntimeGraph } = await import('../runtime/headless-runtime-graph')
   publishHeadlessRuntimeGraph(runtime)
-  // Store load skipped moved shell history: only the runtime can tell which worktrees run a shell.
-  void runtime.installPendingQuirkydMigrationShellHistory().catch((error: unknown) => {
-    console.error('[quirkyd-migration] installing pending shell history failed:', error)
-  })
-
   const bindHost = resolveQuirkydBindHost(options.bind)
   const { startQuirkydPlugins } = await import('./quirkyd-plugins')
   registerCleanup(
@@ -420,7 +415,6 @@ async function startQuirkydRuntime(
   await idleExitStartup.start({
     rpc,
     agentStates: () => agentHookServer.getStatusSnapshot(),
-    hasStagedMigration: () => profileStore.hasStagedQuirkydMigrationCatalog(),
     automationsBusy: () => quirkydAutomationsKeepHostBusy(profileStore),
     registerCleanup
   })

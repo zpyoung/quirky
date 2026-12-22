@@ -3361,58 +3361,9 @@
       }
     },
     "chatPlugin": {
-      "avatar": {
-        "disabledIdle": "Enable Chat to send Avatar a message.",
-        "disabledWorking": "Avatar is working. Enable Chat to send a message."
-      },
-      "launch": {
-        "checking": "Checking Chat support on {{host}}…",
-        "defaultBody": "Start a new conversation on {{host}}.",
-        "disabledBody": "Chat is disabled. Enable it, or start a separate terminal session.",
-        "enableChat": "Enable Chat",
-        "incompatible": "This host can’t open Chat. Update {{host}} or start a separate terminal session.",
-        "startChat": "Start Chat",
-        "startInTerminal": "Start in terminal"
-      },
       "plugins": {
-        "bundled": "Bundled",
         "bundledVersion": "Built-in {{version}}",
-        "checkForUpdates": "Check for updates",
-        "disabledScope": "Disabled. Conversations keep running on their hosts.",
-        "failedBody": "Reload this window with {{version}} to remove the failed version. Your agents keep running.",
-        "failedTitle": "Chat {{version}} didn’t start cleanly.",
-        "incompatible": "Chat {{version}} needs a newer Quirky.",
-        "name": "Quirky Chat",
-        "official": "Official",
-        "reloadWith": "Reload with Chat {{version}}",
-        "remainsActive": "Chat {{version}} remains active.",
-        "rollBackTo": "Roll back to {{version}}",
-        "scope": "Enabled for desktop tabs and Avatar.",
-        "toggle": "Enable Chat",
-        "upToDate": "Chat is up to date.",
-        "updateFailed": "Couldn’t update Chat: {{reason}}",
-        "updateTo": "Update to {{version}}",
-        "verifying": "Verifying the Chat update…",
-        "waitingToActivate": "Chat {{version}} installs when running turns and open questions settle."
-      },
-      "send": {
-        "absent": "The agent didn’t receive your last message. Send it again when you’re ready.",
-        "accepted": "Your last message reached the agent.",
-        "checking": "Checking whether your last message reached the agent…"
-      },
-      "slot": {
-        "disabledIdle": "Your session and draft are still here.",
-        "disabledTitle": "Chat is disabled.",
-        "disabledWorking": "Agent working on {{host}}.",
-        "errorNoPrevious": "No compatible previous version is available.",
-        "errorTitle": "Chat couldn’t load.",
-        "loading": "Opening Chat…",
-        "pluginSettings": "Plugin settings",
-        "retry": "Retry",
-        "rollback": "Chat {{failed}} couldn’t open. Restored {{restored}}.",
-        "stopTurn": "Stop turn",
-        "thisMac": "this Mac",
-        "viewRelease": "View release"
+        "updateTo": "Update to {{version}}"
       }
     },
     "native-chat": {

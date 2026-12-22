@@ -42,7 +42,6 @@ function idleMonitor() {
         hasDaemon: () => true,
         hasChatProviders: () => rig.host.hasLoadedProviders(),
         agentStates: () => [{ state: 'blocked' }],
-        hasStagedMigration: () => false,
         automationsBusy: () => false,
         activationFenceExists: async () => false
       }

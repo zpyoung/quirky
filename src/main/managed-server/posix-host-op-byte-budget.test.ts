@@ -279,14 +279,12 @@ const BUILDERS: Readonly<Record<string, (c: HostCase) => string>> = {
 const NOT_POSIX_HOST_OPS: Readonly<Record<string, string>> = {
   powerShellCommand: 'builds the Windows PowerShell exec line',
   spawnProxyCommand: 'spawns a local ProxyCommand process',
-  buildSshLoginShellCommand: 'wraps a caller-built op in the login shell',
   isSnapshotCaptureCommand: 'a predicate over a command, not a builder',
   execCommand: 'the exec entry point every measured op goes through',
   execHostCommand: 'the exec entry point every measured op goes through',
   spawnSystemSshCommand: 'spawns the local ssh client'
 }
 
-// Not ssh/legacy-relay: the legacy relay retires 2027-01-15.
 const SCANNED_DIRS = [
   ...['host-state', 'install', 'lifecycle', 'activation'].map((dir) => join(__dirname, dir)),
   join(__dirname, '..', 'ssh'),

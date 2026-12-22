@@ -7,7 +7,6 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu'
 import {
   forceUpdateMessage,
   managedServerOutcomeLabel,
-  migrationPhaseLabel,
   recoveryLabel,
   terminalCensusLabel
 } from './managed-server-copy'
@@ -35,15 +34,6 @@ export function getManagedServerSummary(lifecycle: ManagedServerLifecycle): stri
   const { status, recovery } = lifecycle
   if (recovery) {
     return recoveryLabel(recovery)
-  }
-  if (status?.migration) {
-    return translate(
-      'auto.components.settings.managedServers.row.migration',
-      'Migration: {{phase}}',
-      {
-        phase: migrationPhaseLabel(status.migration.phase)
-      }
-    )
   }
   if (status?.deferredUpdate) {
     return translate(
@@ -77,15 +67,6 @@ export function ManagedServerDetailLines({
         <>
           <p>{terminalCensusLabel(status.terminals)}</p>
           {recovery ? <p>{recoveryLabel(recovery)}</p> : null}
-          {status.migration ? (
-            <p>
-              {translate(
-                'auto.components.settings.managedServers.row.migration',
-                'Migration: {{phase}}',
-                { phase: migrationPhaseLabel(status.migration.phase) }
-              )}
-            </p>
-          ) : null}
           {status.deferredUpdate ? (
             <p>
               {translate(
@@ -102,11 +83,9 @@ export function ManagedServerDetailLines({
   )
 }
 
-// Why not during a migration: an update restarting the server would race its cutover.
 function managedServerUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
   return (
     lifecycle.recovery === null &&
-    !lifecycle.status?.migration &&
     Boolean(lifecycle.status?.availableUpdate) &&
     lifecycle.confirmingForceUpdate === null
   )

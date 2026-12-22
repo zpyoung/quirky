@@ -62,21 +62,9 @@ import {
   resetLaunchReconnectOptOutsForTests
 } from './ssh-host-user-disconnect'
 import { disposeQuirkydManagedTunnels } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
-import { retainUnretainedQuirkydMigrationSources } from '../../ssh/quirkyd-migration-source-retention'
 import { reconcileManagedQuirkydSshTargets } from '../../ssh/quirkyd-retained-source'
-import { installQuirkydMigrationScrollbackRetention } from '../../ssh/quirkyd-migration-scrollback-retention-wiring'
 import { getAppEnvironment } from '../../../shared/app-environment'
-import {
-  onLastBridgedTerminalExit,
-  retryMoveAfterLastBridgedExit
-} from '../../ssh/legacy-relay/legacy-relay-move-retry'
-import {
-  getSshHostServerStatus,
-  isSshHostKeptForBridgedTerminals,
-  setSshHostServedListener
-} from '../../ssh/ssh-host-server-status'
-import { connectTarget } from './ssh-connect-flow'
-import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/legacy-relay-bridge-ipc'
+import { setSshHostServedListener } from '../../ssh/ssh-host-server-status'
 import {
   disposeDesktopBrowserBridge,
   installDesktopBrowserBridge
@@ -123,8 +111,6 @@ export function registerSshHandlers(
   setSshTargetRegistryStore(new SshConnectionStore(store))
   setPersistedStore(store)
   reconcileManagedQuirkydSshTargets(getAppEnvironment().getPath('userData'), store)
-  void retainUnretainedQuirkydMigrationSources(getAppEnvironment().getPath('userData'), store)
-  installQuirkydMigrationScrollbackRetention(getAppEnvironment().getPath('userData'), store)
   installManagedQuirkydStartStatus()
 
   registerCredentialHandler()
@@ -175,25 +161,6 @@ export function registerSshHandlers(
   registerSshConnectionHandlers()
   registerSshPortForwardHandlers()
   registerPlainSshTerminalHandlers()
-  // COMPAT(legacy-relay-bridge): terminals an older Quirky's relay still runs.
-  registerLegacyRelayBridgeIpc({
-    store,
-    getMainWindow: getCurrentMainWindow,
-    connection: (targetId) => connectionManager?.getConnection(targetId) ?? null,
-    runtime: () => runtime ?? null
-  })
-  // COMPAT(legacy-relay-bridge): the move waited only on those terminals; finish it.
-  onLastBridgedTerminalExit(
-    (targetId) =>
-      void retryMoveAfterLastBridgedExit(targetId, {
-        waitingOnBridgedTerminals: (id) =>
-          connectionManager?.getState(id)?.status === 'connected' &&
-          isSshHostKeptForBridgedTerminals(getSshHostServerStatus(id)),
-        connectInFlight: (id) => connectInFlight.get(id)?.promise,
-        connect: (id) => connectTarget(id, { quiet: true })
-      })
-  )
-
   if (runtime) {
     installDesktopBrowserBridge({
       userDataPath: getAppEnvironment().getPath('userData'),

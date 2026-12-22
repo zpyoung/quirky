@@ -71,7 +71,7 @@ export function RuntimeEnvironmentsPane({
     mountedRef,
     loadEnvironments
   } = useRuntimeEnvironmentCatalog()
-  const managedCatalog = useManagedServerCatalog(environments, () => void loadEnvironments())
+  const managedCatalog = useManagedServerCatalog(environments)
 
   const getEnvironmentLabel = (value: string): string => {
     if (value === LOCAL_RUNTIME_VALUE) {

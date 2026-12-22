@@ -20,10 +20,6 @@ import type {
   AutomationUpdatePreconditions
 } from '../../../shared/automation-owner-precondition'
 import type { WorkspaceRunContext } from '../../../shared/task-source-context'
-import {
-  isQuirkydMigrationCommitDurable,
-  type QuirkydMigrationCommitGenerationRuntime
-} from '../migrating-quirkyd-catalog/quirkyd-catalog-receipt-ledger'
 import { getWorktreePathBasenameFromId } from '../../../shared/worktree/id'
 import { normalizeAutomationRunWorkspaceDisplayName } from '../scheduling-automations/automation-context-migration'
 import {
@@ -59,16 +55,14 @@ import type { StoreRuntimeState } from './store-runtime-state'
 import type { WriteFlushBarrierOperations } from './write-flush-barriers'
 import type { ProfilePreferences } from './profile-preferences'
 
-type AutomationPersistenceRuntime = QuirkydMigrationCommitGenerationRuntime &
-  Pick<
-    StoreRuntimeState,
-    | 'automationListProjectionCache'
-    | 'dirtyProfileStateDomains'
-    | 'pendingQuirkydScheduleImports'
-    | 'pendingAutomationRunsAfter'
-    | 'state'
-    | 'storageAuthority'
-  >
+type AutomationPersistenceRuntime = Pick<
+  StoreRuntimeState,
+  | 'automationListProjectionCache'
+  | 'dirtyProfileStateDomains'
+  | 'pendingAutomationRunsAfter'
+  | 'state'
+  | 'storageAuthority'
+>
 
 const automationPersistenceContext = Symbol('AutomationPersistence')
 type AutomationPersistenceContext = {
@@ -89,13 +83,7 @@ export class AutomationPersistence {
   }
 
   listAutomations(): Automation[] {
-    const runtime = this[automationPersistenceContext].runtime
-    return listAutomationsOperation(
-      runtime.state,
-      runtime.pendingQuirkydScheduleImports.size > 0
-        ? (row) => !isScheduleImportPending(runtime, row.id)
-        : undefined
-    )
+    return listAutomationsOperation(this[automationPersistenceContext].runtime.state)
   }
 
   listAutomationsForScope(params?: AutomationListParams | null): AutomationListResult {
@@ -113,9 +101,6 @@ export class AutomationPersistence {
 
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null {
     const runtime = this[automationPersistenceContext].runtime
-    if (isScheduleImportPending(runtime, id)) {
-      return null
-    }
     return automationOwnerPreconditionOperation(runtime.state, runtime.storageAuthority, id)
   }
 
@@ -249,23 +234,7 @@ export class AutomationPersistence {
   }
 }
 
-function isScheduleImportPending(runtime: AutomationPersistenceRuntime, id: string): boolean {
-  const migration = runtime.pendingQuirkydScheduleImports.get(id)
-  if (!migration) {
-    return false
-  }
-  if (!isQuirkydMigrationCommitDurable(runtime, migration)) {
-    return true
-  }
-  runtime.pendingQuirkydScheduleImports.delete(id)
-  runtime.automationListProjectionCache = null
-  return false
-}
-
 function assertScheduleAvailable(runtime: AutomationPersistenceRuntime, id: string): void {
-  if (isScheduleImportPending(runtime, id)) {
-    throw new Error('This automation is waiting for its migration to commit.')
-  }
   if (!runtime.state.sshTargets?.length) {
     return
   }

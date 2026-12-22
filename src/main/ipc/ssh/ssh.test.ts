@@ -21,10 +21,7 @@ import {
   publishManagedServerConnect,
   publishUnservedHostServer
 } from './ssh-host-server-connect'
-import {
-  beginSshHostCensus,
-  recordSshConnectionOpened
-} from '../../ssh/connection/ssh-connection-attribution'
+import { recordSshConnectionOpened } from '../../ssh/connection/ssh-connection-attribution'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 
 const { mockSshStore, mockConnectionManager } = mocks
@@ -121,27 +118,5 @@ describe('SSH IPC handlers', () => {
       expect.objectContaining({ state: expect.objectContaining({ status: 'connected' }) })
     )
     expect(broadcastsDuringDecision.at(-1)).toMatchObject({ state: { status: 'connecting' } })
-  })
-
-  it("holds a census's raw 'connected' outside any connect", () => {
-    const end = beginSshHostCensus('ssh-1')
-    try {
-      const callbacks = mockConnectionManager.callbacksRef.current as {
-        onStateChange: (targetId: string, state: SshConnectionState) => void
-      }
-      mockWindow.webContents.send.mockClear()
-      callbacks.onStateChange('ssh-1', {
-        targetId: 'ssh-1',
-        status: 'connected',
-        error: null,
-        reconnectAttempt: 0
-      })
-      expect(mockWindow.webContents.send).toHaveBeenCalledWith(
-        'ssh:state-changed',
-        expect.objectContaining({ state: expect.objectContaining({ status: 'connecting' }) })
-      )
-    } finally {
-      end()
-    }
   })
 })
