@@ -130,6 +130,17 @@ it('runs Darwin-only suites once per nightly and never inside the unit matrix', 
   ).toEqual([])
 })
 
+it('runs ordinary PR shards on ARM while integration lanes and the nightly run stay on x64', () => {
+  const runner = (caller, lane) => {
+    const inputs = inputsFor(caller, { needs: {}, inputs: {}, github: {} })
+    return value(units.jobs.test['runs-on'], { inputs, matrix: { shard: { lane } } })
+  }
+  expect(runner(pr.jobs.test)).toBe('ubuntu-24.04-arm')
+  expect(runner(pr.jobs.test, 'integration')).toBe('ubuntu-latest')
+  expect(units.jobs.relay_integration['runs-on']).toBe('ubuntu-latest')
+  expect(runner(nightly.jobs.full)).toBe('ubuntu-latest')
+})
+
 it('gives re-run shards the same plan artifact and provenance as their successful planner', () => {
   const planOutputs = {
     shards: '[{"index":1,"count":1}]',

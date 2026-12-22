@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { FULL_SHARD_COUNT } from './ci-unit-selection.mjs'
 
-export const FULL_SHARD_CHOICES = [8, 10, 14, 24]
+// 24 shards finished no sooner than 14 in 34 PR runs and cost 17 more runner minutes.
+export const FULL_SHARD_CHOICES = [8, 10, 14]
 const PINNED_SHARD_COUNTS = ['5', '8', '10', '14', '20', '22', '24']
 
-// Fitted to 34 full PR runs at 14 and 24 shards; see the CI feedback evidence before changing them.
-const WORKERS_PER_SHARD = 3
-const ADDED_SHARD_MS = 102_000
+// Fitted to PR shards on ARM; see the CI feedback evidence before changing them.
+const WORKERS_PER_SHARD = 4
+const ADDED_SHARD_MS = 82_000
 const SLOWEST_SHARD_FACTOR = 1.28
 const ACCEPTED_DELAY = 1.1
 
