@@ -1,9 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { doesNotWork, localEditChecks, works } from './local-edit-checks.mjs'
+import { localHistoryChecks } from './local-history-checks.mjs'
 import { EXTENSION_PATH, readProbeLog, readVersions } from './probe-run.mjs'
-
-const works = () => ({ status: 'works' })
-const doesNotWork = (expected, actual) => ({ status: 'does-not-work', expected, actual })
 
 const versions = {
   id: 'versions',
@@ -64,4 +63,4 @@ const extensionLoading = {
   }
 }
 
-export const localChecks = [versions, extensionLoading]
+export const localChecks = [versions, extensionLoading, ...localEditChecks, ...localHistoryChecks]
