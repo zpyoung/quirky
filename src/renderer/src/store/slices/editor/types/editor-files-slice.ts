@@ -1,3 +1,4 @@
+import type { OpenTurnChangesTabInput } from '@/components/chat/turn-changes-tab/open-turn-changes-tab'
 import type { PdfFormDraft } from '@/components/editor/pdf-form-state'
 import type { TabCreationTarget } from '../../tab-group-state'
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
@@ -201,6 +202,8 @@ export type EditorFilesSlice = {
     entries: ConflictReviewEntry[],
     source: ConflictReviewState['source']
   ) => void
+  /** One tab per turn, showing what changed during it. Opening it again focuses it. */
+  openTurnChangesTab: (input: OpenTurnChangesTabInput) => void
   openCheckRunDetails: (
     worktreeId: string,
     contextKey: string,
