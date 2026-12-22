@@ -1,5 +1,4 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentSessionModelCatalogResult,
@@ -7,7 +6,8 @@ import type {
   AgentSessionOptionsResult
 } from '../../../src/shared/agent-session-wire'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type {
   StructuredAgentSessionMutate,
   StructuredAgentSessionMutationResult
@@ -55,54 +55,22 @@ const FAST_OPTIONS_ON: AgentSessionOptionsResult = {
   current: { ...FAST_OPTIONS.current, fastMode: true }
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((accept) => {
-    resolve = accept
-  })
-  return { promise, resolve }
-}
-
-function rpcSuccess(result: unknown) {
-  return { id: 'rpc-1', ok: true as const, result, _meta: { runtimeId: 'runtime-1' } }
-}
-
-type SentRequest = { method: string; params: unknown }
-
 /** `reads` yields what each successive `agentSession.options` call resolves to, so a test can
  *  make the post-write refresh disagree with the first read. */
 function optionsClient(
   reads: () => Promise<AgentSessionOptionsResult>,
   catalog?: (params: unknown) => Promise<AgentSessionModelCatalogResult>
 ) {
-  const sent: SentRequest[] = []
-  const client: RpcClient = {
-    sendRequest: async (method: string, params?: unknown) => {
-      sent.push({ method, params })
-      if (method === 'agentSession.modelCatalog') {
-        // Without a scripted catalog, the host predates the method.
-        return catalog
-          ? rpcSuccess(await catalog(params))
-          : {
-              id: 'rpc-1',
-              ok: false as const,
-              error: { code: 'method_not_found', message: 'Unknown method' },
-              _meta: { runtimeId: 'runtime-1' }
-            }
-      }
-      return rpcSuccess(method === 'agentSession.options' ? await reads() : {})
-    },
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-  const methods = (name: string) => sent.filter((entry) => entry.method === name)
-  return { client, sent, methods, optionReads: () => methods('agentSession.options').length }
+  const client = rpcTestClient(async (method, params) => {
+    if (method === 'agentSession.modelCatalog') {
+      // Without a scripted catalog, the host predates the method.
+      return catalog ? rpcOk(await catalog(params)) : rpcFail('Unknown method', 'method_not_found')
+    }
+    return rpcOk(method === 'agentSession.options' ? await reads() : {})
+  })
+  const sent = (name: string) =>
+    client.sendRequest.mock.calls.filter(([method]) => method === name).map(([, params]) => params)
+  return { client, sent, optionReads: () => sent('agentSession.options').length }
 }
 
 /** Resolves the queue in order and repeats the last entry, so a refresh read that a test did not
@@ -112,12 +80,27 @@ function queuedReads(...results: AgentSessionOptionsResult[]) {
   return () => Promise.resolve(results[Math.min(index++, results.length - 1)]!)
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((accept) => {
+    resolve = accept
+  })
+  return { promise, resolve }
+}
+
+/** A read the test resolves by hand. */
+const pendingRead = () => deferred<AgentSessionOptionsResult>()
+
 type MutateCall = { method: string; fields: Record<string, unknown> }
 
 /** `next` answers the nth write. An untyped `vi.fn` is what satisfies the generic mutate
  *  signature: a concrete fixture cannot produce the caller's `TValue` on its own. */
 function recordingMutate(
-  next: (call: number) => Promise<StructuredAgentSessionMutationResult<AgentSessionOptionResult>>
+  next: (
+    call: number
+  ) => Promise<StructuredAgentSessionMutationResult<AgentSessionOptionResult>> = async () => ({
+    status: 'unknown'
+  })
 ) {
   const calls: MutateCall[] = []
   const mock = vi.fn()
@@ -138,33 +121,7 @@ function accepted(
   return { status: 'accepted', value, sameFence }
 }
 
-type Controller = ReturnType<typeof useMobileStructuredAgentOptions>
-
-type ProbeProps = {
-  agent: string | null
-  client: RpcClient | null
-  sessionId: string | null
-  fence: number | null
-  mutate: StructuredAgentSessionMutate
-  optionStamp?: string
-  onRender: (controller: Controller) => void
-}
-
-function Probe(props: ProbeProps): null {
-  props.onRender(
-    useMobileStructuredAgentOptions({
-      agent: props.agent,
-      client: props.client,
-      sessionId: props.sessionId,
-      enabled: true,
-      fence: props.fence,
-      mutate: props.mutate,
-      ...(props.optionStamp ? { optionStamp: props.optionStamp } : {}),
-      hostSupport: { permissionModes: true }
-    })
-  )
-  return null
-}
+type OptionsArgs = Parameters<typeof useMobileStructuredAgentOptions>[0]
 
 async function settle() {
   await act(async () => {
@@ -173,34 +130,42 @@ async function settle() {
   })
 }
 
-async function mountOptions(props: Omit<ProbeProps, 'onRender'>) {
-  let rendered: Controller | null = null
-  const onRender = (controller: Controller) => {
-    rendered = controller
+async function mountOptions(
+  rpc: ReturnType<typeof optionsClient>,
+  overrides: Partial<OptionsArgs> = {}
+) {
+  const args: OptionsArgs = {
+    agent: 'codex',
+    client: rpc.client,
+    sessionId: 'session-1',
+    enabled: true,
+    fence: 1,
+    mutate: recordingMutate().mutate,
+    hostSupport: { permissionModes: true },
+    ...overrides
   }
-  let renderer: ReactTestRenderer | null = null
-  await act(async () => {
-    renderer = create(createElement(Probe, { ...props, onRender }))
-  })
+  const hook = await mountHookAsync(useMobileStructuredAgentOptions, args)
   await settle()
-  const current = (): Controller => {
-    if (!rendered) {
-      throw new Error('probe never rendered')
-    }
-    return rendered
-  }
   return {
-    current,
-    rerender: async (next: Partial<Omit<ProbeProps, 'onRender'>>) => {
-      await act(async () => {
-        renderer?.update(createElement(Probe, { ...props, ...next, onRender }))
-      })
+    current: () => hook.current,
+    renders: hook.renders,
+    rerender: async (next: Partial<OptionsArgs>) => {
+      await hook.rerenderAsync({ ...args, ...next })
       await settle()
     },
-    unmount: async () => {
-      await act(async () => renderer?.unmount())
-    }
+    unmount: hook.unmount
   }
+}
+
+type Mounted = Awaited<ReturnType<typeof mountOptions>>
+
+async function pick(hook: Mounted, id: string, value: string | boolean) {
+  let outcome: boolean | null = null
+  await act(async () => {
+    outcome = await hook.current().setStructuredOption(id, value)
+  })
+  await settle()
+  return outcome
 }
 
 function descriptorFor(
@@ -215,146 +180,104 @@ function currentValueOf(snapshot: readonly SessionOptionDescriptor[], id: string
   return kind && 'currentValue' in kind ? kind.currentValue : undefined
 }
 
-const BASE = { agent: 'codex', sessionId: 'session-1', fence: 1 } as const
+function choicesOf(snapshot: readonly SessionOptionDescriptor[], id = 'model'): string[] {
+  const kind = descriptorFor(snapshot, id)?.kind
+  return kind?.type === 'select' ? kind.choices.map((choice) => choice.value) : []
+}
+
+const valueOf = (hook: Mounted, id: string) => currentValueOf(hook.current().optionSnapshot, id)
 
 describe('useMobileStructuredAgentOptions fast mode', () => {
   it('round-trips a boolean fastMode pick as the wire string and remembers the decoded pick', async () => {
-    const client = optionsClient(queuedReads(FAST_OPTIONS, FAST_OPTIONS_ON))
+    const rpc = optionsClient(queuedReads(FAST_OPTIONS, FAST_OPTIONS_ON))
     const { calls, mutate } = recordingMutate(async () =>
       accepted(
         { key: 'fastMode', value: 'true', options: { model: 'gpt-live', fastMode: 'true' } },
         true
       )
     )
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+    const hook = await mountOptions(rpc, { mutate })
 
-    expect(currentValueOf(harness.current().optionSnapshot, 'fastMode')).toBe(false)
-
-    let outcome: boolean | null = null
-    await act(async () => {
-      outcome = await harness.current().setStructuredOption('fastMode', true)
-    })
-    await settle()
-
-    expect(outcome).toBe(true)
-    // The crux of the provider-aware fast mode change: a boolean reaches the wire encoded.
+    expect(valueOf(hook, 'fastMode')).toBe(false)
+    expect(await pick(hook, 'fastMode', true)).toBe(true)
+    // A boolean reaches the wire encoded.
     expect(calls).toEqual([
       { method: 'agentSession.setOption', fields: { key: 'fastMode', value: 'true' } }
     ])
-    expect(currentValueOf(harness.current().optionSnapshot, 'fastMode')).toBe(true)
+    expect(valueOf(hook, 'fastMode')).toBe(true)
 
-    const persisted = client.methods('settings.mutateNativeChatSessionOptions')
+    const persisted = rpc.sent('settings.mutateNativeChatSessionOptions')
     expect(persisted).toHaveLength(1)
-    expect(persisted[0]?.params).toMatchObject({
+    expect(persisted[0]).toMatchObject({
       type: 'apply-picks',
       agent: 'codex',
       // Decoded back to a boolean: the pick a later launch seeds from must not be the string.
       picks: expect.arrayContaining([{ modelId: 'gpt-live', optionId: 'fastMode', value: true }])
     })
-    await harness.unmount()
   })
 
   it('offers no Fast row when the provider catalog never claimed support', async () => {
-    const client = optionsClient(queuedReads(OPTIONS))
     const { calls, mutate } = recordingMutate(async () =>
       accepted({ key: 'fastMode', value: 'true' }, true)
     )
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+    const hook = await mountOptions(optionsClient(queuedReads(OPTIONS)), { mutate })
 
-    expect(descriptorFor(harness.current().optionSnapshot, 'model')).toBeDefined()
-    expect(descriptorFor(harness.current().optionSnapshot, 'fastMode')).toBeUndefined()
-
-    let outcome: boolean | null = null
-    await act(async () => {
-      outcome = await harness.current().setStructuredOption('fastMode', true)
-    })
-    expect(outcome).toBe(false)
+    expect(descriptorFor(hook.current().optionSnapshot, 'model')).toBeDefined()
+    expect(descriptorFor(hook.current().optionSnapshot, 'fastMode')).toBeUndefined()
+    expect(await pick(hook, 'fastMode', true)).toBe(false)
     expect(calls).toEqual([])
-    await harness.unmount()
   })
 
-  it('offers no Fast row when the session reports fast mode unsupported', async () => {
-    const client = optionsClient(
-      queuedReads({ ...FAST_OPTIONS, fastModeSupport: { supported: false, reason: 'account' } })
-    )
-    const { mutate } = recordingMutate(async () => ({ status: 'rejected' }))
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
-
-    expect(descriptorFor(harness.current().optionSnapshot, 'fastMode')).toBeUndefined()
-    await harness.unmount()
-  })
-
-  it('offers no Fast row when the model capability is unknown', async () => {
-    const client = optionsClient(
-      queuedReads({
-        ...FAST_OPTIONS,
-        // Absent `supportsFastMode` means the host could not determine support, never "yes".
-        models: OPTIONS.models
-      })
-    )
-    const { mutate } = recordingMutate(async () => ({ status: 'rejected' }))
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
-
-    expect(descriptorFor(harness.current().optionSnapshot, 'fastMode')).toBeUndefined()
-    await harness.unmount()
+  it.each<[string, AgentSessionOptionsResult]>([
+    [
+      'the session reports fast mode unsupported',
+      { ...FAST_OPTIONS, fastModeSupport: { supported: false, reason: 'account' } }
+    ],
+    // Absent `supportsFastMode` means the host could not determine support, never "yes".
+    ['the model capability is unknown', { ...FAST_OPTIONS, models: OPTIONS.models }]
+  ])('offers no Fast row when %s', async (_name, report) => {
+    const hook = await mountOptions(optionsClient(queuedReads(report)))
+    expect(descriptorFor(hook.current().optionSnapshot, 'fastMode')).toBeUndefined()
   })
 })
 
 describe('useMobileStructuredAgentOptions post-write refresh', () => {
-  it('reads options back after an accepted same-fence write and applies the refreshed value', async () => {
-    const client = optionsClient(queuedReads(FAST_OPTIONS, FAST_OPTIONS_ON))
+  it.each([
+    {
+      name: 'reads options back after an accepted same-fence write and applies the refreshed value',
+      sameFence: true,
+      reads: 2,
+      value: true
+    },
+    {
+      name: 'skips the refresh when the write landed against a different fence',
+      sameFence: false,
+      reads: 1,
+      value: false
+    }
+  ])('$name', async ({ sameFence, reads, value }) => {
+    const rpc = optionsClient(queuedReads(FAST_OPTIONS, FAST_OPTIONS_ON))
     // `options: {}` commits nothing optimistically, so only the refresh can move the value.
     const { mutate } = recordingMutate(async () =>
-      accepted({ key: 'fastMode', value: 'true', options: {} }, true)
+      accepted({ key: 'fastMode', value: 'true', options: {} }, sameFence)
     )
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+    const hook = await mountOptions(rpc, { mutate })
 
-    expect(client.optionReads()).toBe(1)
-    expect(currentValueOf(harness.current().optionSnapshot, 'fastMode')).toBe(false)
-
-    await act(async () => {
-      await harness.current().setStructuredOption('fastMode', true)
-    })
-    await settle()
-
-    expect(client.optionReads()).toBe(2)
-    expect(currentValueOf(harness.current().optionSnapshot, 'fastMode')).toBe(true)
-    await harness.unmount()
-  })
-
-  it('skips the refresh when the write landed against a different fence', async () => {
-    const client = optionsClient(queuedReads(FAST_OPTIONS, FAST_OPTIONS_ON))
-    const { mutate } = recordingMutate(async () =>
-      accepted({ key: 'fastMode', value: 'true', options: {} }, false)
-    )
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
-
-    await act(async () => {
-      await harness.current().setStructuredOption('fastMode', true)
-    })
-    await settle()
-
-    expect(client.optionReads()).toBe(1)
-    expect(currentValueOf(harness.current().optionSnapshot, 'fastMode')).toBe(false)
-    await harness.unmount()
+    expect(rpc.optionReads()).toBe(1)
+    expect(valueOf(hook, 'fastMode')).toBe(false)
+    await pick(hook, 'fastMode', true)
+    expect(rpc.optionReads()).toBe(reads)
+    expect(valueOf(hook, 'fastMode')).toBe(value)
   })
 })
 
 describe('useMobileStructuredAgentOptions effort carry-over', () => {
   it('takes an effort write right after the model write, each as its own option write', async () => {
-    const client = optionsClient(
-      queuedReads(
-        OPTIONS,
-        {
-          ...OPTIONS,
-          current: { model: 'gpt-fast', effort: 'low', confirmed: ['model', 'effort'] }
-        },
-        {
-          ...OPTIONS,
-          current: { model: 'gpt-fast', effort: 'medium', confirmed: ['model', 'effort'] }
-        }
-      )
-    )
+    const after = (effort: string): AgentSessionOptionsResult => ({
+      ...OPTIONS,
+      current: { model: 'gpt-fast', effort, confirmed: ['model', 'effort'] }
+    })
+    const rpc = optionsClient(queuedReads(OPTIONS, after('low'), after('medium')))
     const { calls, mutate } = recordingMutate(async (call) =>
       call === 0
         ? accepted({ key: 'model', value: 'gpt-fast', options: { model: 'gpt-fast' } }, true)
@@ -363,59 +286,41 @@ describe('useMobileStructuredAgentOptions effort carry-over', () => {
             true
           )
     )
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+    const hook = await mountOptions(rpc, { mutate })
 
-    await act(async () => {
-      await harness.current().setStructuredOption('model', 'gpt-fast')
-    })
-    await settle()
-    let carried: boolean | null = null
-    await act(async () => {
-      carried = await harness.current().setStructuredOption('effort', 'medium')
-    })
-    await settle()
-
-    expect(carried).toBe(true)
+    await pick(hook, 'model', 'gpt-fast')
+    expect(await pick(hook, 'effort', 'medium')).toBe(true)
     expect(calls.map((call) => call.fields)).toEqual([
       { key: 'model', value: 'gpt-fast' },
       { key: 'effort', value: 'medium' }
     ])
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('gpt-fast')
-    expect(currentValueOf(harness.current().optionSnapshot, 'effort')).toBe('medium')
-    await harness.unmount()
+    expect(valueOf(hook, 'model')).toBe('gpt-fast')
+    expect(valueOf(hook, 'effort')).toBe('medium')
   })
 })
 
 describe('useMobileStructuredAgentOptions generation fencing', () => {
   it('drops an options read a later write superseded', async () => {
-    const stale = deferred<AgentSessionOptionsResult>()
-    const first = optionsClient(queuedReads(FAST_OPTIONS))
+    const stale = pendingRead()
     // A reconnect hands the hook a new client, so only the read effect re-runs: the record
     // survives and the in-flight read is not marked stale. Generation is the only guard left.
     const reconnected = optionsClient(() => stale.promise)
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, client: first.client, mutate })
+    const hook = await mountOptions(optionsClient(queuedReads(FAST_OPTIONS)))
 
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('gpt-live')
-    await harness.rerender({ client: reconnected.client })
+    expect(valueOf(hook, 'model')).toBe('gpt-live')
+    await hook.rerender({ client: reconnected.client })
     expect(reconnected.optionReads()).toBe(1)
 
-    let outcome: boolean | null = null
-    await act(async () => {
-      outcome = await harness.current().setStructuredOption('model', 'gpt-fast')
-    })
-    await settle()
-    expect(outcome).toBe(true)
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('gpt-fast')
+    expect(await pick(hook, 'model', 'gpt-fast')).toBe(true)
+    expect(valueOf(hook, 'model')).toBe('gpt-fast')
 
     await act(async () => {
       stale.resolve({ ...FAST_OPTIONS, conversationCommands: ['compact'] })
     })
     await settle()
 
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('gpt-fast')
-    expect(harness.current().conversationCommands).toEqual([])
-    await harness.unmount()
+    expect(valueOf(hook, 'model')).toBe('gpt-fast')
+    expect(hook.current().conversationCommands).toEqual([])
   })
 })
 
@@ -427,69 +332,57 @@ describe('useMobileStructuredAgentOptions images', () => {
     ['grok', true, true]
   ] as const)('offers %s images when its report says %s', async (agent, reported, offered) => {
     const report = reported === undefined ? OPTIONS : { ...OPTIONS, acceptsImages: reported }
-    const client = optionsClient(queuedReads(report))
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, agent, client: client.client, mutate })
-    expect(client.optionReads()).toBe(1)
-    expect(harness.current().acceptsImages).toBe(offered)
-    await harness.unmount()
+    const rpc = optionsClient(queuedReads(report))
+    const hook = await mountOptions(rpc, { agent })
+    expect(rpc.optionReads()).toBe(1)
+    expect(hook.current().acceptsImages).toBe(offered)
   })
 
   it('keeps the answer through a pick made during the read', async () => {
-    const stale = deferred<AgentSessionOptionsResult>()
-    const first = optionsClient(queuedReads(OPTIONS))
-    const reconnected = optionsClient(() => stale.promise)
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, agent: 'opencode', client: first.client, mutate })
-    await harness.rerender({ client: reconnected.client })
+    const stale = pendingRead()
+    const hook = await mountOptions(optionsClient(queuedReads(OPTIONS)), { agent: 'opencode' })
+    await hook.rerender({ client: optionsClient(() => stale.promise).client })
     await act(async () => {
-      await harness.current().setStructuredOption('model', 'gpt-fast')
+      await hook.current().setStructuredOption('model', 'gpt-fast')
     })
-    expect(harness.current().acceptsImages).toBe(false)
+    expect(hook.current().acceptsImages).toBe(false)
     await act(async () => {
       stale.resolve({ ...OPTIONS, acceptsImages: true })
     })
     await settle()
-    expect(harness.current().acceptsImages).toBe(true)
-    await harness.unmount()
+    expect(hook.current().acceptsImages).toBe(true)
   })
 
   it("never shows one chat's answer on the next while its read is in flight", async () => {
-    const next = deferred<AgentSessionOptionsResult>()
+    const next = pendingRead()
     let reads = 0
-    const client = optionsClient(() =>
+    const rpc = optionsClient(() =>
       reads++ === 0 ? Promise.resolve({ ...OPTIONS, acceptsImages: true }) : next.promise
     )
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, agent: 'grok', client: client.client, mutate })
-    expect(harness.current().acceptsImages).toBe(true)
-    await harness.rerender({ sessionId: 'session-2' })
-    expect(harness.current().acceptsImages).toBe(false)
-    await harness.unmount()
+    const hook = await mountOptions(rpc, { agent: 'grok' })
+    expect(hook.current().acceptsImages).toBe(true)
+    await hook.rerender({ sessionId: 'session-2' })
+    expect(hook.current().acceptsImages).toBe(false)
   })
 })
 
 describe('useMobileStructuredAgentOptions pending guard', () => {
   it('refuses an overlapping write and releases the guard once the first one settles', async () => {
-    const client = optionsClient(queuedReads(FAST_OPTIONS, FAST_OPTIONS_ON))
     const inFlight = deferred<StructuredAgentSessionMutationResult<AgentSessionOptionResult>>()
     const { calls, mutate } = recordingMutate(async (call) =>
       call === 0 ? inFlight.promise : accepted({ key: 'fastMode', value: 'true' }, false)
     )
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+    const hook = await mountOptions(optionsClient(queuedReads(FAST_OPTIONS, FAST_OPTIONS_ON)), {
+      mutate
+    })
 
     let firstWrite: Promise<boolean> | null = null
     await act(async () => {
-      firstWrite = harness.current().setStructuredOption('effort', 'high')
+      firstWrite = hook.current().setStructuredOption('effort', 'high')
     })
     expect(calls).toHaveLength(1)
-    expect(harness.current().pendingOptionId).toBe('effort')
-
-    let overlapping: boolean | null = null
-    await act(async () => {
-      overlapping = await harness.current().setStructuredOption('fastMode', true)
-    })
-    expect(overlapping).toBe(false)
+    expect(hook.current().pendingOptionId).toBe('effort')
+    expect(await pick(hook, 'fastMode', true)).toBe(false)
     expect(calls).toHaveLength(1)
 
     await act(async () => {
@@ -498,41 +391,29 @@ describe('useMobileStructuredAgentOptions pending guard', () => {
     })
     await settle()
     expect(await firstWrite).toBe(true)
-    expect(harness.current().pendingOptionId).toBeNull()
+    expect(hook.current().pendingOptionId).toBeNull()
 
     // The guard is a ref, so a write that never clears it wedges every later pick.
-    let later: boolean | null = null
-    await act(async () => {
-      later = await harness.current().setStructuredOption('fastMode', true)
-    })
-    await settle()
-    expect(later).toBe(true)
+    expect(await pick(hook, 'fastMode', true)).toBe(true)
     expect(calls).toHaveLength(2)
-    await harness.unmount()
   })
 })
 
 describe('useMobileStructuredAgentOptions for every agent', () => {
   it('reads and picks for an agent with no built-in list, as the desktop does', async () => {
-    const client = optionsClient(queuedReads(OPTIONS))
+    const rpc = optionsClient(queuedReads(OPTIONS))
     const { calls, mutate } = recordingMutate(async () =>
       accepted({ key: 'model', value: 'gpt-fast', options: { model: 'gpt-fast' } }, true)
     )
-    const harness = await mountOptions({ ...BASE, agent: 'grok', client: client.client, mutate })
+    const hook = await mountOptions(rpc, { agent: 'grok', mutate })
 
-    expect(client.optionReads()).toBe(1)
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('gpt-live')
-    await act(async () => {
-      await harness.current().setStructuredOption('model', 'gpt-fast')
-    })
-    await settle()
+    expect(rpc.optionReads()).toBe(1)
+    expect(valueOf(hook, 'model')).toBe('gpt-live')
+    await pick(hook, 'model', 'gpt-fast')
     expect(calls).toEqual([
       { method: 'agentSession.setOption', fields: { key: 'model', value: 'gpt-fast' } }
     ])
-    expect(client.methods('settings.mutateNativeChatSessionOptions')[0]?.params).toMatchObject({
-      agent: 'grok'
-    })
-    await harness.unmount()
+    expect(rpc.sent('settings.mutateNativeChatSessionOptions')[0]).toMatchObject({ agent: 'grok' })
   })
 })
 
@@ -555,30 +436,32 @@ describe('useMobileStructuredAgentOptions host catalog', () => {
     listingNamesConfiguredModel: true
   }
 
-  it('lists the host’s models while the session’s own options read is still waiting', async () => {
-    const pending = deferred<AgentSessionOptionsResult>()
-    const client = optionsClient(
-      () => pending.promise,
-      async () => HOST_CATALOG
+  /** A host whose first listing of the account is still running. */
+  const coldCatalog = (listing: Promise<AgentSessionModelCatalogResult>) =>
+    vi.fn(async (params: unknown): Promise<AgentSessionModelCatalogResult> =>
+      typeof params === 'object' && params !== null && 'waitForListing' in params
+        ? listing
+        : { origin: 'unknown', listingInProgress: true }
     )
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, agent: 'grok', client: client.client, mutate })
+  const unanswered = () => pendingRead().promise
+  const listedByHost = async () => HOST_CATALOG
 
-    expect(client.methods('agentSession.modelCatalog')[0]?.params).toEqual({
+  it('lists the host’s models while the session’s own options read is still waiting', async () => {
+    const pending = pendingRead()
+    const rpc = optionsClient(() => pending.promise, listedByHost)
+    const hook = await mountOptions(rpc, { agent: 'grok' })
+
+    expect(rpc.sent('agentSession.modelCatalog')[0]).toEqual({
       agent: 'grok',
       sessionId: 'session-1'
     })
-    const model = descriptorFor(harness.current().optionSnapshot, 'model')
-    expect(model?.kind.type === 'select' && model.kind.choices.map((c) => c.value)).toEqual([
-      'grok-4'
-    ])
+    expect(choicesOf(hook.current().optionSnapshot)).toEqual(['grok-4'])
     // An existing chat may run a model picked in it, so the listing's default is not named.
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBeUndefined()
+    expect(valueOf(hook, 'model')).toBeUndefined()
 
     pending.resolve({ ...OPTIONS, current: { model: 'gpt-live', confirmed: ['model'] } })
     await settle()
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('gpt-live')
-    await harness.unmount()
+    expect(valueOf(hook, 'model')).toBe('gpt-live')
   })
 
   it.each(['grok', 'codex'])(
@@ -586,28 +469,17 @@ describe('useMobileStructuredAgentOptions host catalog', () => {
     async (agent) => {
       const sessionId = `${agent}-created-here`
       rememberMobileCreatedStructuredSession(sessionId, 'id:wt-1')
-      const client = optionsClient(
-        () => deferred<AgentSessionOptionsResult>().promise,
-        async () => HOST_CATALOG
-      )
-      const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-      const harness = await mountOptions({
-        ...BASE,
-        agent,
-        sessionId,
-        client: client.client,
-        mutate
-      })
+      const rpc = optionsClient(unanswered, listedByHost)
+      const hook = await mountOptions(rpc, { agent, sessionId })
 
       // As the desktop asks for a chat it launched: the host checks that workspace's config.
-      expect(client.methods('agentSession.modelCatalog')[0]?.params).toEqual({
+      expect(rpc.sent('agentSession.modelCatalog')[0]).toEqual({
         agent,
         sessionId,
         worktree: 'id:wt-1'
       })
-      expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('grok-4')
-      expect(currentValueOf(harness.current().optionSnapshot, 'effort')).toBe('high')
-      await harness.unmount()
+      expect(valueOf(hook, 'model')).toBe('grok-4')
+      expect(valueOf(hook, 'effort')).toBe('high')
     }
   )
 
@@ -615,108 +487,62 @@ describe('useMobileStructuredAgentOptions host catalog', () => {
     const sessionId = 'grok-reopened'
     rememberMobileCreatedStructuredSession(sessionId, 'id:wt-1')
     const live = { ...OPTIONS, current: { model: 'gpt-fast', confirmed: ['model'] } }
-    const first = optionsClient(
-      () => Promise.resolve(live),
-      async () => HOST_CATALOG
-    )
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const opened = await mountOptions({
-      ...BASE,
-      agent: 'grok',
-      sessionId,
-      client: first.client,
-      mutate
-    })
+    const first = optionsClient(async () => live, listedByHost)
+    const opened = await mountOptions(first, { agent: 'grok', sessionId })
     await settle()
-    await opened.unmount()
+    opened.unmount()
 
-    const pending = deferred<AgentSessionOptionsResult>()
-    const second = optionsClient(
-      () => pending.promise,
-      async () => HOST_CATALOG
-    )
-    const reopened = await mountOptions({
-      ...BASE,
-      agent: 'grok',
-      sessionId,
-      client: second.client,
-      mutate
-    })
+    const pending = pendingRead()
+    const second = optionsClient(() => pending.promise, listedByHost)
+    const reopened = await mountOptions(second, { agent: 'grok', sessionId })
     await settle()
 
-    expect(second.methods('agentSession.modelCatalog')[0]?.params).toEqual({
-      agent: 'grok',
-      sessionId
-    })
-    expect(currentValueOf(reopened.current().optionSnapshot, 'model')).toBeUndefined()
+    expect(second.sent('agentSession.modelCatalog')[0]).toEqual({ agent: 'grok', sessionId })
+    expect(valueOf(reopened, 'model')).toBeUndefined()
     pending.resolve(live)
     await settle()
-    expect(currentValueOf(reopened.current().optionSnapshot, 'model')).toBe('gpt-fast')
-    await reopened.unmount()
+    expect(valueOf(reopened, 'model')).toBe('gpt-fast')
   })
 
   it('waits once for the host’s first listing of the account', async () => {
-    const catalog = vi.fn(async (params: unknown): Promise<AgentSessionModelCatalogResult> =>
-      typeof params === 'object' && params !== null && 'waitForListing' in params
-        ? HOST_CATALOG
-        : { origin: 'unknown', listingInProgress: true }
-    )
-    const client = optionsClient(() => deferred<AgentSessionOptionsResult>().promise, catalog)
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, agent: 'grok', client: client.client, mutate })
+    const catalog = coldCatalog(Promise.resolve(HOST_CATALOG))
+    const hook = await mountOptions(optionsClient(unanswered, catalog), { agent: 'grok' })
     await settle()
 
     expect(catalog).toHaveBeenCalledTimes(2)
-    const model = descriptorFor(harness.current().optionSnapshot, 'model')
-    expect(model?.kind.type === 'select' && model.kind.choices.map((c) => c.value)).toEqual([
-      'grok-4'
-    ])
-    await harness.unmount()
+    expect(choicesOf(hook.current().optionSnapshot)).toEqual(['grok-4'])
   })
 
   it('keeps a cold Codex picker usable on the built-in list and lands the listing in place', async () => {
     const listed = deferred<AgentSessionModelCatalogResult>()
-    const catalog = vi.fn(async (params: unknown): Promise<AgentSessionModelCatalogResult> =>
-      typeof params === 'object' && params !== null && 'waitForListing' in params
-        ? listed.promise
-        : { origin: 'unknown', listingInProgress: true }
-    )
-    const client = optionsClient(() => deferred<AgentSessionOptionsResult>().promise, catalog)
-    const { calls, mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+    const { calls, mutate } = recordingMutate()
+    const hook = await mountOptions(optionsClient(unanswered, coldCatalog(listed.promise)), {
+      mutate
+    })
     await settle()
 
-    const seeded = descriptorFor(harness.current().optionSnapshot, 'model')
-    expect(seeded?.settable).toBe(true)
-    const seedChoices = seeded?.kind.type === 'select' ? seeded.kind.choices : []
+    expect(descriptorFor(hook.current().optionSnapshot, 'model')?.settable).toBe(true)
+    const seedChoices = choicesOf(hook.current().optionSnapshot)
     expect(seedChoices.length).toBeGreaterThan(0)
     await act(async () => {
-      await harness.current().setStructuredOption('model', seedChoices[0]!.value)
+      await hook.current().setStructuredOption('model', seedChoices[0]!)
     })
     expect(calls).toHaveLength(1)
 
     // A pick made meanwhile does not drop the listing that lands afterwards, and stays picked.
     listed.resolve(HOST_CATALOG)
     await settle()
-    const model = descriptorFor(harness.current().optionSnapshot, 'model')
-    expect(model?.kind.type === 'select' && model.kind.choices.map((c) => c.value)).toEqual([
-      'grok-4',
-      seedChoices[0]!.value
-    ])
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe(seedChoices[0]!.value)
-    await harness.unmount()
+    expect(choicesOf(hook.current().optionSnapshot)).toEqual(['grok-4', seedChoices[0]])
+    expect(valueOf(hook, 'model')).toBe(seedChoices[0])
   })
 
   it('keeps the provider-default pill when an older host has no catalog method', async () => {
-    const client = optionsClient(() => deferred<AgentSessionOptionsResult>().promise)
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, agent: 'grok', client: client.client, mutate })
+    const hook = await mountOptions(optionsClient(unanswered), { agent: 'grok' })
 
-    expect(descriptorFor(harness.current().optionSnapshot, 'model')).toMatchObject({
+    expect(descriptorFor(hook.current().optionSnapshot, 'model')).toMatchObject({
       settable: false,
       valueSource: 'unknown'
     })
-    await harness.unmount()
   })
 })
 
@@ -736,73 +562,119 @@ describe('useMobileStructuredAgentOptions after a lost pick reply', () => {
     listedModelIds: ['m1', 'm2'],
     current: { model, serviceTier, confirmed: ['model'] }
   })
-  const speed = (controller: Controller) => {
-    const kind = descriptorFor(controller.optionSnapshot, 'serviceTier')?.kind
-    return kind?.type === 'select'
-      ? { value: kind.currentValue, choices: kind.choices.map((choice) => choice.value) }
+  const speed = (hook: Mounted) =>
+    descriptorFor(hook.current().optionSnapshot, 'serviceTier')?.kind.type === 'select'
+      ? {
+          value: valueOf(hook, 'serviceTier'),
+          choices: choicesOf(hook.current().optionSnapshot, 'serviceTier')
+        }
       : null
-  }
 
   it('draws the tier the host reconciled to, stays usable through a failed read, and takes the reconnect read', async () => {
-    const pendingRead = deferred<AgentSessionOptionsResult>()
+    const stale = pendingRead()
     const reads = [
       () => Promise.resolve(answer('m1', 'priority')),
       () => Promise.reject(new Error('offline')),
-      () => pendingRead.promise,
+      () => stale.promise,
       () => Promise.resolve(answer('m2', 'flex'))
     ]
-    const client = optionsClient(() => reads.shift()!())
-    const { mutate } = recordingMutate(async () => ({ status: 'unknown' }))
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
-    expect(speed(harness.current())?.value).toBe('priority')
+    const rpc = optionsClient(() => reads.shift()!())
+    const hook = await mountOptions(rpc)
+    expect(speed(hook)?.value).toBe('priority')
 
     // The host switched and set Standard, but its reply never arrived.
     await act(async () => {
-      await harness.current().setStructuredOption('model', 'm2')
+      await hook.current().setStructuredOption('model', 'm2')
     })
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('m2')
-    expect(speed(harness.current())).toEqual({ value: 'default', choices: ['default', 'flex'] })
-    expect(harness.current().pendingOptionId).toBeNull()
+    expect(valueOf(hook, 'model')).toBe('m2')
+    expect(speed(hook)).toEqual({ value: 'default', choices: ['default', 'flex'] })
+    expect(hook.current().pendingOptionId).toBeNull()
 
     // The status-triggered read fails: nothing changes.
-    await harness.rerender({ optionStamp: 'status-1' })
-    expect(speed(harness.current())?.value).toBe('default')
+    await hook.rerender({ optionStamp: 'status-1' })
+    expect(speed(hook)?.value).toBe('default')
 
     // A read in flight when the user picks Flex answers for the old state and is dropped.
-    await harness.rerender({ optionStamp: 'status-2' })
+    await hook.rerender({ optionStamp: 'status-2' })
     let picked = false
     await act(async () => {
-      picked = await harness.current().setStructuredOption('serviceTier', 'flex')
+      picked = await hook.current().setStructuredOption('serviceTier', 'flex')
     })
     expect(picked).toBe(true)
-    await act(async () => pendingRead.resolve(answer('m1', 'priority')))
+    await act(async () => stale.resolve(answer('m1', 'priority')))
     await settle()
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('m2')
-    expect(speed(harness.current())?.value).toBe('flex')
+    expect(valueOf(hook, 'model')).toBe('m2')
+    expect(speed(hook)?.value).toBe('flex')
 
     // Reconnected, the host's answer stands.
-    await harness.rerender({ optionStamp: 'status-3' })
-    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('m2')
-    expect(speed(harness.current())?.value).toBe('flex')
-    expect(client.optionReads()).toBe(4)
-    await harness.unmount()
+    await hook.rerender({ optionStamp: 'status-3' })
+    expect(valueOf(hook, 'model')).toBe('m2')
+    expect(speed(hook)?.value).toBe('flex')
+    expect(rpc.optionReads()).toBe(4)
   })
 })
 
 describe('useMobileStructuredAgentOptions peer session', () => {
   it('reads the peer again on refresh, so its own Start fresh shows the session ended', async () => {
     const peer = { leadSessionId: 'lead', name: 'fable', peerKey: 'saved:fable', retired: false }
-    const client = optionsClient(
+    const rpc = optionsClient(
       queuedReads({ ...OPTIONS, peer }, { ...OPTIONS, peer: { ...peer, retired: true } })
     )
     const { mutate } = recordingMutate(() => new Promise(() => {}))
-    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
-    expect(harness.current().peerSession?.retired).toBe(false)
+    const hook = await mountOptions(rpc, { mutate })
+    expect(hook.current().peerSession?.retired).toBe(false)
 
-    await act(async () => harness.current().refreshPeerSession())
+    await act(async () => hook.current().refreshPeerSession())
     await settle()
 
-    expect(client.optionReads()).toBe(2)
-    expect(harness.current().peerSession).toEqual({ ...peer, retired: true })
+    expect(rpc.optionReads()).toBe(2)
+    expect(hook.current().peerSession).toEqual({ ...peer, retired: true })
+  })
+})
+
+describe('the phone picker’s first frame', () => {
+  const HOST_LIST: AgentSessionModelCatalogResult = {
+    origin: 'probe',
+    models: [{ id: 'gpt-host', label: 'GPT Host', isDefault: true, efforts: [] }],
+    fetchedAt: 1_000
+  }
+
+  /** Catalog reads take each scripted answer in turn; option reads never answer. */
+  const catalogOnly = (catalog: () => Promise<AgentSessionModelCatalogResult>) =>
+    optionsClient(() => pendingRead().promise, catalog)
+  const frames = (hook: Mounted) => hook.renders.map((options) => choicesOf(options.optionSnapshot))
+
+  it('shows the quiet placeholder, never the built-in list, until the host answers', async () => {
+    const listed = deferred<AgentSessionModelCatalogResult>()
+    const hook = await mountOptions(catalogOnly(() => listed.promise))
+    expect(frames(hook).every((choices) => choices.length === 0)).toBe(true)
+    await act(async () => listed.resolve(HOST_LIST))
+    expect(frames(hook).at(-1)).toEqual(['gpt-host'])
+    // Only the host's list was ever offered.
+    for (const choices of frames(hook).filter((offered) => offered.length > 0)) {
+      expect(choices).toEqual(['gpt-host'])
+    }
+  })
+
+  it('keeps the host list through a new fence instead of falling back to the placeholder', async () => {
+    let reads = 0
+    const hook = await mountOptions(
+      catalogOnly(() => (reads++ === 0 ? Promise.resolve(HOST_LIST) : new Promise(() => {})))
+    )
+    expect(frames(hook).at(-1)).toEqual(['gpt-host'])
+    const before = frames(hook).length
+    await hook.rerender({ fence: 2 })
+    expect(
+      frames(hook)
+        .slice(before)
+        .every((choices) => choices[0] === 'gpt-host')
+    ).toBe(true)
+  })
+
+  it('makes the built-in list usable when the host refuses the read', async () => {
+    const hook = await mountOptions(
+      catalogOnly(() => Promise.reject(new Error('method_not_found')))
+    )
+    expect(frames(hook).at(-1)?.length).toBeGreaterThan(0)
   })
 })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { LogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
 import {
@@ -14,272 +14,152 @@ import { buildAgentTuiClearInputForText } from '../../../src/shared/agent-tui-in
 
 afterEach(() => vi.useRealTimers())
 
-function clientWithResponse(response: unknown): RpcClient {
-  return {
-    sendRequest: vi.fn().mockResolvedValue(response)
-  } as unknown as RpcClient
-}
+const TARGET = { terminal: 'term', text: 'hello' }
+const SEND_OPTIONS = { timeoutMs: MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS, budgetSpansConnect: true }
+const ACCEPTED = rpcOk({ send: { accepted: true } })
+const REFUSED = rpcOk({ send: { accepted: false } })
+const answering = (response = ACCEPTED) => rpcTestClient(() => response)
+const failing = (error: Error) => rpcTestClient(() => Promise.reject(error))
+const terminalSends = (client: ReturnType<typeof answering>) =>
+  client.sendRequest.mock.calls
+    .filter(([method]) => method === 'terminal.send')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.send params always carry text and enter.
+    .map(([, params]) => params as { text: string; enter: boolean; resolvedLaunchDraft?: unknown })
 
 describe('sendMobileNativeChatMessage', () => {
   it('returns true only when the terminal accepts the send', async () => {
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
+    const client = answering()
+    const extras = { resolvedLaunchDraft: { text: 'seed', createdAt: 7 } }
 
     await expect(
       sendMobileNativeChatMessage({
         client,
-        terminal: 'term',
-        text: 'hello',
-        resolvedLaunchDraft: { text: 'seed', createdAt: 7 },
+        ...TARGET,
+        ...extras,
         mobileClient: { id: 'device', type: 'mobile' }
       })
     ).resolves.toBe(true)
     expect(client.sendRequest).toHaveBeenCalledWith(
       'terminal.send',
-      {
-        terminal: 'term',
-        text: 'hello',
-        enter: true,
-        resolvedLaunchDraft: { text: 'seed', createdAt: 7 },
-        client: { id: 'device', type: 'mobile' }
-      },
-      { timeoutMs: MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS, budgetSpansConnect: true }
+      { ...TARGET, ...extras, enter: true, client: { id: 'device', type: 'mobile' } },
+      SEND_OPTIONS
     )
   })
 
   it('returns false when the terminal rejects the send', async () => {
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: false } },
-      _meta: { runtimeId: 'runtime' }
-    })
-
     await expect(
-      sendMobileNativeChatMessage({ client, terminal: 'term', text: 'hello' })
+      sendMobileNativeChatMessage({ client: answering(REFUSED), ...TARGET })
     ).resolves.toBe(false)
   })
 
   it('returns false when the RPC fails', async () => {
-    const client = {
-      sendRequest: vi.fn().mockRejectedValue(new Error('disconnected'))
-    } as unknown as RpcClient
-
-    await expect(
-      sendMobileNativeChatMessage({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe(false)
+    const client = failing(new Error('disconnected'))
+    await expect(sendMobileNativeChatMessage({ client, ...TARGET })).resolves.toBe(false)
   })
 
   it('reports a definite rejection when the RPC failed before the frame was written', async () => {
-    const client = {
-      sendRequest: vi.fn().mockRejectedValue(new Error('Connection interrupted'))
-    } as unknown as RpcClient
-
-    await expect(
-      sendMobileNativeChatMessageWithOutcome({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe('rejected')
+    const client = failing(new Error('Connection interrupted'))
+    await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
+      'rejected'
+    )
   })
 
   it('reports an unknown outcome when the RPC failed after the frame hit the wire', async () => {
-    const client = {
-      sendRequest: vi
-        .fn()
-        .mockRejectedValue(markRpcDeliveryUnknown(new Error('Connection interrupted')))
-    } as unknown as RpcClient
-
-    await expect(
-      sendMobileNativeChatMessageWithOutcome({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe('unknown')
+    const client = failing(markRpcDeliveryUnknown(new Error('Connection interrupted')))
+    await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
+      'unknown'
+    )
     // The boolean wrapper still treats unknown as not-accepted.
-    await expect(
-      sendMobileNativeChatMessage({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe(false)
+    await expect(sendMobileNativeChatMessage({ client, ...TARGET })).resolves.toBe(false)
   })
 
   it('reports an unknown outcome when the request timeout expires', async () => {
-    // The request-timeout path: the frame was written and only the ack is missing,
-    // so calling it "Message not sent" would hide a message the desktop received.
-    const client = {
-      sendRequest: vi
-        .fn()
-        .mockRejectedValue(markRpcDeliveryUnknown(new Error('Request timed out: terminal.send')))
-    } as unknown as RpcClient
-
-    await expect(
-      sendMobileNativeChatMessageWithOutcome({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe('unknown')
+    // Only the ack is missing, so "not sent" would hide a message the desktop received.
+    const client = failing(markRpcDeliveryUnknown(new Error('Request timed out: terminal.send')))
+    await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
+      'unknown'
+    )
   })
 
   it('reports a definite rejection when the connect wait times out', async () => {
-    // The same timeout budget also covers the pre-connect wait, which is deliberately
-    // NOT marked delivery-unknown — no frame was ever written.
-    const client = {
-      sendRequest: vi
-        .fn()
-        .mockRejectedValue(new Error('Timed out while connecting to the remote Quirky runtime.'))
-    } as unknown as RpcClient
-
-    await expect(
-      sendMobileNativeChatMessageWithOutcome({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe('rejected')
+    // The pre-connect wait is deliberately NOT marked delivery-unknown: no frame was written.
+    const client = failing(new Error('Timed out while connecting to the remote Quirky runtime.'))
+    await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
+      'rejected'
+    )
   })
 
   it('reports an unknown outcome when a logical cutover interrupts the send', async () => {
-    const client = {
-      sendRequest: vi.fn().mockRejectedValue(new LogicalClientCutoverError())
-    } as unknown as RpcClient
-
-    await expect(
-      sendMobileNativeChatMessageWithOutcome({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe('unknown')
-    // The boolean wrapper still treats unknown as not-accepted (never retried here).
-    await expect(
-      sendMobileNativeChatMessage({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe(false)
+    const client = failing(new LogicalClientCutoverError())
+    await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
+      'unknown'
+    )
+    await expect(sendMobileNativeChatMessage({ client, ...TARGET })).resolves.toBe(false)
   })
 
   it('treats a cross-bundle cutover error (matched by message) as unknown', async () => {
-    // Why: instanceof can miss across bundle copies, so cutover is also matched
-    // by its message — that path must still land on ambiguous, not rejected.
-    const client = {
-      sendRequest: vi.fn().mockRejectedValue(new Error('RPC interrupted by connection migration'))
-    } as unknown as RpcClient
-
-    await expect(
-      sendMobileNativeChatMessageWithOutcome({ client, terminal: 'term', text: 'hello' })
-    ).resolves.toBe('unknown')
+    // instanceof can miss across bundle copies, so cutover is also matched by message.
+    const client = failing(new Error('RPC interrupted by connection migration'))
+    await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
+      'unknown'
+    )
   })
 
   it('reports acceptance and host rejection as definite outcomes', async () => {
-    const accepted = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
     await expect(
-      sendMobileNativeChatMessageWithOutcome({ client: accepted, terminal: 'term', text: 'hi' })
+      sendMobileNativeChatMessageWithOutcome({ client: answering(), ...TARGET })
     ).resolves.toBe('accepted')
-
-    const rejected = clientWithResponse({
-      id: 'request',
-      ok: false,
-      error: { message: 'no pane' },
-      _meta: { runtimeId: 'runtime' }
-    })
     await expect(
-      sendMobileNativeChatMessageWithOutcome({ client: rejected, terminal: 'term', text: 'hi' })
+      sendMobileNativeChatMessageWithOutcome({
+        client: rpcTestClient([rpcFail('no pane')]),
+        ...TARGET
+      })
     ).resolves.toBe('rejected')
   })
 
   it('never bundles terminal controls into the submitted body', async () => {
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
-
-    await sendMobileNativeChatMessage({
-      client,
-      terminal: 'term',
-      text: 'hello'
-    })
+    const client = answering()
+    await sendMobileNativeChatMessage({ client, ...TARGET })
     expect(client.sendRequest).toHaveBeenCalledWith(
       'terminal.send',
-      {
-        terminal: 'term',
-        text: 'hello',
-        enter: true
-      },
-      { timeoutMs: MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS, budgetSpansConnect: true }
+      { ...TARGET, enter: true },
+      SEND_OPTIONS
     )
   })
 
   it('sends the text verbatim when clearInputFirst is not set', async () => {
-    // An image send pastes the image (behind its own leading Ctrl+U) before this
-    // text write; a clear byte here would kill the pasted image off the input line.
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
-
-    await sendMobileNativeChatMessage({
-      client,
-      terminal: 'term',
-      text: 'what is this'
-    })
-    const sent = vi.mocked(client.sendRequest).mock.calls[0]?.[1] as { text: string }
-    expect(sent.text).toBe('what is this')
-    expect(sent.text.startsWith('\x15')).toBe(false)
+    // A clear byte here would kill an image already pasted onto the input line.
+    const client = answering()
+    await sendMobileNativeChatMessage({ client, terminal: 'term', text: 'what is this' })
+    const [sent] = terminalSends(client)
+    expect(sent?.text).toBe('what is this')
+    expect(sent?.text.startsWith('\x15')).toBe(false)
   })
 
   it('sends a single non-submitting Escape for prompt cancellation', async () => {
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
-
-    await sendMobileNativeChatMessage({
-      client,
-      terminal: 'term',
-      text: String.fromCharCode(27),
-      enter: false
-    })
-    expect(client.sendRequest).toHaveBeenCalledWith(
-      'terminal.send',
-      {
-        terminal: 'term',
-        text: String.fromCharCode(27),
-        enter: false
-      },
-      { timeoutMs: MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS, budgetSpansConnect: true }
-    )
+    const client = answering()
+    const escape = { terminal: 'term', text: String.fromCharCode(27), enter: false }
+    await sendMobileNativeChatMessage({ client, ...escape })
+    expect(client.sendRequest).toHaveBeenCalledWith('terminal.send', escape, SEND_OPTIONS)
   })
 
   it('spends only what is left of a shared budget', async () => {
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
-
+    const client = answering()
     await sendMobileNativeChatMessageWithOutcome({
       client,
-      terminal: 'term',
-      text: 'hi',
+      ...TARGET,
       deadline: Date.now() + 4_000
     })
-    const options = vi.mocked(client.sendRequest).mock.calls[0]?.[2] as { timeoutMs: number }
-    expect(options.timeoutMs).toBeGreaterThan(3_000)
-    expect(options.timeoutMs).toBeLessThanOrEqual(4_000)
+    const timeoutMs = client.sendRequest.mock.calls[0]?.[2]?.timeoutMs
+    expect(timeoutMs).toBeGreaterThan(3_000)
+    expect(timeoutMs).toBeLessThanOrEqual(4_000)
   })
 
   it('refuses a write whose shared budget cannot fund the final acknowledgement', async () => {
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
-
+    const client = answering()
     // Nothing reaches the wire, so this is a definite non-send rather than ambiguous.
     await expect(
-      sendMobileNativeChatMessageWithOutcome({
-        client,
-        terminal: 'term',
-        text: 'hi',
-        deadline: Date.now() + 400
-      })
+      sendMobileNativeChatMessageWithOutcome({ client, ...TARGET, deadline: Date.now() + 400 })
     ).resolves.toBe('rejected')
     expect(client.sendRequest).not.toHaveBeenCalled()
   })
@@ -292,107 +172,59 @@ describe('sendMobileNativeChatMessage', () => {
 })
 
 describe('typeMobileNativeChatCommandWithOutcome', () => {
-  it('writes the Codex picker command as keys instead of one pasted text write', async () => {
+  async function typeModelCommand(extras: { resolvedLaunchDraft?: typeof DRAFT } = {}) {
     vi.useFakeTimers()
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
-    const result = typeMobileNativeChatCommandWithOutcome({
-      client,
-      terminal: 'term',
-      command: '/model'
-    })
-    await vi.runAllTimersAsync()
-
-    await expect(result).resolves.toBe('accepted')
-    expect(
-      vi
-        .mocked(client.sendRequest)
-        .mock.calls.filter(([method]) => method === 'terminal.send')
-        .map((call) => {
-          const params = call[1] as { text: string; enter: boolean }
-          return { text: params.text, enter: params.enter }
-        })
-    ).toEqual(
-      ['\x15', '/', 'm', 'o', 'd', 'e', 'l', '\r'].map((text) => ({
-        text,
-        enter: false
-      }))
-    )
-  })
-
-  it('retires a parked launch draft only with the final typed Enter', async () => {
-    vi.useFakeTimers()
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime' }
-    })
+    const client = answering()
     const result = typeMobileNativeChatCommandWithOutcome({
       client,
       terminal: 'term',
       command: '/model',
-      resolvedLaunchDraft: { text: 'seed', createdAt: 7 }
+      ...extras
     })
     await vi.runAllTimersAsync()
-    await result
+    // An accepted send also fires the unawaited takeover report, which is not a terminal.send.
+    return { outcome: await result, sends: terminalSends(client) }
+  }
+  const DRAFT = { text: 'seed', createdAt: 7 }
 
-    // Why the filter: an accepted send also fires the unawaited takeover report, which is not a
-    // terminal.send and carries no draft.
-    const params = vi
-      .mocked(client.sendRequest)
-      .mock.calls.filter((call) => call[0] === 'terminal.send')
-      .map((call) => call[1]) as Array<{
-      text: string
-      resolvedLaunchDraft?: { text: string; createdAt: number }
-    }>
-    expect(params.slice(0, -1).every((entry) => entry.resolvedLaunchDraft === undefined)).toBe(true)
-    expect(params.at(-1)).toMatchObject({
-      text: '\r',
-      resolvedLaunchDraft: { text: 'seed', createdAt: 7 }
-    })
+  it('writes the Codex picker command as keys instead of one pasted text write', async () => {
+    const { outcome, sends } = await typeModelCommand()
+    expect(outcome).toBe('accepted')
+    expect(sends.map(({ text, enter }) => ({ text, enter }))).toEqual(
+      ['\x15', '/', 'm', 'o', 'd', 'e', 'l', '\r'].map((text) => ({ text, enter: false }))
+    )
+  })
+
+  it('retires a parked launch draft only with the final typed Enter', async () => {
+    const { sends } = await typeModelCommand({ resolvedLaunchDraft: DRAFT })
+    expect(sends.slice(0, -1).every((entry) => entry.resolvedLaunchDraft === undefined)).toBe(true)
+    expect(sends.at(-1)).toMatchObject({ text: '\r', resolvedLaunchDraft: DRAFT })
   })
 })
 
 describe('clearMobileNativeChatInput', () => {
-  const accepted = {
-    id: 'request',
-    ok: true,
-    result: { send: { accepted: true } },
-    _meta: { runtimeId: 'runtime' }
-  }
-  const params = (client: RpcClient) =>
-    vi.mocked(client.sendRequest).mock.calls[0]![1] as { text: string; enter: boolean }
-
   it('writes the burst as its OWN non-submitting write', async () => {
-    // Bundling the burst into the body write reached the agent as LITERAL Ctrl+U
-    // text and the parked draft concatenated (observed live).
-    const client = clientWithResponse(accepted)
+    // Bundled into the body write it reached the agent as literal Ctrl+U text.
+    const client = answering()
     const clearInput = buildAgentTuiClearInputForText('Linked Linear issue: ABC-123\nhttps://x')
     await expect(
       clearMobileNativeChatInput({ client, terminal: 'term', clearInput })
     ).resolves.toBe(true)
-    expect(params(client)).toMatchObject({ text: clearInput, enter: false })
+    expect(terminalSends(client)[0]).toMatchObject({ text: clearInput, enter: false })
   })
 
   it('reports failure when the host rejects the clear', async () => {
-    const client = clientWithResponse({
-      id: 'request',
-      ok: true,
-      result: { send: { accepted: false } },
-      _meta: { runtimeId: 'runtime' }
-    })
     await expect(
-      clearMobileNativeChatInput({ client, terminal: 'term', clearInput: '\x15' })
+      clearMobileNativeChatInput({
+        client: answering(REFUSED),
+        terminal: 'term',
+        clearInput: '\x15'
+      })
     ).resolves.toBe(false)
   })
 
   it('refuses to start an underfunded clear rather than half-clearing', async () => {
-    const client = clientWithResponse(accepted)
+    const client = answering()
     await expect(
       clearMobileNativeChatInput({
         client,
