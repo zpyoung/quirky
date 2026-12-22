@@ -32,7 +32,6 @@ const SCALP = projectSetup({
   id: 'setup-local',
   repoId: 'repo-local',
   projectId: 'github:stablyai/scalp-it',
-  path: '/tmp/scalp-it',
   displayName: 'scalp-it'
 })
 const SCALP_CREATED = created('/tmp/scalp-it/feature', 'feature', 'repo-local')

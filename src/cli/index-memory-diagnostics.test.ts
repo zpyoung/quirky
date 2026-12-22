@@ -87,6 +87,7 @@ describe('quirky cli memory diagnostics', () => {
 
   it('passes committed bytes through --json untouched', async () => {
     const sent = snapshot(true)
+    sent.app.other = { cpu: 0, memory: 0, privateMemory: 0 }
     reply(structuredClone(sent))
 
     await run('diagnostics memory --json')
