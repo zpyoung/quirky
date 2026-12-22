@@ -98,9 +98,12 @@ export function invalidateWorkItemDetailsCacheByMatch(args: {
     if (!key.endsWith(suffix)) {
       continue
     }
-    // Why: repoId identifies the entry exactly; repoPath is the only handle a cross-window event carries, so match either side of the key head.
+    // Why: hosts can share a path, so repoPath only decides when the entry or the event has no repoId.
     const [keyRepoId, keyRepoPath] = key.split('\0')
-    const matches = args.repoId ? keyRepoId === args.repoId : keyRepoPath === args.repoPath
+    const matches =
+      args.repoId && keyRepoId
+        ? keyRepoId === args.repoId
+        : Boolean(args.repoPath) && keyRepoPath === args.repoPath
     if (matches) {
       workItemDetailsCache.delete(key)
       removed = true

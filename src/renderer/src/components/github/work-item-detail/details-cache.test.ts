@@ -92,4 +92,26 @@ describe('issue detail cache repository identity', () => {
 
     expect(workItemDetailsCache.has(key)).toBe(testCase.cached)
   })
+
+  it.each([
+    { cachedRepoId: '', eventPath: keyArgs.repoPath, cached: false },
+    { cachedRepoId: '', eventPath: '', cached: true },
+    { cachedRepoId: 'repo-on-other-host', eventPath: keyArgs.repoPath, cached: true }
+  ])('falls back to the path only when the cached entry has no repoId: %j', (testCase) => {
+    const key = getWorkItemDetailsCacheKey({
+      ...keyArgs,
+      repoId: testCase.cachedRepoId,
+      type: 'pr'
+    })
+    touchWorkItemDetailsCache(key, { details: null, fetchedAt: 0 })
+
+    invalidateWorkItemDetailsCacheByMatch({
+      repoPath: testCase.eventPath,
+      repoId: keyArgs.repoId,
+      type: 'pr',
+      number: 12
+    })
+
+    expect(workItemDetailsCache.has(key)).toBe(testCase.cached)
+  })
 })
