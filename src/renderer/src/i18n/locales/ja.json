@@ -12001,7 +12001,10 @@
             "install": "プラグインをインストール",
             "permissions": "プラグイン権限",
             "logs": "プラグインログ",
-            "development": "開発プラグイン"
+            "development": "開発プラグイン",
+            "chatViews": "チャットビュー",
+            "chatViewsDescription": "各 Agent のチャットタブを描画するビューを選びます。",
+            "chatView": "チャットビュー"
           }
         },
         "LinearAgentSkillGuide": {
@@ -12834,7 +12837,6 @@
           "viewAsksAgain": "ビューのコードが変わると、Quirkyは改めて確認します。",
           "viewBundledReact": "このビューは独自のReactを同梱しているため実行できません。プラグインが修正されるまで、{{value0}}は組み込みビューを使います。",
           "viewFilesMissing": "このビューのファイルがないか、読み取れません。プラグインが修正されるまで、{{value0}}は組み込みビューを使います。",
-          "viewKitMismatch": "このビューには、このQuirkyのchat-view@{{value0}}より新しいチャットビューキットが必要です。Quirkyを更新するまで、{{value1}}は組み込みビューを使います。",
           "viewLinked": "このフォルダーは自分でリンクしたため、Quirkyの確認は一度だけです。書き込める人は誰でも、実行されるコードを変更できます。",
           "viewRow": "チャットビュー: {{value0}}",
           "viewScopeAgents": "このMacの{{value0}}のチャットタブ。",
@@ -12843,7 +12845,8 @@
           "viewSeparate": "これは Agent とは別のものです。Agent は Quirky の組み込みチャットビューで動作します。",
           "viewTitle": "{{value0}}が独自にチャットを描画することを許可しますか？",
           "viewWhere": "表示される場所",
-          "waiting": "確認待ち"
+          "waiting": "確認待ち",
+          "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。"
         },
         "PluginStopChatsDialog": {
           "title": "実行中のチャットを停止しますか？",
@@ -12854,6 +12857,17 @@
           "stopAndRemove": "停止して削除",
           "stopAndUnlink": "停止してリンクを解除",
           "stopAndDisallow": "停止して許可を取り消す"
+        },
+        "PluginChatViews": {
+          "ownView": "変更しない限り、独自のビューを使います",
+          "title": "チャットビュー",
+          "description": "このMacで各 Agent のチャットタブを描画するビューを選びます。リモートホストのチャットも含まれます。",
+          "empty": "このMacにはチャットビューを追加するプラグインがありません。すべてのチャットが組み込みビューを使います。",
+          "browse": "プラグインを見る",
+          "plugin": "プラグイン",
+          "viewFor": "{{agent}}のチャットビュー",
+          "pluginOption": "{{title}}（プラグイン）",
+          "others": "Avatarとペアリング済みのスマートフォンは、常に独自のビューを使います。"
         }
       },
       "right": {
@@ -20230,6 +20244,32 @@
     "chatViewKit": {
       "optionOn": "オン",
       "optionOff": "オフ"
+    },
+    "chatPlugin": {
+      "pluginView": {
+        "menu": "ビュー: {{name}}",
+        "builtIn": "組み込み",
+        "builtInForChat": "このチャットは組み込みを使う",
+        "chooseForAgent": "{{agent}}のすべてのチャット用に選択…",
+        "tryAgain": "再試行",
+        "review": "確認",
+        "turnOn": "ビューをオンにする",
+        "details": "詳細",
+        "opening": "{{name}}のチャットビューを開いています…",
+        "loadError": "{{name}}のビューを読み込めませんでした",
+        "needsNewerQuirky": "{{name}}のビューには新しいバージョンのQuirkyが必要です",
+        "bundledReact": "{{name}}のビューは独自のReactを同梱しています",
+        "filesMissing": "{{name}}のビューのファイルが不足しています",
+        "notAllowed": "{{name}}のビューはまだ許可されていません",
+        "declined": "{{name}}のビューは許可されませんでした",
+        "changed": "{{name}}のビューは許可した後に変更されました",
+        "pluginOff": "{{name}}プラグインはオフです",
+        "crashed": "{{name}}のチャットビューが動作を停止したため、このチャットは組み込みビューに切り替わりました。失われたものはありません。",
+        "froze": "{{name}}のチャットビューを開いている間にウィンドウが応答しなくなったため、Quirkyはそのビューをオフにしました。",
+        "crashedWindow": "{{name}}のチャットビューを開いている間にウィンドウが停止したため、Quirkyはそのビューをオフにしました。",
+        "thisChatBuiltIn": "{{cause}}。そのため、このチャットは組み込みビューを使います。",
+        "theseChatsBuiltIn": "{{cause}}。そのため、これらのチャットは組み込みビューを使います。"
+      }
     }
   },
   "dashboardPopout": {

@@ -13169,7 +13169,10 @@
             "install": "install plugin",
             "permissions": "plugin permissions",
             "logs": "plugin logs",
-            "development": "development plugins"
+            "development": "development plugins",
+            "chatViews": "Chat views",
+            "chatViewsDescription": "Choose which view draws each agent’s chat tabs.",
+            "chatView": "chat view"
           }
         },
         "LinearAgentSkillGuide": {
@@ -14068,7 +14071,6 @@
           "viewAsksAgain": "Quirky asks again if the view’s code changes.",
           "viewBundledReact": "This view bundles its own copy of React, so it can’t run. {{value0}} will use the built-in view until the plugin is fixed.",
           "viewFilesMissing": "This view’s files are missing or unreadable. {{value0}} will use the built-in view until the plugin is fixed.",
-          "viewKitMismatch": "This view needs a newer chat view kit than this Quirky’s chat-view@{{value0}}. {{value1}} will use the built-in view until you update Quirky.",
           "viewLinked": "You linked this folder yourself, so Quirky asks once. Anyone who can write to it can change the code that runs.",
           "viewRow": "Chat view: {{value0}}",
           "viewScopeAgents": "{{value0}} chat tabs on this Mac.",
@@ -14077,7 +14079,8 @@
           "viewSeparate": "This is separate from the agent, which works in Quirky’s built-in chat view.",
           "viewTitle": "Let {{value0}} draw its own chats?",
           "viewWhere": "Where it shows",
-          "waiting": "Waiting"
+          "waiting": "Waiting",
+          "viewKitNeeded": "This view needs chat-view@{{value0}}. This Quirky has chat-view@{{value1}}. {{value2}} will use the built-in view until you update Quirky."
         },
         "PluginStopChatsDialog": {
           "title": "Stop running chats?",
@@ -14088,6 +14091,17 @@
           "stopAndRemove": "Stop and remove",
           "stopAndUnlink": "Stop and unlink",
           "stopAndDisallow": "Stop and disallow"
+        },
+        "PluginChatViews": {
+          "ownView": "Uses its own view unless you change it",
+          "title": "Chat views",
+          "description": "Choose which view draws each agent’s chat tabs on this Mac, including chats on remote hosts.",
+          "empty": "No plugin on this Mac adds a chat view. Every chat uses the built-in one.",
+          "browse": "Browse plugins",
+          "plugin": "plugin",
+          "viewFor": "Chat view for {{agent}}",
+          "pluginOption": "{{title}} (plugin)",
+          "others": "Avatar and paired phones always use their own views."
         }
       },
       "right": {
@@ -22867,6 +22881,30 @@
         "checking": "Checking whether your last message reached the agent…",
         "accepted": "Your last message reached the agent.",
         "absent": "The agent didn’t receive your last message. Send it again when you’re ready."
+      },
+      "pluginView": {
+        "menu": "View: {{name}}",
+        "builtIn": "Built-in",
+        "builtInForChat": "Built-in, for this chat",
+        "chooseForAgent": "Choose for all {{agent}} chats…",
+        "tryAgain": "Try again",
+        "review": "Review",
+        "turnOn": "Turn view on",
+        "details": "Details",
+        "opening": "Opening {{name}}’s chat view…",
+        "loadError": "{{name}}’s view couldn’t load",
+        "needsNewerQuirky": "{{name}}’s view needs a newer Quirky",
+        "bundledReact": "{{name}}’s view bundles its own copy of React",
+        "filesMissing": "{{name}}’s view is missing files",
+        "notAllowed": "{{name}}’s view isn’t allowed yet",
+        "declined": "You didn’t allow {{name}}’s view",
+        "changed": "{{name}}’s view changed since you allowed it",
+        "pluginOff": "The {{name}} plugin is off",
+        "crashed": "{{name}}’s chat view stopped working, so this chat moved to the built-in view. Nothing was lost.",
+        "froze": "The window froze while {{name}}’s chat view was open, so Quirky turned that view off.",
+        "crashedWindow": "The window stopped while {{name}}’s chat view was open, so Quirky turned that view off.",
+        "thisChatBuiltIn": "{{cause}}, so this chat uses the built-in view.",
+        "theseChatsBuiltIn": "{{cause}}, so these chats use the built-in view."
       }
     },
     "chatViewKit": {

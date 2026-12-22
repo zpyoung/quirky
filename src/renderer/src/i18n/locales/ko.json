@@ -12001,7 +12001,10 @@
             "install": "플러그인 설치",
             "permissions": "플러그인 권한",
             "logs": "플러그인 로그",
-            "development": "개발 플러그인"
+            "development": "개발 플러그인",
+            "chatViews": "채팅 보기",
+            "chatViewsDescription": "각 에이전트의 채팅 탭을 그릴 보기를 선택하세요.",
+            "chatView": "채팅 보기"
           }
         },
         "LinearAgentSkillGuide": {
@@ -12834,7 +12837,6 @@
           "viewAsksAgain": "보기의 코드가 바뀌면 Quirky가 다시 묻습니다.",
           "viewBundledReact": "이 보기는 자체 React 사본을 포함하고 있어 실행할 수 없습니다. 플러그인이 수정될 때까지 {{value0}}은(는) 기본 제공 보기를 사용합니다.",
           "viewFilesMissing": "이 보기의 파일이 없거나 읽을 수 없습니다. 플러그인이 수정될 때까지 {{value0}}은(는) 기본 제공 보기를 사용합니다.",
-          "viewKitMismatch": "이 보기에는 현재 Quirky의 chat-view@{{value0}}보다 최신인 채팅 보기 키트가 필요합니다. Quirky를 업데이트할 때까지 {{value1}}은(는) 기본 제공 보기를 사용합니다.",
           "viewLinked": "직접 연결한 폴더이므로 Quirky는 한 번만 묻습니다. 이 폴더에 쓸 수 있는 사람은 누구나 실행되는 코드를 바꿀 수 있습니다.",
           "viewRow": "채팅 보기: {{value0}}",
           "viewScopeAgents": "이 Mac의 {{value0}} 채팅 탭.",
@@ -12843,7 +12845,8 @@
           "viewSeparate": "이는 에이전트와 별개이며, 에이전트는 Quirky의 기본 제공 채팅 보기에서 작동합니다.",
           "viewTitle": "{{value0}}이(가) 자체 채팅을 그리도록 할까요?",
           "viewWhere": "표시 위치",
-          "waiting": "대기 중"
+          "waiting": "대기 중",
+          "viewKitNeeded": "이 보기에는 chat-view@{{value0}}이(가) 필요합니다. 현재 Quirky에는 chat-view@{{value1}}이(가) 있습니다. Quirky를 업데이트할 때까지 {{value2}}은(는) 기본 제공 보기를 사용합니다."
         },
         "PluginStopChatsDialog": {
           "title": "실행 중인 채팅을 중지할까요?",
@@ -12854,6 +12857,17 @@
           "stopAndRemove": "중지하고 제거",
           "stopAndUnlink": "중지하고 연결 해제",
           "stopAndDisallow": "중지하고 허용 해제"
+        },
+        "PluginChatViews": {
+          "ownView": "변경하지 않으면 자체 보기를 사용합니다",
+          "title": "채팅 보기",
+          "description": "이 Mac에서 각 에이전트의 채팅 탭을 그릴 보기를 선택하세요. 원격 호스트의 채팅도 포함됩니다.",
+          "empty": "이 Mac에는 채팅 보기를 추가하는 플러그인이 없습니다. 모든 채팅이 기본 제공 보기를 사용합니다.",
+          "browse": "플러그인 둘러보기",
+          "plugin": "플러그인",
+          "viewFor": "{{agent}}의 채팅 보기",
+          "pluginOption": "{{title}}(플러그인)",
+          "others": "Avatar와 페어링된 휴대전화는 항상 각자의 보기를 사용합니다."
         }
       },
       "right": {
@@ -20243,6 +20257,32 @@
     "chatViewKit": {
       "optionOn": "켜짐",
       "optionOff": "꺼짐"
+    },
+    "chatPlugin": {
+      "pluginView": {
+        "menu": "보기: {{name}}",
+        "builtIn": "기본 제공",
+        "builtInForChat": "이 채팅은 기본 제공 보기 사용",
+        "chooseForAgent": "모든 {{agent}} 채팅에 사용할 보기 선택…",
+        "tryAgain": "다시 시도",
+        "review": "검토",
+        "turnOn": "보기 켜기",
+        "details": "세부 정보",
+        "opening": "{{name}}의 채팅 보기를 여는 중…",
+        "loadError": "{{name}}의 보기를 불러오지 못했습니다",
+        "needsNewerQuirky": "{{name}}의 보기에는 더 최신 버전의 Quirky가 필요합니다",
+        "bundledReact": "{{name}}의 보기에 자체 React 사본이 포함되어 있습니다",
+        "filesMissing": "{{name}}의 보기에 파일이 누락되었습니다",
+        "notAllowed": "{{name}}의 보기가 아직 허용되지 않았습니다",
+        "declined": "{{name}}의 보기를 허용하지 않았습니다",
+        "changed": "{{name}}의 보기가 허용한 이후 변경되었습니다",
+        "pluginOff": "{{name}} 플러그인이 꺼져 있습니다",
+        "crashed": "{{name}}의 채팅 보기가 작동을 멈춰 이 채팅이 기본 제공 보기로 전환되었습니다. 손실된 내용은 없습니다.",
+        "froze": "{{name}}의 채팅 보기가 열려 있는 동안 창이 응답하지 않아 Quirky가 해당 보기를 껐습니다.",
+        "crashedWindow": "{{name}}의 채팅 보기가 열려 있는 동안 창이 중지되어 Quirky가 해당 보기를 껐습니다.",
+        "thisChatBuiltIn": "{{cause}}. 그래서 이 채팅은 기본 제공 보기를 사용합니다.",
+        "theseChatsBuiltIn": "{{cause}}. 그래서 이 채팅들은 기본 제공 보기를 사용합니다."
+      }
     }
   },
   "dashboardPopout": {

@@ -11996,7 +11996,10 @@
             "install": "instalar plugin",
             "permissions": "permisos de plugins",
             "logs": "registros de plugins",
-            "development": "plugins de desarrollo"
+            "development": "plugins de desarrollo",
+            "chatViews": "Vistas de chat",
+            "chatViewsDescription": "Elige qué vista dibuja las pestañas de chat de cada agente.",
+            "chatView": "vista de chat"
           }
         },
         "LinearAgentSkillGuide": {
@@ -12829,7 +12832,6 @@
           "viewAsksAgain": "Quirky volverá a preguntar si cambia el código de la vista.",
           "viewBundledReact": "Esta vista incluye su propia copia de React, así que no puede ejecutarse. {{value0}} usará la vista integrada hasta que se corrija el plugin.",
           "viewFilesMissing": "Faltan los archivos de esta vista o no se pueden leer. {{value0}} usará la vista integrada hasta que se corrija el plugin.",
-          "viewKitMismatch": "Esta vista necesita un kit de vista de chat más reciente que chat-view@{{value0}} de este Quirky. {{value1}} usará la vista integrada hasta que actualices Quirky.",
           "viewLinked": "Vinculaste esta carpeta tú mismo, así que Quirky pregunta una sola vez. Cualquiera que pueda escribir en ella puede cambiar el código que se ejecuta.",
           "viewRow": "Vista de chat: {{value0}}",
           "viewScopeAgents": "Pestañas de chat de {{value0}} en este Mac.",
@@ -12838,7 +12840,8 @@
           "viewSeparate": "Esto es independiente del agente, que funciona en la vista de chat integrada de Quirky.",
           "viewTitle": "¿Permitir que {{value0}} dibuje sus propios chats?",
           "viewWhere": "Dónde se muestra",
-          "waiting": "Pendiente"
+          "waiting": "Pendiente",
+          "viewKitNeeded": "Esta vista necesita chat-view@{{value0}}. Este Quirky tiene chat-view@{{value1}}. {{value2}} usará la vista integrada hasta que actualices Quirky."
         },
         "PluginStopChatsDialog": {
           "title": "¿Detener los chats en curso?",
@@ -12849,6 +12852,17 @@
           "stopAndRemove": "Detener y eliminar",
           "stopAndUnlink": "Detener y desvincular",
           "stopAndDisallow": "Detener y dejar de permitir"
+        },
+        "PluginChatViews": {
+          "ownView": "Usa su propia vista salvo que la cambies",
+          "title": "Vistas de chat",
+          "description": "Elige qué vista dibuja las pestañas de chat de cada agente en este Mac, incluidos los chats en hosts remotos.",
+          "empty": "Ningún plugin de este Mac añade una vista de chat. Todos los chats usan la integrada.",
+          "browse": "Explorar plugins",
+          "plugin": "plugin",
+          "viewFor": "Vista de chat para {{agent}}",
+          "pluginOption": "{{title}} (plugin)",
+          "others": "Avatar y los teléfonos emparejados siempre usan sus propias vistas."
         }
       },
       "right": {
@@ -20231,6 +20245,32 @@
     "chatViewKit": {
       "optionOn": "Activado",
       "optionOff": "Desactivado"
+    },
+    "chatPlugin": {
+      "pluginView": {
+        "menu": "Vista: {{name}}",
+        "builtIn": "Integrada",
+        "builtInForChat": "Integrada, para este chat",
+        "chooseForAgent": "Elegir para todos los chats de {{agent}}…",
+        "tryAgain": "Reintentar",
+        "review": "Revisar",
+        "turnOn": "Activar la vista",
+        "details": "Detalles",
+        "opening": "Abriendo la vista de chat de {{name}}…",
+        "loadError": "No se pudo cargar la vista de {{name}}",
+        "needsNewerQuirky": "La vista de {{name}} necesita una versión más reciente de Quirky",
+        "bundledReact": "La vista de {{name}} incluye su propia copia de React",
+        "filesMissing": "Faltan archivos de la vista de {{name}}",
+        "notAllowed": "La vista de {{name}} aún no está permitida",
+        "declined": "No permitiste la vista de {{name}}",
+        "changed": "La vista de {{name}} ha cambiado desde que la permitiste",
+        "pluginOff": "El plugin de {{name}} está desactivado",
+        "crashed": "La vista de chat de {{name}} dejó de funcionar, así que este chat pasó a la vista integrada. No se perdió nada.",
+        "froze": "La ventana se bloqueó mientras la vista de chat de {{name}} estaba abierta, así que Quirky desactivó esa vista.",
+        "crashedWindow": "La ventana se cerró inesperadamente mientras la vista de chat de {{name}} estaba abierta, así que Quirky desactivó esa vista.",
+        "thisChatBuiltIn": "{{cause}}, así que este chat usa la vista integrada.",
+        "theseChatsBuiltIn": "{{cause}}, así que estos chats usan la vista integrada."
+      }
     }
   },
   "dashboardPopout": {
