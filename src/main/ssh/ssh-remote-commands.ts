@@ -3,7 +3,7 @@ import {
   type RemoteInstallModel
 } from '../managed-server/install/remote-install-model'
 import type { RemoteHostPlatform } from './ssh-remote-platform'
-import { isWindowsRemoteHost, joinRemotePath, remoteDirname } from './ssh-remote-platform'
+import { isWindowsRemoteHost, joinRemotePath } from './ssh-remote-platform'
 import { powerShellCommand } from './ssh-remote-powershell'
 import { quotePowerShellLiteral as powerShellLiteral } from '../../shared/powershell-native-argument'
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
@@ -148,25 +148,5 @@ export function probeFileExistsCommand(host: RemoteHostPlatform, remotePath: str
   }
   return powerShellCommand(
     `if (Test-Path -LiteralPath ${powerShellLiteral(remotePath)} -PathType Leaf) { 'COMPLETE' } else { 'PARTIAL' }`
-  )
-}
-
-export function commandWithNodePath(
-  host: RemoteHostPlatform,
-  nodePath: string,
-  remoteDir: string,
-  command: string
-): string {
-  const nodeBinDir = remoteDirname(nodePath, host)
-  if (!isWindowsRemoteHost(host)) {
-    return `export PATH=${quotePosixShell(nodeBinDir)}:$PATH && cd ${quotePosixShell(remoteDir)} && ${command}`
-  }
-  const windowsNodeBinDir = nodeBinDir.replace(/\//g, '\\')
-  return powerShellCommand(
-    [
-      `$env:PATH = ${powerShellLiteral(windowsNodeBinDir)} + ';' + $env:PATH`,
-      `Set-Location -ErrorAction Stop -LiteralPath ${powerShellLiteral(remoteDir)}`,
-      command
-    ].join('; ')
   )
 }

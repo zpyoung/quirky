@@ -108,10 +108,6 @@ vi.mock('../ipc/ssh/ssh-ipc-context', () => ({
 vi.mock('../ipc/ssh/ssh-managed-port-forward-restore', () => ({
   forgetPortForwardRestoreState: vi.fn()
 }))
-vi.mock('../ssh/legacy-relay/legacy-relay-bridge-registry', () => ({
-  forgetLegacyRelayTarget: vi.fn(),
-  stopLegacyRelayBridge: vi.fn()
-}))
 vi.mock('../managed-server/lifecycle/quirkyd-managed-tunnel', () => ({
   closeQuirkydManagedTunnelsForTarget: vi.fn(async () => {})
 }))

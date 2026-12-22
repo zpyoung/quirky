@@ -189,11 +189,7 @@ export function prepareTerminalPaneMount(
     linkProviderDisposablesRef: refs.linkProviderDisposablesRef,
     pathExistsCache,
     getRuntimeEnvironmentIdForPane: (paneId) =>
-      resolveTerminalLinkRuntimeEnvironmentId(
-        paneTransports.get(paneId),
-        useAppStore.getState(),
-        deps.worktreeId
-      ),
+      resolveTerminalLinkRuntimeEnvironmentId(paneTransports.get(paneId)),
     getRuntimeTerminalHandleForPane: (id) => resolveTerminalRuntimeHandle(paneTransports.get(id)),
     getLinkActionContext,
     sourceTabId: deps.tabId

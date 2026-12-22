@@ -245,7 +245,6 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
       resolveStructuredWorkerAuthority(handle, this.getOrchestrationDbIfAvailable?.() ?? null)
         ?.identity.paneKey ??
       this.getPaneKeyForTerminalHandle(handle) ??
-      this.getOrchestrationCompatibilitySshTerminal(handle)?.paneKey ??
       null
     )
   }
@@ -268,7 +267,7 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
     try {
       const leaf = this.resolveLiveLeafForHandle(handle)
       if (!leaf?.ptyId) {
-        return this.getOrchestrationCompatibilitySshTerminal(handle)?.paneKey ?? null
+        return null
       }
       const pty = this.ptysById.get(leaf.ptyId)
       return pty?.connected === false ? null : this.getPaneKeyForTerminalHandle(handle)

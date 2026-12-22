@@ -3,9 +3,6 @@ import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/runtime-terminal-str
 import { parseRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
 import type { PtyTransport } from './pty-transport-types'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/resolve-owner'
-import type { WorktreeOperationRouteState } from '@/lib/worktree-operation-route'
-import { legacyRelayBridgedPane } from './legacy-relay-bridge-panes'
 
 type OwnerTransport = Pick<PtyTransport, 'getPtyId' | 'getRuntimeEnvironmentId' | 'getConnectionId'>
 
@@ -56,18 +53,8 @@ export function resolveTerminalRuntimeHandle(
 
 /** The paired server holding the files a pane prints, or `null` for this app's own lookup. */
 export function resolveTerminalLinkRuntimeEnvironmentId(
-  transport: OwnerTransport | null | undefined,
-  state: WorktreeOperationRouteState,
-  worktreeId: string
+  transport: OwnerTransport | null | undefined
 ): string | null {
   const owner = resolveTerminalHttpLinkSourceOwner(transport)
-  if (owner.kind === 'runtime') {
-    return owner.runtimeEnvironmentId
-  }
-  const ptyId = transport?.getPtyId() ?? null
-  // Why: the legacy relay bridge reports no server for a relay-era pane, yet the pane runs on the
-  // host whose server now owns its workspace, so its paths exist there and not on this computer.
-  return ptyId && legacyRelayBridgedPane(ptyId)
-    ? runtimeEnvironmentIdUnlessTwin(state, worktreeId)
-    : null
+  return owner.kind === 'runtime' ? owner.runtimeEnvironmentId : null
 }

@@ -12,17 +12,12 @@ type RelayArtifact = {
   windowsOnly?: boolean
   /** Present only when the build could produce it, so an install never required it. */
   optional?: boolean
-  /**
-   * Forked by the relay daemon as a long-lived child of its own: relay infrastructure, never
-   * user work. See relay-daemon-service-children.ts.
-   */
-  daemonServiceChild?: boolean
 }
 
 const RELAY_ARTIFACTS: readonly RelayArtifact[] = [
   { filename: 'relay.js' },
-  { filename: 'relay-watcher.js', daemonServiceChild: true },
-  { filename: 'relay-ai-vault-service.js', daemonServiceChild: true },
+  { filename: 'relay-watcher.js' },
+  { filename: 'relay-ai-vault-service.js' },
   { filename: OPENCODE_SQLITE_READER_FILENAME },
   { filename: 'managed-hook-runtime.js' },
   { filename: 'wsl-transcript-fs-process-entry.js' },
@@ -31,14 +26,6 @@ const RELAY_ARTIFACTS: readonly RelayArtifact[] = [
   { filename: 'node-pty-1.1.0-master-cloexec-patch.cjs' },
   { filename: QUIRKYD_WINDOWS_PROCESS_TREE_FILENAME, windowsOnly: true, optional: true }
 ]
-
-/**
- * The daemon's own service children, by entry filename. Anything else under a relay pid is
- * either user work or unidentified, and both keep the relay unreapable.
- */
-export const RELAY_DAEMON_SERVICE_ENTRY_FILENAMES: readonly string[] = RELAY_ARTIFACTS.filter(
-  (artifact) => artifact.daemonServiceChild
-).map((artifact) => artifact.filename)
 
 export const RELAY_VERSION_FILENAME = '.version'
 

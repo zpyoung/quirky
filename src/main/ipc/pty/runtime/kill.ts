@@ -15,11 +15,6 @@ import {
   PtyRetirementWithoutProof,
   type PtyRetirementEvidence
 } from '../../../pty-exit-proof'
-import {
-  closeLegacyRelayPane,
-  isLegacyRelayBridgedPty,
-  stopLegacyRelayPaneAndWait
-} from '../../../ssh/legacy-relay/legacy-relay-bridge-registry'
 
 // Bounds the wait for an observed exit to reach the runtime record when the caller set no deadline.
 const OBSERVED_EXIT_RECORD_WAIT_MS = 10_000
@@ -47,25 +42,6 @@ export function publishSyntheticExit(
   deps.sendPtyExitToRenderer({ id: ptyId, code, ...(incarnationId ? { incarnationId } : {}) })
 }
 
-/**
- * COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay's shell stops through the
- * bridge, which retires its lease only on the relay's proof; tombstoning it here would orphan it.
- * Every stop route checks this first, before reading the (absent) SSH provider. A reversible stop
- * is refused: the bridge's recorded stop would outlive it and kill a shell the pane wakes back to.
- */
-export function stopLegacyRelayBridgedPty(
-  ptyId: string,
-  connectionId: string | null,
-  reversible = false
-): Promise<unknown> | null {
-  if (!connectionId || !isLegacyRelayBridgedPty(ptyId)) {
-    return null
-  }
-  return reversible
-    ? Promise.reject(new Error('legacy_relay_bridged_pty_cannot_sleep'))
-    : closeLegacyRelayPane(ptyId)
-}
-
 export function killPtyFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
@@ -80,9 +56,6 @@ export function killPtyFromRuntimeController(
   } = deps
   runtime?.markPtyStopRequested?.(ptyId)
   const connectionId = getPtySshConnectionId(ptyId)
-  if (stopLegacyRelayBridgedPty(ptyId, connectionId)) {
-    return true
-  }
   // Why: close runtime tails without clearing provider ownership, so
   // a retry can still target a PTY that survived the failed shutdown.
   const reportStopFailure = (err: unknown, incarnationId: string | undefined): void => {
@@ -184,8 +157,7 @@ export function retireRejectedPtyFromRuntimeController(
 }
 
 /**
- * Deliberately records no undelivered-stop intent, unlike `killPtyFromRuntimeController`, except
- * the legacy relay bridge's for a non-reversible stop (the tab is given up for good).
+ * Deliberately records no undelivered-stop intent, unlike `killPtyFromRuntimeController`.
  *
  * Only a caller that gives the PTY up for good may leave a replayable kill order behind. This one
  * hands its failures back instead: worktree sleep marks these stops reversible and leaves the pane
@@ -206,25 +178,6 @@ export async function stopAndWaitPtyFromRuntimeController(
   } = deps
   runtime?.markPtyStopRequested?.(ptyId)
   const connectionId = getPtySshConnectionId(ptyId)
-  if (connectionId && isLegacyRelayBridgedPty(ptyId)) {
-    // A reversible stop must not leave the bridge's durable stop behind, so the pane stays live.
-    if (opts?.keepHistory) {
-      return false
-    }
-    const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
-    const deadline = opts?.deadlineMs ?? Date.now() + OBSERVED_EXIT_RECORD_WAIT_MS
-    const stopped = await Promise.race([
-      stopLegacyRelayPaneAndWait(ptyId, deadline),
-      delay(Math.max(1, deadline - Date.now())).then(() => null)
-    ])
-    if (stopped) {
-      // The bridge retired the lease and holds no pane. An exit it saw already reached the runtime.
-      const proof = PtyExitProof.from('absent', stoppingIncarnationId)
-      const publishTo = stopped === 'reported' ? { ...deps, runtime: undefined } : deps
-      publishSyntheticExit(publishTo, ptyId, 0, finishPtyShutdown(ptyId, null, store, proof), proof)
-    }
-    return stopped !== null
-  }
   // Why: destructive teardown threads one absolute deadline through every await
   // below; each RPC leaf converts it to the remaining time when it issues, so
   // sequential RPCs share the budget and cannot overrun the sweep deadline.

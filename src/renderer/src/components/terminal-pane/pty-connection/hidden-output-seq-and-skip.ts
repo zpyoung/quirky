@@ -108,9 +108,7 @@ export function bindHiddenOutputSeqAndSkip(session: ConnectPanePtySession): void
       session.revokeHiddenGraphicsAfterGap(ptyId)
     }
     const graphicsGap = hasHiddenGraphicsOutputGap(session.transport, ptyId)
-    if (!graphicsGap || ptyId !== session.legacyRelayBridgePtyId) {
-      session.markHiddenOutputRestoreNeeded()
-    }
+    session.markHiddenOutputRestoreNeeded()
     return graphicsGap
   }
 

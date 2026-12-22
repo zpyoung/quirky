@@ -19,7 +19,7 @@ import {
   type ResolvedPtyHost
 } from '../provider/registry'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
-import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
+import { publishSyntheticExit } from '../runtime/kill'
 import { PtyExitProof, PtyRetirementWithoutProof } from '../../../pty-exit-proof'
 
 export type PtyKillIpcDeps = {
@@ -93,11 +93,6 @@ async function stopRendererOwnedPtyProcess(
   const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
   runtime?.markPtyStopRequested?.(args.id)
   const connectionId = getPtySshConnectionId(args.id)
-  const bridgedStop = stopLegacyRelayBridgedPty(args.id, connectionId, args.keepHistory === true)
-  if (bridgedStop) {
-    await bridgedStop
-    return
-  }
   // Why: wait for daemon startup before selecting the local provider, else a fallback shutdown falsely succeeds and orphans a restored daemon PTY (#7742).
   const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(args.id))
   if (startupPromise) {

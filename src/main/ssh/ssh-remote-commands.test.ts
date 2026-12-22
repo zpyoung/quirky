@@ -20,7 +20,6 @@ import {
   tryStealInstallLockCommand
 } from '../managed-server/install/remote-install-lock-commands'
 import {
-  commandWithNodePath,
   listRemoteInstallBaseDirsCommand,
   MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES,
   moveRemoteTreeCommand,
@@ -320,19 +319,6 @@ describe('ssh remote command builders', () => {
       }
     }
   )
-
-  it('prepends the Windows node bin directory to PATH with native separators', () => {
-    const script = decodePowerShellCommand(
-      commandWithNodePath(
-        windows,
-        'C:/Program Files/nodejs/node.exe',
-        'C:/Users/me/.quirky-remote/relay-0.1.0',
-        "'READY'"
-      )
-    )
-
-    expect(script).toContain("$env:PATH = 'C:\\Program Files\\nodejs' + ';' + $env:PATH")
-  })
 
   it('keeps the Windows install-lock try/catch parseable', () => {
     const script = decodePowerShellCommand(
@@ -652,19 +638,4 @@ describe('ssh remote command builders', () => {
       }
     }
   )
-
-  it('makes Windows remote directory changes fail before running scoped commands', () => {
-    const nodeScopedCommand = decodePowerShellCommand(
-      commandWithNodePath(
-        windows,
-        'C:/Program Files/nodejs/node.exe',
-        'C:/Users/me/.quirky-remote/relay-0.1.0',
-        "'READY'"
-      )
-    )
-
-    expect(nodeScopedCommand).toContain(
-      "Set-Location -ErrorAction Stop -LiteralPath 'C:/Users/me/.quirky-remote/relay-0.1.0'"
-    )
-  })
 })

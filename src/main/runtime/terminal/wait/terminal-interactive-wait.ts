@@ -190,7 +190,7 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
       return `${pty.ptyId}:${pty.incarnationId}`
     }
     if (!record?.ptyId) {
-      return this.getOrchestrationCompatibilitySshTerminal(handle)?.processIncarnation ?? null
+      return null
     }
     // Why: legacy providers may omit process incarnation; retain the prior restart-degraded fence.
     return `${this.runtimeId}:${record.ptyId}:${record.ptyGeneration}`

@@ -1,6 +1,6 @@
 /** A `pty.shutdown` a relay-era client issued to an SSH host and could not confirm, carried on its
- *  `SshRemotePtyLease`. This build records and replays one only through the legacy relay bridge,
- *  for a closed tab whose older relay still runs its shell; a downgraded build replays it too. */
+ *  `SshRemotePtyLease`. This build neither records nor replays one; it carries what an older build
+ *  saved, so a downgraded build still can. */
 export type SshPendingPtyKill = {
   requestedAt: number
   /** The host-minted PTY incarnation this kill was aimed at, and the fence.
@@ -18,7 +18,7 @@ export type SshPendingPtyKill = {
 
 /** Whether a relay PTY id names exactly one process: current relays mint `pty2:<epoch>:<n>` with a
  *  fresh epoch per start, so the id never recurs. Legacy `pty-N` ids restart at 1. */
-export function isEpochScopedRelayPtyId(relayPtyId: string): boolean {
+function isEpochScopedRelayPtyId(relayPtyId: string): boolean {
   return relayPtyId.startsWith('pty2:')
 }
 

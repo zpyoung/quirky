@@ -1,6 +1,5 @@
 import type { SshConnectionCallbacks } from '../../ssh/connection/ssh-connection-callbacks'
 import type { SshConnectionState } from '../../../shared/ssh-types'
-import { isSshHostCensusInFlight } from '../../ssh/connection/ssh-connection-attribution'
 import {
   clearSshCredentialDeclined,
   isSshCredentialDeclined
@@ -25,10 +24,7 @@ export function handleSshConnectionStateChange(targetId: string, state: SshConne
   if (testingTargets.has(targetId)) {
     return
   }
-  if (
-    state.status === 'connected' &&
-    (connectInFlight.has(targetId) || isSshHostCensusInFlight(targetId))
-  ) {
+  if (state.status === 'connected' && connectInFlight.has(targetId)) {
     // Why: the raw transport reaches 'connected' while the connect is still deciding the host's
     // server; forwarding it would let the renderer treat the host as up before anything serves it.
     broadcastSshState(getCurrentMainWindow, targetId, {
