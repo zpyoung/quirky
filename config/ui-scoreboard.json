@@ -558,6 +558,34 @@
       "runId": 49676259828,
       "specs": ["tests/e2e/chat-release.spec.ts"],
       "artifacts": ["e2e-build-out"]
+    },
+    {
+      "id": "settings-and-work-item-surfaces",
+      "sourceSha": "4d7fdf91de418779f363ab81c3aba8a2cf6f6ceb",
+      "runId": 50978883041,
+      "specs": [
+        "tests/e2e/github-work-item-surfaces.spec.ts",
+        "tests/e2e/hosted-review-files.spec.ts",
+        "tests/e2e/github-project-board.spec.ts",
+        "tests/e2e/tasks-page.spec.ts",
+        "tests/e2e/tasks-integration-regressions.spec.ts",
+        "tests/e2e/github-created-issue-start-prefill.spec.ts",
+        "tests/e2e/repro-7732-gitlab-checks-job-details.spec.ts",
+        "tests/e2e/linear-issue-view-persistence.spec.ts",
+        "tests/e2e/linear-private-images.spec.ts",
+        "tests/e2e/linear-filter-chip-labels.spec.ts",
+        "tests/e2e/jira-panel-layout.spec.ts",
+        "tests/e2e/settings-search-responsiveness.spec.ts",
+        "tests/e2e/settings-search-shortcuts-pane.spec.ts",
+        "tests/e2e/settings-agent-awake.spec.ts",
+        "tests/e2e/settings-display-name-ime.spec.ts",
+        "tests/e2e/settings-integration-dialog-dismiss.spec.ts",
+        "tests/e2e/settings-skill-detection.spec.ts",
+        "tests/e2e/app-theme-appearance.spec.ts",
+        "tests/e2e/terminal-limit-settings.spec.ts",
+        "tests/e2e/diff-word-wrap.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
