@@ -1,6 +1,9 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import type { MobileFilePreviewRouteState } from './mobile-file-preview-route'
@@ -11,7 +14,6 @@ vi.mock('../transport/host-client-hooks', () => ({
   useForceReconnect: () => null,
   useHostClient: () => ({ client: connection.client, state: 'connected', clientId: null })
 }))
-vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Save: 'Icon' }))
 vi.mock('../navigation/route-handoff', () => ({
   useRouteHandoff: () => ({ back() {}, canGoBack: () => false, push() {} })
 }))
@@ -25,25 +27,16 @@ vi.mock('./MobileFilePreviewSourceText', () => ({
   MobileFilePreviewSourceText: 'MobileFilePreviewSourceText'
 }))
 
-function findByHostType(root: ReactTestInstance, type: string): ReactTestInstance {
-  return root.find((node) => String(node.type) === type)
-}
-
-function deferred() {
-  let resolve: (reply: RpcResponse) => void = () => {}
-  let reject: (error: Error) => void = () => {}
-  const promise = new Promise<RpcResponse>((done, fail) => {
-    resolve = done
-    reject = fail
-  })
-  return { promise, resolve, reject }
-}
-function ok(result: unknown): RpcResponse {
-  return { id: 'preview', ok: true, result, _meta: { runtimeId: 'host' } }
-}
 function content(text: string): RpcResponse {
-  return ok({ content: text, truncated: false, byteLength: text.length })
+  return rpcOk({ content: text, truncated: false, byteLength: text.length })
 }
+const expired = rpcFail('terminal_file_grant_expired', 'terminal_file_grant_expired')
+const regranted = (absolutePath: string): RpcResponse =>
+  rpcOk({
+    exists: true,
+    isDirectory: false,
+    openTarget: { kind: 'absolute-file', absolutePath, grantId: 'new-grant' }
+  })
 function route(path: string, terminalArtifact = false): MobileFilePreviewRouteState {
   return {
     ok: true,
@@ -65,65 +58,53 @@ function route(path: string, terminalArtifact = false): MobileFilePreviewRouteSt
 
 let renderer: ReactTestRenderer | null = null
 afterEach(() => {
-  act(() => renderer?.unmount())
   renderer = null
   connection.client = null
 })
 
-async function mount() {
-  const reads: { method: string; params: unknown; reply: ReturnType<typeof deferred> }[] = []
-  const client: RpcClient = {
-    sendRequest: vi.fn((method: string, params?: unknown) => {
-      const reply = deferred()
-      reads.push({ method, params, reply })
-      return reply.promise
-    }),
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport() {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground() {},
-    close() {}
-  }
+/** A preview whose every request stays pending until the test answers it by index. */
+function mount() {
+  const reads: ReturnType<typeof deferredPromise<RpcResponse>>[] = []
+  const client = rpcTestClient(() => {
+    const reply = deferredPromise<RpcResponse>()
+    reads.push(reply)
+    return reply.promise
+  })
   connection.client = client
   return {
-    reads,
+    sent: client.sendRequest,
     async open(next: MobileFilePreviewRouteState) {
-      await act(async () => {
-        if (renderer) {
-          renderer.update(createElement(MobileFilePreviewScreen, { route: next }))
-        } else {
-          renderer = create(createElement(MobileFilePreviewScreen, { route: next }))
-        }
-      })
+      const element = createElement(MobileFilePreviewScreen, { route: next })
+      if (renderer) {
+        await act(async () => renderer?.update(element))
+      } else {
+        renderer = await mountTreeAsync(element)
+      }
     },
+    answer: (index: number, reply: RpcResponse) => act(async () => reads[index]!.resolve(reply)),
+    fail: (index: number, error: Error) => act(async () => reads[index]!.reject(error)),
     currentText() {
       if (!renderer) {
         throw new Error('Preview did not mount')
       }
-      return findByHostType(renderer.root, 'MobileFilePreviewSourceText').props.content
+      return renderer.root.find((node) => String(node.type) === 'MobileFilePreviewSourceText').props
+        .content
     }
   }
 }
 
 describe('file preview read ownership', () => {
   it('keeps the replacement file when a departed file read rejects later', async () => {
-    const preview = await mount()
+    const preview = mount()
     await preview.open(route('old.txt'))
     await preview.open(route('new.txt'))
-    expect(preview.reads.map(({ params }) => params)).toEqual([
+    expect(preview.sent.mock.calls.map(([, params]) => params)).toEqual([
       { worktree: 'id:folder:/repo', relativePath: 'old.txt' },
       { worktree: 'id:folder:/repo', relativePath: 'new.txt' }
     ])
-    await act(async () => {
-      preview.reads[1]!.reply.resolve(content('New file contents'))
-    })
+    await preview.answer(1, content('New file contents'))
     expect(preview.currentText()).toBe('New file contents')
-    await act(async () => {
-      preview.reads[0]!.reply.reject(new Error('Old file disconnected'))
-    })
+    await preview.fail(0, new Error('Old file disconnected'))
     expect(JSON.stringify(renderer?.toJSON())).not.toContain(
       'Unable to reach the desktop filesystem'
     )
@@ -131,90 +112,39 @@ describe('file preview read ownership', () => {
   })
 
   it('does not replace the current source when an old terminal grant refresh finishes', async () => {
-    const preview = await mount()
+    const preview = mount()
     await preview.open(route('/tmp/old.txt', true))
-    await act(async () => {
-      preview.reads[0]!.reply.resolve({
-        id: 'expired',
-        ok: false,
-        error: { code: 'terminal_file_grant_expired', message: 'terminal_file_grant_expired' }
-      })
-    })
-    expect(preview.reads[1]!.method).toBe('files.resolveTerminalPath')
+    await preview.answer(0, expired)
+    expect(preview.sent.mock.calls[1]![0]).toBe('files.resolveTerminalPath')
     await preview.open(route('new.txt'))
-    await act(async () => {
-      preview.reads[2]!.reply.resolve(content('New file contents'))
-    })
-    await act(async () => {
-      preview.reads[1]!.reply.resolve(
-        ok({
-          exists: true,
-          isDirectory: false,
-          openTarget: { kind: 'absolute-file', absolutePath: '/tmp/old.txt', grantId: 'new-grant' }
-        })
-      )
-    })
-    expect(preview.reads).toHaveLength(3)
+    await preview.answer(2, content('New file contents'))
+    await preview.answer(1, regranted('/tmp/old.txt'))
+    expect(preview.sent).toHaveBeenCalledTimes(3)
     expect(preview.currentText()).toBe('New file contents')
     expect(JSON.stringify(renderer?.toJSON())).not.toContain('Unable to load preview')
   })
 
   it('does not request a grant for a source retired before its refusal arrives', async () => {
-    const preview = await mount()
+    const preview = mount()
     await preview.open(route('/tmp/old.txt', true))
     await preview.open(route('new.txt'))
-    await act(async () => {
-      preview.reads[1]!.reply.resolve(content('New file contents'))
-    })
-    await act(async () => {
-      preview.reads[0]!.reply.resolve({
-        id: 'expired',
-        ok: false,
-        error: {
-          code: 'terminal_file_grant_expired',
-          message: 'terminal_file_grant_expired'
-        }
-      })
-    })
-    expect(preview.reads).toHaveLength(2)
+    await preview.answer(1, content('New file contents'))
+    await preview.answer(0, expired)
+    expect(preview.sent).toHaveBeenCalledTimes(2)
     expect(preview.currentText()).toBe('New file contents')
   })
 
   it('still recovers a current terminal artifact grant and exposes its editable content', async () => {
-    const preview = await mount()
+    const preview = mount()
     await preview.open(route('/tmp/current.txt', true))
-    await act(async () => {
-      preview.reads[0]!.reply.resolve({
-        id: 'expired',
-        ok: false,
-        error: {
-          code: 'terminal_file_grant_expired',
-          message: 'terminal_file_grant_expired'
-        }
-      })
-    })
-    await act(async () => {
-      preview.reads[1]!.reply.resolve(
-        ok({
-          exists: true,
-          isDirectory: false,
-          openTarget: {
-            kind: 'absolute-file',
-            absolutePath: '/tmp/current.txt',
-            grantId: 'new-grant'
-          }
-        })
-      )
-    })
-    const recoveredReads = preview.reads.slice(2)
-    expect(recoveredReads).toHaveLength(1)
-    expect(recoveredReads[0]!.params).toMatchObject({
+    await preview.answer(0, expired)
+    await preview.answer(1, regranted('/tmp/current.txt'))
+    expect(preview.sent).toHaveBeenCalledTimes(3)
+    expect(preview.sent.mock.calls[2]![1]).toMatchObject({
       absolutePath: '/tmp/current.txt',
       grantId: 'new-grant'
     })
-    await act(async () => {
-      recoveredReads[0]!.reply.resolve(content('Recovered editable contents'))
-    })
+    await preview.answer(2, content('Recovered editable contents'))
     const input = renderer?.root.findByProps({ accessibilityLabel: 'current.txt editor' })
     expect(input?.props.value).toBe('Recovered editable contents')
   })

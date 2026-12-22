@@ -1,6 +1,9 @@
 import { createElement, useState, type ReactNode } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import { MobileFilePreviewScreen } from './MobileFilePreviewScreen'
 import type { MobileFilePreviewRouteState } from './mobile-file-preview-route'
 
@@ -9,7 +12,6 @@ const transport = vi.hoisted(() => ({
   leave: () => {},
   refuseBack: false
 }))
-vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Save: 'Icon' }))
 vi.mock('../navigation/route-handoff', () => ({
   useRouteHandoff: () => ({ back: () => transport.leave() })
 }))
@@ -28,10 +30,6 @@ vi.mock('./MobileFileMediaPreview', () => ({ MobileFileMediaPreview: () => null 
 vi.mock('./MobileFileMarkdownPreview', () => ({ MobileFileMarkdownPreview: () => null }))
 vi.mock('./MobileFilePreviewSourceText', () => ({ MobileFilePreviewSourceText: () => null }))
 
-function findAllByHostType(node: ReactTestInstance, type: string): ReactTestInstance[] {
-  return node.findAll((candidate) => String(candidate.type) === type)
-}
-
 const route = {
   ok: true,
   params: {
@@ -45,20 +43,37 @@ const route = {
   }
 } as const
 
-function accepted(result: unknown) {
-  return { id: 'reply', ok: true, result, _meta: { runtimeId: 'desktop' } }
-}
 function text(content: string) {
-  return accepted({ content, truncated: false, byteLength: content.length })
+  return rpcOk({ content, truncated: false, byteLength: content.length })
 }
-function deferred() {
-  let resolve!: (value: unknown) => void
-  const promise = new Promise<unknown>((done) => {
-    resolve = done
+const regranted = rpcOk({
+  exists: true,
+  isDirectory: false,
+  openTarget: { kind: 'absolute-file', absolutePath: '/project/draft.txt', grantId: 'fresh' }
+})
+const staleGrant = rpcFail('terminal_file_grant_stale', 'terminal_file_grant_stale')
+
+/** The desktop: a read answers by its ordinal, a write and a grant refresh are accepted. */
+function desktop(replies: {
+  read?: (ordinal: number) => unknown
+  write?: unknown
+  regrant?: unknown
+}) {
+  let reads = 0
+  transport.sendRequest.mockImplementation(async (method) => {
+    if (method === 'files.readTerminalArtifact') {
+      return replies.read?.(++reads) ?? text('Original')
+    }
+    if (method === 'files.resolveTerminalPath') {
+      return replies.regrant ?? regranted
+    }
+    return replies.write ?? rpcOk({ ok: true })
   })
-  return { promise, resolve }
 }
-let renderer: ReactTestRenderer | null = null
+const sent = () => transport.sendRequest.mock.calls.map(([method]) => method)
+const READ = 'files.readTerminalArtifact'
+
+let renderer: ReactTestRenderer
 function Session({ target = route }: { target?: MobileFilePreviewRouteState }) {
   const [open, setOpen] = useState(true)
   transport.leave = () => {
@@ -68,234 +83,131 @@ function Session({ target = route }: { target?: MobileFilePreviewRouteState }) {
   }
   return open ? createElement(MobileFilePreviewScreen, { route: target }) : null
 }
-function root() {
-  if (!renderer) {
-    throw new Error('preview not mounted')
-  }
-  return renderer.root
+function hosts(node: ReactTestInstance, type: string) {
+  return node.findAll((candidate) => String(candidate.type) === type)
 }
 function labeled(label: string) {
-  return findAllByHostType(root(), 'Pressable').find(
-    (node) => node.props.accessibilityLabel === label
-  )!
+  return hosts(renderer.root, 'Pressable').find((node) => node.props.accessibilityLabel === label)!
 }
-function texts() {
-  return findAllByHostType(root(), 'Text').map((node) => node.props.children)
-}
+const inputs = () => hosts(renderer.root, 'TextInput')
+const type = (draft: string) => act(() => inputs()[0].props.onChangeText(draft))
+const pressBack = () => act(() => labeled('Back to files').props.onPress())
 async function pressDiscard() {
-  act(() => labeled('Back to files').props.onPress())
-  const button = findAllByHostType(root(), 'Pressable').find((node) =>
-    findAllByHostType(node, 'Text').some((label) => label.props.children === 'Discard')
+  pressBack()
+  const button = hosts(renderer.root, 'Pressable').find((node) =>
+    hosts(node, 'Text').some((label) => label.props.children === 'Discard')
   )
   expect(button).toBeDefined()
   await act(async () => button?.props.onPress())
 }
 async function discard() {
   await pressDiscard()
-  expect(findAllByHostType(root(), 'TextInput')).toHaveLength(0)
+  expect(inputs()).toHaveLength(0)
 }
 async function editAndSave() {
-  await act(async () => {
-    renderer = create(createElement(Session))
-  })
-  act(() => findAllByHostType(root(), 'TextInput')[0].props.onChangeText('Discarded draft'))
+  renderer = await mountTreeAsync(createElement(Session))
+  type('Discarded draft')
   act(() => labeled('Save terminal artifact').props.onPress())
 }
 beforeEach(() => {
   transport.sendRequest.mockReset()
   transport.refuseBack = false
 })
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
 
 describe('file saves after the preview document is discarded', () => {
+  /** The read before a write stays pending until the test answers it. */
+  function pendingVerification() {
+    const verification = deferredPromise<unknown>()
+    desktop({ read: (ordinal) => (ordinal === 1 ? undefined : verification.promise) })
+    return () => act(async () => verification.resolve(text('Original')))
+  }
+
   it('does not start a write after its pending base verification returns', async () => {
-    const verification = deferred()
-    let reads = 0
-    transport.sendRequest.mockImplementation(async (method) =>
-      method === 'files.readTerminalArtifact'
-        ? ++reads === 1
-          ? text('Original')
-          : verification.promise
-        : accepted({ ok: true })
-    )
+    const verify = pendingVerification()
     await editAndSave()
-    expect(reads).toBe(2)
+    expect(sent()).toEqual([READ, READ])
     await discard()
-    await act(async () => verification.resolve(text('Original')))
-    expect(transport.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'files.readTerminalArtifact',
-      'files.readTerminalArtifact'
-    ])
+    await verify()
+    expect(sent()).toEqual([READ, READ])
   })
 
   it('does not write a departed document after the route opens a different file', async () => {
-    const verification = deferred()
-    let reads = 0
-    transport.sendRequest.mockImplementation(async (method) =>
-      method === 'files.readTerminalArtifact'
-        ? ++reads === 2
-          ? verification.promise
-          : text(reads === 1 ? 'Original' : 'New file')
-        : accepted({ ok: true })
-    )
+    const verification = deferredPromise<unknown>()
+    desktop({
+      read: (ordinal) =>
+        ordinal === 2 ? verification.promise : text(ordinal === 1 ? 'Original' : 'New file')
+    })
     await editAndSave()
-    await act(async () =>
-      renderer?.update(
-        createElement(Session, {
-          target: { ...route, params: { ...route.params, absolutePath: '/project/new.txt' } }
-        })
-      )
-    )
+    const target = { ...route, params: { ...route.params, absolutePath: '/project/new.txt' } }
+    await act(async () => renderer.update(createElement(Session, { target })))
     await act(async () => verification.resolve(text('Original')))
-    expect(findAllByHostType(root(), 'TextInput')[0].props.value).toBe('New file')
-    expect(transport.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'files.readTerminalArtifact',
-      'files.readTerminalArtifact',
-      'files.readTerminalArtifact'
-    ])
+    expect(inputs()[0].props.value).toBe('New file')
+    expect(sent()).toEqual([READ, READ, READ])
   })
 
   it('does not continue verification after an in-flight grant refresh returns to a discarded document', async () => {
-    const grant = deferred()
-    let reads = 0
-    transport.sendRequest.mockImplementation(async (method) =>
-      method === 'files.readTerminalArtifact'
-        ? ++reads === 1
-          ? text('Original')
-          : {
-              id: 'old-grant',
-              ok: false,
-              error: { code: 'terminal_file_grant_stale', message: 'terminal_file_grant_stale' }
-            }
-        : method === 'files.resolveTerminalPath'
-          ? grant.promise
-          : accepted({ ok: true })
-    )
+    const grant = deferredPromise<unknown>()
+    desktop({
+      read: (ordinal) => (ordinal === 1 ? undefined : staleGrant),
+      regrant: grant.promise
+    })
     await editAndSave()
     await act(async () => {})
-    expect(transport.sendRequest.mock.calls.at(-1)?.[0]).toBe('files.resolveTerminalPath')
+    expect(sent().at(-1)).toBe('files.resolveTerminalPath')
     await discard()
-    await act(async () =>
-      grant.resolve(
-        accepted({
-          exists: true,
-          isDirectory: false,
-          openTarget: {
-            kind: 'absolute-file',
-            absolutePath: '/project/draft.txt',
-            grantId: 'fresh'
-          }
-        })
-      )
-    )
-    expect(transport.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'files.readTerminalArtifact',
-      'files.readTerminalArtifact',
-      'files.resolveTerminalPath'
-    ])
+    await act(async () => grant.resolve(regranted))
+    expect(sent()).toEqual([READ, READ, 'files.resolveTerminalPath'])
   })
 
   it('lets an already-issued write settle without starting a recovery write', async () => {
-    const write = deferred()
-    transport.sendRequest.mockImplementation(async (method) =>
-      method === 'files.readTerminalArtifact'
-        ? text('Original')
-        : method === 'files.writeTerminalArtifact'
-          ? write.promise
-          : accepted({
-              exists: true,
-              isDirectory: false,
-              openTarget: {
-                kind: 'absolute-file',
-                absolutePath: '/project/draft.txt',
-                grantId: 'fresh'
-              }
-            })
-    )
+    const write = deferredPromise<unknown>()
+    desktop({ write: write.promise })
     await editAndSave()
     await act(async () => {})
-    expect(
-      transport.sendRequest.mock.calls.some(([method]) => method === 'files.writeTerminalArtifact')
-    ).toBe(true)
+    expect(sent()).toContain('files.writeTerminalArtifact')
     await discard()
-    await act(async () =>
-      write.resolve({
-        id: 'write',
-        ok: false,
-        error: { code: 'terminal_file_grant_stale', message: 'terminal_file_grant_stale' }
-      })
-    )
-    expect(transport.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'files.readTerminalArtifact',
-      'files.readTerminalArtifact',
-      'files.writeTerminalArtifact'
-    ])
+    await act(async () => write.resolve(staleGrant))
+    expect(sent()).toEqual([READ, READ, 'files.writeTerminalArtifact'])
   })
 
   it('saves an active document and keeps a newer edit dirty', async () => {
-    const write = deferred()
-    transport.sendRequest.mockImplementation(async (method) =>
-      method === 'files.readTerminalArtifact' ? text('Original') : write.promise
-    )
+    const write = deferredPromise<unknown>()
+    desktop({ write: write.promise })
     await editAndSave()
     await act(async () => {})
-    act(() => findAllByHostType(root(), 'TextInput')[0].props.onChangeText('Newer draft'))
-    await act(async () => write.resolve(accepted({ ok: true })))
-    expect(findAllByHostType(root(), 'TextInput')[0].props.value).toBe('Newer draft')
+    type('Newer draft')
+    await act(async () => write.resolve(rpcOk({ ok: true })))
+    expect(inputs()[0].props.value).toBe('Newer draft')
     expect(labeled('Save terminal artifact').props.disabled).toBe(false)
-    expect(transport.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'files.readTerminalArtifact',
-      'files.readTerminalArtifact',
-      'files.writeTerminalArtifact'
-    ])
+    expect(sent()).toEqual([READ, READ, 'files.writeTerminalArtifact'])
   })
 
   it('warns that Discard during a save cancels it and drops the newer edit', async () => {
-    const verification = deferred()
-    let reads = 0
-    transport.sendRequest.mockImplementation(async (method) =>
-      method === 'files.readTerminalArtifact'
-        ? ++reads === 1
-          ? text('Original')
-          : verification.promise
-        : accepted({ ok: true })
-    )
+    const verify = pendingVerification()
     await editAndSave()
-    act(() => findAllByHostType(root(), 'TextInput')[0].props.onChangeText('Newer draft'))
-    act(() => labeled('Back to files').props.onPress())
-    expect(texts()).toContain('The save in progress may not finish. Unsaved edits will be lost.')
+    type('Newer draft')
+    pressBack()
+    expect(hosts(renderer.root, 'Text').map((node) => node.props.children)).toContain(
+      'The save in progress may not finish. Unsaved edits will be lost.'
+    )
     await discard()
-    await act(async () => verification.resolve(text('Original')))
-    expect(transport.sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'files.readTerminalArtifact',
-      'files.readTerminalArtifact'
-    ])
+    await verify()
+    expect(sent()).toEqual([READ, READ])
   })
 
   it('keeps the started save when navigation back is refused', async () => {
-    const verification = deferred()
-    let reads = 0
-    transport.sendRequest.mockImplementation(async (method) =>
-      method === 'files.readTerminalArtifact'
-        ? ++reads === 1
-          ? text('Original')
-          : verification.promise
-        : accepted({ ok: true })
-    )
+    const verify = pendingVerification()
     transport.refuseBack = true
     await editAndSave()
-    act(() => findAllByHostType(root(), 'TextInput')[0].props.onChangeText('Newer draft'))
+    type('Newer draft')
     await pressDiscard()
     expect(labeled('Save terminal artifact').props.disabled).toBe(true)
-    await act(async () => verification.resolve(text('Original')))
+    await verify()
     expect(transport.sendRequest.mock.calls.at(-1)).toEqual([
       'files.writeTerminalArtifact',
       expect.objectContaining({ content: 'Discarded draft' })
     ])
-    expect(findAllByHostType(root(), 'TextInput')[0].props.value).toBe('Newer draft')
+    expect(inputs()[0].props.value).toBe('Newer draft')
     expect(labeled('Save terminal artifact').props.disabled).toBe(false)
   })
 })

@@ -1,22 +1,28 @@
-import { ensureDesktopNotificationChannel } from './desktop-notification-channel'
-vi.mock('./desktop-notification-channel', () => ({
-  ensureDesktopNotificationChannel: vi.fn(async () => {})
-}))
+import { AppState } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcOk } from '../test-support/rpc-test-client'
+import { removeHost } from '../transport/host-store'
+import { removeHostAndCloseClient } from '../transport/host-removal-lifecycle'
+import type { RpcResponse } from '../transport/types'
+import { ensureDesktopNotificationChannel } from './desktop-notification-channel'
+import { DEFAULT_NOTIFICATION_DELIVERY } from './notification-delivery-preferences'
 import {
   attachPushRegistration,
   resetPushRegistrationForTests,
+  setNotificationDeliveryPreferences,
   setRemotePushEnabled,
   startPushTokenSync,
   unregisterPushForRemovedHost,
   NOTIFICATIONS_REMOTE_PUSH_CAPABILITY
 } from './push-registration'
-import { addPushTokenListener, getDevicePushToken } from './push-token'
-import type { MobilePushToken } from './push-token'
+import { addPushTokenListener, getDevicePushToken, type MobilePushToken } from './push-token'
+import { deviceStorage, IOS_TOKEN, pushHostClient } from './push-world.test-fixture'
 
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import { removeHost } from '../transport/host-store'
-import { removeHostAndCloseClient } from '../transport/host-removal-lifecycle'
+vi.mock('./desktop-notification-channel', () => ({
+  ensureDesktopNotificationChannel: vi.fn(async () => {})
+}))
 vi.mock('../transport/host-store', () => ({ removeHost: vi.fn() }))
 vi.mock('../device-store/device-store', () => ({ wipeHostStore: async () => undefined }))
 vi.mock('../mobile-web-shell/removed-host-shell-cache', () => ({
@@ -24,51 +30,30 @@ vi.mock('../mobile-web-shell/removed-host-shell-cache', () => ({
   deleteHostPageCache: async () => undefined
 }))
 vi.mock('./mobile-push-lease-renewal', () => ({ startMobilePushLeaseRenewal: () => () => {} }))
-
-const storage = new Map<string, string>()
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: async (key: string) => storage.get(key) ?? null,
-    setItem: vi.fn(async (key: string, value: string) => {
-      storage.set(key, value)
-    })
-  }
-}))
+vi.mock('@react-native-async-storage/async-storage', async () =>
+  (await import('./push-world.test-fixture')).deviceStorageStub()
+)
 vi.mock('./push-token', () => ({ getDevicePushToken: vi.fn(), addPushTokenListener: vi.fn() }))
-const token: MobilePushToken = {
-  platform: 'ios',
-  token: 'a'.repeat(64),
-  apnsEnvironment: 'sandbox'
-}
-const records = () => JSON.parse(storage.get('quirky:remotePushHostRegistrations') ?? '{}')
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
+
+const records = () => JSON.parse(deviceStorage.get('quirky:remotePushHostRegistrations') ?? '{}')
+const registered = () => rpcOk({ registered: true })
+const settleTimers = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+function connect(register: () => RpcResponse | Promise<RpcResponse> = registered) {
+  const connection = pushHostClient([NOTIFICATIONS_REMOTE_PUSH_CAPABILITY], {
+    'notifications.registerPush': register
   })
-  return { promise, resolve }
+  const detach = attachPushRegistration('host', connection)
+  return { connection, detach }
 }
-function client(
-  register: () => Promise<unknown> = async () => ({ ok: true, result: { registered: true } })
-) {
-  return {
-    sendRequest: vi.fn(async (method: string) => {
-      if (method === 'status.get') {
-        return { ok: true, result: { capabilities: [NOTIFICATIONS_REMOTE_PUSH_CAPABILITY] } }
-      }
-      if (method === 'notifications.registerPush') {
-        return register()
-      }
-      return { ok: true, result: { unregistered: true } }
-    })
-  }
-}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  AppState.currentState = 'active'
   resetPushRegistrationForTests()
-  storage.clear()
-  storage.set('quirky:pushServiceNotificationsEnabled', 'true')
-  vi.mocked(getDevicePushToken).mockResolvedValue(token)
+  deviceStorage.clear()
+  deviceStorage.set('quirky:pushServiceNotificationsEnabled', 'true')
+  vi.mocked(getDevicePushToken).mockResolvedValue(IOS_TOKEN)
   vi.mocked(addPushTokenListener).mockReturnValue(() => {})
   vi.mocked(removeHost).mockReset()
 })
@@ -76,9 +61,8 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 it('does not resurrect a removed host when its registration response arrives late', async () => {
-  const pending = deferred<unknown>()
-  const connection = client(() => pending.promise)
-  attachPushRegistration('host', connection as never)
+  const pending = deferredPromise<RpcResponse>()
+  const { connection } = connect(() => pending.promise)
   await vi.waitFor(() =>
     expect(connection.sendRequest).toHaveBeenCalledWith(
       'notifications.registerPush',
@@ -87,113 +71,86 @@ it('does not resurrect a removed host when its registration response arrives lat
     )
   )
   const removal = unregisterPushForRemovedHost('host')
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
-    'notifications.unregisterPush'
-  )
-  pending.resolve({ ok: true, result: { registered: true } })
+  expect(connection.methods()).not.toContain('notifications.unregisterPush')
+  pending.resolve(registered())
   await removal
-  await new Promise((resolve) => setTimeout(resolve, 10))
+  await settleTimers()
   expect(records().registeredHostIds).toEqual([])
   expect(records().pendingUnregisterHostIds).toEqual([])
 })
 
 it('does not start registration after removal while native token lookup was pending', async () => {
-  const pending = deferred<MobilePushToken | null>()
+  const pending = deferredPromise<MobilePushToken | null>()
   vi.mocked(getDevicePushToken).mockReturnValueOnce(pending.promise)
-  const connection = client()
-  attachPushRegistration('host', connection as never)
+  const { connection } = connect()
   await vi.waitFor(() => expect(getDevicePushToken).toHaveBeenCalled())
   await unregisterPushForRemovedHost('host')
-  pending.resolve(token)
-  await new Promise((resolve) => setTimeout(resolve, 10))
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
-    'notifications.registerPush'
-  )
+  pending.resolve(IOS_TOKEN)
+  await settleTimers()
+  expect(connection.methods()).not.toContain('notifications.registerPush')
 })
 
 it('does not register with stale consent after the user disables notifications during token lookup', async () => {
-  const pending = deferred<MobilePushToken | null>()
+  const pending = deferredPromise<MobilePushToken | null>()
   vi.mocked(getDevicePushToken).mockReturnValueOnce(pending.promise)
-  const connection = client()
-  attachPushRegistration('host', connection as never)
+  const { connection } = connect()
   await vi.waitFor(() => expect(getDevicePushToken).toHaveBeenCalled())
   const disabled = setRemotePushEnabled(false)
-  pending.resolve(token)
+  pending.resolve(IOS_TOKEN)
   await disabled
-  await vi.waitFor(() =>
-    expect(connection.sendRequest.mock.calls.map(([method]) => method)).toContain(
-      'notifications.unregisterPush'
-    )
-  )
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
-    'notifications.registerPush'
-  )
+  await vi.waitFor(() => expect(connection.methods()).toContain('notifications.unregisterPush'))
+  expect(connection.methods()).not.toContain('notifications.registerPush')
 })
 
 it('waits for the Android notification channel before registering a token', async () => {
-  const pending = deferred<void>()
+  const pending = deferredPromise<void>()
   vi.mocked(ensureDesktopNotificationChannel).mockReturnValueOnce(pending.promise)
-  const connection = client()
-  attachPushRegistration('host', connection as never)
+  const { connection } = connect()
   await vi.waitFor(() => expect(ensureDesktopNotificationChannel).toHaveBeenCalled())
   expect(getDevicePushToken).not.toHaveBeenCalled()
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
-    'notifications.registerPush'
-  )
+  expect(connection.methods()).not.toContain('notifications.registerPush')
   pending.resolve()
-  await vi.waitFor(() =>
-    expect(connection.sendRequest.mock.calls.map(([method]) => method)).toContain(
-      'notifications.registerPush'
-    )
-  )
+  await vi.waitFor(() => expect(connection.methods()).toContain('notifications.registerPush'))
 })
 
 it('completes disable while native token acquisition remains unresolved, and rejects late tokens', async () => {
   vi.useFakeTimers()
-  storage.set(
+  deviceStorage.set(
     'quirky:remotePushHostRegistrations',
     JSON.stringify({
       registeredHostIds: ['host'],
       pendingUnregisterHostIds: []
     })
   )
-  const pending = deferred<MobilePushToken | null>()
+  const pending = deferredPromise<MobilePushToken | null>()
   vi.mocked(getDevicePushToken).mockReturnValueOnce(pending.promise)
-  const connection = client()
   const stop = startPushTokenSync()
-  attachPushRegistration('host', connection as never)
+  const { connection } = connect()
   await vi.advanceTimersByTimeAsync(0)
   expect(getDevicePushToken).toHaveBeenCalledOnce()
   await setRemotePushEnabled(false)
   expect(records().pendingUnregisterHostIds).toEqual(['host'])
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
-    'notifications.unregisterPush'
-  )
+  expect(connection.methods()).not.toContain('notifications.unregisterPush')
   await vi.advanceTimersByTimeAsync(2_000)
-  expect(storage.get('quirky:pushServiceNotificationsEnabled')).toBe('false')
+  expect(deviceStorage.get('quirky:pushServiceNotificationsEnabled')).toBe('false')
   expect(records()).toEqual({ registeredHostIds: [], pendingUnregisterHostIds: [] })
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).toContain(
-    'notifications.unregisterPush'
-  )
-  pending.resolve(token)
-  vi.mocked(addPushTokenListener).mock.calls[0]![0](token)
+  expect(connection.methods()).toContain('notifications.unregisterPush')
+  pending.resolve(IOS_TOKEN)
+  vi.mocked(addPushTokenListener).mock.calls[0]![0](IOS_TOKEN)
   await vi.advanceTimersByTimeAsync(0)
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
-    'notifications.registerPush'
-  )
+  expect(connection.methods()).not.toContain('notifications.registerPush')
   stop()
 })
 
 it('restores registration without reconnect after metadata removal fails, retaining detach ownership', async () => {
-  const connection = client()
-  const detach = attachPushRegistration('host', connection as never)
+  const { connection, detach } = connect()
   await vi.waitFor(() => expect(records().registeredHostIds).toEqual(['host']))
   vi.mocked(removeHost).mockRejectedValueOnce(new Error('metadata failure'))
   const close = vi.fn()
   await expect(removeHostAndCloseClient('host', close)).rejects.toThrow('metadata failure')
   expect(close).not.toHaveBeenCalled()
   await vi.waitFor(() => expect(records().registeredHostIds).toEqual(['host']))
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).toEqual([
+  expect(connection.methods()).toEqual([
     'status.get',
     'notifications.registerPush',
     'notifications.unregisterPush',
@@ -208,10 +165,9 @@ it('restores registration without reconnect after metadata removal fails, retain
 })
 
 it('does not revive a connection detached while metadata removal was pending', async () => {
-  const connection = client()
-  const detach = attachPushRegistration('host', connection as never)
+  const { connection, detach } = connect()
   await vi.waitFor(() => expect(records().registeredHostIds).toEqual(['host']))
-  const commit = deferred<void>()
+  const commit = deferredPromise<void>()
   vi.mocked(removeHost).mockImplementationOnce(async () => {
     await commit.promise
     throw new Error('metadata failure')
@@ -230,33 +186,29 @@ it('does not revive a connection detached while metadata removal was pending', a
 })
 
 it('retires late registration ownership before a failed removal restores a fresh registration', async () => {
-  const oldRegister = deferred<unknown>()
-  const newRegister = deferred<unknown>()
+  const oldRegister = deferredPromise<RpcResponse>()
+  const newRegister = deferredPromise<RpcResponse>()
   const register = vi
-    .fn()
+    .fn<() => Promise<RpcResponse>>()
     .mockReturnValueOnce(oldRegister.promise)
     .mockReturnValue(newRegister.promise)
-  const connection = client(register)
-  attachPushRegistration('host', connection as never)
+  const { connection } = connect(register)
   await vi.waitFor(() => expect(register).toHaveBeenCalledOnce())
   vi.mocked(removeHost).mockRejectedValueOnce(new Error('metadata failure'))
   const removal = expect(removeHostAndCloseClient('host', vi.fn())).rejects.toThrow(
     'metadata failure'
   )
-  expect(connection.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
-    'notifications.unregisterPush'
-  )
-  oldRegister.resolve({ ok: true, result: { registered: true } })
+  expect(connection.methods()).not.toContain('notifications.unregisterPush')
+  oldRegister.resolve(registered())
   await removal
   await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(2))
   expect(records().registeredHostIds).toEqual([])
-  newRegister.resolve({ ok: true, result: { registered: true } })
+  newRegister.resolve(registered())
   await vi.waitFor(() => expect(records().registeredHostIds).toEqual(['host']))
 })
 
 it('still commits removal when unregister and cleanup storage fail', async () => {
-  const connection = client()
-  attachPushRegistration('host', connection as never)
+  const { connection } = connect()
   await vi.waitFor(() => expect(records().registeredHostIds).toEqual(['host']))
   connection.sendRequest.mockRejectedValueOnce(new Error('socket closed'))
   vi.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'))
@@ -264,4 +216,26 @@ it('still commits removal when unregister and cleanup storage fail', async () =>
   await removeHostAndCloseClient('host', close)
   expect(removeHost).toHaveBeenCalledWith('host')
   expect(close).toHaveBeenCalledWith('host')
+})
+
+it('replaces an in-flight registration with the latest away and sound preferences', async () => {
+  const first = deferredPromise<RpcResponse>()
+  const register = vi
+    .fn<() => RpcResponse | Promise<RpcResponse>>(registered)
+    .mockReturnValueOnce(first.promise)
+  const { connection, detach } = connect(register)
+  await vi.waitFor(() => expect(register).toHaveBeenCalledOnce())
+  const update = setNotificationDeliveryPreferences({
+    ...DEFAULT_NOTIFICATION_DELIVERY,
+    onlyWhenDesktopAway: false,
+    sound: false
+  })
+  first.resolve(registered())
+  await update
+  await vi.waitFor(() => expect(register.mock.calls.length).toBeGreaterThan(1))
+  expect(connection.paramsOf('notifications.registerPush').at(-1)).toMatchObject({
+    filter: { onlyWhenDesktopAway: false, sound: false }
+  })
+  expect(connection.methods()).toContain('notifications.unregisterPush')
+  detach()
 })

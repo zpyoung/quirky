@@ -1,11 +1,18 @@
-/** The web form: the page has no way out of itself, so the shell is asked. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openExternalLink, publishExternalLinkOpener } from './external-link.web'
 
 let warned: ReturnType<typeof vi.spyOn>
+let asked: string[]
+
+const publishAccepting = () =>
+  publishExternalLinkOpener((url) => {
+    asked.push(url)
+    return true
+  })
 
 beforeEach(() => {
   warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  asked = []
 })
 
 afterEach(() => {
@@ -14,22 +21,14 @@ afterEach(() => {
 
 describe('opening a URL from inside the shell', () => {
   it('hands an allowed URL to whatever the entry published', () => {
-    const asked: string[] = []
-    publishExternalLinkOpener((url) => {
-      asked.push(url)
-      return true
-    })
+    publishAccepting()
     openExternalLink('https://github.com/stablyai/orca')
     expect(asked).toEqual(['https://github.com/stablyai/orca'])
     expect(warned).not.toHaveBeenCalled()
   })
 
   it('names a scheme the grant does not cover and asks for nothing', () => {
-    const asked: string[] = []
-    publishExternalLinkOpener((url) => {
-      asked.push(url)
-      return true
-    })
+    publishAccepting()
     for (const url of ['javascript:alert(1)', 'file:///etc/passwd', '/h/host-a/tasks']) {
       expect(() => openExternalLink(url), url).not.toThrow()
     }
@@ -44,9 +43,7 @@ describe('opening a URL from inside the shell', () => {
   })
 
   it('refuses everything in a document that published no opener', async () => {
-    // A fresh module, because `post` is module state: every case above has already published one,
-    // and without this the default at the top of the module is never the thing under test. The
-    // reason is asserted for the same rule — `not.toThrow()` passes against any implementation.
+    // A fresh module, because the opener is module state every case above has published.
     vi.resetModules()
     const fresh: typeof import('./external-link.web') = await import('./external-link.web')
     fresh.openExternalLink('https://example.com')

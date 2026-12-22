@@ -1,6 +1,6 @@
 vi.mock('./MobileFileMediaPreview', () => ({ MobileFileMediaPreview: () => null }))
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const push = vi.hoisted(() => vi.fn())
@@ -14,7 +14,6 @@ const transport = vi.hoisted(
   })
 )
 
-vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Save: 'Icon' }))
 vi.mock('../navigation/route-handoff', () => ({
   useRouteHandoff: () => ({ back: () => {}, canGoBack: () => false, push })
 }))
@@ -30,13 +29,11 @@ vi.mock('../transport/host-client-hooks', () => ({
   useHostClient: () => ({ ...transport.connection, clientId: null })
 }))
 
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk } from '../test-support/rpc-test-client'
 import { MobileFilePreviewScreen } from './MobileFilePreviewScreen'
 
-let tree: ReactTestRenderer | null = null
-
 afterEach(() => {
-  act(() => tree?.unmount())
-  tree = null
   transport.connection = { client: null, state: 'reconnecting' }
 })
 
@@ -46,15 +43,7 @@ const ROUTE = {
   params: { hostId: 'host-a', worktreeId: 'wt-1', relativePath: 'README.md' }
 } as const
 
-async function render(): Promise<ReactTestRenderer> {
-  await act(async () => {
-    tree = create(createElement(MobileFilePreviewScreen, { route: ROUTE }))
-  })
-  if (tree === null) {
-    throw new Error('the preview did not render')
-  }
-  return tree
-}
+const render = () => mountTreeAsync(createElement(MobileFilePreviewScreen, { route: ROUTE }))
 
 function retryButtons(rendered: ReactTestRenderer): ReactTestInstance[] {
   return rendered.root
@@ -103,12 +92,9 @@ it('wires rendered file links through the preview screen to navigation', async (
   transport.connection = {
     state: 'connected',
     client: {
-      sendRequest: vi.fn(async () => ({
-        ok: true,
-        id: '1',
-        _meta: { runtimeId: 'runtime-1' },
-        result: { content: '[Details](docs/details.md)', isBinary: false, truncated: false }
-      }))
+      sendRequest: vi.fn(async () =>
+        rpcOk({ content: '[Details](docs/details.md)', isBinary: false, truncated: false })
+      )
     }
   }
   const rendered = await render()

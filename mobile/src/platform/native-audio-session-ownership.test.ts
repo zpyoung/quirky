@@ -1,18 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createNativeAudioCapture, type NativeAudioEngine } from './audio-capture/native-audio'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { audioReadResultSchema } from '../mobile-web-shell/bridge/bridge-audio-verbs'
 
-function gate() {
-  let release = () => {}
-  const promise = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  return { promise, release }
-}
-
 function device(blockAt?: 'permission' | 'open') {
-  const entered = gate()
-  const blocked = gate()
+  const entered = deferredPromise<void>()
+  const blocked = deferredPromise<void>()
   const listeners = new Set<(bytes: Uint8Array) => void>()
   const fedSpeech: Uint8Array[] = []
   let permissions = 0
@@ -23,7 +16,7 @@ function device(blockAt?: 'permission' | 'open') {
     requestPermission: async () => {
       permissions++
       if (blockAt === 'permission' && permissions === 1) {
-        entered.release()
+        entered.resolve()
         await blocked.promise
       }
       return 'granted'
@@ -31,7 +24,7 @@ function device(blockAt?: 'permission' | 'open') {
     open: async (sampleRate) => {
       opens++
       if (blockAt === 'open' && opens === 1) {
-        entered.release()
+        entered.resolve()
         await blocked.promise
       }
       return { opened: true, sampleRate }
@@ -113,7 +106,7 @@ describe('page sessions sharing the device microphone', () => {
       const live = successor.serve('native.audio.start', { sampleRate: 16_000 })
       // Let runnable starts settle while the older native operation remains explicitly blocked.
       await new Promise<void>((resolve) => setImmediate(resolve))
-      mic.blocked.release()
+      mic.blocked.resolve()
       await expect(obsolete).resolves.toMatchObject({ started: false })
       await expect(live).resolves.toMatchObject({ started: true })
       const speech = new Uint8Array([1, 3, 5, 7])
@@ -153,7 +146,7 @@ describe('page sessions sharing the device microphone', () => {
       retired.dispose()
       const successor = capture(mic.engine)
       const live = successor.serve('native.audio.start', { sampleRate: 16_000 })
-      mic.blocked.release()
+      mic.blocked.resolve()
       await Promise.all(pending)
       await expect(live).resolves.toMatchObject({ started: true })
       expect(mic.counts()).toEqual({
