@@ -107,6 +107,16 @@ async function mountOptions(props: ProbeProps) {
       })
       await settle()
     },
+    /** What the `/`-opened picker is handed back after a pick. */
+    surfaceOffered: async (mode: string) => {
+      let choices: string[] = []
+      await act(async () => {
+        const result = await rendered.current?.optionSurface.setOption('permissionMode', mode)
+        const entry = result?.snapshot.find((descriptor) => descriptor.id === 'permissionMode')
+        choices = entry?.kind.type === 'select' ? entry.kind.choices.map((c) => c.value) : []
+      })
+      return choices
+    },
     pick: async (mode: string) => {
       await act(async () => {
         void rendered.current?.setStructuredOption('permissionMode', mode)
@@ -190,6 +200,48 @@ describe("a plugin agent's permissions on the phone", () => {
     await options.unmount()
   })
 
+  it.each([
+    ['pi-rpc first', ['pi-rpc', 'acp']],
+    ['acp first', ['acp', 'pi-rpc']]
+  ] as const)("follows each host's own driver in what is shown and set, %s", async (_, order) => {
+    const agent = `both-${order[0] === 'acp' ? 'b' : 'a'}-p0000000005`
+    for (const driver of order) {
+      publishMobileHostAgentRows(`both-${driver}`, [pluginAgentRow(agent, { driver })])
+    }
+    vi.mocked(mutate).mockClear()
+    vi.mocked(mutate).mockImplementation(() => new Promise(() => {}))
+
+    const pi = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'both-pi-rpc',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(pi.permission()).toBe('full-access')
+    expect(pi.offered()).toEqual(['full-access'])
+    await pi.pick('ask')
+    expect(mutate).not.toHaveBeenCalled()
+    expect(await pi.surfaceOffered('ask')).toEqual(['full-access'])
+    await pi.unmount()
+
+    const acp = await mountOptions({
+      client: optionsClient('ask').client,
+      agent,
+      agentHostId: 'both-acp',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(acp.permission()).toBe('ask')
+    expect(acp.offered()).toEqual(['ask', 'full-access'])
+    await acp.pick('full-access')
+    expect(acp.permission()).toBe('full-access')
+    await acp.pick('ask')
+    expect(acp.permission()).toBe('ask')
+    expect(mutate).toHaveBeenCalledTimes(2)
+    await acp.unmount()
+  })
+
   it("takes no driver from another host while the chat's own has named none", async () => {
     const agent = 'elsewhere-p0000000004'
     publishMobileHostAgentRows('host-acp', [pluginAgentRow(agent, { driver: 'acp' })])
@@ -270,6 +322,7 @@ describe('the permission mode on the phone', () => {
   })
 
   it('shows a pick at once while its write waits behind a start, and stays pickable', async () => {
+    vi.mocked(mutate).mockClear()
     vi.mocked(mutate).mockImplementation(() => new Promise(() => {}))
     const rpc = optionsClient('ask')
     const options = await mountOptions({ client: rpc.client, fence: 1, optionStamp: '' })

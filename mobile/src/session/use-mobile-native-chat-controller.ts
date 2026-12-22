@@ -23,6 +23,7 @@ import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import { useMobileHostAgentFeed } from './use-mobile-host-agent-feed'
 import { useMobileAgentHostId, useMobilePluginAgentName } from './use-mobile-plugin-agent'
 import { mobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
+import { useMobileChatHostName } from './mobile-chat-host-name'
 import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-session-live-agent'
 import { useMobileChatOutbox } from './use-mobile-chat-outbox'
 import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-snapshot'
@@ -106,6 +107,7 @@ export function useMobileNativeChatController(args: {
     tabAgent: activeChatAgent
   })
   const hostName = useHostDescriptor(hostId)?.machineName ?? 'this host'
+  const chatHostName = useMobileChatHostName(hostName)
   // A relayed server has no agents provider above its screens, so the session keeps its list current.
   const hostAgents = useMobileHostAgentFeed(
     client,
@@ -117,7 +119,7 @@ export function useMobileNativeChatController(args: {
   const agentUnavailable = mobilePluginAgentUnavailable({
     agent: chatAgent,
     name: pluginAgentName ?? chatAgent ?? '',
-    hostName,
+    hostName: chatHostName,
     snapshot: activeChatStructured ? hostAgents : null
   })
 

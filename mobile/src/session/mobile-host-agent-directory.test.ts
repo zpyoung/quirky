@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { agentChatPermissionModes } from '../../../src/shared/agent-chat-permission-mode'
+import {
+  agentChatPermissionModes,
+  newChatPermissionMode
+} from '../../../src/shared/agent-chat-permission-mode'
 import { pluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import {
   drawableMobileAgentIcon,
@@ -54,6 +57,20 @@ describe('the phone agent lookup', () => {
     expect(mobilePluginAgentDriver(AGENT, null)).toBeNull()
   })
 
+  it.each([
+    ['pi-rpc first', ['pi-rpc', 'acp']],
+    ['acp first', ['acp', 'pi-rpc']]
+  ] as const)('gives each host its own permissions and new-chat default, %s', (_, order) => {
+    const agent = pluginAgentId('acme/two-hosts', order[0])
+    for (const driver of order) {
+      publishMobileHostAgentRows(`host-${driver}`, [pluginAgentRow(agent, { driver })])
+    }
+    expect(agentChatPermissionModes(agent, 'host-pi-rpc')?.modes).toEqual(['full-access'])
+    expect(agentChatPermissionModes(agent, 'host-acp')?.modes).toEqual(['ask', 'full-access'])
+    expect(newChatPermissionMode(agent, 'ask', 'host-pi-rpc')).toBe('full-access')
+    expect(newChatPermissionMode(agent, 'ask', 'host-acp')).toBe('ask')
+  })
+
   it('keeps a listed name over a restored one', () => {
     publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: 'New name' })])
     restoreStoredMobileHostAgents('host-1', {
@@ -66,7 +83,7 @@ describe('the phone agent lookup', () => {
   it("keeps an absent pi-rpc agent's driver, so its chats still offer no Ask", () => {
     const agent = pluginAgentId('acme/gone', 'gone')
     restoreStoredMobileHostAgents('host-1', { [agent]: { name: 'Gone', driver: 'pi-rpc' } })
-    expect(agentChatPermissionModes(agent)?.modes).toEqual(['full-access'])
+    expect(agentChatPermissionModes(agent, 'host-1')?.modes).toEqual(['full-access'])
     expect(storedMobileHostAgents('host-1')).toEqual({
       [agent]: { name: 'Gone', driver: 'pi-rpc' }
     })

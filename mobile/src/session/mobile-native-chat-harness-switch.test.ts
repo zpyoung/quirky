@@ -286,6 +286,24 @@ describe('requesting a switch', () => {
     })
   })
 
+  it.each([
+    ['build-box', "Codex isn't available on build-box."],
+    [null, "Codex isn't available."]
+  ])("names a relayed chat's own server (%s), never the paired desktop", async (name, message) => {
+    const { client } = clientAnswering({ status: 'refused', reason: 'agent-unavailable' })
+    await expect(
+      requestMobileHarnessSwitch({ ...args, client, relayedHostName: name, mode: 'plain' })
+    ).resolves.toEqual({ status: 'refused', message })
+  })
+
+  it("names the paired desktop for a chat it doesn't relay", async () => {
+    const { client } = clientAnswering({ status: 'refused', reason: 'agent-unavailable' })
+    await expect(requestMobileHarnessSwitch({ ...args, client, mode: 'plain' })).resolves.toEqual({
+      status: 'refused',
+      message: "Codex isn't available on mac-studio."
+    })
+  })
+
   it('does not call a lost answer a failure', async () => {
     const sendRequest = vi.fn(async () => {
       throw markRpcDeliveryUnknown(new Error('timeout'))

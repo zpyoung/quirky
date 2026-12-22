@@ -17,6 +17,7 @@ export function MobilePluginAgentUnavailableNotice({
   return (
     <View style={styles.notice}>
       <Text style={styles.reason}>{unavailable.reason}</Text>
+      {unavailable.remedy ? <Text style={styles.reason}>{unavailable.remedy}</Text> : null}
       {unavailable.install ? (
         <>
           <Text selectable={INLINE_TEXT_SELECTION} style={styles.command}>

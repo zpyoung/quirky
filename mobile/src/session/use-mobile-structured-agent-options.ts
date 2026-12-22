@@ -64,6 +64,8 @@ export function useMobileStructuredAgentOptions(args: {
 }) {
   const { agent, client, enabled, fence, mutate, optionStamp, sessionId, hostSupport } = args
   const agentHostId = args.agentHostId ?? null
+  // The permission table is read per host, so every snapshot and check of the options names it.
+  const executionHostId = agentHostId ?? undefined
   // Every agent's seed, as on the desktop: a built-in list or the provider-default pill.
   const optionCatalog = useMemo(
     () => (agent ? structuredAgentSessionSeedCatalog(agent) : null),
@@ -201,29 +203,31 @@ export function useMobileStructuredAgentOptions(args: {
   // A host predating per-chat modes (1.4.224 and older) states none: say what its chats run instead.
   const legacyHostPermissions =
     agent !== null &&
-    agentChatPermissionModes(agent) !== null &&
+    agentChatPermissionModes(agent, executionHostId) !== null &&
     hostSupport?.permissionModes === false &&
     imageSupport?.sessionId === sessionId &&
     !imageSupport.statesPermissionMode &&
     optionState.permissionMode === null
-  const fullAccessRequiresDesktop = agentChatPermissionModes(agent ?? '')?.localExplicitFullAccess
+  const fullAccessRequiresDesktop = agentChatPermissionModes(
+    agent ?? '',
+    executionHostId
+  )?.localExplicitFullAccess
   const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
   // A plugin agent's row, which can arrive after the options, decides the modes it offers.
   const hostAgentsVersion = useMobileHostAgentsVersion()
   const optionSnapshot = useMemo(() => {
-    const shown = structuredAgentSessionShownSnapshot({ ...optionState, interactionModeHost })
+    const onHost = { ...optionState, interactionModeHost, executionHostId }
+    const shown = structuredAgentSessionShownSnapshot(onHost)
     if (legacyHostPermissions) {
       return [...shown, legacyHostPermissionDescriptor()]
     }
     // Until the driver is known nothing else is offered, because Pi's protocol can't ask.
-    if (agent !== null && isPluginAgentId(agent)) {
-      const driver = mobilePluginAgentDriver(agent, agentHostId)
-      if (driver === null) {
-        return withPermissionChoices(shown, (value, current) => value === current)
-      }
-      if (driver === 'pi-rpc') {
-        return withPermissionChoices(shown, (value) => value === 'full-access')
-      }
+    if (
+      agent !== null &&
+      isPluginAgentId(agent) &&
+      mobilePluginAgentDriver(agent, agentHostId) === null
+    ) {
+      return withPermissionChoices(shown, (value, current) => value === current)
     }
     return fullAccessRequiresDesktop
       ? withPermissionChoices(shown, (value) => value !== 'full-access')
@@ -231,6 +235,7 @@ export function useMobileStructuredAgentOptions(args: {
   }, [
     agent,
     agentHostId,
+    executionHostId,
     fullAccessRequiresDesktop,
     hostAgentsVersion,
     interactionModeHost,
@@ -251,12 +256,15 @@ export function useMobileStructuredAgentOptions(args: {
         (fullAccessRequiresDesktop &&
           id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
           encoded === 'full-access') ||
-        (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
-          encoded !== 'full-access' &&
-          agent !== null &&
-          mobilePluginAgentDriver(agent, agentHostId) === 'pi-rpc') ||
         !canSetStructuredAgentSessionOption(
-          structuredAgentSessionOptionView({ ...currentState, interactionModeHost }, undefined, {}),
+          {
+            ...structuredAgentSessionOptionView(
+              { ...currentState, interactionModeHost },
+              undefined,
+              {}
+            ),
+            executionHostId
+          },
           id,
           value
         )
@@ -351,9 +359,9 @@ export function useMobileStructuredAgentOptions(args: {
     },
     [
       agent,
-      agentHostId,
       client,
       createdHere,
+      executionHostId,
       fullAccessRequiresDesktop,
       interactionModeHost,
       mutate,
@@ -372,7 +380,8 @@ export function useMobileStructuredAgentOptions(args: {
     useMobileStructuredOptionSurface({
       optionSnapshot,
       setStructuredOption,
-      optionStateRef
+      optionStateRef,
+      executionHostId
     })
 
   return {

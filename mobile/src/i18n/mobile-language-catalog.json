@@ -69,19 +69,40 @@
     "ko": "에이전트 계정 사용량을 보려면 데스크톱을 페어링하세요.",
     "zh": "请先配对一台电脑，才能查看智能体账户使用情况"
   },
-  "session.pluginAgent.absent": {
-    "es": "{{name}} no está disponible en {{host}}.",
-    "fr": "{{name}} n’est pas disponible sur {{host}}.",
-    "ja": "{{host}}では{{name}}を利用できません。",
-    "ko": "{{host}}에서 {{name}}을(를) 사용할 수 없습니다.",
-    "zh": "{{host}} 上无法使用 {{name}}。"
+  "session.chat.switch.agentUnavailableNoHost": {
+    "es": "{{agent}} no está disponible.",
+    "fr": "{{agent}} n’est pas disponible.",
+    "ja": "{{agent}}を利用できません。",
+    "ko": "{{agent}}을(를) 사용할 수 없습니다.",
+    "zh": "无法使用 {{agent}}。"
   },
   "session.pluginAgent.approvalNeeded": {
-    "es": "{{name}} necesita aprobación en {{host}}.",
-    "fr": "{{name}} doit être approuvé sur {{host}}.",
-    "ja": "{{host}}で{{name}}の承認が必要です。",
-    "ko": "{{host}}에서 {{name}} 승인이 필요합니다.",
-    "zh": "{{name}} 需要在 {{host}} 上批准。"
+    "es": "{{name}} necesita tu aprobación en {{host}} antes de poder ejecutarse.",
+    "fr": "{{name}} doit être approuvé par vous sur {{host}} avant de pouvoir s’exécuter.",
+    "ja": "{{host}}で{{name}}を実行するには、先に承認が必要です。",
+    "ko": "{{host}}에서 {{name}}을(를) 실행하려면 먼저 승인해야 합니다.",
+    "zh": "{{name}} 需要你在 {{host}} 上批准后才能运行。"
+  },
+  "session.pluginAgent.approvalNeededNoHost": {
+    "es": "{{name}} necesita tu aprobación antes de poder ejecutarse.",
+    "fr": "{{name}} doit être approuvé par vous avant de pouvoir s’exécuter.",
+    "ja": "{{name}}を実行するには、先に承認が必要です。",
+    "ko": "{{name}}을(를) 실행하려면 먼저 승인해야 합니다.",
+    "zh": "{{name}} 需要你批准后才能运行。"
+  },
+  "session.pluginAgent.approveWhere": {
+    "es": "Para aprobarlo, abre Ajustes, Plugins en {{host}} o ejecuta allí quirky plugin approve.",
+    "fr": "Pour l’approuver, ouvrez Réglages, Plugins sur {{host}}, ou exécutez-y quirky plugin approve.",
+    "ja": "承認するには、{{host}}で「設定」の「Plugins」を開くか、そこで quirky plugin approve を実行してください。",
+    "ko": "승인하려면 {{host}}에서 설정의 Plugins를 열거나 그곳에서 quirky plugin approve를 실행하세요.",
+    "zh": "要批准，请在 {{host}} 上打开“设置”中的“Plugins”，或在该电脑上运行 quirky plugin approve。"
+  },
+  "session.pluginAgent.approveWhereNoHost": {
+    "es": "Para aprobarlo, abre Ajustes, Plugins en el equipo que ejecuta este chat o ejecuta allí quirky plugin approve.",
+    "fr": "Pour l’approuver, ouvrez Réglages, Plugins sur l’ordinateur qui exécute ce chat, ou exécutez-y quirky plugin approve.",
+    "ja": "承認するには、このチャットを実行しているコンピュータで「設定」の「Plugins」を開くか、そこで quirky plugin approve を実行してください。",
+    "ko": "승인하려면 이 채팅을 실행 중인 컴퓨터에서 설정의 Plugins를 열거나 그곳에서 quirky plugin approve를 실행하세요.",
+    "zh": "要批准，请在运行此聊天的电脑上打开“设置”中的“Plugins”，或在该电脑上运行 quirky plugin approve。"
   },
   "session.pluginAgent.installHint": {
     "es": "El plugin proporcionó este comando. Quirky no lo ejecuta por ti.",
@@ -91,11 +112,18 @@
     "zh": "此命令由插件提供。Quirky 不会替你运行。"
   },
   "session.pluginAgent.pluginOff": {
-    "es": "El plugin {{name}} está desactivado en {{host}}.",
-    "fr": "Le plugin {{name}} est désactivé sur {{host}}.",
-    "ja": "{{host}}で{{name}}プラグインがオフになっています。",
-    "ko": "{{host}}에서 {{name}} 플러그인이 꺼져 있습니다.",
-    "zh": "{{host}} 上的 {{name}} 插件已关闭。"
+    "es": "El plugin {{name}} está desactivado o se ha eliminado en {{host}}.",
+    "fr": "Le plugin {{name}} est désactivé ou supprimé sur {{host}}.",
+    "ja": "{{host}}で{{name}}プラグインがオフになっているか、削除されています。",
+    "ko": "{{host}}에서 {{name}} 플러그인이 꺼져 있거나 제거되었습니다.",
+    "zh": "{{host}} 上的 {{name}} 插件已关闭或移除。"
+  },
+  "session.pluginAgent.pluginOffNoHost": {
+    "es": "El plugin {{name}} está desactivado o se ha eliminado.",
+    "fr": "Le plugin {{name}} est désactivé ou supprimé.",
+    "ja": "{{name}}プラグインがオフになっているか、削除されています。",
+    "ko": "{{name}} 플러그인이 꺼져 있거나 제거되었습니다.",
+    "zh": "{{name}} 插件已关闭或移除。"
   },
   "session.pluginAgent.programMissing": {
     "es": "{{name}} no está instalado en {{host}}.",
@@ -104,12 +132,26 @@
     "ko": "{{host}}에 {{name}}이(가) 설치되어 있지 않습니다.",
     "zh": "{{host}} 上未安装 {{name}}。"
   },
+  "session.pluginAgent.programMissingNoHost": {
+    "es": "{{name}} no está instalado.",
+    "fr": "{{name}} n’est pas installé.",
+    "ja": "{{name}}がインストールされていません。",
+    "ko": "{{name}}이(가) 설치되어 있지 않습니다.",
+    "zh": "未安装 {{name}}。"
+  },
   "session.pluginAgent.refused": {
     "es": "{{name}} no puede iniciarse en {{host}}.",
     "fr": "{{name}} ne peut pas démarrer sur {{host}}.",
     "ja": "{{host}}で{{name}}を起動できません。",
     "ko": "{{host}}에서 {{name}}을(를) 시작할 수 없습니다.",
     "zh": "{{name}} 无法在 {{host}} 上启动。"
+  },
+  "session.pluginAgent.refusedNoHost": {
+    "es": "{{name}} no puede iniciarse.",
+    "fr": "{{name}} ne peut pas démarrer.",
+    "ja": "{{name}}を起動できません。",
+    "ko": "{{name}}을(를) 시작할 수 없습니다.",
+    "zh": "{{name}} 无法启动。"
   },
   "session.pluginAgent.row.approvalNeeded": {
     "es": "Necesita aprobación en {{host}}",
@@ -139,12 +181,40 @@
     "ko": "플러그인",
     "zh": "插件"
   },
+  "session.pluginAgent.turnOnWhere": {
+    "es": "Para volver a usarlo, activa el plugin en Ajustes, Plugins en {{host}}.",
+    "fr": "Pour le réutiliser, activez le plugin dans Réglages, Plugins sur {{host}}.",
+    "ja": "もう一度使うには、{{host}}の「設定」の「Plugins」でプラグインをオンにしてください。",
+    "ko": "다시 사용하려면 {{host}}의 설정, Plugins에서 플러그인을 켜세요.",
+    "zh": "要重新使用，请在 {{host}} 上的“设置”>“Plugins”中打开该插件。"
+  },
+  "session.pluginAgent.turnOnWhereNoHost": {
+    "es": "Para volver a usarlo, activa el plugin en Ajustes, Plugins en el equipo que ejecuta este chat.",
+    "fr": "Pour le réutiliser, activez le plugin dans Réglages, Plugins sur l’ordinateur qui exécute ce chat.",
+    "ja": "もう一度使うには、このチャットを実行しているコンピュータの「設定」の「Plugins」でプラグインをオンにしてください。",
+    "ko": "다시 사용하려면 이 채팅을 실행 중인 컴퓨터의 설정, Plugins에서 플러그인을 켜세요.",
+    "zh": "要重新使用，请在运行此聊天的电脑上的“设置”>“Plugins”中打开该插件。"
+  },
   "session.pluginAgent.version": {
-    "es": "{{name}} {{found}} no es compatible en {{host}}. Este plugin admite {{supported}}.",
-    "fr": "{{name}} {{found}} n’est pas pris en charge sur {{host}}. Ce plugin prend en charge {{supported}}.",
-    "ja": "{{host}}の{{name}} {{found}}はサポートされていません。このプラグインは{{supported}}に対応しています。",
-    "ko": "{{host}}의 {{name}} {{found}}은(는) 지원되지 않습니다. 이 플러그인은 {{supported}}을(를) 지원합니다.",
-    "zh": "{{host}} 上不支持 {{name}} {{found}}。此插件支持 {{supported}}。"
+    "es": "{{name}} {{found}} en {{host}} no es compatible; este plugin necesita {{supported}}.",
+    "fr": "{{name}} {{found}} sur {{host}} n’est pas pris en charge ; ce plugin nécessite {{supported}}.",
+    "ja": "{{host}}の{{name}} {{found}}はサポートされていません。このプラグインには{{supported}}が必要です。",
+    "ko": "{{host}}의 {{name}} {{found}}은(는) 지원되지 않습니다. 이 플러그인에는 {{supported}}이(가) 필요합니다.",
+    "zh": "{{host}} 上的 {{name}} {{found}} 不受支持；此插件需要 {{supported}}。"
+  },
+  "session.pluginAgent.versionNoHost": {
+    "es": "{{name}} {{found}} no es compatible; este plugin necesita {{supported}}.",
+    "fr": "{{name}} {{found}} n’est pas pris en charge ; ce plugin nécessite {{supported}}.",
+    "ja": "{{name}} {{found}}はサポートされていません。このプラグインには{{supported}}が必要です。",
+    "ko": "{{name}} {{found}}은(는) 지원되지 않습니다. 이 플러그인에는 {{supported}}이(가) 필요합니다.",
+    "zh": "{{name}} {{found}} 不受支持；此插件需要 {{supported}}。"
+  },
+  "session.pluginAgent.versionRange": {
+    "es": "desde {{from}} hasta {{to}}, sin incluirla",
+    "fr": "de {{from}} à {{to}} non incluse",
+    "ja": "{{from}}以上{{to}}未満",
+    "ko": "{{from}} 이상 {{to}} 미만",
+    "zh": "{{from}} 及以上、低于 {{to}}"
   },
   "session.pluginAgent.versionUnknown": {
     "es": "Esta versión de {{name}} en {{host}} no es compatible.",
@@ -152,6 +222,13 @@
     "ja": "{{host}}のこのバージョンの{{name}}はサポートされていません。",
     "ko": "{{host}}의 이 {{name}} 버전은 지원되지 않습니다.",
     "zh": "不支持 {{host}} 上此版本的 {{name}}。"
+  },
+  "session.pluginAgent.versionUnknownNoHost": {
+    "es": "Esta versión de {{name}} no es compatible.",
+    "fr": "Cette version de {{name}} n’est pas prise en charge.",
+    "ja": "このバージョンの{{name}}はサポートされていません。",
+    "ko": "이 버전의 {{name}}은(는) 지원되지 않습니다.",
+    "zh": "不支持此版本的 {{name}}。"
   },
   "session.pluginAgent.viewNote": {
     "es": "Las vistas de chat personalizadas solo se muestran en el escritorio.",

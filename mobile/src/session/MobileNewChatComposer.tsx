@@ -15,6 +15,7 @@ import { useHostDescriptor } from '../transport/host-descriptor-store'
 import { MobilePluginAgentTag } from './MobilePluginAgentTag'
 import { MobilePluginAgentUnavailableNotice } from './MobilePluginAgentUnavailableNotice'
 import { mobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
+import { useMobileChatHostName } from './mobile-chat-host-name'
 import { useMobileHostAgentFeed } from './use-mobile-host-agent-feed'
 import { MobileHostIdContext, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import { mobilePluginAgentName } from './mobile-host-agent-directory'
@@ -89,7 +90,9 @@ function NewChatComposerBody({
   })
   const t = useMobileTranslation()
   const hostId = useContext(MobileHostIdContext)
-  const hostName = useHostDescriptor(hostId ?? undefined)?.machineName ?? 'this host'
+  const hostName = useMobileChatHostName(
+    useHostDescriptor(hostId ?? undefined)?.machineName ?? 'this host'
+  )
   const agentHostId = useMobileScreenAgentHostId()
   const hostAgents = useMobileHostAgentFeed(
     client,

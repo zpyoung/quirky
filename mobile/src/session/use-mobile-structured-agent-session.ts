@@ -36,6 +36,7 @@ import { useMobileStructuredStopPress } from './use-mobile-structured-stop-press
 import { useMobileStructuredSessionHostStopping } from './use-mobile-structured-session-host-stopping'
 import { useMobileStructuredPromptResponses } from './use-mobile-structured-prompt-responses'
 import { useMobileStructuredAgentOptions } from './use-mobile-structured-agent-options'
+import { useMobileRelayedHostName } from './mobile-chat-host-name'
 import { useMobileStructuredSessionOptionStamp } from './use-mobile-structured-session-option-stamp'
 import { useMobileStructuredAgentTurnTiming } from './use-mobile-structured-agent-turn-timing'
 import {
@@ -426,6 +427,7 @@ export function useMobileStructuredAgentSession(
     ]
   )
 
+  const relayedHostName = useMobileRelayedHostName()
   const switchHarness = useCallback(
     (target: string, mode: MobileHarnessSwitchMode, hostName: string) =>
       requestMobileHarnessSwitch({
@@ -435,10 +437,11 @@ export function useMobileStructuredAgentSession(
         agent: target,
         currentAgent: agent,
         hostName,
+        relayedHostName,
         agentHostId,
         mode
       }),
-    [agent, agentHostId, client, sessionId, stateRef]
+    [agent, agentHostId, client, relayedHostName, sessionId, stateRef]
   )
 
   const visualSource = useMemo<MobileNativeChatVisualSource | null>(

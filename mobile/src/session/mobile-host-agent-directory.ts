@@ -62,7 +62,7 @@ export function publishMobileHostAgentRows(
   host.rows = new Map(plugins.map((row) => [row.agent, row]))
   for (const { agent, displayName, driver } of plugins) {
     if (driver) {
-      notePluginAgentPermissionDriver(agent, driver)
+      notePluginAgentPermissionDriver(agent, driver, hostId)
     }
     if (displayName) {
       host.kept.set(agent, { name: displayName, ...(driver ? { driver } : {}) })
@@ -87,7 +87,7 @@ export function restoreStoredMobileHostAgents(
       host.kept.set(agent, { name, ...(driver ? { driver } : {}) })
     }
     if (driver) {
-      notePluginAgentPermissionDriver(agent, driver)
+      notePluginAgentPermissionDriver(agent, driver, hostId)
     }
   }
   changed()
