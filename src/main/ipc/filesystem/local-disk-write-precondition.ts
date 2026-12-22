@@ -18,6 +18,7 @@ import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node
 import { basename, dirname, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 import { serializedParentDirectoryKey } from '../../destination-serialized-local-rename'
+import { recordEditorSave } from '../../native-chat/turn-review/unsaved-text/editor-save-record'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
@@ -218,10 +219,16 @@ export async function writeLocalTextFileWithDiskPrecondition(
     return FILE_WRITE_OK
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.
-  return runSerializedLocalFileWrite(filePath, compareAndWrite, () => ({
-    ok: false,
-    diskConflict: 'changed'
-  }))
+  const result = await runSerializedLocalFileWrite<FileWriteResult>(
+    filePath,
+    compareAndWrite,
+    () => ({ ok: false, diskConflict: 'changed' })
+  )
+  // Why guarded writes only: editors send a baseline; the CLI and agents' plain writes don't.
+  if (result.ok && !result.unchanged) {
+    recordEditorSave(filePath)
+  }
+  return result
 }
 
 /** Every in-process writer that checks a file before replacing it shares this lock, so no two pass the check together. */

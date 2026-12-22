@@ -881,6 +881,11 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
+import {
+  UnsavedTextAnswerParams,
+  UnsavedTextOpenFilesParams,
+  UnsavedTextSubscribeParams
+} from './unsaved-text-params'
 import { UpdaterCheckParams } from './updater-params'
 import {
   UsageCredentialApiKeyParams,
@@ -1931,6 +1936,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'ui.setCollapsed': SetCollapsedParams,
   'ui.setJiraQuickFilters': JiraQuickFilterStateParam,
   'ui.state': null,
+  'unsavedText.answer': UnsavedTextAnswerParams,
+  'unsavedText.openFiles': UnsavedTextOpenFilesParams,
+  'unsavedText.subscribe': UnsavedTextSubscribeParams,
   'updater.check': UpdaterCheckParams,
   'updater.download': null,
   'updater.getStatus': null,
