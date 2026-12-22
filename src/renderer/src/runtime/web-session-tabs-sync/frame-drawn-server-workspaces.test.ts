@@ -305,4 +305,69 @@ describe('frame-drawn server workspaces', () => {
     expect(isWebSessionCloseIntentPending(owner, WT, 'host-tab-gone', NOW)).toBe(false)
     expect(peekWebSessionFocusIntent(owner, WT)).toBeNull()
   })
+
+  it('takes down the tab and split group of a browser page the server no longer lists', () => {
+    const page = {
+      type: 'browser' as const,
+      id: 'host-page',
+      title: 'Example',
+      browserWorkspaceId: 'host-page',
+      browserPageId: 'host-page',
+      url: 'https://example.com/',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      isActive: false
+    }
+    const terminal = terminalSurface({
+      hostTabId: 'host-tab-1',
+      leafId: LEAF_ID,
+      title: 'a',
+      terminal: 'terminal-1'
+    })
+    const mirrored = merge(
+      makeState(),
+      applyWebSessionTabsSnapshot(
+        makeState(),
+        makeSnapshot([terminal, page], { snapshotVersion: 1 }),
+        ENV,
+        NOW
+      )
+    )
+    const tabs = mirrored.unifiedTabsByWorktree[WT]!
+    const browserTab = tabs.find((tab) => tab.contentType === 'browser')!
+    const group = (id: string, tabId: string) => ({
+      id,
+      worktreeId: WT,
+      activeTabId: tabId,
+      tabOrder: [tabId]
+    })
+    // The client's own split: the page sits alone in the right group.
+    const split: WebSessionTabsSyncState = {
+      ...mirrored,
+      unifiedTabsByWorktree: {
+        [WT]: tabs.map((tab) => ({ ...tab, groupId: tab === browserTab ? 'right' : 'left' }))
+      },
+      groupsByWorktree: {
+        [WT]: [group('left', MIRRORED_TAB_ID), group('right', browserTab.id)]
+      },
+      layoutByWorktree: {
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: 'left' },
+          second: { type: 'leaf', groupId: 'right' }
+        }
+      },
+      activeGroupIdByWorktree: { [WT]: 'right' }
+    }
+    setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
+
+    const patch = applyWebSessionTabsSnapshot(split, shell('a', 2), ENV, NOW)
+
+    expect(patch.unifiedTabsByWorktree?.[WT]?.map((tab) => tab.id)).toEqual([MIRRORED_TAB_ID])
+    expect(patch.groupsByWorktree?.[WT]?.map((entry) => entry.id)).toEqual(['left'])
+    expect(patch.layoutByWorktree?.[WT]).toEqual({ type: 'leaf', groupId: 'left' })
+    expect(patch.activeGroupIdByWorktree?.[WT]).toBe('left')
+  })
 })

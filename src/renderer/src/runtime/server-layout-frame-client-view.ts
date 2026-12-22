@@ -4,9 +4,10 @@
 
 import type { AppState } from '@/store/types'
 import { deriveActiveSurfaceForWorktree } from '@/store/slices/tabs/tabs-surface'
+import { pushRecentTabId } from '@/store/slices/tab-group-state'
 import type { LayoutFrameSlices } from '@/store/workspace-layout-frame-slices'
 import { shouldRetainStructuredAgentSessionLaunchTab } from '@/lib/structured-agent-session-launch-registry'
-import type { Tab } from '../../../shared/tab-types'
+import type { Tab, TabGroup } from '../../../shared/tab-types'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../../shared/terminal-tab-types'
 import { toHostSessionTabId, toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
@@ -187,6 +188,38 @@ function ownFileIds({ state, key, built }: WorkspaceView): Map<string, string> {
   return ids
 }
 
+// Why: closing a tab returns to the last visited one, so a shown tab must count as visited.
+function withShownTabsVisited(groups: readonly TabGroup[]): TabGroup[] {
+  return groups.map((group) =>
+    !group.activeTabId || group.recentTabIds?.at(-1) === group.activeTabId
+      ? group
+      : { ...group, recentTabIds: pushRecentTabId(group.recentTabIds, group.activeTabId) }
+  )
+}
+
+/**
+ * The frames' page records, named as that server's so its session.tabs rows are not read as echoes.
+ * A page this client already shows keeps only the client's record.
+ */
+function serverPages(
+  { environmentId, key, built }: WorkspaceView,
+  replacedBrowserIds: ReadonlySet<string>
+): LayoutFrameSlices['browserPagesByWorkspace'] {
+  const pages = { ...built.browserPagesByWorkspace }
+  for (const { id } of built.browserTabsByWorktree[key] ?? []) {
+    if (replacedBrowserIds.has(id)) {
+      delete pages[id]
+    } else if (pages[id]) {
+      pages[id] = pages[id].map((page) => ({
+        ...page,
+        browserRuntimeEnvironmentId: environmentId,
+        remoteBrowserPageId: page.remoteBrowserPageId ?? page.id
+      }))
+    }
+  }
+  return pages
+}
+
 function withKey<T>(map: Record<string, T>, key: string, value: T): Record<string, T> {
   return { ...map, [key]: value }
 }
@@ -265,8 +298,14 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
     return {
       ...view.built,
       openFiles,
+      browserPagesByWorkspace: serverPages(view, replacedBrowserIds),
       tabsByWorktree: withKey(view.built.tabsByWorktree, key, serverRows),
-      unifiedTabsByWorktree: withKey(view.built.unifiedTabsByWorktree, key, serverTabs)
+      unifiedTabsByWorktree: withKey(view.built.unifiedTabsByWorktree, key, serverTabs),
+      groupsByWorktree: withKey(
+        view.built.groupsByWorktree,
+        key,
+        withShownTabsVisited(view.built.groupsByWorktree[key] ?? [])
+      )
     }
   }
 
@@ -317,6 +356,7 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
   const next: LayoutFrameSlices = {
     ...view.built,
     openFiles,
+    browserPagesByWorkspace: serverPages(view, replacedBrowserIds),
     unifiedTabsByWorktree: withKey(
       view.built.unifiedTabsByWorktree,
       key,
@@ -334,7 +374,7 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
         ({ id }) => !shownBrowserIds.has(id) && (keptBrowsers.has(id) || !view.published.has(id))
       )
     ]),
-    groupsByWorktree: withKey(view.built.groupsByWorktree, key, nextGroups)
+    groupsByWorktree: withKey(view.built.groupsByWorktree, key, withShownTabsVisited(nextGroups))
   }
   if (placement.layout) {
     next.layoutByWorktree = withKey(next.layoutByWorktree, key, placement.layout)

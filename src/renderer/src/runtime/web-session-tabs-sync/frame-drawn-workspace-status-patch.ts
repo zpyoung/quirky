@@ -4,6 +4,7 @@ import { expectMovedTabSelection } from '../layout-owner-pane-intents'
 import { tabSelectionKey, tabSelectionPatch } from '../../store/slices/tabs/moved-tab-selection'
 import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
 import { applyBrowserRecordUpdates, type BrowserRecordInput } from './apply-browser-records'
+import { retractedBrowserTabPatch } from './frame-drawn-retracted-browser-tabs'
 import { buildMirroredRuntimePaneTitlePatch } from './runtime-pane-title-patch'
 import { sameBrowserTabs } from './state-equality-tabs'
 import { buildMirroredAgentStatusPatch } from './agent-status-patch'
@@ -150,7 +151,7 @@ function terminalHandlePatch(
 /**
  * A frame-drawn workspace's share of one snapshot: live terminal handles, agent status, titles,
  * unread markers, what its pages show and the focus this client asked for. Its tabs, layout and
- * pane bindings belong to the layout frames, so none of those slices are written.
+ * pane bindings belong to the layout frames, except a browser tab whose page the server retracts.
  */
 export function buildFrameDrawnWorkspaceStatusPatch(
   state: WebSessionTabsSyncState,
@@ -241,6 +242,8 @@ export function buildFrameDrawnWorkspaceStatusPatch(
     delete nextUnreadTerminalTabs[tabId]
   }
 
+  const content = browserContentPatch(stages)
+  const retracted = retractedBrowserTabPatch({ ...state, ...content }, stages)
   const patch: Partial<WebSessionTabsSyncState> = {
     ...terminalHandlePatch(
       state,
@@ -250,8 +253,9 @@ export function buildFrameDrawnWorkspaceStatusPatch(
       [...previousSnapshotTabIds].filter((tabId) => !publishedTabIds.has(tabId)),
       batchContext
     ),
-    ...browserContentPatch(stages),
-    ...requestedFocusPatch(state, worktreeId, stages),
+    ...content,
+    ...retracted,
+    ...requestedFocusPatch({ ...state, ...content, ...retracted }, worktreeId, stages),
     ...buildMirroredRuntimePaneTitlePatch(
       state,
       mirroredTerminalTabs,

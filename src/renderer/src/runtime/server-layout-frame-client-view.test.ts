@@ -71,7 +71,11 @@ const terminalTwo = serverTerminalTab('host-tab-2', SECOND_LEAF_ID, 'server-pty-
 /** A workspace the server's frames draw, with the tabs it publishes now. */
 async function drawnStore(tabs: PublishedTab[]): Promise<{
   store: TestStore
-  publish: (tabs: PublishedTab[], editorFiles?: PublishedEditorFile[]) => Promise<void>
+  publish: (
+    tabs: PublishedTab[],
+    editorFiles?: PublishedEditorFile[],
+    browserPageIds?: string[]
+  ) => Promise<void>
 }> {
   const store = mirroredStore()
   install(store)
@@ -80,12 +84,27 @@ async function drawnStore(tabs: PublishedTab[]): Promise<{
   let seq = 0
   const publish = async (
     next: PublishedTab[],
-    editorFiles: PublishedEditorFile[] = []
+    editorFiles: PublishedEditorFile[] = [],
+    browserPageIds: string[] = []
   ): Promise<void> => {
     seq += 1
     streams.send(stream, {
       type: 'snapshot',
-      workspaces: [{ key: WT, layout: { ...serverLayout(next), editorFiles } }],
+      workspaces: [
+        {
+          key: WT,
+          layout: {
+            ...serverLayout(next),
+            editorFiles,
+            browserTabs: browserPageIds.map((id) => ({
+              id,
+              sessionProfileId: null,
+              pageIds: [id],
+              createdAt: NOW
+            }))
+          }
+        }
+      ],
       seq,
       epoch: 'e'
     })
@@ -94,6 +113,26 @@ async function drawnStore(tabs: PublishedTab[]): Promise<{
   await publish(tabs)
   return { store, publish }
 }
+
+const BLANK_PAGE = {
+  url: 'about:blank',
+  title: '',
+  loading: false,
+  faviconUrl: null,
+  canGoBack: false,
+  canGoForward: false,
+  loadError: null
+}
+
+const serverBrowserTab = (pageId: string): PublishedTab => ({
+  id: pageId,
+  kind: 'browser',
+  entityId: pageId,
+  executionHostId: 'local',
+  createdAt: NOW,
+  customTitle: null,
+  color: null
+})
 
 function addClientTab(store: TestStore, tab: Partial<Tab> & Pick<Tab, 'id' | 'contentType'>): void {
   const state = store.getState()
@@ -276,6 +315,60 @@ describe('a paired client’s own view of a workspace server frames draw', () =>
     await publish([terminalOne, terminalTwo])
 
     expect(store.getState().groupsByWorktree[WT]![0]!.activeTabId).toBe(TAB_2)
+  })
+
+  it('keeps this client’s tab for a page the server hosts, and names other pages the server’s', async () => {
+    const { store, publish } = await drawnStore([terminalOne])
+    addClientTab(store, { id: 'own-tab', contentType: 'browser', entityId: 'own-workspace' })
+    store.setState({
+      browserTabsByWorktree: {
+        [WT]: [
+          {
+            ...BLANK_PAGE,
+            id: 'own-workspace',
+            worktreeId: WT,
+            activePageId: 'own-page',
+            pageIds: ['own-page'],
+            createdAt: NOW
+          }
+        ]
+      },
+      browserPagesByWorkspace: {
+        'own-workspace': [
+          {
+            ...BLANK_PAGE,
+            id: 'own-page',
+            workspaceId: 'own-workspace',
+            worktreeId: WT,
+            createdAt: NOW
+          }
+        ]
+      },
+      remoteBrowserPageHandlesByPageId: {
+        'own-page': { environmentId: ENV, remotePageId: 'own-page', staged: true }
+      }
+    })
+
+    await publish(
+      [terminalOne, serverBrowserTab('own-page'), serverBrowserTab('other-page')],
+      [],
+      ['own-page', 'other-page']
+    )
+
+    const state = store.getState()
+    expect(shownIds(store).toSorted()).toEqual([TAB_1, 'other-page', 'own-tab'].toSorted())
+    expect(state.browserPagesByWorkspace['own-page']).toBeUndefined()
+    expect(state.browserPagesByWorkspace['other-page']).toMatchObject([
+      { id: 'other-page', browserRuntimeEnvironmentId: ENV, remoteBrowserPageId: 'other-page' }
+    ])
+  })
+
+  it('counts the shown tab as visited, so closing a newer one returns to it', async () => {
+    const { store, publish } = await drawnStore([terminalOne, terminalTwo])
+    await publish([terminalOne, { ...terminalTwo, customTitle: 'renamed' }])
+
+    const [group] = store.getState().groupsByWorktree[WT]!
+    expect(group!.recentTabIds?.at(-1)).toBe(group!.activeTabId)
   })
 
   it('names a server’s composer dock by this client’s tab id', async () => {
