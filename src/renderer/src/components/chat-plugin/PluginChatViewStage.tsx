@@ -11,6 +11,7 @@ import { holdPluginChatViewStyle, loadPluginChatView } from './plugin-chat-view-
 import { holdPluginChatViewMount } from './plugin-chat-view-mounts'
 import type { ReadyPluginChatView } from './plugin-chat-view-selection'
 import { PluginChatViewOpening } from './PluginChatViewOpening'
+import { PluginChatViewWaiting } from './PluginChatViewWaiting'
 
 /** Reports a mounted view as running, loads it and reports why if it can't. */
 function usePluginChatViewModule(
@@ -73,7 +74,7 @@ function ReportCrash({
   return null
 }
 
-/** One chat drawn by a plugin's view, inside the boundary that hands it back if the view crashes. */
+/** One chat drawn by a plugin's view, handed back if the view crashes or keeps the chat waiting. */
 export default function PluginChatViewStage({
   entry,
   chat
@@ -88,7 +89,7 @@ export default function PluginChatViewStage({
         return <PluginChatViewOpening name={entry.pluginName} />
       }
   )
-  const { sessionId } = chat
+  const { sessionId, target } = chat
   const onCrash = useCallback(
     (detail: string) => recordPluginChatViewCrash(sessionId, entry, detail),
     [sessionId, entry]
@@ -107,7 +108,13 @@ export default function PluginChatViewStage({
         // Contained, so a view can't paint over the slot's View menu and notices.
         className="relative isolate flex min-h-0 flex-1 flex-col [contain:paint]"
       >
-        <ChatViewKitProvider {...chat} View={ChatView ?? Opening} />
+        <ChatViewKitProvider
+          {...chat}
+          View={ChatView ?? Opening}
+          waiting={
+            <PluginChatViewWaiting sessionId={sessionId} target={target} onOverdue={onCrash} />
+          }
+        />
       </div>
     </RecoverableRenderErrorBoundary>
   )

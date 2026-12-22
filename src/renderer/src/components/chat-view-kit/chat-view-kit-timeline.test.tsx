@@ -332,6 +332,128 @@ describe('ChatTimeline beside the built-in Chat', () => {
     expect(view.log).not.toHaveTextContent('first question')
   })
 
+  it('draws a copied tool, diff, turn and status item as it draws the original', async () => {
+    const patch = (truncated: boolean) => ({
+      head: '@@ -1 +1 @@\n-old\n+new',
+      byteLength: 20,
+      digest: 'd',
+      truncated
+    })
+    fakeHost.start({
+      items: [
+        userRow('u1', 1, 'first question'),
+        journalRow('running', 2, {
+          kind: 'tool-call',
+          name: 'Bash',
+          callId: 'running',
+          input: { command: 'make' },
+          state: 'running'
+        }),
+        journalRow('note', 3, { kind: 'status', text: 'a note' }),
+        journalRow('failed', 4, {
+          kind: 'tool-call',
+          name: 'Read',
+          callId: 'failed',
+          input: { file_path: '/gone' },
+          state: 'failed',
+          output: { head: 'no such file', byteLength: 12, digest: 'd', truncated: false }
+        }),
+        journalRow('whole', 5, { kind: 'diff', path: 'whole.ts', patch: patch(false) }),
+        journalRow('cut', 6, { kind: 'diff', path: 'cut.ts', patch: patch(true) }),
+        ended('t1', 7, 'u1'),
+        ended('t2', 8),
+        replyRow('a1', 9, 'said on my own')
+      ]
+    })
+    const drawnByKit = new Set(['tool', 'diff', 'turn', 'status'])
+    function Twice(): React.JSX.Element {
+      const items = useChatItems().items.filter((item) => drawnByKit.has(item.kind))
+      return (
+        <>
+          {[false, true].map((copied) => (
+            <div key={String(copied)} data-testid={copied ? 'copies' : 'originals'}>
+              {items.map((item) => (
+                <ChatTimelineItem key={item.id} item={copied ? { ...item } : item} />
+              ))}
+            </div>
+          ))}
+        </>
+      )
+    }
+    sessions += 1
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <ChatViewKitProvider
+            View={Twice}
+            tabId="tab-1"
+            sessionId={`timeline-${sessions}`}
+            target={{ kind: 'local' }}
+            agent="codex"
+            isVisible
+            isFocusedGroup
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+    const originals = () => screen.getByTestId('originals')
+    const copies = () => screen.getByTestId('copies')
+    await waitFor(() => expect(originals()).toHaveTextContent('cut.ts'))
+
+    expect(markup({ log: copies(), root: copies() })).toBe(
+      markup({ log: originals(), root: originals() })
+    )
+    expect(copies()).toHaveTextContent('Codex continued on its own')
+    expect(copies()).toHaveTextContent('no such file')
+  })
+
+  it('draws a tool and a diff a view built from their fields', async () => {
+    fakeHost.start({ items: JOURNAL })
+    const tool = (id: string, state: 'running' | 'failed', output?: string) => ({
+      id,
+      kind: 'tool',
+      tool: {
+        callId: id,
+        name: 'Bash',
+        state,
+        input: { command: id },
+        ...(output ? { output } : {})
+      }
+    })
+    const view = await inView({
+      items: [
+        { id: 'own', kind: 'message', role: 'assistant', text: 'said on my own' },
+        tool('make', 'running'),
+        tool('lint', 'failed', 'two problems'),
+        {
+          id: 'd1',
+          kind: 'diff',
+          diff: { path: 'whole.ts', patch: '@@ -1 +1 @@\n-old\n+new', truncated: false }
+        },
+        {
+          id: 'd2',
+          kind: 'diff',
+          diff: { path: 'cut.ts', patch: '@@ -1 +1 @@\n-old', truncated: true }
+        }
+      ]
+    })
+    const row = (id: string) => view.log.querySelector(`[data-chat-reply-item="${id}"]`)
+
+    expect(row('make')?.querySelector('[data-call-state]')).toHaveAttribute(
+      'data-call-state',
+      'running'
+    )
+    expect(row('lint')?.querySelector('[data-call-state]')).toHaveAttribute(
+      'data-call-state',
+      'failed'
+    )
+    expect(row('lint')).toHaveTextContent('two problems')
+    expect(row('d1')).toHaveTextContent('+1')
+    expect(row('d2')).toHaveTextContent('cut.ts')
+    expect(row('d2')).not.toHaveTextContent('−1')
+    expect(view.log.querySelector('[data-chat-item-kind]')).toBeNull()
+  })
+
   it('offers no reply where the view draws no composer of the kit’s', async () => {
     fakeHost.start({ items: JOURNAL })
     const view = await inView({}, { composer: false })

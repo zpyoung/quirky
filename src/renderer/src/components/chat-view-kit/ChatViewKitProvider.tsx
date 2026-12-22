@@ -1,4 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type ComponentType } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactNode
+} from 'react'
 import type { ChatViewProps } from '@/components/chat-plugin/chat-view-contract'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import {
@@ -13,7 +21,11 @@ import { ChatViewKitPieceEnv } from './ChatViewKitPieceEnv'
 import { useChatViewKitSession } from './use-chat-view-kit-session'
 import { useChatViewKitState } from './use-chat-view-kit-state'
 
-type ChatViewKitProviderProps = ChatViewProps & { View: ComponentType<PluginChatViewProps> }
+type ChatViewKitProviderProps = ChatViewProps & {
+  View: ComponentType<PluginChatViewProps>
+  /** Drawn in the view's place while it waits outside a `Suspense` of its own. */
+  waiting?: ReactNode
+}
 
 function useChatViewAgent(agent: string, executionHostId: string): ChatViewAgent {
   // A plugin agent's name and icon can arrive after the view is drawn.
@@ -27,7 +39,7 @@ function useChatViewAgent(agent: string, executionHostId: string): ChatViewAgent
   )
 }
 
-function ChatViewKitChat({ View, ...chat }: ChatViewKitProviderProps): React.JSX.Element {
+function ChatViewKitChat({ View, waiting, ...chat }: ChatViewKitProviderProps): React.JSX.Element {
   const session = useChatViewKitSession(chat)
   const state = useChatViewKitState(session)
   const [store] = useState(() => createChatViewKitStore(state))
@@ -56,7 +68,7 @@ function ChatViewKitChat({ View, ...chat }: ChatViewKitProviderProps): React.JSX
         className="relative isolate flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden focus:outline-none"
       >
         <div className="contents" inert={sheet.entry !== undefined}>
-          {view}
+          <Suspense fallback={waiting}>{view}</Suspense>
         </div>
         {sheet.pane && (
           <ChatViewKitPieceEnv session={session}>
