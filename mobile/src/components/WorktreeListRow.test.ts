@@ -397,4 +397,15 @@ describe('memoized worktree rows', () => {
     await view.rerender({ item, cardDetails: STATUS_AND_UNREAD_ONLY })
     expect(lastPresence()).toMatchObject({ jira: false, automation: false, cli: false })
   })
+
+  it.each([
+    { children: undefined, copy: null },
+    { children: 0, copy: null },
+    { children: 1, copy: '1 child' },
+    { children: 2, copy: '2 children' }
+  ])('offers the lineage toggle only with children: $children', async ({ children, copy }) => {
+    const row = await mountHarness({ item: { ...baseItem, lineageChildCount: children } })
+    expect(row.joinedTexts().filter((text) => /child/.test(text))).toEqual(copy ? [copy] : [])
+    expect(row.ofType('GitBranch')).toHaveLength(copy ? 1 : 0)
+  })
 })
