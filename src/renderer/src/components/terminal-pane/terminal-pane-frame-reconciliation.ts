@@ -23,6 +23,8 @@ export function reconcileMountedPanesToLayout(args: {
   closePane: (paneId: number, leafId: string, kind: PaneCloseKind) => void
   /** A zoomed pane hides its siblings; their shape and ratios wait until it collapses. */
   isExpanded: boolean
+  /** Panes moved or took new ratios; a move alone resizes nothing, so no observer sees it. */
+  onGeometryApplied?: () => void
 }): boolean {
   const { tabId, manager, layout } = args
   const root = layout.root
@@ -82,6 +84,8 @@ export function reconcileMountedPanesToLayout(args: {
     return changed
   }
   // Ratios, or another client's move: the same panes move into main's shape, none recreated.
-  manager.applyLayoutGeometry(root, true)
+  if (manager.applyLayoutGeometry(root, true)) {
+    args.onGeometryApplied?.()
+  }
   return changed
 }

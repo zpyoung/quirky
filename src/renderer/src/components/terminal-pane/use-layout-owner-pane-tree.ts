@@ -23,6 +23,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
     isolatedPaneKey,
     persistLayoutSnapshot,
     restoredLayout,
+    setPaneLayoutRevision,
     tabId,
     terminalManager,
     worktreeId
@@ -72,7 +73,9 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
           manager.closePane(paneId)
         }
       },
-      isExpanded: expandedPaneIdRef.current !== null || zoomed
+      isExpanded: expandedPaneIdRef.current !== null || zoomed,
+      // pane title overlays are placed from a measurement this revision re-runs
+      onGeometryApplied: () => setPaneLayoutRevision((revision) => revision + 1)
     })
     if (changed) {
       persistLayoutSnapshot()
