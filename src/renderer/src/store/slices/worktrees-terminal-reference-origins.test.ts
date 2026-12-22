@@ -15,7 +15,7 @@ function installReviewRead() {
   const read = vi.fn<(args: HostedReviewForBranchArgs) => Promise<HostedReviewInfo | null>>()
   Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: localHostedReviewRuntimeApi(() => ({ forBranch: read }), window.api.runtime)
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: read }))
   })
   return read
 }

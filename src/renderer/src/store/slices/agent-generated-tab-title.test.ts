@@ -30,6 +30,12 @@ const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 
 let frames: WorkspaceLayoutFrameSync | null = null
 
+/** Main's answers drawn, and the timer that lets go of a tab the window drew first. */
+async function framesDrawn(): Promise<void> {
+  await layoutApplyTestTransport.settle()
+  await vi.advanceTimersByTimeAsync(0)
+}
+
 // A title main gives shows only through its frame.
 async function seedWorktree(
   store: ReturnType<typeof createTestStore>,
@@ -50,7 +56,7 @@ async function seedWorktree(
     }
   })
   const tabId = store.getState().createTab(WORKTREE_ID).id
-  await layoutApplyTestTransport.settle()
+  await framesDrawn()
   return tabId
 }
 
@@ -72,7 +78,7 @@ describe('generated agent tab titles', () => {
       prompt: 'Refactor the auth middleware',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBeUndefined()
     expect(store.getState().unifiedTabsByWorktree[WORKTREE_ID][0].generatedLabel).toBeUndefined()
@@ -88,13 +94,13 @@ describe('generated agent tab titles', () => {
       prompt: 'Can you please refactor the auth middleware to use JWT tokens?',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setAgentStatus(makePaneKey(tabId, LEAF_ID), {
       state: 'working',
       prompt: 'Replace this with a later task name',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
@@ -122,7 +128,7 @@ quirky orchestration send --to term_parent
 Implement the detailed worker instructions that should not be the short label`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Implement the detailed worker'
@@ -136,7 +142,7 @@ Implement the detailed worker instructions that should not be the short label`,
         displayName: 'Better worker label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Better worker label'
@@ -165,7 +171,7 @@ Implement the detailed worker instructions that should not be the short label`
       prompt: dispatchPrompt,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setRuntimeAgentOrchestrationByPaneKey({
       [paneKey]: {
         taskId: 'task-1',
@@ -174,7 +180,7 @@ Implement the detailed worker instructions that should not be the short label`
         displayName: 'Better worker label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Better worker label'
     )
@@ -186,7 +192,7 @@ Implement the detailed worker instructions that should not be the short label`
       prompt: 'Refactor the auth middleware to use JWT tokens for session recovery',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Better worker label'
@@ -209,7 +215,7 @@ Your task ID is: task-1
 Old dispatch task that already finished`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setRuntimeAgentOrchestrationByPaneKey({
       [paneKey]: {
         taskId: 'task-1',
@@ -218,7 +224,7 @@ Old dispatch task that already finished`,
         displayName: 'Stale worker label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     // The next non-dispatch prompt is a pure first write with sticky orchestration still present.
     store.setState({ settings: { ...getDefaultSettings('/tmp'), tabAutoGenerateTitle: true } })
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBeUndefined()
@@ -228,7 +234,7 @@ Old dispatch task that already finished`,
       prompt: 'Can you please refactor the auth middleware to use JWT tokens?',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
@@ -253,7 +259,7 @@ Your task ID is: task-a
 Implement task A worker instructions that should not stick`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setRuntimeAgentOrchestrationByPaneKey({
       [paneKey]: {
         taskId: 'task-a',
@@ -262,7 +268,7 @@ Implement task A worker instructions that should not stick`,
         displayName: 'Worker A label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe('Worker A label')
 
     store.getState().setAgentStatus(paneKey, {
@@ -274,7 +280,7 @@ Your task ID is: task-b
 Implement task B worker instructions for the next dispatch`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Implement task B worker instructions'
@@ -292,7 +298,7 @@ Implement task B worker instructions for the next dispatch`,
       prompt: 'Can you please refactor the auth middleware to use JWT tokens?',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
     )
@@ -305,7 +311,7 @@ Implement task B worker instructions for the next dispatch`,
         displayName: 'Stale orchestration label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
@@ -324,7 +330,7 @@ Implement task B worker instructions for the next dispatch`,
       prompt,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     const tab = store.getState().tabsByWorktree[WORKTREE_ID][0]
     expect(tab.generatedTitle).toBe('Fix the flaky status tests large pasted')
@@ -345,11 +351,11 @@ Implement task B worker instructions for the next dispatch`,
       prompt: 'Fix the flaky status tests',
       agentType: 'claude'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().updateTabTitle(tabId, 'Claude working')
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setTabCustomTitle(tabId, 'Status tests')
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     const tab = store.getState().tabsByWorktree[WORKTREE_ID][0]
     expect(resolveTerminalTabTitle(tab, true)).toBe('Status tests')
@@ -377,7 +383,7 @@ Implement task B worker instructions for the next dispatch`,
       prompt: 'Fix the flaky status tests',
       agentType: 'claude'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     const tab = store.getState().tabsByWorktree[WORKTREE_ID][0]
     expect(tab.generatedTitle).toBeUndefined()

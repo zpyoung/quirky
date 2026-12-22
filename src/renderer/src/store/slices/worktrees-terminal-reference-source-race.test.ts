@@ -55,7 +55,7 @@ it.each([
   const branchLookup = vi.fn(() => pending.promise)
   Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: localHostedReviewRuntimeApi(() => ({ forBranch: branchLookup }), window.api.runtime)
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: branchLookup }))
   })
   store.setState({ repos: [repo], worktreesByRepo: { repo: [workspace] } })
   store.getState().observeTerminalGitHubPullRequestLink(workspace.id, {
