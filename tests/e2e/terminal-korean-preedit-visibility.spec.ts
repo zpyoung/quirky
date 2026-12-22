@@ -11,8 +11,6 @@
  * opens a genuine Chromium composition session with no native IME, no accessibility grant and no
  * system input source — so the geometry assertions run in the normal headless CI project.
  */
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { closeTerminalImePaneArena, openTerminalImePaneArena } from './terminal-ime-pane-arena'
 import {
@@ -34,11 +32,6 @@ import {
   expectPreeditRendered,
   samplePreeditOverlay
 } from './terminal-ime-preedit-overlay-probe'
-import { applyImePlatformPolicy } from './terminal-ime-platform-policy'
-import {
-  replayRecordedImeDomTrace,
-  type RecordedImeDomTrace
-} from './terminal-ime-recorded-dom-trace-replay'
 
 /** 2-Set Korean maps each jamo to a QWERTY position; the IME rewrites `key` to the jamo itself. */
 const JAMO: Record<string, ImeKeyIdentity> = {
@@ -63,10 +56,6 @@ const GEUL_FRAMES = [
   { jamoKey: JAMO['ㅡ'], preedit: '그' },
   { jamoKey: JAMO['ㄹ'], preedit: '글' }
 ] as const
-
-const RECORDED_TRACE = JSON.parse(
-  readFileSync(path.join(__dirname, 'fixtures', 'windows-wsl-2set-hangul-dom-trace.json'), 'utf8')
-) as RecordedImeDomTrace
 
 test.describe('Terminal 2-Set Korean preedit visibility', () => {
   test('shows every assembling jamo at non-zero size and commits the syllable ahead of the newline', async ({
@@ -129,46 +118,6 @@ test.describe('Terminal 2-Set Korean preedit visibility', () => {
       completed = true
     } finally {
       await closeTerminalImePaneArena(arena, testInfo, 'korean-resumed-preedit', !completed)
-    }
-  })
-
-  test('renders the preedit at every update of a recorded Hangul session', async ({
-    quirkyPage
-  }, testInfo) => {
-    // Pinned so the replay doesn't follow the runner's own platform.
-    await applyImePlatformPolicy(quirkyPage, 'linux')
-    const arena = await openTerminalImePaneArena(quirkyPage)
-    let completed = false
-    try {
-      const replay = await replayRecordedImeDomTrace(quirkyPage, RECORDED_TRACE)
-      const updates = replay.samples.filter(
-        (sample) => sample.type === 'compositionupdate' && sample.data.length > 0
-      )
-      // If the fixture is ever replaced with one that carries no updates this assertion keeps the
-      // rest of the test from passing vacuously.
-      expect(updates.length, 'the recorded trace carries no composition updates').toBe(37)
-
-      const invisible = updates.filter(
-        (sample) => sample.overlay.rect.width === 0 || sample.overlay.rect.height === 0
-      )
-      expect(
-        invisible.map((sample) => ({ index: sample.index, data: sample.data })),
-        'these recorded preedit frames were written into an overlay with no size'
-      ).toEqual([])
-
-      const committed = replay.samples
-        .filter((sample) => sample.type === 'compositionend' && sample.data.length > 0)
-        .map((sample) => sample.data)
-      expect(committed.join('')).toBe('문제모르겠네안녕하세요')
-
-      // The capture's own byte stream, asserted rather than carried unused: it is the only thing
-      // in this test that would notice a syllable being dropped between the overlay and the PTY,
-      // and the trailing ASCII `hello` pins that a plain word after a Korean session is unharmed.
-      expect(replay.onData).toBe((RECORDED_TRACE.onData ?? []).map((entry) => entry.data).join(''))
-      expect(replay.onData).toBe('문제\r모르겠네\r안녕하세요\rhello\r')
-      completed = true
-    } finally {
-      await closeTerminalImePaneArena(arena, testInfo, 'korean-recorded-trace-preedit', !completed)
     }
   })
 

@@ -8,9 +8,7 @@ import type { Page } from '@stablyai/playwright-test'
  * Linux, and the candidate-key guards only on desktop Linux. Overriding the UA is therefore the
  * whole platform decision, which is what lets the macOS shape run headless on the Linux CI shards.
  *
- * What it does NOT simulate is the input framework itself. That comes from the recorded traces
- * replayed against the pinned policy, because the frameworks disagree on ordering in ways no
- * hand-authored sequence would have predicted.
+ * What it does NOT simulate is the input framework itself, whose event order differs by platform.
  */
 export type ImePlatformPolicy = 'mac' | 'linux'
 
