@@ -221,7 +221,7 @@ Make it yours in `quirky-plugin.json` (publisher, id, name and the view's title)
 for an agent, declare that agent in the same plugin and list its id in `defaultFor`.
 `npm run typecheck` checks the source against the kit.
 
-[Pi-Bolt](../../plugins/pi-bolt/) is the starter plus a strip of extension statuses.
+[Pi-Bolt](../../plugins/pi-bolt/README.md) is the starter plus a strip of extension statuses.
 
 **A view runs as part of the Quirky app with full access**, so people approve it
 separately. [Chat views](plugin-sdk.md#chat-views) covers approval, what the kit has, how
