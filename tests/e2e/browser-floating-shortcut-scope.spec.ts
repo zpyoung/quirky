@@ -38,7 +38,11 @@ async function openFloatingBrowser(
       if (!store) {
         throw new Error('Store unavailable')
       }
-      store.setState({ settings: { ...store.getState().settings, floatingTerminalEnabled: true } })
+      const { settings } = store.getState()
+      if (!settings) {
+        throw new Error('Settings unavailable')
+      }
+      store.setState({ settings: { ...settings, floatingTerminalEnabled: true } })
       const state = store.getState()
       const tab = state.createBrowserTab(worktreeId, initialUrl, {
         activate: true,
@@ -96,6 +100,10 @@ test.describe('floating browser shortcut scope', () => {
   })
 
   test('chrome shortcuts act only in the pane that owns the key press', async ({ quirkyPage }) => {
+    // the floating panel covers the split pane's lower half, where the palette sits by default
+    await quirkyPage.evaluate(() =>
+      localStorage.setItem('quirky.browser.annotate-palette-position', '{"x":1,"y":0}')
+    )
     const server = await startBrowserSplitPageServer()
     try {
       const split = await createTerminalBrowserSplit(quirkyPage, server.pageUrl('split', 1))
