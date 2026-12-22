@@ -39,6 +39,14 @@ export function parseE2eSpecs(input) {
   if (!Array.isArray(specs) || specs.some((spec) => typeof spec !== 'string' || !spec)) {
     throw new Error('Expected a JSON array of nonempty E2E spec paths')
   }
+  if (
+    specs.some(
+      (spec) =>
+        /[\r\n]/.test(spec) || spec.trim() !== spec || spec.startsWith('-') || spec.includes('\0')
+    )
+  ) {
+    throw new Error('Expected one E2E spec path per entry')
+  }
   return specs
 }
 
@@ -105,9 +113,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(`e2e_ssh_shards=${JSON.stringify(managedSshShards(input))}\n`)
   } else {
     for (const spec of selectGeneralE2eSpecs(parseE2eSpecs(input))) {
-      if (/[\r\n]/.test(spec)) {
-        throw new Error('E2E spec paths cannot contain newlines')
-      }
       process.stdout.write(`${spec}\n`)
     }
   }

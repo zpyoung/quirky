@@ -5,6 +5,7 @@ import {
   aggregateWorkflow as pr,
   compileAggregateExpression
 } from './pr-aggregate-gate-context.mjs'
+import { UNIT_SHARDS_PLANNED_MARKER } from './ci-linux-runner-share.mjs'
 import { classifyPrJobs, requestedPrUnitMode } from './pr-code-change-scope.mjs'
 
 const workflow = (name) => parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'))
@@ -85,6 +86,19 @@ it('defaults eligible ready PRs to affected tests while retaining stable full sh
   expect(value(test.if, context)).toBe('false')
   context.github.event.pull_request.draft = true
   expect(value(code_paths.if, context)).toBe('false')
+})
+
+it('marks preflight only when routing will fan out unit shards, keeping required names', () => {
+  const { preflight, verify } = pr.jobs
+  expect(verify.name).toBe('PR checks passed')
+  expect(preflight.name.startsWith('static analysis and typecheck')).toBe(true)
+  const expression = preflight.name.match(/\$\{\{.*\}\}/s)[0]
+  const contextFor = (outputs) => ({ needs: { code_paths: { result: 'success', outputs } } })
+  expect(value(expression, contextFor({ test: 'true', mobile_ci_tools: 'false' }))).toContain(
+    UNIT_SHARDS_PLANNED_MARKER
+  )
+  expect(value(expression, contextFor({ test: 'true', mobile_ci_tools: 'true' }))).toBe('')
+  expect(value(expression, contextFor({ test: 'false', mobile_ci_tools: 'false' }))).toBe('')
 })
 
 it.each([

@@ -80,10 +80,15 @@ on:
 jobs:
   plan:
     name: plan e2e request
+    # Serialize only admission, so a simultaneous request sees a settled planner.
+    concurrency:
+      group: e2e/plan/${{ !inputs.called_workflow && inputs.ref || github.run_id }}${{ inputs.artifact_suffix }}
+      queue: max
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       source_sha: ${{ steps.plan.outputs.source_sha }}
+      routes: ${{ steps.plan.outputs.routes }}
       needs_build: ${{ steps.plan.outputs.needs_build }}
       lanes: ${{ steps.plan.outputs.lanes }}
       managed_ssh_shards: ${{ steps.plan.outputs.managed_ssh_shards }}
@@ -100,7 +105,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           path: .e2e-source
           filter: blob:none
           persist-credentials: false
@@ -121,6 +126,7 @@ jobs:
       # Creation times order identical requests that start together.
       - uses: actions/upload-artifact@v7
         id: claim
+        continue-on-error: true
         if: steps.plan.outputs.request_key != ''
         with:
           name: e2e-request-${{ steps.plan.outputs.request_key }}
@@ -128,7 +134,7 @@ jobs:
           retention-days: 1
           overwrite: true
       - name: Stop when an identical request is running or passed
-        if: steps.plan.outputs.request_key != ''
+        if: steps.claim.outcome == 'success' && steps.claim.outputs.artifact-id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REQUEST_KEY: ${{ steps.plan.outputs.request_key }}
@@ -146,9 +152,7 @@ jobs:
       group: e2e/build/${{ needs.plan.outputs.build_key || format('{0}{1}', github.run_id, inputs.artifact_suffix) }}
       queue: max
     outputs:
-      artifact_id: ${{ steps.reuse.outputs.artifact_id || steps.upload.outputs.artifact-id }}
-      run_id: ${{ steps.reuse.outputs.run_id || github.run_id }}
-      reused: ${{ steps.reuse.outputs.reused || 'false' }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     env:
       QUIRKY_BACKGROUND_LAUNCH: '1'
 
@@ -159,21 +163,34 @@ jobs:
           persist-credentials: false
           sparse-checkout: config/scripts
       - name: Find a verified build of this source
-        id: reuse
+        id: lookup
         if: needs.plan.outputs.build_key != ''
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_KEY: ${{ needs.plan.outputs.build_key }}
         run: node config/scripts/ci-e2e-request.mjs find-build "$BUILD_KEY"
 
+      # A producer rerun can invalidate its artifact ID. Downstream retries must use our own.
+      - name: Download reusable E2E build
+        id: borrow
+        if: steps.lookup.outputs.reused == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.lookup.outputs.artifact_id }}
+          run-id: ${{ steps.lookup.outputs.run_id }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/borrowed-e2e
+
       - name: Checkout
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         uses: actions/checkout@v6
         with:
           ref: ${{ needs.plan.outputs.source_sha }}
 
       - name: Install native build tools
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         env:
           QUIRKY_E2E_APT_PACKAGES: build-essential python3
         run: &install_e2e_tools |
@@ -198,7 +215,7 @@ jobs:
 
       # Why: the build's plain-Node daemon smoke load resolves node-pty.
       - uses: ./.github/actions/install-node-dependencies
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         id: deps
         with:
           native-runtime: node
@@ -207,7 +224,7 @@ jobs:
 
       # Save Node's ABI before the Electron preparation replaces the same build paths.
       - name: Save compiled Node native modules
-        if: steps.reuse.outputs.reused != 'true' && steps.deps.outputs.native-cache-key != '' && steps.deps.outputs.native-cache-hit != 'true'
+        if: steps.borrow.outcome != 'success' && steps.deps.outputs.native-cache-key != '' && steps.deps.outputs.native-cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.deps.outputs.native-cache-path }}
@@ -216,7 +233,7 @@ jobs:
       # Why: building here avoids parallel builds inside Playwright globalSetup;
       # paired-browser specs also need the standalone web bundle.
       - name: Build E2E outputs
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         env:
           VITE_EXPOSE_STORE: 'true'
           QUIRKY_CI_MAIN_SOURCEMAPS: '0'
@@ -229,7 +246,7 @@ jobs:
 
       # The CLI emits into out/main too; start only after Electron finishes clearing that tree.
       - name: Build shared E2E CLI
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         id: e2e-cli
         background: true
         run: |
@@ -240,18 +257,18 @@ jobs:
           fi
 
       - name: Project shared E2E web client
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         run: pnpm run build:web-from-renderer
 
       - wait: e2e-cli
 
       # The switch-on specs skip, rather than fail, when the build left no marker.
       - name: Check layout-owner build marker
-        if: steps.reuse.outputs.reused != 'true' && inputs.layout_owner == 'main'
+        if: steps.borrow.outcome != 'success' && inputs.layout_owner == 'main'
         run: test -f out/main/QUIRKY_LAYOUT_OWNER_MAIN
 
       - name: Check shared native runtime action
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         id: native-runtime-action
         run: |
           if [ -f .github/actions/prepare-native-runtime/action.yml ]; then
@@ -262,38 +279,37 @@ jobs:
 
       # The quirkyd builds downstream refuse to run without the page; older refs predate the action.
       - uses: ./.github/actions/build-mobile-web-bundle
-        if: steps.reuse.outputs.reused != 'true' && hashFiles('.github/actions/build-mobile-web-bundle/action.yml') != ''
+        if: steps.borrow.outcome != 'success' && hashFiles('.github/actions/build-mobile-web-bundle/action.yml') != ''
         env:
           QUIRKY_MOBILE_WEB_BUNDLE_PROFILE: ${{ inputs.profile_mobile_web && '1' || '' }}
 
       # Foreground: a background JavaScript action reads the event payload while later steps rewrite it.
       - name: Upload E2E build output
         id: upload
-        if: steps.reuse.outputs.reused != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ needs.plan.outputs.build_key != '' && format('e2e-build-{0}', needs.plan.outputs.build_key) || format('e2e-build-out{0}', inputs.artifact_suffix) }}
-          path: out/
+          name: ${{ steps.borrow.outcome != 'success' && needs.plan.outputs.build_key != '' && format('e2e-build-{0}', needs.plan.outputs.build_key) || format('e2e-build-out{0}', inputs.artifact_suffix) }}
+          path: ${{ steps.borrow.outcome == 'success' && format('{0}/borrowed-e2e', runner.temp) || 'out/' }}
           include-hidden-files: true
-          retention-days: ${{ needs.plan.outputs.build_key != '' && 2 || 1 }}
+          retention-days: 1
           if-no-files-found: error
 
       - name: Prepare shared Electron native runtime
         id: electron-native-runtime
-        if: steps.reuse.outputs.reused != 'true' && steps.native-runtime-action.outputs.available == 'true' && steps.deps.outputs.node-version != ''
+        if: steps.borrow.outcome != 'success' && steps.native-runtime-action.outputs.available == 'true' && steps.deps.outputs.node-version != ''
         uses: ./.github/actions/prepare-native-runtime
         with:
           native-runtime: electron
           node-version: ${{ steps.deps.outputs.node-version }}
 
       - name: Prepare Electron natives for older refs
-        if: steps.reuse.outputs.reused != 'true' && (steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == '')
+        if: steps.borrow.outcome != 'success' && (steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == '')
         uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
 
       - name: Check managed Node matches the Electron runtime
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.borrow.outcome != 'success'
         run: pnpm run --if-present check:electron-node-runtime-pin
 
   e2e:
@@ -363,8 +379,6 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
-          run-id: ${{ needs.build.outputs.run_id }}
-          github-token: ${{ needs.build.outputs.reused == 'true' && github.token || '' }}
           digest-mismatch: error
           path: out/
 
@@ -434,6 +448,7 @@ jobs:
     if: needs.plan.outputs.lanes != '[]' && (github.event_name != 'pull_request' || inputs.run_changed_e2e)
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         lane: ${{ fromJSON(needs.plan.outputs.lanes) }}
     runs-on: ubuntu-24.04
@@ -459,8 +474,6 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
-          run-id: ${{ needs.build.outputs.run_id }}
-          github-token: ${{ needs.build.outputs.reused == 'true' && github.token || '' }}
           digest-mismatch: error
           path: out/
 
@@ -555,7 +568,7 @@ jobs:
   ssh-browser-network-route:
     name: ssh browser network route
     needs: [plan]
-    if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts')
+    if: fromJSON(needs.plan.outputs.routes).network
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -576,12 +589,7 @@ jobs:
   quirkyd-glibc-slot:
     name: quirkyd glibc 2.28 prebuild
     needs: [plan]
-    if: >-
-      inputs.test_files == '' ||
-      contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
+    if: fromJSON(needs.plan.outputs.routes).glibc
     runs-on: ubuntu-24.04
     # Same toolchain as the server template qualification.
     container: quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328
@@ -625,11 +633,7 @@ jobs:
   quirkyd-serve-mode-switch:
     name: quirky serve Electron/quirkyd mode switch (D7)
     needs: [plan, build, quirkyd-glibc-slot]
-    if: >-
-      inputs.test_files == '' ||
-      contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts')
+    if: fromJSON(needs.plan.outputs.routes).serve
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -649,8 +653,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
-          run-id: ${{ needs.build.outputs.run_id }}
-          github-token: ${{ needs.build.outputs.reused == 'true' && github.token || '' }}
           digest-mismatch: error
           path: out/
       - uses: actions/download-artifact@v8
@@ -679,7 +681,7 @@ jobs:
             node config/scripts/build-quirkyd-template.mjs --targets "$slot"
           fi
       - name: Switch serve hosts on one profile
-        if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts')
+        if: fromJSON(needs.plan.outputs.routes).mode
         env:
           SKIP_BUILD: '1'
           QUIRKY_E2E_QUIRKYD_SERVE: '1'
@@ -687,18 +689,14 @@ jobs:
         run: xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh pnpm exec playwright test --config tests/playwright.config.ts tests/e2e/quirkyd-serve-mode-switch.spec.ts --project=electron-headless --workers=1
       # Only this job builds out/quirkyd, so the spec's quirkyd case runs here; the e2e shards run its Electron case.
       - name: Phone Markdown on headless quirkyd serve
-        if: >-
-          !cancelled() &&
-          (inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts'))
+        if: ${{ !cancelled() && fromJSON(needs.plan.outputs.routes).markdown }}
         env:
           SKIP_BUILD: '1'
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
         run: xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh pnpm exec playwright test --config tests/playwright.config.ts tests/e2e/headless-serve-mobile-markdown.spec.ts --grep "headless quirkyd server" --project=electron-headless --workers=1
       # The layout oracle's headless scenarios run on both serve hosts, so they need this job's quirkyd.
       - name: Layout oracle on headless serve (quirkyd and Electron)
-        if: >-
-          !cancelled() &&
-          (inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts'))
+        if: ${{ !cancelled() && fromJSON(needs.plan.outputs.routes).oracle }}
         env:
           SKIP_BUILD: '1'
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
@@ -739,7 +737,7 @@ jobs:
   quirkyd-ssh-docker:
     name: ssh on managed quirkyd (Docker ${{ matrix.shard }})
     needs: [plan, build, quirkyd-glibc-slot]
-    if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
+    if: fromJSON(needs.plan.outputs.routes).managed
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -765,8 +763,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
-          run-id: ${{ needs.build.outputs.run_id }}
-          github-token: ${{ needs.build.outputs.reused == 'true' && github.token || '' }}
           digest-mismatch: error
           path: out/
       - uses: actions/download-artifact@v8

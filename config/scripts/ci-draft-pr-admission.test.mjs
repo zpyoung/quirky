@@ -1,5 +1,16 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { runProcessSync } from '@quirky/process-host'
+import { expect, it, onTestFinished } from 'vitest'
 import { parse } from 'yaml'
 import { compileAggregateExpression } from './pr-aggregate-gate-context.mjs'
 
@@ -14,8 +25,10 @@ const workflows = readdirSync('.github/workflows').flatMap((file) => {
 })
 
 function admitted(condition, draft, needs = {}, eventName = 'pull_request', inputs = {}) {
+  const failed = Object.values(needs).some((job) => job.result === 'failure')
+  const source = String(condition ?? 'true').replace(/\bfailure\(\)/g, failed ? 'true' : 'false')
   return (
-    compileAggregateExpression(condition ?? 'true', ['github', 'needs', 'inputs'])({
+    compileAggregateExpression(source, ['github', 'needs', 'inputs'])({
       github: {
         event_name: eventName,
         repository: 'stablyai/orca',
@@ -203,24 +216,261 @@ it.each(['stock-javascript', 'companion-javascript'])(
   }
 )
 
+function tempDir(prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+function runDecisionStep(job, stepId, env) {
+  const step = job.steps.find((candidate) => candidate.id === stepId)
+  expect(step, stepId).toBeDefined()
+  const dir = tempDir('ci-decision-')
+  const output = join(dir, 'output')
+  writeFileSync(output, '')
+  const result = runProcessSync({
+    program: 'bash',
+    args: ['-c', step.run],
+    env: {
+      ...process.env,
+      ...env,
+      GITHUB_OUTPUT: output,
+      ImageOS: 'macos15',
+      ImageVersion: '15.0'
+    }
+  })
+  const outputs = Object.fromEntries(
+    readFileSync(output, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const separator = line.indexOf('=')
+        return [line.slice(0, separator), line.slice(separator + 1)]
+      })
+  )
+  return { code: result.code, stdout: result.stdout, outputs }
+}
+
 it.each([
   ['macos-packaged-startup.yml', packagedStartup, 'packaged-startup'],
   ['chat-workflow-proof.yml', chatProof, 'packaged']
-])('%s asks for a Mac once its Linux bundles have runners', (_file, workflow, mac) => {
-  const { 'bundle-runners': gate, [mac]: job } = workflow.jobs
-  expect(gate.if).toBe(workflow.jobs['stock-javascript'].if)
-  expect(gate['runs-on']).toBe('ubuntu-slim')
-  expect(job.needs).toBe('bundle-runners')
-  for (const result of ['success', 'failure', 'skipped']) {
-    expect(admitted(job.if, false, { 'bundle-runners': { result } }), result).toBe(true)
+])(
+  '%s runs its Mac job only after both Linux producers succeed or are skipped',
+  (_file, workflow, mac) => {
+    const job = workflow.jobs[mac]
+    expect(workflow.jobs['bundle-runners']).toBeUndefined()
+    expect(workflow.jobs['stock-javascript'].needs).toBeUndefined()
+    expect(workflow.jobs['companion-javascript'].needs).toBeUndefined()
+    expect(job.needs).toEqual(['stock-javascript', 'companion-javascript'])
+    const producers = (stock, companion) => ({
+      'stock-javascript': { result: stock },
+      'companion-javascript': { result: companion }
+    })
+    expect(admitted(job.if, false, producers('success', 'success'))).toBe(true)
+    expect(admitted(job.if, false, producers('skipped', 'skipped'))).toBe(true)
+    expect(admitted(job.if, false, producers('failure', 'success'))).toBe(false)
+    expect(admitted(job.if, false, producers('success', 'failure'))).toBe(false)
+    expect(admitted(job.if, false, producers('failure', 'failure'))).toBe(false)
+    expect(admitted(job.if, true, producers('success', 'success'))).toBe(false)
+    expect(admitted(job.if, true, producers('skipped', 'skipped'))).toBe(false)
+    for (const candidate of Object.values(workflow.jobs)) {
+      for (const step of candidate.steps ?? []) {
+        expect(step.run ?? '').not.toContain('await-run-artifact.sh')
+        expect(step.run ?? '').not.toContain('await-job-runners.sh')
+      }
+    }
   }
-  const waited = job.steps.flatMap(
-    (step) => step.env?.PRODUCER ?? step.run?.match(/'[^']+ \/ bundle'/g) ?? []
+)
+
+it.each([
+  ['macos-packaged-startup.yml', packagedStartup, 'packaged-startup'],
+  ['chat-workflow-proof.yml', chatProof, 'packaged']
+])(
+  '%s downloads both Linux bundles with digest enforcement once they are usable',
+  (_file, workflow, mac) => {
+    const downloads = workflow.jobs[mac].steps.filter((step) =>
+      String(step.uses ?? '').startsWith('actions/download-artifact@')
+    )
+    const bundles = downloads.filter((step) =>
+      /^(stock|companion)-javascript-\$\{\{ github\.run_attempt \}\}$/.test(step.with?.name ?? '')
+    )
+    expect(bundles.map((step) => step.with.name).sort()).toEqual([
+      'companion-javascript-${{ github.run_attempt }}',
+      'stock-javascript-${{ github.run_attempt }}'
+    ])
+    for (const step of bundles) {
+      expect(step.with['digest-mismatch']).toBe('error')
+    }
+  }
+)
+
+it('has no polling scripts left and triggers the packaged workflows on the manifest script', () => {
+  expect(existsSync('.github/scripts/await-job-runners.sh')).toBe(false)
+  expect(existsSync('.github/scripts/await-run-artifact.sh')).toBe(false)
+  expect(existsSync('config/scripts/ci-await-job-runners.test.mjs')).toBe(false)
+  const localModules = workflows.find(({ file }) => file === 'local-modules-package.yml').workflow
+  for (const workflow of [packagedStartup, chatProof, localModules]) {
+    const paths = workflow.on.pull_request.paths
+    expect(paths).toContain('config/scripts/release-javascript-artifact.mjs')
+    expect(paths).not.toContain('.github/scripts/await-job-runners.sh')
+    expect(paths).not.toContain('.github/scripts/await-run-artifact.sh')
+  }
+  expect(chatProof.on.pull_request.paths).toContain('.github/workflows/release-javascript.yml')
+})
+
+it('chooses frozen, Linux or local JavaScript from the chat producers\u2019 outputs', () => {
+  const job = chatProof.jobs.packaged
+  const sha = 'a'.repeat(40)
+  const choose = (env) => runDecisionStep(job, 'build', env)
+  const supported = {
+    RUN_ATTEMPT: '1',
+    STOCK_SUPPORTED: 'true',
+    COMPANION_SUPPORTED: 'true',
+    STOCK_SHA: sha,
+    COMPANION_SHA: sha,
+    EXPECTED_SHA: sha
+  }
+
+  expect(choose({ ...supported, FROZEN_RUN: '42' }).outputs.javascript).toBe('frozen')
+  expect(choose({ ...supported, FROZEN_RUN: '' })).toMatchObject({
+    code: 0,
+    outputs: { javascript: 'linux' }
+  })
+  expect(choose({ ...supported, FROZEN_RUN: '', RUN_ATTEMPT: '2' }).outputs.javascript).toBe('mac')
+  expect(
+    choose({ ...supported, FROZEN_RUN: '', COMPANION_SUPPORTED: 'false' }).outputs.javascript
+  ).toBe('mac')
+  expect(
+    choose({ ...supported, FROZEN_RUN: '', STOCK_SUPPORTED: 'false', COMPANION_SUPPORTED: 'false' })
+      .outputs.javascript
+  ).toBe('mac')
+  expect(
+    choose({
+      FROZEN_RUN: '',
+      STOCK_SUPPORTED: '',
+      COMPANION_SUPPORTED: '',
+      STOCK_SHA: '',
+      COMPANION_SHA: '',
+      EXPECTED_SHA: sha
+    }).outputs.javascript
+  ).toBe('mac')
+  const mismatched = choose({ ...supported, FROZEN_RUN: '', COMPANION_SHA: 'b'.repeat(40) })
+  expect(mismatched.code).not.toBe(0)
+  expect(mismatched.stdout).toContain('::error::')
+  expect(mismatched.outputs.javascript).toBeUndefined()
+})
+
+it('chooses the portable variant from the packaged producers\u2019 outputs', () => {
+  const job = packagedStartup.jobs['packaged-startup']
+  const sha = 'a'.repeat(40)
+  const choose = (env) => runDecisionStep(job, 'portable', env)
+  const supported = {
+    RUN_ATTEMPT: '1',
+    STOCK_SUPPORTED: 'true',
+    COMPANION_SUPPORTED: 'true',
+    STOCK_SHA: sha,
+    COMPANION_SHA: sha,
+    EXPECTED_SHA: sha
+  }
+
+  expect(choose({ ...supported, MODULES: 'false', NEEDS_STOCK: 'false' }).outputs).toMatchObject({
+    variant: 'startup',
+    stock: 'false'
+  })
+  expect(
+    choose({ ...supported, MODULES: 'false', NEEDS_STOCK: 'false', RUN_ATTEMPT: '2' }).outputs
+  ).toMatchObject({ variant: '', stock: 'false' })
+  expect(choose({ ...supported, MODULES: 'true', NEEDS_STOCK: 'true' }).outputs).toMatchObject({
+    variant: 'candidate',
+    stock: 'true'
+  })
+  expect(choose({ ...supported, MODULES: 'true', NEEDS_STOCK: 'false' }).outputs).toMatchObject({
+    variant: 'candidate',
+    stock: 'false'
+  })
+  expect(
+    choose({ ...supported, MODULES: 'true', NEEDS_STOCK: 'true', COMPANION_SUPPORTED: 'false' })
+      .outputs
+  ).toMatchObject({ variant: '', stock: 'false' })
+  expect(
+    choose({
+      MODULES: 'false',
+      NEEDS_STOCK: 'false',
+      STOCK_SUPPORTED: '',
+      COMPANION_SUPPORTED: '',
+      STOCK_SHA: '',
+      COMPANION_SHA: '',
+      EXPECTED_SHA: sha
+    }).outputs
+  ).toMatchObject({ variant: '', stock: 'false' })
+  const mismatched = choose({
+    ...supported,
+    MODULES: 'false',
+    NEEDS_STOCK: 'false',
+    STOCK_SHA: 'b'.repeat(40)
+  })
+  expect(mismatched.code).not.toBe(0)
+  expect(mismatched.stdout).toContain('::error::')
+  expect(mismatched.outputs.variant).toBeUndefined()
+})
+
+const releaseJavascript = parse(readFileSync('.github/workflows/release-javascript.yml', 'utf8'))
+const releaseSource = releaseJavascript.jobs.bundle.steps.find((step) => step.id === 'source')
+const supportSnippet = releaseSource.run
+  .split("NODE'")[1]
+  .split('\n')
+  .slice(1)
+  .join('\n')
+  .split('\nNODE')[0]
+function releaseSupported(options) {
+  const dir = tempDir('release-support-')
+  const pkg = { scripts: options.scripts }
+  if (options.devDependencies) {
+    pkg.devDependencies = options.devDependencies
+  }
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg))
+  if (options.artifact !== null) {
+    mkdirSync(join(dir, 'config/scripts'), { recursive: true })
+    writeFileSync(join(dir, 'config/scripts/release-javascript-artifact.mjs'), options.artifact)
+  }
+  writeFileSync(join(dir, 'support.cjs'), supportSnippet)
+  const result = runProcessSync({
+    program: 'node',
+    args: [join(dir, 'support.cjs')],
+    cwd: dir,
+    env: {
+      ...process.env,
+      DEV_BUILD: String(Boolean(options.dev)),
+      EXPOSE_STORE: String(Boolean(options.expose)),
+      PART: options.part ?? ''
+    }
+  })
+  expect(result.code, result.stdout).toBe(0)
+  return result.stdout.trim()
+}
+
+it('detects legacy release sources before an incompatible part build', () => {
+  expect(releaseSource.env.EXPOSE_STORE).toContain('inputs.expose_store')
+  expect(releaseSource.env.PART).toContain('inputs.part')
+  expect(releaseSource.env.DEV_BUILD).toContain('inputs.dev_build')
+  const scripts = {
+    'build:release:javascript': 'build',
+    'build:release:host': 'host',
+    'build:release:javascript:parallel': 'parallel'
+  }
+  const modern = 'QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY exposeStore'
+  const noStore = 'QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY'
+  const supported = (options) => releaseSupported({ scripts, ...options })
+  expect(supported({ artifact: modern, expose: true, part: 'stock' })).toBe('supported=true')
+  expect(supported({ artifact: noStore, expose: true, part: 'stock' })).toBe('supported=false')
+  expect(supported({ artifact: noStore, part: 'companion' })).toBe('supported=true')
+  expect(supported({ artifact: null, part: 'stock' })).toBe('supported=false')
+  expect(supported({ artifact: null, part: '' })).toBe('supported=true')
+  expect(supported({ artifact: modern, dev: true, devDependencies: { tsrs: '1' } })).toBe(
+    'supported=true'
   )
-  expect(waited).toHaveLength(2)
-  for (const producer of waited) {
-    expect(gate.steps.at(-1).run).toContain(producer)
-  }
+  expect(supported({ artifact: modern, dev: true })).toBe('supported=false')
+  expect(releaseSupported({ artifact: modern, scripts: {} })).toBe('supported=false')
 })
 
 it('runs every packaged qualification stage exactly once across the parallel lanes', () => {

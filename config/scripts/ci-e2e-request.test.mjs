@@ -42,6 +42,48 @@ it.each([
   expect(lanes.reduce((sum, lane) => sum + lane.repeat, 0)).toBe(repeat)
 })
 
+it('keeps every requested repeat within the test budget for slow mixed specs', () => {
+  const timings = {
+    'terminal-tui-wheel-drain.spec.ts': 528000,
+    'ssh-config-host-import.spec.ts': 204600
+  }
+  const lanes = planChangedLanes(Object.keys(timings), timings, 20)
+  for (const spec of Object.keys(timings)) {
+    expect(
+      lanes.reduce((sum, lane) => sum + (lane.specs.includes(spec) ? lane.repeat : 0), 0)
+    ).toBe(20)
+  }
+  for (const lane of lanes) {
+    expect(
+      lane.specs.reduce((sum, spec) => sum + timings[spec], 0) * lane.repeat
+    ).toBeLessThanOrEqual(40 * 60_000)
+  }
+})
+
+it('routes JSON-equivalent selectors to the same dedicated and general jobs', () => {
+  const markdown = 'tests/e2e/headless-serve-mobile-markdown.spec.ts'
+  const network = 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts'
+  const select = (paths) => plan({ TEST_FILES_JSON: JSON.stringify(paths).replaceAll('/', '\\/') })
+  const mixed = select([network, markdown, 'tests/e2e/ssh-quirkyd-idle-exit.spec.ts'])
+  expect(mixed.routes).toEqual({
+    network: true,
+    managed: true,
+    glibc: true,
+    serve: true,
+    mode: false,
+    oracle: false,
+    markdown: true
+  })
+  expect(mixed.lanes[0].specs).toEqual([markdown])
+  expect(select([markdown])).toEqual(plan({ TEST_FILES_JSON: JSON.stringify([markdown]) }))
+  expect(select([network])).toMatchObject({
+    lanes: [],
+    needs_build: false,
+    routes: { network: true, glibc: false }
+  })
+  expect(Object.values(plan({ TEST_FILES_JSON: '' }).routes).every(Boolean)).toBe(true)
+})
+
 it('keeps dedicated specs out of the changed lanes and sizes their SSH shards', () => {
   const ssh = 'tests/e2e/ssh-quirkyd-idle-exit.spec.ts'
   const mixed = plan({ TEST_FILES_JSON: JSON.stringify([ssh, specs[0]]) })
@@ -86,6 +128,10 @@ it.each([
 
 it.each([
   { TEST_FILES_JSON: 'not json' },
+  { TEST_FILES_JSON: JSON.stringify(['tests/e2e/x.spec.ts\n']) },
+  { TEST_FILES_JSON: JSON.stringify(['tests/e2e/a.spec.ts\rb.spec.ts']) },
+  { TEST_FILES_JSON: JSON.stringify(['tests/e2e/a.spec.ts\nanother.spec.ts']) },
+  { TEST_FILES_JSON: JSON.stringify(['tests/e2e/terminal-ibus-hangul-native.spec.ts']) },
   { TEST_FILES_JSON: '[]' },
   { REPEAT_EACH: '0' },
   { REPEAT_EACH: '21' },
@@ -99,10 +145,12 @@ it('gives a background suite at most half of a fair share', () => {
   expect([40, 28, 20, 10, 1].map(fullSuiteParallelism)).toEqual([14, 14, 10, 5, 4])
 })
 
-const env = { GITHUB_REPOSITORY_ID: '5', GITHUB_RUN_ID: '99' }
+const env = { GITHUB_REPOSITORY_ID: '5', GITHUB_RUN_ID: '99', GITHUB_WORKFLOW_SHA: 'b'.repeat(40) }
 const now = Date.parse('2026-12-22T00:00:00Z')
 const trusted = {
   id: 7,
+  head_sha: env.GITHUB_WORKFLOW_SHA,
+  run_attempt: 1,
   event: 'workflow_dispatch',
   path: '.github/workflows/e2e.yml@refs/heads/main',
   status: 'completed',
@@ -118,12 +166,19 @@ const artifact = (name, fields = {}) => ({
   ...fields
 })
 const api =
-  (item, run = trusted, build = 'success') =>
+  (item, run = trusted, build = 'success', admission = 'success') =>
   async (path) => {
     if (path.startsWith('actions/artifacts')) {
       return { artifacts: [item] }
     }
-    return path.includes('/jobs') ? { jobs: [{ name: 'build e2e app', conclusion: build }] } : run
+    return path.includes('/attempts/1/jobs')
+      ? {
+          jobs: [
+            { name: 'build e2e app', conclusion: build },
+            { name: 'plan e2e request', conclusion: admission }
+          ]
+        }
+      : run
   }
 
 it('reuses only a complete, unexpired build from this repository’s own manual runs', async () => {
@@ -133,7 +188,9 @@ it('reuses only a complete, unexpired build from this repository’s own manual 
   for (const refused of [
     [artifact('e2e-build-other')],
     [artifact(name, { expired: true })],
-    [artifact(name, { expires_at: '2026-12-22T20:00:00Z' })],
+    [artifact(name, { expires_at: '2026-12-21T20:00:00Z' })],
+    [artifact(name), { ...trusted, run_attempt: 2 }],
+    [artifact(name), { ...trusted, head_sha: sourceSha }],
     [artifact(name, { digest: undefined })],
     [artifact(name, { workflow_run: { id: 7, repository_id: 5, head_repository_id: 6 } })],
     [artifact(name), { ...trusted, event: 'pull_request' }],
@@ -147,8 +204,8 @@ it('reuses only a complete, unexpired build from this repository’s own manual 
 
 it('stops only for an earlier identical request that runs or passed', async () => {
   const claim = { id: 60, created_at: '2026-12-22T12:38:56Z' }
-  const find = (item, run) => {
-    const list = api({ created_at: '2026-12-22T12:38:34Z', ...item }, run)
+  const find = (item, run, admission) => {
+    const list = api({ created_at: '2026-12-22T12:38:34Z', ...item }, run, undefined, admission)
     return findIdenticalRequest('key', '60', env, async (path) =>
       path === 'actions/artifacts/60' ? claim : list(path)
     )
@@ -156,6 +213,10 @@ it('stops only for an earlier identical request that runs or passed', async () =
   const name = 'e2e-request-key'
   const running = { ...trusted, status: 'in_progress', conclusion: null }
   expect((await find(artifact(name), running)).id).toBe(7)
+  for (const admission of ['failure', 'cancelled', null]) {
+    expect(await find(artifact(name), running, admission)).toBeNull()
+  }
+  expect(await find(artifact(name), { ...trusted, run_attempt: 2 })).toBeNull()
   expect((await find(artifact(name))).id).toBe(7)
   for (const conclusion of ['failure', 'cancelled', 'timed_out']) {
     expect(await find(artifact(name), { ...trusted, conclusion }), conclusion).toBeNull()

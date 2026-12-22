@@ -1,7 +1,7 @@
 import { runProcess } from '@quirky/process-host'
 import assert from 'node:assert/strict'
 import type { Stats } from 'node:fs'
-import { lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { lstat, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -114,7 +114,7 @@ export async function createSourceCheckouts(
     async add(names) {
       // Every add settles before a failure is thrown, so `dispose` sees all that need removal.
       const errors: unknown[] = []
-      const added: string[] = []
+      const added: { path: string; addedIdentity: Stats }[] = []
       // one at a time: git reads every worktree's metadata, and fails on one that is half written
       for (const name of names) {
         try {
@@ -133,16 +133,50 @@ export async function createSourceCheckouts(
             ],
             sourceRoot
           )
-          created.set(path, await lstat(path))
-          added.push(path)
+          const addedIdentity = await lstat(path)
+          created.set(path, addedIdentity)
+          added.push({ path, addedIdentity })
         } catch (error) {
           errors.push(error)
         }
       }
-      const populated = await Promise.allSettled(
-        added.map((path) => git(['reset', '--hard', '--quiet', sourceSha], path))
-      )
-      errors.push(...failures(populated))
+      // Nothing is populated until every new worktree proves itself; earlier batches stay untouched.
+      let proven: { path: string; addedIdentity: Stats; gitDir: string }[] = []
+      if (errors.length === 0) {
+        const checks = await Promise.allSettled(
+          added.map(async ({ path, addedIdentity }) => {
+            const gitDir = await verifiedGitDir(path, addedIdentity)
+            const entries = (await readdir(path)).sort()
+            assert.deepEqual(entries, ['.git'], `${path} is not empty before checkout`)
+            return { path, addedIdentity, gitDir }
+          })
+        )
+        errors.push(...failures(checks))
+        proven = checks.flatMap((check) => (check.status === 'fulfilled' ? [check.value] : []))
+      }
+      if (errors.length === 0) {
+        const populated = await Promise.allSettled(
+          proven.map(async ({ path, addedIdentity, gitDir }) => {
+            await assertSameDirectory(directory, identity)
+            await assertSameDirectory(path, addedIdentity)
+            // Pinned read-tree populates only this verified, empty worktree; it never resets or cleans others.
+            await git(
+              [
+                '-c',
+                'core.hooksPath=/dev/null',
+                `--git-dir=${gitDir}`,
+                `--work-tree=${path}`,
+                'read-tree',
+                '--reset',
+                '-u',
+                sourceSha
+              ],
+              path
+            )
+          })
+        )
+        errors.push(...failures(populated))
+      }
       if (errors.length > 0) {
         throw combinedFailure('Could not create the source checkouts', errors)
       }

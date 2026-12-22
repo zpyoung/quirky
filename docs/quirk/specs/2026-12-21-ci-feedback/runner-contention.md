@@ -35,8 +35,8 @@ Fifteen full E2E suites took 5,614 of the manual minutes, and 13 of them failed.
 
 ## Manual E2E requests share builds and stop repeats
 
-- **One build per source.** A request waits for a build of the same commit and options that is already running, then downloads it by artifact ID and digest. It accepts builds only from this repository's own manual E2E runs. Release runs always build their own.
-- **An identical request stops** with a link to the one that is running or passed. Failed and cancelled requests never count, so a retry always runs. `repeat_each` samples a flaky spec on one build.
+- **Manual runs can share a build** of the same source and options from the same workflow revision. Only successful first-attempt builds from this repository qualify. Each run keeps its own copy so another run's retry cannot invalidate it. A missing or corrupt download triggers a local build. Releases always build their own.
+- **An identical request stops** with a link to the admitted run or its passing result. If GitHub can't record or check a claim, the tests run. `repeat_each` splits the general specs by estimated duration and repeat count, with at most six lanes running at once.
 - **A full suite takes at most half its fair share** of the Linux slots, so PR jobs keep starting. [One suite](https://github.com/zpyoung/quirky/actions/runs/51075299297) sent beside other work was held to 8 of its 14 shards at a time.
 
 The repeat happened again while this was under test: on the old workflow, another agent sent [one full suite](https://github.com/zpyoung/quirky/actions/runs/51062974810) and then [the same suite](https://github.com/zpyoung/quirky/actions/runs/51063006433) 9 seconds later. They took 417 and 405 Linux minutes. The new rule stops the second.
@@ -49,7 +49,7 @@ Replaying the baseline through these rules removes up to 838 of 7,423 minutes: 7
 
 ## PR unit shards run on ARM and match free capacity
 
-The planner counts other unfinished Linux jobs and plans 8, 10 or 14 shards for its fair share of the 40 slots. With more than 80 active runs it counts the 80 that need the most jobs, so the busiest windows still get narrow plans. It uses 14 if the API can't answer. The plan artifact pins the width, so retries keep it. `QUIRKY_UNIT_FULL_SHARD_COUNT` overrides it.
+The planner subtracts running macOS jobs from the 40 shared slots and sizes its Linux share at 8, 10 or 14 shards. Only preflights that expect a unit matrix reserve future shards. It inspects at most 20 runs, chooses a narrow plan if the sample is incomplete and uses 14 if the API can't answer. The plan artifact pins the width for retries. `QUIRKY_UNIT_FULL_SHARD_COUNT` overrides it.
 
 **24 shards are no longer planned.** In the baseline they spanned 556 s from first start to last finish (n = 28), against 540 s for 14 (n = 6), and cost 108 minutes against 91.
 
@@ -67,7 +67,7 @@ A [same-commit trial](https://github.com/zpyoung/quirky/actions/runs/51056296564
 | Baseline Linux jobs, replayed | PR Linux min | PR queue p90 | Unit shards done p50 / p90 | All PR Linux done p50 |
 | ----------------------------- | ------------ | ------------ | -------------------------- | --------------------- |
 | As they ran, 14 or 24 wide    | 7,750        | 237 s        | 559 / 680 s                | 860 s                 |
-| Shipped rule, on ARM          | 6,466        | 108 s        | 492 / 751 s                | 802 s                 |
+| ARM trial, fixed 37 slots     | 6,466        | 108 s        | 492 / 751 s                | 802 s                 |
 
 The slowest tenth of PRs finish their unit shards about 70 s later, because a narrow plan has longer shards. The rule chose 14 shards 35 times, 10 nine times and 8 four times. With 34 or 40 slots the minutes and the direction are the same.
 
@@ -79,15 +79,15 @@ Its macOS job spent 380 of 648 seconds (median, n = 14) on a build that mostly n
 
 Five runs took a median of 334 macOS seconds ([266](https://github.com/zpyoung/quirky/actions/runs/51059185983), [334](https://github.com/zpyoung/quirky/actions/runs/51062753172), [495](https://github.com/zpyoung/quirky/actions/runs/51068462614), [285](https://github.com/zpyoung/quirky/actions/runs/51072799944), [451](https://github.com/zpyoung/quirky/actions/runs/51075277845)) and added about 200 on Linux. The slowest spent 97 of them waiting for its bundles, which the next section fixes. The 451 was a slow Mac: every step took longer. A [manual run](https://github.com/zpyoung/quirky/actions/runs/51062178866) that still builds on the Mac took 612. All of them passed the same tests.
 
-## A Mac is requested once its Linux bundles have runners
+## Packaging waits for completed Linux bundles
 
 Splitting the build has a cost when Linux is full: the macOS jobs started, then sat waiting for bundles that were still queued. Those two suites did this to `d059966ae8`, which held all five macOS slots and spent 14.2 of its macOS minutes idle. The two quieter pushes idled 0.9 and 2.2 minutes.
 
-A small Linux job now waits until both bundles have runners, and the macOS jobs start after it. The bundles then finish at about the time a Mac needs them. If the job fails, times out or is skipped, as on forks and reruns, macOS starts anyway.
+Packaging now depends on both Linux producers. GitHub waits for them without allocating a runner. This gives up overlap with the native build on a quiet queue. A failed producer blocks packaging. When the split build doesn't apply, the Mac still builds locally or uses the selected frozen host.
 
 On [`ed2f13bbaa`](https://github.com/zpyoung/quirky/pull/1182/commits/ed2f13bbaa6b866a6e6f3580e7ac9fd21a77fd0c), with few other jobs running, the wait took 9, 15 and 23 s from workflow start and the macOS jobs idled 0.8 minutes. On the next two pushes they idled 0.2 and 0.5.
 
-**With Linux and macOS both full, the wait is a trade.** [One push](https://github.com/zpyoung/quirky/actions/runs/51092770305) arrived with about 60 Linux and 50 macOS jobs already queued. No macOS slot sat idle, but the three waits took 26.1 Linux minutes, against 0.5 to 0.8 on quieter pushes. The chat proof's wait hit its 10-minute limit 18 s before its second bundle got a runner. No bundle in the baseline waited more than 269 s (n = 55), so the limit rarely matters.
+**We dropped the polling jobs.** [One push](https://github.com/zpyoung/quirky/actions/runs/51092770305) arrived with about 60 Linux and 50 macOS jobs already queued. No macOS slot sat idle, but the three polling jobs took 26.1 Linux minutes, against 0.5 to 0.8 on quieter pushes. The chat proof's wait hit its 10-minute limit 18 s before its second bundle got a runner.
 
 ## One shared macOS app didn't pay
 
@@ -116,7 +116,7 @@ The one change is where: x64-only failures in ordinary shards surface nightly, a
 - The integration lane keeps its own shard, and an unplanned or invalid plan still runs the full suite.
 - Merge, release and publishing workflows use none of the new artifacts. A bundle that exposes renderer state is refused outside a CI package part.
 
-## Results with other PRs running
+## Trial results with other PRs running, before review fixes
 
 The first three pushes of this PR below overlapped other agents' PRs on the old workflows. **Their unit shards cost 20% to 35% less, and in the two busiest windows they finished sooner than the old workflow's.** The fourth had the runners almost to itself, the fifth and sixth ran beside manual E2E, and the seventh arrived with seven PRs already waiting. Seven pushes are too few to set a new median.
 

@@ -9,8 +9,7 @@ on:
       - 'config/plugin-projects.json'
       - 'config/scripts/check-workflow-extraction.mjs'
       - '.github/workflows/release-javascript.yml'
-      - '.github/scripts/await-job-runners.sh'
-      - '.github/scripts/await-run-artifact.sh'
+      - 'config/scripts/release-javascript-artifact.mjs'
       - 'plugins/**'
   push:
     branches: [main]
@@ -48,26 +47,9 @@ jobs:
       part: companion
       expose_store: true
 
-  # Linux can be full while macOS is free, so ask for a Mac only once both bundles have runners.
-  bundle-runners:
-    if: *portable
-    runs-on: ubuntu-slim
-    timeout-minutes: 14
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/await-job-runners.sh 'stock-javascript / bundle' 'companion-javascript / bundle'
-
   packaged:
-    needs: bundle-runners
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+    needs: [stock-javascript, companion-javascript]
+    if: ${{ !cancelled() && !failure() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 50
     steps:
@@ -96,13 +78,21 @@ jobs:
       - name: Choose where the JavaScript is built
         id: build
         env:
-          PORTABLE: *portable
           FROZEN_RUN: ${{ steps.host.outputs.run }}
+          STOCK_SUPPORTED: ${{ needs.stock-javascript.outputs.supported }}
+          COMPANION_SUPPORTED: ${{ needs.companion-javascript.outputs.supported }}
+          STOCK_SHA: ${{ needs.stock-javascript.outputs.source_sha }}
+          COMPANION_SHA: ${{ needs.companion-javascript.outputs.source_sha }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           if [ -n "$FROZEN_RUN" ]; then
             javascript=frozen
-          # Heads that predate the wait script still build here.
-          elif [ "$PORTABLE" = true ] && [ -f .github/scripts/await-run-artifact.sh ]; then
+          elif [ "$RUN_ATTEMPT" = 1 ] && [ "$STOCK_SUPPORTED" = true ] && [ "$COMPANION_SUPPORTED" = true ]; then
+            if [ "$STOCK_SHA" != "$EXPECTED_SHA" ] || [ "$COMPANION_SHA" != "$EXPECTED_SHA" ]; then
+              echo "::error::Linux JavaScript source differs from the PR head ($STOCK_SHA / $COMPANION_SHA != $EXPECTED_SHA)."
+              exit 1
+            fi
             javascript=linux
           else
             javascript=mac
@@ -133,23 +123,12 @@ jobs:
         background: true
         if: *portable-host
         run: pnpm run verify:computer-native
-      - name: Wait for the stock JavaScript
-        if: *portable-host
-        timeout-minutes: 20
-        env: &artifact-reader
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/await-run-artifact.sh 'stock-javascript / bundle' "stock-javascript-$GITHUB_RUN_ATTEMPT"
       - uses: actions/download-artifact@v8
         if: *portable-host
         with:
           name: stock-javascript-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stock-javascript
           digest-mismatch: error
-      - name: Wait for the local module companion
-        if: *portable-host
-        timeout-minutes: 20
-        env: *artifact-reader
-        run: bash .github/scripts/await-run-artifact.sh 'companion-javascript / bundle' "companion-javascript-$GITHUB_RUN_ATTEMPT"
       - uses: actions/download-artifact@v8
         if: *portable-host
         with:

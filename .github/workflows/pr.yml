@@ -131,7 +131,7 @@ jobs:
     uses: ./.github/workflows/rust-native.yml
 
   preflight:
-    name: static analysis and typecheck
+    name: static analysis and typecheck${{ needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true' && ' [unit-shards-planned]' || '' }}
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.typecheck == 'true'
     # Leave headroom for typechecking and overlapping checks.

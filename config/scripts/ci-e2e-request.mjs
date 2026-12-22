@@ -4,7 +4,12 @@ import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readActionsApi } from './ci-actions-api.mjs'
 import {
-  classifyE2eJobs,
+  LAYOUT_ORACLE_HEADLESS_E2E_SPEC,
+  MANAGED_SSH_E2E_SPEC_PREFIX,
+  NATIVE_IME_E2E_SPEC,
+  NODE_NETWORK_E2E_SPEC,
+  QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC,
+  WINDOWS_COPY_FILE_E2E_SPEC,
   managedSshShards,
   parseE2eSpecs,
   selectGeneralE2eSpecs
@@ -14,42 +19,50 @@ import { measureLinuxRunnerShare } from './ci-linux-runner-share.mjs'
 
 const WORKFLOW_PATH = '.github/workflows/e2e.yml'
 const BUILD_JOB = 'build e2e app'
+const PLAN_JOB = 'plan e2e request'
 const FULL_SUITE_SHARDS = 14
 const LEAST_PARALLEL = 4
 const LANE_BUDGET_MS = 600_000
 const MAX_LANES = 6
 const MAX_REPEATS = 20
-// A borrowed build lasts as long as a run's own would, so failed jobs can still be rerun.
-const REUSE_MARGIN_MS = 24 * 60 * 60 * 1000
+// Allow five minutes for checkout, dependencies and artifact transfers.
+const MAX_TEST_MS = 40 * 60_000
 
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
-/**
- * Split changed specs into lanes of about ten minutes. Repeats of a few specs split by repeat, so
- * every lane runs every spec and the repeat counts add up to the request.
- */
+/** Each lane is one Playwright invocation. Split files before assigning whole repeats per lane. */
 export function planChangedLanes(specs, timings, repeat = 1) {
   if (!specs.length) {
     return []
   }
   const once = balanceFiles(specs, 1, timings).shards[0].durationMs
   const wanted = Math.min(MAX_LANES, Math.ceil((once * repeat) / LANE_BUDGET_MS))
-  if (repeat > 1) {
-    const count = Math.min(wanted, repeat)
-    return Array.from({ length: count }, (_, index) => ({
-      index: index + 1,
-      count,
-      specs,
-      repeat: Math.floor(repeat / count) + Number(index < repeat % count)
-    }))
+  let count = Math.min(
+    specs.length,
+    Math.max(Math.ceil(wanted / repeat), Math.ceil(once / MAX_TEST_MS))
+  )
+  let shards = balanceFiles(specs, count, timings).shards
+  while (
+    count < specs.length &&
+    shards.some((shard) => shard.durationMs > MAX_TEST_MS && shard.files.length > 1)
+  ) {
+    shards = balanceFiles(specs, ++count, timings).shards
   }
-  const count = Math.min(wanted, specs.length)
-  return balanceFiles(specs, count, timings).shards.map((shard, index) => ({
-    index: index + 1,
-    count,
-    specs: shard.files,
-    repeat: 1
-  }))
+  const lanes = shards.flatMap(({ files, durationMs }) => {
+    const maxRepeats = Math.max(1, Math.floor(MAX_TEST_MS / durationMs))
+    const groups = Math.min(
+      repeat,
+      Math.max(Math.ceil((wanted * durationMs) / once), Math.ceil(repeat / maxRepeats))
+    )
+    return Array.from({ length: groups }, (_, index) => ({
+      specs: files,
+      repeat: Math.floor(repeat / groups) + Number(index < repeat % groups)
+    }))
+  })
+  if (lanes.length > 256) {
+    throw new Error('Too many E2E lanes for one matrix; split this request')
+  }
+  return lanes.map((lane, index) => ({ ...lane, index: index + 1, count: lanes.length }))
 }
 
 /** Background suites take at most half of a fair share, so ready PRs keep starting. */
@@ -76,13 +89,26 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
     throw new Error('test_files is an empty list; omit it to run the full suite')
   }
   const repeat = repeatCount(env.REPEAT_EACH)
-  if (repeat > 1 && !selectGeneralE2eSpecs(specs).length) {
+  const general = selectGeneralE2eSpecs(specs)
+  if (repeat > 1 && !general.length) {
     throw new Error('repeat_each applies only to specs in the changed-spec lane')
   }
   const sshShards =
     env.MANAGED_SSH_SHARDS && env.MANAGED_SSH_SHARDS !== 'auto'
       ? JSON.parse(env.MANAGED_SSH_SHARDS)
       : managedSshShards(testFiles)
+  const full = testFiles === ''
+  const routes = {
+    network: full || specs.includes(NODE_NETWORK_E2E_SPEC),
+    managed: full || specs.some((spec) => spec.startsWith(MANAGED_SSH_E2E_SPEC_PREFIX)),
+    mode: full || specs.includes(QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC),
+    oracle: full || specs.includes(LAYOUT_ORACLE_HEADLESS_E2E_SPEC),
+    markdown: full || specs.includes('tests/e2e/headless-serve-mobile-markdown.spec.ts')
+  }
+  const serve = routes.mode || routes.oracle || routes.markdown
+  if (specs.includes(NATIVE_IME_E2E_SPEC) || specs.includes(WINDOWS_COPY_FILE_E2E_SPEC)) {
+    throw new Error('Requested dedicated spec has no E2E job in this workflow')
+  }
   const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.CALLED_WORKFLOW !== 'true'
   // Releases always build and run their own tag; nothing from an earlier run stands in for it.
   const shared =
@@ -97,8 +123,9 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
   const suite = { ...recipe, specs, repeat, sshShards }
   return {
     source_sha: sourceSha,
-    needs_build: testFiles === '' || classifyE2eJobs(testFiles).e2e_needs_build,
-    lanes: planChangedLanes(selectGeneralE2eSpecs(specs), timings, repeat),
+    routes: { ...routes, serve, glibc: serve || routes.managed },
+    needs_build: general.length > 0 || serve || routes.managed,
+    lanes: planChangedLanes(general, timings, repeat),
     managed_ssh_shards: sshShards,
     build_key: shared ? digest({ sourceSha, recipe }) : '',
     request_key: shared ? digest({ sourceSha, suite }) : ''
@@ -111,12 +138,18 @@ const runUrl = (env, id) =>
 /** Only this repository's own manual E2E runs may supply a build or stand for a request. */
 async function trustedRun(artifact, env, request) {
   const { id, repository_id: repository, head_repository_id: head } = artifact.workflow_run ?? {}
-  if (String(repository) !== env.GITHUB_REPOSITORY_ID || head !== repository) {
+  if (
+    String(repository) !== env.GITHUB_REPOSITORY_ID ||
+    head !== repository ||
+    String(id) === env.GITHUB_RUN_ID
+  ) {
     return null
   }
   const run = await request(`actions/runs/${id}`)
   return run.id === id &&
     run.event === 'workflow_dispatch' &&
+    run.head_sha === env.GITHUB_WORKFLOW_SHA &&
+    run.run_attempt === 1 &&
     run.path?.split('@')[0] === WORKFLOW_PATH
     ? run
     : null
@@ -127,6 +160,12 @@ const named = async (name, request) =>
     (artifact) => artifact.name === name && !artifact.expired
   )
 
+// Reruns can replace artifacts or reuse another attempt's outputs. Only admit first attempts.
+async function completedJob(id, name, request) {
+  const { jobs } = await request(`actions/runs/${id}/attempts/1/jobs?per_page=100`)
+  return jobs.some((job) => job.name === name && job.conclusion === 'success')
+}
+
 /** Find a finished build of the same source and recipe, or null to build here. */
 export async function findReusableBuild(buildKey, env, request, now = Date.now()) {
   if (!buildKey) {
@@ -135,7 +174,7 @@ export async function findReusableBuild(buildKey, env, request, now = Date.now()
   for (const artifact of await named(`e2e-build-${buildKey}`, request)) {
     if (
       !/^sha256:[a-f0-9]{64}$/.test(artifact.digest ?? '') ||
-      !(Date.parse(artifact.expires_at) > now + REUSE_MARGIN_MS)
+      !(Date.parse(artifact.expires_at) > now)
     ) {
       continue
     }
@@ -143,8 +182,7 @@ export async function findReusableBuild(buildKey, env, request, now = Date.now()
     if (!run) {
       continue
     }
-    const { jobs } = await request(`actions/runs/${run.id}/jobs?per_page=100`)
-    if (jobs.some((job) => job.name === BUILD_JOB && job.conclusion === 'success')) {
+    if (await completedJob(run.id, BUILD_JOB, request)) {
       return { artifactId: artifact.id, runId: run.id }
     }
   }
@@ -162,11 +200,15 @@ export async function findIdenticalRequest(requestKey, claimId, env, request) {
   for (const artifact of await named(`e2e-request-${requestKey}`, request)) {
     const requestedAt = Date.parse(artifact.created_at)
     const earlier = requestedAt < claimedAt || (requestedAt === claimedAt && artifact.id < claim.id)
-    if (!earlier || String(artifact.workflow_run?.id) === env.GITHUB_RUN_ID) {
+    if (!earlier) {
       continue
     }
     const run = await trustedRun(artifact, env, request)
-    if (run && (run.status !== 'completed' || run.conclusion === 'success')) {
+    if (
+      run &&
+      (run.conclusion === 'success' ||
+        (run.status !== 'completed' && (await completedJob(run.id, PLAN_JOB, request))))
+    ) {
       return run
     }
   }
@@ -233,7 +275,7 @@ async function main([command, ...args], env = process.env) {
     if (build) {
       appendFileSync(
         env.GITHUB_STEP_SUMMARY,
-        `Reused the verified build of this source from ${runUrl(env, build.runId)}.\n`
+        `Found a completed build of this source at ${runUrl(env, build.runId)}.\n`
       )
     }
   } else {

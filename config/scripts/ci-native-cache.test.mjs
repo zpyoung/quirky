@@ -181,7 +181,7 @@ describe('CI native cache ownership', () => {
       ordered.map((step) => steps.indexOf(step)).sort((left, right) => left - right)
     )
     expect(upload.background).toBeUndefined()
-    expect(upload.if).toBe("steps.reuse.outputs.reused != 'true'")
+    expect(upload.if).toBeUndefined()
     expect(electron.background).toBeUndefined()
     expect(electron.uses).toBe('./.github/actions/prepare-native-runtime')
     expect(electron.with).toEqual({
@@ -228,7 +228,7 @@ describe('CI native cache ownership', () => {
           (candidate) => candidate.name === 'Prepare Electron natives for older refs'
         )
         expect(fallback.if).toBe(
-          "steps.reuse.outputs.reused != 'true' && (steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == '')"
+          "steps.borrow.outcome != 'success' && (steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == '')"
         )
         expect(fallback.uses).toBe('./.github/actions/install-node-dependencies')
         expect(fallback.with['native-runtime']).toBe('electron')

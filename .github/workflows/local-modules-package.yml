@@ -7,8 +7,6 @@ on:
       - '.github/workflows/local-modules-package.yml'
       - '.github/workflows/macos-packaged-startup.yml'
       - '.github/workflows/release-javascript.yml'
-      - '.github/scripts/await-job-runners.sh'
-      - '.github/scripts/await-run-artifact.sh'
       - 'config/scripts/release-javascript-artifact.mjs'
       - 'config/module-lab/**'
       - 'config/scripts/local-modules-*'
@@ -44,7 +42,6 @@ jobs:
     # a called job cannot request more than its caller grants
     permissions:
       contents: read
-      actions: read
     uses: ./.github/workflows/macos-packaged-startup.yml
     with:
       module_experiment: true
