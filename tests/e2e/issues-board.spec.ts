@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
-import { prepareIssueArchive, captureIssuePanel, paintHiddenWindow } from './helpers/issues-pilot'
+import { paintHiddenWindow } from './helpers/hidden-window-paint'
+import { prepareIssueArchive, captureIssuePanel } from './helpers/issues-pilot'
 import { test, expect } from './helpers/quirky-app'
 
 const present = existsSync(resolve('plugins/issues/quirky-plugin.json'))
