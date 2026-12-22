@@ -272,15 +272,51 @@ async function measureHiddenOutputRestoreLatency(
   // Why resolve rather than read activeTabId: after a worktree switch the active tab can
   // still be the previous worktree's, or a non-terminal one; this picks the worktree's own.
   const tabId = (await resolveActiveTabId(quirkyPage)) ?? ''
-  await expect
-    .poll(async () => (await readActiveScreen(quirkyPage, tabId))?.rows.join('\n') ?? '', {
-      timeout: 20_000,
-      // One-second backoff can dominate the measured restore latency.
-      intervals: [50],
-      message: 'No restored output from main buffer on return (or no active terminal pane)'
-    })
-    .toContain(`OPENCODE_PRESSURE_DONE_${runId}_`)
+  const resolvedAt = await readRestoreTargetFacts(quirkyPage, worktreeId)
+  try {
+    await expect
+      .poll(async () => (await readActiveScreen(quirkyPage, tabId))?.rows.join('\n') ?? '', {
+        timeout: 20_000,
+        // One-second backoff can dominate the measured restore latency.
+        intervals: [50],
+        message: 'No restored output from main buffer on return (or no active terminal pane)'
+      })
+      .toContain(`OPENCODE_PRESSURE_DONE_${runId}_`)
+  } catch (error) {
+    const failedAt = await readRestoreTargetFacts(quirkyPage, worktreeId)
+    throw new Error(
+      `${String(error)}\nwanted ${worktreeId}, read tab "${tabId}"\nat read: ${resolvedAt}\nat failure: ${failedAt}`,
+      { cause: error }
+    )
+  }
   return performance.now() - restoreStart
+}
+
+// tells apart an unmounted pane, a missing tab row and a replaced tab id when restore fails
+async function readRestoreTargetFacts(quirkyPage: Page, worktreeId: string): Promise<string> {
+  return quirkyPage.evaluate((id) => {
+    const state = window.__store?.getState()
+    return JSON.stringify({
+      activeWorktreeId: state?.activeWorktreeId,
+      activeTabId: state?.activeTabId,
+      activeTabType: state?.activeTabType,
+      tabs: (state?.tabsByWorktree[id] ?? []).map((tab) => ({
+        id: tab.id,
+        generation: tab.generation,
+        ptyId: tab.ptyId
+      })),
+      paneManagers: [...(window.__paneManagers ?? [])].map(
+        ([tabId, manager]) => `${tabId}:${manager.getPanes().length}`
+      ),
+      paneElements: [
+        ...new Set(
+          [...document.querySelectorAll('[data-terminal-tab-id]')].map((element) =>
+            element.getAttribute('data-terminal-tab-id')
+          )
+        )
+      ]
+    })
+  }, worktreeId)
 }
 
 async function startHiddenPressureCommands({
