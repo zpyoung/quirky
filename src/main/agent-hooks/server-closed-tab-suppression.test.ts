@@ -1,13 +1,8 @@
-beforeEach(() => {
-  _internals.resetCachesForTests()
-})
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { AgentHookServer, CLOSED_AGENT_STATUS_TAB_IDS_MAX, _internals } from './server'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import {
-  buildBody,
   PANE,
   GOOD_PANE,
   LEAF_2,
@@ -15,11 +10,35 @@ import {
   type AgentHookServerCacheInternals
 } from './server.test-fixtures'
 
+import { disposeHookRig, hookPoster, startHookServer } from './server-hook-rig.test-fixture'
+
+beforeEach(() => _internals.resetCachesForTests())
+
 afterEach(() => {
+  disposeHookRig()
   vi.restoreAllMocks()
 })
 
-describe('AgentHookServer listener replay', () => {
+function relay(
+  server: AgentHookServer,
+  paneKey: string,
+  payload: { state: 'working' | 'done'; prompt: string; agentType: string }
+): void {
+  const tabId = paneKey.split(':')[0]
+  const worktreeId = tabId === 'tab-10' ? 'wt-2' : 'wt-1'
+  server.ingestRemote({ paneKey, tabId, worktreeId, payload }, 'conn-1')
+}
+
+function attestRetired(server: AgentHookServer, launchToken: string, connectionId: string | null) {
+  return server.attestCompatibilityAuthority({
+    paneKey: PANE,
+    launchTokenHash: createHash('sha256').update(launchToken).digest('hex'),
+    connectionId,
+    terminalProvenance: 'current_runtime'
+  })
+}
+
+describe('AgentHookServer closed-tab and retired-pane suppression', () => {
   it('drops cached statuses and pane-scoped listener caches under one tab prefix', () => {
     vi.useFakeTimers()
     try {
@@ -33,33 +52,9 @@ describe('AgentHookServer listener replay', () => {
       const siblingRetry = vi.fn()
       server.subscribeStatusChanges(statusListener)
       server.setPaneKeyAliasPersistenceListener(aliasPersist)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'first', agentType: 'claude' }
-        },
-        'conn-1'
-      )
-      server.ingestRemote(
-        {
-          paneKey: sameTabPane,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'done', prompt: 'second', agentType: 'codex' }
-        },
-        'conn-1'
-      )
-      server.ingestRemote(
-        {
-          paneKey: siblingPrefixPane,
-          tabId: 'tab-10',
-          worktreeId: 'wt-2',
-          payload: { state: 'working', prompt: 'sibling', agentType: 'claude' }
-        },
-        'conn-1'
-      )
+      relay(server, PANE, { state: 'working', prompt: 'first', agentType: 'claude' })
+      relay(server, sameTabPane, { state: 'done', prompt: 'second', agentType: 'codex' })
+      relay(server, siblingPrefixPane, { state: 'working', prompt: 'sibling', agentType: 'claude' })
       server.registerPaneKeyAlias('tab-1:0', sameTabPane, 'pty-1')
       const state = server._getStateForTests()
       state.lastPromptByPaneKey.set(PANE, 'cached prompt')
@@ -119,28 +114,12 @@ describe('AgentHookServer listener replay', () => {
       const server = new AgentHookServer()
       const listener = vi.fn()
       server.setListener(listener)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'before close', agentType: 'codex' }
-        },
-        'conn-1'
-      )
+      relay(server, PANE, { state: 'working', prompt: 'before close', agentType: 'codex' })
 
       server.dropStatusEntriesByTabPrefix('tab-1')
       listener.mockClear()
 
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'done', prompt: 'late remote', agentType: 'codex' }
-        },
-        'conn-1'
-      )
+      relay(server, PANE, { state: 'done', prompt: 'late remote', agentType: 'codex' })
       server.ingestTerminalStatus({
         paneKey: PANE,
         tabId: 'tab-1',
@@ -149,15 +128,7 @@ describe('AgentHookServer listener replay', () => {
       })
 
       vi.setSystemTime(16_001)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'future reuse', agentType: 'codex' }
-        },
-        'conn-1'
-      )
+      relay(server, PANE, { state: 'working', prompt: 'future reuse', agentType: 'codex' })
 
       expect(listener).not.toHaveBeenCalled()
       expect(server.getStatusSnapshot()).toEqual([])
@@ -169,15 +140,7 @@ describe('AgentHookServer listener replay', () => {
   it('accepts statuses for unrelated tabs while another tab is recently closed', () => {
     const server = new AgentHookServer()
     server.dropStatusEntriesByTabPrefix('tab-1')
-    server.ingestRemote(
-      {
-        paneKey: GOOD_PANE,
-        tabId: 'tab-good',
-        worktreeId: 'wt-1',
-        payload: { state: 'working', prompt: 'unrelated', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    relay(server, GOOD_PANE, { state: 'working', prompt: 'unrelated', agentType: 'claude' })
 
     expect(server.getStatusSnapshot()).toEqual([
       expect.objectContaining({ paneKey: GOOD_PANE, state: 'working', prompt: 'unrelated' })
@@ -185,315 +148,186 @@ describe('AgentHookServer listener replay', () => {
   })
 
   it('suppresses local HTTP hook writes for a recently closed tab', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postHook = (prompt: string): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody({ hook_event_name: 'UserPromptSubmit', prompt }))
-        })
+    const server = await startHookServer()
+    const postHook = hookPoster(server, 'claude')
 
-      await expect(postHook('before close')).resolves.toMatchObject({ status: 204 })
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, prompt: 'before close' })
-      ])
+    await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'before close' })
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, prompt: 'before close' })
+    ])
 
-      server.dropStatusEntriesByTabPrefix('tab-1')
-      await expect(postHook('late local')).resolves.toMatchObject({ status: 204 })
+    server.dropStatusEntriesByTabPrefix('tab-1')
+    await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'late local' })
 
-      expect(server.getStatusSnapshot()).toEqual([])
-    } finally {
-      server.stop()
-    }
+    expect(server.getStatusSnapshot()).toEqual([])
   })
 
   it('accepts a new local prompt after launch authority retires in a reusable pane', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'retired-launch-token' }))
-        })
+    const server = await startHookServer()
+    const postHook = hookPoster(server, 'claude', {}, { launchToken: 'retired-launch-token' })
 
-      await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'first launch' })
-      server.retirePaneAuthority(PANE)
-      await postHook({ hook_event_name: 'Stop', last_assistant_message: 'late prior hook' })
-      expect(server.getStatusSnapshot()).toEqual([])
+    await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'first launch' })
+    server.retirePaneAuthority(PANE)
+    await postHook({ hook_event_name: 'Stop', last_assistant_message: 'late prior hook' })
+    expect(server.getStatusSnapshot()).toEqual([])
 
-      await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'manual restart' })
+    await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'manual restart' })
 
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, state: 'working', prompt: 'manual restart' })
-      ])
-      expect(
-        server.attestCompatibilityAuthority({
-          paneKey: PANE,
-          launchTokenHash: createHash('sha256').update('retired-launch-token').digest('hex'),
-          connectionId: null,
-          terminalProvenance: 'current_runtime'
-        })
-      ).toBeNull()
-    } finally {
-      server.stop()
-    }
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, state: 'working', prompt: 'manual restart' })
+    ])
+    expect(attestRetired(server, 'retired-launch-token', null)).toBeNull()
   })
 
   // STA-4114: a detach/reattach cycle retires the pane, and nothing lifted the fence.
   // Reviving only on a new turn cannot help a pane re-attached mid-turn (its remaining
   // events are agent_end, not a new-turn event) or one re-attached idle.
-  for (const kind of ['pi', 'omp'] as const) {
-    it(`re-attaching a retired ${kind} pane restores status without needing a new turn`, async () => {
-      const server = new AgentHookServer()
-      await server.start({ env: 'production' })
-      try {
-        const env = server.buildPtyEnv()
-        const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-          fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/${kind}`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-            },
-            body: JSON.stringify(buildBody(payload, { launchToken: `retired-${kind}-token` }))
-          })
+  it.each(['pi', 'omp'] as const)(
+    're-attaching a retired %s pane restores status without needing a new turn',
+    async (kind) => {
+      const server = await startHookServer()
+      const postHook = hookPoster(server, kind, {}, { launchToken: `retired-${kind}-token` })
 
-        await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
-        server.retirePaneAuthority(PANE)
-
-        // The turn was already running, so only its completion is left to report —
-        // and while retired it is suppressed. This is the reported permanent failure.
-        await postHook({ hook_event_name: 'agent_end' })
-        expect(server.getStatusSnapshot()).toEqual([])
-
-        expect(server.restorePaneAuthority(PANE)).toBe(true)
-
-        await postHook({ hook_event_name: 'agent_end' })
-        expect(server.getStatusSnapshot()).toEqual([
-          expect.objectContaining({ paneKey: PANE, state: 'done' })
-        ])
-      } finally {
-        server.stop()
-      }
-    })
-  }
-
-  it('re-attaching a retired pane while idle re-opens it for a much later first turn', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'idle-reattach-token' }))
-        })
-
-      // Nothing in flight: the pane is retired and re-attached while the agent sits idle.
+      await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
       server.retirePaneAuthority(PANE)
+
+      // The turn was already running, so only its completion is left to report —
+      // and while retired it is suppressed. This is the reported permanent failure.
+      await postHook({ hook_event_name: 'agent_end' })
+      expect(server.getStatusSnapshot()).toEqual([])
+
       expect(server.restorePaneAuthority(PANE)).toBe(true)
 
-      // Why: prove the fence is already down before any turn event arrives. Asserting
-      // only on before_agent_start would also pass if a turn boundary lifted the fence,
-      // so it cannot distinguish re-attach revival from turn-triggered revival (#14626).
       await postHook({ hook_event_name: 'agent_end' })
       expect(server.getStatusSnapshot()).toEqual([
         expect.objectContaining({ paneKey: PANE, state: 'done' })
       ])
-
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'much later turn' })
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, state: 'working', prompt: 'much later turn' })
-      ])
-    } finally {
-      server.stop()
     }
+  )
+
+  it('re-attaching a retired pane while idle re-opens it for a much later first turn', async () => {
+    const server = await startHookServer()
+    const postHook = hookPoster(server, 'pi', {}, { launchToken: 'idle-reattach-token' })
+
+    // Nothing in flight: the pane is retired and re-attached while the agent sits idle.
+    server.retirePaneAuthority(PANE)
+    expect(server.restorePaneAuthority(PANE)).toBe(true)
+
+    // Why: prove the fence is already down before any turn event arrives. Asserting
+    // only on before_agent_start would also pass if a turn boundary lifted the fence,
+    // so it cannot distinguish re-attach revival from turn-triggered revival (#14626).
+    await postHook({ hook_event_name: 'agent_end' })
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, state: 'done' })
+    ])
+
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'much later turn' })
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, state: 'working', prompt: 'much later turn' })
+    ])
   })
 
   it('re-attach does not lift a closed-tab tombstone', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'closed-tab-token' }))
-        })
+    const server = await startHookServer()
+    const postHook = hookPoster(server, 'pi', {}, { launchToken: 'closed-tab-token' })
 
-      // Pane fence AND tab fence are both standing; re-attach may lift neither.
-      server.retirePaneAuthority(PANE)
-      server.dropStatusEntriesByTabPrefix('tab-1')
-      expect(server.restorePaneAuthority(PANE)).toBe(false)
+    // Pane fence AND tab fence are both standing; re-attach may lift neither.
+    server.retirePaneAuthority(PANE)
+    server.dropStatusEntriesByTabPrefix('tab-1')
+    expect(server.restorePaneAuthority(PANE)).toBe(false)
 
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'after tab close' })
-      expect(server.getStatusSnapshot()).toEqual([])
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'after tab close' })
+    expect(server.getStatusSnapshot()).toEqual([])
 
-      // The pane fence must still be standing too, not silently lifted underneath.
-      expect(server.restorePaneAuthority(PANE)).toBe(false)
-    } finally {
-      server.stop()
-    }
+    // The pane fence must still be standing too, not silently lifted underneath.
+    expect(server.restorePaneAuthority(PANE)).toBe(false)
   })
 
   // STA-4114: retirement fences every alias of a pane and deletes the alias itself.
   // Restoring only the owner key leaves the physical key the live process still posts
   // fenced forever — the detached pane, which is the canonical re-attach case.
   it('re-attaching a detached pane accepts hooks on the pane key its process launched under', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const detachedPane = makePaneKey('tab-2', LEAF_2)
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'detached-token' }))
-        })
+    const server = await startHookServer()
+    const detachedPane = makePaneKey('tab-2', LEAF_2)
+    const postHook = hookPoster(server, 'pi', {}, { launchToken: 'detached-token' })
 
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
-      // Detach into another tab. The live process keeps posting PANE (server.ts:1614),
-      // so the alias is the only thing routing it to its new owner.
-      server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
-      server.retirePaneAuthority(detachedPane)
-      expect(server.restorePaneAuthority(detachedPane)).toBe(true)
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
+    // Detach into another tab. The live process keeps posting PANE (server.ts:1614),
+    // so the alias is the only thing routing it to its new owner.
+    server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
+    server.retirePaneAuthority(detachedPane)
+    expect(server.restorePaneAuthority(detachedPane)).toBe(true)
 
-      await postHook({ hook_event_name: 'agent_end' })
-      // One row under the OWNER key. Lifting the fence without rebuilding the alias
-      // mints a second row on the stale key instead.
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: detachedPane, state: 'done' })
-      ])
-    } finally {
-      server.stop()
-    }
+    await postHook({ hook_event_name: 'agent_end' })
+    // One row under the OWNER key. Lifting the fence without rebuilding the alias
+    // mints a second row on the stale key instead.
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: detachedPane, state: 'done' })
+    ])
   })
 
   it('re-attaching restores a legacy numeric pane key alias', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const legacyPane = 'tab-1:0'
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(
-            buildBody(payload, { paneKey: legacyPane, launchToken: 'legacy-token' })
-          )
-        })
+    const server = await startHookServer()
+    const legacyPane = 'tab-1:0'
+    const postHook = hookPoster(
+      server,
+      'pi',
+      {},
+      { paneKey: legacyPane, launchToken: 'legacy-token' }
+    )
 
-      server.registerPaneKeyAlias(legacyPane, PANE, 'pty-legacy')
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'legacy turn' })
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, state: 'working' })
-      ])
+    server.registerPaneKeyAlias(legacyPane, PANE, 'pty-legacy')
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'legacy turn' })
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, state: 'working' })
+    ])
 
-      server.retirePaneAuthority(PANE)
-      expect(server.restorePaneAuthority(PANE)).toBe(true)
+    server.retirePaneAuthority(PANE)
+    expect(server.restorePaneAuthority(PANE)).toBe(true)
 
-      await postHook({ hook_event_name: 'agent_end' })
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, state: 'done' })
-      ])
-    } finally {
-      server.stop()
-    }
+    await postHook({ hook_event_name: 'agent_end' })
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, state: 'done' })
+    ])
   })
 
   it('does not rebuild a detached pane alias into a closed tab', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const detachedPane = makePaneKey('tab-2', LEAF_2)
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'detached-closed-token' }))
-        })
+    const server = await startHookServer()
+    const detachedPane = makePaneKey('tab-2', LEAF_2)
+    const postHook = hookPoster(server, 'pi', {}, { launchToken: 'detached-closed-token' })
 
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
-      server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
-      server.retirePaneAuthority(detachedPane)
-      // The tab the pane was detached into is closed: the stronger claim wins, and the
-      // alias must not be resurrected to route a live process into a closed tab.
-      server.dropStatusEntriesByTabPrefix('tab-2')
-      expect(server.restorePaneAuthority(detachedPane)).toBe(false)
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
+    server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
+    server.retirePaneAuthority(detachedPane)
+    // The tab the pane was detached into is closed: the stronger claim wins, and the
+    // alias must not be resurrected to route a live process into a closed tab.
+    server.dropStatusEntriesByTabPrefix('tab-2')
+    expect(server.restorePaneAuthority(detachedPane)).toBe(false)
 
-      await postHook({ hook_event_name: 'agent_end' })
-      expect(server.getStatusSnapshot()).toEqual([])
-    } finally {
-      server.stop()
-    }
+    await postHook({ hook_event_name: 'agent_end' })
+    expect(server.getStatusSnapshot()).toEqual([])
   })
 
   // Why: the guard above short-circuits on the closed owner, so it never reaches the
   // alias rebuild. Restoring the ORIGINAL key does reach it — and rebuilding the alias
   // there would route a live process into the closed tab and silence it again.
   it('re-opens the original pane instead of rebuilding an alias into a closed tab', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const detachedPane = makePaneKey('tab-2', LEAF_2)
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'reopen-origin-token' }))
-        })
+    const server = await startHookServer()
+    const detachedPane = makePaneKey('tab-2', LEAF_2)
+    const postHook = hookPoster(server, 'pi', {}, { launchToken: 'reopen-origin-token' })
 
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
-      server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
-      server.retirePaneAuthority(detachedPane)
-      server.dropStatusEntriesByTabPrefix('tab-2')
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
+    server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
+    server.retirePaneAuthority(detachedPane)
+    server.dropStatusEntriesByTabPrefix('tab-2')
 
-      // The pane the process actually lives in is tab-1, which is still open.
-      expect(server.restorePaneAuthority(PANE)).toBe(true)
+    // The pane the process actually lives in is tab-1, which is still open.
+    expect(server.restorePaneAuthority(PANE)).toBe(true)
 
-      await postHook({ hook_event_name: 'agent_end' })
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, state: 'done' })
-      ])
-    } finally {
-      server.stop()
-    }
+    await postHook({ hook_event_name: 'agent_end' })
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, state: 'done' })
+    ])
   })
 
   // Why: closedAgentStatusTabIds is LRU-bounded, so the tab fence is not permanent.
@@ -506,188 +340,121 @@ describe('AgentHookServer listener replay', () => {
   // passed with `before_agent_start` because the gate matched two raw literals and did not
   // recognize pi's boundary. The control below keeps it from passing for that reason again.
   it('leaves a closed tab pane fenced once its tab id is evicted', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const detachedPane = makePaneKey('tab-2', LEAF_2)
-      const env = server.buildPtyEnv()
-      const postHook = (
-        payload: Record<string, unknown>,
-        overrides: Record<string, unknown> = {}
-      ): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'evict-token', ...overrides }))
-        })
+    const server = await startHookServer()
+    const detachedPane = makePaneKey('tab-2', LEAF_2)
+    const postHook = hookPoster(server, 'pi', {}, { launchToken: 'evict-token' })
 
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
-      server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
-      server.retirePaneAuthority(detachedPane)
-      server.dropStatusEntriesByTabPrefix('tab-2')
-      expect(server.restorePaneAuthority(PANE)).toBe(true)
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'turn in flight' })
+    server.transferPaneAuthority(PANE, detachedPane, 'pty-detached')
+    server.retirePaneAuthority(detachedPane)
+    server.dropStatusEntriesByTabPrefix('tab-2')
+    expect(server.restorePaneAuthority(PANE)).toBe(true)
 
-      for (let i = 0; i <= CLOSED_AGENT_STATUS_TAB_IDS_MAX; i += 1) {
-        server.dropStatusEntriesByTabPrefix(`tab-evict-${i}`)
-      }
-
-      await postHook(
-        { hook_event_name: 'agent_end', prompt: 'after eviction' },
-        { paneKey: detachedPane, tabId: 'tab-2' }
-      )
-      expect(server.getStatusSnapshot()).toEqual([])
-
-      // Why: proves the empty snapshot above came from the fence and not from an inert
-      // event — the same post on an unfenced pane must produce a row.
-      await postHook(
-        { hook_event_name: 'agent_end', prompt: 'unfenced control' },
-        { paneKey: makePaneKey('tab-9', LEAF_3), tabId: 'tab-9' }
-      )
-      expect(server.getStatusSnapshot()).toHaveLength(1)
-    } finally {
-      server.stop()
+    for (let i = 0; i <= CLOSED_AGENT_STATUS_TAB_IDS_MAX; i += 1) {
+      server.dropStatusEntriesByTabPrefix(`tab-evict-${i}`)
     }
+
+    await postHook(
+      { hook_event_name: 'agent_end', prompt: 'after eviction' },
+      { paneKey: detachedPane, tabId: 'tab-2' }
+    )
+    expect(server.getStatusSnapshot()).toEqual([])
+
+    // Why: proves the empty snapshot above came from the fence and not from an inert
+    // event — the same post on an unfenced pane must produce a row.
+    await postHook(
+      { hook_event_name: 'agent_end', prompt: 'unfenced control' },
+      { paneKey: makePaneKey('tab-9', LEAF_3), tabId: 'tab-9' }
+    )
+    expect(server.getStatusSnapshot()).toHaveLength(1)
   })
 
   // Why: a detach re-points a legacy numeric alias at an owner in another tab, so the
   // fence can hold keys from two tabs at once. A legacy key never parses as a stable
   // one, so a stable-only tab check would wave it through when its own tab is closed.
   it('keeps a legacy alias fenced when its own tab closed but the owner tab did not', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const legacyPane = 'tab-1:0'
-      const detachedPane = makePaneKey('tab-2', LEAF_2)
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(
-            buildBody(payload, { paneKey: legacyPane, launchToken: 'legacy-cross-tab-token' })
-          )
-        })
+    const server = await startHookServer()
+    const legacyPane = 'tab-1:0'
+    const detachedPane = makePaneKey('tab-2', LEAF_2)
+    const postHook = hookPoster(
+      server,
+      'pi',
+      {},
+      { paneKey: legacyPane, launchToken: 'legacy-cross-tab-token' }
+    )
 
-      server.registerPaneKeyAlias(legacyPane, PANE, 'pty-cross')
-      server.transferPaneAuthority(PANE, detachedPane, 'pty-cross')
-      server.retirePaneAuthority(detachedPane)
-      server.dropStatusEntriesByTabPrefix('tab-1')
+    server.registerPaneKeyAlias(legacyPane, PANE, 'pty-cross')
+    server.transferPaneAuthority(PANE, detachedPane, 'pty-cross')
+    server.retirePaneAuthority(detachedPane)
+    server.dropStatusEntriesByTabPrefix('tab-1')
 
-      // The owner tab is open, so the restore proceeds — but the legacy key's own tab
-      // is closed, and its alias must not be rebuilt into the still-open owner.
-      expect(server.restorePaneAuthority(detachedPane)).toBe(true)
+    // The owner tab is open, so the restore proceeds — but the legacy key's own tab
+    // is closed, and its alias must not be rebuilt into the still-open owner.
+    expect(server.restorePaneAuthority(detachedPane)).toBe(true)
 
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'after tab-1 close' })
-      expect(server.getStatusSnapshot()).toEqual([])
-    } finally {
-      server.stop()
-    }
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'after tab-1 close' })
+    expect(server.getStatusSnapshot()).toEqual([])
   })
 
   it('does not clobber a newer alias when replaying a retired fence', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const legacyPane = 'tab-1:0'
-      const reboundPane = makePaneKey('tab-1', LEAF_3)
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/pi`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(
-            buildBody(payload, { paneKey: legacyPane, launchToken: 'rebind-token' })
-          )
-        })
+    const server = await startHookServer()
+    const legacyPane = 'tab-1:0'
+    const reboundPane = makePaneKey('tab-1', LEAF_3)
+    const postHook = hookPoster(
+      server,
+      'pi',
+      {},
+      { paneKey: legacyPane, launchToken: 'rebind-token' }
+    )
 
-      server.registerPaneKeyAlias(legacyPane, PANE, 'pty-old')
-      server.retirePaneAuthority(PANE)
-      // The pane rebound to a different owner before the restore landed.
-      server.registerPaneKeyAlias(legacyPane, reboundPane, 'pty-new')
-      server.restorePaneAuthority(PANE)
+    server.registerPaneKeyAlias(legacyPane, PANE, 'pty-old')
+    server.retirePaneAuthority(PANE)
+    // The pane rebound to a different owner before the restore landed.
+    server.registerPaneKeyAlias(legacyPane, reboundPane, 'pty-new')
+    server.restorePaneAuthority(PANE)
 
-      await postHook({ hook_event_name: 'before_agent_start', prompt: 'after rebind' })
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: reboundPane, state: 'working' })
-      ])
-    } finally {
-      server.stop()
-    }
+    await postHook({ hook_event_name: 'before_agent_start', prompt: 'after rebind' })
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: reboundPane, state: 'working' })
+    ])
   })
 
   it('accepts a resumed-session SessionStart after launch authority retires in a reusable pane', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postHook = (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload, { launchToken: 'retired-launch-token' }))
-        })
+    const server = await startHookServer()
+    const postHook = hookPoster(server, 'claude', {}, { launchToken: 'retired-launch-token' })
 
-      await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'first launch' })
-      server.retirePaneAuthority(PANE)
+    await postHook({ hook_event_name: 'UserPromptSubmit', prompt: 'first launch' })
+    server.retirePaneAuthority(PANE)
 
-      // Why: `claude --resume` in the reused shell pane emits only SessionStart while idle;
-      // without the un-retire the resumed session stays rowless until a prompt (STA-3386).
-      await postHook({ hook_event_name: 'SessionStart', source: 'resume' })
+    // Why: `claude --resume` in the reused shell pane emits only SessionStart while idle;
+    // without the un-retire the resumed session stays rowless until a prompt (STA-3386).
+    await postHook({ hook_event_name: 'SessionStart', source: 'resume' })
 
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, state: 'done', sessionBoundary: true })
-      ])
-    } finally {
-      server.stop()
-    }
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, state: 'done', sessionBoundary: true })
+    ])
   })
 
   it('accepts a live remote prompt but not replay after launch authority retires', () => {
     const server = new AgentHookServer()
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        hookEventName: 'UserPromptSubmit',
-        launchToken: 'retired-remote-launch-token',
-        payload: { state: 'working', prompt: 'first launch', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    const prompt = (text: string, isReplay?: boolean) =>
+      server.ingestRemote(
+        {
+          paneKey: PANE,
+          hookEventName: 'UserPromptSubmit',
+          launchToken: 'retired-remote-launch-token',
+          isReplay,
+          payload: { state: 'working', prompt: text, agentType: 'claude' }
+        },
+        'conn-1'
+      )
+    prompt('first launch')
     server.retirePaneAuthority(PANE)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        hookEventName: 'UserPromptSubmit',
-        launchToken: 'retired-remote-launch-token',
-        isReplay: true,
-        payload: { state: 'working', prompt: 'stale replay', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    prompt('stale replay', true)
     expect(server.getStatusSnapshot()).toEqual([])
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        hookEventName: 'UserPromptSubmit',
-        launchToken: 'retired-remote-launch-token',
-        payload: { state: 'working', prompt: 'remote manual restart', agentType: 'claude' }
-      },
-      'conn-1'
-    )
+    prompt('remote manual restart')
 
     expect(server.getStatusSnapshot()).toEqual([
       expect.objectContaining({
@@ -697,14 +464,7 @@ describe('AgentHookServer listener replay', () => {
         connectionId: 'conn-1'
       })
     ])
-    expect(
-      server.attestCompatibilityAuthority({
-        paneKey: PANE,
-        launchTokenHash: createHash('sha256').update('retired-remote-launch-token').digest('hex'),
-        connectionId: 'conn-1',
-        terminalProvenance: 'current_runtime'
-      })
-    ).toBeNull()
+    expect(attestRetired(server, 'retired-remote-launch-token', 'conn-1')).toBeNull()
   })
 })
 
