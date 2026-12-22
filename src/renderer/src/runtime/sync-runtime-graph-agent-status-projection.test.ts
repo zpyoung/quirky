@@ -1,64 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
 import {
-  AGENT_STATUS_SYNC_UPDATED_AT_BUCKET_MS_FOR_TESTS,
+  AGENT_STATUS_SYNC_UPDATED_AT_BUCKET_MS_FOR_TESTS as BUCKET_MS,
   buildRuntimeMobileAgentStatusProjectionForTests,
   resetRuntimeMobileAgentStatusProjectionCacheForTests
 } from './sync-runtime-graph/agent-status-projection'
+import { referenceAgentStatusProjection } from './sync-runtime-graph-agent-status-reference'
 
-// Reference: the pre-change whole-array serialization, kept verbatim apart from the sort, which
-// is now a code-unit compare — the projection is only ever `===`-compared, never displayed, so it
-// needs to be deterministic rather than locale-correct. `localeCompareOrderedEntries` below pins
-// that the two orders still serialize the same entries. The bucket width is read from the module
-// under test so a drifted constant cannot make this reference silently disagree for a reason
-// unrelated to the change.
-const BUCKET_MS = AGENT_STATUS_SYNC_UPDATED_AT_BUCKET_MS_FOR_TESTS
-type MainAgentStatus = AppState['agentStatusByPaneKey'][string]['mainAgent']
-function mainAgentKey(mainAgent: MainAgentStatus) {
-  return mainAgent ? [mainAgent.state, mainAgent.outcome ?? null, mainAgent.stateStartedAt] : null
-}
+// The projection is only ever `===`-compared, never displayed, so it sorts by code unit to be
+// deterministic rather than locale-correct.
 function referenceProjection(map: AppState['agentStatusByPaneKey']): string {
-  return JSON.stringify(
-    Object.entries(map)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([paneKey, entry]) => ({
-        paneKey,
-        entryPaneKey: entry.paneKey,
-        state: entry.state,
-        workingMode: entry.workingMode ?? null,
-        prompt: entry.prompt,
-        updatedAtBucket: Math.floor(entry.updatedAt / BUCKET_MS),
-        stateStartedAt: entry.stateStartedAt,
-        // A new turn can keep the state (child work held it open); its stamp alone must republish.
-        turnStartedAt: entry.turnStartedAt ?? null,
-        turnEndedAt: entry.turnEndedAt ?? null,
-        turnEndDisposition: entry.turnEndDisposition ?? null,
-        agentType: entry.agentType ?? null,
-        terminalTitle: entry.terminalTitle ?? null,
-        stateHistory: entry.stateHistory.map((history) => ({
-          state: history.state,
-          prompt: history.prompt,
-          startedAt: history.startedAt,
-          interrupted: history.interrupted ?? null,
-          mainAgent: mainAgentKey(history.mainAgent)
-        })),
-        toolName: entry.toolName ?? null,
-        toolInput: entry.toolInput ?? null,
-        interactivePrompt: entry.interactivePrompt ?? null,
-        lastAssistantMessage: entry.lastAssistantMessage ?? null,
-        lastAssistantMessageIsToolOutput: entry.lastAssistantMessageIsToolOutput ?? null,
-        interrupted: entry.interrupted ?? null,
-        mainAgent: mainAgentKey(entry.mainAgent),
-        programStatus: entry.programStatus
-          ? [
-              entry.programStatus.state,
-              entry.programStatus.kind ?? null,
-              entry.programStatus.progress ?? null,
-              entry.programStatus.message ?? null
-            ]
-          : null
-      }))
-  )
+  return referenceAgentStatusProjection(map, (a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
 function makeEntry(index: number, overrides: Record<string, unknown> = {}): never {
@@ -80,6 +32,16 @@ function makeEntry(index: number, overrides: Record<string, unknown> = {}): neve
     lastAssistantMessage: 'answer',
     ...overrides
   } as never
+}
+
+/** A smaller row than `makeEntry`, so the 500-pane heartbeat case stays cheap. */
+function makeJoinEntry(index: number, overrides: Record<string, unknown> = {}): never {
+  return makeEntry(index, {
+    prompt: `prompt ${index}`,
+    terminalTitle: `agent ${index}`,
+    stateHistory: [{ state: 'working', prompt: 'step', startedAt: 1740000000000 }],
+    ...overrides
+  })
 }
 
 describe('mobile agent-status projection equivalence', () => {
@@ -216,5 +178,171 @@ describe('mobile agent-status projection program-status facet', () => {
     })
     expect(reobserved).toBe(base)
     expect(progressed).not.toBe(base)
+  })
+})
+
+function mapOf(indices: readonly number[]): AppState['agentStatusByPaneKey'] {
+  const map: AppState['agentStatusByPaneKey'] = {}
+  for (const index of indices) {
+    map[`tab-${index}:leaf-0`] = makeJoinEntry(index)
+  }
+  return map
+}
+
+/** A collection refresh can replace its container while preserving the rows. */
+function respread(map: AppState['agentStatusByPaneKey']): AppState['agentStatusByPaneKey'] {
+  return { ...map }
+}
+
+function countJoins(run: () => string): {
+  result: string
+  joins: number
+  sorts: number
+} {
+  const originalJoin = Array.prototype.join
+  const originalSort = Array.prototype.sort
+  let joins = 0
+  let sorts = 0
+  const joinSpy = vi.spyOn(Array.prototype, 'join').mockImplementation(function (
+    this: unknown[],
+    separator?: string
+  ) {
+    joins += 1
+    return originalJoin.call(this, separator)
+  })
+  const sortSpy = vi.spyOn(Array.prototype, 'sort').mockImplementation(function (
+    this: unknown[],
+    compare?: (a: unknown, b: unknown) => number
+  ) {
+    sorts += 1
+    return originalSort.call(this, compare)
+  })
+  try {
+    return { result: run(), joins, sorts }
+  } finally {
+    joinSpy.mockRestore()
+    sortSpy.mockRestore()
+  }
+}
+
+describe('agent-status projection join short circuit', () => {
+  beforeEach(() => {
+    resetRuntimeMobileAgentStatusProjectionCacheForTests()
+  })
+
+  it('skips the join when a re-spread reuses every entry', () => {
+    const map = mapOf([0, 1, 2])
+    const first = buildRuntimeMobileAgentStatusProjectionForTests(map)
+
+    // A new map identity with identical entry references.
+    const { result, joins, sorts } = countJoins(() =>
+      buildRuntimeMobileAgentStatusProjectionForTests(respread(map))
+    )
+
+    expect(result).toBe(first)
+    expect(joins).toBe(0)
+    expect(sorts).toBe(0)
+  })
+
+  it('caches the new map identity on the short-circuit path', () => {
+    const map = mapOf([0, 1])
+    buildRuntimeMobileAgentStatusProjectionForTests(map)
+    const again = respread(map)
+    buildRuntimeMobileAgentStatusProjectionForTests(again)
+
+    // A repeat call with the same identity must hit the identity early-out, not re-walk the keys.
+    const { joins, sorts } = countJoins(() =>
+      buildRuntimeMobileAgentStatusProjectionForTests(again)
+    )
+    expect(joins).toBe(0)
+    expect(sorts).toBe(0)
+  })
+
+  it('does not rejoin accumulated previews for timestamp-only heartbeats', () => {
+    let map = mapOf(Array.from({ length: 500 }, (_, index) => index))
+    for (const paneKey of Object.keys(map)) {
+      map[paneKey] = {
+        ...map[paneKey],
+        updatedAt: 30_000_000,
+        lastAssistantMessage: 'answer '.repeat(1_000)
+      }
+    }
+    const first = buildRuntimeMobileAgentStatusProjectionForTests(map)
+
+    const { result, joins } = countJoins(() => {
+      let projection = first
+      for (let index = 0; index < 50; index++) {
+        const paneKey = `tab-${index}:leaf-0`
+        map = { ...map, [paneKey]: { ...map[paneKey], updatedAt: 30_000_001 + index } }
+        projection = buildRuntimeMobileAgentStatusProjectionForTests(map)
+      }
+      return projection
+    })
+
+    expect(result).toBe(first)
+    expect(joins).toBe(0)
+
+    const paneKey = 'tab-0:leaf-0'
+    const nextBucket = { ...map, [paneKey]: { ...map[paneKey], updatedAt: 30_030_000 } }
+    expect(buildRuntimeMobileAgentStatusProjectionForTests(nextBucket)).not.toBe(first)
+    expect(
+      buildRuntimeMobileAgentStatusProjectionForTests({
+        ...map,
+        [paneKey]: { ...map[paneKey], lastAssistantMessage: 'A new answer' }
+      })
+    ).not.toBe(first)
+  })
+
+  it('still rebuilds when an entry changes', () => {
+    const map = mapOf([0, 1])
+    const first = buildRuntimeMobileAgentStatusProjectionForTests(map)
+
+    const changed = { ...map, 'tab-1:leaf-0': makeJoinEntry(1, { state: 'idle' }) }
+    const { result, joins } = countJoins(() =>
+      buildRuntimeMobileAgentStatusProjectionForTests(changed)
+    )
+
+    expect(result).not.toBe(first)
+    expect(joins).toBeGreaterThan(0)
+  })
+
+  it('still rebuilds when a pane is removed, even though every survivor is reused', () => {
+    // The reuse check alone cannot see a removal; only the entry-count check does.
+    const map = mapOf([0, 1])
+    const first = buildRuntimeMobileAgentStatusProjectionForTests(map)
+
+    const removed = { 'tab-0:leaf-0': map['tab-0:leaf-0'] }
+    const result = buildRuntimeMobileAgentStatusProjectionForTests(removed)
+
+    expect(result).not.toBe(first)
+    expect(result).toBe(
+      buildRuntimeMobileAgentStatusProjectionForTests({
+        'tab-0:leaf-0': map['tab-0:leaf-0']
+      })
+    )
+  })
+
+  it('still rebuilds when key membership swaps at a constant entry count', () => {
+    // The entry-count check cannot see a same-size swap; only the per-key lookup does.
+    const map = mapOf([0, 1])
+    const first = buildRuntimeMobileAgentStatusProjectionForTests(map)
+
+    const swapped = { 'tab-0:leaf-0': map['tab-0:leaf-0'], 'tab-9:leaf-0': makeJoinEntry(9) }
+    const result = buildRuntimeMobileAgentStatusProjectionForTests(swapped)
+
+    expect(result).not.toBe(first)
+    expect(result).toContain('tab-9:leaf-0')
+    expect(result).not.toContain('tab-1:leaf-0')
+  })
+
+  it('still rebuilds when a pane is added', () => {
+    const map = mapOf([0])
+    const first = buildRuntimeMobileAgentStatusProjectionForTests(map)
+
+    const added = { ...map, 'tab-9:leaf-0': makeJoinEntry(9) }
+    const result = buildRuntimeMobileAgentStatusProjectionForTests(added)
+
+    expect(result).not.toBe(first)
+    expect(result).toContain('tab-9:leaf-0')
   })
 })

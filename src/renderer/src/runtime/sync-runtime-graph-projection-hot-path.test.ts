@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { remoteTabFaviconUrl } from '../../../shared/browser-favicon-url'
 import type { AppState } from '../store/types'
-import { makeAgentStatusEntry, makeState } from './sync-runtime-graph-test-harness'
+import { makeAgentStatusEntry, makeGraphState } from './sync-runtime-graph-test-harness'
 import type * as EditorDraftHashModule from './sync-runtime-graph/editor-draft-hash'
 
 // Why the mock: the draft hash is the only per-keystroke cost that scales with file size, so the
@@ -19,9 +19,10 @@ vi.mock('./sync-runtime-graph/editor-draft-hash', async (importOriginal) => {
   }
 })
 
+const { referenceAgentStatusProjection } =
+  await import('./sync-runtime-graph-agent-status-reference')
 const { stableHashString } = await import('./sync-runtime-graph/editor-draft-hash')
 const {
-  AGENT_STATUS_SYNC_UPDATED_AT_BUCKET_MS_FOR_TESTS: AGENT_STATUS_SYNC_UPDATED_AT_BUCKET_MS,
   buildRuntimeMobileAgentStatusProjectionForTests,
   resetRuntimeMobileAgentStatusProjectionCacheForTests
 } = await import('./sync-runtime-graph/agent-status-projection')
@@ -35,11 +36,6 @@ const {
 } = await import('./sync-runtime-graph/sync-projections')
 
 // ── Uncached reference projections ────────────────────────────────────────────────────
-
-type MainAgentStatus = AppState['agentStatusByPaneKey'][string]['mainAgent']
-function mainAgentKey(mainAgent: MainAgentStatus) {
-  return mainAgent ? [mainAgent.state, mainAgent.outcome ?? null, mainAgent.stateStartedAt] : null
-}
 
 function referenceEditorDraftsProjection(editorDrafts: AppState['editorDrafts']): string {
   return JSON.stringify(
@@ -102,47 +98,8 @@ function referenceBrowserProjection(state: AppState): string {
 }
 
 /** The pre-change agent-status serialization, including its `localeCompare` sort. */
-function referenceAgentStatusProjection(map: AppState['agentStatusByPaneKey']): string {
-  return JSON.stringify(
-    Object.entries(map)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([paneKey, entry]) => ({
-        paneKey,
-        entryPaneKey: entry.paneKey,
-        state: entry.state,
-        workingMode: entry.workingMode ?? null,
-        prompt: entry.prompt,
-        updatedAtBucket: Math.floor(entry.updatedAt / AGENT_STATUS_SYNC_UPDATED_AT_BUCKET_MS),
-        stateStartedAt: entry.stateStartedAt,
-        turnStartedAt: entry.turnStartedAt ?? null,
-        turnEndedAt: entry.turnEndedAt ?? null,
-        turnEndDisposition: entry.turnEndDisposition ?? null,
-        agentType: entry.agentType ?? null,
-        terminalTitle: entry.terminalTitle ?? null,
-        stateHistory: entry.stateHistory.map((history) => ({
-          state: history.state,
-          prompt: history.prompt,
-          startedAt: history.startedAt,
-          interrupted: history.interrupted ?? null,
-          mainAgent: mainAgentKey(history.mainAgent)
-        })),
-        toolName: entry.toolName ?? null,
-        toolInput: entry.toolInput ?? null,
-        interactivePrompt: entry.interactivePrompt ?? null,
-        lastAssistantMessage: entry.lastAssistantMessage ?? null,
-        lastAssistantMessageIsToolOutput: entry.lastAssistantMessageIsToolOutput ?? null,
-        interrupted: entry.interrupted ?? null,
-        mainAgent: mainAgentKey(entry.mainAgent),
-        programStatus: entry.programStatus
-          ? [
-              entry.programStatus.state,
-              entry.programStatus.kind ?? null,
-              entry.programStatus.progress ?? null,
-              entry.programStatus.message ?? null
-            ]
-          : null
-      }))
-  )
+function referenceLocaleOrderProjection(map: AppState['agentStatusByPaneKey']): string {
+  return referenceAgentStatusProjection(map, (a, b) => a.localeCompare(b))
 }
 
 /** Same entries, code-unit ordered — proves the new sort changes order only, never content. */
@@ -320,7 +277,7 @@ describe('agent-status projection sort', () => {
     let beforeCalls = 0
     let afterCalls = 0
     try {
-      referenceAgentStatusProjection(map)
+      referenceLocaleOrderProjection(map)
       beforeCalls = localeCompareSpy.mock.calls.length
       localeCompareSpy.mockClear()
       resetRuntimeMobileAgentStatusProjectionCacheForTests()
@@ -337,7 +294,7 @@ describe('agent-status projection sort', () => {
 
     // The projection is identical up to ordering, and ordering is only ever `===`-compared.
     expect(sortedProjectionEntries(projection)).toEqual(
-      sortedProjectionEntries(referenceAgentStatusProjection(map))
+      sortedProjectionEntries(referenceLocaleOrderProjection(map))
     )
   })
 
@@ -352,7 +309,7 @@ describe('agent-status projection sort', () => {
     const second = buildRuntimeMobileAgentStatusProjectionForTests({ ...map })
     expect(second).toBe(first)
     expect(sortedProjectionEntries(first)).toEqual(
-      sortedProjectionEntries(referenceAgentStatusProjection(map))
+      sortedProjectionEntries(referenceLocaleOrderProjection(map))
     )
   })
 })
@@ -389,7 +346,7 @@ describe('open-files and browser projections', () => {
     for (let index = 0; index < 8; index += 1) {
       pagesByWorkspace[`ws-${index}`] = [makeBrowserPage(index)] as never[]
     }
-    const initial = makeState({
+    const initial = makeGraphState({
       browserTabsByWorktree: { 'wt-1': workspaces, 'wt-2': workspaces } as never,
       browserPagesByWorkspace: pagesByWorkspace as never
     })
@@ -400,7 +357,7 @@ describe('open-files and browser projections', () => {
       for (let write = 0; write < writes; write += 1) {
         const nextWorkspaces = [...(state.browserTabsByWorktree['wt-1'] ?? [])]
         nextWorkspaces[0] = makeBrowserWorkspace(0, { title: `tab 0 (${write})` })
-        state = makeState({
+        state = makeGraphState({
           ...state,
           browserTabsByWorktree: {
             ...state.browserTabsByWorktree,
@@ -442,24 +399,24 @@ describe('open-files and browser projections', () => {
     }
 
     const browserCases: AppState[] = [
-      makeState({}),
-      makeState({ browserTabsByWorktree: { 'wt-1': [makeBrowserWorkspace(0)] } as never }),
-      makeState({
+      makeGraphState(),
+      makeGraphState({ browserTabsByWorktree: { 'wt-1': [makeBrowserWorkspace(0)] } }),
+      makeGraphState({
         browserTabsByWorktree: {
           'wt-1': [makeBrowserWorkspace(0, { title: undefined, loading: true })],
           '3': [makeBrowserWorkspace(1)]
-        } as never,
+        },
         browserPagesByWorkspace: {
           'ws-0': [
             makeBrowserPage(0),
             makeBrowserPage(1, { canGoBack: true, faviconUrl: 'https://example.test/favicon.ico' })
           ],
           'ws-1': []
-        } as never
+        }
       }),
-      makeState({
-        browserTabsByWorktree: {} as never,
-        browserPagesByWorkspace: { 'ws-9': [makeBrowserPage(9, { url: 'a"b\\c' })] } as never
+      makeGraphState({
+        browserTabsByWorktree: {},
+        browserPagesByWorkspace: { 'ws-9': [makeBrowserPage(9, { url: 'a"b\\c' })] }
       })
     ]
     for (const [index, state] of browserCases.entries()) {
@@ -475,97 +432,76 @@ describe('sync key transitions', () => {
   it('fires on exactly the transitions the uncached projections would have fired on', () => {
     const drafts = { 'file-0': 'aaa', 'file-1': 'bbb' }
     const files = [makeOpenFile(0), makeOpenFile(1)] as unknown as AppState['openFiles']
-    const workspaces = [makeBrowserWorkspace(0)] as never
+    const workspaces = [makeBrowserWorkspace(0)]
     const status = {
       'tab-0:leaf-0': makeAgentStatusEntry({ paneKey: 'tab-0:leaf-0' })
     } as AppState['agentStatusByPaneKey']
 
-    const base = makeState({
+    const base = makeGraphState({
       editorDrafts: drafts,
       openFiles: files,
-      browserTabsByWorktree: { 'wt-1': workspaces } as never,
-      browserPagesByWorkspace: { 'ws-0': [makeBrowserPage(0)] } as never,
+      browserTabsByWorktree: { 'wt-1': workspaces },
+      browserPagesByWorkspace: { 'ws-0': [makeBrowserPage(0)] },
       agentStatusByPaneKey: status
+    })
+
+    const patch = (from: AppState, slices: Parameters<typeof makeGraphState>[0]): AppState =>
+      makeGraphState({ ...from, ...slices })
+    const statusOf = (paneKey: string, extra: object = {}) => ({
+      [paneKey]: makeAgentStatusEntry({ paneKey, ...extra })
     })
 
     // Each step returns the next state; the flag is whether a mobile-visible input really moved.
     const steps: { name: string; next: (from: AppState) => AppState }[] = [
-      { name: 'no-op re-spread', next: (from) => makeState({ ...from }) },
+      { name: 'no-op re-spread', next: (from) => patch(from, {}) },
       {
         name: 'keystroke in one draft',
-        next: (from) =>
-          makeState({ ...from, editorDrafts: { ...from.editorDrafts, 'file-0': 'aaab' } })
+        next: (from) => patch(from, { editorDrafts: { ...from.editorDrafts, 'file-0': 'aaab' } })
       },
       {
         name: 'draft reverted to the same text',
-        next: (from) =>
-          makeState({ ...from, editorDrafts: { ...from.editorDrafts, 'file-0': 'aaab' } })
+        next: (from) => patch(from, { editorDrafts: { ...from.editorDrafts, 'file-0': 'aaab' } })
       },
-      {
-        name: 'draft removed',
-        next: (from) => makeState({ ...from, editorDrafts: { 'file-1': 'bbb' } })
-      },
+      { name: 'draft removed', next: (from) => patch(from, { editorDrafts: { 'file-1': 'bbb' } }) },
       {
         name: 'isDirty flip',
         next: (from) =>
-          makeState({
-            ...from,
-            openFiles: [makeOpenFile(0, { isDirty: true }), from.openFiles[1]] as never
-          })
+          patch(from, { openFiles: [makeOpenFile(0, { isDirty: true }), from.openFiles[1]] })
       },
       {
         name: 'open-files re-spread with identical content',
-        next: (from) => makeState({ ...from, openFiles: [...from.openFiles] as never })
+        next: (from) => patch(from, { openFiles: [...from.openFiles] })
       },
       {
         name: 'browser title tick',
         next: (from) =>
-          makeState({
-            ...from,
+          patch(from, {
             browserTabsByWorktree: {
               'wt-1': [makeBrowserWorkspace(0, { title: 'new title' })]
-            } as never
+            }
           })
       },
       {
         name: 'browser page loading flip',
         next: (from) =>
-          makeState({
-            ...from,
-            browserPagesByWorkspace: {
-              'ws-0': [makeBrowserPage(0, { loading: true })]
-            } as never
+          patch(from, {
+            browserPagesByWorkspace: { 'ws-0': [makeBrowserPage(0, { loading: true })] }
           })
       },
       {
         name: 'agent-status ping with an unchanged payload',
-        next: (from) =>
-          makeState({
-            ...from,
-            agentStatusByPaneKey: {
-              'tab-0:leaf-0': makeAgentStatusEntry({ paneKey: 'tab-0:leaf-0' })
-            } as never
-          })
+        next: (from) => patch(from, { agentStatusByPaneKey: statusOf('tab-0:leaf-0') })
       },
       {
         name: 'agent-status prompt change',
         next: (from) =>
-          makeState({
-            ...from,
-            agentStatusByPaneKey: {
-              'tab-0:leaf-0': makeAgentStatusEntry({ paneKey: 'tab-0:leaf-0', prompt: 'new' })
-            } as never
-          })
+          patch(from, { agentStatusByPaneKey: statusOf('tab-0:leaf-0', { prompt: 'new' }) })
       },
       {
         name: 'second agent added',
         next: (from) =>
-          makeState({
-            ...from,
-            agentStatusByPaneKey: {
-              ...from.agentStatusByPaneKey,
-              'tab-1:leaf-0': makeAgentStatusEntry({ paneKey: 'tab-1:leaf-0' })
-            } as never
+          patch(from, {
+            agentStatusByPaneKey: { ...from.agentStatusByPaneKey, ...statusOf('tab-1:leaf-0') }
           })
       }
     ]
@@ -574,7 +510,7 @@ describe('sync key transitions', () => {
       referenceEditorDraftsProjection(state.editorDrafts),
       referenceOpenFilesProjection(state.openFiles),
       referenceBrowserProjection(state),
-      referenceAgentStatusProjection(state.agentStatusByPaneKey ?? {})
+      referenceLocaleOrderProjection(state.agentStatusByPaneKey ?? {})
     ]
 
     resetRuntimeMobileSyncProjectionCachesForTests()

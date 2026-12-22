@@ -1,7 +1,37 @@
 import { describe, expect, it } from 'vitest'
+import type { Tab } from '../../../shared/tab-types'
 import { buildMobileSessionTabSnapshots } from './sync-runtime-graph/mobile-session-snapshots'
-import { makeState } from './sync-runtime-graph-test-harness'
+import {
+  browserPage,
+  browserWorkspace,
+  leftRightGroupSplit,
+  makeGraphState,
+  openFile,
+  tabGroup,
+  unifiedTab
+} from './sync-runtime-graph-test-harness'
 import type { AppState } from '../store/types'
+
+const APP = openFile('src/app.ts')
+const APP_DIFF_ID = 'wt-1::diff::unstaged::src/app.ts'
+const APP_DIFF = { ...APP, id: APP_DIFF_ID, mode: 'diff', diffSource: 'unstaged' }
+const BRANCH_DIFF_ID = 'wt-1::all-diffs::branch::main'
+
+function combinedDiff(id: string, label: string, diffSource: string) {
+  return {
+    ...openFile(label, { id, filePath: '/repo', language: 'plaintext' }),
+    mode: 'diff',
+    diffSource
+  }
+}
+
+function group(id: string, activeTabId: string, tabOrder: string[], recentTabIds = tabOrder) {
+  return tabGroup(id, activeTabId, tabOrder, recentTabIds)
+}
+
+function firstSnapshot(overrides: Parameters<typeof makeGraphState>[0]) {
+  return buildMobileSessionTabSnapshots(makeGraphState(overrides))[0]
+}
 
 function collectLayoutGroupIds(node: unknown, into: string[] = []): string[] {
   if (!node || typeof node !== 'object') {
@@ -19,30 +49,15 @@ function collectLayoutGroupIds(node: unknown, into: string[] = []): string[] {
 
 describe('buildMobileSessionTabSnapshots', () => {
   it('preserves source-control diff metadata for mobile file tabs', () => {
-    const diffId = 'wt-1::diff::unstaged::src/app.ts'
-    const state = makeState({
-      browserTabsByWorktree: {},
-      tabBarOrderByWorktree: { 'wt-1': [diffId] },
-      openFiles: [
-        {
-          id: diffId,
-          filePath: '/repo/src/app.ts',
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'diff',
-          diffSource: 'unstaged',
-          isDirty: false
-        }
-      ]
+    const snapshot = firstSnapshot({
+      tabBarOrderByWorktree: { 'wt-1': [APP_DIFF_ID] },
+      openFiles: [APP_DIFF]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs).toMatchObject([
       {
         type: 'file',
-        id: diffId,
+        id: APP_DIFF_ID,
         mode: 'diff',
         diffSource: 'unstaged',
         relativePath: 'src/app.ts'
@@ -52,117 +67,69 @@ describe('buildMobileSessionTabSnapshots', () => {
 
   it('omits unsupported branch and commit diff metadata from mobile file tabs', () => {
     const diffId = 'wt-1::diff::branch::src/app.ts'
-    const state = makeState({
-      browserTabsByWorktree: {},
+    const tab = firstSnapshot({
       tabBarOrderByWorktree: { 'wt-1': [diffId] },
-      openFiles: [
-        {
-          id: diffId,
-          filePath: '/repo/src/app.ts',
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'diff',
-          diffSource: 'branch',
-          isDirty: false
-        }
-      ]
-    })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
-    const tab = snapshot?.tabs[0]
+      openFiles: [{ ...APP_DIFF, id: diffId, diffSource: 'branch' }]
+    })?.tabs[0]
 
     expect(tab).toMatchObject({ type: 'file', mode: 'diff', relativePath: 'src/app.ts' })
     expect(tab).not.toHaveProperty('diffSource')
   })
 
   it.each([
-    ['combined-branch', 'wt-1::all-diffs::branch::main', 'Branch Changes (main)'],
+    ['combined-branch', BRANCH_DIFF_ID, 'Branch Changes (main)'],
     ['combined-commit', 'wt-1::all-diffs::commit::abc123', 'Commit abc123'],
     ['combined-all', 'wt-1::all-diffs::uncommitted', 'All Changes'],
     ['combined-uncommitted', 'wt-1::all-diffs::uncommitted::unstaged', 'Changes']
   ] as const)('omits unsupported %s diff tabs from mobile file snapshots', (source, id, label) => {
-    const state = makeState({
-      browserTabsByWorktree: {},
+    const snapshot = firstSnapshot({
       tabBarOrderByWorktree: { 'wt-1': [id] },
       activeFileId: id,
       activeFileIdByWorktree: { 'wt-1': id },
       activeTabType: 'editor',
       activeTabTypeByWorktree: { 'wt-1': 'editor' },
-      openFiles: [
-        {
-          id,
-          filePath: '/repo',
-          relativePath: label,
-          worktreeId: 'wt-1',
-          language: 'plaintext',
-          mode: 'diff',
-          diffSource: source,
-          isDirty: false
-        }
-      ]
+      openFiles: [combinedDiff(id, label, source)]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs).toEqual([])
     expect(snapshot?.activeTabId).toBeNull()
     expect(snapshot?.activeTabType).toBeNull()
   })
 
+  const DOC_ID = 'browser-doc'
+  const URL_ID = 'browser-url'
+  const browserTabsByWorktree = {
+    'wt-1': [
+      browserWorkspace(DOC_ID, 'data:text/html,', 'report.html', {
+        activePageId: 'page-doc',
+        pageIds: ['page-doc'],
+        docLocation: {
+          kind: 'workspace-doc',
+          worktreeId: 'wt-1',
+          filePath: '/repo/docs/report.html'
+        }
+      }),
+      browserWorkspace(URL_ID, 'https://example.com/', 'Example', {
+        activePageId: 'page-url',
+        pageIds: ['page-url'],
+        createdAt: 2
+      })
+    ]
+  }
+
   // Why held back: a workspace document is served to one desktop guest through a grant no mobile
   // client holds, and the wire has no tab kind for it — an old client would take it for an ordinary
   // browser tab and offer navigation for a page that has no URL.
   it('omits a browser tab located by a workspace document from mobile snapshots', () => {
-    const docWorkspaceId = 'browser-doc'
-    const urlWorkspaceId = 'browser-url'
-    const state = makeState({
-      tabBarOrderByWorktree: { 'wt-1': [docWorkspaceId, urlWorkspaceId] },
-      browserTabsByWorktree: {
-        'wt-1': [
-          {
-            id: docWorkspaceId,
-            worktreeId: 'wt-1',
-            activePageId: 'page-doc',
-            pageIds: ['page-doc'],
-            url: 'data:text/html,',
-            title: 'report.html',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1,
-            docLocation: {
-              kind: 'workspace-doc',
-              worktreeId: 'wt-1',
-              filePath: '/repo/docs/report.html'
-            }
-          },
-          {
-            id: urlWorkspaceId,
-            worktreeId: 'wt-1',
-            activePageId: 'page-url',
-            pageIds: ['page-url'],
-            url: 'https://example.com/',
-            title: 'Example',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 2
-          }
-        ]
-      }
-    } as unknown as Parameters<typeof makeState>[0])
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
+    const snapshot = firstSnapshot({
+      tabBarOrderByWorktree: { 'wt-1': [DOC_ID, URL_ID] },
+      browserTabsByWorktree
+    })
 
     // The presence half: the ordinary browser tab beside it does publish, so a filter that dropped
     // every browser tab — or a publisher that had stopped emitting them — fails here rather than
     // passing on an empty list.
-    expect(snapshot?.tabs).toMatchObject([{ type: 'browser', browserWorkspaceId: urlWorkspaceId }])
+    expect(snapshot?.tabs).toMatchObject([{ type: 'browser', browserWorkspaceId: URL_ID }])
   })
 
   // Why the same claim is driven again through tab groups: the test above takes the legacy nav
@@ -170,97 +137,28 @@ describe('buildMobileSessionTabSnapshots', () => {
   // groups the projection runs first and publishes group metadata of its own, so a document reaching
   // it leaves a group whose tabOrder and activeTabId name a tab the phone is never sent.
   it('keeps a workspace document out of published tab groups as well as the tab list', () => {
-    const docWorkspaceId = 'browser-doc'
-    const urlWorkspaceId = 'browser-url'
-    const state = makeState({
+    const snapshot = firstSnapshot({
       // The document's group is the active one: if it survived anywhere, this is where it shows.
       activeGroupIdByWorktree: { 'wt-1': 'group-left' },
       groupsByWorktree: {
         'wt-1': [
-          {
-            id: 'group-left',
-            activeTabId: 'unified-doc',
-            tabOrder: ['unified-doc'],
-            recentTabIds: ['unified-doc']
-          },
-          {
-            id: 'group-right',
-            activeTabId: 'unified-url',
-            tabOrder: ['unified-url'],
-            recentTabIds: ['unified-url']
-          }
+          group('group-left', 'unified-doc', ['unified-doc']),
+          group('group-right', 'unified-url', ['unified-url'])
         ]
-      } as unknown as AppState['groupsByWorktree'],
-      layoutByWorktree: {
-        'wt-1': {
-          type: 'split',
-          direction: 'horizontal',
-          first: { type: 'leaf', groupId: 'group-left' },
-          second: { type: 'leaf', groupId: 'group-right' }
-        }
-      } as unknown as AppState['layoutByWorktree'],
+      },
+      layoutByWorktree: { 'wt-1': leftRightGroupSplit() },
       unifiedTabsByWorktree: {
         'wt-1': [
-          {
-            id: 'unified-doc',
-            groupId: 'group-left',
-            contentType: 'browser',
-            entityId: docWorkspaceId,
-            title: 'report.html'
-          },
-          {
-            id: 'unified-url',
-            groupId: 'group-right',
-            contentType: 'browser',
-            entityId: urlWorkspaceId,
-            title: 'Example'
-          }
+          unifiedTab('unified-doc', 'browser', DOC_ID, 'report.html', 'group-left'),
+          unifiedTab('unified-url', 'browser', URL_ID, 'Example', 'group-right')
         ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      browserTabsByWorktree: {
-        'wt-1': [
-          {
-            id: docWorkspaceId,
-            worktreeId: 'wt-1',
-            activePageId: 'page-doc',
-            pageIds: ['page-doc'],
-            url: 'data:text/html,',
-            title: 'report.html',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1,
-            docLocation: {
-              kind: 'workspace-doc',
-              worktreeId: 'wt-1',
-              filePath: '/repo/docs/report.html'
-            }
-          },
-          {
-            id: urlWorkspaceId,
-            worktreeId: 'wt-1',
-            activePageId: 'page-url',
-            pageIds: ['page-url'],
-            url: 'https://example.com/',
-            title: 'Example',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 2
-          }
-        ]
-      }
-    } as unknown as Parameters<typeof makeState>[0])
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
+      },
+      browserTabsByWorktree
+    })
 
     // The presence half: the grouped URL tab beside it does publish, so a projection that had
     // stopped emitting browser tabs — or groups — fails here rather than passing on emptiness.
-    expect(snapshot?.tabs).toMatchObject([{ type: 'browser', browserWorkspaceId: urlWorkspaceId }])
+    expect(snapshot?.tabs).toMatchObject([{ type: 'browser', browserWorkspaceId: URL_ID }])
     expect(snapshot?.tabGroups).toMatchObject([{ id: 'group-right', tabOrder: ['unified-url'] }])
     // Mechanical rather than by name: nothing a group points at may be missing from the tab list,
     // whatever the reason it was held back.
@@ -277,145 +175,48 @@ describe('buildMobileSessionTabSnapshots', () => {
   })
 
   it('does not recover unsupported combined diff tabs through split-group fallback', () => {
-    const combinedId = 'wt-1::all-diffs::branch::main'
-    const state = makeState({
+    const snapshot = firstSnapshot({
       activeGroupIdByWorktree: { 'wt-1': 'group-right' },
-      groupsByWorktree: {
-        'wt-1': [
-          {
-            id: 'group-right',
-            activeTabId: 'combined-tab-right',
-            tabOrder: [],
-            recentTabIds: []
-          }
-        ]
-      } as unknown as AppState['groupsByWorktree'],
+      groupsByWorktree: { 'wt-1': [group('group-right', 'combined-tab-right', [])] },
       unifiedTabsByWorktree: {
         'wt-1': [
-          {
-            id: 'combined-tab-right',
-            groupId: 'group-right',
-            contentType: 'diff',
-            entityId: combinedId,
-            title: 'Branch Changes (main)'
-          }
+          unifiedTab(
+            'combined-tab-right',
+            'diff',
+            BRANCH_DIFF_ID,
+            'Branch Changes (main)',
+            'group-right'
+          )
         ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      openFiles: [
-        {
-          id: combinedId,
-          filePath: '/repo',
-          relativePath: 'Branch Changes (main)',
-          worktreeId: 'wt-1',
-          language: 'plaintext',
-          mode: 'diff',
-          diffSource: 'combined-branch',
-          isDirty: false
-        }
-      ]
+      },
+      openFiles: [combinedDiff(BRANCH_DIFF_ID, 'Branch Changes (main)', 'combined-branch')]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs).toEqual([])
     expect(snapshot?.tabGroups).toBeUndefined()
   })
 
   it('publishes a missing non-markdown editor with its unified tab id and split group', () => {
-    const fileId = '/repo/src/app.ts'
-    const state = makeState({
+    const url = 'https://example.test'
+    const snapshot = firstSnapshot({
       activeGroupIdByWorktree: { 'wt-1': 'group-left' },
       groupsByWorktree: {
         'wt-1': [
-          {
-            id: 'group-left',
-            activeTabId: 'browser-tab-1',
-            tabOrder: ['browser-tab-1'],
-            recentTabIds: ['browser-tab-1']
-          },
-          {
-            id: 'group-right',
-            activeTabId: 'editor-tab-1',
-            tabOrder: [],
-            recentTabIds: []
-          }
+          group('group-left', 'browser-tab-1', ['browser-tab-1']),
+          group('group-right', 'editor-tab-1', [])
         ]
-      } as unknown as AppState['groupsByWorktree'],
-      layoutByWorktree: {
-        'wt-1': {
-          type: 'split',
-          direction: 'horizontal',
-          first: { type: 'leaf', groupId: 'group-left' },
-          second: { type: 'leaf', groupId: 'group-right' }
-        }
-      } as unknown as AppState['layoutByWorktree'],
+      },
+      layoutByWorktree: { 'wt-1': leftRightGroupSplit() },
       unifiedTabsByWorktree: {
         'wt-1': [
-          {
-            id: 'browser-tab-1',
-            groupId: 'group-left',
-            contentType: 'browser',
-            entityId: 'browser-1',
-            title: 'Docs'
-          },
-          {
-            id: 'editor-tab-1',
-            groupId: 'group-right',
-            contentType: 'editor',
-            entityId: fileId,
-            title: 'app.ts'
-          }
+          unifiedTab('browser-tab-1', 'browser', 'browser-1', 'Docs', 'group-left'),
+          unifiedTab('editor-tab-1', 'editor', APP.id, 'app.ts', 'group-right')
         ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      browserTabsByWorktree: {
-        'wt-1': [
-          {
-            id: 'browser-1',
-            worktreeId: 'wt-1',
-            activePageId: 'page-1',
-            pageIds: ['page-1'],
-            url: 'https://example.test',
-            title: 'Docs',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1
-          }
-        ]
-      } as unknown as AppState['browserTabsByWorktree'],
-      browserPagesByWorkspace: {
-        'browser-1': [
-          {
-            id: 'page-1',
-            workspaceId: 'browser-1',
-            worktreeId: 'wt-1',
-            url: 'https://example.test',
-            title: 'Docs',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1
-          }
-        ]
-      } as unknown as AppState['browserPagesByWorkspace'],
-      openFiles: [
-        {
-          id: fileId,
-          filePath: fileId,
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'edit',
-          isDirty: false
-        }
-      ]
+      },
+      browserTabsByWorktree: { 'wt-1': [browserWorkspace('browser-1', url, 'Docs')] },
+      browserPagesByWorkspace: { 'browser-1': [browserPage('browser-1', url, 'Docs')] },
+      openFiles: [APP]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs.map((tab) => tab.id)).toEqual(['browser-tab-1', 'editor-tab-1'])
     expect(snapshot?.tabs.at(-1)).toMatchObject({
@@ -426,208 +227,75 @@ describe('buildMobileSessionTabSnapshots', () => {
     })
     expect(snapshot?.activeTabId).toBe('browser-tab-1')
     expect(snapshot?.tabGroups).toEqual([
-      {
-        id: 'group-left',
-        activeTabId: 'browser-tab-1',
-        tabOrder: ['browser-tab-1'],
-        recentTabIds: ['browser-tab-1']
-      },
-      {
-        id: 'group-right',
-        activeTabId: 'editor-tab-1',
-        tabOrder: ['editor-tab-1'],
-        recentTabIds: []
-      }
+      group('group-left', 'browser-tab-1', ['browser-tab-1']),
+      group('group-right', 'editor-tab-1', ['editor-tab-1'], [])
     ])
-    expect(snapshot?.tabGroupLayout).toEqual({
-      type: 'split',
-      direction: 'horizontal',
-      first: { type: 'leaf', groupId: 'group-left' },
-      second: { type: 'leaf', groupId: 'group-right' }
-    })
+    expect(snapshot?.tabGroupLayout).toEqual(leftRightGroupSplit())
   })
 
   it('does not conflate same-path edit and diff editor tabs in the fallback', () => {
-    const fileId = '/repo/src/app.ts'
-    const diffId = 'wt-1::diff::unstaged::src/app.ts'
-    const state = makeState({
+    const snapshot = firstSnapshot({
       activeGroupIdByWorktree: { 'wt-1': 'group-1' },
-      groupsByWorktree: {
-        'wt-1': [
-          {
-            id: 'group-1',
-            activeTabId: 'editor-tab-1',
-            tabOrder: ['editor-tab-1'],
-            recentTabIds: ['editor-tab-1']
-          }
-        ]
-      } as unknown as AppState['groupsByWorktree'],
+      groupsByWorktree: { 'wt-1': [group('group-1', 'editor-tab-1', ['editor-tab-1'])] },
       unifiedTabsByWorktree: {
-        'wt-1': [
-          {
-            id: 'editor-tab-1',
-            groupId: 'group-1',
-            contentType: 'editor',
-            entityId: fileId,
-            title: 'app.ts'
-          }
-        ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      openFiles: [
-        {
-          id: fileId,
-          filePath: fileId,
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'edit',
-          isDirty: false
-        },
-        {
-          id: diffId,
-          filePath: fileId,
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'diff',
-          diffSource: 'unstaged',
-          isDirty: false
-        }
-      ]
+        'wt-1': [unifiedTab('editor-tab-1', 'editor', APP.id, 'app.ts')]
+      },
+      openFiles: [APP, APP_DIFF]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs).toMatchObject([
       { type: 'file', id: 'editor-tab-1', mode: 'edit', relativePath: 'src/app.ts' },
-      { type: 'file', id: diffId, mode: 'diff', diffSource: 'unstaged', relativePath: 'src/app.ts' }
+      {
+        type: 'file',
+        id: APP_DIFF_ID,
+        mode: 'diff',
+        diffSource: 'unstaged',
+        relativePath: 'src/app.ts'
+      }
     ])
     expect(snapshot?.tabGroups).toEqual([
-      {
-        id: 'group-1',
-        activeTabId: 'editor-tab-1',
-        tabOrder: ['editor-tab-1', diffId],
-        recentTabIds: ['editor-tab-1']
-      }
+      group('group-1', 'editor-tab-1', ['editor-tab-1', APP_DIFF_ID], ['editor-tab-1'])
     ])
   })
 
   it('recovers a duplicate split editor tab for an already-emitted file id', () => {
-    const fileId = '/repo/src/app.ts'
-    const state = makeState({
+    const snapshot = firstSnapshot({
       activeGroupIdByWorktree: { 'wt-1': 'group-left' },
       groupsByWorktree: {
         'wt-1': [
-          {
-            id: 'group-left',
-            activeTabId: 'editor-left',
-            tabOrder: ['editor-left'],
-            recentTabIds: ['editor-left']
-          },
-          {
-            id: 'group-right',
-            activeTabId: 'editor-right',
-            tabOrder: [],
-            recentTabIds: []
-          }
+          group('group-left', 'editor-left', ['editor-left']),
+          group('group-right', 'editor-right', [])
         ]
-      } as unknown as AppState['groupsByWorktree'],
-      layoutByWorktree: {
-        'wt-1': {
-          type: 'split',
-          direction: 'horizontal',
-          first: { type: 'leaf', groupId: 'group-left' },
-          second: { type: 'leaf', groupId: 'group-right' }
-        }
-      } as unknown as AppState['layoutByWorktree'],
+      },
+      layoutByWorktree: { 'wt-1': leftRightGroupSplit() },
       unifiedTabsByWorktree: {
         'wt-1': [
-          {
-            id: 'editor-left',
-            groupId: 'group-left',
-            contentType: 'editor',
-            entityId: fileId,
-            title: 'app.ts'
-          },
-          {
-            id: 'editor-right',
-            groupId: 'group-right',
-            contentType: 'editor',
-            entityId: fileId,
-            title: 'app.ts'
-          }
+          unifiedTab('editor-left', 'editor', APP.id, 'app.ts', 'group-left'),
+          unifiedTab('editor-right', 'editor', APP.id, 'app.ts', 'group-right')
         ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      openFiles: [
-        {
-          id: fileId,
-          filePath: fileId,
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'edit',
-          isDirty: false
-        }
-      ]
+      },
+      openFiles: [APP]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs).toMatchObject([
       { type: 'file', id: 'editor-left', relativePath: 'src/app.ts' },
       { type: 'file', id: 'editor-right', relativePath: 'src/app.ts' }
     ])
     expect(snapshot?.tabGroups).toEqual([
-      {
-        id: 'group-left',
-        activeTabId: 'editor-left',
-        tabOrder: ['editor-left'],
-        recentTabIds: ['editor-left']
-      },
-      {
-        id: 'group-right',
-        activeTabId: 'editor-right',
-        tabOrder: ['editor-right'],
-        recentTabIds: []
-      }
+      group('group-left', 'editor-left', ['editor-left']),
+      group('group-right', 'editor-right', ['editor-right'], [])
     ])
-    expect(snapshot?.tabGroupLayout).toEqual({
-      type: 'split',
-      direction: 'horizontal',
-      first: { type: 'leaf', groupId: 'group-left' },
-      second: { type: 'leaf', groupId: 'group-right' }
-    })
+    expect(snapshot?.tabGroupLayout).toEqual(leftRightGroupSplit())
   })
 
   it('uses unified editor ids in legacy no-group order without duplicating file ids', () => {
-    const fileId = '/repo/src/app.ts'
-    const state = makeState({
-      tabBarOrderByWorktree: { 'wt-1': [fileId] },
+    const snapshot = firstSnapshot({
+      tabBarOrderByWorktree: { 'wt-1': [APP.id] },
       unifiedTabsByWorktree: {
-        'wt-1': [
-          {
-            id: 'editor-tab-1',
-            groupId: 'group-1',
-            contentType: 'editor',
-            entityId: fileId,
-            title: 'app.ts'
-          }
-        ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      openFiles: [
-        {
-          id: fileId,
-          filePath: fileId,
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'edit',
-          isDirty: false
-        }
-      ]
+        'wt-1': [unifiedTab('editor-tab-1', 'editor', APP.id, 'app.ts')]
+      },
+      openFiles: [APP]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs).toMatchObject([
       { type: 'file', id: 'editor-tab-1', relativePath: 'src/app.ts' }
@@ -636,59 +304,20 @@ describe('buildMobileSessionTabSnapshots', () => {
   })
 
   it('recovers a missing diff unified tab in its split group', () => {
-    const diffId = 'wt-1::diff::unstaged::src/app.ts'
-    const state = makeState({
+    const snapshot = firstSnapshot({
       activeGroupIdByWorktree: { 'wt-1': 'group-left' },
       groupsByWorktree: {
         'wt-1': [
-          {
-            id: 'group-left',
-            activeTabId: 'terminal-left',
-            tabOrder: [],
-            recentTabIds: []
-          },
-          {
-            id: 'group-right',
-            activeTabId: 'diff-tab-right',
-            tabOrder: [],
-            recentTabIds: []
-          }
+          group('group-left', 'terminal-left', []),
+          group('group-right', 'diff-tab-right', [])
         ]
-      } as unknown as AppState['groupsByWorktree'],
-      layoutByWorktree: {
-        'wt-1': {
-          type: 'split',
-          direction: 'horizontal',
-          first: { type: 'leaf', groupId: 'group-left' },
-          second: { type: 'leaf', groupId: 'group-right' }
-        }
-      } as unknown as AppState['layoutByWorktree'],
+      },
+      layoutByWorktree: { 'wt-1': leftRightGroupSplit() },
       unifiedTabsByWorktree: {
-        'wt-1': [
-          {
-            id: 'diff-tab-right',
-            groupId: 'group-right',
-            contentType: 'diff',
-            entityId: diffId,
-            title: 'app.ts'
-          }
-        ]
-      } as unknown as AppState['unifiedTabsByWorktree'],
-      openFiles: [
-        {
-          id: diffId,
-          filePath: '/repo/src/app.ts',
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'diff',
-          diffSource: 'unstaged',
-          isDirty: false
-        }
-      ]
+        'wt-1': [unifiedTab('diff-tab-right', 'diff', APP_DIFF_ID, 'app.ts', 'group-right')]
+      },
+      openFiles: [APP_DIFF]
     })
-
-    const snapshot = buildMobileSessionTabSnapshots(state)[0]
 
     expect(snapshot?.tabs).toMatchObject([
       {
@@ -700,107 +329,62 @@ describe('buildMobileSessionTabSnapshots', () => {
       }
     ])
     expect(snapshot?.tabGroups).toEqual([
-      {
-        id: 'group-right',
-        activeTabId: 'diff-tab-right',
-        tabOrder: ['diff-tab-right'],
-        recentTabIds: []
-      }
+      group('group-right', 'diff-tab-right', ['diff-tab-right'], [])
     ])
     expect(snapshot?.tabGroupLayout).toEqual({ type: 'leaf', groupId: 'group-right' })
   })
 
   it('gates fallback editor active state on the worktree active tab type', () => {
-    const fileId = '/repo/src/app.ts'
     const state = {
       activeFileId: '/repo/other-worktree.ts',
-      activeFileIdByWorktree: { 'wt-1': fileId },
-      groupsByWorktree: {
-        'wt-1': [
-          {
-            id: 'group-1',
-            activeTabId: fileId,
-            tabOrder: [],
-            recentTabIds: []
-          }
-        ]
-      } as unknown as AppState['groupsByWorktree'],
-      openFiles: [
-        {
-          id: fileId,
-          filePath: fileId,
-          relativePath: 'src/app.ts',
-          worktreeId: 'wt-1',
-          language: 'typescript',
-          mode: 'edit',
-          isDirty: false
-        }
-      ]
-    } satisfies Partial<AppState>
+      activeFileIdByWorktree: { 'wt-1': APP.id },
+      groupsByWorktree: { 'wt-1': [group('group-1', APP.id, [])] },
+      openFiles: [APP]
+    }
 
-    const terminalSnapshot = buildMobileSessionTabSnapshots(
-      makeState({
-        ...state,
-        activeTabTypeByWorktree: { 'wt-1': 'terminal' }
-      })
-    )[0]
-    const editorSnapshot = buildMobileSessionTabSnapshots(
-      makeState({
-        ...state,
-        activeTabTypeByWorktree: { 'wt-1': 'editor' }
-      })
-    )[0]
+    const terminalSnapshot = firstSnapshot({
+      ...state,
+      activeTabTypeByWorktree: { 'wt-1': 'terminal' }
+    })
+    const editorSnapshot = firstSnapshot({
+      ...state,
+      activeTabTypeByWorktree: { 'wt-1': 'editor' }
+    })
 
     expect(terminalSnapshot?.tabs).toMatchObject([
-      { type: 'file', id: fileId, relativePath: 'src/app.ts', isActive: false }
+      { type: 'file', id: APP.id, relativePath: 'src/app.ts', isActive: false }
     ])
     expect(terminalSnapshot?.activeTabId).toBeNull()
     expect(terminalSnapshot?.activeTabType).toBeNull()
     expect(editorSnapshot?.tabs).toMatchObject([
-      { type: 'file', id: fileId, relativePath: 'src/app.ts', isActive: true }
+      { type: 'file', id: APP.id, relativePath: 'src/app.ts', isActive: true }
     ])
-    expect(editorSnapshot?.activeTabId).toBe(fileId)
+    expect(editorSnapshot?.activeTabId).toBe(APP.id)
     expect(editorSnapshot?.activeTabType).toBe('file')
   })
 
   it('keeps duplicate file ids scoped to their worktree', () => {
     const sharedRemotePath = '/home/dev/project/README.md'
     const previewId = `markdown-preview::${sharedRemotePath}`
-    const state = makeState({
-      browserTabsByWorktree: {},
+    const readme = (worktreeId: string, relativePath: string, extra: object = {}) => ({
+      ...openFile(relativePath, { language: 'markdown', worktreeId }),
+      id: sharedRemotePath,
+      filePath: sharedRemotePath,
+      ...extra
+    })
+    const state = makeGraphState({
       tabBarOrderByWorktree: {
         'wt-1': [sharedRemotePath, previewId],
         'wt-2': [sharedRemotePath]
       },
       openFiles: [
-        {
-          id: sharedRemotePath,
-          filePath: sharedRemotePath,
-          relativePath: 'docs/wt-one.md',
-          worktreeId: 'wt-1',
-          language: 'markdown',
-          mode: 'edit',
-          isDirty: true
-        },
-        {
-          id: sharedRemotePath,
-          filePath: sharedRemotePath,
-          relativePath: 'docs/wt-two.md',
-          worktreeId: 'wt-2',
-          language: 'markdown',
-          mode: 'edit',
-          isDirty: false
-        },
-        {
+        readme('wt-1', 'docs/wt-one.md', { isDirty: true }),
+        readme('wt-2', 'docs/wt-two.md'),
+        readme('wt-1', 'docs/wt-one.md', {
           id: previewId,
-          filePath: sharedRemotePath,
-          relativePath: 'docs/wt-one.md',
-          worktreeId: 'wt-1',
-          language: 'markdown',
           mode: 'markdown-preview',
-          markdownPreviewSourceFileId: sharedRemotePath,
-          isDirty: false
-        }
+          markdownPreviewSourceFileId: sharedRemotePath
+        })
       ]
     })
 
@@ -816,4 +400,158 @@ describe('buildMobileSessionTabSnapshots', () => {
       { type: 'markdown', title: 'wt-two.md', sourceRelativePath: 'docs/wt-two.md' }
     ])
   })
+})
+
+function makeTab(overrides: Pick<Tab, 'id' | 'entityId' | 'contentType'>): Tab {
+  return {
+    groupId: 'group-1',
+    worktreeId: 'wt-1',
+    label: overrides.id,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1,
+    ...overrides
+  }
+}
+
+describe('mobile group order for chat tabs', () => {
+  it('lists a chat where the tab bar shows it, under the id main publishes its row by', () => {
+    const chat = makeTab({
+      id: 'structured-agent-session-claude_a',
+      entityId: 'claude_a',
+      contentType: 'agent-session'
+    })
+    const editor = makeTab({ id: 'editor-tab-1', entityId: '/repo/a.ts', contentType: 'editor' })
+    const state = makeGraphState({
+      activeGroupIdByWorktree: { 'wt-1': 'group-1' },
+      groupsByWorktree: {
+        'wt-1': [
+          {
+            id: 'group-1',
+            worktreeId: 'wt-1',
+            activeTabId: chat.id,
+            tabOrder: [chat.id, editor.id],
+            recentTabIds: [editor.id, chat.id]
+          }
+        ]
+      },
+      unifiedTabsByWorktree: { 'wt-1': [chat, editor] },
+      openFiles: [openFile('a.ts')]
+    })
+
+    const snapshot = buildMobileSessionTabSnapshots(state)[0]
+
+    expect(snapshot?.tabGroups).toEqual([
+      {
+        id: 'group-1',
+        activeTabId: 'agent-session:claude_a',
+        tabOrder: ['agent-session:claude_a', 'editor-tab-1'],
+        recentTabIds: ['editor-tab-1', 'agent-session:claude_a']
+      }
+    ])
+  })
+})
+
+function listedMarkdownTab(isUntitled: boolean | undefined) {
+  const state = makeGraphState({
+    tabBarOrderByWorktree: { 'wt-1': ['/repo/untitled.md'] },
+    openFiles: [
+      openFile('untitled.md', {
+        language: 'markdown',
+        isDirty: true,
+        ...(isUntitled === undefined ? {} : { isUntitled })
+      })
+    ]
+  })
+  return buildMobileSessionTabSnapshots(state)[0]?.tabs.find((tab) => tab.type === 'markdown')
+}
+
+describe('a listed Markdown tab', () => {
+  it('says when its document is untitled, so a phone save cannot make the file', () => {
+    expect(listedMarkdownTab(true)).toMatchObject({ isUntitled: true })
+  })
+
+  it('omits the flag for a named document', () => {
+    expect(listedMarkdownTab(undefined)).not.toHaveProperty('isUntitled')
+    expect(listedMarkdownTab(false)).not.toHaveProperty('isUntitled')
+  })
+})
+
+describe.each(['check-details', 'conflict-review'] as const)('%s mobile publication', (mode) => {
+  it.each(['tabless', 'legacy', 'grouped', 'fallback'] as const)(
+    'withholds virtual files from %s tab lists and group references',
+    (route) => {
+      const worktreeId = 'repo::/repo'
+      const virtualId = `${worktreeId}::${mode}::check-run:42`
+      const virtualFile = {
+        id: virtualId,
+        filePath: virtualId,
+        relativePath: 'e2e / changed e2e specs (1/1)',
+        worktreeId,
+        language: 'plaintext',
+        mode,
+        isDirty: false
+      }
+      const file = { ...openFile('app.ts'), worktreeId }
+      const tabs: AppState['unifiedTabsByWorktree'][string] = [virtualFile, file].map(
+        (entry, index) => ({
+          id: `tab-${index}`,
+          entityId: entry.id,
+          groupId: 'group-1',
+          worktreeId,
+          contentType: index === 0 && route !== 'fallback' ? mode : 'editor',
+          label: entry.relativePath,
+          customLabel: null,
+          color: null,
+          sortOrder: index,
+          createdAt: 0
+        })
+      )
+      const state = makeGraphState({
+        openFiles: [virtualFile, file],
+        tabBarOrderByWorktree: { [worktreeId]: [virtualId, file.id] },
+        activeFileIdByWorktree: { [worktreeId]: virtualId },
+        activeTabTypeByWorktree: { [worktreeId]: 'editor' },
+        activeGroupIdByWorktree: { [worktreeId]: 'group-1' },
+        unifiedTabsByWorktree: route === 'tabless' ? {} : { [worktreeId]: tabs },
+        groupsByWorktree:
+          route === 'tabless' || route === 'legacy'
+            ? {}
+            : {
+                [worktreeId]: [
+                  {
+                    id: 'group-1',
+                    worktreeId,
+                    activeTabId: 'tab-0',
+                    tabOrder: route === 'fallback' ? [] : ['tab-0', 'tab-1'],
+                    recentTabIds: ['tab-1', 'tab-0']
+                  }
+                ]
+              }
+      })
+
+      const snapshot = buildMobileSessionTabSnapshots(state, false)[0]
+      const fileTabId = route === 'tabless' ? file.id : 'tab-1'
+
+      expect(snapshot?.tabs).toMatchObject([
+        { id: fileTabId, type: 'file', relativePath: 'app.ts', isActive: false }
+      ])
+      expect(snapshot?.tabs).toHaveLength(1)
+      expect(snapshot?.activeTabId).toBeNull()
+      expect(snapshot?.activeTabType).toBeNull()
+      if (route === 'tabless' || route === 'legacy') {
+        expect(snapshot?.tabGroups).toBeUndefined()
+      } else {
+        expect(snapshot?.tabGroups).toEqual([
+          {
+            id: 'group-1',
+            activeTabId: null,
+            tabOrder: [fileTabId],
+            recentTabIds: [fileTabId]
+          }
+        ])
+      }
+    }
+  )
 })
