@@ -12,7 +12,11 @@ import {
   CLAUDE_STRUCTURED_BASE_OPTIONS,
   claudeSessionIdForQuirkySession
 } from './claude-structured-launch-resolution'
-import { CLAUDE_THINKING_DISPLAY_FLAG, type ClaudeCliFlag } from './claude-cli-flag-support'
+import {
+  CLAUDE_THINKING_DISPLAY_FLAG,
+  createClaudeCliFlagSupport,
+  type ClaudeCliFlag
+} from './claude-cli-flag-support'
 import { claudeProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 
 const SESSION_ID = 'quirky-session-1'
@@ -649,6 +653,20 @@ describe('readable Claude thinking', () => {
       expect(launch.options).not.toHaveProperty('thinking')
     }
   )
+
+  it('offers suggestions on a known version when finding the binary takes a moment', async () => {
+    const cliFlags = createClaudeCliFlagSupport({
+      probe: async () => '2.1.280',
+      keyOf: async (command) => {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return command
+      },
+      budgetMs: 1_500,
+      now: () => performance.now()
+    })
+    const launch = await launchWith(cliFlags)
+    await expect(launch.supportsPromptSuggestions?.()).resolves.toBe(true)
+  })
 
   it('passes nothing when the CLI is not known to take the flag, or nothing can say', async () => {
     const launch = await launchWith({ supports: async () => false })
