@@ -7,6 +7,7 @@ import { deriveActiveSurfaceForWorktree } from '@/store/slices/tabs/tabs-surface
 import type { LayoutFrameSlices } from '@/store/workspace-layout-frame-slices'
 import { shouldRetainStructuredAgentSessionLaunchTab } from '@/lib/structured-agent-session-launch-registry'
 import type { Tab } from '../../../shared/tab-types'
+import type { TerminalLayoutSnapshot, TerminalTab } from '../../../shared/terminal-tab-types'
 import { toHostSessionTabId, toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import {
@@ -202,6 +203,16 @@ function withClientDock(state: AppState, tab: Tab, existing: Tab | undefined, no
   return dock ? { ...tab, terminalDockByPaneKey: dock } : tab
 }
 
+/** A server's terminal was not restored here: its row names the pane's terminal and owes no spawn. */
+function serverTerminalRow(
+  row: TerminalTab,
+  layout: TerminalLayoutSnapshot | undefined
+): TerminalTab {
+  const { pendingActivationSpawn: _spawn, restoredFromSession: _restored, ...rest } = row
+  const leafId = layout?.activeLeafId
+  return { ...rest, ptyId: (leafId && layout?.ptyIdsByLeafId?.[leafId]) || null }
+}
+
 function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameSlices {
   const { state, key } = view
   const existing = state.unifiedTabsByWorktree[key] ?? []
@@ -214,6 +225,9 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
     (file) => file.worktreeId !== key || !ownFiles.has(file.id)
   )
   const replacedBrowserIds = new Set<string>()
+  const serverRows = (view.built.tabsByWorktree[key] ?? []).map((row) =>
+    serverTerminalRow(row, view.built.terminalLayoutsByTabId[row.id])
+  )
 
   const serverTabs = (view.built.unifiedTabsByWorktree[key] ?? []).map((tab): Tab => {
     if (tab.contentType === 'browser') {
@@ -251,6 +265,7 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
     return {
       ...view.built,
       openFiles,
+      tabsByWorktree: withKey(view.built.tabsByWorktree, key, serverRows),
       unifiedTabsByWorktree: withKey(view.built.unifiedTabsByWorktree, key, serverTabs)
     }
   }
@@ -310,10 +325,7 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
         return groupId === tab.groupId ? tab : { ...tab, groupId }
       })
     ),
-    tabsByWorktree: withKey(view.built.tabsByWorktree, key, [
-      ...(view.built.tabsByWorktree[key] ?? []),
-      ...terminalRows
-    ]),
+    tabsByWorktree: withKey(view.built.tabsByWorktree, key, [...serverRows, ...terminalRows]),
     terminalLayoutsByTabId: terminalLayouts,
     browserTabsByWorktree: withKey(view.built.browserTabsByWorktree, key, [
       ...shownBrowsers,

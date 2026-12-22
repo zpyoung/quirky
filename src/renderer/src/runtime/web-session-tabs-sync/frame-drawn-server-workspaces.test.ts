@@ -182,6 +182,37 @@ describe('frame-drawn server workspaces', () => {
     expect(Object.hasOwn(patch, 'tabsByWorktree')).toBe(false)
   })
 
+  it('keeps live terminal handles current and drops a retracted tab’s', () => {
+    const store = frameDrawnStore()
+    const rebound = applyWebSessionTabsSnapshot(
+      store,
+      makeSnapshot(
+        [
+          terminalSurface({
+            hostTabId: 'host-tab-1',
+            leafId: LEAF_ID,
+            title: 'a',
+            terminal: 'terminal-2'
+          })
+        ],
+        { snapshotVersion: 2 }
+      ),
+      ENV,
+      NOW
+    )
+    expect(rebound.ptyIdsByTabId?.[MIRRORED_TAB_ID]).toEqual([
+      expect.stringContaining('terminal-2')
+    ])
+
+    const closed = applyWebSessionTabsSnapshot(
+      merge(store, rebound),
+      makeSnapshot([], { snapshotVersion: 3 }),
+      ENV,
+      NOW
+    )
+    expect(closed.ptyIdsByTabId).toEqual({})
+  })
+
   it('indexes ready handles from every snapshot and notifies once per changed snapshot', async () => {
     const listener = vi.fn()
     onMirroredTerminalHandlesChanged(listener)

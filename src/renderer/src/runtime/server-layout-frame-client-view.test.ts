@@ -211,6 +211,17 @@ describe('a paired client’s own view of a workspace server frames draw', () =>
     expect(shownIds(store)).toEqual([TAB_1])
   })
 
+  it('adds a server terminal as one that owes no spawn here', async () => {
+    const { store, publish } = await drawnStore([terminalOne])
+
+    await publish([terminalOne, terminalTwo])
+
+    const added = store.getState().tabsByWorktree[WT]!.find((row) => row.id === TAB_2)
+    // Why: a row owing a spawn keeps a hidden worktree from being parked.
+    expect(added?.pendingActivationSpawn).toBeUndefined()
+    expect(added?.restoredFromSession).toBeUndefined()
+  })
+
   it('leaves a tab in the group this client moved it to', async () => {
     const { store, publish } = await drawnStore([terminalOne, terminalTwo])
     const state = store.getState()

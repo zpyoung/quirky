@@ -13,8 +13,16 @@ import {
 } from './agent-status-primitives'
 import { collectCollidingRetractionPaneKeys } from './retraction-pane-ownership'
 import { isWebSessionTabsWorktreeRemovalFrame } from './session-tabs-inventory-absence'
-import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from './state'
-import { withWorktreeEntry, writableWebSessionTabsRecord } from './state-equality-core'
+import type {
+  MirroredTerminalTab,
+  WebSessionTabsBatchContext,
+  WebSessionTabsSyncState
+} from './state'
+import {
+  sameStringArray,
+  withWorktreeEntry,
+  writableWebSessionTabsRecord
+} from './state-equality-core'
 import { buildMirroredTerminalTabs } from './terminal-build'
 import { isMirroredTerminalSurfaceId, isTerminalSurfaceTab } from './terminal-surfaces'
 
@@ -90,10 +98,59 @@ function browserContentPatch(stages: FrameDrawnSnapshotStages): Partial<WebSessi
   }
 }
 
+/** Which terminals are live per tab, which only session.tabs knows; a retracted tab's records go. */
+function terminalHandlePatch(
+  state: WebSessionTabsSyncState,
+  mirroredTerminalTabs: readonly MirroredTerminalTab[],
+  retractedTabIds: readonly string[],
+  hostRetiredTabIds: readonly string[],
+  batchContext?: WebSessionTabsBatchContext
+): Partial<WebSessionTabsSyncState> {
+  let ptyIdsByTabId = state.ptyIdsByTabId
+  const writablePtyIds = () =>
+    ptyIdsByTabId === state.ptyIdsByTabId
+      ? writableWebSessionTabsRecord(state, 'ptyIdsByTabId', batchContext)
+      : ptyIdsByTabId
+  for (const tabId of retractedTabIds) {
+    if (ptyIdsByTabId[tabId]) {
+      ptyIdsByTabId = writablePtyIds()
+      delete ptyIdsByTabId[tabId]
+    }
+  }
+  for (const { tab, ptyIds } of mirroredTerminalTabs) {
+    const current = ptyIdsByTabId[tab.id]
+    if (ptyIds.length === 0 ? !current : sameStringArray(current ?? [], ptyIds)) {
+      continue
+    }
+    ptyIdsByTabId = writablePtyIds()
+    if (ptyIds.length === 0) {
+      delete ptyIdsByTabId[tab.id]
+    } else {
+      ptyIdsByTabId[tab.id] = ptyIds
+    }
+  }
+  let localOnly = state.localOnlyScrollbackByTabId
+  for (const tabId of hostRetiredTabIds) {
+    if (localOnly?.[tabId]) {
+      localOnly =
+        localOnly === state.localOnlyScrollbackByTabId
+          ? writableWebSessionTabsRecord(state, 'localOnlyScrollbackByTabId', batchContext)
+          : localOnly
+      delete localOnly[tabId]
+    }
+  }
+  return {
+    ...(ptyIdsByTabId !== state.ptyIdsByTabId ? { ptyIdsByTabId } : {}),
+    ...(localOnly !== state.localOnlyScrollbackByTabId
+      ? { localOnlyScrollbackByTabId: localOnly }
+      : {})
+  }
+}
+
 /**
- * A frame-drawn workspace's share of one snapshot: agent status, titles, unread markers, what its
- * pages show and the focus this client asked for. Its tabs, layout and bindings belong to the
- * layout frames, so none of those slices are written.
+ * A frame-drawn workspace's share of one snapshot: live terminal handles, agent status, titles,
+ * unread markers, what its pages show and the focus this client asked for. Its tabs, layout and
+ * pane bindings belong to the layout frames, so none of those slices are written.
  */
 export function buildFrameDrawnWorkspaceStatusPatch(
   state: WebSessionTabsSyncState,
@@ -185,6 +242,14 @@ export function buildFrameDrawnWorkspaceStatusPatch(
   }
 
   const patch: Partial<WebSessionTabsSyncState> = {
+    ...terminalHandlePatch(
+      state,
+      mirroredTerminalTabs,
+      retractedTabIds,
+      // Why not every retracted id: a tab a frame drew before this snapshot lists it keeps its scrollback.
+      [...previousSnapshotTabIds].filter((tabId) => !publishedTabIds.has(tabId)),
+      batchContext
+    ),
     ...browserContentPatch(stages),
     ...requestedFocusPatch(state, worktreeId, stages),
     ...buildMirroredRuntimePaneTitlePatch(
