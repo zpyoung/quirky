@@ -124,9 +124,17 @@ describe('terminal mobile session layout publication', () => {
   })
 
   it('publishes terminal parent layout so remote clients can keep split panes grouped', () => {
-    const ptyIdsByLeafId = { [LEAF]: 'pty-left', [SECOND_LEAF]: 'pty-right' }
-    const layout = splitLayout([LEAF, SECOND_LEAF], SECOND_LEAF, { ptyIdsByLeafId })
-    const state = groupedTerminalState('unified-term-1', 'term-1', 'pty-1', 'Terminal', layout)
+    // Fresh objects per call, so the expectations never alias what the publisher was handed.
+    const ptyIds = () => ({ [LEAF]: 'pty-left', [SECOND_LEAF]: 'pty-right' })
+    const splitPanes = () =>
+      splitLayout([LEAF, SECOND_LEAF], SECOND_LEAF, { ptyIdsByLeafId: ptyIds() })
+    const state = groupedTerminalState(
+      'unified-term-1',
+      'term-1',
+      'pty-1',
+      'Terminal',
+      splitPanes()
+    )
 
     const parentTabId = 'term-1'
     expect(buildMobileSessionTabSnapshots(state)[0]?.tabs).toMatchObject([
@@ -135,7 +143,11 @@ describe('terminal mobile session layout publication', () => {
         parentTabId,
         leafId: LEAF,
         ptyId: 'pty-left',
-        parentLayout: { root: layout.root, activeLeafId: SECOND_LEAF, ptyIdsByLeafId },
+        parentLayout: {
+          root: splitPanes().root,
+          activeLeafId: SECOND_LEAF,
+          ptyIdsByLeafId: ptyIds()
+        },
         isActive: false
       },
       {
@@ -143,7 +155,7 @@ describe('terminal mobile session layout publication', () => {
         parentTabId,
         leafId: SECOND_LEAF,
         ptyId: 'pty-right',
-        parentLayout: { activeLeafId: SECOND_LEAF, ptyIdsByLeafId },
+        parentLayout: { activeLeafId: SECOND_LEAF, ptyIdsByLeafId: ptyIds() },
         isActive: true
       }
     ])
