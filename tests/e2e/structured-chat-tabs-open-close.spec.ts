@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import type { Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
@@ -6,6 +7,7 @@ import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-over
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 import { resolveCliCommand } from '../../src/shared/node-cli-command-resolution'
 import { claudeSessionIdForQuirkySession } from '../../src/main/claude/claude-structured-session-id'
+import { CLAUDE_MODEL_LIST_ARGS } from '../../src/shared/claude-model-list-probe'
 
 type ChatTab = { id: string; entityId: string }
 
@@ -123,15 +125,18 @@ test.describe('structured chat tabs', () => {
       homePath: process.env.HOME
     }))
     expect(resolveCliCommand('claude', mainEnv)).toBe(claudeStub.command)
-    // Every Claude process Quirky started was the stub: a version probe, or a launch for one of
-    // these chats' conversations.
+    // Every Claude process Quirky started was the stub: a version probe, a sessionless listing of
+    // models or `/` commands, or a launch for one of these chats' conversations.
     const providerIds = [first, second, opened!.entityId].map((id) =>
       claudeSessionIdForQuirkySession(id)
     )
     await expect.poll(() => readStubLaunches(claudeStub.launchLog).length).toBeGreaterThan(0)
     for (const args of readStubLaunches(claudeStub.launchLog)) {
       expect(
-        args[0] === '--version' || providerIds.some((id) => args.includes(id)),
+        args[0] === '--version' ||
+          // whole argv, so a session launch missing its conversation id still fails
+          isDeepStrictEqual(args, CLAUDE_MODEL_LIST_ARGS) ||
+          providerIds.some((id) => args.includes(id)),
         JSON.stringify(args)
       ).toBe(true)
     }

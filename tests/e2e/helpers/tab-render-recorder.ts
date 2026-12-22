@@ -10,6 +10,7 @@ type Fiber = {
   flags: number
   child: Fiber | null
   sibling: Fiber | null
+  return: Fiber | null
   stateNode: unknown
 }
 
@@ -30,6 +31,33 @@ export async function startRecordingTabRenders(page: Page): Promise<void> {
     const original = hook.onCommitFiberRoot
     // A subtree React skipped keeps last commit's fiber objects, whose flags are stale. Per root: the renderer mounts several.
     const previousFibersByRoot = new WeakMap<object, Set<Fiber>>()
+    // Mounted fibers keep their flags until a commit, so the first one is compared against the tree as it is now.
+    const slot = document.querySelector('[data-tab-strip-slot]')
+    const fiberKey = slot && Object.keys(slot).find((key) => key.startsWith('__reactFiber$'))
+    if (!slot || !fiberKey) {
+      throw new Error('No rendered tab to take the React root from')
+    }
+    let hostRoot: Fiber = Reflect.get(slot, fiberKey)
+    while (hostRoot.return) {
+      hostRoot = hostRoot.return
+    }
+    const fiberRoot = hostRoot.stateNode
+    if (typeof fiberRoot !== 'object' || fiberRoot === null) {
+      throw new Error('React root is not reachable from the tab')
+    }
+    const mounted = new Set<Fiber>()
+    const unvisited: Fiber[] = [Reflect.get(fiberRoot, 'current')]
+    while (unvisited.length > 0) {
+      const fiber = unvisited.pop()!
+      mounted.add(fiber)
+      if (fiber.sibling) {
+        unvisited.push(fiber.sibling)
+      }
+      if (fiber.child) {
+        unvisited.push(fiber.child)
+      }
+    }
+    previousFibersByRoot.set(fiberRoot, mounted)
     const recorded: number[] = []
     window.__tabsRenderedPerCommit = recorded
     hook.onCommitFiberRoot = function (rendererId, root, ...rest) {

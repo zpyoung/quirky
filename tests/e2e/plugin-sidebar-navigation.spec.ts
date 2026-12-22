@@ -264,7 +264,8 @@ test('opens sidebar resources and reopens a bound folder dashboard without chang
   await expect(panel.getByRole('heading', { name: unlinked.title, exact: true })).toBeVisible()
   await expect(panel.getByText(unlinked.description)).toBeVisible()
 
-  await panel.getByRole('button', { name: 'Back to overview' }).click()
+  // hidden Electron frames can lose pointer input, and this checks navigation, not hit testing
+  await panel.getByRole('button', { name: 'Back to overview' }).dispatchEvent('click')
   await expect(panel.getByRole('heading', { name: 'Queue overview', exact: true })).toBeVisible()
   await boundRow.click()
   await expect(dashboard).toBeVisible()

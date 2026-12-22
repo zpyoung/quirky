@@ -321,7 +321,9 @@ test.describe('Tab Rename (Inline)', () => {
       const ids = (window.__store!.getState().tabsByWorktree[targetWorktreeId] ?? [])
         .slice(0, 3)
         .map((tab) => tab.id)
-      ids.forEach((id, index) => state.setTabCustomTitle(id, `Tab ${index + 1}`))
+      // neighbours long enough to sit above the 88px floor, where a squeeze would show
+      const titles = ['Tab 1', 'Neighbor 2', 'Neighbor 3']
+      ids.forEach((id, index) => state.setTabCustomTitle(id, titles[index]!))
       return ids
     }, worktreeId)
 
@@ -332,11 +334,9 @@ test.describe('Tab Rename (Inline)', () => {
     const before = await Promise.all(
       tabs.map((tab) => tab.evaluate((element) => element.getBoundingClientRect().width))
     )
-    // Why: at the 88px shrink floor widths are stable for the wrong reason, and being above it is
-    // also what proves the definite tab width applied — so this fails first on a regression.
     expect(
-      Math.min(...before),
-      'tabs must be above the 88px shrink floor for the stability check to mean anything'
+      Math.min(...before.slice(1)),
+      'neighbours must be above the 88px shrink floor for the stability check to mean anything'
     ).toBeGreaterThan(88)
 
     await quirkyPage.evaluate(
@@ -355,7 +355,12 @@ test.describe('Tab Rename (Inline)', () => {
       tabs.map((tab) => tab.evaluate((element) => element.getBoundingClientRect().width))
     )
 
-    after.forEach((width, index) => expect(Math.abs(width - before[index]!)).toBeLessThanOrEqual(1))
+    // a tab is sized to its own title, up to 220px; only the renamed one may change
+    expect(after[0]!).toBeGreaterThan(before[0]!)
+    expect(after[0]!).toBeLessThanOrEqual(221)
+    for (const index of [1, 2]) {
+      expect(Math.abs(after[index]! - before[index]!)).toBeLessThanOrEqual(1)
+    }
     await tabs[2]!.click()
     await expect(tabs[2]!).toHaveAttribute('data-active', 'true')
   })
