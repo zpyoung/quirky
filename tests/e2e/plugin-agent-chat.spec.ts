@@ -252,7 +252,6 @@ test.describe('plugin agent chats', () => {
       const changed = page.getByRole('dialog', { name: 'Pi-Bolt wants to run a different command' })
       await expect(changed).toContainText('Before: pi-bolt --mode rpc --no-extensions')
       await capture(page, testInfo, 'allow-the-agent-command-changed')
-      standIn.hold('models')
       await changed.getByRole('button', { name: 'Allow new command' }).click()
       await expect(changed).toBeHidden()
       await expect(approval).toContainText('Allowed')
@@ -263,9 +262,6 @@ test.describe('plugin agent chats', () => {
       await expect(piBoltRow(picker)).toContainText('plugin', { timeout: 30_000 })
       await piBoltRow(picker).click()
       picker = await openModelPicker(page, chat)
-      await expect(picker.getByText('Asking Pi-Bolt for its models…')).toBeVisible()
-      await capture(page, testInfo, 'choose-the-agent-loading')
-      standIn.release('models')
       await expect(picker.getByText('Stub Large').first()).toBeVisible({ timeout: 30_000 })
       await capture(page, testInfo, 'choose-the-agent-default')
       await page.keyboard.press('Escape')
@@ -355,6 +351,31 @@ test.describe('plugin agent chats', () => {
     }
   })
 
+  test('a newly allowed agent is asked for its models', async ({ claudeStub }, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn()
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await closeSettings(page)
+      const chat = await openNewChat(page)
+      standIn.hold('models')
+      await allowAgent(page, standIn)
+      let picker = await openModelPicker(page, chat)
+      await piBoltRow(picker).click({ timeout: 30_000 })
+      picker = await openModelPicker(page, chat)
+      await expect(picker.getByText('Asking Pi-Bolt for its models…')).toBeVisible()
+      await capture(page, testInfo, 'choose-the-agent-loading')
+      standIn.release('models')
+      await expect(picker.getByText('Stub Large').first()).toBeVisible({ timeout: 30_000 })
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
   test('a missing program shows the install command and starts no chat', async ({
     claudeStub
   }, testInfo) => {
@@ -370,8 +391,12 @@ test.describe('plugin agent chats', () => {
 
       const picker = await openModelPicker(page, await openNewChat(page))
       await expect(piBoltRow(picker)).toContainText('not installed on', { timeout: 60_000 })
-      await piBoltRow(picker).click()
+      // Shown as off, but a click still says what to do about it.
+      await piBoltRow(picker).click({ force: true })
       await expect(piBoltRow(picker)).toHaveAttribute('aria-disabled', 'true')
+      await expect(piBoltRow(picker).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
+        ratio: 0.9
+      })
       const install = picker.locator('[data-plugin-agent-install="program-missing"]')
       await expect(install).toContainText(INSTALL)
       await capture(page, testInfo, 'choose-the-agent-not-installed')
@@ -399,8 +424,12 @@ test.describe('plugin agent chats', () => {
       await expect(piBoltRow(picker)).toContainText('version 0.9.2 isn’t supported', {
         timeout: 60_000
       })
-      await piBoltRow(picker).click()
+      // Shown as off, but a click still says what to do about it.
+      await piBoltRow(picker).click({ force: true })
       await expect(piBoltRow(picker)).toHaveAttribute('aria-disabled', 'true')
+      await expect(piBoltRow(picker).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
+        ratio: 0.9
+      })
       const update = picker.locator('[data-plugin-agent-install="version-unsupported"]')
       await expect(update).toContainText('0.9.2')
       await expect(update).toContainText('1.5.0 up to, but not including, 2.0.0')

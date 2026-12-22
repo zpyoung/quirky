@@ -119,14 +119,23 @@ export function PickerOptionRow({
     >
       {icon}
       {badge ? (
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate">{label}</span>
+        <span className={cn('flex min-w-0 items-center gap-2', detail ? 'shrink-0' : 'flex-1')}>
+          <span className="max-w-32 truncate">{label}</span>
           {badge}
         </span>
       ) : (
         <span className="min-w-0 flex-1 truncate">{label}</span>
       )}
-      {detail && <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>}
+      {detail && (
+        <span
+          className={cn(
+            'text-xs text-muted-foreground',
+            badge ? 'min-w-0 flex-1 truncate text-right' : 'shrink-0'
+          )}
+        >
+          {detail}
+        </span>
+      )}
       {checked ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
     </button>
   )
