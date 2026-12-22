@@ -3,12 +3,10 @@ import type { FsChangeEvent } from '../../../../shared/filesystem-entry-types'
 import type { DirCache } from './file-explorer-types'
 import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
 
-const DRIVE_ROOTS = [
-  { label: 'backslash', root: 'C:\\', child: (name: string) => `c:\\${name}` },
-  { label: 'slash', root: 'C:/', child: (name: string) => `c:/${name}` }
-]
+const root = '/'
+const child = (name: string): string => `/${name}`
 
-function processRootEvent(root: string, event: FsChangeEvent): ReturnType<typeof vi.fn> {
+function processRootEvent(event: FsChangeEvent): ReturnType<typeof vi.fn> {
   const refreshDir = vi.fn()
   const rootCache: DirCache = {
     children: [],
@@ -18,7 +16,7 @@ function processRootEvent(root: string, event: FsChangeEvent): ReturnType<typeof
   processFileExplorerFsPayload({
     payload: { worktreePath: root, events: [event] },
     currentWorktreePath: root,
-    worktreeId: 'folder::drive-root',
+    worktreeId: 'folder::filesystem-root',
     cache: { [root]: rootCache },
     expanded: new Set(),
     setDirCache: vi.fn(),
@@ -30,23 +28,20 @@ function processRootEvent(root: string, event: FsChangeEvent): ReturnType<typeof
   return refreshDir
 }
 
-describe('Windows drive-root watcher reconciliation', () => {
-  it.each(DRIVE_ROOTS)(
-    'refreshes a $label drive root for an update-only create',
-    ({ root, child }) => {
-      const refreshDir = processRootEvent(root, {
-        kind: 'update',
-        absolutePath: child('new-file.txt'),
-        isDirectory: false
-      })
+describe('filesystem-root watcher reconciliation', () => {
+  it('refreshes the root for an update-only create', () => {
+    const refreshDir = processRootEvent({
+      kind: 'update',
+      absolutePath: child('new-file.txt'),
+      isDirectory: false
+    })
 
-      expect(refreshDir).toHaveBeenCalledOnce()
-      expect(refreshDir).toHaveBeenCalledWith(root)
-    }
-  )
+    expect(refreshDir).toHaveBeenCalledOnce()
+    expect(refreshDir).toHaveBeenCalledWith(root)
+  })
 
-  it.each(DRIVE_ROOTS)('refreshes a $label drive root after a delete', ({ root, child }) => {
-    const refreshDir = processRootEvent(root, {
+  it('refreshes the root after a delete', () => {
+    const refreshDir = processRootEvent({
       kind: 'delete',
       absolutePath: child('removed-file.txt')
     })
@@ -55,8 +50,8 @@ describe('Windows drive-root watcher reconciliation', () => {
     expect(refreshDir).toHaveBeenCalledWith(root)
   })
 
-  it.each(DRIVE_ROOTS)('refreshes a $label drive root once after a rename', ({ root, child }) => {
-    const refreshDir = processRootEvent(root, {
+  it('refreshes the root once after a rename', () => {
+    const refreshDir = processRootEvent({
       kind: 'rename',
       oldAbsolutePath: child('old-file.txt'),
       absolutePath: child('new-file.txt'),

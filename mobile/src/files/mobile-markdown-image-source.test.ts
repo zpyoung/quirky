@@ -15,8 +15,7 @@ function host() {
 describe('Markdown preview images', () => {
   it.each([
     ['architecture.png', 'docs/architecture.png'],
-    ['../assets/a%20b.png', 'assets/a b.png'],
-    ['nested\\image.png', 'docs/nested/image.png']
+    ['../assets/a%20b.png', 'assets/a b.png']
   ])(
     'reads %s relative to the document through the workspace client',
     async (href, relativePath) => {
@@ -34,7 +33,6 @@ describe('Markdown preview images', () => {
   it.each([
     '../../private.png',
     '/private.png',
-    'C:\\private.png',
     'file:///tmp/private.png',
     'javascript:alert(1)',
     'notes.txt'

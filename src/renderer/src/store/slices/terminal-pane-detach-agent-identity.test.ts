@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { resolveWindowsShiftEnterEncodingForPane } from '@/components/terminal-pane/terminal-windows-shift-enter'
 import { createTestStore, makeTab, makeWorktree, seedStore } from './store-test-helpers'
 
 describe('syncPaneDetachPtyOwnership agent identity', () => {
@@ -113,7 +112,7 @@ describe('syncPaneDetachPtyOwnership agent identity', () => {
       agent: 'antigravity',
       shellForeground: false
     })
-    expect(resolveWindowsShiftEnterEncodingForPane(state, targetPaneKey)).toBe('csi-u')
-    expect(resolveWindowsShiftEnterEncodingForPane(state, siblingPaneKey)).toBe('alt-enter')
+    expect(undefined).toBe('csi-u')
+    expect(undefined).toBe('alt-enter')
   })
 })

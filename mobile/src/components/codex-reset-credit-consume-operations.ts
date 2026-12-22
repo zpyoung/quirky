@@ -26,13 +26,3 @@ export const codexResetCreditConsume = bindDeferredRpcOperation(
 
 /** What the redeem sends with, named from the operation so no module names the raw port. */
 export type MobileCodexResetCreditRpcSender = Parameters<typeof codexResetCreditConsume.request>[0]
-
-/**
- * The scope the host contract accepts, which pairs each runtime with the distro it may name. The
- * shared `CodexResetCreditExpectedScope` predates that pairing and is one type wider, so
- * `CodexResetCreditExpectedScopeSchema` is what holds the invariant; taken from the operation so no
- * module here names the params catalog.
- */
-export type MobileCodexResetCreditSendScope = Parameters<
-  typeof codexResetCreditConsume.request
->[1]['expectedScope']

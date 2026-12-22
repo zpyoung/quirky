@@ -4,8 +4,7 @@ import type { PreloadApi } from '../api-types'
 
 export const codexAccountsApi = {
   list: () => ipcRenderer.invoke('codexAccounts:list'),
-  add: (args?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null }) =>
-    ipcRenderer.invoke('codexAccounts:add', args),
+  add: (args?: { runtime?: 'host' | 'wsl' }) => ipcRenderer.invoke('codexAccounts:add', args),
   cancelPendingLogin: (): Promise<boolean> =>
     ipcRenderer.invoke('codexAccounts:cancelPendingLogin'),
   getPendingLoginUrl: (): Promise<string | null> =>
@@ -18,11 +17,8 @@ export const codexAccountsApi = {
   reauthenticate: (args: { accountId: string; activateIfSelectionWasEmpty?: boolean }) =>
     ipcRenderer.invoke('codexAccounts:reauthenticate', args),
   remove: (args: { accountId: string }) => ipcRenderer.invoke('codexAccounts:remove', args),
-  select: (args: {
-    accountId: string | null
-    runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
-  }) => ipcRenderer.invoke('codexAccounts:select', args),
+  select: (args: { accountId: string | null; runtime?: 'host' | 'wsl' }) =>
+    ipcRenderer.invoke('codexAccounts:select', args),
   listStalePanes: (args: {
     ptyIds: string[]
   }): Promise<

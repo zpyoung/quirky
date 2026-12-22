@@ -40,7 +40,6 @@ function NavigationHarness({
   const settings = getDefaultSettings('/tmp')
   const sections = buildSettingsNavigationMetadata({
     isMac: false,
-    isWindows: false,
     isWebClient: false,
     repos: []
   })

@@ -25,9 +25,9 @@ vi.mock('../../../shared/cross-platform-path', async (importOriginal) => {
       pathOperationCounts.normalizations++
       return actual.normalizeRuntimePathForComparison(value)
     },
-    areLocalWindowsWslPathAliases: (left: string, right: string) => {
+    areLocalWindowsWslPathAliases: () => {
       pathOperationCounts.aliasComparisons++
-      return actual.areLocalWindowsWslPathAliases(left, right)
+      return false
     },
     ...(actual.getLocalWindowsWslPathIdentity
       ? {
@@ -103,8 +103,7 @@ describe('external watcher path matching complexity', () => {
       worktreeId: 'wt-wsl',
       worktreePath: payload.worktreePath,
       connectionId: undefined,
-      runtimeEnvironmentId: null,
-      allowLocalWindowsWslAliases: true
+      runtimeEnvironmentId: null
     }))
 
     const startedAt = process.hrtime.bigint()

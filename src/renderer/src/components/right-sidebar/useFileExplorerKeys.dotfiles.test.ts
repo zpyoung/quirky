@@ -178,7 +178,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
     unmount()
   })
 
-  it('uses Ctrl+Shift+. on Linux/Windows and respects custom rebindings when explorer is focused', () => {
+  it('uses Ctrl+Shift+. on Linux and respects custom rebindings when explorer is focused', () => {
     setUserAgent('Mozilla/5.0 (X11; Linux x86_64)')
     const { shell, rowButton } = buildWorkspaceDom()
     const { unmount } = renderExplorerKeys(shell)

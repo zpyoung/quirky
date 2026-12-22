@@ -10,6 +10,7 @@ export const offered: ResumeCandidate[] = ['a', 'b'].map((sessionId) => ({
   latestPrompt: `Prompt ${sessionId}`,
   recordedAt: 1_800_000_000_000,
   executionHostId: 'local',
+  wslDistro: null,
   workspaceKind: 'git-worktree'
 }))
 

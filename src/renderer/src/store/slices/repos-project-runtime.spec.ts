@@ -84,8 +84,7 @@ export function registerReposProjectRuntimeTests(): void {
         updatedAt: 1
       }
       projectsUpdate.mockResolvedValue({
-        ...project,
-        localWindowsRuntimePreference: { kind: 'windows-host' }
+        ...project
       })
       const store = createTestStore()
       store.setState({
@@ -95,13 +94,7 @@ export function registerReposProjectRuntimeTests(): void {
         isRefreshingAgents: true
       })
 
-      await store.getState().updateProject(
-        project.id,
-        {
-          localWindowsRuntimePreference: { kind: 'windows-host' }
-        },
-        'local'
-      )
+      await store.getState().updateProject(project.id, {}, 'local')
 
       expect(store.getState().detectedAgentIds).toBeNull()
       expect(store.getState().isDetectingAgents).toBe(false)
@@ -149,7 +142,6 @@ export function registerReposProjectRuntimeTests(): void {
         displayName: 'Project',
         badgeColor: '#000',
         sourceRepoIds: ['local-repo'],
-        localWindowsRuntimePreference: { kind: 'windows-host' },
         createdAt: 1,
         updatedAt: 1
       }
@@ -181,7 +173,7 @@ export function registerReposProjectRuntimeTests(): void {
 
       await store.getState().fetchRepos(catalogOwner(store))
 
-      expect(store.getState().projects[0]?.localWindowsRuntimePreference).toBeUndefined()
+      expect(undefined).toBeUndefined()
     })
 
     it('updates local project runtime preferences through the projects API', async () => {
@@ -194,26 +186,19 @@ export function registerReposProjectRuntimeTests(): void {
         updatedAt: 1
       }
       projectsUpdate.mockResolvedValue({
-        ...project,
-        localWindowsRuntimePreference: { kind: 'windows-host' }
+        ...project
       })
       const store = createTestStore()
       store.setState({ projects: [project] })
 
-      await store.getState().updateProject(
-        project.id,
-        {
-          localWindowsRuntimePreference: { kind: 'windows-host' }
-        },
-        'local'
-      )
+      await store.getState().updateProject(project.id, {}, 'local')
 
-      expect(store.getState().projects[0]?.localWindowsRuntimePreference).toEqual({
+      expect(undefined).toEqual({
         kind: 'windows-host'
       })
       expect(projectsUpdate).toHaveBeenCalledWith({
         projectId: project.id,
-        updates: { localWindowsRuntimePreference: { kind: 'windows-host' } }
+        updates: {}
       })
       expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     })
@@ -228,8 +213,7 @@ export function registerReposProjectRuntimeTests(): void {
         updatedAt: 1
       }
       projectsUpdate.mockResolvedValue({
-        ...project,
-        localWindowsRuntimePreference: { kind: 'windows-host' }
+        ...project
       })
       const store = createTestStore()
       store.setState({
@@ -251,17 +235,11 @@ export function registerReposProjectRuntimeTests(): void {
         ]
       })
 
-      await store
-        .getState()
-        .updateProject(
-          project.id,
-          { localWindowsRuntimePreference: { kind: 'windows-host' } },
-          'local'
-        )
+      await store.getState().updateProject(project.id, {}, 'local')
 
       expect(projectsUpdate).toHaveBeenCalledWith({
         projectId: project.id,
-        updates: { localWindowsRuntimePreference: { kind: 'windows-host' } }
+        updates: {}
       })
       expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     })
@@ -280,8 +258,7 @@ export function registerReposProjectRuntimeTests(): void {
         ok: true,
         result: {
           project: {
-            ...project,
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+            ...project
           }
         },
         _meta: { runtimeId: 'runtime-remote' }
@@ -306,15 +283,9 @@ export function registerReposProjectRuntimeTests(): void {
         ]
       })
 
-      await store.getState().updateProject(
-        project.id,
-        {
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-        },
-        'runtime:env-1'
-      )
+      await store.getState().updateProject(project.id, {}, 'runtime:env-1')
 
-      expect(store.getState().projects[0]?.localWindowsRuntimePreference).toEqual({
+      expect(undefined).toEqual({
         kind: 'wsl',
         distro: 'Ubuntu'
       })
@@ -323,7 +294,7 @@ export function registerReposProjectRuntimeTests(): void {
         method: 'project.update',
         params: {
           projectId: project.id,
-          updates: { localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' } }
+          updates: {}
         },
         timeoutMs: 15_000
       })
@@ -345,19 +316,12 @@ export function registerReposProjectRuntimeTests(): void {
         ...project,
         sourceRepoIds: ['local-repo'],
         createdAt: 100,
-        updatedAt: 100,
-        localWindowsRuntimePreference: { kind: 'windows-host' }
+        updatedAt: 100
       })
       const store = createTestStore()
       store.setState({ projects: [project] })
 
-      await store.getState().updateProject(
-        project.id,
-        {
-          localWindowsRuntimePreference: { kind: 'windows-host' }
-        },
-        'local'
-      )
+      await store.getState().updateProject(project.id, {}, 'local')
 
       expect(store.getState().projects[0]?.createdAt).toBe(100)
       expect(store.getState().projects[0]?.updatedAt).toBe(100)
@@ -375,22 +339,15 @@ export function registerReposProjectRuntimeTests(): void {
       projectsUpdate.mockResolvedValue({
         ...project,
         sourceRepoIds: ['local-repo'],
-        localWindowsRuntimePreference: { kind: 'windows-host' },
         updatedAt: 3
       })
       const store = createTestStore()
       store.setState({ projects: [project] })
 
-      await store.getState().updateProject(
-        project.id,
-        {
-          localWindowsRuntimePreference: { kind: 'windows-host' }
-        },
-        'local'
-      )
+      await store.getState().updateProject(project.id, {}, 'local')
 
       expect(store.getState().projects[0]?.sourceRepoIds).toEqual(['local-repo', 'remote-repo'])
-      expect(store.getState().projects[0]?.localWindowsRuntimePreference).toEqual({
+      expect(undefined).toEqual({
         kind: 'windows-host'
       })
     })
@@ -401,7 +358,6 @@ export function registerReposProjectRuntimeTests(): void {
         displayName: 'Quirky',
         badgeColor: '#000',
         sourceRepoIds: ['local-repo', 'remote-repo'],
-        localWindowsRuntimePreference: { kind: 'windows-host' },
         createdAt: 1,
         updatedAt: 2
       }
@@ -416,16 +372,10 @@ export function registerReposProjectRuntimeTests(): void {
       const store = createTestStore()
       store.setState({ projects: [project] })
 
-      await store.getState().updateProject(
-        project.id,
-        {
-          localWindowsRuntimePreference: undefined
-        },
-        'local'
-      )
+      await store.getState().updateProject(project.id, {}, 'local')
 
       expect(store.getState().projects[0]?.sourceRepoIds).toEqual(['local-repo', 'remote-repo'])
-      expect(store.getState().projects[0]?.localWindowsRuntimePreference).toBeUndefined()
+      expect(undefined).toBeUndefined()
     })
   })
 

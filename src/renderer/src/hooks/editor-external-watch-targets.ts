@@ -3,17 +3,13 @@ import type { OpenFile } from '@/store/slices/editor'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { findRepoOnHost } from '@/store/slices/repo-host-identity'
-import { isLocalWindowsDesktopClient } from '@/lib/desktop-window-chrome'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../shared/execution-host'
 import { isGitRepoKind } from '../../../shared/repo-kind'
-import {
-  canWatchLocalWindowsWslAliases,
-  resolveEditorExternalWatchTargetRows
-} from './editor-external-watch-target-rows'
+import { resolveEditorExternalWatchTargetRows } from './editor-external-watch-target-rows'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
 import {
   getExplorerWatchView,
@@ -26,7 +22,6 @@ export type EditorExternalWatchTarget = {
   worktreePath: string
   connectionId: string | undefined
   runtimeEnvironmentId: string | null
-  allowLocalWindowsWslAliases?: true
 }
 
 export type EditorExternalWatchTargetState = Pick<
@@ -87,21 +82,13 @@ let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
 
 export function getEditorExternalWatchTargetKey(target: EditorExternalWatchTarget): string {
   // Why: include connectionId so a local placeholder watch is replaced by the real SSH watch once an SSH worktree's provider metadata hydrates.
-  return `${target.worktreeId}::${target.worktreePath}::${target.connectionId ?? 'local'}::${target.runtimeEnvironmentId ?? 'client'}::${target.allowLocalWindowsWslAliases === true ? 'wsl-aliases' : 'literal'}`
+  return `${target.worktreeId}::${target.worktreePath}::${target.connectionId ?? 'local'}::${target.runtimeEnvironmentId ?? 'client'}::${'literal'}`
 }
 
 export function getOpenFileRuntimeOwner(
   file: Pick<OpenFile, 'runtimeEnvironmentId'>
 ): string | null {
   return file.runtimeEnvironmentId?.trim() || null
-}
-
-export function getLocalWindowsWslAliasOption(
-  target: Pick<EditorExternalWatchTarget, 'allowLocalWindowsWslAliases'>
-): Pick<EditorExternalWatchTarget, 'allowLocalWindowsWslAliases'> {
-  return isLocalWindowsDesktopClient() && target.allowLocalWindowsWslAliases === true
-    ? { allowLocalWindowsWslAliases: true }
-    : {}
 }
 
 /** The host an open file was opened on; never the current selection, which may name another host's same-id workspace. */
@@ -283,14 +270,7 @@ function resolveWatchTargets(
         worktreeId: id,
         worktreePath: worktree?.path ?? folderWorkspace!.folderPath,
         connectionId: connectionId ?? undefined,
-        runtimeEnvironmentId: owner,
-        ...(canWatchLocalWindowsWslAliases({
-          worktreePath: worktree?.path ?? folderWorkspace!.folderPath,
-          runtimeEnvironmentId: owner,
-          ...rows
-        })
-          ? { allowLocalWindowsWslAliases: true as const }
-          : {})
+        runtimeEnvironmentId: owner
       }
       targetsByKey.set(getEditorExternalWatchTargetKey(target), target)
     }

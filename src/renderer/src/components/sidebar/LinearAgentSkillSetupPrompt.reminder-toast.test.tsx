@@ -17,19 +17,6 @@ import { getExistingLinearAgentSkillSetupReminderState } from './linear-agent-sk
 
 const HOST_DISMISS_STORAGE_KEY = 'quirky.linearTicketsSkill.setupDismissed.host'
 
-const wslFedoraProps = {
-  linked: true,
-  remote: false,
-  surface: 'modal',
-  currentPlatform: 'win32',
-  settings: {
-    localAgentRuntime: 'wsl',
-    localAgentWslDistro: 'Fedora',
-    terminalWindowsShell: 'wsl.exe',
-    activeRuntimeEnvironmentId: null
-  }
-} satisfies ComponentProps<typeof LinearAgentSkillSetupPrompt>
-
 const mocks = vi.hoisted(() => ({
   skillState: {
     installed: false,
@@ -40,7 +27,6 @@ const mocks = vi.hoisted(() => ({
   },
   useInstalledAgentSkillNames: vi.fn(),
   getCliStatus: vi.fn(),
-  getWslCliStatus: vi.fn(),
   toastDismiss: vi.fn(),
   toastWarning: vi.fn(() => 'linear-setup-toast-id'),
   panelProps: [] as Record<string, unknown>[]
@@ -56,16 +42,6 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/useInstalledAgentSkills', async (importOriginal) => ({
   ...(await importOriginal()),
   useInstalledAgentSkillNames: mocks.useInstalledAgentSkillNames
-}))
-
-vi.mock('../settings/CliSkillRuntimeSetup', () => ({
-  buildSkillCommandForRuntime: (
-    command: string,
-    runtime: { runtime: string; wslDistro?: string | null }
-  ) =>
-    runtime.runtime === 'wsl'
-      ? `wsl.exe${runtime.wslDistro ? ` -d '${runtime.wslDistro}'` : ''} --exec bash -lc '${command}'`
-      : command
 }))
 
 vi.mock('../settings/AgentSkillSetupPanel', () => ({
@@ -160,7 +136,6 @@ describe('LinearAgentSkillSetupPrompt reminder toast', () => {
     mocks.useInstalledAgentSkillNames.mockReset()
     mocks.useInstalledAgentSkillNames.mockReturnValue(mocks.skillState)
     mocks.getCliStatus.mockReset()
-    mocks.getWslCliStatus.mockReset()
     mocks.toastDismiss.mockClear()
     mocks.toastWarning.mockClear()
     mocks.toastWarning.mockReturnValue('linear-setup-toast-id')
@@ -171,8 +146,7 @@ describe('LinearAgentSkillSetupPrompt reminder toast', () => {
       configurable: true,
       value: {
         cli: {
-          getInstallStatus: mocks.getCliStatus,
-          getWslInstallStatus: mocks.getWslCliStatus
+          getInstallStatus: mocks.getCliStatus
         }
       }
     })
@@ -198,7 +172,6 @@ describe('LinearAgentSkillSetupPrompt reminder toast', () => {
     )
     // Why: host terminals already have the bundled CLI, so host reminders name only the skill.
     expect(mocks.getCliStatus).not.toHaveBeenCalled()
-    expect(mocks.getWslCliStatus).not.toHaveBeenCalled()
     expect(toast.warning).toHaveBeenCalledWith(
       'Linear skill is missing',
       expect.objectContaining({
@@ -213,13 +186,6 @@ describe('LinearAgentSkillSetupPrompt reminder toast', () => {
     )
   })
 
-  it('does not remind WSL users about CLI registration when skills are installed', async () => {
-    mocks.skillState.installed = true
-    await renderPrompt(wslFedoraProps)
-    expect(toast.warning).not.toHaveBeenCalled()
-    expect(mocks.getWslCliStatus).not.toHaveBeenCalled()
-  })
-
   it('keeps remote setup nuance in reminder toast copy', async () => {
     await snoozeInitialModal({ linked: true, remote: true, surface: 'modal' })
     await renderPrompt({ linked: true, remote: true, surface: 'modal' })
@@ -229,19 +195,6 @@ describe('LinearAgentSkillSetupPrompt reminder toast', () => {
       expect.objectContaining({
         description:
           'Install the Linear skill to enable your agents to read and edit Linear tasks through the Quirky CLI. Remote agent environments may need their own setup.'
-      })
-    )
-  })
-
-  it('keeps WSL target nuance in reminder toast copy', async () => {
-    await snoozeInitialModal(wslFedoraProps)
-    await renderPrompt(wslFedoraProps)
-
-    expect(toast.warning).toHaveBeenCalledWith(
-      'Linear skill is missing',
-      expect.objectContaining({
-        description:
-          'Install the Linear skill to enable your agents to read and edit Linear tasks through the Quirky CLI. This setup runs in the selected WSL agent runtime.'
       })
     )
   })

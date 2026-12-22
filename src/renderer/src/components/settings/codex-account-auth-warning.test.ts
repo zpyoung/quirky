@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isCodexAuthError } from '../../../../shared/codex-auth-errors'
 import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
-import {
-  codexRateLimitTargetMatchesAccountRuntime,
-  getCodexAccountAuthWarning
-} from './codex-account-auth-warning'
+import { getCodexAccountAuthWarning } from './codex-account-auth-warning'
 
 function codexLimits(error: string | null, status: ProviderRateLimits['status'] = 'error') {
   return {
@@ -42,8 +39,6 @@ describe('codex account auth warning', () => {
     expect(
       getCodexAccountAuthWarning({
         limits: codexLimits('Your ChatGPT session could not be refreshed. Please sign in again.'),
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: 'account-1',
         accountId: 'account-1'
       })
@@ -56,22 +51,18 @@ describe('codex account auth warning', () => {
         limits: codexLimits(
           "Codex RPC process exited (exit code 2): error: invalid value 'untrusted' for '--ask-for-approval <APPROVAL_POLICY>'"
         ),
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: 'account-1',
         accountId: 'account-1'
       })
     ).toBeNull()
   })
 
-  it('matches the active host account on the current rate-limit target', () => {
+  it('warns for the active account', () => {
     expect(
       getCodexAccountAuthWarning({
         limits: codexLimits(
           'Your access token could not be refreshed. Please log out and sign in again.'
         ),
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: 'account-1',
         accountId: 'account-1'
       })
@@ -84,8 +75,6 @@ describe('codex account auth warning', () => {
         limits: codexLimits(
           'Your access token could not be refreshed. Please log out and sign in again.'
         ),
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: null,
         accountId: null,
         authKind: 'oauth'
@@ -93,7 +82,7 @@ describe('codex account auth warning', () => {
     ).toBe('stale-sign-in')
   })
 
-  it('does not warn for inactive accounts or a different runtime', () => {
+  it('does not warn for inactive accounts', () => {
     const limits = codexLimits(
       'Your access token could not be refreshed. Please log out and sign in again.'
     )
@@ -101,19 +90,8 @@ describe('codex account auth warning', () => {
     expect(
       getCodexAccountAuthWarning({
         limits,
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: 'account-1',
         accountId: 'account-2'
-      })
-    ).toBeNull()
-    expect(
-      getCodexAccountAuthWarning({
-        limits,
-        target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-        runtime: { runtime: 'host' },
-        activeAccountId: 'account-1',
-        accountId: 'account-1'
       })
     ).toBeNull()
   })
@@ -122,8 +100,6 @@ describe('codex account auth warning', () => {
     expect(
       getCodexAccountAuthWarning({
         limits: codexLimits('chatgpt authentication required to read rate limits'),
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: null,
         accountId: null,
         authKind: 'api-key'
@@ -135,8 +111,6 @@ describe('codex account auth warning', () => {
     const getWarning = (authKind: 'none' | 'api-key' | 'oauth') =>
       getCodexAccountAuthWarning({
         limits: null,
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: null,
         accountId: null,
         authKind
@@ -149,21 +123,10 @@ describe('codex account auth warning', () => {
     expect(
       getCodexAccountAuthWarning({
         limits: null,
-        target: { runtime: 'host', wslDistro: null },
-        runtime: { runtime: 'host' },
         activeAccountId: 'account-1',
         accountId: null,
         authKind: 'none'
       })
     ).toBeNull()
-  })
-
-  it('allows a WSL default account location to receive the active WSL target warning', () => {
-    expect(
-      codexRateLimitTargetMatchesAccountRuntime(
-        { runtime: 'wsl', wslDistro: 'Ubuntu' },
-        { runtime: 'wsl', wslDistro: null }
-      )
-    ).toBe(true)
   })
 })

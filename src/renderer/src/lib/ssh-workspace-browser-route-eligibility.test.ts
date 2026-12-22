@@ -42,21 +42,6 @@ describe('SSH workspace browser route eligibility', () => {
     }
   )
 
-  it('leaves a WSL deployment on its paired runtime tunnel', () => {
-    const wsl = [
-      {
-        id: 'env-a',
-        quirkydDeployment: {
-          kind: 'wsl' as const,
-          distro: 'target-a',
-          localPort: 41000,
-          remotePort: 6768
-        }
-      }
-    ]
-    expect(resolveSshWorkspaceBrowserRouteEligibility('runtime:env-a', {}, wsl)).toBeNull()
-  })
-
   it('uses the registered recipe target for its owning deployment', () => {
     const nested = [
       { id: 'env-a', quirkydDeployment: { ...deployment, sshTargetId: 'runtime-ssh-a' } }

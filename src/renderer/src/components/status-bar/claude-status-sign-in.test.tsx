@@ -48,10 +48,6 @@ vi.mock('@/runtime/runtime-provider-accounts-client', () => ({
   selectClaudeProviderAccount
 }))
 
-vi.mock('@/lib/windows-terminal-capabilities', () => ({
-  useWindowsTerminalCapabilities: () => ({ wslDistros: [], isLoading: false }),
-  getWindowsTerminalCapabilityOwnerKey: () => 'local'
-}))
 vi.mock('./tooltip', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   ProviderIcon: () => null,

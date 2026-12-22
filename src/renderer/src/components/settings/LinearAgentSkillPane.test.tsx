@@ -15,7 +15,6 @@ const UPDATE_COMMAND = QUIRKY_LINEAR_SKILL_INSTALL_COMMAND
 
 const mocks = vi.hoisted(() => ({
   panelProps: [] as Record<string, unknown>[],
-  runtime: 'native' as 'native' | 'wsl',
   skillInstalled: true,
   skillUnverifiable: false,
   updateSkillName: 'quirky-linear',
@@ -41,12 +40,6 @@ vi.mock('./AgentSkillSetupPanel', () => ({
   }
 }))
 
-vi.mock('./CliSkillRuntimeSetup', () => ({
-  buildSkillCommandForRuntime: (command: string) => command,
-  ensureWslCliAvailableForAgentSkillTerminal: vi.fn(),
-  getWslCliDistroRequest: () => undefined
-}))
-
 vi.mock('@/lib/linear-agent-skill-update-command', () => ({
   getLinearAgentSkillUpdateTarget: () => ({
     command: UPDATE_COMMAND,
@@ -70,11 +63,7 @@ vi.mock('@/hooks/useInstalledAgentSkills', () => ({
 
 vi.mock('@/hooks/useActiveProjectSkillRuntime', () => ({
   useActiveProjectSkillRuntime: () => ({
-    discoveryTarget: undefined,
-    agentRuntime: { runtime: mocks.runtime },
-    terminalShellOverride: undefined,
-    installDisabledReason: null,
-    canUseLocalSkillFreshness: mocks.runtime !== 'wsl'
+    canUseLocalSkillFreshness: true
   })
 }))
 
@@ -137,7 +126,6 @@ describe('LinearAgentSkillPane', () => {
     container?.remove()
     container = null
     mocks.panelProps.length = 0
-    mocks.runtime = 'native'
     mocks.skillInstalled = true
     mocks.skillUnverifiable = false
     mocks.updateSkillName = 'quirky-linear'
@@ -244,13 +232,6 @@ describe('LinearAgentSkillPane', () => {
         freshnessSkillName: QUIRKY_LINEAR_SKILL_NAME
       })
     )
-  })
-
-  it('drops freshness on a WSL runtime the local scan cannot vouch for', async () => {
-    mocks.runtime = 'wsl'
-    await renderPane()
-
-    expect(mocks.panelProps.at(-1)?.freshnessSkillName).toBeUndefined()
   })
 
   it('checks freshness under the legacy name when that is the installed update target', async () => {

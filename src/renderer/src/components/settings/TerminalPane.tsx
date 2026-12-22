@@ -16,7 +16,7 @@ import {
   getTerminalPaneInteractionSearchEntries,
   getTerminalRenderingSearchEntries
 } from './terminal-search'
-import { getTerminalRightClickToPasteSearchEntry } from './terminal-windows-search'
+import { getTerminalRightClickToPasteSearchEntry } from './terminal-right-click-paste-search'
 import { ManageSessionsSection } from './ManageSessionsSection'
 import { TerminalAdvancedSection } from './TerminalAdvancedSection'
 import { TerminalInteractionSection } from './TerminalInteractionSection'
@@ -31,15 +31,6 @@ type TerminalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
-  pwshAvailable?: boolean
-  gitBashAvailable?: boolean
-  isWindowsTerminalHost?: boolean
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslAvailable?: boolean
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslDistros?: string[]
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslCapabilitiesLoading?: boolean
 }
 
 function parseShellArgLines(text: string): string[] {

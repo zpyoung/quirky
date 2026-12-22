@@ -2,12 +2,10 @@ import { useCallback, useRef, type RefObject } from 'react'
 import { browseRuntimeServerDirectory } from '@/runtime/runtime-server-directory-browser'
 import { browseRuntimeSshDirectory } from '@/runtime/runtime-ssh-target-management'
 import type { DirEntry } from './remote-file-browser-helpers'
-import type { FilesystemPathFlavor } from '../../../../shared/filesystem-entry-types'
 
 export type BrowseResult = {
   resolvedPath: string
   entries: DirEntry[]
-  pathFlavor: FilesystemPathFlavor
 }
 
 export type FetchListing = (dirPath: string) => Promise<BrowseResult>

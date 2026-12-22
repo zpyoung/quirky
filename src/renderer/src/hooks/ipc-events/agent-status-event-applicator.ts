@@ -1,4 +1,3 @@
-import { isWslHookRelayConnectionId } from '../../../../shared/wsl-hook-relay-contract'
 import { pickHostTurnEnd, type AgentStatusIpcPayload } from '../../../../shared/agent-status-types'
 import { isDecorativeAgentTitleFrameChange } from '../../../../shared/agent-decorative-title-signature'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
@@ -133,9 +132,7 @@ export function createAgentStatusEventApplicator(args: {
         }
       }
     }
-    const ownershipConnectionId = isWslHookRelayConnectionId(data.connectionId)
-      ? null
-      : data.connectionId
+    const ownershipConnectionId = data.connectionId
     const transientClearWatermark =
       typeof data.connectionId === 'string'
         ? transientClearWatermarkByConnectionId.get(data.connectionId)

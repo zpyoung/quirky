@@ -13,8 +13,7 @@ clearer.
 
 ## Writing the page
 
-- Save it in the folder named by `QUIRKY_CHAT_SCRATCH_DIR` (`printenv QUIRKY_CHAT_SCRATCH_DIR`; in
-  PowerShell `$env:QUIRKY_CHAT_SCRATCH_DIR`). If it's unset or you can't write there, skip the visual.
+- Save it in the folder named by `QUIRKY_CHAT_SCRATCH_DIR` (`printenv QUIRKY_CHAT_SCRATCH_DIR`). If it's unset or you can't write there, skip the visual.
   This folder belongs to this chat and is kept as long as the chat. Save files meant for the
   project in the workspace.
 - One complete HTML file per visual, directly in that folder, under 512 KB, with a new file name

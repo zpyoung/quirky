@@ -19,19 +19,6 @@ describe('resolveMarkdownLinkTarget', () => {
     })
   })
 
-  it('classifies relative .md inside a UNC worktree as markdown', () => {
-    const r = resolveMarkdownLinkTarget(
-      './guide.md',
-      '\\\\server\\share\\repo\\docs\\note.md',
-      '\\\\server\\share\\repo'
-    )
-    expect(r).toEqual({
-      kind: 'markdown',
-      absolutePath: '//server/share/repo/docs/guide.md',
-      relativePath: 'docs/guide.md'
-    })
-  })
-
   it('classifies relative .md outside worktree as file', () => {
     const r = resolveMarkdownLinkTarget('../../other/guide.md', SOURCE, ROOT)
     expect(r?.kind).toBe('file')
@@ -40,33 +27,6 @@ describe('resolveMarkdownLinkTarget', () => {
   it('classifies absolute .md inside worktree as markdown', () => {
     const r = resolveMarkdownLinkTarget('/repo/docs/guide.md', SOURCE, ROOT)
     expect(r?.kind).toBe('markdown')
-  })
-
-  it('classifies Windows drive-letter absolute .md links inside worktree as markdown', () => {
-    const r = resolveMarkdownLinkTarget(
-      'C:\\repo\\docs\\guide.md',
-      'C:\\repo\\docs\\note.md',
-      'C:\\repo'
-    )
-    expect(r).toEqual({
-      kind: 'markdown',
-      absolutePath: 'C:/repo/docs/guide.md',
-      relativePath: 'docs/guide.md'
-    })
-  })
-
-  it('extracts hash line anchors from Windows drive-letter absolute .md links', () => {
-    const r = resolveMarkdownLinkTarget(
-      'C:\\repo\\docs\\guide.md#L10',
-      'C:\\repo\\docs\\note.md',
-      'C:\\repo'
-    )
-    expect(r).toMatchObject({
-      kind: 'markdown',
-      absolutePath: 'C:/repo/docs/guide.md',
-      relativePath: 'docs/guide.md',
-      line: 10
-    })
   })
 
   it('extracts line from #L10', () => {

@@ -138,20 +138,6 @@ describe('hasInstalledAgentSkill', () => {
     ).toBe(true)
   })
 
-  it('matches accepted names by Windows directory basename', () => {
-    expect(
-      hasInstalledAgentSkillNamed(
-        [
-          skill({
-            name: 'Linear Tickets',
-            directoryPath: 'C:\\Users\\test\\.agents\\skills\\quirky-linear'
-          })
-        ],
-        ['quirky-linear', 'linear-tickets']
-      )
-    ).toBe(true)
-  })
-
   it('keeps aliases opt-in for unrelated single-name checks', () => {
     expect(hasInstalledAgentSkill([skill({ name: 'linear-tickets' })], 'quirky-linear')).toBe(false)
   })
@@ -252,39 +238,6 @@ describe('discoverInstalledAgentSkills', () => {
     expect(discover).toHaveBeenCalledTimes(1)
   })
 
-  it('caches host and WSL discovery results separately', async () => {
-    const hostResult = discoveryResult([skill({ name: 'host-skill' })])
-    const wslResult = discoveryResult([skill({ name: 'wsl-skill' })])
-    const discover = vi
-      .fn<
-        (target?: {
-          runtime?: 'host' | 'wsl'
-          wslDistro?: string | null
-        }) => Promise<SkillDiscoveryResult>
-      >()
-      .mockResolvedValueOnce(hostResult)
-      .mockResolvedValueOnce(wslResult)
-    vi.stubGlobal('window', {
-      api: { skills: { discover } }
-    })
-
-    await expect(
-      _installedAgentSkillDiscoveryInternalsForTests.discoverInstalledAgentSkills(false)
-    ).resolves.toBe(hostResult)
-    await expect(
-      _installedAgentSkillDiscoveryInternalsForTests.discoverInstalledAgentSkills(false, {
-        runtime: 'wsl'
-      })
-    ).resolves.toBe(wslResult)
-    await expect(
-      _installedAgentSkillDiscoveryInternalsForTests.discoverInstalledAgentSkills(false)
-    ).resolves.toBe(hostResult)
-
-    expect(discover).toHaveBeenCalledTimes(2)
-    expect(discover).toHaveBeenNthCalledWith(1, undefined)
-    expect(discover).toHaveBeenNthCalledWith(2, { runtime: 'wsl', wslDistro: null })
-  })
-
   it('forwards filters and isolates filtered discovery caches', async () => {
     const orchestrationResult = discoveryResult([skill({ name: 'quirky-orchestration' })])
     const computerUseResult = discoveryResult([skill({ name: 'quirky-computer-use' })])
@@ -296,14 +249,14 @@ describe('discoverInstalledAgentSkills', () => {
 
     await _installedAgentSkillDiscoveryInternalsForTests.discoverInstalledAgentSkills(
       false,
-      { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      { runtime: 'wsl' },
       undefined,
       ['quirky-orchestration'],
       GLOBAL_AGENT_SKILL_SOURCE_KINDS
     )
     await _installedAgentSkillDiscoveryInternalsForTests.discoverInstalledAgentSkills(
       false,
-      { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      { runtime: 'wsl' },
       undefined,
       ['quirky-computer-use'],
       GLOBAL_AGENT_SKILL_SOURCE_KINDS
@@ -311,13 +264,11 @@ describe('discoverInstalledAgentSkills', () => {
 
     expect(discover).toHaveBeenNthCalledWith(1, {
       runtime: 'wsl',
-      wslDistro: 'Ubuntu',
       names: ['quirky-orchestration'],
       sourceKinds: ['home']
     })
     expect(discover).toHaveBeenNthCalledWith(2, {
       runtime: 'wsl',
-      wslDistro: 'Ubuntu',
       names: ['quirky-computer-use'],
       sourceKinds: ['home']
     })
@@ -338,7 +289,6 @@ describe('discoverInstalledAgentSkills', () => {
 
     expect(discover).toHaveBeenCalledWith({
       runtime: 'wsl',
-      wslDistro: 'Ubuntu',
       projectRuntime: projectWslRuntime
     })
   })

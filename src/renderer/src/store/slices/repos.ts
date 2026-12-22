@@ -30,7 +30,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
   const repoAddActions = createRepoAddActions(set, get)
   const projectHostSetupActions = createProjectHostSetupActions(set, get)
   const repoRemoval = createRepoRemovalActions(set, get)
-  const projectUpdate = createProjectUpdateActions(set, get)
+  const projectUpdate = createProjectUpdateActions(set)
   const repoUpdate = createRepoUpdateActions(set, get)
   const repoOrdering = createRepoOrderingActions(set, get)
   return {

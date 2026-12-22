@@ -248,11 +248,6 @@ describe('detectAgentStatusFromTitle path-separator rejection', () => {
     expect(detectAgentStatusFromTitle('~/codex/running')).not.toBe('working')
   })
 
-  test('rejects working keywords adjacent to Windows path separators', () => {
-    expect(detectAgentStatusFromTitle('C:\\codex\\working')).not.toBe('working')
-    expect(detectAgentStatusFromTitle('C:\\aider\\thinking')).not.toBe('working')
-  })
-
   test('rejects working keywords adjacent to `.` separators', () => {
     expect(detectAgentStatusFromTitle('codex.working')).not.toBe('working')
     expect(detectAgentStatusFromTitle('aider.thinking')).not.toBe('working')

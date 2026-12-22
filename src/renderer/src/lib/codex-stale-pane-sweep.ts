@@ -7,9 +7,8 @@ import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 // Why: the first delay coalesces the startup burst of binds and lets
 // updateTabPtyId (written just after the layout binding) land, since the scan
 // walks tabs. The rest cover a reattached daemon shell that answers
-// `inspectProcess` with terminal_gone for a beat. The tail is sized off live
-// Windows 11 runs, where the 5.8s rung is what raised the notice in all three
-// (macOS resolved on the first): the ladder used to end exactly where the
+// `inspectProcess` with terminal_gone for a beat. The tail is sized off
+// slow runs where only the 5.8s rung raised the notice: the ladder used to end exactly where the
 // slowest measured box landed, so a colder reattach fell off it and the pane
 // stayed silently stale. Bounded on purpose — this is a hint, and a pane that
 // never resolves must not become a polling loop.

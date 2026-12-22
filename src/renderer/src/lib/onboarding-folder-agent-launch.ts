@@ -59,7 +59,7 @@ export function resolveDismissedOnboardingFolderAgentLaunch(args: {
   }
   const startup = buildOnboardingFolderAgentStartup(args.store.settings, {
     platform: context.resolvedLaunchPlatform,
-    shell: context.queuedShell,
+    shell: undefined,
     isRemote: context.isRemote
   })
   return { agent, plan, startup }

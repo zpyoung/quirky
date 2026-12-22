@@ -74,10 +74,6 @@ type RepositoryPaneProps = {
   settingsEntryRepoIds?: ReadonlySet<string>
   removalScope?: SettingsProjectRemovalScope
   removalSetups?: readonly ProjectHostSetup[]
-  isLocalWindowsProject?: boolean
-  wslAvailable?: boolean
-  wslDistros?: string[]
-  wslCapabilitiesLoading?: boolean
   updateProject?: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
@@ -96,8 +92,7 @@ export function RepositoryPane({
   settingsSelectionKey,
   settingsEntryRepoIds,
   removalScope = 'project',
-  removalSetups = EMPTY_REMOVAL_SETUPS,
-  isLocalWindowsProject = false
+  removalSetups = EMPTY_REMOVAL_SETUPS
 }: RepositoryPaneProps): React.JSX.Element {
   const isFolder = isFolderRepo(repo)
   // Why: this pane renders the switcher-selected host's repo row. Bind every
@@ -177,7 +172,7 @@ export function RepositoryPane({
     }, 1500)
   }
 
-  const allEntries = getRepositoryPaneSearchEntries(repo, { isLocalWindowsProject })
+  const allEntries = getRepositoryPaneSearchEntries(repo, {})
   const identityEntryTitles = new Set([
     translate('auto.components.settings.repository.search.7e1e456a95', 'Display Name'),
     translate('auto.components.settings.repository.search.b24f00294a', 'Project Icon'),

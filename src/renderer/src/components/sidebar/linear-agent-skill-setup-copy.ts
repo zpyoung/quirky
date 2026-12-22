@@ -1,4 +1,3 @@
-import type { LocalAgentRuntime } from '../settings/CliSkillRuntimeSetup'
 import { translate } from '@/i18n/i18n'
 
 export function getLinearAgentSkillSetupMissingLabel(): string {
@@ -15,22 +14,12 @@ export function getLinearAgentSkillSetupToastTitle(): string {
   )
 }
 
-export function getLinearAgentSkillSetupToastDescription(
-  remote: boolean,
-  agentRuntime: LocalAgentRuntime
-): string {
+export function getLinearAgentSkillSetupToastDescription(remote: boolean): string {
   const baseDescription = getLinearAgentSkillSetupToastBaseDescription()
   if (remote) {
     return translate(
       'auto.components.sidebar.LinearAgentSkillSetupPrompt.toastRemoteDescription',
       '{{value0}} Remote agent environments may need their own setup.',
-      { value0: baseDescription }
-    )
-  }
-  if (agentRuntime.runtime === 'wsl') {
-    return translate(
-      'auto.components.sidebar.LinearAgentSkillSetupPrompt.toastWslDescription',
-      '{{value0}} This setup runs in the selected WSL agent runtime.',
       { value0: baseDescription }
     )
   }
@@ -44,20 +33,11 @@ function getLinearAgentSkillSetupToastBaseDescription(): string {
   )
 }
 
-export function getLinearAgentSkillSetupInlineRuntimeCopy(
-  remote: boolean,
-  agentRuntime: LocalAgentRuntime
-): string {
+export function getLinearAgentSkillSetupInlineRuntimeCopy(remote: boolean): string {
   if (remote) {
     return translate(
       'auto.components.sidebar.LinearAgentSkillSetupPrompt.remoteCopy',
       'This installs host setup; remote agent environments may need separate setup.'
-    )
-  }
-  if (agentRuntime.runtime === 'wsl') {
-    return translate(
-      'auto.components.sidebar.LinearAgentSkillSetupPrompt.wslCopy',
-      'Install it for WSL agent handoffs from linked Linear work.'
     )
   }
   return translate(

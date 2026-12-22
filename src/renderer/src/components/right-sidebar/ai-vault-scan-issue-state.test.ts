@@ -85,7 +85,7 @@ describe('aiVaultScanNoticeIssues', () => {
     const sourceIssue = {
       agent: 'opencode' as const,
       kind: 'scope' as const,
-      path: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.local\\share\\opencode\\opencode.db',
+      path: '/home/ada/.local/share/opencode/opencode.db',
       message:
         'OpenCode is writing to opencode.db right now, so its history was skipped. It is read again on the next refresh.'
     }

@@ -535,9 +535,6 @@
   "tray": {
     "openQuirky": "打开 Quirky",
     "quit": "退出",
-    "minimizeNotice": {
-      "body": "Quirky 仍在系统托盘中运行"
-    },
     "activityWaiting": "Quirky - 活动等待中",
     "activityWaitingSuffix": "等待活动"
   },
@@ -847,8 +844,6 @@
           "2dcd706774": "该项目也存在于另一个配置文件中",
           "presenceProfileOverflow": "{{names}} 及另外 {{count}} 个",
           "removeProjectFailed": "删除项目失败",
-          "wslFilesystemBoundaryTitle": "该项目存储在 Windows 驱动器上",
-          "wslFilesystemBoundaryDescription": "该项目的 Git 在 {{distro}} 中运行，它通过 WSL 文件系统桥到达 Windows 驱动器。预计 git 的速度比存储在 {{distro}} 内的副本慢大约 20 倍。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
           "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。",
           "pendingRemovalRefused": "您在离线时删除的项目仍被服务器保留",
@@ -1239,12 +1234,6 @@
             "unavailable": "Quirky 现在无法验证此文件夹。请检查运行时或 SSH 连接，然后重试。"
           }
         }
-      },
-      "projectSkillRuntime": {
-        "wslUnavailable": "项目运行时需要 WSL 才能安装此技能。",
-        "distroRequired": "安装此技能前，请为此项目选择一个 WSL 发行版。",
-        "distroMissing": "所选 WSL 发行版不可用。请选择可用发行版，或将此项目切换到 Windows。",
-        "wslDefault": "WSL 默认"
       },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "唤醒临时虚拟机工作区失败"
@@ -2729,11 +2718,6 @@
         "d5253b54af": "错误",
         "7ffc08506e": "查看",
         "522df222b9": "旋转器",
-        "e944c2de43": "更新验证被阻止",
-        "5b309b19f3": "更新未安装",
-        "092f09fc14": "安装程序的发布者与 Quirky 不匹配，因此我们停止了更新。请勿安装此下载；请从官方版本获取正确的版本。",
-        "c9ff9b9ec2": "查看官方版本",
-        "a05992a26b": "签名检查无法运行——通常是因为防病毒软件阻止了它。请重试下载，或从我们的官方版本获取安装程序。",
         "5194358929": "隐藏详情",
         "8bc9e17d8f": "显示详情",
         "8cf17b10af": "本地构建错误",
@@ -2841,9 +2825,7 @@
             "8a7f6bf5dc": "复制失败",
             "224c9d0ae8": "已复制到剪贴板",
             "891a7d4616": "未为此 shell 设置",
-            "fd17b3019f": "取消设置（PowerShell，持久）",
-            "ae43542893": "找到设置的地方",
-            "df636f5886": "检查是否已设置 (PowerShell)"
+            "ae43542893": "找到设置的地方"
           },
           "ProjectCell": {
             "4b5b871da8": "此仓库中没有标签。",
@@ -3581,8 +3563,6 @@
             "ownerHostMismatch": "此终端保存的会话属于另一个主机连接，因此 Quirky 无法在此重新附加它。请打开新终端以继续。"
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "已达到 Git Bash 控制台上限",
-            "capacityDetail": "Git Bash 已达到 128 个控制台的上限。关闭未使用的 Git Bash 终端，然后重新启动此终端。",
             "failedTitle": "终端已退出",
             "failedDetail": "Shell 进程以退出代码 {{code}} 结束。输出已保留。",
             "close": "关闭",
@@ -3792,9 +3772,6 @@
             "title": "休眠中 — 点击恢复",
             "resume": "恢复",
             "resumeAutomaticRestores": "继续自动恢复"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "开启"
           }
         }
       },
@@ -3918,10 +3895,7 @@
             "b426bb2615": "转到手机模拟器",
             "4833fb2cbe": "新浏览器选项卡",
             "d364f3c8d4": "新终端",
-            "7c1313d237": "新终端：",
-            "d1afac112b": "WSL",
             "efb33546ff": "git bash",
-            "1a8af49530": "命令提示符",
             "2148f65e04": "PowerShell",
             "ab589350e5": "无法为 {{value0}} 构建启动命令。",
             "7a9b4af2af": "向左滚动标签页",
@@ -3969,8 +3943,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "git"
             }
           },
           "tab": {
@@ -4185,7 +4158,6 @@
             "75ded02687": "管理账户…",
             "ff0fbe9311": "当前",
             "7657e3db9c": "Codex 账户",
-            "38b5647724": "Codex 使用量运行时",
             "ba55303942": "打开 Codex 详情和账户切换器",
             "4dff061aab": "·",
             "2483c60695": "···",
@@ -4195,10 +4167,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5小时",
             "a79c64f87e": "Fable",
-            "c98ea88392": "没有其他账户",
             "9332ba8684": "切换到",
             "d450654fa2": "Claude 账户",
-            "11e2354daf": "Claude 使用量运行时",
             "3dd7ddfae1": "打开 Claude 详情和账户切换器",
             "59c6e7b4e0": "可见会话将立即重启。其他会话会在其工作树变为活动状态时重启。",
             "c676918adc": "系统默认",
@@ -6062,7 +6032,6 @@
           "pathLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
           "pathNotFound": "未找到文件或文件夹。它可能已被移动或删除。",
           "pathInvalid": "路径不是有效的本地路径。",
-          "wsl": "WSL",
           "remoteEditorHint": "只有 VS Code、Cursor 和 Zed 可以打开 SSH 主机上的文件夹。"
         },
         "WorktreeTitleInlineRename": {
@@ -6213,9 +6182,7 @@
               "740e8d0d46": "使用“添加项目”作为服务器路径",
               "e344666fb8": "服务器运行时处于激活状态",
               "d0f8943f8b": "准备项目添加流程",
-              "18d3cf40e9": "检查文件夹",
-              "wslFolder": "拖放 WSL 文件夹以添加项目",
-              "wslFolderDescription": "\\\\wsl.localhost 下的文件夹"
+              "18d3cf40e9": "检查文件夹"
             }
           }
         },
@@ -6256,9 +6223,7 @@
           "451a4638db": "拖放文件夹以将其添加为项目。",
           "5ccb56c7be": "使用“添加项目”输入服务器路径。",
           "849ef13dc0": "本地文件夹放置对于服务器运行时不可用。",
-          "c0315153d1": "一次放下一个文件夹。",
-          "windowsDriveOnWslHost": "Windows 驱动器上的文件夹保留在此计算机上，而不在 {{value0}} 中。",
-          "windowsDriveOnWslHostDescription": "在 Windows 驱动器上，WSL 中的 Git 速度很慢。请将主机切换到此计算机以添加它，或从 \\\\wsl.localhost\\{{value0}} 拖放文件夹。"
+          "c0315153d1": "一次放下一个文件夹。"
         },
         "workspace": {
           "status": {
@@ -6359,16 +6324,12 @@
           "terminalAria": "Linear 智能体技能安装终端",
           "successTitle": "Linear 议题访问已就绪",
           "successDescription": "智能体现在可以从此工作区读取和更新已链接的 Linear 议题。",
-          "successDescriptionWsl": "WSL 智能体现在可以从此工作区使用已链接的 Linear 议题。",
           "successDescriptionRemote": "主机智能体现在可以使用已链接的 Linear 议题。远程智能体环境可能仍需要单独设置。",
           "successStatus": "Linear 议题访问已就绪",
           "done": "完成",
-          "wslCopy": "为已链接 Linear 工作的 WSL 智能体交接安装此项。",
-          "wslLabel": "WSL 默认值",
           "toastMissingSkill": "缺少 Linear 技能",
           "toastInstallSkillDescription": "安装 Linear 技能，让智能体可以通过 Quirky CLI 读取并编辑 Linear 任务。",
-          "toastRemoteDescription": "{{value0}} 远程智能体环境可能仍需要自己的设置。",
-          "toastWslDescription": "{{value0}} 此设置会在所选 WSL 智能体运行时中执行。"
+          "toastRemoteDescription": "{{value0}} 远程智能体环境可能仍需要自己的设置。"
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "无法连接到项目。",
@@ -6398,11 +6359,7 @@
           "addRemoteHostTooltip": "可选择能通过 SSH 登录的机器，也可选择运行 Quirky 的远程服务器。",
           "addSshHostDetail": "通过 SSH 使用现有机器。",
           "addRemoteServerDetail": "与另一台电脑上运行的 Quirky 配对。",
-          "addRemoteHostDetail": "SSH 主机或 Quirky 服务器",
-          "addWslHost": "添加 WSL 发行版",
-          "addWslHostDetail": "在 WSL 2 发行版内运行 Quirky 服务器。实验性。",
-          "addRemoteHostDetailWithWsl": "SSH 主机、Quirky 服务器或 WSL 发行版",
-          "turnOnWslHosts": "开启"
+          "addRemoteHostDetail": "SSH 主机或 Quirky 服务器"
         },
         "sidebarHostOptions": {
           "3e102f111c": "所有主机",
@@ -6509,8 +6466,7 @@
           "3b7e4a1c96": "隐藏外部工作树"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "SSH 连接失败。",
-          "wslConnectionFailed": "无法启动 WSL 主机。"
+          "connectionFailed": "SSH 连接失败。"
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "必须填写主机或 SSH 配置别名。",
@@ -6735,19 +6691,6 @@
           "add": "添加主机",
           "refresh": "刷新"
         },
-        "wslHostRowStatus": {
-          "connecting": "正在启动",
-          "reconnecting": "正在重新连接",
-          "distroStopped": "发行版已停止",
-          "unverifiable": "无法验证",
-          "idle": "空闲",
-          "failed": "启动失败",
-          "kind": "WSL 发行版",
-          "turnedOff": "WSL 主机已在设置 → 实验性中关闭",
-          "turnedOffShort": "已在设置 → 实验性中关闭",
-          "serverFilesMissing": "此版本的 Quirky 无法运行 WSL 主机（缺少服务器文件）。",
-          "serverFilesMissingShort": "此版本无法运行 WSL 主机"
-        },
         "wslHostRemoval": {
           "partial": "主机已被移除，但发行版中仍有内容在运行：{{value0}}"
         },
@@ -6842,7 +6785,7 @@
           "dbdb0b0bd8": "工作区 ID 覆盖",
           "d70a5287a4": "如果自动查找失败，可选的工作区 ID 覆盖。",
           "02cb127710": "OpenCode Go 工作区 ID",
-          "7ce0e1907c": "）。在浏览器的 DevTools → Network → 任意 opencode.ai 请求 → Cookie 请求头中找到它。OpenCode Go 认证基于 Web，可在 Windows 与 WSL 终端间共享。",
+          "7ce0e1907c": "）。在浏览器的 DevTools → Network → 任意 opencode.ai 请求 → Cookie 请求头中找到它。OpenCode Go 认证基于 Web，可在终端间共享。",
           "8951c5309f": "auth=Fe26.2**…",
           "338820326a": "）或完整 cookie 请求头（例如",
           "922b51e02d": "Fe26.2**…",
@@ -6885,14 +6828,6 @@
           "f921d32606": "Claude 账户已更新。",
           "5bf8764953": "Codex 账户更新失败。",
           "9baf45d071": "当前设备",
-          "2358ac71d2": "WSL 默认值",
-          "ad47a33f72": "正在加载 WSL",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "账户位置",
-          "0b4591ff93": "选择要检查的本地环境以及添加新的托管 Claude 和 Codex 账户的位置。",
-          "0c67a2a1aa": "WSL 在此计算机上不可用。",
-          "2cd197025c": "选择是否在 {{value0}} 或 WSL 中检查并添加提供商账户。",
-          "f54b4fbd71": "账户位置",
           "9107406589": "无法加载 Claude 账户。",
           "b8c2905c2b": "无法加载 Codex 账户。",
           "fd62f37c24": "Codex 报告此 {{value0}} 登录信息已过期。",
@@ -6975,7 +6910,7 @@
           "5e08b0fe57": "存储在本地，仅发送到 platform.minimax.io 以刷新使用量。",
           "79418c782a": "在浏览器中打开 platform.minimax.io/console/usage 并登录，然后从 DevTools（Network → 任意包含 remains 的请求 → Cookie）复制 Cookie 请求头。",
           "f5d8d2a6a1": "在浏览器中打开 platform.minimax.io/console/usage 并登录。",
-          "d5267cce63": "）。认证 cookie 仍然涵盖工作区发现；仅凭认证不足以获取使用情况。OpenCode Go 认证基于 Web，可在 Windows 与 WSL 终端间共享。",
+          "d5267cce63": "）。认证 cookie 仍然涵盖工作区发现；仅凭认证不足以获取使用情况。OpenCode Go 认证基于 Web，可在终端间共享。",
           "62ab430f94": "从浏览器的 DevTools → Network → 任何 opencode.ai 请求粘贴完整的 Cookie 标头，包括 __Host-console_session（例如",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "粘贴完整的 opencode.ai Cookie 标头，包括 __Host-console_session，以进行速率限制提取。",
@@ -7133,8 +7068,6 @@
           },
           "workspaceCardLayoutGuidance": "从工作区侧边栏管理。",
           "872af9556e": "系统托盘",
-          "2edf606c46": "关闭时最小化到托盘",
-          "b707773a0d": "启用后，关闭窗口会让 Quirky 继续在系统托盘中运行，而不是退出。",
           "interfaceDefaultFont": "默认字体",
           "terminalDefaultFont": "默认字体",
           "interfaceTitle": "界面",
@@ -7322,7 +7255,6 @@
           "8a9b784c60": "陈旧",
           "d363e5929b": "正在检查 CLI 注册...",
           "6f894ef9c2": "在 Finder 中显示",
-          "cbe55e4d48": "在资源管理器中显示",
           "9fd4023db0": "在文件管理器中显示",
           "installFailureUnknownReason": "Quirky 无法完成 CLI 注册，且未报告任何原因。",
           "installFailureConflictRemedy": "删除 {{value0}} 并在不再需要时重新注册。",
@@ -7334,7 +7266,6 @@
           "0ed08febc5": "无法注册 WSL shell 命令。",
           "3728a94fb6": "WSL shell命令需要注意的地方",
           "775a4cfbb8": "WSL shell 命令注册不可用",
-          "c47127f222": "WSL 默认值",
           "0c9f3cf9da": "选择 Quirky 检查和安装全局智能体技能的位置。",
           "f00d6aa9b5": "WSL 在此计算机上不可用。",
           "7c776ff9d8": "wsl",
@@ -9275,14 +9206,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "Claude 的可选账户切换，同时保留共享聊天上下文。",
             "75682e1b62": "Claude 账户",
-            "e02c136ad0": "授权",
-            "9f70aa706c": "提供者",
-            "488a7e9206": "操作系统",
-            "0b4d948eb5": "wsl",
-            "bdbd1e668e": "视窗",
-            "593720c17f": "位置",
-            "b84a5b0c8a": "选择是否在此设备上或 WSL 中检查和添加提供商账户。",
-            "d09fb5ca92": "账户位置",
             "733f9e2a93": "MiniMax 使用情况",
             "f8374c3151": "配置 MiniMax 用量跟踪。选择海外或中国端点，然后粘贴会话 Cookie 或保存适用于该端点的 API 密钥。",
             "f4a8c2e1b7": "Grok (xAI) 使用情况",
@@ -9346,13 +9269,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "已安装",
-            "719f53350c": "路径",
-            "839e82c81f": "检测",
             "f622b8eb2a": "操作系统",
-            "d608654c03": "wsl",
-            "77c02fa3c3": "视窗",
-            "d2952dfd74": "位置",
             "96ba2373b6": "智能体",
             "cbdd7f3b9e": "选择是否在此设备上或 WSL 中检测已安装的智能体。",
             "ef804b7337": "智能体位置",
@@ -9400,11 +9317,6 @@
             "a79d266f71": "会话",
             "afbf35be68": "稳定会话",
             "agentPermissions": "智能体权限",
-            "agentRuntime": "智能体运行时",
-            "agentRuntimeDescription": "选择默认在 Windows 还是 WSL 中检测并启动智能体。",
-            "runtime": "运行时",
-            "agentLocation": "智能体位置",
-            "installedAgentsWsl": "在 wsl 中安装智能体",
             "permission": "允许",
             "permissions": "权限",
             "yolo": "约洛",
@@ -9550,8 +9462,6 @@
               "workspaceOptions": "工作区选项",
               "detailed": "详细"
             },
-            "9a115966d3": "关闭时最小化到托盘",
-            "4d5b9427b5": "启用后，关闭窗口会让 Quirky 继续在系统托盘中运行，而不是退出。",
             "showPinnedWorktreesInGroups": {
               "title": "也在原来的列表中显示已固定的工作树",
               "description": "已固定的工作树会保留在 Pinned 中，同时也显示在全部、项目、状态和 PR 中。",
@@ -9575,10 +9485,6 @@
             "usagePercentageDisplayDescription": "选择以已用或剩余百分比显示提供商限额。",
             "tray": {
               "tray": "托盘",
-              "system": "系统托盘",
-              "minimize": "最小化",
-              "close": "关闭",
-              "notification": "通知区",
               "background": "背景"
             },
             "cursor": {
@@ -10078,8 +9984,6 @@
             "4c95d08fa2": "工作区目录",
             "161a86a9da": "关闭固定标签页前确认",
             "8e593f04fc": "关闭固定标签页前显示确认对话框。",
-            "defaultProjectRuntime": "默认项目运行时",
-            "defaultProjectRuntimeDescription": "选择本地 Windows 项目继承的运行时。",
             "d2d2d929c0": "Markdown 拼写检查（富文本）",
             "4497e2e2bb": "在编辑富 Markdown 时显示浏览器拼写下划线和建议。",
             "e61157e926": "编辑器自动换行",
@@ -10105,12 +10009,6 @@
             "a51d23f4a1": "拼写检查",
             "641358460a": "拼写",
             "d755962089": "红色下划线",
-            "projectRuntime": "项目运行时间",
-            "runtime": "运行时",
-            "windowsHost": "视窗主机",
-            "wsl": "wsl",
-            "distro": "发行版",
-            "execution": "执行",
             "externalKeyword": "外部的",
             "visibility": "能见度",
             "sidebar": "侧边栏",
@@ -10585,7 +10483,6 @@
             "keepForkUpToDate": "保持 Fork 最新",
             "keepForkUpToDateDescription": "从 upstream 安全地快进此 Fork。",
             "projectRuntime": "项目运行时",
-            "projectRuntimeDescription": "选择此项目运行在 Windows 还是 WSL。",
             "githubAccount": "GitHub 账户",
             "githubAccountDescription": "为该项目的 GitHub API 调用绑定密钥环中的 gh 登录。",
             "githubAccountKeyword": "GitHub 账户",
@@ -10607,14 +10504,7 @@
             "fastForward": "快进",
             "behindUpstream": "上游后面",
             "origin": "起源",
-            "defaultBranch": "默认分支",
-            "runtime": "运行时",
-            "execution": "执行",
-            "windowsHost": "视窗主机",
-            "wsl": "wsl",
-            "distro": "发行版",
-            "agentRuntime": "智能体运行时",
-            "skillRuntime": "技能运行时间"
+            "defaultBranch": "默认分支"
           }
         },
         "runtime": {
@@ -11091,11 +10981,9 @@
           "95d3031db2": "在智能体工作时保持此电脑和显示器唤醒。合盖行为遵循此设备的电源设置。",
           "a42f6fbdd8": "在智能体工作时保持此电脑和显示器唤醒。Quirky 还会根据电源策略，在合盖时请求此设备保持唤醒。",
           "modeTitle": "防止电脑休眠",
-          "modeDescriptionWindows": "选择“打开”、“智能体”或“关闭”。智能体工作时智能体模式保持唤醒状态；盖子关闭行为遵循该设备的电源设置。",
           "modeDescriptionMac": "选择“打开”、“智能体”或“关闭”。智能体模式会在智能体工作时防止空闲休眠，因此开盖即可完成长时间任务。合上盖子仍会使此 Mac 进入睡眠状态。",
           "modeDescriptionDefault": "选择“打开”、“智能体”或“关闭”。当智能体工作时，智能体模式保持唤醒状态。 Quirky 还要求该设备在盖子关闭时保持唤醒状态，具体取决于其电源策略。",
           "lidNoteMac": "开盖时防止空闲休眠；合上盖子仍会使此 Mac 进入睡眠状态。",
-          "lidNoteWindows": "合盖行为遵循该设备的电源设置。",
           "lidNoteDefault": "Quirky 还要求该设备在盖子关闭时保持唤醒状态，具体取决于其电源策略。"
         },
         "AgentAwakeSetting": {
@@ -11366,9 +11254,6 @@
           "wsl": "WSL",
           "selectDistro": "选择发行版",
           "runtimeChangeHelp": "运行时更改应用于此项目的新终端、智能体检查和技能发现。已有终端保留其当前运行时。",
-          "wslUnavailable": "WSL 不可用。请将此项目切换到 Windows 或修复 WSL。",
-          "distroMissing": "WSL 中未安装 {{value0}}。请选择已安装的发行版，或将此项目切换到 Windows。",
-          "distroRequired": "选择一个 WSL 发行版，或将此项目切换到 Windows。",
           "inheritedWsl": "无项目覆盖。通用设置通过 WSL 选择 {{value0}}。",
           "projectWsl": "此项目通过 WSL 运行在 {{value0}} 中。",
           "inheritedWindows": "无项目覆盖。通用设置选择 Windows。",
@@ -11416,16 +11301,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "本地主机工作区标签",
           "1db3c8b983": "将工作区端口打开为特定于工作区的 Quirky localhost URL，便于区分浏览器标签页。"
-        },
-        "AgentRuntimeSetting": {
-          "label": "智能体运行时",
-          "wsl": "WSL",
-          "loadingWsl": "正在加载 WSL",
-          "selectDistro": "选择发行版",
-          "windowsDescription": "对于未覆盖运行时的项目，在 Windows 上检测并启动智能体。",
-          "wslUnavailable": "此机器上不可用 WSL。",
-          "distroRequired": "项目继承 WSL 前，请先选择一个 WSL 发行版。",
-          "wslDescription": "对于未覆盖运行时的项目，通过 WSL 在 {{value0}} 中检测并启动智能体。"
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "模拟器 SDK",
@@ -14436,9 +14311,7 @@
           "a5e5da02f7": "集成",
           "35bbaf5ae0": "通知",
           "984338477a": "主题",
-          "c47e1bd149": "智能体",
-          "windowsTerminalTitle": "设置 Windows 终端默认值",
-          "windowsTerminalSubtitle": "为新面板选择默认 Shell，以及终端中右键单击的行为。"
+          "c47e1bd149": "智能体"
         },
         "OnboardingFooter": {
           "ba58547306": "返回",
@@ -14660,7 +14533,6 @@
           "qrGeneratePrompt": "生成配对码以继续",
           "pairingCodeReady": "配对码已准备就绪",
           "pairThisMac": "将此 Mac 配对。",
-          "pairThisPc": "与这台电脑配对。",
           "pairThisComputer": "配对这台计算机。",
           "androidHelp": {
             "guide": "安装指南"
@@ -17811,8 +17683,7 @@
             "hostOnly": "Cursor 登录详情仅可在运行 Quirky 的电脑上读取。"
           },
           "accounts": {
-            "signInHostOnly": "添加或重新登录账户仅在运行 Quirky 的计算机上的桌面应用中可用。",
-            "claudeWslDefaultUnavailable": "将 WSL 账户切换回系统默认仅在桌面应用中可用。"
+            "signInHostOnly": "添加或重新登录账户仅在运行 Quirky 的计算机上的桌面应用中可用。"
           }
         }
       },
@@ -19208,7 +19079,6 @@
         "stepTooltip": {
           "agent": "默认智能体",
           "theme": "外观",
-          "windowsTerminal": "Windows 终端",
           "notifications": "通知",
           "integrations": "集成"
         },
@@ -20560,10 +20430,7 @@
     "launchFailedMessage": "Quirky 无法启动绘制其窗口的进程。",
     "launchFailedDetail": "Quirky 重试了 {{recoveryCount}} 次，但未成功。",
     "processLimitDetail": "由于你的用户帐户已达到进程数上限，系统拒绝创建新进程。这通常由失控的终端、开发服务器或智能体导致。请关闭其中一些，然后点击“重试”。",
-    "launchFailedGenericDetail": "系统拒绝启动它。请释放内存或关闭其他应用，然后点击“重试”。如果问题持续出现，请重新安装 Quirky。",
-    "lowCommitMessage": "Windows 内存不足。",
-    "lowCommitDetail": "Windows 只剩下 {{availableMB}} MB 内存供应用程序使用，因此窗口在重新加载后再次耗尽内存。",
-    "lowCommitAdvice": "通过关闭未使用的应用程序或 Quirky 工作区来释放内存，或增加 Windows 页面文件大小，然后单击“重新加载”。"
+    "launchFailedGenericDetail": "系统拒绝启动它。请释放内存或关闭其他应用，然后点击“重试”。如果问题持续出现，请重新安装 Quirky。"
   },
   "sessionSearch": {
     "panel": {
@@ -20759,7 +20626,7 @@
       "description": "在 WSL 中的 Quirky 更新之前，那里的智能体将使用该发行版默认的 Claude 和 Codex 账户。"
     },
     "managedData": {
-      "description": "在 Quirky 主机的终端中运行此命令以添加账户。选择适用于该主机上新启动的智能体；直接 SSH 连接和 Windows 托管的 WSL 使用各自的凭据。",
+      "description": "在 Quirky 主机的终端中运行此命令以添加账户。选择适用于该主机上新启动的智能体；直接 SSH 连接使用各自的凭据。",
       "copied": "已复制",
       "add": "复制添加账户命令",
       "refresh": "刷新账户",
@@ -20853,10 +20720,6 @@
       "title": "Quirky 现在无需共享服务器即可运行 Codex",
       "description": "这使得智能体状态更加可靠。您可以在“设置”中将其重新打开。",
       "openSettings": "打开设置"
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Quirky 中的 Codex 现在使用 ~/.codex",
-      "description": "Codex 可能会再次要求信任文件夹或批准命令。重新添加您仅在 Quirky 中添加的所有 MCP 服务器。"
     },
     "codexSharedServerBanner": {
       "title": "此 Codex 与您的其他 Codex 选项卡共享服务器",

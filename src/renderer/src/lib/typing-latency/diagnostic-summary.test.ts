@@ -58,15 +58,6 @@ describe('summarizeWorktreeNesting', () => {
     ).toEqual({ maxDepth: 3, nestedWorktrees: 3 })
   })
 
-  it('normalizes windows separators, case, and trailing slashes', () => {
-    expect(
-      summarizeWorktreeNesting(worktreesAtPaths('C:\\Repo\\', 'c:/repo/Nested'), 'win32')
-    ).toEqual({
-      maxDepth: 1,
-      nestedWorktrees: 1
-    })
-  })
-
   it('preserves case-distinct remote POSIX worktree paths', () => {
     expect(
       summarizeWorktreeNesting(

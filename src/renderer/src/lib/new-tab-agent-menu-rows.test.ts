@@ -86,7 +86,6 @@ describe('the Chat row', () => {
 describe('where Chat cannot run', () => {
   it.each([
     ['ssh', 'ssh'],
-    ['wsl', 'wsl'],
     ['no-chats', 'not-on-host'],
     ['not-yet-known', 'check-failed']
   ] as const)('shows the Chat row disabled for a %s host answer', (answer, reason) => {

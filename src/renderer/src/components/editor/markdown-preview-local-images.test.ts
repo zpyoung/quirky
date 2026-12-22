@@ -65,29 +65,6 @@ describe('extractMarkdownPreviewLocalImageCandidates', () => {
     ])
   })
 
-  it('resolves Windows drive-letter and percent-escaped paths through image path helpers', () => {
-    const candidates = extractMarkdownPreviewLocalImageCandidates(
-      ['![Drive](<C:\\repo\\assets\\diagram.png>)', '![Escaped](./space%20name.png)'].join('\n'),
-      'C:\\repo\\docs\\readme.md'
-    )
-
-    expect(candidates.map((candidate) => candidate.absolutePath)).toEqual([
-      'C:/repo/assets/diagram.png',
-      'C:/repo/docs/space name.png'
-    ])
-  })
-
-  it('resolves relative image paths from UNC markdown files through image path helpers', () => {
-    const candidates = extractMarkdownPreviewLocalImageCandidates(
-      '![Unc](./unc.png)',
-      '\\\\server\\share\\repo\\docs\\readme.md'
-    )
-
-    expect(candidates.map((candidate) => candidate.absolutePath)).toEqual([
-      '//server/share/repo/docs/unc.png'
-    ])
-  })
-
   it('skips external, data, blob, raw HTML, and unsupported-scheme images', () => {
     const candidates = extractMarkdownPreviewLocalImageCandidates(
       [

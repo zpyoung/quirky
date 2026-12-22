@@ -19,9 +19,6 @@ export function createCliApi(): NonNullable<Partial<PreloadApi>['cli']> {
   return {
     getInstallStatus: () => Promise.resolve(status),
     install: () => Promise.resolve(status),
-    remove: () => Promise.resolve(status),
-    getWslInstallStatus: (_args?: { distro?: string | null }) => Promise.resolve(status),
-    installWsl: (_args?: { distro?: string | null }) => Promise.resolve(status),
-    removeWsl: (_args?: { distro?: string | null }) => Promise.resolve(status)
+    remove: () => Promise.resolve(status)
   } as NonNullable<Partial<PreloadApi>['cli']>
 }

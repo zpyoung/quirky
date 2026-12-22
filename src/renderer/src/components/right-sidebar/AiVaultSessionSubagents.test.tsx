@@ -318,23 +318,6 @@ describe('nested OMP history', () => {
     expect(view.queryByText('Research')).not.toBeNull()
   })
 
-  it('preserves readable rows when the WSL gate reports partial listing issues and allows retry', async () => {
-    listSubagentSessions
-      .mockResolvedValueOnce({
-        sessions: [child],
-        issues: [{ agent: 'omp', path: parent.filePath, message: 'WSL unavailable' }]
-      })
-      .mockResolvedValueOnce({ sessions: [], issues: [] })
-    const view = render(<SessionSubagentsSection session={parent} />)
-    await act(async () => {})
-    expect(view.queryByText('Worker')).not.toBeNull()
-    expect(view.queryByText('Could not load all subagents.')).not.toBeNull()
-    fireEvent.click(view.getByRole('button', { name: 'Retry' }))
-    await act(async () => {})
-    expect(view.queryByText('No subagents found.')).not.toBeNull()
-    expect(view.queryByText('Worker')).toBeNull()
-  })
-
   it('never accepts a late response from a replaced parent', async () => {
     let finish: (value: AiVaultSubagentListResult) => void = () => {}
     listSubagentSessions

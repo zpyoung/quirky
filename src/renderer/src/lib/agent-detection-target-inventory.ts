@@ -64,7 +64,7 @@ function detectionTargetForWorktree(
   const target = parseAgentDetectionTargetKey(
     getAgentDetectionTargetKeyForWorktree(state, worktreeId)
   )
-  // Why: a local project's own runtime (native vs WSL) decides its PATH, not the focused one.
+  // Why: a local project's own runtime decides its PATH, not the focused one.
   return target?.kind === 'local' && !target.worktreeId && worktreeId
     ? { ...target, worktreeId }
     : target
@@ -114,7 +114,7 @@ export type RepoHostFields = { connectionId?: string | null; executionHostId?: s
 
 /**
  * A project's agents, for launches that run before the workspace exists. Null for a paired
- * server's project: that server resolves agents per workspace (its SSH target, a WSL project),
+ * server's project: that server resolves agents per workspace (its SSH target, say),
  * so only the new workspace can be asked — and never this client in its place.
  */
 export function ensureDetectedAgentsForRepo(

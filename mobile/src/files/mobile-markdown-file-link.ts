@@ -1,8 +1,4 @@
-import {
-  isWindowsAbsolutePathLike,
-  relativePathInsideRoot,
-  resolveRuntimePath
-} from '../../../src/shared/cross-platform-path'
+import { relativePathInsideRoot, resolveRuntimePath } from '../../../src/shared/cross-platform-path'
 import { splitFilePathLineSuffix } from '../components/markdown-file-path-detection'
 import {
   createMobileFilePreviewHref,
@@ -14,13 +10,12 @@ export function mobileMarkdownFileLink(params: MobileFilePreviewRouteParams, pat
     return null
   }
   const { path, line, column } = splitFilePathLineSuffix(pathText)
-  if (!path || /^[\\/]/.test(path) || isWindowsAbsolutePathLike(path) || path.includes('\0')) {
+  if (!path || path.startsWith('/') || path.includes('\0')) {
     return null
   }
   // Resolve under a virtual root; the host still authorizes the actual workspace read.
   const root = '/workspace'
-  const source = params.relativePath.replaceAll('\\', '/')
-  const directory = source.slice(0, source.lastIndexOf('/') + 1)
+  const directory = params.relativePath.slice(0, params.relativePath.lastIndexOf('/') + 1)
   const target = resolveRuntimePath(`${root}/${directory}`, path)
   const relativePath = relativePathInsideRoot(root, target)
   if (!relativePath) {

@@ -290,7 +290,7 @@ describe('useInstalledAgentSkill', () => {
     })
 
     await renderProbe()
-    await renderProbe({ runtime: 'wsl', wslDistro: 'Fedora' })
+    await renderProbe({ runtime: 'wsl' })
 
     wslScan.resolve(discoveryResult([]))
     await act(async () => {
@@ -311,7 +311,6 @@ describe('useInstalledAgentSkill', () => {
     })
     expect(discover).toHaveBeenNthCalledWith(2, {
       runtime: 'wsl',
-      wslDistro: 'Fedora',
       names: ['quirky-linear', 'linear-tickets'],
       sourceKinds: ['home']
     })
@@ -390,29 +389,6 @@ describe('useInstalledAgentSkill', () => {
     expect(latestState?.installed).toBe(true)
   })
 
-  it('detects a legacy Linear install through WSL skill discovery', async () => {
-    const discover = vi
-      .fn<(target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>>()
-      .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
-    Object.defineProperty(window, 'api', {
-      configurable: true,
-      value: { skills: { discover } }
-    })
-
-    await renderProbe({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    await act(async () => {
-      await Promise.resolve()
-    })
-
-    expect(latestState?.installed).toBe(true)
-    expect(discover).toHaveBeenCalledWith({
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu',
-      names: ['quirky-linear', 'linear-tickets'],
-      sourceKinds: ['home']
-    })
-  })
-
   it('detects a legacy Linear install through project-runtime skill discovery', async () => {
     const discover = vi
       .fn<(target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>>()
@@ -430,7 +406,6 @@ describe('useInstalledAgentSkill', () => {
     expect(latestState?.installed).toBe(true)
     expect(discover).toHaveBeenCalledWith({
       runtime: 'wsl',
-      wslDistro: 'Ubuntu',
       projectRuntime: projectWslRuntime,
       names: ['quirky-linear', 'linear-tickets'],
       sourceKinds: ['home']
@@ -590,7 +565,7 @@ describe('useInstalledAgentSkill', () => {
     })
     expect(latestState?.settled).toBe(true)
 
-    await renderProbe({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    await renderProbe({ runtime: 'wsl' })
     expect(latestState?.settled).toBe(false)
 
     wslScan.resolve(discoveryResult([]))
@@ -871,7 +846,7 @@ describe('useInstalledAgentSkill', () => {
     const discardedRender = deferred<void>()
     suspendNextProbeRender = discardedRender.promise
     renderedStates.length = 0
-    await renderProbeUnderSuspense({ runtime: 'wsl', wslDistro: 'Fedora' })
+    await renderProbeUnderSuspense({ runtime: 'wsl' })
     expect(suspendNextProbeRender).toBeNull()
     discardedRender.resolve()
     await act(async () => {

@@ -16,7 +16,6 @@ import { matchesSettingsSearch } from './settings-search'
 import { useAppStore } from '../../store'
 import { getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { AgentSkillSetupPanel } from './AgentSkillSetupPanel'
-import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
 import { SkillUsageExamplesSection } from './SkillUsageExamplesSection'
 import { OrchestrationSkillPromptDialog } from './OrchestrationSkillPromptDialog'
@@ -71,12 +70,7 @@ export function OrchestrationPane({
   const showOrchestration = matchesSettingsSearch(searchQuery, searchEntries)
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
   const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const orchestrationInstallCommand = !activeSkillRuntime.installDisabledReason
-    ? buildSkillCommandForRuntime(
-        ORCHESTRATION_SKILL_INSTALL_COMMAND,
-        activeSkillRuntime.agentRuntime
-      )
-    : ORCHESTRATION_SKILL_INSTALL_COMMAND
+  const orchestrationInstallCommand = ORCHESTRATION_SKILL_INSTALL_COMMAND
 
   const {
     installed: orchestrationSkillDetected,
@@ -86,7 +80,6 @@ export function OrchestrationPane({
     sources: discoveredSkillSources,
     refresh: refreshOrchestrationSkill
   } = useInstalledAgentSkill(ORCHESTRATION_SKILL_NAME, {
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
@@ -121,19 +114,16 @@ export function OrchestrationPane({
         terminalTitle="Orchestration setup"
         terminalAriaLabel="Orchestration skill install terminal"
         terminalWorktreeId="settings-orchestration-skill-terminal"
-        terminalShellOverride={activeSkillRuntime.terminalShellOverride}
-        terminalRuntime={activeSkillRuntime.agentRuntime}
         installed={orchestrationSkillDetected}
         loading={orchestrationSkillLoading}
-        error={activeSkillRuntime.installDisabledReason ?? orchestrationSkillError}
-        installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+        error={orchestrationSkillError}
         icon={<Workflow className="size-5" />}
         onBeforeOpenTerminal={() => {
           useAppStore.getState().recordFeatureInteraction('agent-orchestration-setup')
         }}
         actionHint={
           // Installed updates stay on the primary panel so there is only one update path.
-          activeSkillRuntime.installDisabledReason || orchestrationSkillDetected ? null : (
+          orchestrationSkillDetected ? null : (
             <p className="text-[12px] leading-snug text-muted-foreground">
               {translate(
                 'auto.components.settings.OrchestrationPane.832f1f3ee6',

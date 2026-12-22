@@ -27,13 +27,6 @@ describe('selectDeletionRoots', () => {
     selected.forEach((entry, index) => expect(entry).toBe(nodes[index]))
   })
 
-  it('preserves WSL case-sensitive paths while accepting UNC aliases', () => {
-    const parent = node('//wsl.localhost/Ubuntu/Repo', true)
-    const child = node('//wsl$/ubuntu/Repo/file')
-    const outside = node('//wsl$/ubuntu/repo/file')
-    expect(selectDeletionRoots([parent, child, outside])).toEqual([parent, outside])
-  })
-
   it('keeps unrelated files and directories', () => {
     const nodes = [node('/repo/a.ts'), node('/repo/b.ts'), node('/repo/docs', true)]
     expect(selectDeletionRoots(nodes)).toEqual(nodes)

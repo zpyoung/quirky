@@ -7,9 +7,9 @@ import { filterEnabledTuiAgents } from '../../../shared/tui-agent-selection'
 import { orderTabLaunchAgents as orderAgents } from '@/components/tab-bar/tab-agent-launch-options'
 
 /** What the workspace's machine says about opening an agent as a chat, installation aside. */
-export type HostChatAnswer = 'yes' | 'not-yet-known' | 'ssh' | 'wsl' | 'not-on-host' | 'no-chats'
+export type HostChatAnswer = 'yes' | 'not-yet-known' | 'ssh' | 'not-on-host' | 'no-chats'
 
-export type ChatUnavailableReason = 'ssh' | 'wsl' | 'browser' | 'not-on-host' | 'check-failed'
+export type ChatUnavailableReason = 'ssh' | 'browser' | 'not-on-host' | 'check-failed'
 
 export type NewTabAgentMenuRow =
   | {
@@ -48,7 +48,6 @@ function unavailableReason(
     case 'no-chats':
       return 'not-on-host'
     case 'ssh':
-    case 'wsl':
       return answer
   }
 }

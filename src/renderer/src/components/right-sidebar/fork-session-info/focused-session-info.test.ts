@@ -81,20 +81,6 @@ describe('resolveFocusedSession', () => {
     expect(getFocusedSessionBindingKey(ACTIVE_KEY, { ...entry, stateStartedAt: 30 })).toBe(initial)
   })
 
-  it('marks a WSL-owned workspace as non-local execution', () => {
-    const selected = resolveFocusedSession(
-      state({
-        getKnownWorktreeById: () => ({
-          id: 'worktree-1',
-          displayName: 'Workspace',
-          path: String.raw`\\wsl.localhost\Ubuntu\workspace`
-        })
-      })
-    )
-    expect(selected.wslDistro).toBe('Ubuntu')
-    expect(selected.isLocalExecution).toBe(false)
-  })
-
   it('marks a workspace owned by a runtime environment as non-local execution', () => {
     expect(
       resolveFocusedSession(

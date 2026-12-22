@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/local-runtime-capabilities'
 import { toAppSshPtyId } from '../../../shared/ssh-pty-id'
 import type { Project } from '../../../shared/project-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 
 const mockCreateTab = vi.fn()
 /** Startup commands published with the created tabs, in creation order. */
@@ -23,9 +22,7 @@ const mockWaitForAgentReady = vi.fn()
 
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 
-const initialProjects: Pick<Project, 'id' | 'localWindowsRuntimePreference'>[] = [
-  { id: 'repo-1', localWindowsRuntimePreference: { kind: 'inherit-global' } }
-]
+const initialProjects: Pick<Project, 'id'>[] = [{ id: 'repo-1' }]
 
 const store = {
   activeRepoId: 'repo-1',
@@ -40,7 +37,6 @@ const store = {
     agentDefaultArgs: Record<string, string>
     agentDefaultEnv: Record<string, Record<string, string>>
     activeRuntimeEnvironmentId: string | null
-    terminalWindowsShell?: string
     nativeChatSessionOptions?: Record<
       string,
       { model?: string; valuesByModel?: Record<string, Record<string, string | boolean>> }
@@ -172,8 +168,7 @@ describe('launchAgentInNewTab', () => {
     }
     store.projects = [
       {
-        id: 'repo-1',
-        localWindowsRuntimePreference: { kind: 'inherit-global' }
+        id: 'repo-1'
       }
     ]
     store.repos = [{ id: 'repo-1', connectionId: null, path: '/repo' }]
@@ -220,32 +215,6 @@ describe('launchAgentInNewTab', () => {
       launchAgent: 'codex',
       pendingStartup: expect.anything()
     })
-  })
-  it('keeps Floating Workspace authority on native Windows beside an active WSL project', async () => {
-    store.projects = [
-      {
-        id: 'repo-1',
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-      }
-    ]
-    const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
-
-    const result = launchAgentInNewTab({
-      requestId: 'request-2',
-      agent: 'codex',
-      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      launchPlatform: 'win32'
-    })
-
-    expect(result).not.toBeNull()
-    expect(mockIsWebRuntimeSessionActive).toHaveBeenLastCalledWith(null)
-    expect(mockCreateWebRuntimeSessionTerminal).not.toHaveBeenCalled()
-    expect(mockCreateTab).toHaveBeenCalledWith(
-      FLOATING_TERMINAL_WORKTREE_ID,
-      undefined,
-      undefined,
-      { launchAgent: 'codex', pendingStartup: expect.anything() }
-    )
   })
 
   it('keeps prompted Codex launches on the ordinary terminal path', async () => {
@@ -617,36 +586,6 @@ describe('launchAgentInNewTab', () => {
     expect(mockTrack).not.toHaveBeenCalledWith('agent_prompt_sent', expect.anything())
   })
 
-  it('falls back to post-ready draft paste when a Windows inline draft would be too large', async () => {
-    const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
-    const prompt = 'x'.repeat(25_000)
-
-    const result = launchAgentInNewTab({
-      requestId: 'request-17',
-      agent: 'claude',
-      worktreeId: 'wt-1',
-      prompt,
-      promptDelivery: 'draft',
-      launchPlatform: 'win32'
-    })
-
-    expect(result).not.toHaveProperty('promptDeliveryResult')
-    expect(queuedStartups()).toContainEqual(
-      expect.objectContaining({
-        command: "claude '--dangerously-skip-permissions'"
-      })
-    )
-    expect(mockPasteDraftWhenAgentReady).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tabId: 'tab-1',
-        content: prompt,
-        agent: 'claude',
-        submit: false,
-        forcePaste: true
-      })
-    )
-  })
-
   it('logs rejected non-deferred prompt delivery without exposing it to callers', async () => {
     const error = new Error('paste failed')
     const originalConsole = console
@@ -663,7 +602,7 @@ describe('launchAgentInNewTab', () => {
         worktreeId: 'wt-1',
         prompt,
         promptDelivery: 'draft',
-        launchPlatform: 'win32'
+        launchPlatform: 'linux'
       })
 
       expect(result).not.toHaveProperty('promptDeliveryResult')

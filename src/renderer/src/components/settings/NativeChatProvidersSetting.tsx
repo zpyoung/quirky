@@ -149,7 +149,7 @@ function AntigravityChatProviderSignIn(): React.JSX.Element | null {
   return (
     <AntigravityProviderSignInArea
       owner={CHAT_HOST}
-      label={getRuntimeSentenceLabel({ runtime: 'host', label: getHostRuntimeLabel() })}
+      label={getRuntimeSentenceLabel(getHostRuntimeLabel())}
       install={runtime}
     />
   )

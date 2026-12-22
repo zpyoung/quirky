@@ -83,7 +83,7 @@ function handleClick(scope: RichMarkdownEditorScope, event: MouseEvent) {
 }
 
 function handleKeydown(scope: RichMarkdownEditorScope, event: KeyboardEvent) {
-  // Both modifiers, because the same document runs under a Mac keyboard and a Windows one.
+  // Both modifiers, because the same document runs under Apple and Android keyboards.
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
     event.preventDefault()
     void runCommand(scope, 'bold')

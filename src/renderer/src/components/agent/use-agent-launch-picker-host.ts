@@ -125,9 +125,7 @@ export function useAgentLaunchPickerHost(
       setPaired({ owner, settings: await mutateHostAgentLaunchSettings(owner, mutation) })
     } else if (connectionId === null) {
       const state = useAppStore.getState()
-      await state.updateSettings(
-        agentLaunchSettingsMutationUpdates(state.settings ?? {}, mutation, 'darwin')
-      )
+      await state.updateSettings(agentLaunchSettingsMutationUpdates(state.settings ?? {}, mutation))
     }
   }
 

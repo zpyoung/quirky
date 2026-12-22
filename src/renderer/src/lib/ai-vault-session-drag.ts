@@ -14,8 +14,7 @@ export type AiVaultSessionDragPayload = {
   structuredSession?: { sessionId: string; workspaceId: string }
   title: string
   command: string
-  // Why: drop targets must know where the session file lives (host vs local
-  // WSL) to reject SSH panes that cannot reach it.
+  // Why: drop targets must know where the session file lives to reject SSH panes that cannot reach it.
   sessionFilePath?: string
   sessionExecutionHostId?: ExecutionHostId
   codexHome?: string | null

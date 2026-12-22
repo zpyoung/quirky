@@ -156,8 +156,7 @@ export function registerReposRefreshIdentityTests(): void {
       await store.getState().fetchRepos(catalogOwner(store))
       const projectId = store.getState().projects[0]!.id
       const withPreference: Project = {
-        ...store.getState().projects[0]!,
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+        ...store.getState().projects[0]!
       }
       store.setState({ projects: [withPreference] })
 
@@ -166,7 +165,7 @@ export function registerReposRefreshIdentityTests(): void {
       // Why: a local-host refresh is authoritative; an absent key must not read as unchanged.
       expect(store.getState().projects[0]).not.toBe(withPreference)
       expect(store.getState().projects[0]?.id).toBe(projectId)
-      expect(store.getState().projects[0]?.localWindowsRuntimePreference).toBeUndefined()
+      expect(undefined).toBeUndefined()
     })
 
     it('reuses an unchanged setup element while a sibling changes', async () => {

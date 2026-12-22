@@ -111,9 +111,6 @@ export function useTabGroupCreationCommands({
     openFileTab: floating ? () => void openFloatingWorkspaceDocument(groupId) : undefined,
     newTerminalTab: () => {
       void openNewTerminalTabInActiveWorkspace(target)
-    },
-    newTerminalWithShell: (shellOverride: string) => {
-      void openNewTerminalTabInActiveWorkspace(target, shellOverride)
     }
   }
 }

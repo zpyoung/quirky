@@ -25,22 +25,6 @@ export type MobileApi = {
         expiresAt: number | null
       }
   >
-  getWindowsFirewallStatus: (args?: { address?: string }) => Promise<
-    | { supported: false }
-    | {
-        supported: true
-        port: number
-        ruleAllowed: boolean
-        blockingRuleDetected: boolean
-        privateFirewallEnabled: boolean
-        networkCategory: 'private' | 'public' | 'domain' | 'unknown'
-        inspectionAvailable: boolean
-      }
-  >
-  repairWindowsFirewall: () => Promise<
-    { ok: true } | { ok: false; reason: 'cancelled' | 'failed' | 'unsupported' }
-  >
-  openWindowsNetworkSettings: () => Promise<boolean>
   getRuntimePairingUrl: (args?: {
     address?: string
     rotate?: boolean

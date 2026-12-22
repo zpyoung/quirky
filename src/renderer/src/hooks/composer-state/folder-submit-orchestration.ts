@@ -119,7 +119,6 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
             ? resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs)
             : undefined,
           agentEnv: agent ? resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv) : undefined,
-          terminalWindowsShell: settings?.terminalWindowsShell,
           isRemote: folderTargetIsRemote,
           launchSource: 'new_workspace_composer',
           runtimeEnvironmentId: folderTargetRuntimeEnvironmentId,

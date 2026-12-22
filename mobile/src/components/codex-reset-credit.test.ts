@@ -30,7 +30,6 @@ function makeSnapshot(
   options: {
     target?: AccountsSnapshot['rateLimits']['codexTarget']
     activeHostId?: string | null
-    activeWslIds?: Record<string, string | null>
     accounts?: AccountsSnapshot['codex']['accounts']
     availableCount?: number
   } = {}
@@ -48,14 +47,13 @@ function makeSnapshot(
           id: 'account-host',
           email: 'host@example.com',
           managedHomeRuntime: 'host',
-          wslDistro: null,
           updatedAt: 10
         }
       ],
       activeAccountId: activeHostId,
       activeAccountIdsByRuntime: {
         host: activeHostId,
-        wsl: options.activeWslIds ?? {}
+        wsl: {}
       }
     },
     rateLimits: {
@@ -67,6 +65,10 @@ function makeSnapshot(
       inactiveCodexAccounts: []
     }
   }
+}
+
+function wireScope<T>(scope: T) {
+  return { ...scope, target: { runtime: 'host', wslDistro: null } }
 }
 
 describe('getCodexResetCreditSummary', () => {
@@ -97,60 +99,11 @@ describe('Codex reset credit scope', () => {
 
     expect(getActiveCodexAccountIdForRateLimitTarget(snapshot)).toBe('account-host')
     expect(getCodexResetCreditScope(snapshot)).toMatchObject({
-      target: { runtime: 'host', wslDistro: null },
+      target: { runtime: 'host' },
       accountId: 'account-host',
       accountRevision: 10,
       offerRevision: expect.stringMatching(/^v1:/)
     })
-  })
-
-  it('binds a WSL offer only to the exact distro selection and account', () => {
-    const snapshot = makeSnapshot({
-      target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-      activeWslIds: { Ubuntu: 'account-wsl', Debian: 'account-debian' },
-      accounts: [
-        {
-          id: 'account-wsl',
-          email: 'wsl@example.com',
-          managedHomeRuntime: 'wsl',
-          wslDistro: 'Ubuntu',
-          updatedAt: 20
-        },
-        {
-          id: 'account-debian',
-          email: 'debian@example.com',
-          managedHomeRuntime: 'wsl',
-          wslDistro: 'Debian',
-          updatedAt: 30
-        }
-      ]
-    })
-
-    expect(getActiveCodexAccountIdForRateLimitTarget(snapshot)).toBe('account-wsl')
-    expect(getCodexResetCreditScope(snapshot)).toMatchObject({
-      target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-      accountId: 'account-wsl',
-      accountRevision: 20
-    })
-  })
-
-  it('fails closed for system-default, unknown WSL distro, and account/target mismatch', () => {
-    const systemDefault = makeSnapshot({ activeHostId: null })
-    expect(getActiveCodexAccountIdForRateLimitTarget(systemDefault)).toBeNull()
-    expect(getCodexResetCreditScope(systemDefault)).toBeNull()
-
-    const unknownDistro = makeSnapshot({
-      target: { runtime: 'wsl', wslDistro: null },
-      activeWslIds: { __default__: 'account-host' }
-    })
-    expect(getActiveCodexAccountIdForRateLimitTarget(unknownDistro)).toBeNull()
-    expect(getCodexResetCreditScope(unknownDistro)).toBeNull()
-
-    const mismatch = makeSnapshot({
-      target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-      activeWslIds: { Ubuntu: 'account-host' }
-    })
-    expect(getCodexResetCreditScope(mismatch)).toBeNull()
   })
 })
 
@@ -194,7 +147,7 @@ describe('requestCodexResetCredit', () => {
     })
     expect(sendRequest).toHaveBeenCalledWith(
       'accounts.consumeCodexResetCredit',
-      { idempotencyKey: UUID, expectedScope },
+      { idempotencyKey: UUID, expectedScope: wireScope(expectedScope) },
       { timeoutMs: 90_000 }
     )
   })
@@ -215,7 +168,7 @@ describe('requestCodexResetCredit', () => {
     ).resolves.toMatchObject({ outcome: 'alreadyRedeemed', scope: expectedScope })
     expect(retry).toHaveBeenCalledWith(
       'accounts.consumeCodexResetCredit',
-      { idempotencyKey: retryKey, expectedScope },
+      { idempotencyKey: retryKey, expectedScope: wireScope(expectedScope) },
       { timeoutMs: 90_000 }
     )
   })

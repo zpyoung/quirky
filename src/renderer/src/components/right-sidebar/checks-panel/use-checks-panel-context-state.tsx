@@ -120,7 +120,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     [clearTitleInputFocusTimer]
   )
 
-  // Why: no key={worktreeId} remount (caused an IPC storm on Windows); reset branch-specific state during render (not useEffect) so it lands on the same paint.
+  // Why: no key={worktreeId} remount (caused an IPC storm); reset branch-specific state during render (not useEffect) so it lands on the same paint.
   const [prevPanelContextKey, setPrevPanelContextKey] = useState(panelContextKey)
   const [prRefreshStateNow, setPrRefreshStateNow] = useState(() => Date.now())
   // Why: eligibility expires on wall time, independently of the PR refresh-state

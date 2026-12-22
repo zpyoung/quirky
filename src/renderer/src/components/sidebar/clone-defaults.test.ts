@@ -14,12 +14,6 @@ describe('getDefaultCloneParent', () => {
     )
   })
 
-  it('strips a Windows workspaces suffix', () => {
-    expect(getDefaultCloneParent('C:\\Users\\mvanhorn\\quirky\\workspaces')).toBe(
-      'C:\\Users\\mvanhorn\\quirky'
-    )
-  })
-
   it('leaves input without a workspaces suffix unchanged', () => {
     expect(getDefaultCloneParent('/Users/mvanhorn/projects')).toBe('/Users/mvanhorn/projects')
   })
@@ -34,10 +28,6 @@ describe('getDefaultCloneParent', () => {
 
   it('returns root for an absolute root workspaces path', () => {
     expect(getDefaultCloneParent('/workspaces')).toBe('/')
-  })
-
-  it('returns the drive root for a Windows root workspaces path', () => {
-    expect(getDefaultCloneParent('C:\\workspaces')).toBe('C:\\')
   })
 
   it('strips repeated trailing separators before matching the suffix', () => {

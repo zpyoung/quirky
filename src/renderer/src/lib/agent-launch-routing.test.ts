@@ -58,39 +58,6 @@ describe('whether a host can open a chat', () => {
     expect(structuredAgentLaunchSupported(input({ agent: 'grok' }))).toBe(false)
     expect(structuredAgentLaunchSupported(input({ startsOutsideWorkspaceRoot: true }))).toBe(false)
     expect(structuredAgentLaunchSupported(input({ executionHostId: 'ssh:host-a' }))).toBe(false)
-    expect(
-      structuredAgentLaunchSupported(
-        input({
-          projectRuntime: {
-            status: 'resolved',
-            runtime: {
-              kind: 'wsl',
-              hostPlatform: 'wsl',
-              projectId: 'repo-1',
-              distro: 'Ubuntu',
-              reason: 'project-override',
-              cacheKey: 'wsl'
-            }
-          }
-        })
-      )
-    ).toBe(false)
-    expect(
-      structuredAgentLaunchSupported(
-        input({
-          projectRuntime: {
-            status: 'repair-required',
-            repair: {
-              projectId: 'repo-1',
-              preferredRuntime: { kind: 'wsl', distro: null },
-              reason: 'wsl-distro-required',
-              source: 'project-override',
-              cacheKey: 'repair'
-            }
-          }
-        })
-      )
-    ).toBe(false)
   })
 
   it('uses the host agent list for providers beyond Claude and Codex', () => {

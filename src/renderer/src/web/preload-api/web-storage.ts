@@ -11,9 +11,6 @@ export const GITHUB_CACHE_STORAGE_KEY = 'quirky.web.githubCache.v1'
 export const KEYBINDINGS_STORAGE_KEY = 'quirky.web.keybindings.v1'
 
 export function getBrowserPlatform(): NodeJS.Platform {
-  if (navigator.userAgent.includes('Windows')) {
-    return 'win32'
-  }
   if (navigator.userAgent.includes('Linux')) {
     return 'linux'
   }

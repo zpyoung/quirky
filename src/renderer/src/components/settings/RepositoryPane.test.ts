@@ -50,7 +50,7 @@ afterEach(() => {
 
 describe('RepositoryPane search entries', () => {
   it('keeps renamed hook sections reachable through settings search', () => {
-    const entries = getRepositoryPaneSearchEntries(repo, { isLocalWindowsProject: true })
+    const entries = getRepositoryPaneSearchEntries(repo, {})
 
     expect(matchesSettingsSearch('setup script', entries)).toBe(true)
     expect(matchesSettingsSearch('archive script', entries)).toBe(true)
