@@ -138,11 +138,13 @@ function PullRequestSurface({
           />
         }
       />
-      <HostedReviewSitterPullRequestPanel
-        workItem={workItem}
-        effectiveRepoId={effectiveRepoId}
-        attachedWorkspace={attachedWorkspace}
-      />
+      {projectOrigin ? null : (
+        <HostedReviewSitterPullRequestPanel
+          workItem={workItem}
+          effectiveRepoId={effectiveRepoId}
+          attachedWorkspace={attachedWorkspace}
+        />
+      )}
       <div className="min-h-0 flex-1">
         {error ? (
           <div className="px-4 py-6 text-[12px] text-destructive">{error}</div>
