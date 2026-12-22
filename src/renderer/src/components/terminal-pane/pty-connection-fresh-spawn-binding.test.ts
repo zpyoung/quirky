@@ -252,8 +252,8 @@ describe('a pane on an unconverted SSH row', () => {
     const connect = createDeferred<null>()
     sshApi().connect.mockReturnValueOnce(connect.promise)
 
-    await mountUnservedPane(1)
-    await mountUnservedPane(2)
+    // Both mount before either passphrase probe answers, so both reach the in-flight check.
+    await Promise.all([mountUnservedPane(1), mountUnservedPane(2)])
     await flushAsyncTicks(10)
 
     expect(sshApi().connect).toHaveBeenCalledOnce()
