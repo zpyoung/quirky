@@ -68,6 +68,7 @@ jobs:
             /config/scripts/check-readme-local-links.mjs
             /config/scripts/pr-code-change-scope.mjs
             /config/scripts/pr-darwin-unit-scope.mjs
+            /config/scripts/pr-workflow-caller-inputs.mjs
             /.oxfmtrc.json
             /config/scripts/pr-package-test-paths.mjs
             /config/scripts/pr-layout-oracle-route.mjs
@@ -146,6 +147,7 @@ jobs:
       plan_base_sha: ${{ steps.unit-plan.outputs.base_sha }}
       plan_sha256: ${{ steps.unit-plan.outputs.plan_sha256 }}
       plan_artifact_id: ${{ steps.upload-unit-plan.outputs.artifact-id }}
+      fingerprint_artifact_id: ${{ steps.upload-unit-fingerprints.outputs.artifact-id }}
 
     steps:
       - name: Checkout
@@ -257,6 +259,21 @@ jobs:
           fi
           node config/scripts/ci-unit-plan.mjs
 
+      # Shadow evidence only: it selects nothing, and losing it costs no test.
+      - name: Fingerprint unit test inputs
+        if: '!cancelled()'
+        id: unit-fingerprints
+        background: true
+        timeout-minutes: 3
+        env:
+          PREFLIGHT_PHASE_SELECTED: ${{ needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true' }}
+          PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
+        run: |
+          if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
+          # the typecheck and planning beside this decide when tests start
+          nice -n 19 node config/scripts/ci-unit-result-fingerprints.mjs ci-fingerprints/unit-fingerprints.json ||
+            echo '::warning::Unit fingerprints are unavailable; this run adds no reuse evidence.'
+
       - wait: typecheck
       - wait: localization-catalogs
 
@@ -281,6 +298,18 @@ jobs:
             ci-shards/unit-weights.json
           if-no-files-found: error
           retention-days: 14
+
+      - wait: unit-fingerprints
+
+      - uses: actions/upload-artifact@v7
+        id: upload-unit-fingerprints
+        if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
+        continue-on-error: true
+        with:
+          name: unit-fingerprints-attempt-${{ github.run_attempt }}
+          path: ci-fingerprints/unit-fingerprints.json
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Test Mobile CI tools and runtime routing
         if: needs.code_paths.outputs.mobile_ci_tools == 'true'
@@ -335,6 +364,19 @@ jobs:
       (needs.test.result == 'success' || needs.test.result == 'failure') &&
       (needs.preflight.outputs.plan_mode == 'shadow' || needs.preflight.outputs.plan_mode == 'selected')
     uses: ./.github/workflows/unit-selection-evidence.yml
+
+  # Advisory like the job above, so the gate never waits for it.
+  unit_result_reuse:
+    needs: [preflight, test]
+    if: >-
+      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
+      (needs.test.result == 'success' || needs.test.result == 'failure')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/unit-result-reuse.yml
+    with:
+      fingerprint_artifact_id: ${{ needs.preflight.outputs.fingerprint_artifact_id }}
 
   cross-version-wire:
     name: cross-version wire compatibility

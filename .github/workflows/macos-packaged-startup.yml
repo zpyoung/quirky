@@ -1,47 +1,15 @@
 name: macOS packaged startup evidence
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - '.github/workflows/macos-packaged-startup.yml'
-      - '.github/workflows/release-javascript.yml'
-      - 'config/scripts/release-javascript-artifact.mjs'
-      - 'config/scripts/ci-packaged-native-helpers.mjs'
-      - 'src/main/hang-watchdog/**'
-      - 'tests/e2e/macos-packaged-startup.spec.ts'
-      - 'tests/e2e/packaged-plugin-pilots.spec.ts'
-      - 'tests/e2e/packaged-plugin-swap.spec.ts'
-      - 'tests/e2e/packaged-issues.spec.ts'
-      - 'tests/e2e/helpers/issues-pilot.ts'
-      - 'tests/e2e/packaged-pipelines.spec.ts'
-      - 'tests/e2e/helpers/pipelines-pilot.ts'
-      - 'tests/e2e/packaged-workstreams.spec.ts'
-      - 'tests/e2e/helpers/workstreams-pilot.ts'
-      - 'tests/e2e/packaged-module-overrides.spec.ts'
-      - 'tests/e2e/packaged-local-modules-integration.spec.ts'
-      - 'tests/e2e/packaged-local-modules-mobile.spec.ts'
-      - 'tests/e2e/packaged-local-modules-recovery.spec.ts'
-      - 'tests/e2e/packaged-local-modules-routes.spec.ts'
-      - 'tests/e2e/packaged-local-modules-coverage.spec.ts'
-      - 'tests/e2e/helpers/local-modules-*.ts'
-      - 'tests/e2e/helpers/packaged-old-quirky.ts'
-      - 'tests/e2e/helpers/quirky-app.ts'
-      - 'src/main/local-modules/**'
-      - 'src/shared/local-modules/**'
-      - 'config/module-lab/**'
-      - 'config/build-plugins/renderer-react-compiler.ts'
-      - 'config/scripts/run-electron-vite-build.mjs'
-      - 'config/scripts/project-renderer-web-client.mjs'
-      - 'config/electron-builder.config.cjs'
-      - 'electron.vite.config.ts'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
   workflow_call:
     inputs:
       module_experiment:
         type: boolean
         required: true
+      producers:
+        description: The caller's needs context, when it built this commit's JavaScript in the same run
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       module_experiment:
@@ -62,21 +30,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # the stock app and its local module companion are separate bundles, joined on macOS; both
-  # workflows need the same pair, and the stock control package needs the first one alone
+  # Pull requests pass in bundles their caller built; only the split trials build their own here.
   stock-javascript:
-    # a failed-only rerun has no artifact for its attempt, so every rerun builds locally
     if: &portable >-
-      ${{ github.run_attempt == '1' &&
+      ${{ github.run_attempt == '1' && inputs.producers == '' &&
       (inputs.trial == 'split' && !inputs.module_experiment ||
-      inputs.trial == 'candidate-split' && inputs.module_experiment == true ||
-      github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
-      github.event.pull_request.head.repo.full_name == github.repository) }}
+      inputs.trial == 'candidate-split' && inputs.module_experiment == true) }}
     uses: ./.github/workflows/release-javascript.yml
     with:
       ref: ${{ github.sha }}
       part: stock
-      keep_main_names: ${{ !inputs.module_experiment }}
 
   companion-javascript:
     if: *portable
@@ -84,6 +47,7 @@ jobs:
     with:
       ref: ${{ github.sha }}
       part: companion
+      named_main: ${{ !inputs.module_experiment }}
 
   packaged-startup:
     name: packaged-startup${{ inputs.module_experiment && format(' ({0})', matrix.lane.name) || '' }}
@@ -98,12 +62,15 @@ jobs:
         lane: >-
           ${{ fromJSON(!inputs.module_experiment && '[{"name":"startup","stages":[]}]' ||
           contains(fromJSON('["control","pnpm","parallel","combined"]'), inputs.trial) &&
-          '[{"name":"serial","stages":["stock","measure","overrides","integration","coverage","sizes","inventory"],"routes":"1/1"}]' ||
-          '[{"name":"launch-cost","stages":["stock","measure","sizes"]},
-          {"name":"nested-overrides","stages":["overrides","coverage","inventory"],"routes":"2/2"},
-          {"name":"integration","stages":["integration"],"routes":"1/2"}]') }}
+          '[{"name":"serial","stages":["stock","measure","overrides","integration-beside-overrides","integration","routes","coverage","sizes","inventory"]}]' ||
+          '[{"name":"launch-cost","stages":["stock","measure","sizes","coverage","inventory"]},
+          {"name":"nested-overrides","stages":["overrides","integration-beside-overrides"]},
+          {"name":"integration","stages":["integration","routes"]}]') }}
     permissions:
       contents: read
+    env:
+      # packages build their own copy, and restoring the JavaScript deletes this one
+      QUIRKY_SKIP_DEV_NATIVE_ADDONS: '1'
     steps:
       - name: Set up local modules qualification evidence
         id: module-evidence
@@ -132,10 +99,10 @@ jobs:
         env:
           MODULES: ${{ inputs.module_experiment }}
           NEEDS_STOCK: ${{ contains(matrix.lane.stages, 'stock') }}
-          STOCK_SUPPORTED: ${{ needs.stock-javascript.outputs.supported }}
-          COMPANION_SUPPORTED: ${{ needs.companion-javascript.outputs.supported }}
-          STOCK_SHA: ${{ needs.stock-javascript.outputs.source_sha }}
-          COMPANION_SHA: ${{ needs.companion-javascript.outputs.source_sha }}
+          STOCK_SUPPORTED: ${{ fromJSON(inputs.producers || toJSON(needs)).stock-javascript.outputs.supported }}
+          COMPANION_SUPPORTED: ${{ fromJSON(inputs.producers || toJSON(needs)).companion-javascript.outputs.supported }}
+          STOCK_SHA: ${{ fromJSON(inputs.producers || toJSON(needs)).stock-javascript.outputs.source_sha }}
+          COMPANION_SHA: ${{ fromJSON(inputs.producers || toJSON(needs)).companion-javascript.outputs.source_sha }}
           EXPECTED_SHA: ${{ github.sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
@@ -152,9 +119,7 @@ jobs:
               stock="$NEEDS_STOCK"
             fi
           fi
-          printf 'variant=%s\nstock=%s\nimage=%s-%s\n' "$variant" "$stock" \
-            "${ImageOS:?runner image is unknown}" "${ImageVersion:?runner image is unknown}" |
-            tee -a "$GITHUB_OUTPUT"
+          printf 'variant=%s\nstock=%s\n' "$variant" "$stock" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -183,49 +148,43 @@ jobs:
           }
           BASH
           printf 'setup-started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
-      # exact match only: the same helper sources, build inputs and runner image
-      - name: Restore native helpers built from these sources
-        id: native-cache
+      - name: Restore the native helpers for unchanged sources
+        id: native-helpers
         if: &joins steps.portable.outputs.variant != ''
-        continue-on-error: true
-        uses: actions/cache/restore@v5
-        with:
-          path: &native-helpers |
-            native/computer-use-macos/.build/release/Quirky Computer Use.app
-            native/keyboard-layout-macos/.build/release/quirky-keyboard-layout
-            native/notification-status-macos/.build/release/quirky-notification-status
-            native/socket-owner-macos/.build/release/quirky-socket-owner
-            native/quirky-sidecar/.build/darwin-arm64
-            native/quirky-terminal-host/.build/darwin-arm64
-            ${{ runner.temp }}/ci-native-helpers.json
-          key: native-helpers-v2-${{ steps.portable.outputs.image }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/macos-packaged-startup.yml', 'package.json', 'native/**', 'config/scripts/build-native-for-platform.mjs', 'config/scripts/build-*-macos.mjs', 'config/scripts/rust-binary-build.mjs', 'config/scripts/macos-arm64.cjs', 'config/scripts/pnpm-cli-invocation.mjs', 'config/scripts/ci-packaged-native-helpers.mjs', 'resources/build/icon.icns') }}
-      # a partial or corrupt restore must not leave outputs for the rebuild or the package to reuse
-      - name: Check the restored native helpers
-        id: restored-native
-        if: *joins
-        shell: bash
-        env:
-          RESTORE: ${{ steps.native-cache.outcome }}
-          HIT: ${{ steps.native-cache.outputs.cache-hit }}
-        run: |
-          if [ "$RESTORE" = success ] && [ "$HIT" = true ] &&
-            node config/scripts/ci-packaged-native-helpers.mjs verify; then
-            echo 'valid=true' >> "$GITHUB_OUTPUT"
-          else
-            node config/scripts/ci-packaged-native-helpers.mjs clean
-          fi
+        uses: ./.github/actions/restore-packaged-native-helpers
       # needs only the runner's own Node, Swift and Rust, so it overlaps the dependency install;
       # npm because pnpm is not installed yet
       - name: Build native helpers for the portable JavaScript
         id: split-native
         background: true
-        if: &rebuilds-helpers steps.portable.outputs.variant != '' && steps.restored-native.outputs.valid != 'true'
+        if: &rebuilds-helpers steps.portable.outputs.variant != '' && steps.native-helpers.outputs.valid != 'true'
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           measure_build npm run build:native
+      - name: Download the stock JavaScript
+        uses: actions/download-artifact@v8
+        if: *joins
+        with:
+          name: stock-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stock-javascript
+          digest-mismatch: error
+      - name: Download the companion JavaScript
+        uses: actions/download-artifact@v8
+        if: *joins
+        with:
+          name: companion-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/companion-javascript
+          digest-mismatch: error
+      - name: Download the main process with its function names
+        uses: actions/download-artifact@v8
+        if: steps.portable.outputs.variant == 'startup'
+        with:
+          name: named-main-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/named-main-javascript
+          digest-mismatch: error
       - uses: ./.github/actions/install-node-dependencies
         id: node-dependencies
         with:
@@ -258,8 +217,16 @@ jobs:
         continue-on-error: true
         uses: actions/cache/save@v5
         with:
-          path: *native-helpers
-          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+          # the same list, in the same order, as the restore action
+          path: |
+            native/computer-use-macos/.build/release/Quirky Computer Use.app
+            native/keyboard-layout-macos/.build/release/quirky-keyboard-layout
+            native/notification-status-macos/.build/release/quirky-notification-status
+            native/socket-owner-macos/.build/release/quirky-socket-owner
+            native/quirky-sidecar/.build/darwin-arm64
+            native/quirky-terminal-host/.build/darwin-arm64
+            ${{ runner.temp }}/ci-native-helpers.json
+          key: ${{ steps.native-helpers.outputs.key }}
       # one lane per workflow verifies this helper source, while it packages
       - name: Verify the native helpers
         id: verify-native
@@ -315,12 +282,6 @@ jobs:
           else
             build_startup_package
           fi
-      - uses: actions/download-artifact@v8
-        if: *joins
-        with:
-          name: stock-javascript-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/stock-javascript
-          digest-mismatch: error
       - name: Package the stock control
         id: stock-portable-package
         if: steps.portable.outputs.stock == 'true'
@@ -341,12 +302,6 @@ jobs:
             }
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
           test -x "$QUIRKY_LAB_STOCK_EXECUTABLE"
-      - uses: actions/download-artifact@v8
-        if: *joins
-        with:
-          name: companion-javascript-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/companion-javascript
-          digest-mismatch: error
       - name: Join the portable JavaScript
         id: split-restore
         if: *joins
@@ -356,11 +311,14 @@ jobs:
           QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.sha }}
           QUIRKY_RELEASE_JAVASCRIPT_PART: stock
           QUIRKY_SKIP_MODULE_COMPANION: '1'
-          QUIRKY_MAIN_KEEP_NAMES: ${{ steps.portable.outputs.variant == 'startup' && '1' || '' }}
+          VARIANT: ${{ steps.portable.outputs.variant }}
         run: |
+          parts=("$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript")
+          if [ "$VARIANT" = startup ]; then
+            parts+=("$RUNNER_TEMP/named-main-javascript")
+          fi
           {
-            node config/scripts/release-javascript-artifact.mjs restore \
-              "$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript" &&
+            node config/scripts/release-javascript-artifact.mjs restore "${parts[@]}" &&
             pnpm run verify:built-skills-cli
           } 2>&1 | tee "${QUIRKY_LAB_REPORT_DIR:-$RUNNER_TEMP}/renderer-build.log"
       - name: Package the split startup build
@@ -368,7 +326,6 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          QUIRKY_MAIN_KEEP_NAMES: '1'
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           measure_build package_startup
@@ -433,6 +390,31 @@ jobs:
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-proof.log"
           test -s "$QUIRKY_LAB_REPORT_DIR/nested-overrides/nested-proof.json"
+      # the same specs as the integration stage; the tag decides which stage runs a test
+      - name: Qualify the integration tests that run beside the nested proof
+        id: module-beside-overrides
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'integration-beside-overrides') }}
+        timeout-minutes: 20
+        shell: bash
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+          DEBUG: 'pw:browser'
+          SPECS: &integration-specs >-
+            tests/e2e/packaged-local-modules-integration.spec.ts
+            tests/e2e/packaged-local-modules-mobile.spec.ts
+            tests/e2e/packaged-local-modules-recovery.spec.ts
+        run: |
+          test -f out/main/index.js
+          test -f out/cli/index.js
+          test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/beside-overrides-playwright.json"
+          {
+            time pnpm exec playwright test $SPECS --grep @beside-overrides \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
+              --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/beside-overrides-playwright-results"
+          } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-beside-overrides.log"
       - wait: module-baseline
       - name: Qualify local modules across windows, workers and paired clients
         id: module-integration
@@ -445,6 +427,7 @@ jobs:
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
           DEBUG: 'pw:browser'
           QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE: ${{ steps.module-baseline.outputs.executable }}
+          SPECS: *integration-specs
         run: |
           test -f out/main/index.js
           test -f out/cli/index.js
@@ -452,14 +435,13 @@ jobs:
           test -x "$QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE"
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/integration-playwright.json"
           {
-            time pnpm exec playwright test tests/e2e/packaged-local-modules-integration.spec.ts \
-              tests/e2e/packaged-local-modules-mobile.spec.ts tests/e2e/packaged-local-modules-recovery.spec.ts \
+            time pnpm exec playwright test $SPECS --grep-invert @beside-overrides \
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/integration-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-integration.log"
       - name: Qualify activation routes and multi-worktree composition
         id: module-routes
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && matrix.lane.routes }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'routes') }}
         timeout-minutes: 25
         shell: bash
         env:
@@ -467,7 +449,6 @@ jobs:
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
           DEBUG: 'pw:browser'
-          SHARD: ${{ matrix.lane.routes }}
         run: |
           test -f out/main/index.js
           test -f out/cli/index.js
@@ -475,9 +456,18 @@ jobs:
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/routes-playwright.json"
           {
             time pnpm exec playwright test tests/e2e/packaged-local-modules-routes.spec.ts \
-              --config tests/playwright.config.ts --project=electron-headless --workers=1 --shard="$SHARD" \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/routes-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-routes.log"
+      # every timed launch has finished, so zipping both apps can share the runner with coverage
+      - name: Compare installed and compressed package sizes
+        id: module-sizes
+        background: true
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'sizes') }}
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
       - name: Exercise every protected renderer file from local source
         id: module-coverage-exercise
         if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'coverage') }}
@@ -495,13 +485,6 @@ jobs:
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/coverage-exercise-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-coverage-exercise.log"
-      - name: Compare installed and compressed package sizes
-        id: module-sizes
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'sizes') }}
-        timeout-minutes: 8
-        shell: bash
-        run: |
-          { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
       - name: Check local source coverage
         id: module-coverage
         if: ${{ !cancelled() && inputs.module_experiment && (steps.module-renderer.outcome == 'success' || steps.split-restore.outcome == 'success') && contains(matrix.lane.stages, 'inventory') }}
@@ -512,6 +495,7 @@ jobs:
           pnpm exec tsx config/scripts/local-modules-inventory.ts \
             --graph out/local-modules/graph.json \
             --out "$QUIRKY_LAB_REPORT_DIR/coverage"
+      - wait: module-sizes
       - name: Summarize local modules qualification
         if: always() && inputs.module_experiment
         shell: bash
@@ -525,6 +509,7 @@ jobs:
           MODULE_PROOF: ${{ steps.module-proof.outcome }}
           COMPATIBILITY_HOST: ${{ steps.module-baseline.outcome }}
           MODULE_INTEGRATION: ${{ steps.module-integration.outcome }}
+          MODULE_BESIDE: ${{ steps.module-beside-overrides.outcome }}
           MODULE_ROUTES: ${{ steps.module-routes.outcome }}
           PACKAGE_SIZES: ${{ steps.module-sizes.outcome }}
         run: |
@@ -543,6 +528,7 @@ jobs:
             printf '| Nested override proof | %s |\n' "$MODULE_PROOF"
             printf '| Signed compatibility host | %s |\n' "$COMPATIBILITY_HOST"
             printf '| Combined integration proof | %s |\n' "$MODULE_INTEGRATION"
+            printf '| Integration proof, tests beside the nested proof | %s |\n' "$MODULE_BESIDE"
             printf '| Activation routes and composition proof | %s |\n' "$MODULE_ROUTES"
             printf '| Package size comparison | %s |\n\n' "$PACKAGE_SIZES"
             if [ -f "$report/package-sizes.md" ]; then

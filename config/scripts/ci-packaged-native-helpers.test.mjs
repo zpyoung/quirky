@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 import { cleanHelpers, sealHelpers, verifyHelpers } from './ci-packaged-native-helpers.mjs'
 
 const app = 'native/computer-use-macos/.build/release/Quirky Computer Use.app'
@@ -162,4 +163,15 @@ describe('packaged native helper manifest', () => {
     expect(existsSync(options.manifest)).toBe(false)
     expect(existsSync(at(neighbor))).toBe(true)
   })
+})
+
+it('saves exactly the paths the restore action asks for, so the cache can match', () => {
+  const action = parse(
+    readFileSync('.github/actions/restore-packaged-native-helpers/action.yml', 'utf8')
+  )
+  const workflow = parse(readFileSync('.github/workflows/macos-packaged-startup.yml', 'utf8'))
+  const cacheStep = (steps, use) => steps.find((step) => step.uses?.startsWith(use))
+  const restore = cacheStep(action.runs.steps, 'actions/cache/restore@')
+  const save = cacheStep(workflow.jobs['packaged-startup'].steps, 'actions/cache/save@')
+  expect(save.with.path).toBe(restore.with.path)
 })

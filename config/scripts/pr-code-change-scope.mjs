@@ -47,19 +47,22 @@ const MOBILE_CI_TOOL_FILES = new Set([
   'config/scripts/mobile-test-change-scope.test.mjs'
 ])
 
+export const PR_WORKFLOW = '.github/workflows/pr.yml'
+
 const GLOBAL_FORCE_PREFIXES = [
-  '.github/workflows/pr.yml',
+  PR_WORKFLOW,
   '.github/actions/install-node-dependencies/',
   '.github/actions/restore-pnpm-verification/',
   '.github/actions/prepare-native-runtime/',
   'config/scripts/pr-code-change-scope',
-  'config/scripts/pr-package-test-paths'
+  'config/scripts/pr-package-test-paths',
+  'config/scripts/pr-workflow-caller-inputs'
 ]
 
 const GLOBAL_FORCE_FILES = new Set(['package.json', 'pnpm-lock.yaml'])
 
 const MOBILE_WEB_SHELL_NATIVE_INPUT =
-  /^(?:mobile\/(?:modules\/quirky-mobile-web-shell\/|scripts\/maven-central-mirror\.gradle$|app\.(?:json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github\/workflows\/(?:pr|mobile-web-shell-native)\.yml$)/
+  /^(?:mobile\/(?:modules\/quirky-mobile-web-shell\/|scripts\/maven-central-mirror\.gradle$|app\.(?:json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github\/(?:workflows\/(?:pr|mobile-web-shell-native)\.yml$|actions\/(?:build-mobile-web-bundle|install-mobile-dependencies)\/))/
 
 const GIT_COMPAT_PREFIXES = [
   '.github/actions/prepare-git-compatibility/',
@@ -492,11 +495,18 @@ export function isDaemonInitTestSupportChange(files, modifiedOnly = false) {
 
 export function classifyPrJobs(
   changedFiles,
-  { allowMobileCiTools = false, allowDaemonInitTestSupport = false } = {}
+  {
+    allowMobileCiTools = false,
+    allowDaemonInitTestSupport = false,
+    unchangedCallers = new Set()
+  } = {}
 ) {
   const emptyDiff = changedFiles.length === 0
   const shouldRun = shouldRunPrChecks(changedFiles)
-  const forceAll = emptyDiff || changedFiles.some(isGlobalForcePath)
+  // An edit elsewhere in the PR workflow cannot affect a caller proven to have the same inputs.
+  const inputsOf = (job) =>
+    unchangedCallers.has(job) ? changedFiles.filter((file) => file !== PR_WORKFLOW) : changedFiles
+  const forces = (job) => emptyDiff || inputsOf(job).some(isGlobalForcePath)
   const bundleFiles = isDaemonInitTestSupportChange(changedFiles, allowDaemonInitTestSupport)
     ? changedFiles.filter((file) => file !== DAEMON_INIT_TEST_SUPPORT)
     : changedFiles
@@ -504,7 +514,7 @@ export function classifyPrJobs(
     PR_CHECK_JOBS.map((job) => [
       job,
       shouldRun &&
-        (forceAll ||
+        (forces(job) ||
           ALWAYS_ON_CODE_JOBS.has(job) ||
           jobDetector(job)(job === 'package' ? bundleFiles : changedFiles))
     ])
@@ -531,7 +541,8 @@ export function classifyPrJobs(
     should_run: shouldRun,
     mobile_ci_tools: mobileCiTools,
     'mobile-web-shell-native':
-      emptyDiff || changedFiles.some((file) => MOBILE_WEB_SHELL_NATIVE_INPUT.test(file)),
+      emptyDiff ||
+      inputsOf('mobile-web-shell-native').some((file) => MOBILE_WEB_SHELL_NATIVE_INPUT.test(file)),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
@@ -652,9 +663,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for await (const chunk of process.stdin) {
     input += chunk
   }
-  const classification = classifyPrJobs(input.split('\0').filter(Boolean), {
+  const changedFiles = input.split('\0').filter(Boolean)
+  let unchangedCallers
+  if (changedFiles.includes(PR_WORKFLOW)) {
+    // Mobile Checks import this classifier and must not depend on the PR workflow comparison.
+    const { readUnchangedCallers } = await import('./pr-workflow-caller-inputs.mjs')
+    unchangedCallers = readUnchangedCallers(process.cwd(), process.env.BASE_SHA)
+  }
+  const classification = classifyPrJobs(changedFiles, {
     allowMobileCiTools: process.argv.includes('--mobile-ci-tools'),
-    allowDaemonInitTestSupport: process.argv.includes('--daemon-init-test-support')
+    allowDaemonInitTestSupport: process.argv.includes('--daemon-init-test-support'),
+    unchangedCallers
   })
   for (const [name, value] of Object.entries(classification)) {
     process.stdout.write(`${name}=${value ? 'true' : 'false'}\n`)

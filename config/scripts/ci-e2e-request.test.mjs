@@ -200,6 +200,13 @@ it('reuses only a complete, unexpired build from this repository’s own manual 
     expect(await find(...refused), JSON.stringify(refused)).toBeNull()
   }
   expect(await findReusableBuild('', env, api(artifact(name)), now)).toBeNull()
+
+  const olderWorkflow = { ...trusted, head_sha: sourceSha }
+  const rerun = (of, run = olderWorkflow) =>
+    findReusableBuild('key', { ...env, RERUN_OF: of }, api(artifact(name), run), now)
+  expect(await rerun('7')).toEqual({ artifactId: 50, runId: 7 })
+  expect(await rerun('8')).toBeNull()
+  expect(await rerun('7', { ...olderWorkflow, run_attempt: 2 })).toBeNull()
 })
 
 it('stops only for an earlier identical request that runs or passed', async () => {

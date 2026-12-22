@@ -1,0 +1,67 @@
+name: Unit result reuse (shadow)
+
+on:
+  workflow_call:
+    inputs:
+      fingerprint_artifact_id:
+        description: This run's unit input fingerprints; empty skips the review.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # Shadow only: it reads results after every required test ran and can't change a verdict.
+  result_reuse:
+    name: shadow review of reusable passes
+    if: ${{ !cancelled() && inputs.fingerprint_artifact_id != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    env:
+      RECORD: unit-results-pr-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            config/scripts/ci-unit-result-reuse.mjs
+            config/scripts/ci-actions-api.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Find this pull request's earlier results
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node config/scripts/ci-unit-result-reuse.mjs find "$RECORD"
+      - uses: actions/download-artifact@v8
+        if: steps.previous.outputs.artifact_id != ''
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.previous.outputs.artifact_id }}
+          run-id: ${{ steps.previous.outputs.run_id }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: previous/
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ inputs.fingerprint_artifact_id }}
+          path: fingerprints/
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: unit-shard-node-*-attempt-${{ github.run_attempt }}
+          path: unit-evidence/
+      - name: Compare results with what reuse would have skipped
+        run: node config/scripts/ci-unit-result-reuse.mjs review fingerprints/unit-fingerprints.json unit-evidence previous reuse
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.RECORD }}
+          path: reuse/unit-results.json
+          retention-days: 14
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unit-reuse-review-attempt-${{ github.run_attempt }}
+          path: reuse/unit-reuse-review.json
+          retention-days: 30
