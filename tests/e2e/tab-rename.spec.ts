@@ -330,7 +330,9 @@ test.describe('Tab Rename (Inline)', () => {
     const tabs = tabIds.map((id) =>
       quirkyPage.locator(`[data-testid="sortable-tab"][data-tab-id="${id}"]`)
     )
-    await expect(tabs[2]!).toBeVisible()
+    for (const [index, title] of ['Tab 1', 'Neighbor 2', 'Neighbor 3'].entries()) {
+      await expect(tabs[index]!).toContainText(title)
+    }
     const before = await Promise.all(
       tabs.map((tab) => tab.evaluate((element) => element.getBoundingClientRect().width))
     )
