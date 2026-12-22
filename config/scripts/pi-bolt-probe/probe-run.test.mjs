@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -23,6 +24,19 @@ import { findPiBolt, runProbe } from './run-pi-bolt-probe.mjs'
 import { startStandin } from './standin-model.mjs'
 
 const VERSION_LINE = 'Pi-Bolt 1.6.0, Pi 1.10.0, darwin-arm64, JIT off'
+const COMMAND_PATH = path.join(import.meta.dirname, 'run-pi-bolt-probe.mjs')
+
+const psFailure = vi.hoisted(() => ({ matches: null }))
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal()
+  const { promisify } = await import('node:util')
+  const execFile = (...args) => actual.execFile(...args)
+  execFile[promisify.custom] = (file, args, options) =>
+    file === '/bin/ps' && psFailure.matches?.(args)
+      ? Promise.reject(new Error('ps failed'))
+      : promisify(actual.execFile)(file, args, options)
+  return { ...actual, execFile }
+})
 
 let directory
 beforeEach(() => {
@@ -34,9 +48,10 @@ afterEach(() => {
 })
 
 /** A stand-in for the program: answers RPC lines and records how it was started. */
-function fakePiBolt({ versionLine = VERSION_LINE, stubborn = false } = {}) {
+function fakePiBolt({ versionLine = VERSION_LINE, stubborn = false, settles = true } = {}) {
   const command = path.join(directory, 'pi-bolt')
   const record = path.join(directory, 'started.json')
+  const termRecord = path.join(directory, 'got-sigterm')
   const lateRecord = path.join(directory, 'late-pid')
   writeFileSync(
     command,
@@ -64,7 +79,7 @@ fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({
 const send = (record) => process.stdout.write(JSON.stringify(record) + '\\n')
 const stubborn = ${stubborn}
 if (stubborn) {
-  process.on('SIGTERM', () => {})
+  process.on('SIGTERM', () => fs.writeFileSync(${JSON.stringify(termRecord)}, ''))
   setInterval(() => {}, 1000)
 }
 let buffer = ''
@@ -91,7 +106,7 @@ process.stdin.on('data', (chunk) => {
     } else if (type === 'prompt') {
       const handled = message.startsWith('/')
       reply({ success: true, data: { disposition: handled ? 'handled' : 'started' } })
-      if (!handled) {
+      if (!handled && ${settles}) {
         setTimeout(() => send({ type: 'agent_settled' }), 20)
       }
     } else {
@@ -108,7 +123,8 @@ process.stdin.on('end', () => {
   return {
     command,
     started: () => JSON.parse(readFileSync(record, 'utf8')),
-    latePid: () => Number(readFileSync(lateRecord, 'utf8'))
+    latePid: () => Number(readFileSync(lateRecord, 'utf8')),
+    gotSigterm: () => existsSync(termRecord)
   }
 }
 
@@ -118,6 +134,37 @@ const isAlive = (pid) => {
     return true
   } catch {
     return false
+  }
+}
+
+const killIfAlive = (pid) => {
+  if (isAlive(pid)) {
+    process.kill(pid, 'SIGKILL')
+  }
+}
+
+/** The real command, run against a fake pi-bolt. */
+function startCommand(options) {
+  const fake = fakePiBolt({ versionLine: 'Pi-Bolt 0.0.0, Pi 0.0.0', ...options })
+  // the search path holds only the fake, so the command can never reach a real pi-bolt
+  const child = spawn(process.execPath, [COMMAND_PATH], {
+    env: { PATH: directory, HOME: directory, TMPDIR: directory },
+    stdio: 'ignore'
+  })
+  const exited = new Promise((resolve) => {
+    child.once('exit', (code, signal) => resolve({ code, signal }))
+  })
+  return {
+    fake,
+    child,
+    exited,
+    piBoltStarted: () => vi.waitFor(() => fake.started(), { timeout: 10_000 }),
+    kill() {
+      child.kill('SIGKILL')
+      const { pid, childPid } = fake.started()
+      killIfAlive(pid)
+      killIfAlive(childPid)
+    }
   }
 }
 
@@ -237,6 +284,75 @@ describe('running checks', () => {
     expect(roots.some(existsSync)).toBe(false)
   })
 
+  it('runs no further check once interrupted', async () => {
+    const interrupt = new AbortController()
+    const ran = []
+    let root
+    const first = check(({ workspace }) => {
+      ran.push('first')
+      root = workspace.root
+      interrupt.abort()
+      return new Promise(() => {})
+    })
+    const second = check(async () => {
+      ran.push('second')
+      return { status: 'works' }
+    })
+
+    await expect(
+      runChecks([first, second], {
+        command: 'unused',
+        timeLimits: { local: 200, claude: 200 },
+        signal: interrupt.signal
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(ran).toEqual(['first'])
+    expect(existsSync(root)).toBe(false)
+  })
+
+  it.each([
+    ['any process', () => true],
+    ['environments', (args) => args.includes('-Eww')]
+  ])('finishes stopping and warns when ps cannot list %s', async (_name, matches) => {
+    const fake = fakePiBolt()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      const result = await outcomeOf(
+        async (context) => {
+          const pi = await context.startPiBolt({ model: 'claude' })
+          psFailure.matches = matches
+          await pi.stop()
+          return { status: 'works' }
+        },
+        { model: 'claude' },
+        { command: fake.command }
+      )
+
+      expect(result).toMatchObject({ status: 'works' })
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('may still be running'))
+      expect(isAlive(fake.started().pid)).toBe(false)
+    } finally {
+      psFailure.matches = null
+      warn.mockRestore()
+      killIfAlive(fake.started().childPid)
+    }
+  })
+
+  it('starts nothing for a check that has already ended', async () => {
+    let context
+    await outcomeOf(async (given) => {
+      context = given
+      return { status: 'works' }
+    })
+
+    await expect(context.startStandin(() => ({}))).rejects.toThrow('already ended')
+    await expect(context.startPiBolt({ model: 'claude' })).rejects.toThrow('already ended')
+  })
+})
+
+// finding a tool in its own process group needs the macOS `ps -Eww`
+describe.runIf(process.platform === 'darwin')('macOS process cleanup', () => {
   it.each([
     ['times out', () => new Promise(() => {})],
     [
@@ -249,6 +365,7 @@ describe('running checks', () => {
     'stops everything it started when a check %s',
     async (_name, finish) => {
       const fake = fakePiBolt({ stubborn: true })
+      const warn = vi.spyOn(console, 'warn')
       let root
       let url
 
@@ -269,6 +386,8 @@ describe('running checks', () => {
       await vi.waitFor(() => expect([pid, childPid].filter(isAlive)).toEqual([]))
       await expect(fetch(url)).rejects.toThrow()
       expect(existsSync(root)).toBe(false)
+      expect(warn).not.toHaveBeenCalled()
+      warn.mockRestore()
     },
     20_000
   )
@@ -304,15 +423,17 @@ describe('running checks', () => {
     }
   })
 
-  it('starts nothing for a check that has already ended', async () => {
-    let context
-    await outcomeOf(async (given) => {
-      context = given
-      return { status: 'works' }
-    })
+  it('stops a running tool when the command is interrupted', async () => {
+    const run = startCommand({ settles: false })
 
-    await expect(context.startStandin(() => ({}))).rejects.toThrow('already ended')
-    await expect(context.startPiBolt({ model: 'claude' })).rejects.toThrow('already ended')
+    try {
+      await run.piBoltStarted()
+      run.child.kill('SIGINT')
+      await run.exited
+      await vi.waitFor(() => expect(isAlive(run.fake.started().childPid)).toBe(false))
+    } finally {
+      run.kill()
+    }
   })
 })
 
@@ -554,5 +675,54 @@ describe('the command', () => {
 
     expect(result).toMatchObject({ exitCode: 1, saved: [] })
     expect(result.output).toContain('Results not saved')
+  })
+
+  it('installs no signal handlers when imported', async () => {
+    const count = () => process.listenerCount('SIGINT') + process.listenerCount('SIGTERM')
+    const before = count()
+
+    vi.resetModules()
+    await import('./run-pi-bolt-probe.mjs')
+
+    expect(count()).toBe(before)
+  })
+
+  it.each([
+    ['SIGINT', 130],
+    ['SIGTERM', 143]
+  ])('on %s cleans up, saves nothing and exits %i', async (signal, code) => {
+    const run = startCommand({ settles: false })
+    const saved = path.join(import.meta.dirname, 'results', '0.0.0.json')
+
+    try {
+      await run.piBoltStarted()
+      run.child.kill(signal)
+
+      await expect(run.exited).resolves.toEqual({ code, signal: null })
+      expect(readdirSync(directory).filter((name) => name.startsWith('pi-bolt-probe-'))).toEqual([])
+      expect(existsSync(saved)).toBe(false)
+      await vi.waitFor(() => expect(isAlive(run.fake.started().pid)).toBe(false))
+    } finally {
+      run.kill()
+      rmSync(saved, { force: true })
+    }
+  })
+
+  it('exits at once on a second signal', async () => {
+    const run = startCommand({ settles: false, stubborn: true })
+
+    try {
+      await run.piBoltStarted()
+      run.child.kill('SIGINT')
+      // cleanup is under way once it has asked pi-bolt to stop
+      await vi.waitFor(() => expect(run.fake.gotSigterm()).toBe(true))
+      run.child.kill('SIGINT')
+
+      await expect(run.exited).resolves.toEqual({ code: 130, signal: null })
+      // only a finished cleanup would have killed a pi-bolt that ignores SIGTERM
+      expect(isAlive(run.fake.started().pid)).toBe(true)
+    } finally {
+      run.kill()
+    }
   })
 })

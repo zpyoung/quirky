@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CHECK_IDS,
   allChecksWork,
@@ -17,11 +17,33 @@ const versions = { piBoltVersion: '1.6.0', piVersion: '1.10.0' }
 const works = (id) => ({ id, title: id, model: 'stand-in', status: 'works' })
 const resultsWith = (...checks) => buildResults({ ...versions, checks })
 
+const failing = vi.hoisted(() => ({ step: null }))
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    writeFileSync(file, data, options) {
+      if (failing.step !== 'write') {
+        return actual.writeFileSync(file, data, options)
+      }
+      actual.writeFileSync(file, data.slice(0, 10), options)
+      throw new Error('disk full')
+    },
+    renameSync(from, to) {
+      if (failing.step === 'rename') {
+        throw new Error('disk full')
+      }
+      return actual.renameSync(from, to)
+    }
+  }
+})
+
 let directory
 beforeEach(() => {
   directory = mkdtempSync(path.join(tmpdir(), 'probe-results-test-'))
 })
 afterEach(() => {
+  failing.step = null
   rmSync(directory, { recursive: true, force: true })
 })
 
@@ -131,6 +153,18 @@ describe('results file', () => {
     expect(JSON.parse(first)).toEqual(resultsWith(works('versions')))
     expect(first.endsWith('\n')).toBe(true)
     expect(readdirSync(directory).sort()).toEqual(['1.5.0.json', '1.6.0.json'])
+  })
+
+  it.each(['write', 'rename'])('keeps the previous file when the %s fails', (step) => {
+    const file = saveResults(resultsWith(works('versions')), { directory, ...identity })
+    const previous = readFileSync(file, 'utf8')
+    failing.step = step
+
+    expect(() => saveResults(resultsWith(works('block-edit')), { directory, ...identity })).toThrow(
+      'disk full'
+    )
+    expect(readFileSync(file, 'utf8')).toBe(previous)
+    expect(readdirSync(directory)).toEqual(['1.6.0.json'])
   })
 
   it.each([

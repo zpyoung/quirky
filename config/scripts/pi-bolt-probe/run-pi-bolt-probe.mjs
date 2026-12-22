@@ -30,7 +30,8 @@ export async function runProbe({
   resultsDir = path.join(import.meta.dirname, 'results'),
   print = console.log,
   homeDir,
-  userName
+  userName,
+  signal
 } = {}) {
   if (!command) {
     print(
@@ -43,7 +44,17 @@ export async function runProbe({
     print("Couldn't read both versions from `pi-bolt --version`.")
     return 2
   }
-  const results = buildResults({ ...versions, checks: await runChecks(checks, { command }) })
+  let outcomes
+  try {
+    outcomes = await runChecks(checks, { command, signal })
+  } catch (error) {
+    if (!signal?.aborted) {
+      throw error
+    }
+    print('Interrupted. No results were saved.')
+    return 1
+  }
+  const results = buildResults({ ...versions, checks: outcomes })
   print(formatSummary(results))
   try {
     const file = saveResults(results, { directory: resultsDir, homeDir, userName })
@@ -55,6 +66,26 @@ export async function runProbe({
   return allChecksWork(results) ? 0 : 1
 }
 
+async function runAsCommand() {
+  const interrupt = new AbortController()
+  let interruptedCode
+  for (const [name, code] of Object.entries({ SIGINT: 130, SIGTERM: 143 })) {
+    process.on(name, () => {
+      if (interruptedCode) {
+        process.exit(code)
+      }
+      interruptedCode = code
+      interrupt.abort()
+    })
+  }
+  const exitCode = await runProbe({ signal: interrupt.signal })
+  if (interruptedCode) {
+    // the abandoned check can still hold timers that would keep node alive
+    process.exit(interruptedCode)
+  }
+  process.exitCode = exitCode
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  process.exitCode = await runProbe()
+  await runAsCommand()
 }

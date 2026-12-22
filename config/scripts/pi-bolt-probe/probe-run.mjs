@@ -224,16 +224,25 @@ function errorOutcome(error) {
   }
 }
 
-async function runCheck(check, command, timeLimits) {
+async function runCheck(check, command, timeLimits, signal) {
   const { context, close } = createCheckContext(command, check)
   const isClaude = check.model === 'claude'
   const limitMs = timeLimits[isClaude ? 'claude' : 'local']
   let timer
+  let interrupt
   try {
     const expired = new Promise((resolve) => {
       timer = setTimeout(() => resolve(timedOutOutcome(isClaude, limitMs)), limitMs)
     })
-    const outcome = await Promise.race([Promise.resolve().then(() => check.run(context)), expired])
+    const interrupted = new Promise((resolve) => {
+      interrupt = resolve
+      signal?.addEventListener('abort', interrupt)
+    })
+    const outcome = await Promise.race([
+      Promise.resolve().then(() => check.run(context)),
+      expired,
+      interrupted
+    ])
     return OUTCOME_STATUSES.includes(outcome?.status)
       ? outcome
       : errorOutcome(new Error('the check reported no outcome'))
@@ -241,6 +250,7 @@ async function runCheck(check, command, timeLimits) {
     return errorOutcome(error)
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', interrupt)
     await close()
   }
 }
@@ -260,12 +270,15 @@ async function runCheck(check, command, timeLimits) {
  * variables (undefined removes one).
  *
  * Everything started through `context` is stopped and the workspace removed when the check ends.
+ * Aborting `signal` ends the current check the same way, then rejects with the abort reason.
  */
-export async function runChecks(checks, { command, timeLimits = TIME_LIMITS_MS }) {
+export async function runChecks(checks, { command, timeLimits = TIME_LIMITS_MS, signal }) {
   const results = []
   for (const check of checks) {
+    signal?.throwIfAborted()
     const { id, title, model } = check
-    results.push({ id, title, model, ...(await runCheck(check, command, timeLimits)) })
+    results.push({ id, title, model, ...(await runCheck(check, command, timeLimits, signal)) })
   }
+  signal?.throwIfAborted()
   return results
 }
