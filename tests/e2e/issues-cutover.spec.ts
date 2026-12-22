@@ -6,6 +6,7 @@ import { captureIssuePanel } from './helpers/issues-pilot'
 import { prepareLegacyTracker } from './helpers/legacy-tracker-profile'
 import { expect, test } from './helpers/quirky-app'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
+import type { Page } from '@stablyai/playwright-test'
 
 const pluginKey = 'quirky.issues'
 const repoId = 'demo-project'
@@ -37,13 +38,17 @@ process.stdout.write('\\x1b[?2004h\\x1b[2J\\x1b[HReady\\r\\n> \\x1b[?25h')
 test.skip(!present, 'Optional tracker package is absent')
 test.use({
   seedTestRepo: false,
-  quirkyAppExtraEnv: { PATH: [agentDirectory, process.env.PATH ?? ''].join(delimiter) },
-  profileSetup: {
-    prepare: async (directory) => {
+  quirkyAppExtraEnv: { PATH: [agentDirectory, process.env.PATH ?? ''].join(delimiter) }
+})
+test.afterAll(() => rm(agentDirectory, { recursive: true, force: true }))
+
+function legacyProfile(version: 1 | 2) {
+  return {
+    prepare: async (directory: string) => {
       if (!present) {
         return
       }
-      await prepareLegacyTracker(directory, projectKey)
+      await prepareLegacyTracker(directory, projectKey, version)
       repo = createSeededTestRepo({ publishPath: false })
       const file = join(directory, 'quirky-data.json')
       const profile = JSON.parse(await readFile(file, 'utf8'))
@@ -59,15 +64,9 @@ test.use({
       await writeFile(file, JSON.stringify(profile))
     }
   }
-})
+}
 
-test('grants a project in Settings, imports the old tracker and starts an agent on an old issue', async ({
-  quirkyPage: page,
-  registerPostElectronShutdownCleanup
-}) => {
-  test.setTimeout(300000)
-  registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
-  registerPostElectronShutdownCleanup(() => rm(agentDirectory, { recursive: true, force: true }))
+async function grantAndOpenImportedIssue(page: Page) {
   await page
     .locator(`[role="option"][data-worktree-id^="${repoId}::"]`)
     .first()
@@ -115,38 +114,66 @@ test('grants a project in Settings, imports the old tracker and starts an agent 
   await click(/ARC-41.*Review the archive/)
   await expect(frame.getByText('Recorded before import')).toBeVisible()
 
-  await click('Start work…')
-  const dialog = frame.getByRole('dialog', { name: 'Start work on ARC-41' })
-  await expect(dialog.getByLabel('Agent', { exact: true })).toHaveValue('opencode', {
-    timeout: 30000
+  return { frame, click }
+}
+
+test.describe('an old tracker at schema version 2, as real profiles have it', () => {
+  test.use({ profileSetup: legacyProfile(2) })
+
+  test('grants a project in Settings, imports the old tracker and starts an agent on an old issue', async ({
+    quirkyPage: page,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+    const { frame, click } = await grantAndOpenImportedIssue(page)
+
+    await click('Start work…')
+    const dialog = frame.getByRole('dialog', { name: 'Start work on ARC-41' })
+    await expect(dialog.getByLabel('Agent', { exact: true })).toHaveValue('opencode', {
+      timeout: 30000
+    })
+    await expect(dialog.getByLabel('New worktree')).toBeChecked()
+    await expect(dialog.getByLabel('Prompt', { exact: true })).toHaveValue(
+      /^Work on ARC-41: Review the archive/
+    )
+    await dialog.getByLabel('Worktree', { exact: true }).fill('arc-41-review')
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await captureIssuePanel(page, cdp, 'issues-start-agent')
+      await dialog.getByRole('button', { name: 'Start', exact: true }).dispatchEvent('click')
+      // The dialog keeps checking while the worktree is created and the agent boots.
+      await expect(dialog).toHaveCount(0, { timeout: 150000 })
+      // The list keeps its own copy of the marker, hidden behind the open issue.
+      await expect(
+        frame.getByRole('region', { name: 'Issue details' }).getByText('opencode working')
+      ).toBeVisible({ timeout: 15000 })
+      await expect(frame.getByText(/did not receive the prompt/)).toHaveCount(0)
+      await captureIssuePanel(page, cdp, 'issues-agent-working')
+    } finally {
+      await cdp.detach()
+    }
+    const started = () =>
+      page.evaluate((id) => {
+        const trees = window.__store!.getState().worktreesByRepo[id] ?? []
+        return trees.filter((tree) => tree.branch?.endsWith('arc-41-review')).length
+      }, repoId)
+    await expect.poll(started, { timeout: 30000 }).toBe(1)
+    const prompt = () => readFile(received, 'utf8').catch(() => '')
+    await expect.poll(prompt, { timeout: 30000 }).toContain('Work on ARC-41: Review the archive')
+    expect((await prompt()).split('Work on ARC-41').length - 1).toBe(1)
   })
-  await expect(dialog.getByLabel('New worktree')).toBeChecked()
-  await expect(dialog.getByLabel('Prompt', { exact: true })).toHaveValue(
-    /^Work on ARC-41: Review the archive/
-  )
-  await dialog.getByLabel('Worktree', { exact: true }).fill('arc-41-review')
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    await captureIssuePanel(page, cdp, 'issues-start-agent')
-    await dialog.getByRole('button', { name: 'Start', exact: true }).dispatchEvent('click')
-    // The dialog keeps checking while the worktree is created and the agent boots.
-    await expect(dialog).toHaveCount(0, { timeout: 150000 })
-    // The list keeps its own copy of the marker, hidden behind the open issue.
-    await expect(
-      frame.getByRole('region', { name: 'Issue details' }).getByText('opencode working')
-    ).toBeVisible({ timeout: 15000 })
-    await expect(frame.getByText(/did not receive the prompt/)).toHaveCount(0)
-    await captureIssuePanel(page, cdp, 'issues-agent-working')
-  } finally {
-    await cdp.detach()
-  }
-  const started = () =>
-    page.evaluate((id) => {
-      const trees = window.__store!.getState().worktreesByRepo[id] ?? []
-      return trees.filter((tree) => tree.branch?.endsWith('arc-41-review')).length
-    }, repoId)
-  await expect.poll(started, { timeout: 30000 }).toBe(1)
-  const prompt = () => readFile(received, 'utf8').catch(() => '')
-  await expect.poll(prompt, { timeout: 30000 }).toContain('Work on ARC-41: Review the archive')
-  expect((await prompt()).split('Work on ARC-41').length - 1).toBe(1)
+})
+
+test.describe('an old tracker still at schema version 1', () => {
+  test.use({ profileSetup: legacyProfile(1) })
+
+  test('is upgraded privately and imported', async ({
+    quirkyPage: page,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+    await grantAndOpenImportedIssue(page)
+  })
 })
