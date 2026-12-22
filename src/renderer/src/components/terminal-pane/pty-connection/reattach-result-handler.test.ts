@@ -329,6 +329,64 @@ describe('handleReattachResult park-reveal snapshot verdict', () => {
   })
 })
 
+/**
+ * `handleReattachResult` holds the only `success` settle in the recovery state
+ * machine. Without it every attempt stays `pending` until the 31s settlement
+ * bound ages out, so the entire "observed success" half of the gate — the thing
+ * that distinguishes this design from the counting budget it replaces — can be
+ * deleted with no other test noticing.
+ *
+ * Placement is load-bearing too. Settling at the `authoritativeReattachGeneration`
+ * bump instead would mark a failure path (`reattach returned no PTY id`) as a
+ * success and reopen the loop, so the negative cases below are as important as
+ * the positive one.
+ */
+describe('handleReattachResult recovery settle', () => {
+  /** A local pane reattaching outside a park reveal. */
+  function localBag() {
+    const bag = buildParkRevealSession({ mountFollowsTerminalPark: false })
+    bag.transport.getPtyId = () => 'pty-1'
+    return bag
+  }
+
+  it('reports success once the attach payload is authoritative', async () => {
+    const { session } = localBag()
+
+    await session.handleReattachResult({ id: 'pty-1', isReattach: true })
+
+    expect(session.settlePaneAttachAttempt).toHaveBeenCalledWith('success')
+  })
+
+  it('does not report success for a reattach that returned no PTY id', async () => {
+    // Settling this as success would clear the ledger the cold restore is about
+    // to replace, and the chain would restart.
+    const bag = localBag()
+    bag.transport.getPtyId = () => null
+
+    await bag.session.handleReattachResult(undefined, null)
+
+    expect(bag.session.settlePaneAttachAttempt).not.toHaveBeenCalledWith('success')
+    expect(bag.session.startFreshColdRestoreAgentResume).toHaveBeenCalledOnce()
+  })
+
+  it('does not report success for an expired session', async () => {
+    const { session } = localBag()
+
+    await session.handleReattachResult({ id: 'pty-1', sessionExpired: true }, 'pty-old')
+
+    expect(session.settlePaneAttachAttempt).not.toHaveBeenCalledWith('success')
+  })
+
+  it('does not report success for a superseded transport', async () => {
+    const bag = localBag()
+    bag.paneTransports.clear()
+
+    await bag.session.handleReattachResult({ id: 'pty-1', isReattach: true })
+
+    expect(bag.session.settlePaneAttachAttempt).not.toHaveBeenCalled()
+  })
+})
+
 // Retiring an empty reattach converges only locally: a remote disconnect() closes this viewer's
 // stream, so the resume would re-land on the same live host PTY and loop.
 describe('handleReattachResult empty reattach under a hibernation note', () => {

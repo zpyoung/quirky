@@ -1,6 +1,6 @@
-import { bindPtyConnectionTestMocks } from './pty-connection-mocks.spec'
-import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { expect } from 'vitest'
 import { flushAsyncTicks } from './pty-connection-test-async'
+import { installPaneConnectionSuite, type PaneSuite } from './pty-connection-pane-suite-fixture'
 import {
   createMockTransport,
   createPane,
@@ -9,30 +9,22 @@ import {
   type MockPane,
   type MockTransport
 } from './pty-connection-test-pane-fixtures'
-import { buildPaneConnectionDeps, type PaneConnectionDeps } from './pty-connection-test-deps'
-import { createInitialStoreState } from './pty-connection-test-store-fixtures'
-import type { StoreState } from './pty-connection-test-store-state'
-import {
-  installTerminalTestGlobals,
-  restoreTerminalTestGlobals
-} from './pty-connection-test-environment'
+import type { PaneConnectionDeps } from './pty-connection-test-deps'
 import { connectMockPanePty } from './pty-connection-test-connect-mock-pane'
 import type { PtyModelRestoreReason } from '../../../../shared/pty-model-restore-marker'
 import type { PtyDataMeta } from './pty-dispatcher'
 import type { PanePtyBinding } from './pty-connection/pane-pty-binding'
 
-// Shared visible-pane driver for the hidden-restore flood/unhide suites (STA-4869).
-
-let mockStoreState: StoreState
-let transportFactoryQueue: MockTransport[] = []
-let createdTransportOptions: Record<string, unknown>[] = []
-let storeSubscribers: ((state: StoreState) => void)[] = []
+// Shared pane driver for the hidden-restore suites (STA-4869).
 
 export const PTY_ID = 'pty-id'
 export const BANNER_FRAGMENT = 'main recovery was unavailable'
 // One char over HIDDEN_OUTPUT_RESTORE_PENDING_CHARS (512KB): the queue discards
 // its whole backlog and latches overflow.
 export const OVERFLOW_CHUNK = 'o'.repeat(512 * 1024 + 1)
+// Overruns the renderer's 2MB hidden background queue: the bytes exist only in
+// the authority's buffer afterwards, which is what reveal has to reconcile.
+export const HIDDEN_FLOOD = 'x'.repeat(2 * 1024 * 1024 + 1)
 
 export type MainSnapshot = {
   data: string
@@ -52,70 +44,101 @@ export type PaneDrive = {
   disposable: PanePtyBinding
   deliver: (data: string, seq?: number, meta?: PtyDataMeta) => void
   setVisible: (visible: boolean) => void
+  setOutputPaused: (paused: boolean, dropsReported?: boolean) => void
+  reportPausedOutputDropped: () => void
   writtenChunks: () => string[]
+  written: () => string
+}
+
+let suite: PaneSuite
+
+export function installHiddenRestoreSuite(seed?: (suite: PaneSuite) => void): PaneSuite {
+  suite = installPaneConnectionSuite(seed)
+  return suite
 }
 
 export function installHiddenRestoreFloodSuiteHooks(mainHiddenGate = false): void {
-  beforeEach(async () => {
-    vi.resetModules()
-    vi.clearAllMocks()
-    transportFactoryQueue = []
-    createdTransportOptions = []
-    storeSubscribers = []
-    mockStoreState = createInitialStoreState(() => mockStoreState)
-    if (mainHiddenGate) {
-      mockStoreState.settings = {
-        ...mockStoreState.settings,
-        terminalMainSideEffectAuthority: true
-      }
-    }
-    bindPtyConnectionTestMocks({
-      getState: () => mockStoreState,
-      getTransportQueue: () => transportFactoryQueue,
-      getTransportOptions: () => createdTransportOptions,
-      getStoreSubscribers: () => storeSubscribers,
-      setStoreSubscribers: (subscribers) => {
-        storeSubscribers = subscribers
-      }
-    })
-    await installTerminalTestGlobals()
-  })
-
-  afterEach(async () => {
-    await restoreTerminalTestGlobals()
-  })
+  installHiddenRestoreSuite(mainHiddenGate ? enableMainHiddenGate : undefined)
 }
 
-export async function connectVisiblePane(ptyId = PTY_ID): Promise<PaneDrive> {
+export function enableMainHiddenGate(target: PaneSuite): void {
+  target.state.settings = { ...target.state.settings, terminalMainSideEffectAuthority: true }
+}
+
+export type PaneDriveOptions = {
+  ptyId?: string
+  deps?: Record<string, unknown>
+  configure?: (transport: MockTransport) => void
+  pane?: MockPane
+  paneCount?: number
+  activePaneId?: number
+}
+
+export async function connectDrive(options: PaneDriveOptions = {}): Promise<PaneDrive> {
+  const ptyId = options.ptyId ?? PTY_ID
   const transport = createMockTransport(ptyId)
-  const captured: {
-    current: ((data: string, meta?: PtyDataMeta) => void) | null
-  } = { current: null }
+  options.configure?.(transport)
+  let captured: ConnectCallbacks | undefined
   transport.connect.mockImplementation(async ({ callbacks }: { callbacks?: ConnectCallbacks }) => {
-    captured.current = callbacks?.onData ?? null
+    captured = callbacks
     return ptyId
   })
-  transportFactoryQueue.push(transport)
-  const pane = createPane(1)
-  const deps = buildPaneConnectionDeps(() => mockStoreState, {
-    ...(ptyId === PTY_ID ? {} : { tabId: ptyId }),
-    isVisibleRef: { current: true }
-  })
-  const disposable = await connectMockPanePty(pane, createManager(1), deps)
+  suite.queue(transport)
+  const pane = options.pane ?? createPane(1)
+  const deps = suite.deps({ isVisibleRef: { current: true }, ...options.deps })
+  const disposable = await connectMockPanePty(
+    pane,
+    createManager(options.paneCount, options.activePaneId),
+    deps
+  )
   await flushAsyncTicks(6)
-  expect(captured.current).not.toBeNull()
+  expect(captured?.onData).toBeDefined()
+  const writtenChunks = (): string[] => pane.terminal.write.mock.calls.map(([data]) => String(data))
   return {
     pane,
     transport,
     deps,
     disposable,
     deliver: (data, seq, meta) =>
-      captured.current?.(data, { seq, rawLength: data.length, ...meta }),
+      captured?.onData?.(data, { seq, rawLength: data.length, ...meta }),
     setVisible: (visible) => {
       deps.isVisibleRef.current = visible
     },
-    writtenChunks: () => pane.terminal.write.mock.calls.map(([data]) => String(data))
+    setOutputPaused: (paused, dropsReported) =>
+      captured?.onOutputPauseChanged?.(paused, true, dropsReported),
+    reportPausedOutputDropped: () => captured?.onPausedOutputDropped?.(),
+    writtenChunks,
+    written: () => writtenChunks().join('')
   }
+}
+
+export function connectVisiblePane(ptyId = PTY_ID): Promise<PaneDrive> {
+  return connectDrive({ ptyId, deps: ptyId === PTY_ID ? {} : { tabId: ptyId } })
+}
+
+export type Disclosure = {
+  bannerWrites: number
+  markerWrites: number
+  disclosedOrRecovered: boolean
+}
+
+export function observeDisclosure(drive: PaneDrive, marker: string): Disclosure {
+  const bannerWrites = drive.writtenChunks().filter((data) => data.includes(BANNER_FRAGMENT)).length
+  const markerWrites = drive.written().split(marker).length - 1
+  return {
+    bannerWrites,
+    markerWrites,
+    disclosedOrRecovered: bannerWrites > 0 || markerWrites === 1
+  }
+}
+
+/** Every retained byte is reconciled at most once, and never dropped silently. */
+export function expectDisclosedOrRecovered(disclosure: Disclosure): void {
+  expect(disclosure.markerWrites).toBeLessThanOrEqual(1)
+  expect(
+    disclosure.disclosedOrRecovered,
+    `hidden output was neither reconciled nor disclosed: ${JSON.stringify(disclosure)}`
+  ).toBe(true)
 }
 
 export async function announceMainDrop(
