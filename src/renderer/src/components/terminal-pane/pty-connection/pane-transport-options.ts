@@ -42,7 +42,13 @@ function mainStartOwnsInput(session: ConnectPanePtySession, state: AppState): bo
   const tab = state.tabsByWorktree[session.deps.worktreeId]?.find(
     ({ id }) => id === session.deps.tabId
   )
-  return !tab || tab.launchAgent !== undefined || tab.agentLaunchPane !== undefined
+  return (
+    !tab ||
+    tab.launchAgent !== undefined ||
+    tab.agentLaunchPane !== undefined ||
+    // a saved terminal's screen may belong to a shell this start replaces
+    Boolean(session.deps.restoredPtyIdByLeafId?.[session.pane.leafId])
+  )
 }
 
 /** The spawn/attach options a pane hands its PTY transport. */

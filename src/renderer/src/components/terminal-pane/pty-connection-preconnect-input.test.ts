@@ -199,6 +199,21 @@ describe('connectPanePty pre-connect input', () => {
     binding.dispose()
   })
 
+  it('drops keys for a saved terminal main is starting again', async () => {
+    mockStoreState.tabsByWorktree = { 'wt-1': [{ id: 'tab-1', ptyId: null }] }
+    mockStoreState.terminalPaneStartsByPaneKey = {
+      [makePaneKey('tab-1', leafIdForPane(1))]: { status: 'starting' }
+    }
+    transportFactoryQueue.push(createMockTransport())
+
+    const binding = connectPlainPane({
+      restoredPtyIdByLeafId: { [leafIdForPane(1)]: 'pty-old' }
+    })
+
+    expect(createdTransportOptions[0]?.bufferInputUntilConnect).toBeUndefined()
+    binding.dispose()
+  })
+
   it('stops releasing held keys once a resume source lands before the first bind', async () => {
     transportFactoryQueue.push(createMockTransport())
 

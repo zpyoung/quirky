@@ -128,7 +128,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       const connectGeneration = advancePtyLifecycle()
       pendingConnectGeneration = connectGeneration
       try {
-        return await connectIpcPty(options, {
+        const result = await connectIpcPty(options, {
           transportOptions: opts,
           handlers,
           isDestroyed: () => destroyed || lifecycleGeneration !== connectGeneration,
@@ -143,6 +143,15 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
           setCallbacks,
           getCallbacks: () => storedCallbacks
         })
+        if (
+          options.sessionId &&
+          lifecycleGeneration === connectGeneration &&
+          typeof result === 'object' &&
+          (result.coldRestore || result.sessionExpired)
+        ) {
+          dropPreconnectInput('a new shell replaced the one on screen')
+        }
+        return result
       } finally {
         if (pendingConnectGeneration === connectGeneration) {
           pendingConnectGeneration = null

@@ -235,6 +235,24 @@ describe('remote reattach type-ahead', () => {
     }
   )
 
+  it('drops typing at a restored screen whose saved id names no remote terminal', async () => {
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    const transport = createRemoteRuntimePtyTransport('env-1', {
+      worktreeId: 'wt-1',
+      bufferInputUntilConnect: true
+    })
+    transport.sendInput('make deploy', 'driving')
+    const connecting = transport.connect({ url: '', sessionId: 'pty-host-1', callbacks: {} })
+    transport.sendInput('\r', 'driving')
+    await connecting
+    await completeAttach()
+    // A key typed on the new screen proves everything held ahead of it has settled.
+    expect(transport.sendInput('pwd', 'driving')).toBe(true)
+    await vi.waitFor(() => expect(inputFrameTexts().join('')).toMatch(/pwd$/))
+    expect(inputFrameTexts().join('')).toBe('pwd')
+    transport.destroy?.()
+  })
+
   it.each(['attach', 'disconnect', 'detach', 'destroy'] as const)(
     'drops input and settles accepted writes on %s before a late reattach',
     async (action) => {

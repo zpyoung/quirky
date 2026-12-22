@@ -3366,7 +3366,7 @@ export function createRemoteRuntimePtyTransport(
     }
     const restored = restoredInputEndpoint(options.sessionId)
     const expected =
-      !restored && opts.bufferInputUntilConnect && newPaneMayTakeTyping()
+      !options.sessionId && opts.bufferInputUntilConnect && newPaneMayTakeTyping()
         ? recoveryInputHold.expectNewTerminal(newPaneMayTakeTyping)
         : recoveryInputHold.expect(restored)
     let result: PtyConnectResult | undefined
