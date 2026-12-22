@@ -3351,7 +3351,12 @@ export function createRemoteRuntimePtyTransport(
     return sendUnacknowledgedInput(data, true)
   }
 
-  // Why: typing on a restored screen reaches its original terminal only, never a fresh create.
+  /** False once startup work owns the pane, so typing must not run ahead of it. */
+  function newPaneMayTakeTyping(): boolean {
+    return opts.releasePreconnectInput?.() ?? true
+  }
+
+  // Why: typing on a restored screen reaches its original terminal only; a new pane's reaches the one it creates.
   async function connectHoldingRestoredInput(
     options: Parameters<PtyTransport['connect']>[0],
     replay = false
@@ -3360,10 +3365,9 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
     }
     const restored = restoredInputEndpoint(options.sessionId)
-    const mayTakeTyping = (): boolean => opts.releasePreconnectInput?.() ?? true
     const expected =
-      !restored && opts.bufferInputUntilConnect && mayTakeTyping()
-        ? recoveryInputHold.expectNewTerminal(mayTakeTyping)
+      !restored && opts.bufferInputUntilConnect && newPaneMayTakeTyping()
+        ? recoveryInputHold.expectNewTerminal(newPaneMayTakeTyping)
         : recoveryInputHold.expect(restored)
     let result: PtyConnectResult | undefined
     try {
@@ -3692,7 +3696,15 @@ export function createRemoteRuntimePtyTransport(
 
     attach(options) {
       settleSignInConnectWait()
-      recoveryInputHold.expect(null)
+      // Why: a server's new terminal is drawn before this attach, so keys typed at it are for the terminal named here.
+      const shown =
+        opts.bufferInputUntilConnect && newPaneMayTakeTyping()
+          ? restoredInputEndpoint(options.existingPtyId)
+          : null
+      const expected = recoveryInputHold.expect(shown)
+      if (shown) {
+        recoveryInputHold.settleExpectation(expected, shown)
+      }
       attachPane(options, false)
     },
 
