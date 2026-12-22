@@ -7,21 +7,21 @@ import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
 import { PLUGIN_AGENT_DRIVERS } from '../../../shared/plugins/plugin-agent-manifest'
 
 /**
- * What each host last listed about its plugin agents. Names and drivers are also stored, so a chat
- * stays named, and shows the right permission mode, after its plugin is turned off or removed and
- * before a host answers. Built-in agents are not here: every build knows them.
+ * What each host last listed about its plugin agents. Names and drivers are also stored per host, so
+ * a chat stays named, and shows the right permission mode, after its plugin is turned off or removed
+ * and before a host answers. Built-in agents are not here: every build knows them.
  */
 
 export type PluginAgentPresentation = { name: string; iconUrl?: string }
 
 const NAMES_STORAGE_KEY = 'quirky:pluginAgentNames:v1'
-const DRIVERS_STORAGE_KEY = 'quirky:pluginAgentDrivers:v1'
+const DRIVERS_STORAGE_KEY = 'quirky:pluginAgentDrivers:v2'
 const listed = new Map<string, ReadonlyMap<string, AgentSessionRegisteredAgent>>()
 const listeners = new Set<() => void>()
 let version = 0
 const parsed = new Map<string, { raw: string; entries: ReadonlyMap<string, string> }>()
 
-function nameKey(executionHostId: string, agent: string): string {
+function hostAgentKey(executionHostId: string, agent: string): string {
   return `${executionHostId}\u0000${agent}`
 }
 
@@ -66,20 +66,26 @@ function storeEntries(storageKey: string, updates: readonly (readonly [string, s
 
 // A driver decides which permission modes a chat may show, so it is noted as soon as a row is read
 // and kept: a reload must not offer a mode the driver can't honor while the host has yet to answer.
-function noteDrivers(rows: readonly AgentSessionRegisteredAgent[]): void {
+function noteDrivers(executionHostId: string, rows: readonly AgentSessionRegisteredAgent[]): void {
   const drivers = rows.flatMap((row) => {
     const driver = row.fullAccessOnly ? 'pi-rpc' : row.driver
     return driver ? [[row.agent, driver] as const] : []
   })
-  drivers.forEach(([agent, driver]) => notePluginAgentPermissionDriver(agent, driver))
-  storeEntries(DRIVERS_STORAGE_KEY, drivers)
+  drivers.forEach(([agent, driver]) =>
+    notePluginAgentPermissionDriver(agent, driver, executionHostId)
+  )
+  storeEntries(
+    DRIVERS_STORAGE_KEY,
+    drivers.map(([agent, driver]) => [hostAgentKey(executionHostId, agent), driver] as const)
+  )
 }
 
 function restoreDrivers(): void {
-  for (const [agent, driver] of storedEntries(DRIVERS_STORAGE_KEY)) {
+  for (const [key, driver] of storedEntries(DRIVERS_STORAGE_KEY)) {
+    const [executionHostId, agent] = key.split('\u0000')
     const known = PLUGIN_AGENT_DRIVERS.find((candidate) => candidate === driver)
-    if (known) {
-      notePluginAgentPermissionDriver(agent, known)
+    if (agent && known) {
+      notePluginAgentPermissionDriver(agent, known, executionHostId)
     }
   }
 }
@@ -99,11 +105,11 @@ export function recordHostPluginAgents(
     return
   }
   listed.set(executionHostId, new Map(rows.map((row) => [row.agent, row])))
-  noteDrivers(rows)
+  noteDrivers(executionHostId, rows)
   storeEntries(
     NAMES_STORAGE_KEY,
     rows.flatMap((row) =>
-      row.displayName ? [[nameKey(executionHostId, row.agent), row.displayName] as const] : []
+      row.displayName ? [[hostAgentKey(executionHostId, row.agent), row.displayName] as const] : []
     )
   )
   publish()
@@ -128,7 +134,7 @@ function listedRow(
 
 function storedName(agent: string, executionHostId: string | undefined): string | undefined {
   const names = storedEntries(NAMES_STORAGE_KEY)
-  const here = names.get(nameKey(executionHostId ?? LOCAL_EXECUTION_HOST_ID, agent))
+  const here = names.get(hostAgentKey(executionHostId ?? LOCAL_EXECUTION_HOST_ID, agent))
   if (here !== undefined || executionHostId !== undefined) {
     return here
   }

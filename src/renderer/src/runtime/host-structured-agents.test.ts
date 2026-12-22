@@ -55,7 +55,9 @@ import {
   hostStructuredAgentsReadFailed,
   loadHostStructuredAgents,
   noteHostStructuredAgentsRevision,
-  resetHostStructuredAgentsForTests
+  relearnHostStructuredAgents,
+  resetHostStructuredAgentsForTests,
+  retainHostStructuredAgents
 } from './host-structured-agents'
 import { installHostStructuredAgentsSync } from './host-structured-agents-sync'
 
@@ -267,5 +269,97 @@ describe('a roster revision', () => {
 
     await vi.waitFor(() => expect(pairedReads()).toBe(2))
     stop()
+  })
+})
+
+describe('a failed read', () => {
+  const PAIRED = 'runtime:env-1'
+  const unreachable = () => mocks.callRuntimeRpc.mockRejectedValue(new Error('host unreachable'))
+  const reads = () => mocks.callRuntimeRpc.mock.calls.length
+
+  afterEach(() => {
+    resetHostStructuredAgentsForTests()
+    vi.useRealTimers()
+  })
+
+  it('is made again when the host announces the same revision again', async () => {
+    mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('host unreachable'))
+    await noteHostStructuredAgentsRevision('local', REGISTERED, null, 3)
+    await noteHostStructuredAgentsRevision('local', REGISTERED, null, 3)
+    await noteHostStructuredAgentsRevision('local', REGISTERED, null, 3)
+
+    expect(reads()).toBe(2)
+    expect(agentIds('local')).toEqual(['claude', 'grok'])
+  })
+
+  it('is made again by itself, less often each time and at least once a minute', async () => {
+    vi.useFakeTimers()
+    unreachable()
+    await loadHostStructuredAgents('local', REGISTERED, null)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(reads()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reads()).toBe(2)
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(reads()).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reads()).toBe(3)
+
+    await vi.advanceTimersByTimeAsync(600_000)
+    const before = reads()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(reads()).toBe(before + 1)
+
+    mocks.callRuntimeRpc.mockResolvedValue(GROK_LIST)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(agentIds('local')).toEqual(['claude', 'grok'])
+    const settled = reads()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(reads()).toBe(settled)
+  })
+
+  it('is never made beside a read that is already out', async () => {
+    vi.useFakeTimers()
+    mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('host unreachable'))
+    await loadHostStructuredAgents('local', REGISTERED, null)
+    const answer = Promise.withResolvers<unknown>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(answer.promise)
+    const out = loadHostStructuredAgents('local', REGISTERED, null)
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(reads()).toBe(2)
+
+    answer.resolve(GROK_LIST)
+    await out
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(reads()).toBe(2)
+  })
+
+  it('waits for contact with a paired host, and ends with its pairing', async () => {
+    vi.useFakeTimers()
+    unreachable()
+    setStatuses(new Map([['env-1', pairedStatus('rt-1', REGISTERED)]]))
+    await loadHostStructuredAgents(PAIRED, REGISTERED, 'rt-1')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(reads()).toBe(2)
+
+    setStatuses(new Map([['env-1', { status: null, checkedAt: 2 }]]))
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(reads()).toBe(2)
+
+    setStatuses(new Map([['env-1', pairedStatus('rt-1', REGISTERED)]]))
+    await loadHostStructuredAgents(PAIRED, REGISTERED, 'rt-1')
+    retainHostStructuredAgents(new Set(['local']))
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(reads()).toBe(3)
+  })
+
+  it('is not hidden by an older list when a launch asks again', async () => {
+    await loadHostStructuredAgents('local', REGISTERED, null)
+    mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('host unreachable'))
+    await noteHostStructuredAgentsRevision('local', REGISTERED, null, 2)
+    await relearnHostStructuredAgents('local', REGISTERED, undefined)
+    await relearnHostStructuredAgents('local', REGISTERED, undefined)
+
+    expect(reads()).toBe(3)
   })
 })

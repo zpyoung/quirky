@@ -16,7 +16,7 @@ vi.mock('@/lib/structured-agent-session-draft-launch', () => ({
   switchStructuredDraftEngine: mocks.switchDraft
 }))
 vi.mock('@/lib/structured-agent-session-launch-label', () => ({
-  structuredAgentLabel: (agent: string) => agent
+  structuredAgentLabel: (agent: string, host?: string) => `${agent} on ${host}`
 }))
 vi.mock('@/lib/structured-agent-session-launch-registry', () => ({
   useStructuredAgentSessionLaunchDraft: () => true
@@ -33,15 +33,16 @@ vi.mock('./use-host-harness-catalog', () => ({
   })
 }))
 
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { useChatEngineChoice } from './use-chat-engine-choice'
 
 const PLUGIN = 'pi-bolt-p0123456789'
-const choose = (agent: string) =>
+const choose = (agent: string, target: RuntimeClientTarget = { kind: 'local' }) =>
   renderHook(() =>
     useChatEngineChoice({
       sessionId: 'session-1',
       agent,
-      target: { kind: 'local' },
+      target,
       worktreeId: 'wt-1',
       isVisible: true
     })
@@ -63,5 +64,18 @@ describe("an unsent chat whose engine can't run", () => {
     choose('codex')
 
     expect(mocks.switchDraft).toHaveBeenCalledWith(expect.objectContaining({ engine: 'claude' }))
+  })
+})
+
+describe('the engine names', () => {
+  it("are the chat's own host's", () => {
+    const paired = choose(PLUGIN, { kind: 'environment', environmentId: 'env-1' })
+
+    expect(paired.engineChoice.engines.map((engine) => engine.label)).toContain(
+      `${PLUGIN} on runtime:env-1`
+    )
+    expect(choose(PLUGIN).engineChoice.engines.map((engine) => engine.label)).toContain(
+      `${PLUGIN} on local`
+    )
   })
 })

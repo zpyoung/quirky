@@ -34,14 +34,14 @@ export function rowTitle(row: NewTabAgentMenuRow): string {
     ? translate(
         'auto.components.tab.bar.QuickLaunchButton.ec2adf093e',
         'Launch {{value0}} in a new terminal',
-        { value0: structuredAgentLabel(row.agent) }
+        { value0: structuredAgentLabel(row.agent, row.executionHostId) }
       )
     : translate('auto.components.tab.bar.QuickLaunchButton.startNewChat', 'Start a new chat')
 }
 
 export function rowLabel(row: NewTabAgentMenuRow): string {
   return row.kind === 'terminal'
-    ? structuredAgentLabel(row.agent)
+    ? structuredAgentLabel(row.agent, row.executionHostId)
     : translate('auto.components.tab.bar.QuickLaunchButton.chatRow', 'Chat')
 }
 
@@ -53,7 +53,7 @@ export function chatRowHint(row: Extract<NewTabAgentMenuRow, { kind: 'chat' }>):
       'No engine installed'
     )
   }
-  const engine = structuredAgentLabel(row.engine)
+  const engine = structuredAgentLabel(row.engine, row.executionHostId)
   return row.model ? `${engine} · ${row.model}` : engine
 }
 

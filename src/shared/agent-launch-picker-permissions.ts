@@ -16,8 +16,13 @@ const LAUNCH_MODE_LABELS: Readonly<Record<string, string>> = {
   'full-access': 'Full access'
 }
 
-export function launchPermissionChoices(agent: TuiAgent, chat: boolean, autoSupported: boolean) {
-  const support = chat ? agentChatPermissionModes(agent) : null
+export function launchPermissionChoices(
+  agent: TuiAgent,
+  chat: boolean,
+  autoSupported: boolean,
+  executionHostId?: string
+) {
+  const support = chat ? agentChatPermissionModes(agent, executionHostId) : null
   const values = chat
     ? support && offeredChatPermissionModes(support, autoSupported)
     : isClaude(agent)

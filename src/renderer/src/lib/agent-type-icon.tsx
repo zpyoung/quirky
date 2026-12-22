@@ -9,13 +9,15 @@ import { PluginAgentIcon } from './plugin-agent-icon'
 /** Status-row icon: known agents get their brand icon, any other OSC 7501 program its first letter. */
 export function AgentTypeIcon({
   agentType,
+  executionHostId,
   size = 14
 }: {
   agentType: AgentType | null | undefined
+  executionHostId?: string
   size?: number
 }): React.JSX.Element {
   if (isPluginAgentId(agentType)) {
-    return <PluginAgentIcon agent={agentType} size={size} />
+    return <PluginAgentIcon agent={agentType} executionHostId={executionHostId} size={size} />
   }
   const iconAgent = agentTypeToIconAgent(agentType)
   if (iconAgent) {

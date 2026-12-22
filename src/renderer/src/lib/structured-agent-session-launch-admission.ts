@@ -65,19 +65,27 @@ const NOT_DELIVERED_NOTIFIED: StructuredPromptDeliveryResult = {
   failureNotified: true
 }
 
-function notifyExplicitChatFailure(agent: StructuredAgentId, reason?: string): void {
+function notifyExplicitChatFailure(
+  agent: StructuredAgentId,
+  executionHostId: ExecutionHostId,
+  reason?: string
+): void {
   toast.error(
     translate(
       'auto.components.tab.bar.QuickLaunchButton.chatUnavailableAfterSelection',
       "Couldn't start a {{value0}} chat.",
-      { value0: structuredAgentLabel(agent) }
+      { value0: structuredAgentLabel(agent, executionHostId) }
     ),
     { description: structuredChatUnavailableText(reason) }
   )
 }
 
-export function notifyHostDeclined(agent: StructuredAgentId, explain = true): void {
-  const agentLabel = structuredAgentLabel(agent)
+export function notifyHostDeclined(
+  agent: StructuredAgentId,
+  executionHostId: ExecutionHostId,
+  explain = true
+): void {
+  const agentLabel = structuredAgentLabel(agent, executionHostId)
   toast.info(
     translate(
       'components.native-chat.structuredSessionHostDeclined',
@@ -110,7 +118,7 @@ function notifyHostUnreachable(agent: StructuredAgentId, executionHostId: Execut
       description: translate(
         'components.native-chat.structuredSessionHostUnreachableDescription',
         'Quirky did not open a {{value0}} chat. Check the connection to the server and try again.',
-        { value0: structuredAgentLabel(agent) }
+        { value0: structuredAgentLabel(agent, executionHostId) }
       )
     }
   )
@@ -196,7 +204,7 @@ export function beginHostAdmittedStructuredLaunch(args: {
   // and its chat says why instead.
   const failBeforeSurface = (error: unknown, reason?: string): StructuredAgentLaunchSettlement => {
     if (plan.requestedSurface === 'chat' && !admitted) {
-      notifyExplicitChatFailure(plan.agent, reason)
+      notifyExplicitChatFailure(plan.agent, args.executionHostId, reason)
       resolveDelivery(NOT_DELIVERED_NOTIFIED)
       return { kind: 'failed', error, notified: true }
     }
@@ -243,7 +251,7 @@ export function beginHostAdmittedStructuredLaunch(args: {
         }
         const terminal = await args.onHostDeclined(args.target)
         if (paired && terminal.opened) {
-          notifyHostDeclined(plan.agent)
+          notifyHostDeclined(plan.agent, args.executionHostId)
         }
         void (
           terminal.promptDeliveryResult ??
@@ -260,7 +268,7 @@ export function beginHostAdmittedStructuredLaunch(args: {
         return { kind: 'cancelled', sessionId: null }
       }
       if (permission.kind !== 'allowed') {
-        notifyHostPermissionRefused(plan.agent, permission.kind)
+        notifyHostPermissionRefused(plan.agent, permission.kind, args.executionHostId)
         resolveDelivery({ delivered: false, failureNotified: true })
         return {
           kind: 'failed',

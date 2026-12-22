@@ -47,11 +47,12 @@ export function orderTabLaunchAgents(
 
 export function buildTabAgentLaunchOptions(
   agents: readonly StructuredAgentId[],
-  commandOverrides: Partial<Record<TuiAgent, string>> = {}
+  commandOverrides: Partial<Record<TuiAgent, string>> = {},
+  executionHostId?: string
 ): TabAgentLaunchOption[] {
   return agents.map((agent) => {
     const entry = isTuiAgent(agent) ? getCatalogEntry(agent) : null
-    const label = structuredAgentLabel(agent)
+    const label = structuredAgentLabel(agent, executionHostId)
     const aliases = new Set<string>([
       normalizeAgentAlias(agent),
       normalizeAgentAlias(label),
@@ -90,7 +91,8 @@ export function buildTabAgentLaunchOptionsFromRows(
 ): TabAgentLaunchOption[] {
   return rows.map((row) => {
     const agent = rowAgent(row)
-    const base = buildTabAgentLaunchOptions([agent], commandOverrides)[0]
+    const executionHostId = row.kind === 'chat-unavailable' ? undefined : row.executionHostId
+    const base = buildTabAgentLaunchOptions([agent], commandOverrides, executionHostId)[0]
     return {
       ...base,
       agent,

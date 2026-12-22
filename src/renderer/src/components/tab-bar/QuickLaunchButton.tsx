@@ -231,7 +231,7 @@ export function NewWorkflowMenuItems({
   if (!served || target === null || !row || row.engine === null) {
     return null
   }
-  const label = structuredAgentLabel(row.engine)
+  const label = structuredAgentLabel(row.engine, row.executionHostId)
   return (
     <>
       <DropdownMenuSeparator />
@@ -242,7 +242,7 @@ export function NewWorkflowMenuItems({
           disabled={disabled}
           onSelect={() => runLaunch({ ...row, workflowCommand: workflow.slashCommand })}
         >
-          <ChatProviderIcon engine={row.engine!} size={14} />
+          <ChatProviderIcon engine={row.engine!} executionHostId={row.executionHostId} size={14} />
           <span className="flex-1">
             {workflow.title} · {label}
           </span>

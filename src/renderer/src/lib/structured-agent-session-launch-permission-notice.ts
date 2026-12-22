@@ -35,9 +35,10 @@ export function hostPermissionRefusedText(
 
 export function notifyHostPermissionRefused(
   agent: StructuredAgentId,
-  kind: 'refused' | 'unverified'
+  kind: 'refused' | 'unverified',
+  executionHostId: string
 ): void {
-  const agentLabel = structuredAgentLabel(agent)
+  const agentLabel = structuredAgentLabel(agent, executionHostId)
   toast.error(
     translate(
       'components.native-chat.hostPermission.launchRefused',
@@ -48,7 +49,7 @@ export function notifyHostPermissionRefused(
       description: hostPermissionRefusedText(
         agentLabel,
         kind,
-        newChatPermissionModeForSettings(agent, useAppStore.getState().settings)
+        newChatPermissionModeForSettings(agent, useAppStore.getState().settings, executionHostId)
       )
     }
   )

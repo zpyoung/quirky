@@ -44,6 +44,7 @@ import { LaunchPickerSummary, launchPickerAgentLabel } from './AgentLaunchPicker
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
 import { isAgentPickerQueryTooLarge, searchAgentPickerEntries } from '@/lib/agent-picker-search'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { translate } from '@/i18n/i18n'
 
 export type AgentLaunchPick = {
@@ -154,6 +155,7 @@ export default function AgentLaunchPicker({
   const active = open ? draft : value
   const agent = agentOf(active)
   const chat = active.agent === 'chat'
+  const executionHostId = executionHostIdForStructuredTarget(host.runtimeTarget)
   const openAccounts = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const usingOldHost = optionsDisabled || host.optionsDisabled || host.needsServerUpdate
@@ -194,13 +196,16 @@ export default function AgentLaunchPicker({
   const defaultMode =
     agent &&
     (chat
-      ? newChatPermissionModeForSettings(agent, host.localSettings)
+      ? newChatPermissionModeForSettings(agent, host.localSettings, executionHostId)
       : terminalLaunchPermissionMode(agent, cliArgs))
   const requestedMode = active.overrides?.optionValues?.permissionMode
   const modeChoices = agent
-    ? launchPermissionChoices(agent, chat, modelState.current?.supportsAutoMode === true).filter(
-        ({ value: choice }) => target?.kind !== 'runtime' || choice !== 'full-access'
-      )
+    ? launchPermissionChoices(
+        agent,
+        chat,
+        modelState.current?.supportsAutoMode === true,
+        executionHostId
+      ).filter(({ value: choice }) => target?.kind !== 'runtime' || choice !== 'full-access')
     : []
   const mode = typeof requestedMode === 'string' ? requestedMode : defaultMode || undefined
   const permissionRows =
