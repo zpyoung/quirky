@@ -4,7 +4,7 @@ import { openRepoFile } from './editor-tab-fixture'
 
 const searchStateOf = (store: ReturnType<typeof createEditorStore>) =>
   store.getState().fileSearchStateByWorktree['wt-1']
-const staleResults = { files: [], totalMatches: 1, truncated: false }
+const staleResults = () => ({ files: [], totalMatches: 1, truncated: false })
 
 describe('createEditorSlice right sidebar state', () => {
   it('queues and safely consumes explicit editor focus requests', () => {
@@ -121,7 +121,7 @@ describe('createEditorSlice right sidebar state', () => {
     store.setState({ activeWorktreeId: 'wt-1' })
     store.getState().updateFileSearchState('wt-1', {
       query: 'needle',
-      results: staleResults
+      results: staleResults()
     })
 
     store.getState().showRightSidebarSearch()
@@ -132,7 +132,7 @@ describe('createEditorSlice right sidebar state', () => {
     expect(store.getState().rightSidebarExplorerViewByWorktree).toEqual({ 'wt-1': 'files' })
     expect(searchStateOf(store)).toMatchObject({
       query: 'needle',
-      results: staleResults,
+      results: staleResults(),
       focusRequestId: 1
     })
     expect(searchStateOf(store)?.seedRequestId).toBeUndefined()
@@ -170,7 +170,7 @@ describe('createEditorSlice right sidebar state', () => {
     const store = createEditorStore()
     store.getState().updateFileSearchState('wt-1', {
       query: 'needle',
-      results: staleResults
+      results: staleResults()
     })
 
     store.getState().showRightSidebarSearch({ includePattern: 'src/**' })
@@ -302,7 +302,7 @@ describe('createEditorSlice file search seed state', () => {
       ...options,
       query: 'old',
       includePattern: '*.ts',
-      results: staleResults,
+      results: staleResults(),
       loading: true,
       collapsedFiles: new Set(['/repo/file.ts'])
     })

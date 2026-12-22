@@ -258,7 +258,7 @@ function openBrowserTab(store: ReturnType<typeof createEditorStore>): void {
 describe('createEditorSlice state cleared by closing', () => {
   it('stores the destination file path with the reveal payload', () => {
     const store = createEditorStore()
-    store.getState().setPendingEditorReveal(REVEAL)
+    store.getState().setPendingEditorReveal({ ...REVEAL })
     expect(store.getState().pendingEditorReveal).toEqual(REVEAL)
   })
 

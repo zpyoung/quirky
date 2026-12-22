@@ -111,13 +111,19 @@ describe('createEditorSlice conflict status reconciliation', () => {
 
   it('keeps the capped state sticky until a complete result recovers', () => {
     const store = createEditorStore()
-    setStatus(store, 'unknown', cappedListing.entries, cappedListing)
+    setStatus(store, 'unknown', cappedListing.entries, cappedListing, 'wt-huge')
 
-    expect(store.getState().gitStatusHugeByWorktree['wt-1']).toEqual({ limit: 1 })
+    expect(store.getState().gitStatusHugeByWorktree['wt-huge']).toEqual({ limit: 1 })
 
-    setStatus(store, 'unknown', [{ path: 'src/index.ts', status: 'modified', area: 'unstaged' }])
+    setStatus(
+      store,
+      'unknown',
+      [{ path: 'src/index.ts', status: 'modified', area: 'unstaged' }],
+      {},
+      'wt-huge'
+    )
 
-    expect(store.getState().gitStatusHugeByWorktree['wt-1']).toBeUndefined()
+    expect(store.getState().gitStatusHugeByWorktree['wt-huge']).toBeUndefined()
   })
 
   it('keeps the last known changes while git status cannot be read', () => {
@@ -139,24 +145,24 @@ describe('createEditorSlice conflict status reconciliation', () => {
 
   it('preserves omitted conflict state when a capped result is incomplete', () => {
     const store = createEditorStore()
-    store.getState().trackConflictPath('wt-1', conflictEntry.path, conflictEntry.conflictKind)
-    store.getState().openConflictFile('wt-1', '/repo', conflictEntry, 'typescript')
-    setStatus(store, 'merge', [conflictEntry])
+    store.getState().trackConflictPath('wt-huge', conflictEntry.path, conflictEntry.conflictKind)
+    store.getState().openConflictFile('wt-huge', '/repo', conflictEntry, 'typescript')
+    setStatus(store, 'merge', [conflictEntry], {}, 'wt-huge')
 
-    setStatus(store, 'unknown', cappedListing.entries, cappedListing)
+    setStatus(store, 'unknown', cappedListing.entries, cappedListing, 'wt-huge')
 
-    expect(store.getState().trackedConflictPathsByWorktree['wt-1']).toEqual({
+    expect(store.getState().trackedConflictPathsByWorktree['wt-huge']).toEqual({
       'src/conflict.ts': 'both_modified'
     })
-    expect(store.getState().gitConflictOperationByWorktree['wt-1']).toBe('merge')
+    expect(store.getState().gitConflictOperationByWorktree['wt-huge']).toBe('merge')
     expect(
       store.getState().openFiles.find((file) => file.relativePath === 'src/conflict.ts')?.conflict
     ).toMatchObject({ conflictKind: 'both_modified', conflictStatus: 'unresolved' })
 
-    setStatus(store, 'unknown', [])
+    setStatus(store, 'unknown', [], {}, 'wt-huge')
 
-    expect(store.getState().trackedConflictPathsByWorktree['wt-1']).toEqual({})
-    expect(store.getState().gitConflictOperationByWorktree['wt-1']).toBe('unknown')
+    expect(store.getState().trackedConflictPathsByWorktree['wt-huge']).toEqual({})
+    expect(store.getState().gitConflictOperationByWorktree['wt-huge']).toBe('unknown')
   })
 
   it('treats a blank git status HEAD as unknown without invalidating branch compare', () => {
@@ -207,7 +213,7 @@ describe('createEditorSlice conflict status reconciliation', () => {
       expect(changesOf(store)).toEqual([])
       expect(store.getState().gitBranchCompareRequestKeyByWorktree['wt-1']).toBe('req-refresh')
 
-      finishCompare(store, 'req-refresh', fresh, [file])
+      finishCompare(store, 'req-refresh', fresh, [{ ...file }])
 
       expect(summaryOf(store)).toEqual(fresh)
       expect(changesOf(store)).toEqual([file])
@@ -431,7 +437,7 @@ describe('createEditorSlice conflict status reconciliation', () => {
       area: 'unstaged'
     }
 
-    setStatus(store, 'unknown', [aborted])
+    setStatus(store, 'unknown', [{ ...aborted }])
 
     expect(store.getState().gitStatusByWorktree['wt-1']).toEqual([aborted])
     expect(store.getState().trackedConflictPathsByWorktree['wt-1']).toEqual({})
@@ -472,7 +478,7 @@ describe('createEditorSlice branch line total', () => {
     { name: 'stores an exact zero total rather than treating it as absent', total: lineTotal(0, 0) }
   ])('$name', ({ total }) => {
     const store = createEditorStore()
-    publish(store, total)
+    publish(store, { ...total })
     expect(totalOf(store)).toEqual(total)
   })
 
@@ -601,7 +607,7 @@ describe('createEditorSlice branch line total', () => {
     publish(store, { ...lineTotal(24, 3), [split]: was })
     const before = store.getState()
 
-    publish(store, { ...lineTotal(24, 3), [split]: now })
+    publish(store, { ...lineTotal(24, 3), [split]: { ...now } })
 
     expect(store.getState()).not.toBe(before)
     expect(totalOf(store)?.[split]).toEqual(now)

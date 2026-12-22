@@ -18,12 +18,14 @@ const openGuideDiffPreview = (store: EditorStore) =>
 const overrides = [
   {
     record: 'editorViewMode' as const,
+    closed: 'app.ts',
     value: 'changes',
     set: (store: EditorStore, id: string) => store.getState().setEditorViewMode(id, 'changes'),
     reset: (store: EditorStore, id: string) => store.getState().setEditorViewMode(id, 'edit')
   },
   {
     record: 'markdownFrontmatterVisible' as const,
+    closed: 'notes.md',
     value: false,
     set: (store: EditorStore, id: string) =>
       store.getState().setMarkdownFrontmatterVisible(id, false),
@@ -32,6 +34,7 @@ const overrides = [
   },
   {
     record: 'markdownTableOfContentsVisible' as const,
+    closed: 'notes.md',
     value: true,
     set: (store: EditorStore, id: string) =>
       store.getState().setMarkdownTableOfContentsVisible(id, true),
@@ -40,6 +43,7 @@ const overrides = [
   },
   {
     record: 'markdownRichModeSizeOverride' as const,
+    closed: 'notes.md',
     value: true,
     set: (store: EditorStore, id: string) =>
       store.getState().setMarkdownRichModeSizeOverride(id, true),
@@ -48,7 +52,7 @@ const overrides = [
   }
 ]
 
-describe.each(overrides)('createEditorSlice $record', ({ record, value, set, reset }) => {
+describe.each(overrides)('createEditorSlice $record', ({ record, closed, value, set, reset }) => {
   it('stores an explicit entry keyed by fileId and deletes it on reset to the default', () => {
     const store = createEditorStore()
     set(store, NOTES)
@@ -69,10 +73,10 @@ describe.each(overrides)('createEditorSlice $record', ({ record, value, set, res
 
   it('drops the entry when the file is closed', () => {
     const store = createEditorStore()
-    openRepoFile(store, 'notes.md')
-    set(store, NOTES)
+    const id = openRepoFile(store, closed)
+    set(store, id)
 
-    store.getState().closeFile(NOTES)
+    store.getState().closeFile(id)
 
     expect(store.getState()[record]).toEqual({})
   })

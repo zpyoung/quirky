@@ -194,7 +194,7 @@ describe('opening and patching a check-details tab', () => {
     const store = createEditorTabsStore()
 
     store.getState().openCheckRunDetails('wt-1', 'repo:old', githubCheck, pending)
-    store.getState().openCheckRunDetails('wt-1', 'repo:new', githubCheck, pending)
+    store.getState().openCheckRunDetails('wt-1', 'repo:new', githubCheck, { ...pending })
     store.getState().patchOpenCheckRunDetails('wt-1', 'repo:old', githubCheck, {
       ...idle,
       error: 'stale request failed'

@@ -81,7 +81,7 @@ describe('createEditorSlice combined diff exclusions', () => {
       changed('src/staged.ts', 'staged'),
       { path: 'src/new.ts', status: 'untracked', area: 'untracked' }
     ]
-    const store = storeWithStatus(entries, 'unknown')
+    const store = storeWithStatus([...entries], 'unknown')
     store.getState().openAllDiffs('wt-1', '/repo')
 
     expectFirstFile(store, {
