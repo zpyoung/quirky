@@ -4,8 +4,9 @@ import { quoteStartupArg, tokenizeStartupCommand } from './tui-agent-startup-she
 import { tuiAgentArgsBypassPermissions } from './tui-agent-launch-defaults'
 import { AUTO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
 import type { TuiAgent } from './tui-agent'
+import type { StructuredAgentId } from './agent-session-provider-handle'
 
-function isClaude(agent: TuiAgent): boolean {
+function isClaude(agent: StructuredAgentId): boolean {
   return agent === 'claude' || agent === 'claude-agent-teams'
 }
 const LAUNCH_MODE_LABELS: Readonly<Record<string, string>> = {
@@ -17,7 +18,7 @@ const LAUNCH_MODE_LABELS: Readonly<Record<string, string>> = {
 }
 
 export function launchPermissionChoices(
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   chat: boolean,
   autoSupported: boolean,
   executionHostId?: string

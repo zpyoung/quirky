@@ -169,6 +169,32 @@ test.describe('plugin agent chats', () => {
     }
   })
 
+  // oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+  test('start a chat on a computer whose only agent is Pi-Bolt', async ({}, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn()
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await closeSettings(page)
+
+      const chat = await openNewChat(page, async (launcher) => {
+        const engines = launcher.getByRole('radiogroup', { name: 'Chat engine' })
+        await expect(engines.getByRole('radio', { name: /^Pi-Bolt/ })).toBeVisible()
+        await capture(page, testInfo, 'new-agent-only-pi-bolt')
+      })
+      await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible()
+      await send(page, chat, 'hello from quirky')
+      await expectReply(chat, 'Stand-in reply to: hello from quirky')
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
   test('a newly allowed agent is asked for its models', async ({ claudeStub }, testInfo) => {
     test.setTimeout(180_000)
     const standIn = createPiBoltStandIn()
