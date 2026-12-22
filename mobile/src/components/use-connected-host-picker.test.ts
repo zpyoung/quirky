@@ -1,6 +1,6 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountHook, type MountedHook } from '../test-support/mounted-react'
 import type { HostProfile } from '../transport/types'
 import { useConnectedHostPicker } from './use-connected-host-picker'
 
@@ -20,34 +20,17 @@ const laptop = host('laptop', 'Laptop', 'wss://laptop.example.com/mobile')
 const server = host('server', 'Server', 'wss://ssh.example.com/mobile')
 
 describe('useConnectedHostPicker', () => {
-  let renderer: ReactTestRenderer | null = null
-  const handle: { current: ReturnType<typeof useConnectedHostPicker> | null } = { current: null }
-
-  function Harness(props: { hosts: HostProfile[] }) {
-    handle.current = useConnectedHostPicker(props.hosts)
-    return null
-  }
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    handle.current = null
-  })
+  let hook: MountedHook<HostProfile[], ReturnType<typeof useConnectedHostPicker>>
 
   function render(hosts: HostProfile[]) {
-    act(() => {
-      renderer = create(createElement(Harness, { hosts }))
-    })
-    return (next: HostProfile[]) =>
-      act(() => renderer!.update(createElement(Harness, { hosts: next })))
+    hook = mountHook(useConnectedHostPicker, hosts)
+    return hook.rerender
   }
 
-  function picker() {
-    return handle.current!.pickerProps
-  }
+  const picker = () => hook.current.pickerProps
 
   function pickHost(action: (hostId: string) => void, hosts?: HostProfile[]) {
-    act(() => handle.current!.pickHost(action, hosts))
+    act(() => hook.current.pickHost(action, hosts))
   }
 
   it('runs the action on the only offered host without a picker', () => {

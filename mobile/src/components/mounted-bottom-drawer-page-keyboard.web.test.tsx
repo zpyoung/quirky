@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 
 // The page's module graph: react-native-web's own `Keyboard` (no `metrics`, an inert
 // `addListener`) and the web sibling of the keyboard seam, as the page bundler resolves them.
@@ -29,38 +30,16 @@ vi.mock(
   async () => await import('../platform/keyboard-occlusion.web')
 )
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 })
-}))
-vi.mock('react-native-gesture-handler', () => {
-  const chain: Record<string, unknown> = {}
-  for (const method of [
-    'activeOffsetY',
-    'simultaneousWithExternalGesture',
-    'onBegin',
-    'onUpdate',
-    'onEnd'
-  ]) {
-    chain[method] = () => chain
-  }
-  return {
-    Gesture: { Pan: () => chain, Native: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
-})
+vi.mock('react-native-safe-area-context', async () =>
+  (await import('../test-support/native-module-stubs')).safeAreaStub({ top: 24 })
+)
 vi.mock('react-native-reanimated', async () => {
   const React = await import('react')
+  const stubs = await import('../test-support/native-module-stubs')
   return {
-    default: { View: 'AnimatedView', ScrollView: 'AnimatedScrollView' },
+    ...stubs.reanimatedStub(),
     useSharedValue: (initial: number) => React.useRef({ value: initial }).current,
-    useAnimatedStyle: (style: () => object) => style(),
-    useAnimatedScrollHandler: () => () => {},
-    withSpring: (to: number) => to,
-    withTiming: (to: number) => to,
-    runOnJS: (fn: () => void) => fn,
-    interpolate: () => 0,
-    Extrapolation: { CLAMP: 'clamp' }
+    useAnimatedStyle: (style: () => object) => style()
   }
 })
 
@@ -76,20 +55,16 @@ function setWindowHeight(height: number): void {
 }
 
 function renderSheet(fillAvailable = true): ReactTestRenderer {
-  let renderer!: ReactTestRenderer
-  act(() => {
-    renderer = create(
-      <MountedBottomDrawer
-        visible
-        fillAvailable={fillAvailable}
-        onClose={() => {}}
-        onHidden={() => {}}
-      >
-        {null}
-      </MountedBottomDrawer>
-    )
-  })
-  return renderer
+  return mountTree(
+    <MountedBottomDrawer
+      visible
+      fillAvailable={fillAvailable}
+      onClose={() => {}}
+      onHidden={() => {}}
+    >
+      {null}
+    </MountedBottomDrawer>
+  )
 }
 
 function sheetStyle(renderer: ReactTestRenderer): Record<string, unknown> {
@@ -108,7 +83,6 @@ describe('a sheet on the page', () => {
     setWindowHeight(RESTING_HEIGHT)
     const renderer = renderSheet()
     expect(sheetStyle(renderer).marginBottom).toBe(0)
-    act(() => renderer.unmount())
   })
 
   it('sits on the keyboard the shell says covers the page, as it does natively', () => {
@@ -149,6 +123,5 @@ describe('a sheet on the page', () => {
     setWindowHeight(RESTING_HEIGHT)
     const renderer = renderSheet(false)
     expect(sheetStyle(renderer).transform).toEqual([{ translateY: -IME_HEIGHT }])
-    act(() => renderer.unmount())
   })
 })

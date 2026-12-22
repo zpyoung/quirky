@@ -1,22 +1,16 @@
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-type Harness = {
+import { mountTree } from '../test-support/mounted-react'
+import { drawerAnimations, resetDrawerAnimations } from './bottom-drawer-reanimated.test-fixture'
+
+type Keyboard = {
   /** What `currentSoftKeyboardHeight()` answers: a keyboard already up when the sheet opens. */
   current: number
   show: ((height: number, duration: number) => void) | null
   hide: ((duration: number) => void) | null
-  timings: { to: number; duration: number | undefined }[]
-  /** Every shared-value write: a seed lands here directly, without a timing. */
-  writes: number[]
 }
 
-const harness = vi.hoisted((): Harness => ({
-  current: 0,
-  show: null,
-  hide: null,
-  timings: [],
-  writes: []
-}))
+const harness = vi.hoisted((): Keyboard => ({ current: 0, show: null, hide: null }))
 
 vi.mock('../platform/keyboard-occlusion', () => ({
   currentSoftKeyboardHeight: () => harness.current,
@@ -33,57 +27,19 @@ vi.mock('../platform/keyboard-occlusion', () => ({
   }
 }))
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
-vi.mock('react-native', async () =>
-  (await import('../test-support/native-module-stubs')).reactNativeStub({
-    Platform: { OS: 'android', select: (options: { android?: unknown }) => options.android },
+vi.mock('react-native', async () => {
+  const stubs = await import('../test-support/native-module-stubs')
+  return stubs.reactNativeStub({
+    Platform: stubs.platformStub('android'),
     useWindowDimensions: () => ({ width: 412, height: 900 })
   })
-)
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 })
-}))
-vi.mock('react-native-gesture-handler', () => {
-  const chain: Record<string, unknown> = {}
-  for (const method of [
-    'activeOffsetY',
-    'simultaneousWithExternalGesture',
-    'onBegin',
-    'onUpdate',
-    'onEnd'
-  ]) {
-    chain[method] = () => chain
-  }
-  return {
-    Gesture: { Pan: () => chain, Native: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
 })
-vi.mock('react-native-reanimated', () => ({
-  default: { View: 'AnimatedView', ScrollView: 'AnimatedScrollView' },
-  useSharedValue: (initial: number) => {
-    let value = initial
-    return {
-      get value() {
-        return value
-      },
-      set value(next: number) {
-        value = next
-        harness.writes.push(next)
-      }
-    }
-  },
-  useAnimatedStyle: () => ({}),
-  useAnimatedScrollHandler: () => () => {},
-  withSpring: (to: number) => to,
-  withTiming: (to: number, config?: { duration?: number }) => {
-    harness.timings.push({ to, duration: config?.duration })
-    return to
-  },
-  runOnJS: (fn: () => void) => fn,
-  interpolate: () => 0,
-  Extrapolation: { CLAMP: 'clamp' }
-}))
+vi.mock('react-native-safe-area-context', async () =>
+  (await import('../test-support/native-module-stubs')).safeAreaStub({ top: 24 })
+)
+vi.mock('react-native-reanimated', async () =>
+  (await import('./bottom-drawer-reanimated.test-fixture')).drawerReanimatedStub()
+)
 
 import { MountedBottomDrawer } from './mounted-bottom-drawer'
 
@@ -98,14 +54,6 @@ function sheet(fillAvailable: boolean) {
       {null}
     </MountedBottomDrawer>
   )
-}
-
-function render(fillAvailable: boolean): ReactTestRenderer {
-  let renderer!: ReactTestRenderer
-  act(() => {
-    renderer = create(sheet(fillAvailable))
-  })
-  return renderer
 }
 
 function keyboardShows(height: number, duration: number): void {
@@ -126,41 +74,37 @@ function marginBottom(renderer: ReactTestRenderer): unknown {
 describe('the drawer riding the keyboard seam', () => {
   afterEach(() => {
     harness.current = 0
-    harness.timings.length = 0
-    harness.writes.length = 0
+    resetDrawerAnimations()
   })
 
   it('docks a fill sheet on a keyboard already up when it opens', () => {
     harness.current = 300
-    const renderer = render(true)
+    const renderer = mountTree(sheet(true))
     expect(marginBottom(renderer)).toBe(300)
-    act(() => renderer.unmount())
   })
 
   it('does not seed a content-sized sheet from a keyboard already up', () => {
     harness.current = 300
-    const renderer = render(false)
-    expect(harness.writes).not.toContain(300)
+    mountTree(sheet(false))
+    expect(drawerAnimations.writes).not.toContain(300)
     // It still rides the keyboard's next event.
     keyboardShows(310, 0)
-    expect(harness.timings).toContainEqual({ to: 310, duration: 250 })
-    act(() => renderer.unmount())
+    expect(drawerAnimations.timings).toContainEqual({ to: 310, duration: 250 })
   })
 
   it('lifts with the event duration and drops back when the keyboard hides', () => {
-    const renderer = render(true)
+    const renderer = mountTree(sheet(true))
     keyboardShows(280, 120)
     expect(marginBottom(renderer)).toBe(280)
-    expect(harness.timings).toContainEqual({ to: 280, duration: 120 })
+    expect(drawerAnimations.timings).toContainEqual({ to: 280, duration: 120 })
     keyboardHides(0)
     expect(marginBottom(renderer)).toBe(0)
     // An event without a duration still animates.
-    expect(harness.timings).toContainEqual({ to: 0, duration: 250 })
-    act(() => renderer.unmount())
+    expect(drawerAnimations.timings).toContainEqual({ to: 0, duration: 250 })
   })
 
   it('unsubscribes on unmount', () => {
-    const renderer = render(true)
+    const renderer = mountTree(sheet(true))
     expect(harness.show).not.toBeNull()
     act(() => renderer.unmount())
     expect(harness.show).toBeNull()

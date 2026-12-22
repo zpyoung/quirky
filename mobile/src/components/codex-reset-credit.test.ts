@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { z } from 'zod'
+import { rpcOk } from '../test-support/rpc-test-client'
+import {
+  codexResetCapabilityListSchema,
+  codexResetCreditReplySchema
+} from './codex-reset-credit-reply-schema'
 
 const uuid = vi.hoisted(() => ({ next: vi.fn<() => string>() }))
 vi.mock('../platform/random-v4-uuid', () => ({ randomV4Uuid: uuid.next }))
@@ -173,14 +179,7 @@ describe('requestCodexResetCredit', () => {
       .mockReturnValueOnce('22222222-2222-4222-8222-222222222222')
   })
 
-  function reply(result: unknown) {
-    return vi.fn().mockResolvedValue({
-      id: 'request-1',
-      ok: true,
-      result,
-      _meta: { runtimeId: 'runtime-1' }
-    })
-  }
+  const reply = (result: unknown) => vi.fn().mockResolvedValue(rpcOk(result))
 
   it('sends a fresh key and the exact scope with a 90s timeout, and keeps nothing on the phone', async () => {
     const snapshot = makeSnapshot()
@@ -265,64 +264,73 @@ describe('requestCodexResetCredit', () => {
     })
   })
 
-  it('rejects a mismatched scope or a malformed nested snapshot', async () => {
+  type Scope = NonNullable<ReturnType<typeof getCodexResetCreditScope>>
+
+  it.each<[string, (scope: Scope, snapshot: AccountsSnapshot) => unknown, string]>([
+    [
+      'rejects a redeemed reply scoped to another account',
+      (scope, snapshot) => ({
+        outcome: 'reset',
+        scope: { ...scope, accountId: 'other-account' },
+        snapshot
+      }),
+      'Invalid reset response from host'
+    ],
+    [
+      'rejects a stale-offer reply scoped to another account revision',
+      (scope, snapshot) => ({
+        status: 'rejectedBeforeProvider',
+        retryDisposition: 'discardAttempt',
+        reason: 'offerChanged',
+        scope: { ...scope, accountRevision: scope.accountRevision + 1 },
+        snapshot
+      }),
+      'Invalid reset response from host'
+    ],
+    [
+      'rejects a malformed nested snapshot',
+      (scope, snapshot) => ({
+        outcome: 'reset',
+        scope,
+        snapshot: { ...snapshot, codex: { ...snapshot.codex, accounts: {} } }
+      }),
+      'Invalid accounts snapshot from host'
+    ],
+    [
+      'rejects a valid snapshot that does not describe the returned redeemed scope',
+      (scope) => ({ outcome: 'reset', scope, snapshot: makeSnapshot({ activeHostId: null }) }),
+      'Invalid reset response from host'
+    ]
+  ])('%s', async (_name, result, message) => {
     const snapshot = makeSnapshot()
     const expectedScope = getCodexResetCreditScope(snapshot)!
-    await expect(
-      requestCodexResetCredit(
-        {
-          sendRequest: reply({
-            outcome: 'reset',
-            scope: { ...expectedScope, accountId: 'other-account' },
-            snapshot
-          })
-        },
-        expectedScope
-      )
-    ).rejects.toThrow('Invalid reset response from host')
-    await expect(
-      requestCodexResetCredit(
-        {
-          sendRequest: reply({
-            status: 'rejectedBeforeProvider',
-            retryDisposition: 'discardAttempt',
-            reason: 'offerChanged',
-            scope: { ...expectedScope, accountRevision: expectedScope.accountRevision + 1 },
-            snapshot
-          })
-        },
-        expectedScope
-      )
-    ).rejects.toThrow('Invalid reset response from host')
-    await expect(
-      requestCodexResetCredit(
-        {
-          sendRequest: reply({
-            outcome: 'reset',
-            scope: expectedScope,
-            snapshot: { ...snapshot, codex: { ...snapshot.codex, accounts: {} } }
-          })
-        },
-        expectedScope
-      )
-    ).rejects.toThrow('Invalid accounts snapshot from host')
+    const sendRequest = reply(result(expectedScope, snapshot))
+
+    await expect(requestCodexResetCredit({ sendRequest }, expectedScope)).rejects.toThrow(message)
+  })
+})
+
+function reads<T>(schema: z.ZodType<T, unknown>, value: unknown): T {
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) {
+    throw new Error(`expected a readable reply: ${parsed.error.message}`)
+  }
+  return parsed.data
+}
+
+function refuses(schema: z.ZodType<unknown, unknown>, value: unknown): boolean {
+  return !schema.safeParse(value).success
+}
+
+describe('the two codex reset replies', () => {
+  it('drops a capability list carrying a non-string, whole, as main did', () => {
+    expect(reads(codexResetCapabilityListSchema, { capabilities: ['a', 'b'] })).toEqual(['a', 'b'])
+    expect(reads(codexResetCapabilityListSchema, { capabilities: ['a', 7] })).toBe(undefined)
+    expect(reads(codexResetCapabilityListSchema, {})).toBe(undefined)
   })
 
-  it('rejects a valid snapshot that does not describe the returned redeemed scope', async () => {
-    const snapshot = makeSnapshot()
-    const expectedScope = getCodexResetCreditScope(snapshot)!
-    const wrongAccountSnapshot = makeSnapshot({ activeHostId: null })
-    await expect(
-      requestCodexResetCredit(
-        {
-          sendRequest: reply({
-            outcome: 'reset',
-            scope: expectedScope,
-            snapshot: wrongAccountSnapshot
-          })
-        },
-        expectedScope
-      )
-    ).rejects.toThrow('Invalid reset response from host')
+  it('forwards the redeem reply whole to decodeResetResult', () => {
+    expect(refuses(codexResetCreditReplySchema, null)).toBe(false)
+    expect(refuses(codexResetCreditReplySchema, { outcome: 'reset' })).toBe(false)
   })
 })

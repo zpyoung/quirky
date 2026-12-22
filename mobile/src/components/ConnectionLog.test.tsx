@@ -1,6 +1,7 @@
 import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import type { ConnectionLogEntry } from '../transport/types'
 import { ConnectionLog } from './ConnectionLog'
 
@@ -13,55 +14,30 @@ const duplicateEntries: ConnectionLogEntry[] = [
   { id: 'retry-1', ts: 2, level: 'warn', message: 'Retry scheduled' }
 ]
 
+const ofType = (renderer: ReactTestRenderer, type: string) =>
+  renderer.root.findAll((node) => String(node.type) === type)
+
 describe('ConnectionLog', () => {
-  type RenderedNode = { props: { style?: unknown } }
-  type Renderer = {
-    root: {
-      findAllByType: (type: unknown) => RenderedNode[]
-      findByType: (type: unknown) => RenderedNode
-    }
-    unmount: () => void
-  }
-
-  let renderer: Renderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function renderLog(fillAvailableHeight = false): Renderer {
-    act(() => {
-      renderer = create(
-        createElement(ConnectionLog, { entries, fillAvailableHeight })
-      ) as unknown as Renderer
-    })
-    return renderer as Renderer
-  }
+  const renderLog = (fillAvailableHeight = false) =>
+    mountTree(createElement(ConnectionLog, { entries, fillAvailableHeight }))
 
   it('keeps the compact height in pairing flows', () => {
-    const instance = renderLog()
-    const containerStyles = instance.root.findAllByType('View')[0]!.props.style
+    const containerStyles = ofType(renderLog(), 'View')[0]!.props.style
 
     expect(containerStyles).toContainEqual({ maxHeight: 240 })
   })
 
   it('fills the available diagnostics viewport', () => {
-    const instance = renderLog(true)
-    const containerStyles = instance.root.findAllByType('View')[0]!.props.style
-    const scroll = instance.root.findByType('ScrollView')
+    const renderer = renderLog(true)
 
-    expect(containerStyles).toContainEqual({ flex: 1 })
-    expect(scroll.props.style).toEqual({ flex: 1 })
+    expect(ofType(renderer, 'View')[0]!.props.style).toContainEqual({ flex: 1 })
+    expect(ofType(renderer, 'ScrollView')).toHaveLength(1)
+    expect(ofType(renderer, 'ScrollView')[0]!.props.style).toEqual({ flex: 1 })
   })
 
   it('does not emit duplicate-key warnings for repeated persisted event IDs', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    act(() => {
-      renderer = create(
-        createElement(ConnectionLog, { entries: duplicateEntries })
-      ) as unknown as Renderer
-    })
+    mountTree(createElement(ConnectionLog, { entries: duplicateEntries }))
 
     expect(
       consoleError.mock.calls.some(([message]) =>

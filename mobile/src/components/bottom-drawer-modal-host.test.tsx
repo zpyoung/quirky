@@ -1,69 +1,33 @@
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-type Timing = { to: number; callback?: (finished: boolean) => void }
-
-const animations = vi.hoisted((): { running: Timing[] } => ({ running: [] }))
+import { mountTree } from '../test-support/mounted-react'
+import {
+  finishDrawerAnimations,
+  resetDrawerAnimations
+} from './bottom-drawer-reanimated.test-fixture'
 
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../platform/keyboard-occlusion', () => ({
   currentSoftKeyboardHeight: () => 0,
   subscribeSoftKeyboard: () => () => {}
 }))
-vi.mock('react-native', async () =>
-  (await import('../test-support/native-module-stubs')).reactNativeStub({
-    Platform: { OS: 'android', select: (options: { android?: unknown }) => options.android },
+vi.mock('react-native', async () => {
+  const stubs = await import('../test-support/native-module-stubs')
+  return stubs.reactNativeStub({
+    Platform: stubs.platformStub('android'),
     useWindowDimensions: () => ({ width: 412, height: 900 })
   })
-)
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 })
-}))
-vi.mock('react-native-gesture-handler', () => {
-  const chain: Record<string, unknown> = {}
-  for (const method of [
-    'activeOffsetY',
-    'simultaneousWithExternalGesture',
-    'onBegin',
-    'onUpdate',
-    'onEnd'
-  ]) {
-    chain[method] = () => chain
-  }
-  return {
-    Gesture: { Pan: () => chain, Native: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
 })
-vi.mock('react-native-reanimated', () => ({
-  default: { View: 'AnimatedView', ScrollView: 'AnimatedScrollView' },
-  useSharedValue: (initial: number) => ({ value: initial }),
-  useAnimatedStyle: () => ({}),
-  useAnimatedScrollHandler: () => () => {},
-  withSpring: (to: number) => to,
-  withTiming: (to: number, _config?: unknown, callback?: (finished: boolean) => void) => {
-    animations.running.push({ to, callback })
-    return to
-  },
-  runOnJS: (fn: () => void) => fn,
-  interpolate: () => 0,
-  Extrapolation: { CLAMP: 'clamp' }
-}))
+vi.mock('react-native-safe-area-context', async () =>
+  (await import('../test-support/native-module-stubs')).safeAreaStub({ top: 24 })
+)
+vi.mock('react-native-reanimated', async () =>
+  (await import('./bottom-drawer-reanimated.test-fixture')).drawerReanimatedStub()
+)
 
 import { BottomDrawer } from './BottomDrawer'
 import { BottomDrawerModalHost } from './bottom-drawer-modal-host'
-
-function finishAnimations(): void {
-  const finishing = animations.running
-  animations.running = []
-  act(() => {
-    for (const animation of finishing) {
-      animation.callback?.(true)
-    }
-  })
-}
 
 type Layers = { detail: boolean; form: boolean }
 
@@ -88,13 +52,11 @@ function tasksSheets({ detail, form }: Layers) {
 let rendered: ReactTestRenderer | null = null
 
 function show(layers: Layers): void {
-  act(() => {
-    if (rendered) {
-      rendered.update(tasksSheets(layers))
-    } else {
-      rendered = create(tasksSheets(layers))
-    }
-  })
+  if (rendered) {
+    act(() => rendered?.update(tasksSheets(layers)))
+  } else {
+    rendered = mountTree(tasksSheets(layers))
+  }
 }
 
 function nativeModals() {
@@ -109,14 +71,13 @@ function sheetsInModal(): string[] {
 
 function pressAndroidBack(): void {
   act(() => nativeModals()[0]?.props.onRequestClose())
-  finishAnimations()
+  finishDrawerAnimations()
 }
 
 describe('BottomDrawerModalHost without a caller-owned visible', () => {
   afterEach(() => {
-    act(() => rendered?.unmount())
     rendered = null
-    animations.running = []
+    resetDrawerAnimations()
     closeDetail.mockReset()
     closeForm.mockReset()
   })
@@ -125,7 +86,7 @@ describe('BottomDrawerModalHost without a caller-owned visible', () => {
   // issue detail never appeared. Both sheets must live in the single native Modal.
   it('opens a sheet over another inside the one native Modal', () => {
     show({ detail: true, form: false })
-    finishAnimations()
+    finishDrawerAnimations()
     show({ detail: true, form: true })
 
     expect(nativeModals()).toHaveLength(1)
@@ -134,30 +95,30 @@ describe('BottomDrawerModalHost without a caller-owned visible', () => {
 
   it('keeps the Modal through the last close animation, then leaves none to swallow taps', () => {
     show({ detail: true, form: true })
-    finishAnimations()
+    finishDrawerAnimations()
 
     show({ detail: true, form: false })
-    finishAnimations()
+    finishDrawerAnimations()
     expect(sheetsInModal()).toEqual(['detail'])
 
     show({ detail: false, form: false })
     expect(sheetsInModal()).toEqual(['detail'])
-    finishAnimations()
+    finishDrawerAnimations()
     expect(nativeModals()).toHaveLength(0)
   })
 
   it('hands Back to the sheet on top, then to the one under it', () => {
     show({ detail: true, form: false })
-    finishAnimations()
+    finishDrawerAnimations()
     show({ detail: true, form: true })
-    finishAnimations()
+    finishDrawerAnimations()
 
     pressAndroidBack()
     expect(closeForm).toHaveBeenCalledTimes(1)
     expect(closeDetail).not.toHaveBeenCalled()
 
     show({ detail: true, form: false })
-    finishAnimations()
+    finishDrawerAnimations()
     pressAndroidBack()
     expect(closeDetail).toHaveBeenCalledTimes(1)
   })

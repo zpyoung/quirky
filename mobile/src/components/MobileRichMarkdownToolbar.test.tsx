@@ -1,6 +1,7 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 
 import {
   MOBILE_RICH_MARKDOWN_TOOLBAR_COMMANDS,
@@ -8,15 +9,7 @@ import {
 } from './MobileRichMarkdownToolbar'
 import type { MobileRichMarkdownCommand } from './mobile-rich-markdown-editor-contract'
 
-/**
- * The one row of controls both surfaces render.
- *
- * The WebView turns a press into an injected `runCommand` and the page turns it into a call, and
- * neither difference belongs in the row. What is pinned here is the thing a second copy would have
- * drifted on: that the row names every command the contract has, exactly once, so an editor whose
- * document answers a command the toolbar cannot reach is a compile error rather than a control
- * nobody has.
- */
+// Pins the order and commands of the one toolbar row both editor surfaces render.
 const CONTRACT_COMMANDS: MobileRichMarkdownCommand[] = [
   'paragraph',
   'heading1',
@@ -35,18 +28,10 @@ const CONTRACT_COMMANDS: MobileRichMarkdownCommand[] = [
   'image'
 ]
 
-let renderer: ReactTestRenderer | null = null
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
-
 function render(editable: boolean, onCommand: (command: MobileRichMarkdownCommand) => void) {
-  act(() => {
-    renderer = create(createElement(MobileRichMarkdownToolbar, { editable, onCommand }))
-  })
-  return renderer!.root.findAll((node) => String(node.type) === 'Pressable')
+  return mountTree(createElement(MobileRichMarkdownToolbar, { editable, onCommand })).root.findAll(
+    (node) => String(node.type) === 'Pressable'
+  )
 }
 
 describe('the rich Markdown toolbar', () => {

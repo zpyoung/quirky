@@ -1,20 +1,16 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
+import type { RpcResponse } from '../transport/types'
 import type { ReviewScreenState } from '../session/mobile-diff-review-screen-model'
 
-// iOS cannot present a review sheet while another is still on screen (even mid-close): the second
-// presentation silently fails and every later tap on the screen is swallowed. These drive the real
-// controller and keyed drawer; only the native drawer is mocked, and its finished hide animation is
-// played by calling its `onHidden`.
+// iOS cannot present a review sheet while another is still on screen (even mid-close). Only the
+// native drawer is mocked; its finished hide animation is played by calling `onHidden`.
 
-vi.mock('react-native', async () =>
-  (await import('../test-support/native-module-stubs')).reactNativeStub({
-    StyleSheet: { create: <T>(styles: T) => styles, hairlineWidth: 1 }
-  })
-)
 vi.mock('./mobile-diff-review-screen-styles', () => ({
   mobileDiffReviewStyles: new Proxy({}, { get: () => ({}) })
 }))
@@ -33,16 +29,6 @@ const { useMobileDiffReviewController } =
   await import('../session/use-mobile-diff-review-controller')
 
 type Controller = ReturnType<typeof useMobileDiffReviewController>
-type Deferred = { promise: Promise<unknown>; resolve: (value: unknown) => void }
-
-function deferred(): Deferred {
-  let resolve: (value: unknown) => void = () => {}
-  const promise = new Promise<unknown>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
-
 const NOTE: DiffComment = {
   id: 'note-1',
   worktreeId: 'wt-1',
@@ -67,17 +53,13 @@ const SNAPSHOT: ReviewScreenState = {
   reviewState: { version: 1, files: {} }
 }
 
-const TABS_REPLY = {
-  id: 'tabs',
-  ok: true,
-  result: { tabs: [{ type: 'terminal', id: 'tab-1', terminal: 'terminal-1', title: 'codex' }] },
-  _meta: { runtimeId: 'runtime' }
-}
-const SAVE_REPLY = { id: 'save', ok: true, result: {}, _meta: { runtimeId: 'runtime' } }
+const TABS_REPLY = rpcOk({
+  tabs: [{ type: 'terminal', id: 'tab-1', terminal: 'terminal-1', title: 'codex' }]
+})
 
-let renderer: ReactTestRenderer | null = null
+let renderer: ReactTestRenderer
 let controller: Controller
-let replies: Map<string, Deferred>
+let replies: Map<string, PromiseWithResolvers<RpcResponse>>
 
 function Screen({ client }: { client: RpcClient }) {
   controller = useMobileDiffReviewController({
@@ -100,21 +82,17 @@ function Screen({ client }: { client: RpcClient }) {
 /** Every RPC waits until the test answers it, so each case controls when a load or save lands. */
 async function mountScreen(): Promise<void> {
   replies = new Map()
-  const sendRequest = vi.fn((method: string) => {
-    const reply = deferred()
+  const client = rpcTestClient((method) => {
+    const reply = Promise.withResolvers<RpcResponse>()
     replies.set(method, reply)
     return reply.promise
   })
   loadSnapshot.mockResolvedValue(SNAPSHOT)
-  await act(async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the operations under test only call `sendRequest`.
-    renderer = create(createElement(Screen, { client: { sendRequest } as unknown as RpcClient }))
-    await Promise.resolve()
-  })
+  renderer = await mountTreeAsync(createElement(Screen, { client }))
   expect(controller.currentItem).not.toBeNull()
 }
 
-async function answer(method: string, reply: unknown): Promise<void> {
+async function answer(method: string, reply: RpcResponse): Promise<void> {
   const pending = replies.get(method)
   expect(pending, `${method} was never requested`).toBeDefined()
   await act(async () => {
@@ -131,7 +109,7 @@ function textOf(node: ReactTestInstance): string[] {
 
 /** Every mounted native drawer: each is its own Modal, so there must never be two. */
 function mountedDrawers(): ReactTestInstance[] {
-  return renderer!.root.findAll((node) => String(node.type) === 'MountedBottomDrawer')
+  return renderer.root.findAll((node) => String(node.type) === 'MountedBottomDrawer')
 }
 
 /** The mounted sheet, which must carry this title (the first text it renders). */
@@ -175,17 +153,12 @@ function startMarkReviewed(): Promise<void> {
 
 async function completeReview(): Promise<void> {
   const marking = startMarkReviewed()
-  await answer('worktree.set', SAVE_REPLY)
+  await answer('worktree.set', rpcOk({}))
   await act(() => marking)
 }
 
 beforeEach(() => {
   loadSnapshot.mockReset()
-})
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
 })
 
 describe('review screen sheets never stack', () => {
@@ -232,7 +205,7 @@ describe('review screen sheets never stack', () => {
     const marking = startMarkReviewed()
     // The user opens Review Actions while the save is still in flight.
     act(() => controller.openSheet({ kind: 'actions' }))
-    await answer('worktree.set', SAVE_REPLY)
+    await answer('worktree.set', rpcOk({}))
     await act(() => marking)
     expect(shownSheets()).toEqual(['Review Actions'])
 

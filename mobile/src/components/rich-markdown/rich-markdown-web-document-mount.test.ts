@@ -7,18 +7,7 @@ import {
 } from './rich-markdown-web-document-mount'
 import type { MobileRichMarkdownEditorMessage } from '../mobile-rich-markdown-editor-contract'
 
-/**
- * The page's mount of the editor document, as a unit.
- *
- * What it owns is everything between the component and the factory: the sheet planted once per
- * page and reaching only inside the host, the markup the document reads its surface out of, and
- * the dispose that has to leave the page as it found it. Rulings 20 and 21 are the point of the
- * last one — a second mount must not inherit the first's listeners, and the first's must not go on
- * reporting into a host that has gone.
- *
- * What a browser makes of the sheet is not a question this environment can answer and is measured
- * in `config/scripts/mobile-web-app-rich-markdown-render.test.mjs` instead.
- */
+// Covers what sits between the page component and the document factory.
 const mounted: RichMarkdownWebDocument[] = []
 
 function mount(posts: MobileRichMarkdownEditorMessage[] = [], url: string | null = null) {
@@ -99,9 +88,7 @@ describe('the editor document mounted in the page', () => {
     surfaceIn(second.host)!.dispatchEvent(new Event('input', { bubbles: true }))
 
     expect(second.posts).toEqual([{ type: 'change', markdown: 'second', generation: 0 }])
-    // The precondition the empty list needs: the detached surface is still an element events can
-    // be dispatched on, so nothing reporting from it is the listeners being gone rather than the
-    // event never happening.
+    // Precondition: the detached surface still takes events, so silence means no listeners.
     firstSurface.innerHTML = '<p>first</p>'
     firstSurface.dispatchEvent(new Event('input', { bubbles: true }))
     expect(first.posts).toEqual([])
@@ -125,9 +112,7 @@ describe('the editor document mounted in the page', () => {
   })
 
   it('answers the URL commands from the host rather than from a dialog the shell never shows', async () => {
-    // `execCommand` is the browser's and happy-dom has none, so what the command *does* is the
-    // render check's to measure; what this can say is that the URL comes from the host's seam and
-    // reaches the command with it.
+    // happy-dom has no `execCommand`; this checks the host's URL reaches the command.
     const executed: [string, string | undefined][] = []
     Object.defineProperty(document, 'execCommand', {
       configurable: true,

@@ -7,11 +7,7 @@ import { RICH_MARKDOWN_EDITOR_MARKUP } from './document-markup'
 import type { MobileRichMarkdownEditorMessage } from '../mobile-rich-markdown-editor-contract'
 import type { RichMarkdownEditorDocument, RichMarkdownEditorHost } from './document-host-seams'
 
-/**
- * The seams the page sets, and the window reads the rest default to. The page passes messages, the
- * URL prompt and the keyboard inset itself: on the page `window.ReactNativeWebView` is the shell's
- * bridge, `window.prompt` returns null in both shells, and the screen measures its own keyboard.
- */
+// On the page `window` is shared with the app, so messages, prompt and inset come from the host.
 const startedDocuments: RichMarkdownEditorDocument[] = []
 
 /** A started document over markup the case owns, with the hooks it wants as the host argument. */
@@ -106,10 +102,7 @@ describe('the editor document host seams, once the page sets them', () => {
   })
 
   it('takes the caret from the selection the host names, not the window one', async () => {
-    // The seam the page needs most. A document mounted inside a screen shares `window` with every
-    // other field on it, so the caret the editor saves and restores has to come from the object
-    // its host hands over — and the window's must be left alone, because it belongs to whatever
-    // else has focus.
+    // The page shares `window` with other fields, so the selection must come from the host.
     document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<p id="only">text</p>'
@@ -169,12 +162,7 @@ describe('the editor document host seams, once the page sets them', () => {
   })
 })
 
-/**
- * The page a host hands over: the real one, with `execCommand` recorded.
- *
- * happy-dom implements no `execCommand`, and the point of the seam is that the document never
- * reaches for a global one, so a host that answers with its own is exactly what a case needs.
- */
+// A host over real markup with `execCommand` recorded, which happy-dom lacks.
 function hostDocument(commands: [string, boolean, string | undefined][]): Document {
   const page: Document = Object.create(document)
   page.execCommand = (command: string, showUI?: boolean, value?: string) => {

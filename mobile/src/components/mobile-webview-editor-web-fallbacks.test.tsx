@@ -1,23 +1,8 @@
-/**
- * The two `react-native-webview` consumers on the page, pinned through the test renderer.
- *
- * Both native components put their surface inside a `WebView`, which has no browser counterpart:
- * importing it runs a codegen lookup that throws, and the route manifest imports every route, so
- * one such import takes the whole bundle down rather than one editor.
- *
- * Ruling 26 makes C7.6's fallbacks debt rather than done, and both are paid now. The preview
- * renders the artifact in a sealed `srcdoc` frame with the toggle intact; the rich Markdown editor
- * mounts the same document program the WebView runs, under the same fifteen-command toolbar. What a
- * browser does with either — the frame's sandbox, the editor's commands, its listeners across a
- * remount — is not a question this renderer can answer, and is measured in
- * `mobile-web-app-html-preview-render.test.mjs` and
- * `mobile-web-app-rich-markdown-render.test.mjs` instead. What is pinned here is the shape above
- * the document: that the plain field is gone, that the toolbar is the one both siblings render, and
- * that the two props the page answers differently are answered differently.
- */
+// Importing `react-native-webview` on the page throws, so these pin the web siblings' shape.
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 vi.mock('react-native', async () => {
   const React = await import('react')
   const host =
@@ -36,30 +21,6 @@ vi.mock('react-native', async () => {
   })
 })
 
-// The preview's toggle carries two icons, and `lucide-react-native` imports a `LucideProvider` its
-// own context module does not export, so the real barrel does not load under vitest at all.
-vi.mock('lucide-react-native', () => ({
-  Bold: () => null,
-  Code: () => null,
-  Code2: () => null,
-  Eye: () => null,
-  FileCode2: () => null,
-  Heading1: () => null,
-  Heading2: () => null,
-  Heading3: () => null,
-  ImageIcon: () => null,
-  Italic: () => null,
-  Link: () => null,
-  List: () => null,
-  ListOrdered: () => null,
-  ListTodo: () => null,
-  Pilcrow: () => null,
-  Quote: () => null,
-  Strikethrough: () => null
-}))
-
-// The modal is a bottom drawer with an animation and a portal, none of which this file is about:
-// what it pins is that the editor carries one and that it is shut.
 vi.mock('./TextInputModal', async () => {
   const React = await import('react')
   return {
@@ -70,56 +31,39 @@ vi.mock('./TextInputModal', async () => {
 import { MobileHtmlPreview, MOBILE_HTML_PREVIEW_SANDBOX } from './MobileHtmlPreview'
 import { MobileRichMarkdownEditor } from './MobileRichMarkdownEditor'
 
-const renderers: ReactTestRenderer[] = []
-
-/** By tag name through the predicate form: `findAllByType` is typed for components, and every
- *  element the mocks above render is a host string. */
 function findHosts(renderer: ReactTestRenderer, type: string) {
-  return renderer.root.findAll((node) => node.type === type)
+  return renderer.root.findAll((node) => String(node.type) === type)
 }
 
-/** `createNodeMock` is how a ref to a host element gets anything at all under this renderer, and
- *  the editor's `dismissKeyboard` reaches the field through one. */
-function render(element: React.ReactElement, node?: unknown): ReactTestRenderer {
-  let renderer: ReactTestRenderer | null = null
-  act(() => {
-    renderer = create(element, node === undefined ? undefined : { createNodeMock: () => node })
-  })
-  if (renderer === null) {
-    throw new Error('nothing mounted')
+type EditorProps = React.ComponentProps<typeof MobileRichMarkdownEditor>
+
+function renderEditor(props: Partial<EditorProps> = {}): ReactTestRenderer {
+  const editorProps: EditorProps = {
+    content: 'body',
+    editable: true,
+    onChange: vi.fn(),
+    ...props
   }
-  renderers.push(renderer)
-  return renderer
+  return mountTree(createElement(MobileRichMarkdownEditor, editorProps))
 }
 
-afterEach(() => {
-  for (const renderer of renderers.splice(0)) {
-    act(() => renderer.unmount())
-  }
-})
+const renderSourceMarker = () => createElement('SourceView', null)
+
+function renderPreview(
+  html = '<h1>hi</h1>',
+  renderSource: () => React.ReactElement = renderSourceMarker
+): ReactTestRenderer {
+  return mountTree(createElement(MobileHtmlPreview, { html, renderSource }))
+}
 
 describe('the rich markdown editor on the page', () => {
   it('renders no plain field, because the document it degraded to is gone', () => {
-    const renderer = render(
-      createElement(MobileRichMarkdownEditor, {
-        content: '# Title\n\nbody',
-        editable: true,
-        onChange: vi.fn()
-      })
-    )
-    // The whole of C7.6's sibling: one `TextInput` holding the Markdown source, and a notice bar
-    // over it saying so. Both go, because the page runs the real document now.
+    const renderer = renderEditor({ content: '# Title\n\nbody' })
     expect(findHosts(renderer, 'TextInput')).toEqual([])
   })
 
   it('renders the fifteen-command toolbar the phone renders', () => {
-    const renderer = render(
-      createElement(MobileRichMarkdownEditor, {
-        content: 'body',
-        editable: true,
-        onChange: vi.fn()
-      })
-    )
+    const renderer = renderEditor()
     const buttons = findHosts(renderer, 'Pressable')
     expect(buttons).toHaveLength(15)
     expect(buttons.map((node) => node.props.accessibilityLabel)).toContain('Image')
@@ -127,29 +71,15 @@ describe('the rich markdown editor on the page', () => {
   })
 
   it('disables every command against a document that cannot be edited', () => {
-    const renderer = render(
-      createElement(MobileRichMarkdownEditor, {
-        content: 'body',
-        editable: false,
-        onChange: vi.fn()
-      })
-    )
+    const renderer = renderEditor({ editable: false })
     const buttons = findHosts(renderer, 'Pressable')
     expect(buttons).toHaveLength(15)
     expect(buttons.filter((node) => node.props.disabled !== true)).toEqual([])
   })
 
   it('keeps the URL modal mounted and closed until a command asks for one', () => {
-    // The seam `window.prompt` could not be: both shells cancel the dialog without showing it, so
-    // Link and Image did nothing at all on the phone. Whether the modal opens on a command is the
-    // render check's to measure; that the page carries one, shut, is this file's.
-    const renderer = render(
-      createElement(MobileRichMarkdownEditor, {
-        content: 'body',
-        editable: true,
-        onChange: vi.fn()
-      })
-    )
+    // Both shells cancel `window.prompt` unseen, so the page carries its own modal.
+    const renderer = renderEditor()
     const modals = findHosts(renderer, 'TextInputModal')
     expect(modals).toHaveLength(1)
     expect(modals[0]?.props.visible).toBe(false)
@@ -157,40 +87,26 @@ describe('the rich markdown editor on the page', () => {
 
   it('never calls onKeyboardInsetChange, because the screen measures the same viewport', () => {
     const onKeyboardInsetChange = vi.fn()
-    render(
-      createElement(MobileRichMarkdownEditor, {
-        content: 'body',
-        editable: true,
-        onChange: vi.fn(),
-        onKeyboardInsetChange
-      })
-    )
+    renderEditor({ onKeyboardInsetChange })
     expect(onKeyboardInsetChange).not.toHaveBeenCalled()
   })
 })
 
 describe('the html preview on the page', () => {
-  const renderSourceMarker = () => createElement('SourceView', null)
-
   it('renders the artifact in a frame that can run nothing, and keeps the toggle', () => {
-    const renderer = render(
-      createElement(MobileHtmlPreview, { html: '<h1>hi</h1>', renderSource: renderSourceMarker })
-    )
+    const renderer = renderPreview()
     const frames = findHosts(renderer, 'iframe')
     expect(frames).toHaveLength(1)
-    // The artifact reaches the frame as `srcDoc`, which the browser parses inside it. Neither
-    // `allow-scripts` nor `allow-same-origin`, which is the whole of what makes that safe.
     expect(frames[0]?.props.srcDoc).toBe('<h1>hi</h1>')
     expect(frames[0]?.props.sandbox).toBe(MOBILE_HTML_PREVIEW_SANDBOX)
     expect(MOBILE_HTML_PREVIEW_SANDBOX.split(' ')).not.toContain('allow-scripts')
     expect(MOBILE_HTML_PREVIEW_SANDBOX.split(' ')).not.toContain('allow-same-origin')
-    // Both positions of the toggle exist, which is what stops it being a control that lies.
     expect(findHosts(renderer, 'Pressable')).toHaveLength(2)
   })
 
   it('shows the source when the toggle is flipped, and takes the frame away with it', () => {
     const renderSource = vi.fn(renderSourceMarker)
-    const renderer = render(createElement(MobileHtmlPreview, { html: '<h1>hi</h1>', renderSource }))
+    const renderer = renderPreview('<h1>hi</h1>', renderSource)
     expect(findHosts(renderer, 'SourceView')).toHaveLength(0)
 
     const toSource = findHosts(renderer, 'Pressable').find(
@@ -201,23 +117,17 @@ describe('the html preview on the page', () => {
 
     expect(findHosts(renderer, 'SourceView')).toHaveLength(1)
     expect(renderSource).toHaveBeenCalled()
-    // The artifact is not parsed anywhere while Source is showing.
     expect(findHosts(renderer, 'iframe')).toHaveLength(0)
   })
 
   it('says which side of the toggle is showing', () => {
-    const renderer = render(
-      createElement(MobileHtmlPreview, { html: '<h1>hi</h1>', renderSource: renderSourceMarker })
-    )
+    const renderer = renderPreview()
     const toggles = () => findHosts(renderer, 'Pressable')
     expect(toggles()).toHaveLength(2)
     expect(toggles().map((node) => node.props.accessibilityRole)).toEqual(['tab', 'tab'])
-    // The pair's own container, so the two tabs are a set rather than two loose ones.
     expect(
       findHosts(renderer, 'View').filter((node) => node.props.accessibilityRole === 'tablist')
     ).toHaveLength(1)
-    // The showing side, which is what a screen reader has no other way to learn: the active
-    // position is styling and styling is not announced.
     expect(toggles().map((node) => node.props.accessibilityState?.selected)).toEqual([true, false])
 
     act(() => toggles()[1]?.props.onPress())
@@ -225,15 +135,8 @@ describe('the html preview on the page', () => {
   })
 
   it('never puts the artifact anywhere but the frame', () => {
-    const renderer = render(
-      createElement(MobileHtmlPreview, {
-        html: '<script>alert(1)</script>',
-        renderSource: renderSourceMarker
-      })
-    )
+    const renderer = renderPreview('<script>alert(1)</script>')
     const tree = JSON.stringify(renderer.toJSON())
-    // Once, as the frame's `srcDoc`, and nowhere else: not as a child, not as `dangerouslySetInnerHTML`,
-    // not in a prop of the surrounding view.
     expect(findHosts(renderer, 'iframe')[0]?.props.srcDoc).toBe('<script>alert(1)</script>')
     expect(tree.split('alert(1)')).toHaveLength(2)
     expect(tree).not.toContain('dangerouslySetInnerHTML')
