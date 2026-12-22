@@ -62,14 +62,24 @@ for (const workspace of ['worktree', 'folder'] as const) {
           }
         })
       })
-      const ready = page.waitForEvent('console', {
-        predicate: (message) =>
-          message.text().startsWith('[file-change-event]') &&
-          message.text().includes('WATCH_READY.txt'),
-        timeout: 30_000
+      const namedReadyFile: string[] = []
+      page.on('console', (message) => {
+        const text = message.text()
+        if (text.startsWith('[file-change-event]') && text.includes('WATCH_READY.txt')) {
+          namedReadyFile.push(text)
+        }
       })
-      execute(`printf 'ready\n' > '${rootPath}/WATCH_READY.txt'`)
-      await ready
+      // A write before the watcher is installed arrives as a re-read of the whole folder, naming
+      // no file, so keep writing until an event proves the watcher is live.
+      await expect
+        .poll(
+          () => {
+            execute(`printf 'ready\n' >> '${rootPath}/WATCH_READY.txt'`)
+            return namedReadyFile.length
+          },
+          { timeout: 30_000 }
+        )
+        .toBeGreaterThan(0)
       await expect(page.getByText('WATCH_READY.txt', { exact: true })).toBeVisible({
         timeout: 30_000
       })
