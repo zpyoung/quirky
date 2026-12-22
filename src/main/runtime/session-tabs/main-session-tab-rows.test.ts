@@ -290,8 +290,9 @@ describe('session.tabs rows from main (before D3b)', () => {
     expect(merged).toMatchObject({ activeGroupId: 'g2', activeTabId: 'b1' })
   })
 
-  it("takes a markdown edit view's dirty state from the window", () => {
-    const markdown = (isDirty: boolean) => ({
+  it("takes a markdown edit view's dirty and untitled state from the window", () => {
+    const markdown = (isDirty: boolean, extra: { isUntitled?: true } = {}) => ({
+      ...extra,
       type: 'markdown' as const,
       id: 'm1',
       title: 'README.md',
@@ -307,11 +308,17 @@ describe('session.tabs rows from main (before D3b)', () => {
       isActive: false
     })
     const merged = withMainSessionTabRows(
-      windowSnapshot([markdown(true)], ['m1'], 'm1'),
+      windowSnapshot([markdown(true, { isUntitled: true })], ['m1'], 'm1'),
       mainProjection([markdown(false)], ['m1'], 'm1'),
       NONE_EXITED
     )
+    const named = withMainSessionTabRows(
+      windowSnapshot([markdown(false)], ['m1'], 'm1'),
+      mainProjection([markdown(false, { isUntitled: true })], ['m1'], 'm1'),
+      NONE_EXITED
+    )
 
-    expect(merged.tabs[0]).toMatchObject({ id: 'm1', isDirty: true })
+    expect(merged.tabs[0]).toMatchObject({ id: 'm1', isDirty: true, isUntitled: true })
+    expect(named.tabs[0]).not.toHaveProperty('isUntitled')
   })
 })

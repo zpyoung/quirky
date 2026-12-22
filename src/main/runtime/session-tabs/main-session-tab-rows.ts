@@ -59,8 +59,11 @@ function withWindowFacts(
     }
   }
   if (row.type === 'markdown' && windowRow?.type === 'markdown') {
+    // cleared by the window without a layout command, so main's copy can be stale either way
+    const { isUntitled: _mainUntitled, ...mainRow } = row
     return {
-      ...row,
+      ...mainRow,
+      ...(windowRow.isUntitled ? { isUntitled: true as const } : {}),
       isDirty: windowRow.isDirty,
       mode: windowRow.mode,
       sourceFileId: windowRow.sourceFileId,
