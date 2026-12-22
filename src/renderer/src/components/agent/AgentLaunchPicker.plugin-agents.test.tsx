@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session-agent-availability'
 import { decodeAgentSessionAgentsResult } from '../../../../shared/agent-session-registered-agents'
@@ -13,7 +13,10 @@ const PI = 'pi-bolt-p0123456789'
 
 const host = vi.hoisted(() => ({
   verdicts: new Map<string, AgentSessionAgentAvailability>(),
-  catalog: null as AgentSessionModelCatalogResult | null
+  catalog: null as AgentSessionModelCatalogResult | null,
+  asked: new Array<string>(),
+  failing: false,
+  gate: Promise.resolve()
 }))
 
 vi.mock('@/runtime/host-structured-agents', async (importOriginal) => ({
@@ -33,7 +36,14 @@ vi.mock('@/runtime/structured-agent-session-client', () => ({
     _target: unknown,
     _method: string,
     params: { agent: string }
-  ) => (params.agent === PI && host.catalog) || { origin: 'unknown' }
+  ) => {
+    host.asked.push(params.agent)
+    await host.gate
+    if (host.failing) {
+      throw new Error('listing failed')
+    }
+    return (params.agent === PI && host.catalog) || { origin: 'unknown' }
+  }
 }))
 vi.mock('@/runtime/agent-cli-update-state', () => ({ useAgentCliUpdateGroup: () => undefined }))
 vi.mock('@/components/status-bar/AgentCliUpdateStatusSegment', () => ({
@@ -123,6 +133,9 @@ beforeEach(() => {
     [PI, { agent: PI, state: 'available' }]
   ])
   host.catalog = null
+  host.asked = []
+  host.failing = false
+  host.gate = Promise.resolve()
   forgetHostModelCatalogSnapshots({ kind: 'local' })
   recordHostPluginAgents('local', registeredAgents())
   seed([])
@@ -146,6 +159,13 @@ const listing = (...labels: string[]): AgentSessionModelCatalogResult => ({
 const searchBox = () => screen.getByRole('textbox', { name: 'Search models and agents' })
 const searchFor = (text: string) => fireEvent.change(searchBox(), { target: { value: text } })
 const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+const awaitApproval = () =>
+  host.verdicts.set(PI, { agent: PI, state: 'refused', detail: { kind: 'approval-needed' } })
+const approve = () =>
+  act(async () => {
+    host.verdicts.set(PI, { agent: PI, state: 'available' })
+    useAppStore.setState(({ settings }) => ({ settings: settings && { ...settings } }))
+  })
 
 function renderWorkspaceAgentSection(selectedEphemeralVmRecipeId: string | null): void {
   render(
@@ -234,6 +254,49 @@ describe('a plugin agent in the launch picker', () => {
       engine: PI,
       overrides: expect.objectContaining({ model: 'zeta-seven' })
     })
+  })
+
+  it('is searched when it is approved after the search has started', async () => {
+    seed(['claude'])
+    awaitApproval()
+    host.catalog = listing('Zeta Seven')
+    renderPicker()
+
+    searchFor('z')
+    await approve()
+
+    expect(await screen.findByRole('radio', { name: /Zeta Seven/ })).toBeInTheDocument()
+  })
+
+  it('is asked once by search even when its listing fails', async () => {
+    seed([])
+    host.failing = true
+    renderPicker()
+
+    for (const text of ['z', 'ze', '', 'zeta']) {
+      await act(async () => {
+        searchFor(text)
+      })
+    }
+
+    expect(host.asked).toEqual([PI])
+  })
+
+  it('waits for one of two running listings before search asks it', async () => {
+    seed(['claude', 'codex'])
+    awaitApproval()
+    let release = (): void => {}
+    host.gate = new Promise((resolve) => {
+      release = resolve
+    })
+    renderPicker()
+
+    searchFor('z')
+    await approve()
+    expect(host.asked).toEqual(['claude', 'codex'])
+
+    release()
+    await waitFor(() => expect(host.asked).toEqual(['claude', 'codex', PI]))
   })
 
   it('takes Enter on a search match as a chat', async () => {

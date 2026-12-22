@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -257,6 +257,16 @@ export default function AgentLaunchPicker({
           )
           return matches.length > 0 || named ? [{ agent: candidate, label, matches }] : []
         })
+  const searching = open && !usingOldHost && rawSearch !== ''
+  // runs on every render because an agent can be listed while the query stays the same
+  useEffect(() => {
+    if (searching) {
+      catalogs.loadSearch([
+        ...entries.filter(({ id }) => !unavailable(id)).map(({ id }) => id),
+        ...pluginEngines
+      ])
+    }
+  })
   const signInRequired = catalog?.unavailable?.reason === 'notSignedIn'
   const status = tuiAgent && !chat && !fixedAgent ? unavailable(tuiAgent) : undefined
   const canCommit =
@@ -428,15 +438,7 @@ export default function AgentLaunchPicker({
       rawSearch={rawSearch}
       searchResults={searchResults}
       query={query}
-      setQuery={(next) => {
-        setQuery(next)
-        if (!usingOldHost && !rawSearch && !isAgentPickerQueryTooLarge(next) && next.trim()) {
-          catalogs.loadSearch([
-            ...entries.filter(({ id }) => !unavailable(id)).map(({ id }) => id),
-            ...pluginEngines
-          ])
-        }
-      }}
+      setQuery={setQuery}
       status={status}
       disabledReason={disabledReason}
       usingOldHost={usingOldHost}
