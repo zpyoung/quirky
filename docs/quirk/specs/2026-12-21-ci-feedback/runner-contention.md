@@ -24,7 +24,7 @@ Wall clock starts at the revision's first workflow and ends at its last job. Run
 
 - **One build per source.** A request waits for a build of the same commit and options that is already running, then downloads it by artifact ID and digest. It accepts builds only from this repository's own manual E2E runs. Release runs always build their own.
 - **An identical request stops** with a link to the one that is running or passed. Failed and cancelled requests never count, so a retry always runs. `repeat_each` samples a flaky spec on one build.
-- **A full suite takes at most half its fair share** of the Linux slots, so PR jobs keep starting.
+- **A full suite takes at most half its fair share** of the Linux slots, so PR jobs keep starting. [One suite](https://github.com/zpyoung/quirky/actions/runs/51075299297) sent beside other work was held to 8 of its 14 shards at a time.
 
 The repeat happened again while this was under test: on the old workflow, another agent sent [one full suite](https://github.com/zpyoung/quirky/actions/runs/51062974810) and then [the same suite](https://github.com/zpyoung/quirky/actions/runs/51063006433) 9 seconds later. They took 417 and 405 Linux minutes. The new rule stops the second.
 
@@ -55,7 +55,7 @@ ARM applies to ordinary PR shards. The integration shard, relay integration and 
 
 Its macOS job spent 380 of 648 seconds (median, n = 14) on a build that mostly needs no Mac. Same-repository PRs now join the stock and companion bundles from [packaging](./packaging.md). Reruns, forks, `main` and frozen hosts still build on the Mac.
 
-Three runs took [266](https://github.com/zpyoung/quirky/actions/runs/51059185983), [334](https://github.com/zpyoung/quirky/actions/runs/51062753172) and [495](https://github.com/zpyoung/quirky/actions/runs/51068462614) macOS seconds and added about 200 on Linux. The slowest spent 97 of them waiting for its bundles, which the next section fixes. A [manual run](https://github.com/zpyoung/quirky/actions/runs/51062178866) that still builds on the Mac took 612. All of them passed the same tests.
+Five runs took a median of 334 macOS seconds ([266](https://github.com/zpyoung/quirky/actions/runs/51059185983), [334](https://github.com/zpyoung/quirky/actions/runs/51062753172), [495](https://github.com/zpyoung/quirky/actions/runs/51068462614), [285](https://github.com/zpyoung/quirky/actions/runs/51072799944), [451](https://github.com/zpyoung/quirky/actions/runs/51075277845)) and added about 200 on Linux. The slowest spent 97 of them waiting for its bundles, which the next section fixes. The 451 was a slow Mac: every step took longer. A [manual run](https://github.com/zpyoung/quirky/actions/runs/51062178866) that still builds on the Mac took 612. All of them passed the same tests.
 
 ## A Mac is requested once its Linux bundles have runners
 
@@ -63,7 +63,7 @@ Splitting the build has a cost when Linux is full: the macOS jobs started, then 
 
 A small Linux job now waits until both bundles have runners, and the macOS jobs start after it. The bundles then finish at about the time a Mac needs them. If the job fails, times out or is skipped, as on forks and reruns, macOS starts anyway.
 
-On [`ed2f13bbaa`](https://github.com/zpyoung/quirky/pull/1182/commits/ed2f13bbaa6b866a6e6f3580e7ac9fd21a77fd0c), with few other jobs running, the wait took 9, 15 and 23 s from workflow start and the macOS jobs idled 0.8 minutes. It hasn't yet been measured with Linux full, which is the case it is for.
+On [`ed2f13bbaa`](https://github.com/zpyoung/quirky/pull/1182/commits/ed2f13bbaa6b866a6e6f3580e7ac9fd21a77fd0c), with few other jobs running, the wait took 9, 15 and 23 s from workflow start and the macOS jobs idled 0.8 minutes. On the next push it took 14 to 30 s and they idled 0.2. It hasn't yet been measured with Linux full, which is the case it is for.
 
 ## One shared macOS app didn't pay
 
@@ -94,7 +94,7 @@ The one change is where: x64-only failures in ordinary shards surface nightly, a
 
 ## Results with other PRs running
 
-The first three pushes of this PR below overlapped other agents' PRs on the old workflows. **Its unit shards cost 20% to 35% less, and in the two busiest windows they finished sooner than the old workflow's.** The fourth had the runners almost to itself. Four pushes are too few to set a new median.
+The first three pushes of this PR below overlapped other agents' PRs on the old workflows. **Their unit shards cost 20% to 35% less, and in the two busiest windows they finished sooner than the old workflow's.** The fourth had the runners almost to itself, and the fifth ran beside manual E2E. Five pushes are too few to set a new median.
 
 | Started, UTC | Revision                         | Ordinary shards | Unit runner min | First start to last finish | All Linux min |
 | ------------ | -------------------------------- | --------------- | --------------- | -------------------------- | ------------- |
@@ -106,6 +106,7 @@ The first three pushes of this PR below overlapped other agents' PRs on the old 
 | 13:06        | #1174 `8a59920275`, old          | 23 x64          | 110.9           | 1,621 s                    | 167.0         |
 | 13:23        | This PR, `d059966ae8`            | 9 ARM           | 72.2            | 650 s                      | 113.9         |
 | 13:44        | This PR, `ed2f13bbaa`, quiet     | 13 ARM          | 78.8            | 425 s                      | 123.4         |
+| 13:55        | This PR, `9c296bf4a5`            | 13 ARM          | 88.4            | 440 s                      | 133.8         |
 
 When runners are free, 24 shards still finish up to 80 s sooner. The cost is every other PR's wait: the 12:52 push held 31 of 40 Linux slots, and the two that followed waited up to 177 and 360 s for a runner.
 
@@ -113,13 +114,23 @@ With three PRs active the planner [measured 11 free slots](https://github.com/zp
 
 The duplicate full suites above ran from 12:56 to 13:42. In the 13:06 and 13:23 rows, #1174 went green in 1,849 s and this PR in 1,199 s, although this PR also ran all the macOS lanes.
 
-**macOS is still the limit for heavy PRs.** This PR runs every macOS lane, and used 42.8, 53.4, 61.7 and 39.2 macOS minutes. The four pushes went green in 1,000, 1,535, 1,199 and 637 s. The second took longest because the iOS WebView job failed once and passed on retry; everything else was done at 1,114 s. The third includes the 14.2 idle minutes above. Only the fourth has the wait that removes them, so the lower macOS cost rests on one quiet push.
+**macOS is still the limit for heavy PRs.** This PR runs every macOS lane, so its totals sit above the baseline median. Lane by lane, the medians add up to 46.4 minutes against 52.3 in the baseline.
 
-| Target for a heavy PR       | Median of the four pushes                   |
+| Push         | macOS min | macOS queue p90 | All green |
+| ------------ | --------- | --------------- | --------- |
+| `bd8d2ee2f4` | 42.8      | 523 s           | 1,000 s   |
+| `db15d1d768` | 53.4      | 673 s           | 1,678 s   |
+| `d059966ae8` | 61.7      | 473 s           | 1,199 s   |
+| `ed2f13bbaa` | 39.2      | 240 s           | 637 s     |
+| `9c296bf4a5` | 57.1      | 206 s           | 1,170 s   |
+
+The iOS WebView job failed once on the second and fifth pushes and passed on retry. Everything else was done at 1,114 and 852 s. The second then waited 139 s for a Linux runner for its 4-second final gate. The third includes the 14.2 idle minutes above; only the last two have the wait that removes them.
+
+| Target for a heavy PR       | Median of the five pushes                   |
 | --------------------------- | ------------------------------------------- |
-| Linux under 100 min         | Missed: 119.5 (113.9–125.5), baseline 138.6 |
-| macOS under 25 min          | Missed: 48.1 (39.2–61.7), baseline 43.3     |
-| All green under 600 s       | Missed: 1,100 (637–1,535), baseline 1,396   |
+| Linux under 100 min         | Missed: 123.4 (113.9–133.8), baseline 138.6 |
+| macOS under 25 min          | Missed: 53.4 (39.2–61.7), baseline 43.3     |
+| All green under 600 s       | Missed: 1,170 (637–1,678), baseline 1,396   |
 | macOS queue p90 under 120 s | Missed: see the replay below                |
 
 ## What would need more capacity
@@ -134,10 +145,11 @@ A first-come replay of the baseline macOS jobs shows what each step buys. It und
 | Chat proof split, 8 macOS slots  | 1,045        | 0 / 134 s       | 601 / 688 s                |
 | Chat proof split, 10 macOS slots | 1,045        | 0 / 51 s        | 580 / 661 s                |
 
-The 120-second queue target needs about nine slots. The 25-minute macOS target needs shorter tests: in the four packaged jobs they take about 20 minutes on their own. These options are the owner's to decide; none is part of this change:
+The 120-second queue target needs about nine slots. The 25-minute macOS target needs shorter tests: in the four packaged jobs they take about 20 minutes on their own. Keeping the native helpers in a cache on `main` would save at most 14 of 1,154 minutes, so it isn't listed. These options are the owner's to decide; none is part of this change:
 
 - **Two qualification lanes instead of three.** Free. Other PRs wait less, and heavy PRs finish later.
 - **Startup checks folded into the three lanes.** Free. A separate replay cut queue p90 from 460 to about 375 s and macOS minutes by 1.5%, but packaging in the median heavy PR finished about 30 s later (n = 8).
+- **Darwin-only unit tests inside the macOS Node server job.** Free. Saves 4% of macOS minutes, but the queue p90 only drops from 460 to 444 s, and it joins two workflows with different gates.
 - **A plan with more concurrent macOS jobs.** Changes nothing in the workflows. Costs the plan price.
 - **Larger hosted macOS runners.** Shorter packaging and tests, billed per minute even for public repositories.
 - **A self-hosted Mac for these lanes.** Takes them out of the shared slots, but needs upkeep and is unsafe for untrusted PRs.
