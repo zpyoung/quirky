@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { unwrapRuntimeRpcResult } from '@/runtime/runtime-rpc-result'
@@ -8,9 +8,7 @@ import type { AskPartial } from '../../../../shared/fork-ask-question-tool/ask-q
 import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
 import type { AskCardModel } from './ask-card-model'
 import { cancelAsk } from './cancel-ask'
-
-/** Coalesces rapid keystrokes into far fewer `ask.updatePartial` calls while keeping restart-resilience current. */
-const DRAFT_UPDATE_DEBOUNCE_MS = 500
+import { useAskDraftSync } from './use-ask-draft-sync'
 
 function sendPartial(askId: string, partial: AskPartial): void {
   void window.api.runtime
@@ -105,39 +103,13 @@ export function useAskPaneDock(paneKey: string | null): AskPaneDock {
     }
   }, [askId])
 
-  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pendingDraftRef = useRef<{ askId: string; partial: AskPartial } | null>(null)
-  // a pending draft belongs to the ask that wrote it; leaving that ask flushes it instead of dropping the last keystrokes
-  useEffect(
-    () => () => {
-      if (draftTimerRef.current !== null) {
-        clearTimeout(draftTimerRef.current)
-        draftTimerRef.current = null
-      }
-      if (pendingDraftRef.current) {
-        sendPartial(pendingDraftRef.current.askId, pendingDraftRef.current.partial)
-        pendingDraftRef.current = null
-      }
-    },
-    [askId]
-  )
+  const syncDraft = useAskDraftSync(askId, sendPartial)
   const onDraftChange = useCallback(
     (partial: AskPartial) => {
-      if (!askId) {
-        return
-      }
       setSubmitFailure(null)
-      if (draftTimerRef.current !== null) {
-        clearTimeout(draftTimerRef.current)
-      }
-      pendingDraftRef.current = { askId, partial }
-      draftTimerRef.current = setTimeout(() => {
-        draftTimerRef.current = null
-        pendingDraftRef.current = null
-        sendPartial(askId, partial)
-      }, DRAFT_UPDATE_DEBOUNCE_MS)
+      syncDraft(partial)
     },
-    [askId]
+    [syncDraft]
   )
 
   return {
