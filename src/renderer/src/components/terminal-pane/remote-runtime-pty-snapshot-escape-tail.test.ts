@@ -26,7 +26,7 @@ import { stubRuntimeEnvironmentBridge } from '../../runtime/runtime-environment-
 // rides the SnapshotStart JSON frame. This drives REAL binary frames through
 // the REAL multiplexer (decodeSnapshotInfo → onSnapshot meta) into the REAL
 // transport (processData → onReplayData meta). The server-side counterpart is
-// terminal-multiplex-escape-tail.test.ts; without this test the client half of
+// terminal-multiplex-snapshot-serialization.test.ts; without this test the client half of
 // the chain could silently drop the field and every suite stayed green.
 
 describe('remote transport snapshot escape-tail threading (#7329)', () => {
