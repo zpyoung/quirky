@@ -436,6 +436,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   pluginConsents: Record<string, string>
   /** What the user last approved per plugin, so a reconsent dialog can show only what changed. */
   pluginConsentSnapshots: Record<string, PluginConsentSnapshot>
+  /** Projects the owner lets each plugin use: qualified key → `project:<id>` / `folder:<id>`. */
+  pluginProjectGrants: Record<string, string[]>
   /** Local directories loaded as dev-mode plugins (manifest hot-reload). */
   devPluginPaths: string[]
   /** One-shot guard: start Claude Agent Teams hidden for existing profiles without overriding later opt-ins. */

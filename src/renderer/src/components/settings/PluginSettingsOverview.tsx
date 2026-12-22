@@ -28,6 +28,7 @@ type PluginSettingsOverviewProps = {
   onMarketplaceInstalled: (pluginKey: string) => Promise<void>
   onRollbackRequest: (pluginKey: string) => void
   onRemoveRequest: (pluginKey: string) => void
+  onChooseProjects?: (pluginKey: string) => void
   railListRetry?: { busy: boolean; retry: () => void }
   onUpdateDevPaths: (paths: string[]) => Promise<void>
 }
@@ -62,6 +63,7 @@ export function PluginSettingsOverview({
   onMarketplaceInstalled,
   onRollbackRequest,
   onRemoveRequest,
+  onChooseProjects,
   railListRetry,
   onUpdateDevPaths
 }: PluginSettingsOverviewProps): React.JSX.Element {
@@ -181,6 +183,7 @@ export function PluginSettingsOverview({
                       onToggleLogs={onToggleLogs}
                       onRollbackRequest={onRollbackRequest}
                       onRemoveRequest={onRemoveRequest}
+                      onChooseProjects={onChooseProjects}
                     />
                   ))}
                 </div>

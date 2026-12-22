@@ -8,7 +8,7 @@ import type {
 import { isAllowedPluginGitUrl } from '../../shared/plugins/plugin-install-lockfile'
 import { readQuirkyCliVersion } from '../cli-version'
 import type { CommandHandler, HandlerContext } from '../dispatch'
-import { getRequiredStringFlag } from '../flags'
+import { getRepeatedStringFlag, getRequiredStringFlag } from '../flags'
 import { packPlugin, createPlugin, watchPlugin } from '../plugin-build'
 import { RuntimeClientError } from '../runtime/types'
 import { printResult } from '../format'
@@ -137,7 +137,42 @@ function change(
   }
 }
 
+const grant: CommandHandler = async (ctx) => {
+  const pluginKey = getRequiredStringFlag(ctx.flags, 'key')
+  const projectKeys = getRepeatedStringFlag(ctx.flags, 'project')
+  if (projectKeys.length === 0) {
+    throw new RuntimeClientError('invalid_argument', 'Pass at least one --project <projectKey>')
+  }
+  if (ctx.client.isRemote) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Only the owner of a host can grant projects. Run this command on that host.'
+    )
+  }
+  let response
+  try {
+    response = await ctx.client.call<
+      { pluginKey: string; status: string; projectScopes?: string[] }[]
+    >('plugins.grantProjects', { pluginKey, projectKeys })
+  } catch (error) {
+    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This Quirky host cannot grant plugin projects. Update Quirky on the host and retry.'
+      )
+    }
+    throw error
+  }
+  const entry = response.result.find((plugin) => plugin.pluginKey === pluginKey)
+  printResult({ ...response, result: entry }, ctx.json, () =>
+    entry?.status === 'pending'
+      ? `${pluginKey} · Projects saved. Review permissions in Settings → Plugins.`
+      : `${pluginKey} · Projects saved.`
+  )
+}
+
 export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
+  'plugin grant': grant,
   'plugin tools': listTools,
   'plugin call': callTool,
   'plugin mcp': serveTools,

@@ -15,8 +15,12 @@ import {
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
-import { applyPluginConsent, applyPluginEnablement } from './plugin-enablement'
-import { readProjectGrants } from './plugin-project-scopes'
+import {
+  applyPluginConsent,
+  applyPluginEnablement,
+  applyPluginProjectGrants
+} from './plugin-enablement'
+import { normalizeProjectGrants, readProjectGrants } from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 
@@ -28,12 +32,17 @@ export function pluginOwnerOptions(
 ): PluginServiceOptions {
   const profileDirectory = dirname(store.getDataFile())
   void reconcileOwnedExecutionSnapshots(profileDirectory).catch(() => {})
+  const environmentProjectGrants = readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES)
   return {
     userDataPath,
     hostVersion,
     profileDirectory,
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
-    projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
+    projectGrants: () => ({
+      ...normalizeProjectGrants(store.getSettings().pluginProjectGrants),
+      ...environmentProjectGrants
+    }),
+    environmentProjectGrants,
     botItems: (plugin, method, input, catalog, call, check) =>
       scopedBotItems(
         plugin,
@@ -48,7 +57,7 @@ export function pluginOwnerOptions(
     inspectRepository: repositoryInspector(store, runtime),
     executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
-    sessions: sessionsOwner(),
+    sessions: sessionsOwner(store, runtime, profileDirectory),
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),
@@ -73,6 +82,8 @@ export function bindPluginOwner(store: Store, pluginService: PluginService) {
   setPluginServiceForRpc(pluginService, {
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
     applyEnablement: (pluginKey, enabled) =>
-      applyPluginEnablement({ store, pluginService, pluginKey, enabled })
+      applyPluginEnablement({ store, pluginService, pluginKey, enabled }),
+    applyProjectGrants: (pluginKey, projectKeys) =>
+      applyPluginProjectGrants({ store, pluginService, pluginKey, projectKeys })
   })
 }

@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BadgeCheck,
   FileText,
+  FolderOpen,
   Loader2,
   MoreHorizontal,
   RotateCcw,
@@ -49,9 +50,19 @@ type PluginSettingsRowProps = {
   onToggleLogs: (pluginKey: string) => void
   onRollbackRequest: (pluginKey: string) => void
   onRemoveRequest: (pluginKey: string) => void
+  onChooseProjects?: (pluginKey: string) => void
 }
 
 function statusPresentation(plugin: PluginHostListEntry): { label: string; className: string } {
+  if (plugin.needsProjectGrants) {
+    return {
+      label: translate(
+        'auto.components.settings.PluginSettingsRow.needsProjects',
+        'Needs projects'
+      ),
+      className: 'border-foreground/20 bg-foreground/8 text-foreground'
+    }
+  }
   if (plugin.needsReconsent || plugin.status === 'pending') {
     return {
       label: translate('auto.components.settings.PluginSettingsRow.needsReview', 'Needs review'),
@@ -141,7 +152,8 @@ export function PluginSettingsRow({
   onToggleEnabled,
   onToggleLogs,
   onRollbackRequest,
-  onRemoveRequest
+  onRemoveRequest,
+  onChooseProjects
 }: PluginSettingsRowProps): React.JSX.Element {
   const manage = async (
     action: 'pause' | 'resume' | 'reload' | 'rollback' | 'unlink' | 'update' | 'untrack'
@@ -183,7 +195,18 @@ export function PluginSettingsRow({
   // Why: the wide primary action ("Review & enable") renders on its own footer
   // row so it never wraps the compact toggle + overflow cluster to an
   // inconsistent position between card types.
-  const reviewAction = needsReview ? (
+  const reviewAction = plugin.needsProjectGrants ? (
+    onChooseProjects ? (
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={busy}
+        onClick={() => onChooseProjects(plugin.pluginKey)}
+      >
+        {translate('auto.components.settings.PluginSettingsRow.chooseProjects', 'Choose projects')}
+      </Button>
+    ) : null
+  ) : needsReview ? (
     <Button
       variant="secondary"
       size="sm"
@@ -264,6 +287,14 @@ export function PluginSettingsRow({
               )}
           </p>
           <PluginSettingsSlots plugin={plugin} />
+          {plugin.projectAccess?.fixed ? (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {translate(
+                'auto.components.settings.PluginSettingsRow.projectsFixed',
+                'Project access is fixed by this host’s environment.'
+              )}
+            </p>
+          ) : null}
           {plugin.pluginApi === 2 && plugin.status === 'disabled' ? (
             <PluginDataPurge plugin={plugin} />
           ) : null}
@@ -350,6 +381,18 @@ export function PluginSettingsRow({
                     )}
                   </DropdownMenuItem>
                 </>
+              ) : null}
+              {onChooseProjects &&
+              plugin.projectAccess &&
+              !plugin.projectAccess.fixed &&
+              !plugin.needsProjectGrants ? (
+                <DropdownMenuItem onSelect={() => onChooseProjects(plugin.pluginKey)}>
+                  <FolderOpen />
+                  {translate(
+                    'auto.components.settings.PluginSettingsRow.changeProjects',
+                    'Change projects'
+                  )}
+                </DropdownMenuItem>
               ) : null}
               {showServices
                 ? services.map((service) => (

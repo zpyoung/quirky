@@ -45,6 +45,12 @@ export const PLUGIN_COMMAND_SPECS = [
     usage: 'quirky plugin chat <tool|list> [--file <path>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'tool', 'file']
   },
+  {
+    ...command('grant', 'Replace the projects a plugin may use on this host', 'key'),
+    usage: 'quirky plugin grant <key> --project <projectKey> [--project <projectKey> ...] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'project'],
+    repeatableFlags: ['project']
+  },
   command('create', 'Create a TypeScript plugin with a local SDK', 'name', true),
   command('pack', 'Publish an immutable plugin release tree', undefined, true),
   command('dev', 'Rebuild a linked plugin in the foreground', undefined, true),

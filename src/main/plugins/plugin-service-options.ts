@@ -10,7 +10,7 @@ import type { WorkspacesPort } from './plugin-workspaces'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
-import type { ProjectIdentities } from './plugin-project-scopes'
+import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import type { WorkflowPorts } from './plugin-workflows'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import type { PluginLinkHostHooks } from './plugin-host-service-bindings'
@@ -28,7 +28,9 @@ export type PluginServiceOptions = {
   hostVersion: string
   workflows?: WorkflowPorts
   projectId?: string
-  projectGrants?: Record<string, string[]>
+  projectGrants?: ProjectGrantsSource
+  /** Grants this host's environment fixes; the owner cannot edit them in the app. */
+  environmentProjectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>
   botItems?: (
     plugin: ValidDiscoveredPlugin,

@@ -75,6 +75,9 @@ export type PluginHostListEntry = {
   developmentFolder?: string
   slots?: PluginSlot[]
   projectScopes?: string[]
+  /** Absent on a host that predates owner-chosen project grants. */
+  needsProjectGrants?: boolean
+  projectAccess?: { fixed: boolean }
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   revision?: string
@@ -96,7 +99,12 @@ export type PluginHostListEntry = {
     handler:
       | { type: 'built-in'; action: string }
       | { type: 'worker' }
-      | { type: 'panel'; panelId: string; selection?: 'project' | 'editor' }
+      | {
+          type: 'panel'
+          panelId: string
+          selection?: 'project' | 'editor'
+          presentation?: 'dialog'
+        }
     keybindings: { key: string; when: 'global' | 'worktree' }[]
   }[]
   hasWorker: boolean
@@ -117,6 +125,12 @@ export type PluginHostListEntry = {
     contentHash: string
     marketplace?: { reference: string; resolvedCommit: string }
   }
+}
+
+export type PluginHostProjectChoice = {
+  key: string
+  kind: 'project' | 'folder'
+  name: string
 }
 
 export type PluginHostLogLine = {
@@ -226,6 +240,12 @@ export type PluginsApi = {
   }) => Promise<PluginMarketplaceHostInstallPreview>
   rollbackMarketplacePlugin: (args: { pluginKey: string }) => Promise<PluginHostInstallResult>
   remove: (args: { pluginKey: string }) => Promise<PluginHostListEntry[]>
+  /** Owner-only, desktop only: absent in clients that cannot set grants. */
+  listProjectChoices?: () => Promise<PluginHostProjectChoice[]>
+  grantProjects?: (args: {
+    pluginKey: string
+    projectKeys: string[]
+  }) => Promise<PluginHostListEntry[]>
   getLogs: (args: { pluginKey: string }) => Promise<PluginHostLogLine[]>
   /** Re-discovers after settings edits (feature flag, dev paths). */
   manage?: (input: PluginManageRequest) => Promise<PluginManageResult>

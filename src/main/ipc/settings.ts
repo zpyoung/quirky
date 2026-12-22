@@ -54,6 +54,7 @@ function sanitizeRendererSettingsUpdate(args: Partial<GlobalSettings>): Partial<
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.pluginConsentSnapshots
   delete sanitizedArgs.disabledPlugins
+  delete sanitizedArgs.pluginProjectGrants
   return sanitizedArgs
 }
 

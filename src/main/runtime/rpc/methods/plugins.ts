@@ -32,6 +32,7 @@ import {
   PluginSetSecretParams,
   PluginToolsParams,
   PluginSetEnabledParams,
+  PluginGrantProjectsParams,
   PluginsPanelActionParams
 } from '../../../../shared/rpc-contract/plugins-params'
 
@@ -50,12 +51,14 @@ let pluginServiceForRpc: PluginService | null = null
 // closures instead of the store itself.
 let pluginConsentForRpc: ((request: PluginConsentRequest) => Promise<void>) | null = null
 let pluginEnablementForRpc: ((pluginKey: string, enabled: boolean) => Promise<void>) | null = null
+let pluginGrantsForRpc: ((pluginKey: string, projectKeys: string[]) => Promise<void>) | null = null
 
 export function setPluginServiceForRpc(
   service: PluginService | null,
   writes?: {
     applyConsent: (request: PluginConsentRequest) => Promise<void>
     applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
+    applyProjectGrants?: (pluginKey: string, projectKeys: string[]) => Promise<void>
   }
 ): void {
   installChatRegistry(service?.chat)
@@ -63,6 +66,7 @@ export function setPluginServiceForRpc(
   pluginServiceForRpc = service
   pluginConsentForRpc = writes?.applyConsent ?? null
   pluginEnablementForRpc = writes?.applyEnablement ?? null
+  pluginGrantsForRpc = writes?.applyProjectGrants ?? null
 }
 
 function requirePluginService(): PluginService {
@@ -70,6 +74,21 @@ function requirePluginService(): PluginService {
     throw new Error('Plugin service is not available on this runtime')
   }
   return pluginServiceForRpc
+}
+
+// Why: narrower than host-admin, which paired desktops hold; widening a plugin's reach is owner-only.
+function requireLocalOwner(context: RpcContext): void {
+  const evidence = context.orchestrationCompatibilityEvidence
+  if (
+    (context.caller?.kind !== 'desktop' && context.caller?.kind !== 'local-cli') ||
+    context.clientKind !== undefined ||
+    context.pairedDeviceId !== undefined ||
+    context.orchestrationCaller !== undefined ||
+    evidence?.host?.kind === 'ssh' ||
+    (evidence && context.runtime.verifiedTerminalAgent(evidence))
+  ) {
+    throw new Error('scope_denied')
+  }
 }
 
 async function listForRpc(): Promise<PluginListEntry[]> {
@@ -299,6 +318,21 @@ export const PLUGIN_METHODS = [
         throw new Error('Plugin consent is not available on this runtime')
       }
       await pluginConsentForRpc(params)
+      return listForRpc()
+    }
+  }),
+  defineMethod({
+    name: 'plugins.grantProjects',
+    permission: 'host-admin',
+    params: PluginGrantProjectsParams,
+    handler: async (params, context) => {
+      requireLocalOwner(context)
+      const service = requirePluginService()
+      await service.whenReady()
+      if (!pluginGrantsForRpc) {
+        throw new Error('Plugin project grants are not available on this runtime')
+      }
+      await pluginGrantsForRpc(params.pluginKey, params.projectKeys)
       return listForRpc()
     }
   }),

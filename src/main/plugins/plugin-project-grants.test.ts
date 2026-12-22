@@ -1,0 +1,183 @@
+import { expect, it, vi } from 'vitest'
+import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import type { Store } from '../persistence'
+import { CLIENT_UI_METHODS } from '../runtime/rpc/methods/client-ui'
+import { PLUGIN_METHODS } from '../runtime/rpc/methods/plugins'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { applyPluginProjectGrants } from './plugin-enablement'
+import { pluginOwnerOptions } from './plugin-owner'
+import { currentProjectGrants, normalizeProjectGrants } from './plugin-project-scopes'
+import type { PluginService } from './plugin-service'
+import { authorizeSource } from './plugin-source-identity'
+
+vi.mock('./plugin-execution-snapshot-owner', () => ({
+  executionSnapshotsOwner: () => undefined,
+  reconcileOwnedExecutionSnapshots: async () => {}
+}))
+
+const pluginKey = 'lab.notebook'
+const manifest = pluginManifestSchema.parse({
+  manifestVersion: 1,
+  pluginApi: 2,
+  id: 'notebook',
+  publisher: 'lab',
+  name: 'Notebook',
+  version: '1.0.0',
+  engines: { quirky: '>=1.0.0' },
+  main: 'worker.mjs',
+  requires: { commands: 1, projects: 1, profile: 1 },
+  capabilities: [{ kind: 'projects:read' }, { kind: 'profile:own' }],
+  contributes: { commands: [{ id: 'index', title: 'Index notes' }] }
+})
+
+function discover(grants: Record<string, string[]>, origin = 'installed') {
+  return authorizeSource(
+    {
+      manifest,
+      pluginKey,
+      rootDir: '/notebook',
+      isDev: false,
+      contentHash: null,
+      consentFingerprint: ''
+    },
+    origin,
+    { projectGrants: () => grants }
+  )
+}
+
+function approvable(grants: Record<string, string[]>, origin?: string): ValidDiscoveredPlugin {
+  const plugin = discover(grants, origin)
+  if ('error' in plugin) {
+    throw new Error(plugin.error)
+  }
+  return plugin
+}
+
+function host(options: { originAfter?: string; approved: boolean }) {
+  let origin = 'installed'
+  const settings = {
+    pluginProjectGrants: { [pluginKey]: ['project:a'] } as Record<string, string[]>,
+    pluginConsents: {} as Record<string, string>
+  }
+  const current = () => approvable(settings.pluginProjectGrants, origin)
+  let plugin = current()
+  const before = plugin.consentFingerprint
+  if (options.approved) {
+    settings.pluginConsents[pluginKey] = before
+  }
+  const store = {
+    getSettings: () => settings,
+    updateSettings: (updates: object) => Object.assign(settings, updates),
+    getProjects: () => [
+      { id: 'a', displayName: 'A' },
+      { id: 'b', displayName: 'B' }
+    ],
+    getFolderWorkspaces: () => []
+  }
+  const reconcileActivationState = vi.fn(async () => {})
+  const pluginService = {
+    options: {},
+    whenReady: async () => {},
+    refresh: async () => {
+      origin = options.originAfter ?? origin
+      plugin = current()
+    },
+    getDiscovered: () => [plugin],
+    findValidPlugin: () => plugin,
+    reconcileActivationState
+  }
+  const grant = (projectKeys: string[]) =>
+    applyPluginProjectGrants({
+      // SAFETY: the grant path reads only the members stubbed above.
+      store: store as unknown as Store,
+      // SAFETY: the grant path reads only the members stubbed above.
+      pluginService: pluginService as unknown as PluginService,
+      pluginKey,
+      projectKeys
+    })
+  return { settings, before, grant, current: () => plugin, reconcileActivationState }
+}
+
+it('keeps a plugin awaiting its grant listed without making it runnable', () => {
+  expect(discover({})).toMatchObject({ pluginKey, needsProjectGrants: { manifest } })
+  expect(discover({})).toHaveProperty('error')
+})
+
+it('drops only the malformed stored grants', () => {
+  expect(
+    normalizeProjectGrants({
+      'lab.notebook': ['project:b', 'project:a', 'project:b'],
+      'lab.empty': [],
+      'lab.wildcard': ['*'],
+      'not a key': ['project:a']
+    })
+  ).toEqual({ 'lab.notebook': ['project:a', 'project:b'] })
+})
+
+it('reads owner grants live and lets the environment win', () => {
+  vi.stubEnv('QUIRKY_PLUGIN_PROJECT_SCOPES', '{"lab.fixed":["project:env"]}')
+  let stored: Record<string, string[]> = {}
+  const store = {
+    getDataFile: () => '/profile/data.json',
+    getSettings: () => ({ pluginProjectGrants: stored })
+  }
+  const options = pluginOwnerOptions(
+    // SAFETY: building the options reads only the two members stubbed above.
+    store as unknown as Store,
+    // SAFETY: no runtime member is read until a port is called.
+    {} as Parameters<typeof pluginOwnerOptions>[1],
+    '/user',
+    '1.0.0'
+  )
+  stored = { 'lab.fixed': ['project:a'], 'lab.notebook': ['project:a'] }
+  expect(currentProjectGrants(options.projectGrants)).toEqual({
+    'lab.fixed': ['project:env'],
+    'lab.notebook': ['project:a']
+  })
+  vi.unstubAllEnvs()
+})
+
+it('carries consent over when the grants are the only change', async () => {
+  const { settings, grant, current, reconcileActivationState } = host({ approved: true })
+  await grant(['project:b'])
+  expect(settings.pluginProjectGrants[pluginKey]).toEqual(['project:b'])
+  expect(settings.pluginConsents[pluginKey]).toBe(current().consentFingerprint)
+  expect(reconcileActivationState).toHaveBeenCalled()
+})
+
+it.each([
+  ['something else changed', { approved: true, originAfter: 'replaced' }],
+  ['the plugin was never approved', { approved: false }]
+])('requires review when %s', async (_, options) => {
+  const { settings, before, grant } = host(options)
+  await grant(['project:b'])
+  expect(settings.pluginConsents[pluginKey]).toBe(options.approved ? before : undefined)
+})
+
+it.each([
+  ['a paired desktop', { caller: { kind: 'paired-device', deviceId: 'd' }, clientKind: 'runtime' }],
+  ['a phone', { caller: { kind: 'paired-device', deviceId: 'd' }, clientKind: 'mobile' }],
+  ['the avatar', { caller: { kind: 'avatar', sessionId: 's' } }],
+  ['an unidentified caller', {}],
+  ['an agent session', { caller: { kind: 'local-cli' }, orchestrationCaller: {} }],
+  [
+    'an agent terminal',
+    {
+      caller: { kind: 'local-cli' },
+      orchestrationCompatibilityEvidence: {},
+      runtime: { verifiedTerminalAgent: () => ({ agent: 'claude' }) }
+    }
+  ]
+])('refuses grants from %s', async (_, context) => {
+  const method = PLUGIN_METHODS.find((entry) => entry.name === 'plugins.grantProjects')
+  await expect(
+    // SAFETY: the refusal happens before any other context member is read.
+    method!.handler({ pluginKey, projectKeys: ['project:a'] }, context as never)
+  ).rejects.toThrow('scope_denied')
+})
+
+it('refuses grants a paired client slips into a settings update', () => {
+  const update = CLIENT_UI_METHODS.find((entry) => entry.name === 'settings.update')
+  const params = { pluginProjectGrants: { [pluginKey]: ['project:a'] } }
+  expect(update!.params!.safeParse(params).success).toBe(false)
+})

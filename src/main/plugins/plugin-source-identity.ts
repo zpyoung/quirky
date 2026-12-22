@@ -3,6 +3,7 @@ import { fingerprintPluginConsent } from '../../shared/plugins/plugin-consent-fi
 import type { PluginInstallSource } from '../../shared/plugins/plugin-install-lockfile'
 import { developmentIdentity } from './plugin-dev-build'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from './plugin-discovery'
+import { currentProjectGrants, type ProjectGrantsSource } from './plugin-project-scopes'
 export function installedNamespace(source: PluginInstallSource) {
   const namespace =
     source.kind === 'git'
@@ -15,19 +16,20 @@ export function installedNamespace(source: PluginInstallSource) {
 export function authorizeSource(
   plugin: ValidDiscoveredPlugin,
   origin: string,
-  options: { projectId?: string; projectGrants?: Record<string, string[]> }
+  options: { projectId?: string; projectGrants?: ProjectGrantsSource }
 ): DiscoveredPlugin {
   if (plugin.manifest.pluginApi === 2) {
     const { requires, contributes } = plugin.manifest
     if (requires?.projects || requires?.profile) {
-      const keys = options.projectGrants?.[plugin.pluginKey]
+      const keys = currentProjectGrants(options.projectGrants)[plugin.pluginKey]
       if (!keys?.length) {
-        const { pluginKey, rootDir, isDev } = plugin
+        const { pluginKey, rootDir, isDev, manifest, contentHash } = plugin
         return {
           pluginKey,
           rootDir,
           isDev,
-          error: 'unsupported_contract: explicit project grants required'
+          error: 'unsupported_contract: explicit project grants required',
+          needsProjectGrants: { manifest, contentHash }
         }
       }
       plugin.projectScopes = [...new Set(keys)].sort()
@@ -68,37 +70,43 @@ export function authorizeSource(
           )
         }
       : undefined
-  plugin.consentFingerprint = fingerprintPluginConsent(
-    { ...plugin.manifest, pluginApi: 2 },
-    JSON.stringify([
-      plugin.pluginKey,
-      plugin.manifest.pluginApi,
-      origin,
-      plugin.projectId,
-      plugin.isDev && navigation ? navigation : plugin.consentContentHash,
-      ...(!plugin.isDev && navigation ? [navigation] : []),
-      plugin.manifest.contributes.slots,
-      plugin.manifest.contributes.services,
-      plugin.manifest.contributes.jobs,
-      plugin.manifest.contributes.calls,
-      plugin.manifest.contributes.exports,
-      plugin.manifest.contributes.panelCommands,
-      ...(plugin.manifest.contributes.provides || plugin.manifest.contributes.requests
-        ? [plugin.manifest.contributes.provides, plugin.manifest.contributes.requests]
-        : []),
-      ...(plugin.manifest.contributes.tools ? [plugin.manifest.contributes.tools] : []),
-      ...(plugin.manifest.contributes.avatarActions || plugin.manifest.contributes.botActions
-        ? [
-            {
-              avatar: plugin.manifest.contributes.avatarActions,
-              bot: plugin.manifest.contributes.botActions
-            }
-          ]
-        : []),
-      ...(plugin.manifest.contributes.chatWorkflows
-        ? [plugin.manifest.contributes.chatWorkflows]
-        : [])
-    ])
-  )
+  const fingerprint = (projectId: string | undefined) =>
+    fingerprintPluginConsent(
+      { ...plugin.manifest, pluginApi: 2 },
+      JSON.stringify([
+        plugin.pluginKey,
+        plugin.manifest.pluginApi,
+        origin,
+        projectId,
+        plugin.isDev && navigation ? navigation : plugin.consentContentHash,
+        ...(!plugin.isDev && navigation ? [navigation] : []),
+        plugin.manifest.contributes.slots,
+        plugin.manifest.contributes.services,
+        plugin.manifest.contributes.jobs,
+        plugin.manifest.contributes.calls,
+        plugin.manifest.contributes.exports,
+        plugin.manifest.contributes.panelCommands,
+        ...(plugin.manifest.contributes.provides || plugin.manifest.contributes.requests
+          ? [plugin.manifest.contributes.provides, plugin.manifest.contributes.requests]
+          : []),
+        ...(plugin.manifest.contributes.tools ? [plugin.manifest.contributes.tools] : []),
+        ...(plugin.manifest.contributes.avatarActions || plugin.manifest.contributes.botActions
+          ? [
+              {
+                avatar: plugin.manifest.contributes.avatarActions,
+                bot: plugin.manifest.contributes.botActions
+              }
+            ]
+          : []),
+        ...(plugin.manifest.contributes.chatWorkflows
+          ? [plugin.manifest.contributes.chatWorkflows]
+          : [])
+      ])
+    )
+  plugin.consentFingerprint = fingerprint(plugin.projectId)
+  // Lets an owner's grant edit prove that nothing else about the reviewed plugin changed.
+  plugin.grantlessFingerprint = plugin.projectScopes
+    ? fingerprint(undefined)
+    : plugin.consentFingerprint
   return plugin
 }

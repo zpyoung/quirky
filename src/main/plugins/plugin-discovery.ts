@@ -71,6 +71,7 @@ export type ValidDiscoveredPlugin = {
   tracking?: TrackingRecord
   projectId?: string
   projectScopes?: string[]
+  grantlessFingerprint?: string
   failedRevision?: string
   reloadError?: string
   marker?: boolean
@@ -85,6 +86,8 @@ export type InvalidDiscoveredPlugin = {
   rootDir: string
   error: string
   isDev: boolean
+  /** Set when only an owner's project grant is missing; nothing from it may run. */
+  needsProjectGrants?: { manifest: PluginManifest; contentHash: string | null }
 }
 
 export type DiscoveredPlugin = ValidDiscoveredPlugin | InvalidDiscoveredPlugin
@@ -306,11 +309,9 @@ type DiscoveryOptions = {
   pluginsDir: string
   devPluginPaths: readonly string[]
   hostVersion: string
-  projectId?: string
-  projectGrants?: Record<string, string[]>
   development?: PluginDevelopmentState
   previous?: readonly DiscoveredPlugin[]
-}
+} & Parameters<typeof authorizeSource>[2]
 
 async function readDevelopmentPlugin(
   devPath: string,
