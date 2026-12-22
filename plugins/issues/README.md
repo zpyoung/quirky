@@ -13,6 +13,12 @@ nothing, and the next activation tries again. The panel shows "Owner setup requi
 until an import succeeds. The old files are only read, never changed or removed.
 Rules that were enabled and work that was unfinished stay held for your review.
 
+Issues filed in the old tracker after the import, for example after a downgrade, arrive at the next
+activation with their decisions and comments. Each arrives once and replaces nothing. An issue whose
+number is already in use here gets the next one, and a note on it names the old reference. Other
+edits to issues that were already imported, and new workflows, stay in the old tracker. A profile
+that was started empty on purpose imports nothing.
+
 On quirkyd, or `quirky serve` with no window, there is no Settings page. Run these on that host.
 
 ```sh

@@ -21,6 +21,7 @@ import {
   version,
   withSetupLease
 } from '../profile.mjs'
+import { adoptLateRecords } from './late-records.mjs'
 import { clearFailure, recordFailure } from './refusal.mjs'
 import { fingerprint, withSnapshot, yamlFiles } from './snapshot.mjs'
 import { sealedChecksum } from './validation.mjs'
@@ -82,10 +83,17 @@ function verifyPublication(path, report, result, quota) {
   }
 }
 
-function createEmpty(path, profile) {
+function createEmpty(path, profile, declined) {
   const db = new DatabaseSync(path)
   try {
-    const result = { profile, migration: 'empty', targetVersion: version, completedAt: Date.now() }
+    const result = {
+      profile,
+      migration: 'empty',
+      targetVersion: version,
+      completedAt: Date.now(),
+      // an owner who chose to start empty declined the old records, later ones included
+      ...(declined ? { declined } : {})
+    }
     transaction(db, () => {
       initialize(db)
       db.prepare('INSERT INTO setup VALUES (1,?)').run(JSON.stringify(result))
@@ -155,7 +163,7 @@ export async function setup({
   }
   const pending = join(directory, '.staging.db')
 
-  async function perform(action, approval) {
+  async function perform(action, approval, automatic = false) {
     const current = receipt(directory)
     if (current) {
       if (
@@ -183,7 +191,7 @@ export async function setup({
           throw new Error('Discard staging first')
         }
         const path = join(scratch, 'empty.db')
-        const result = createEmpty(path, profileId)
+        const result = createEmpty(path, profileId, !automatic)
         publish(directory, path)
         return result
       }
@@ -245,6 +253,10 @@ export async function setup({
   async function importOnce() {
     const current = receipt(directory)
     if (current) {
+      const late = current.declined ? null : adoptLateRecords(owner, directory)
+      if (late && Object.values(late).some(Boolean)) {
+        console.error(JSON.stringify({ lateImport: late }))
+      }
       return current
     }
     const names = readdirSync(directory)
@@ -255,7 +267,7 @@ export async function setup({
       if (existsSync(pending) || names.some((name) => name.startsWith('backup-'))) {
         throw new Error('Source missing after an import attempt')
       }
-      return perform('empty')
+      return perform('empty', undefined, true)
     }
     const preview = await perform('preview')
     try {

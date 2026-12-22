@@ -33,6 +33,8 @@ for (const node of [main, scope, nav, view]) {
   node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
 }
 refresh.title = t(refresh.title)
+const lateImport = document.createElement('div')
+view.before(lateImport)
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
 const historyPages = (saved) => ({
   runs: Array.isArray(saved?.runs) ? saved.runs : [],
@@ -418,6 +420,8 @@ async function load() {
   scope.removeAttribute('title')
   scope.replaceChildren()
   session = await invoke('panel.projects', {})
+  // Before the first import the setup screen says it; this is a later one that failed.
+  lateImport.replaceChildren(...(session.ready ? importFailureNotes(session.importFailure) : []))
   const granted = new Set(session.projects.map((project) => project.key))
   for (const key of Object.keys(state.drafts)) {
     const [owner] = JSON.parse(key)

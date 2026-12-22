@@ -594,3 +594,61 @@ test('a refused first start records which record is at fault and why, without it
   await setup({ profile, action: 'auto' })
   assert.equal(readFailure(directory), null)
 })
+
+const addIssue = (db, uid, number) =>
+  db
+    .prepare(
+      `INSERT INTO issues (uid,project_key,number,kind,title,description,status,priority,filed_by_json,
+        revision,created_at,updated_at,last_touched_at)
+      VALUES (?,'project:p',?,'task',?,'','todo','none','{"kind":"human"}',1,9,9,9)`
+    )
+    .run(uid, number, uid)
+
+test('what an older Quirky filed after the import arrives once, without replacing anything', async (t) => {
+  const { profile, db, directory } = fixture(t)
+  await setup({ profile, action: 'auto' })
+  const before = openStore(directory)
+  addIssue(before, 'plugin', 10)
+  before.exec("UPDATE projects SET next_issue_seq=11 WHERE project_key='project:p'")
+  before.close()
+
+  addIssue(db, 'clashing', 10)
+  addIssue(db, 'free', 11)
+  db.exec(`UPDATE issues SET title='changed there' WHERE uid='a';
+    INSERT INTO activity VALUES ('late','a',9,'{"kind":"human"}','comment','after downgrade',NULL,NULL)`)
+  await setup({ profile, action: 'auto' })
+  await setup({ profile, action: 'auto' })
+
+  const live = openStore(directory)
+  t.after(() => live.close())
+  assert.deepEqual(
+    live
+      .prepare("SELECT uid,number FROM issues WHERE project_key='project:p' ORDER BY number")
+      .all()
+      .map((row) => [row.uid, row.number]),
+    [
+      ['a', 8],
+      ['b', 9],
+      ['plugin', 10],
+      ['free', 11],
+      ['clashing', 12]
+    ]
+  )
+  assert.equal(live.prepare("SELECT title FROM issues WHERE uid='a'").get().title, 'private text')
+  assert.equal(
+    live.prepare("SELECT body FROM activity WHERE id='late'").get().body,
+    'after downgrade'
+  )
+  const notes = live.prepare("SELECT body FROM activity WHERE subject_uid='clashing'").all()
+  assert.equal(notes.length, 1)
+  assert.match(notes[0].body, /QRK-10.*QRK-12/)
+})
+
+test('an owner who started empty on purpose gets no old records later', async (t) => {
+  const { profile, directory } = fixture(t)
+  await setup({ profile, action: 'empty' })
+  await setup({ profile, action: 'auto' })
+  const live = openStore(directory)
+  assert.equal(live.prepare('SELECT count(*) AS total FROM issues').get().total, 0)
+  live.close()
+})
