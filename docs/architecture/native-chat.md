@@ -115,7 +115,7 @@ stay readable because their transcripts are read on the runtime host (§14).
 `canUseStructuredNativeChat()`
 (`src/renderer/src/lib/structured-native-chat-availability.ts`) additionally
 requires `experimentalStructuredNativeChat`, a **local** execution host, and
-neither Windows, WSL, nor a repair-required runtime. Critically it also requires
+no repair-required runtime. Critically it also requires
 `openAgentTabsInChatByDefault`, because — in its own words — _"Structured chat has
 no entry path of its own — it reuses the Chat UI default view."_
 
@@ -228,8 +228,7 @@ beforeOffset? }`:
 It lives in `src/main/native-chat/transcript-watch.ts`, which resolves the
 per-agent decoder and then:
 
-1. resolves the session's file path (`resolveSessionFilePath`), translating WSL
-   host paths on the way (`toHostReadableTranscriptPath`),
+1. resolves the session's file path (`resolveSessionFilePath`),
 2. installs a native FS watcher (`installTranscriptWatcher`),
 3. decodes appended lines with the per-agent decoder **and** the session-option
    companion decoder (§9).
@@ -382,8 +381,7 @@ a "Send may not have completed" notice, rather than silently dropping it.
 
 `resolveComposerSendTier` (`fork-agent-composer/composer-send-tier.ts`) returns
 `verified` for the agents in `COMPOSER_VERIFIED_TIER_AGENTS`
-(claude / openclaude / codex) unless `isLocalConptyBelowWrapMarkers`, else
-`input`. The tier decides whether the screen-readback `confirmCleared` /
+(claude / openclaude / codex), else `input`. The tier decides whether the screen-readback `confirmCleared` /
 `confirmSubmitted` callbacks are attached at all.
 
 > **Asymmetry worth knowing:** the terminal dock resolves a tier explicitly; the
