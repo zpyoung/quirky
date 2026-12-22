@@ -108,6 +108,45 @@ function hookArgs(shouldMeasureHiddenWorktree: boolean) {
   }
 }
 
+type ParkingArgs = Parameters<typeof useTerminalTabColdParking>[0]
+
+function renderParking(initialArgs: Partial<ParkingArgs> = {}) {
+  let overrides = initialArgs
+  let args: ParkingArgs = { ...hookArgs(false), ...overrides }
+  const rendered = renderHook((props: ParkingArgs) => useTerminalTabColdParking(props), {
+    initialProps: args
+  })
+  const rerender = (): void => {
+    act(() => {
+      rendered.rerender(args)
+    })
+  }
+  return {
+    ...rendered,
+    /** Rebuilds every collection not overridden, as a parent re-render would. */
+    update(next: Partial<ParkingArgs> = {}): void {
+      overrides = { ...overrides, ...next }
+      args = { ...hookArgs(false), ...overrides }
+      rerender()
+    },
+    /** Re-renders with identical references apart from `next`. */
+    updateStable(next: Partial<ParkingArgs> = {}): void {
+      args = { ...args, ...next }
+      rerender()
+    }
+  }
+}
+
+function advance(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+function sleepingRecord(paneKey: string, extra: { tabId?: string; worktreeId?: string } = {}) {
+  return { [paneKey]: { paneKey, worktreeId: WORKTREE_ID, ...extra } }
+}
+
 describe('useTerminalTabColdParking measure-clock contract', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -131,31 +170,15 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
       ['tab-1', { groupId: 'group-1', isActiveInGroup: false }],
       ['tab-2', { groupId: 'group-1', isActiveInGroup: true }]
     ])
-    const { result, rerender } = renderHook(
-      (args: ReturnType<typeof hookArgs> & { isWorktreeActive: boolean }) =>
-        useTerminalTabColdParking(args),
-      {
-        initialProps: {
-          ...hookArgs(false),
-          assignments,
-          isWorktreeActive: true,
-          activeTerminalTabId: 'tab-2'
-        }
-      }
-    )
+    const { result, update } = renderParking({
+      assignments,
+      isWorktreeActive: true,
+      activeTerminalTabId: 'tab-2'
+    })
     expect(result.current.size).toBe(0)
 
-    act(() => {
-      rerender({
-        ...hookArgs(false),
-        assignments,
-        isWorktreeActive: false,
-        activeTerminalTabId: 'tab-2'
-      })
-    })
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-    })
+    update({ isWorktreeActive: false })
+    advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
 
     expect(result.current).toEqual(new Set(['tab-1']))
   })
@@ -165,42 +188,15 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
       ['tab-1', { groupId: 'group-1', isActiveInGroup: true }],
       ['tab-2', { groupId: 'group-2', isActiveInGroup: true }]
     ])
-    const { result, rerender } = renderHook(
-      (
-        args: ReturnType<typeof hookArgs> & {
-          activeTerminalTabId: string | null
-          isWorktreeActive: boolean
-        }
-      ) => useTerminalTabColdParking(args),
-      {
-        initialProps: {
-          ...hookArgs(false),
-          assignments,
-          isWorktreeActive: true,
-          activeTerminalTabId: 'tab-1'
-        }
-      }
-    )
+    const { result, update } = renderParking({
+      assignments,
+      isWorktreeActive: true,
+      activeTerminalTabId: 'tab-1'
+    })
 
-    act(() => {
-      rerender({
-        ...hookArgs(false),
-        assignments,
-        isWorktreeActive: true,
-        activeTerminalTabId: 'tab-2'
-      })
-    })
-    act(() => {
-      rerender({
-        ...hookArgs(false),
-        assignments,
-        isWorktreeActive: false,
-        activeTerminalTabId: 'tab-2'
-      })
-    })
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-    })
+    update({ activeTerminalTabId: 'tab-2' })
+    update({ isWorktreeActive: false })
+    advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
 
     expect(result.current).toEqual(new Set(['tab-1']))
   })
@@ -223,9 +219,7 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
       ])
       const { result, unmount } = renderHook(() => useTerminalTabColdParking(remoteArgs))
 
-      act(() => {
-        vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-      })
+      advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
 
       expect(result.current).toEqual(expected)
       unmount()
@@ -233,14 +227,10 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   })
 
   it('skips parking scans for capability-equivalent status writes and scans membership changes', () => {
-    const args = hookArgs(false)
     mocks.storeState.runtimeStatusByEnvironmentId = new Map([
       ['runtime-a', { status: { capabilities: ['terminal.multiplex.v1'], runtimeId: 'peer-a' } }]
     ])
-    const { rerender } = renderHook(
-      (props: ReturnType<typeof hookArgs>) => useTerminalTabColdParking(props),
-      { initialProps: args }
-    )
+    const { updateStable } = renderParking()
     const initialSelectCalls = mocks.coldParkSelectCalls
 
     mocks.storeState.runtimeStatusByEnvironmentId = new Map([
@@ -255,9 +245,7 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
         }
       ]
     ])
-    act(() => {
-      rerender(args)
-    })
+    updateStable()
     expect(mocks.coldParkSelectCalls).toBe(initialSelectCalls)
 
     mocks.storeState.runtimeStatusByEnvironmentId = new Map([
@@ -271,9 +259,7 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
         }
       ]
     ])
-    act(() => {
-      rerender(args)
-    })
+    updateStable()
     expect(mocks.coldParkSelectCalls).toBe(initialSelectCalls + 1)
   })
 
@@ -283,32 +269,21 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   // it, damping silently becomes a permanent unpark: the pane (~4-5MB) stays
   // mounted for the life of the window, which is the renderer-OOM cluster.
   it('re-parks a damped tab once the pin expires with no other store change', () => {
-    const { result, rerender } = renderHook(
-      (args: ReturnType<typeof hookArgs>) => useTerminalTabColdParking(args),
-      { initialProps: hookArgs(false) }
-    )
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-    })
+    const { result, update } = renderParking()
+    advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
     expect(result.current).toEqual(new Set(['tab-2']))
 
     // Churn the coverage veto at render cadence — no clock advance, so every
     // flip lands inside the burst window and damping engages.
     for (let flip = 0; flip <= TERMINAL_TAB_PARK_FLIP_BURST_LIMIT + 1; flip += 1) {
       mocks.watcherCoverage = flip % 2 === 1
-      act(() => {
-        rerender(hookArgs(false))
-      })
+      update()
     }
     mocks.watcherCoverage = true
-    act(() => {
-      rerender(hookArgs(false))
-    })
+    update()
     expect(result.current.size).toBe(0)
 
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_PARK_FLIP_WINDOW_MS)
-    })
+    advance(TERMINAL_TAB_PARK_FLIP_WINDOW_MS)
     expect(result.current).toEqual(new Set(['tab-2']))
   })
 
@@ -316,46 +291,34 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   // window; the tab layer must share that contract (no clock reset) while a
   // post-measure cool-down prevents the instant re-park thrash.
   it('preserves tab hiddenSince through a measure window and re-parks only after the cool-down', () => {
-    const { result, rerender } = renderHook(
-      (args: ReturnType<typeof hookArgs>) => useTerminalTabColdParking(args),
-      { initialProps: hookArgs(false) }
-    )
+    const { result, update } = renderParking()
     expect(result.current.size).toBe(0)
 
     // Past hot-retain: tab-1 holds the last-active exemption, tab-2 parks.
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-    })
+    advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
     expect(result.current).toEqual(new Set(['tab-2']))
 
     // A measure window reveals every tab but must not clear the hidden clock.
-    act(() => {
-      rerender(hookArgs(true))
-    })
+    update({ shouldMeasureHiddenWorktree: true })
     expect(result.current.size).toBe(0)
     act(() => {
       vi.advanceTimersByTime(3_000)
-      rerender(hookArgs(false))
     })
+    update({ shouldMeasureHiddenWorktree: false })
 
     // Measure just ended: the cool-down vetoes an instant re-park (the thrash).
     expect(result.current.size).toBe(0)
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_COLD_PARK_DELAY_MS - 1)
-    })
+    advance(TERMINAL_TAB_COLD_PARK_DELAY_MS - 1)
     expect(result.current.size).toBe(0)
 
     // One cool-down later tab-2 re-parks — proving hiddenSince survived the
     // measure (a cleared clock would demand a fresh 15-minute hot-retain).
-    act(() => {
-      vi.advanceTimersByTime(2)
-    })
+    advance(2)
     expect(result.current).toEqual(new Set(['tab-2']))
   })
 
   it('temporarily unparks only the exact target of a queued runtime split', () => {
-    const args = { ...hookArgs(false), coldParkTerminalPanes: true }
-    const { result } = renderHook(() => useTerminalTabColdParking(args))
+    const { result } = renderParking({ coldParkTerminalPanes: true })
     expect(result.current).toEqual(new Set(['tab-1', 'tab-2']))
 
     act(() => {
@@ -367,9 +330,7 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
     })
     expect(result.current).toEqual(new Set(['tab-1']))
 
-    act(() => {
-      vi.advanceTimersByTime(BACKGROUND_WORKTREE_MEASURE_WINDOW_MS)
-    })
+    advance(BACKGROUND_WORKTREE_MEASURE_WINDOW_MS)
     expect(result.current).toEqual(new Set(['tab-1', 'tab-2']))
   })
 
@@ -377,27 +338,20 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   // hysteresis is then owed to nobody, so still-hidden background tabs must not
   // sit out a cool-down (Terminal.tsx clears the worktree clock the same way).
   it('clears the post-measure cool-down when the worktree becomes visible', () => {
-    const { result, rerender } = renderHook(
-      (args: ReturnType<typeof hookArgs>) => useTerminalTabColdParking(args),
-      { initialProps: hookArgs(false) }
-    )
+    const { result, update } = renderParking()
 
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-    })
+    advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
     expect(result.current).toEqual(new Set(['tab-2']))
 
-    act(() => {
-      rerender(hookArgs(true))
-    })
+    update({ shouldMeasureHiddenWorktree: true })
     expect(result.current.size).toBe(0)
 
     // Measure ends because the worktree went visible: tab-2 is still hidden
     // (no active group assignment) and re-parks on this very pass.
     act(() => {
       vi.advanceTimersByTime(3_000)
-      rerender({ ...hookArgs(false), isWorktreeActive: true })
     })
+    update({ shouldMeasureHiddenWorktree: false, isWorktreeActive: true })
     expect(result.current).toEqual(new Set(['tab-2']))
   })
 
@@ -405,18 +359,12 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   // exempt tabs keep their panes — a remount would orphan a live shell.
   it('keeps eviction-exempt tabs mounted when the worktree is force-parked', () => {
     mocks.exemptTabIds = new Set(['tab-1'])
-    const { result, rerender } = renderHook(
-      (args: ReturnType<typeof hookArgs> & { isForceParked: boolean }) =>
-        useTerminalTabColdParking(args),
-      { initialProps: { ...hookArgs(false), coldParkTerminalPanes: true, isForceParked: true } }
-    )
+    const { result, update } = renderParking({ coldParkTerminalPanes: true, isForceParked: true })
     expect(result.current).toEqual(new Set(['tab-2']))
 
     // The carve-out is scoped to force-parks: an ordinary worktree park has no
     // exempt tabs to protect, so it evicts both.
-    act(() => {
-      rerender({ ...hookArgs(false), coldParkTerminalPanes: true, isForceParked: false })
-    })
+    update({ isForceParked: false })
     expect(result.current).toEqual(new Set(['tab-1', 'tab-2']))
   })
 
@@ -424,27 +372,22 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   // on the tabs alone would keep serving a set that misses the new pane and
   // unmount the live shell it should have exempted.
   it('re-resolves exemptions when only the layout PTYs change', () => {
-    const stableArgs = { ...hookArgs(false), coldParkTerminalPanes: true, isForceParked: true }
-    const { result, rerender } = renderHook(
-      (args: typeof stableArgs) => useTerminalTabColdParking(args),
-      { initialProps: stableArgs }
-    )
+    const { result, updateStable } = renderParking({
+      coldParkTerminalPanes: true,
+      isForceParked: true
+    })
     expect(result.current).toEqual(new Set(['tab-1', 'tab-2']))
 
     // Same tabs, same verdict: nothing the memo can see has moved yet.
     mocks.exemptTabIds = new Set(['tab-1'])
-    act(() => {
-      rerender(stableArgs)
-    })
+    updateStable()
     expect(result.current).toEqual(new Set(['tab-1', 'tab-2']))
 
     // The split's leaf pty lands in the layout store and re-keys the memo.
     mocks.storeState.terminalLayoutsByTabId = {
       'tab-1': { ptyIdsByLeafId: { 'leaf-2': 'pty-local-detached' } }
     }
-    act(() => {
-      rerender(stableArgs)
-    })
+    updateStable()
     expect(result.current).toEqual(new Set(['tab-2']))
   })
 
@@ -452,17 +395,14 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   // tab, so an unrelated re-render must not repeat that work.
   it('resolves eviction exemptions once per force-park input change', () => {
     mocks.exemptTabIds = new Set(['tab-1'])
-    const stableArgs = { ...hookArgs(false), coldParkTerminalPanes: true, isForceParked: true }
-    const { result, rerender } = renderHook(
-      (args: typeof stableArgs) => useTerminalTabColdParking(args),
-      { initialProps: stableArgs }
-    )
+    const { result, updateStable } = renderParking({
+      coldParkTerminalPanes: true,
+      isForceParked: true
+    })
     expect(result.current).toEqual(new Set(['tab-2']))
     const callsAfterFirstRender = mocks.exemptSelectCalls
 
-    act(() => {
-      rerender({ ...stableArgs, isWorktreeActive: false })
-    })
+    updateStable({ isWorktreeActive: false })
     expect(mocks.exemptSelectCalls).toBe(callsAfterFirstRender)
     expect(result.current).toEqual(new Set(['tab-2']))
   })
@@ -470,66 +410,37 @@ describe('useTerminalTabColdParking measure-clock contract', () => {
   // Why: a parked pane can never cold-restore, so a per-tab park holding a
   // sleeping-session record would strand the agent's resume until tab reveal.
   it('unparks a per-tab-parked pane once it owns a sleeping-session record', () => {
-    const { result, rerender } = renderHook(
-      (args: ReturnType<typeof hookArgs>) => useTerminalTabColdParking(args),
-      { initialProps: hookArgs(false) }
-    )
+    const { result, update } = renderParking()
 
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-    })
+    advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
     expect(result.current).toEqual(new Set(['tab-2']))
 
-    mocks.storeState.sleepingAgentSessionsByPaneKey = {
-      'tab-2:22222222-2222-4222-8222-222222222222': {
-        paneKey: 'tab-2:22222222-2222-4222-8222-222222222222',
-        tabId: 'tab-2',
-        worktreeId: WORKTREE_ID
-      }
-    }
-    act(() => {
-      // Why the clock advance: the verdict-flip burst limit is expressed per
-      // second, and fake timers freeze Date.now(), so back-to-back rerenders
-      // would read as an oscillation the damping is supposed to pin.
-      vi.advanceTimersByTime(TERMINAL_TAB_PARK_FLIP_BURST_WINDOW_MS)
-      rerender(hookArgs(false))
-    })
+    const paneKey = 'tab-2:22222222-2222-4222-8222-222222222222'
+    mocks.storeState.sleepingAgentSessionsByPaneKey = sleepingRecord(paneKey, { tabId: 'tab-2' })
+    // Why the clock advance: the verdict-flip burst limit is expressed per
+    // second, and fake timers freeze Date.now(), so back-to-back rerenders
+    // would read as an oscillation the damping is supposed to pin.
+    advance(TERMINAL_TAB_PARK_FLIP_BURST_WINDOW_MS)
+    update()
     expect(result.current.size).toBe(0)
 
     // Records for other worktrees change nothing.
-    mocks.storeState.sleepingAgentSessionsByPaneKey = {
-      'tab-2:22222222-2222-4222-8222-222222222222': {
-        paneKey: 'tab-2:22222222-2222-4222-8222-222222222222',
-        tabId: 'tab-2',
-        worktreeId: 'other-worktree'
-      }
-    }
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_PARK_FLIP_BURST_WINDOW_MS)
-      rerender(hookArgs(false))
+    mocks.storeState.sleepingAgentSessionsByPaneKey = sleepingRecord(paneKey, {
+      tabId: 'tab-2',
+      worktreeId: 'other-worktree'
     })
+    advance(TERMINAL_TAB_PARK_FLIP_BURST_WINDOW_MS)
+    update()
     expect(result.current).toEqual(new Set(['tab-2']))
   })
 
   it('does not exempt a tab from a truncated malformed pane key', () => {
-    const { result, rerender } = renderHook(
-      (args: ReturnType<typeof hookArgs>) => useTerminalTabColdParking(args),
-      { initialProps: hookArgs(false) }
-    )
-    act(() => {
-      vi.advanceTimersByTime(TERMINAL_TAB_HOT_RETAIN_MS + 1)
-    })
+    const { result, update } = renderParking()
+    advance(TERMINAL_TAB_HOT_RETAIN_MS + 1)
     expect(result.current).toEqual(new Set(['tab-2']))
 
-    mocks.storeState.sleepingAgentSessionsByPaneKey = {
-      'tab-2x': {
-        paneKey: 'tab-2x',
-        worktreeId: WORKTREE_ID
-      }
-    }
-    act(() => {
-      rerender(hookArgs(false))
-    })
+    mocks.storeState.sleepingAgentSessionsByPaneKey = sleepingRecord('tab-2x')
+    update()
 
     expect(result.current).toEqual(new Set(['tab-2']))
   })

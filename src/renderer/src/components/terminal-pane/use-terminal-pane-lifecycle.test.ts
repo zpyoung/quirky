@@ -21,30 +21,43 @@ import {
 } from './terminal-pane-lifecycle-primitives'
 
 describe('applyTerminalPaneCloseRequest', () => {
-  it('detaches a rolled-back split surface without closing its PTY', () => {
+  const LEAF_ID = '11111111-1111-4111-8111-111111111111'
+
+  function requestClose(
+    paneCount: number,
+    detail: Partial<Parameters<typeof applyTerminalPaneCloseRequest>[0]['detail']>,
+    ptyIdForLeaf?: string
+  ) {
     const manager = {
-      getPanes: vi.fn(() => [{ id: 1 }, { id: 2 }]),
-      getNumericIdForLeaf: vi.fn(() => 2),
+      getPanes: vi.fn(() => Array.from({ length: paneCount }, (_, index) => ({ id: index + 1 }))),
+      getNumericIdForLeaf: vi.fn(() => paneCount),
       closePane: vi.fn(),
       detachPaneForExternalMove: vi.fn(() => true),
       retirePanePreservingPty: vi.fn(() => true)
     }
     const closeTab = vi.fn()
     const closeTabPreservingPty = vi.fn()
+    const outcome = applyTerminalPaneCloseRequest({
+      detail: {
+        lastPaneCloseReason: 'user',
+        tabId: 'legacy-worker',
+        preservePty: true,
+        ...detail
+      },
+      manager,
+      closeTab,
+      closeTabPreservingPty,
+      ...(ptyIdForLeaf ? { getPtyIdForLeaf: () => ptyIdForLeaf } : {})
+    })
+    return { outcome, manager, closeTab, closeTabPreservingPty }
+  }
 
-    expect(
-      applyTerminalPaneCloseRequest({
-        detail: {
-          lastPaneCloseReason: 'user',
-          tabId: 'legacy-worker',
-          leafId: '11111111-1111-4111-8111-111111111111',
-          preservePty: true
-        },
-        manager,
-        closeTab,
-        closeTabPreservingPty
-      })
-    ).toBe('pane')
+  it('detaches a rolled-back split surface without closing its PTY', () => {
+    const { outcome, manager, closeTab, closeTabPreservingPty } = requestClose(2, {
+      leafId: LEAF_ID
+    })
+
+    expect(outcome).toBe('pane')
     expect(manager.detachPaneForExternalMove).toHaveBeenCalledWith(2)
     expect(manager.closePane).not.toHaveBeenCalled()
     expect(closeTab).not.toHaveBeenCalled()
@@ -52,93 +65,40 @@ describe('applyTerminalPaneCloseRequest', () => {
   })
 
   it('uses non-destructive tab close semantics for the last rolled-back pane', () => {
-    const closeTab = vi.fn()
-    const closeTabPreservingPty = vi.fn()
+    const { outcome, closeTab, closeTabPreservingPty } = requestClose(1, { paneRuntimeId: 1 })
 
-    expect(
-      applyTerminalPaneCloseRequest({
-        detail: {
-          lastPaneCloseReason: 'user',
-          tabId: 'legacy-worker',
-          paneRuntimeId: 1,
-          preservePty: true
-        },
-        manager: {
-          getPanes: vi.fn(() => [{ id: 1 }]),
-          getNumericIdForLeaf: vi.fn(() => 1),
-          closePane: vi.fn(),
-          detachPaneForExternalMove: vi.fn(() => true),
-          retirePanePreservingPty: vi.fn(() => true)
-        },
-        closeTab,
-        closeTabPreservingPty
-      })
-    ).toBe('tab')
+    expect(outcome).toBe('tab')
     expect(closeTabPreservingPty).toHaveBeenCalledOnce()
     expect(closeTab).not.toHaveBeenCalled()
   })
 
   it('ignores a delayed rollback after the pane PTY identity changed', () => {
-    const manager = {
-      getPanes: vi.fn(() => [{ id: 1 }]),
-      getNumericIdForLeaf: vi.fn(() => 1),
-      closePane: vi.fn(),
-      detachPaneForExternalMove: vi.fn(() => true),
-      retirePanePreservingPty: vi.fn(() => true)
-    }
-    const closeTab = vi.fn()
-    const closeTabPreservingPty = vi.fn()
+    const { outcome, manager, closeTabPreservingPty } = requestClose(
+      1,
+      { leafId: LEAF_ID, expectedPtyId: 'pty-legacy' },
+      'pty-replacement'
+    )
 
-    expect(
-      applyTerminalPaneCloseRequest({
-        detail: {
-          lastPaneCloseReason: 'user',
-          tabId: 'legacy-worker',
-          leafId: '11111111-1111-4111-8111-111111111111',
-          preservePty: true,
-          expectedPtyId: 'pty-legacy'
-        },
-        manager,
-        closeTab,
-        closeTabPreservingPty,
-        getPtyIdForLeaf: () => 'pty-replacement'
-      })
-    ).toBe('ignored')
+    expect(outcome).toBe('ignored')
     expect(manager.detachPaneForExternalMove).not.toHaveBeenCalled()
     expect(closeTabPreservingPty).not.toHaveBeenCalled()
   })
 
   it('retires a mounted rollback pane without detaching it as a movable surface', () => {
-    const manager = {
-      getPanes: vi.fn(() => [{ id: 1 }, { id: 2 }]),
-      getNumericIdForLeaf: vi.fn(() => 2),
-      closePane: vi.fn(),
-      detachPaneForExternalMove: vi.fn(() => true),
-      retirePanePreservingPty: vi.fn(() => true)
-    }
+    const { outcome, manager } = requestClose(
+      2,
+      { leafId: LEAF_ID, retireSurface: true, expectedPtyId: 'pty-legacy' },
+      'pty-legacy'
+    )
 
-    expect(
-      applyTerminalPaneCloseRequest({
-        detail: {
-          lastPaneCloseReason: 'user',
-          tabId: 'legacy-worker',
-          leafId: '11111111-1111-4111-8111-111111111111',
-          preservePty: true,
-          retireSurface: true,
-          expectedPtyId: 'pty-legacy'
-        },
-        manager,
-        closeTab: vi.fn(),
-        closeTabPreservingPty: vi.fn(),
-        getPtyIdForLeaf: () => 'pty-legacy'
-      })
-    ).toBe('pane')
+    expect(outcome).toBe('pane')
     expect(manager.retirePanePreservingPty).toHaveBeenCalledWith(2)
     expect(manager.detachPaneForExternalMove).not.toHaveBeenCalled()
     expect(manager.closePane).not.toHaveBeenCalled()
   })
 
   it('retires mounted authority and binding while preserving the process and sleeping fence', () => {
+    const paneKey = `legacy-worker:${LEAF_ID}`
     const retireAgentPaneAuthority = vi.fn()
     const syncPanePtyLayoutBinding = vi.fn()
     const clearExitedPanePtyLayoutBindingForLeaf = vi.fn()
@@ -146,8 +106,8 @@ describe('applyTerminalPaneCloseRequest', () => {
     const transport = { detach: vi.fn(), destroy: vi.fn() }
 
     retireMountedTerminalPaneSurface({
-      paneKey: 'legacy-worker:11111111-1111-4111-8111-111111111111',
-      leafId: '11111111-1111-4111-8111-111111111111',
+      paneKey,
+      leafId: LEAF_ID,
       paneId: 2,
       tabId: 'legacy-worker',
       ptyId: 'pty-legacy',
@@ -158,14 +118,10 @@ describe('applyTerminalPaneCloseRequest', () => {
       transport
     })
 
-    expect(retireAgentPaneAuthority).toHaveBeenCalledWith(
-      'legacy-worker:11111111-1111-4111-8111-111111111111',
-      { preserveSleepingAgentSession: true }
-    )
-    expect(clearExitedPanePtyLayoutBindingForLeaf).toHaveBeenCalledWith(
-      '11111111-1111-4111-8111-111111111111',
-      'pty-legacy'
-    )
+    expect(retireAgentPaneAuthority).toHaveBeenCalledWith(paneKey, {
+      preserveSleepingAgentSession: true
+    })
+    expect(clearExitedPanePtyLayoutBindingForLeaf).toHaveBeenCalledWith(LEAF_ID, 'pty-legacy')
     expect(syncPanePtyLayoutBinding).not.toHaveBeenCalled()
     expect(clearTabPtyId).toHaveBeenCalledWith('legacy-worker', 'pty-legacy')
     expect(transport.detach).toHaveBeenCalledOnce()
@@ -296,52 +252,36 @@ describe('createQueuedStartupConsumer', () => {
 })
 
 describe('splitPaneWithOneShotStartup', () => {
+  type Deps = { startup?: { command: string; env?: Record<string, string> } | null }
+  const setup = { command: 'quirky setup', env: { QUIRKY_ROLE: 'setup' } }
+
+  function observeSplit(deps: Deps, startup: NonNullable<Deps['startup']>, id: number) {
+    const seen: Deps['startup'][] = []
+    const pane = splitPaneWithOneShotStartup(deps, startup, () => {
+      seen.push(deps.startup ?? null)
+      return { id }
+    })
+    return { pane, seen }
+  }
+
   it('only exposes startup to the intentional split and clears it afterwards', () => {
-    const deps: { startup?: { command: string; env?: Record<string, string> } | null } = {
-      startup: null
-    }
-    const seenStartupValues: (typeof deps.startup)[] = []
+    const deps: Deps = { startup: null }
 
-    const createdPane = splitPaneWithOneShotStartup(
-      deps,
-      { command: 'quirky setup', env: { QUIRKY_ROLE: 'setup' } },
-      () => {
-        seenStartupValues.push(deps.startup ?? null)
-        return { id: 2 }
-      }
-    )
+    const { pane, seen } = observeSplit(deps, setup, 2)
 
-    expect(createdPane).toEqual({ id: 2 })
-    expect(seenStartupValues).toEqual([{ command: 'quirky setup', env: { QUIRKY_ROLE: 'setup' } }])
+    expect(pane).toEqual({ id: 2 })
+    expect(seen).toEqual([setup])
     expect(deps.startup).toBeNull()
   })
 
   it('isolates startup payloads across sequential calls (setup then issue)', () => {
-    const deps: { startup?: { command: string; env?: Record<string, string> } | null } = {
-      startup: null
-    }
-    const seenStartupValues: (typeof deps.startup)[] = []
+    const deps: Deps = { startup: null }
 
-    splitPaneWithOneShotStartup(
-      deps,
-      { command: 'quirky setup', env: { QUIRKY_ROLE: 'setup' } },
-      () => {
-        seenStartupValues.push(deps.startup ?? null)
-        return { id: 2 }
-      }
-    )
-
+    const first = observeSplit(deps, setup, 2)
     expect(deps.startup).toBeNull()
+    const second = observeSplit(deps, { command: 'quirky issue' }, 3)
 
-    splitPaneWithOneShotStartup(deps, { command: 'quirky issue' }, () => {
-      seenStartupValues.push(deps.startup ?? null)
-      return { id: 3 }
-    })
-
-    expect(seenStartupValues).toEqual([
-      { command: 'quirky setup', env: { QUIRKY_ROLE: 'setup' } },
-      { command: 'quirky issue' }
-    ])
+    expect([...first.seen, ...second.seen]).toEqual([setup, { command: 'quirky issue' }])
     expect(deps.startup).toBeNull()
 
     const userSplitObservedStartup = ((splitPane: () => { id: number }) => {
@@ -354,7 +294,7 @@ describe('splitPaneWithOneShotStartup', () => {
   })
 
   it('clears startup even when splitPane throws', () => {
-    const deps: { startup?: { command: string } | null } = { startup: null }
+    const deps: Deps = { startup: null }
     const splitPane = vi.fn(() => {
       throw new Error('split failed')
     })
@@ -428,82 +368,64 @@ describe('applyTerminalScrollbackRowsToMountedPanes', () => {
 })
 
 describe('shouldDetachPaneTransportOnUnmount', () => {
-  it('detaches when the tab still owns the transport PTY', () => {
-    expect(
-      shouldDetachPaneTransportOnUnmount({
-        tabStillExists: true,
-        tabId: 'tab-1',
-        ptyId: 'remote:env@@term-1',
-        worktreeTabs: []
-      })
-    ).toBe(true)
+  const tab = (id: string, ptyId: string, extra: { defaultTitle?: string } = {}) => ({
+    id,
+    ptyId,
+    worktreeId: 'wt-1',
+    title: 'Terminal 1',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1,
+    ...extra
   })
+  const remotePtyId = 'remote:env@@term-1'
 
-  it('detaches when a mirrored replacement tab owns the same PTY', () => {
-    expect(
-      shouldDetachPaneTransportOnUnmount({
-        tabStillExists: false,
-        tabId: 'local-tab',
-        ptyId: 'remote:env@@term-1',
-        worktreeTabs: [
-          {
-            id: 'web-terminal-host-tab',
-            ptyId: 'remote:env@@term-1',
-            worktreeId: 'wt-1',
-            title: 'Terminal 1',
-            defaultTitle: 'Terminal 1',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      })
-    ).toBe(true)
-  })
-
-  it('detaches when closeTab already owns provider shutdown for the removed tab', () => {
-    expect(
-      shouldDetachPaneTransportOnUnmount({
-        tabStillExists: false,
-        tabId: 'tab-1',
-        ptyId: 'remote:env@@term-1',
-        worktreeTabs: []
-      })
-    ).toBe(true)
-  })
-
-  it('destroys an ID-less transport so a pending spawn cannot outlive unmount', () => {
-    expect(
-      shouldDetachPaneTransportOnUnmount({
-        tabStillExists: false,
-        tabId: 'tab-1',
-        ptyId: null,
-        worktreeTabs: []
-      })
-    ).toBe(false)
-  })
-
-  it('detaches a removed automation pane after closeTab takes teardown authority', () => {
-    expect(
-      shouldDetachPaneTransportOnUnmount({
-        tabStillExists: false,
-        tabId: 'automation-tab',
-        ptyId: 'automation-pty',
-        worktreeTabs: [
-          {
-            id: 'unrelated-tab',
-            ptyId: 'unrelated-pty',
-            worktreeId: 'wt-1',
-            title: 'Terminal 1',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      })
-    ).toBe(true)
+  it.each([
+    {
+      title: 'detaches when the tab still owns the transport PTY',
+      tabStillExists: true,
+      tabId: 'tab-1',
+      ptyId: remotePtyId,
+      worktreeTabs: [],
+      detach: true
+    },
+    {
+      title: 'detaches when a mirrored replacement tab owns the same PTY',
+      tabStillExists: false,
+      tabId: 'local-tab',
+      ptyId: remotePtyId,
+      worktreeTabs: [tab('web-terminal-host-tab', remotePtyId, { defaultTitle: 'Terminal 1' })],
+      detach: true
+    },
+    {
+      title: 'detaches when closeTab already owns provider shutdown for the removed tab',
+      tabStillExists: false,
+      tabId: 'tab-1',
+      ptyId: remotePtyId,
+      worktreeTabs: [],
+      detach: true
+    },
+    {
+      title: 'destroys an ID-less transport so a pending spawn cannot outlive unmount',
+      tabStillExists: false,
+      tabId: 'tab-1',
+      ptyId: null,
+      worktreeTabs: [],
+      detach: false
+    },
+    {
+      title: 'detaches a removed automation pane after closeTab takes teardown authority',
+      tabStillExists: false,
+      tabId: 'automation-tab',
+      ptyId: 'automation-pty',
+      worktreeTabs: [tab('unrelated-tab', 'unrelated-pty')],
+      detach: true
+    }
+  ])('$title', ({ tabStillExists, tabId, ptyId, worktreeTabs, detach }) => {
+    expect(shouldDetachPaneTransportOnUnmount({ tabStillExists, tabId, ptyId, worktreeTabs })).toBe(
+      detach
+    )
   })
 })
 
@@ -587,84 +509,83 @@ describe('clearQueuedInitialCwdAfterFirstPane', () => {
 })
 
 describe('resolvePaneLinkCwd', () => {
-  it('prefers the pane-specific cwd when one has been seeded or confirmed', () => {
-    expect(
-      resolvePaneLinkCwd(
-        new Map([[2, { cwd: '/repo/packages/web', confirmed: false }]]),
-        2,
-        '/repo'
-      )
-    ).toBe('/repo/packages/web')
-  })
-
-  it('falls back to the lifecycle startup cwd when the pane has no cached cwd yet', () => {
-    expect(resolvePaneLinkCwd(new Map(), 2, '/repo')).toBe('/repo')
+  it.each([
+    {
+      title: 'prefers the pane-specific cwd when one has been seeded or confirmed',
+      cached: new Map([[2, { cwd: '/repo/packages/web', confirmed: false }]]),
+      cwd: '/repo/packages/web'
+    },
+    {
+      title: 'falls back to the lifecycle startup cwd when the pane has no cached cwd yet',
+      cached: new Map<number, { cwd: string; confirmed: boolean }>(),
+      cwd: '/repo'
+    }
+  ])('$title', ({ cached, cwd }) => {
+    expect(resolvePaneLinkCwd(cached, 2, '/repo')).toBe(cwd)
   })
 })
 
 describe('resolvePaneSeedCwd', () => {
-  it('prefers the inherited split cwd before OSC 7 confirms the pane cwd', () => {
-    expect(resolvePaneSeedCwd('/repo/packages/web', '/repo')).toBe('/repo/packages/web')
-  })
-
-  it('falls back to the lifecycle cwd when the pane has no split override', () => {
-    expect(resolvePaneSeedCwd(undefined, '/repo')).toBe('/repo')
+  it.each([
+    {
+      title: 'prefers the inherited split cwd before OSC 7 confirms the pane cwd',
+      split: '/repo/packages/web',
+      cwd: '/repo/packages/web'
+    },
+    {
+      title: 'falls back to the lifecycle cwd when the pane has no split override',
+      split: undefined,
+      cwd: '/repo'
+    }
+  ])('$title', ({ split, cwd }) => {
+    expect(resolvePaneSeedCwd(split, '/repo')).toBe(cwd)
   })
 })
 
 describe('suppressIntentionalPaneCloseExit', () => {
-  it('suppresses the pane PTY exit before intentional close teardown destroys the transport', () => {
-    const suppressPtyExit = vi.fn()
-    const transport = {
-      getPtyId: vi.fn(() => 'pty-pane-2')
+  it.each([
+    {
+      title:
+        'suppresses the pane PTY exit before intentional close teardown destroys the transport',
+      ptyId: 'pty-pane-2',
+      suppressed: [['pty-pane-2']]
+    },
+    {
+      title: 'does not suppress natural PTY exits that already cleared the transport id',
+      ptyId: null,
+      suppressed: []
     }
-
-    expect(suppressIntentionalPaneCloseExit(transport, suppressPtyExit)).toBe('pty-pane-2')
-    expect(suppressPtyExit).toHaveBeenCalledWith('pty-pane-2')
-  })
-
-  it('does not suppress natural PTY exits that already cleared the transport id', () => {
+  ])('$title', ({ ptyId, suppressed }) => {
     const suppressPtyExit = vi.fn()
-    const transport = {
-      getPtyId: vi.fn(() => null)
-    }
 
-    expect(suppressIntentionalPaneCloseExit(transport, suppressPtyExit)).toBeNull()
-    expect(suppressPtyExit).not.toHaveBeenCalled()
+    expect(suppressIntentionalPaneCloseExit({ getPtyId: () => ptyId }, suppressPtyExit)).toBe(ptyId)
+    expect(suppressPtyExit.mock.calls).toEqual(suppressed)
   })
 })
 
 describe('terminal pane visibility resume tracking', () => {
   it('ignores previous visibility from a different terminal identity', () => {
-    expect(
+    const previousVisible = (tabId: string, cwd: string, nextTabId: string, nextCwd: string) =>
       getPreviousVisibleForTerminalPane({
-        previous: { tabId: 'tab-old', cwd: '/repo', isVisible: false },
-        tabId: 'tab-new',
-        cwd: '/repo'
+        previous: { tabId, cwd, isVisible: false },
+        tabId: nextTabId,
+        cwd: nextCwd
       })
-    ).toBeNull()
-    expect(
-      getPreviousVisibleForTerminalPane({
-        previous: { tabId: 'tab-1', cwd: '/repo-old', isVisible: false },
-        tabId: 'tab-1',
-        cwd: '/repo-new'
-      })
-    ).toBeNull()
-    expect(
-      getPreviousVisibleForTerminalPane({
-        previous: { tabId: 'tab-1', cwd: '/repo', isVisible: false },
-        tabId: 'tab-1',
-        cwd: '/repo'
-      })
-    ).toBe(false)
+
+    expect(previousVisible('tab-old', '/repo', 'tab-new', '/repo')).toBeNull()
+    expect(previousVisible('tab-1', '/repo-old', 'tab-1', '/repo-new')).toBeNull()
+    expect(previousVisible('tab-1', '/repo', 'tab-1', '/repo')).toBe(false)
   })
 
-  it('identifies only hidden-to-visible changes as visibility resumes', () => {
-    expect(isTerminalPaneVisibilityResume({ previousIsVisible: null, isVisible: true })).toBe(false)
-    expect(isTerminalPaneVisibilityResume({ previousIsVisible: true, isVisible: true })).toBe(false)
-    expect(isTerminalPaneVisibilityResume({ previousIsVisible: true, isVisible: false })).toBe(
-      false
-    )
-    expect(isTerminalPaneVisibilityResume({ previousIsVisible: false, isVisible: true })).toBe(true)
-  })
+  it.each([
+    [null, true, false],
+    [true, true, false],
+    [true, false, false],
+    [false, true, true]
+  ])(
+    'identifies only hidden-to-visible changes as visibility resumes (%s -> %s)',
+    (previousIsVisible, isVisible, resumed) => {
+      expect(isTerminalPaneVisibilityResume({ previousIsVisible, isVisible })).toBe(resumed)
+    }
+  )
 })
