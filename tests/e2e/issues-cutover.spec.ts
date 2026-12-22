@@ -41,7 +41,7 @@ test('grants a project in Settings, imports the old tracker and starts an agent 
   quirkyPage: page,
   registerPostElectronShutdownCleanup
 }) => {
-  test.setTimeout(180000)
+  test.setTimeout(300000)
   registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
   await configureGoldenStubAgent(page, { agent: 'grok' })
   await page
@@ -103,7 +103,8 @@ test('grants a project in Settings, imports the old tracker and starts an agent 
   try {
     await captureIssuePanel(page, cdp, 'issues-start-agent')
     await dialog.getByRole('button', { name: 'Start', exact: true }).dispatchEvent('click')
-    await expect(dialog).toHaveCount(0, { timeout: 60000 })
+    // The dialog keeps checking while the worktree is created and the agent boots.
+    await expect(dialog).toHaveCount(0, { timeout: 150000 })
     await expect(frame.getByText(/grok working/i).first()).toBeVisible({ timeout: 15000 })
     await captureIssuePanel(page, cdp, 'issues-agent-working')
   } finally {

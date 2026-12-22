@@ -27,7 +27,8 @@ type Refusal = { status: 'refused'; reason: string; code?: string }
 type Outcome =
   | { status: 'applied'; issue: IssueRecord; notice?: string }
   | Refusal
-  | { status: 'uncertain'; reason: string }
+  /** `running` tells the panel to keep asking instead of offering a retry. */
+  | { status: 'uncertain'; reason: string; running?: true }
 
 const refused = (code: string, reason: string): Refusal => ({ status: 'refused', code, reason })
 const unknownOutcome = (
@@ -315,7 +316,7 @@ export async function startAgent(
   const { projectKey, operationId } = request
   const key = JSON.stringify([projectKey, operationId])
   if (inFlight.has(key)) {
-    return unknownOutcome('This start is still running.')
+    return { ...unknownOutcome('This start is still running.'), running: true }
   }
   inFlight.add(key)
   try {

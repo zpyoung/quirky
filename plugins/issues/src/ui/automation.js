@@ -22,6 +22,9 @@ import { confirmed } from './editor/confirm'
 export { runDetail } from './editor/run-view'
 
 const article = (...children) => element('article', {}, ...children)
+// What the owner is asked to approve must be visible before they approve it.
+const shown = (label, ...content) =>
+  element('details', { open: true }, element('summary', {}, label), ...content)
 const actions = (...children) => group('actions', ...children)
 const changes = (items) =>
   items.map((item) =>
@@ -278,7 +281,7 @@ export async function approvalQueue(ctx) {
           t('Revision {rev}', { rev: entry.revision }),
           t('Expires {time}', { time: time(entry.expiresAt) })
         ),
-        details(t('Details'), code(entry.payload)),
+        shown(t('Details'), code(entry.payload)),
         actions(
           button(
             t('Approve'),
@@ -295,7 +298,7 @@ export async function approvalQueue(ctx) {
       article(
         heading(t('Start work')),
         meta(item.request.tracker.id, words(item.status), time(item.expiresAt)),
-        details(t('Details'), code(item.request)),
+        shown(t('Details'), code(item.request)),
         actions(
           button(item.status === 'uncertain' ? t('Check outcome') : t('Approve start'), () =>
             approveStart(ctx, item.digest)
