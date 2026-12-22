@@ -317,8 +317,7 @@ export class WorkstreamCoordination {
       agent: ws.orchestratorAgent,
       model: ws.orchestratorModel,
       title: `${ws.name} · Orchestrator`,
-      systemPrompt: buildOrchestratorPreamble(ws),
-      continueSessionId: ws.orchestratorSessionId
+      systemPrompt: buildOrchestratorPreamble(ws)
     })
     if (launched.status !== 'started') {
       return { ok: false, code: launched.code, reason: launched.reason }
