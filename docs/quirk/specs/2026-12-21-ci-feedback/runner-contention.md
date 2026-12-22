@@ -36,7 +36,7 @@ Replaying the baseline through these rules removes up to 838 of 7,423 minutes: 7
 
 ## PR unit shards run on ARM and match free capacity
 
-The planner counts other unfinished Linux jobs and plans 8, 10 or 14 shards for its fair share of the 40 slots. It uses 14 if the API can't answer. The plan artifact pins the width, so retries keep it. `QUIRKY_UNIT_FULL_SHARD_COUNT` overrides it.
+The planner counts other unfinished Linux jobs and plans 8, 10 or 14 shards for its fair share of the 40 slots. With more than 80 active runs it counts the 80 that need the most jobs, so the busiest windows still get narrow plans. It uses 14 if the API can't answer. The plan artifact pins the width, so retries keep it. `QUIRKY_UNIT_FULL_SHARD_COUNT` overrides it.
 
 **24 shards are no longer planned.** In the baseline they spanned 556 s from first start to last finish (n = 28), against 540 s for 14 (n = 6), and cost 108 minutes against 91.
 
@@ -48,6 +48,15 @@ The planner counts other unfinished Linux jobs and plans 8, 10 or 14 shards for 
 | [ARM, 4 workers](https://github.com/zpyoung/quirky/actions/runs/51059185940) | 82.1           | 429 s         | 429 s                      |
 
 A [same-commit trial](https://github.com/zpyoung/quirky/actions/runs/51056296564) of four shards showed a larger gain: 1,397 job seconds on ARM against 1,889 on x64, and 1,729 on x64 with four workers. Passed and skipped counts matched in every shard. Runner speed varies, so expect the smaller figure.
+
+**Replaying the baseline's Linux jobs through this rule takes 17% off the PR minutes and halves the longest waits.** Arrival times and manual E2E runs are kept as they were, and Linux gets 37 slots, because macOS jobs use some of the 40. Shard times for the new widths are estimates from the figures above.
+
+| Baseline Linux jobs, replayed | PR Linux min | PR queue p90 | Unit shards done p50 / p90 | All PR Linux done p50 |
+| ----------------------------- | ------------ | ------------ | -------------------------- | --------------------- |
+| As they ran, 14 or 24 wide    | 7,750        | 237 s        | 559 / 680 s                | 860 s                 |
+| Shipped rule, on ARM          | 6,466        | 108 s        | 492 / 751 s                | 802 s                 |
+
+The slowest tenth of PRs finish their unit shards about 70 s later, because a narrow plan has longer shards. The rule chose 14 shards 35 times, 10 nine times and 8 four times. With 34 or 40 slots the minutes and the direction are the same.
 
 ARM applies to ordinary PR shards. The integration shard, relay integration and the nightly full run stay on x64, so a failure that only x64 shows can reach `main` and appear the next night.
 

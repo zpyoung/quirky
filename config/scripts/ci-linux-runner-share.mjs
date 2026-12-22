@@ -31,8 +31,7 @@ export function linuxDemandByWorkload(runs) {
   for (const { run, jobs } of runs) {
     const key = run.event === 'pull_request' ? `pr:${run.head_sha}` : `run:${run.id}`
     let demand = jobs.filter(
-      (job) =>
-        job.status !== 'completed' && job.labels.some((label) => label.startsWith('ubuntu'))
+      (job) => job.status !== 'completed' && job.labels.some((label) => label.startsWith('ubuntu'))
     ).length
     if (
       run.path.split('@')[0].endsWith('/pr.yml') &&
@@ -47,18 +46,24 @@ export function linuxDemandByWorkload(runs) {
   return workloads
 }
 
+/** PR checks and manual runs hold most Linux jobs, so inspect them before single-job workflows. */
+function heaviestFirst(runs) {
+  const light = (run) =>
+    run.event === 'pull_request' && !run.path.split('@')[0].endsWith('/pr.yml') ? 1 : 0
+  return [...runs].sort((a, b) => light(a) - light(b))
+}
+
 /**
  * Estimate how many hosted Linux jobs this workload can run at once right now.
- * Throws when the API cannot give a complete answer, so callers use their fixed default.
+ * With too many active runs to inspect, it counts the heaviest ones: demand it leaves out can only
+ * make the share too large. Throws when a request fails, so callers use their fixed default.
  */
 export async function measureLinuxRunnerShare({
   env = process.env,
   request = (path) => readActionsApi(path, env, REQUEST_TIMEOUT_MS)
 } = {}) {
   const pages = await Promise.all(
-    ['in_progress', 'queued'].map((status) =>
-      request(`actions/runs?status=${status}&per_page=100`)
-    )
+    ['in_progress', 'queued'].map((status) => request(`actions/runs?status=${status}&per_page=100`))
   )
   const own = (run) =>
     String(run.id) === env.GITHUB_RUN_ID ||
@@ -68,14 +73,12 @@ export async function measureLinuxRunnerShare({
   const active = [
     ...new Map(pages.flatMap((page) => page.workflow_runs).map((run) => [run.id, run])).values()
   ].filter((run) => !own(run))
-  if (pages.some((page) => page.total_count > 100) || active.length > MAX_INSPECTED_RUNS) {
-    throw new Error(`Too many active runs to inspect: ${active.length}`)
-  }
+  const selected = heaviestFirst(active).slice(0, MAX_INSPECTED_RUNS)
   const inspected = []
-  for (let index = 0; index < active.length; index += REQUESTS_AT_ONCE) {
+  for (let index = 0; index < selected.length; index += REQUESTS_AT_ONCE) {
     inspected.push(
       ...(await Promise.all(
-        active.slice(index, index + REQUESTS_AT_ONCE).map(async (run) => ({
+        selected.slice(index, index + REQUESTS_AT_ONCE).map(async (run) => ({
           run,
           jobs: (await request(`actions/runs/${run.id}/jobs?per_page=100`)).jobs
         }))
@@ -86,6 +89,7 @@ export async function measureLinuxRunnerShare({
   return {
     measuredAt: new Date().toISOString(),
     limit: HOSTED_JOB_LIMIT,
+    complete: selected.length === active.length && pages.every((page) => page.total_count <= 100),
     workloads: Object.fromEntries(workloads),
     slots: fairRunnerShare([...workloads.values()])
   }

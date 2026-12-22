@@ -74,7 +74,36 @@ it('expects unit shards from a PR that is still in preflight', async () => {
   expect((await measure('completed')).workloads).toEqual({ 'pr:sha-7': 1 })
 })
 
-it('refuses to estimate from missing or truncated API data', async () => {
+it('counts the heaviest runs when there are too many to inspect', async () => {
+  const light = Array.from({ length: 90 }, (_, index) => run(index + 1, [job('small')]))
+  const heavy = Array.from({ length: 4 }, (_, index) =>
+    run(
+      index + 101,
+      Array.from({ length: 30 }, () => job('test')),
+      index % 2 ? { event: 'workflow_dispatch' } : { path: '.github/workflows/pr.yml@refs/pull/1' }
+    )
+  )
+  const request = api([...light, ...heavy])
+  const requested = []
+  const share = await measureLinuxRunnerShare({
+    env: {},
+    request: (path) => {
+      requested.push(path)
+      return request(path)
+    }
+  })
+  expect(requested).toHaveLength(2 + 80)
+  expect(share.complete).toBe(false)
+  expect(share.workloads).toMatchObject({
+    'pr:sha-101': 30,
+    'run:102': 30,
+    'pr:sha-103': 30,
+    'run:104': 30
+  })
+  expect(share.slots).toBe(1)
+})
+
+it('fails when a request fails, so callers keep their fixed default', async () => {
   await expect(
     measureLinuxRunnerShare({
       env: {},
@@ -83,10 +112,4 @@ it('refuses to estimate from missing or truncated API data', async () => {
       }
     })
   ).rejects.toThrow('403')
-  await expect(
-    measureLinuxRunnerShare({
-      env: {},
-      request: async () => ({ total_count: 101, workflow_runs: [] })
-    })
-  ).rejects.toThrow('Too many active runs')
 })
