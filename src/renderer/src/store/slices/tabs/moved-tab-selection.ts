@@ -29,7 +29,7 @@ type TabSelectionState = Parameters<typeof tabActivationPatch>[0] &
  *  `state` does not show the tab out of its old group. */
 function movedTabSelectionPatch(state: AppState, intent: MovedTabSelection): Partial<AppState> {
   const tab = state.unifiedTabsByWorktree[intent.worktreeId]?.find(
-    (entry) => entry.id === intent.tabId
+    (entry) => entry.id === intent.tabId || entry.entityId === intent.tabId
   )
   return tab && tab.groupId !== intent.fromGroupId ? tabSelectionPatch(state, tab) : {}
 }

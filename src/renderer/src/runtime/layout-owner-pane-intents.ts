@@ -94,6 +94,7 @@ export function takeTabRowFields(tabId: string): TabRowFields | null {
  */
 export type MovedTabSelection = {
   worktreeId: string
+  /** The tab's id, or its content's when the tab is not drawn yet. */
   tabId: string
   fromGroupId: string
   selection: string | null
