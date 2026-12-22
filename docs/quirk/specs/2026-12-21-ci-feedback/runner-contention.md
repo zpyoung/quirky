@@ -53,7 +53,7 @@ ARM applies to ordinary PR shards. The integration shard, relay integration and 
 
 Its macOS job spent 380 of 648 seconds (median, n = 14) on a build that mostly needs no Mac. Same-repository PRs now join the stock and companion bundles from [packaging](./packaging.md). Reruns, forks, `main` and frozen hosts still build on the Mac.
 
-The [first run](https://github.com/zpyoung/quirky/actions/runs/51059185983) took 266 macOS seconds and added 192 Linux seconds. The same three tests passed.
+Two runs took [266](https://github.com/zpyoung/quirky/actions/runs/51059185983) and [334](https://github.com/zpyoung/quirky/actions/runs/51062753172) macOS seconds and added about 200 on Linux. A [manual run](https://github.com/zpyoung/quirky/actions/runs/51062178866) that still builds on the Mac took 612. All three passed the same tests.
 
 ## One shared macOS app didn't pay
 
@@ -82,16 +82,49 @@ The one change is where: x64-only failures in ordinary shards surface nightly, a
 - The integration lane keeps its own shard, and an unplanned or invalid plan still runs the full suite.
 - Merge, release and publishing workflows use none of the new artifacts. A bundle that exposes renderer state is refused outside a CI package part.
 
+## Results with other PRs running
+
+Two pushes of this PR overlapped other agents' PRs on the old workflows. **Its unit shards cost 20% to 32% less, and with three PRs active they finished sooner than the old workflow's.** Two pushes are too few to set a new median.
+
+| Started, UTC | Revision                         | Ordinary shards | Unit runner min | First start to last finish | All Linux min |
+| ------------ | -------------------------------- | --------------- | --------------- | -------------------------- | ------------- |
+| 12:37        | This PR, `bd8d2ee2f4`            | 13 ARM          | 82.1            | 429 s                      | 125.5         |
+| 12:42        | #1174 `24bcd1c795`, old (failed) | 23 x64          | 105.2           | 380 s                      | 156.8         |
+| 12:52        | #1174 `915f2fd7bd`, old          | 23 x64          | 102.8           | 348 s                      | 155.0         |
+| 12:55        | This PR, `db15d1d768`            | 9 ARM           | 72.7            | 566 s                      | 115.5         |
+| 12:56        | #1173 `78ff406991`, old          | 23 x64          | 107.3           | 673 s                      | 157.0         |
+
+When runners are free, 24 shards still finish up to 80 s sooner. The cost is every other PR's wait: the 12:52 push held 31 of 40 Linux slots, and the two that followed waited up to 177 and 360 s for a runner.
+
+With three PRs active the planner [measured 11 free slots](https://github.com/zpyoung/quirky/actions/runs/51062753494) and chose 10 shards, which all started within 30 s.
+
+**macOS is still the limit for heavy PRs.** This PR runs every macOS lane, and used 42.8 and about 53 macOS minutes. Its last lane finished 1,000 and 1,114 s after the push. On the second push the iOS WebView job failed and needed a retry.
+
+| Target for a heavy PR       | Result                                               |
+| --------------------------- | ---------------------------------------------------- |
+| Linux under 100 min         | Missed: 125.5 and 115.5, against a 138.6 median      |
+| macOS under 25 min          | Missed: 42.8 and about 53, against a 43.3 median     |
+| All green under 600 s       | Missed: 1,000 s and longer, against a 1,396 s median |
+| macOS queue p90 under 120 s | Missed: see the replay below                         |
+
 ## What would need more capacity
 
-These are options, not changes. All need an owner's decision.
+A first-come replay of the baseline macOS jobs shows what each step buys. It understates real waits, so compare rows rather than reading them as forecasts.
 
-| Option                             | Helps                                                                  | Cost                                            |
-| ---------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------- |
-| Higher hosted plan                 | More concurrent macOS and Linux jobs                                   | Plan price                                      |
-| Larger hosted macOS runners        | Shorter packaging and tests                                            | Billed per minute, even for public repositories |
-| Self-hosted Mac for these lanes    | Removes them from the five slots                                       | Upkeep; unsafe for untrusted PRs                |
-| Two qualification lanes, not three | One more free slot and an estimated 4 fewer macOS minutes per heavy PR | A heavy PR finishes later when macOS is quiet   |
+| Baseline jobs, replayed          | PR macOS min | Queue p50 / p90 | Heavy lanes done p50 / p90 |
+| -------------------------------- | ------------ | --------------- | -------------------------- |
+| Before this PR                   | 1,154        | 86 / 583 s      | 746 / 922 s                |
+| Chat proof split (this PR)       | 1,045        | 22 / 460 s      | 646 / 840 s                |
+| And two qualification lanes      | 1,013        | 10 / 370 s      | 732 / 954 s                |
+| Chat proof split, 8 macOS slots  | 1,045        | 0 / 134 s       | 601 / 688 s                |
+| Chat proof split, 10 macOS slots | 1,045        | 0 / 51 s        | 580 / 661 s                |
+
+The 120-second queue target needs about nine slots. These options are the owner's to decide; none is part of this change:
+
+- **Two qualification lanes instead of three.** Free. Other PRs wait less, and heavy PRs finish later.
+- **A plan with more concurrent macOS jobs.** Changes nothing in the workflows. Costs the plan price.
+- **Larger hosted macOS runners.** Shorter packaging and tests, billed per minute even for public repositories.
+- **A self-hosted Mac for these lanes.** Takes them out of the shared slots, but needs upkeep and is unsafe for untrusted PRs.
 
 ## Roll back
 
