@@ -371,7 +371,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     try {
       await expect(
         store.getState().fetchWorkItems('repo-id', '/server/missing-repo', 24, '')
-      ).rejects.toThrow(error)
+      ).rejects.toThrow(error.message)
     } finally {
       consoleError.mockRestore()
     }

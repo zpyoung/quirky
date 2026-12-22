@@ -10,7 +10,12 @@ const mocks = vi.hoisted(() => ({ getPathStatus: vi.fn(), callRuntimeRpc: vi.fn(
 
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => {
   const original = await importOriginal<typeof RuntimeRpcClient>()
-  return { ...original, callRuntimeRpc: mocks.callRuntimeRpc }
+  // Each host's requests are counted apart, so only the server's go through the mock.
+  const callRuntimeRpc: typeof original.callRuntimeRpc = (target, ...request) =>
+    target.kind === 'local'
+      ? original.callRuntimeRpc(target, ...request)
+      : mocks.callRuntimeRpc(target, ...request)
+  return { ...original, callRuntimeRpc }
 })
 
 const owners = [

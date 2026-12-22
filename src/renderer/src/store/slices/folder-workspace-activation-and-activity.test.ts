@@ -320,9 +320,7 @@ describe('folder workspace generic activation and activity', () => {
       expect(store.getState().folderWorkspaces[0]?.lastActivityAt).toBe(1_100)
 
       rejectFirst(new Error('persist failed'))
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
 
       expect(folderWorkspacesList).toHaveBeenCalled()
       expect(store.getState().folderWorkspaces[0]?.lastActivityAt).toBe(1_100)

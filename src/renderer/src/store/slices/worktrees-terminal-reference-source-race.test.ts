@@ -63,9 +63,7 @@ it.each([
     url: review.url,
     slug: { owner: 'acme', repo: 'quirky' }
   })
-  for (let i = 0; i < 20; i++) {
-    await Promise.resolve()
-  }
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(branchLookup).toHaveBeenCalledTimes(1)
   store.setState({
     repos:
@@ -113,9 +111,7 @@ it.each([
     bumpProviderRuntimeSessionGeneration()
   }
   pending.resolve(review)
-  for (let i = 0; i < 20; i++) {
-    await Promise.resolve()
-  }
+  await new Promise((resolve) => setTimeout(resolve, 0))
   if (change === 'label') {
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalled()
   } else {

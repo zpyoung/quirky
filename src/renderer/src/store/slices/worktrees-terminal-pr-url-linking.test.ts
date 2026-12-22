@@ -30,6 +30,9 @@ const confirmedReview = (number: number): HostedReviewInfo => ({
   updatedAt: '2026-01-01'
 })
 
+/** The local call crosses the runtime client, so a fixed count of microtasks is not enough. */
+const flushAsyncWork = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 const requestWorktreeBaseFallbackNotice = vi.hoisted(() => vi.fn())
 
 vi.mock('sonner', () => ({
@@ -101,9 +104,7 @@ describe('worktree remote runtime mutations', () => {
       linkedGitHubPR: null,
       linkedGitLabMR: null
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalledWith({
       worktreeId: wt.id,
@@ -183,9 +184,7 @@ describe('worktree remote runtime mutations', () => {
       slug: { owner: 'acme', repo: 'quirky' },
       number: 43
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalledWith({
       worktreeId: wt.id,
@@ -236,9 +235,7 @@ describe('worktree remote runtime mutations', () => {
       slug: { owner: 'acme', repo: 'quirky' },
       number: 42
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
     store.setState({
       worktreesByRepo: {
         repo1: [{ ...wt, linkedPR: null, suppressedGitHubPR: 42 }]
@@ -246,9 +243,7 @@ describe('worktree remote runtime mutations', () => {
     })
 
     resolveLookup(confirmedReview(42))
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
   })
@@ -297,9 +292,7 @@ describe('worktree remote runtime mutations', () => {
       linkedGitHubPR: null,
       linkedGitLabMR: null
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalledWith({
       worktreeId: wt.id,
@@ -350,18 +343,14 @@ describe('worktree remote runtime mutations', () => {
       number: 42
     })
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     store.setState({
       worktreesByRepo: { repo1: [{ ...wt, linkedPR: 7 }] }
     })
 
     resolveLookup(confirmedReview(42))
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBe(7)
     expect(
@@ -411,9 +400,7 @@ describe('worktree remote runtime mutations', () => {
       number: 42
     })
 
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.resolvePrBase).toHaveBeenCalledWith({
       repoId: 'repo1',
@@ -428,9 +415,7 @@ describe('worktree remote runtime mutations', () => {
       baseBranch: 'main',
       pushTarget: { remoteName: 'origin', branchName: 'feature/pr-link' }
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBe(7)
     expect(
@@ -472,9 +457,7 @@ describe('worktree remote runtime mutations', () => {
       number: 1
     })
 
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBeNull()
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalledWith({
@@ -525,9 +508,7 @@ describe('worktree remote runtime mutations', () => {
       linkedGitLabMR: null
     })
 
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
   })

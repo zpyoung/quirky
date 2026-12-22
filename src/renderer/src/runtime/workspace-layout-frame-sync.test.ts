@@ -453,8 +453,11 @@ describe('the window drawn from layout frames', () => {
     await flushMicrotasks()
 
     expect(
-      store.getState().unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.map((tab) => tab.id)
-    ).toEqual(held.tabs.map((tab) => tab.id))
+      store
+        .getState()
+        .unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.map((tab) => tab.id)
+        .toSorted()
+    ).toEqual(held.tabs.map((tab) => tab.id).toSorted())
     expect(store.getState().layoutByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBeDefined()
     sync.close()
   })

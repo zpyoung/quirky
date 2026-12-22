@@ -91,7 +91,10 @@ describe('hydrateWorkspaceSession canonical terminal rows', () => {
     store.getState().hydrateWorkspaceSession(session)
     store.getState().hydrateTabsSession(session)
     // An older paired server's workspace: no layout frame draws it, so the window adds the tab itself.
-    store.setState({ contestedPrimaryHostBySessionKey: { [worktreeId]: 'runtime:older-server' } })
+    store.setState({
+      worktreesByRepo: {},
+      contestedPrimaryHostBySessionKey: { [worktreeId]: 'runtime:older-server' }
+    })
     const reconciliation = store.getState().reconcileWorktreeTabModel(worktreeId)
     const state = store.getState()
     const persisted = buildWorkspaceSessionPayload(state)

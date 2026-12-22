@@ -24,11 +24,7 @@ const worktreeId = 'repo1::/path/wt1'
 const url = 'https://github.com/acme/quirky/pull/42'
 const link = { url, slug: { owner: 'acme', repo: 'quirky' }, number: 42 }
 const leaf = '11111111-1111-4111-8111-111111111111'
-const flush = async () => {
-  for (let i = 0; i < 20; i++) {
-    await Promise.resolve()
-  }
-}
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 function setup() {
   const store = createTestStore()
   const readHostedReview = installReviewRead().mockResolvedValue({

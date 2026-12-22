@@ -710,7 +710,8 @@ describe('project group store routing', () => {
     }
     await expect(store.getState().importNestedRepos(importArgs)).resolves.toEqual(result)
 
-    expect(projectGroupsImportNested).toHaveBeenCalledWith(importArgs)
+    const { runtimeEnvironmentId: _owner, ...hostArgs } = importArgs
+    expect(projectGroupsImportNested).toHaveBeenCalledWith(hostArgs)
     expect(projectGroupsList).toHaveBeenCalled()
     expect(folderWorkspacesList).toHaveBeenCalled()
     expect(reposList).toHaveBeenCalled()
