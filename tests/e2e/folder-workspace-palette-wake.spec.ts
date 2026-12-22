@@ -101,6 +101,16 @@ for (const selection of ['workspace', 'tab'] as const) {
     await expect(searchToggle).toHaveAttribute('aria-expanded', 'false')
     await waitForActiveTerminalManager(quirkyPage)
     const ptyId = await waitForActivePanePtyId(quirkyPage)
+    // why: a woken pane carries its retained pty id before the shell is respawned
+    await expect
+      .poll(() =>
+        quirkyPage.evaluate(
+          async (ptyId) =>
+            (await window.api.pty.listSessions()).some((session) => session.id === ptyId),
+          ptyId
+        )
+      )
+      .toBe(true)
     await execInTerminal(quirkyPage, ptyId, 'echo FOLDER_WAKE_OK')
     await expectTerminalAccessibilityText(quirkyPage, tabId, 'FOLDER_WAKE_OK')
     await quirkyPage.screenshot({ path: testInfo.outputPath(`folder-${selection}-wake.png`) })
