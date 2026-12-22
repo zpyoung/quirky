@@ -16,15 +16,19 @@ import {
 import { PluginOwnerApprovalBroker } from '../../../plugins/plugin-owner-approvals'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../../runtime-rpc/runtime-rpc-mobile-method-allowlist'
-import type { RpcRequest } from '../core'
+import type { RpcContext, RpcRequest } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../dispatcher-stream-options'
 import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
+import { bindAvatarSettlement } from './avatar'
 import { NEEDS_YOU_METHODS, bindNeedsYouAnswers } from './needs-you'
 
 // the production dispatcher and admission with only the Needs you handlers registered
 vi.mock('./index', async () => ({
-  ALL_RPC_METHODS: (await import('./needs-you')).NEEDS_YOU_METHODS
+  ALL_RPC_METHODS: [
+    ...(await import('./needs-you')).NEEDS_YOU_METHODS,
+    ...(await import('./avatar')).AVATAR_METHODS
+  ]
 }))
 
 const START = Date.UTC(2026, 11, 7, 9, 0, 0)
@@ -124,20 +128,32 @@ function needsYouHost() {
     isPairedHost: () => false,
     pairedHostIds: () => []
   }
-  bindNeedsYouAnswers(runtime, {
-    settlement: new AvatarSettlement({ stores, rpc, hold }),
-    userRunner: () => async (hostId, method, params) => {
-      const call = { hostId, method, params }
-      calls.push(call)
-      await onRun(call)
-      if (method === 'heimdall:detail') {
-        return { watcher: { ownerFence: { generation: 1 } }, ledger: { entries: [] } }
+  const settlement = new AvatarSettlement({ stores, rpc, hold })
+  const binding = {
+    settlement,
+    userRunner:
+      (context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId'>) =>
+      async (hostId: string, method: string, params: unknown) => {
+        if (method === 'needsYou.answer') {
+          const response = await call(method, params, context)
+          if (!response.ok) {
+            throw new Error(response.error.message)
+          }
+          return response.result
+        }
+        const called = { hostId, method, params }
+        calls.push(called)
+        await onRun(called)
+        if (method === 'heimdall:detail') {
+          return { watcher: { ownerFence: { generation: 1 } }, ledger: { entries: [] } }
+        }
+        return {}
       }
-      return {}
-    }
-  })
+  }
+  bindNeedsYouAnswers(runtime, binding)
+  bindAvatarSettlement(runtime, binding)
   const dispatcher = new RpcDispatcher({ runtime })
-  const call = (method: string, params: object, transport: RpcDispatchStreamingOptions) => {
+  const call = (method: string, params: unknown, transport: RpcDispatchStreamingOptions) => {
     const request: RpcRequest = { id: 'rpc_1', authToken: 'token', method, params }
     return dispatcher.dispatch(request, transport)
   }
@@ -151,6 +167,7 @@ function needsYouHost() {
     },
     stores,
     hold,
+    settlement,
     idOf: (holdKey: string) => ledger.snapshot().find((item) => item.holdKey === holdKey)?.id ?? ''
   }
 }
@@ -158,16 +175,26 @@ function needsYouHost() {
 /** A host with one plugin approval open, submitted the way a plugin worker submits it. */
 async function pluginApproval({
   floor,
+  pluginKey = 'lab.probe',
+  held = false,
   options = [
     { id: 'approve', label: 'Force-push' },
     { id: 'reject', label: 'Keep it' }
   ]
-}: { floor?: 'irreversible'; options?: { id: string; label: string }[] } = {}) {
+}: {
+  floor?: 'irreversible'
+  pluginKey?: string
+  held?: boolean
+  options?: { id: string; label: string }[]
+} = {}) {
   const host = needsYouHost()
+  if (held) {
+    host.hold.setPresence({ avatarHostId: 'avatar-host', expiresAt: Date.now() + 60_000 })
+  }
   const broker = new PluginOwnerApprovalBroker()
   bindNeedsYouPluginApprovals(host.runtime, broker)
   await broker.submit(
-    'lab.probe',
+    pluginKey,
     {
       operationId: 'op-1',
       projectKey: 'project:p1',
@@ -179,7 +206,7 @@ async function pluginApproval({
     pluginApprovalAttention(host.runtime, broker)
   )
   const itemId = host.ledger.snapshot()[0]?.id ?? ''
-  const resolutions = () => broker.changes('lab.probe', { projectKey: 'project:p1' }).items
+  const resolutions = () => broker.changes(pluginKey, { projectKey: 'project:p1' }).items
   return { ...host, broker, itemId, resolutions }
 }
 
@@ -422,6 +449,82 @@ describe('needsYou.* methods', () => {
 
     expect(resolutions()).toMatchObject([{ optionId: 'wait' }])
   })
+
+  it.each([
+    ['desktop', DESKTOP_UI],
+    ['phone', PAIRED_PHONE]
+  ] as const)(
+    'answers a held Workstreams decision from the %s avatar card through its plugin broker exactly once',
+    async (surface, transport) => {
+      const { call, itemId, ledger, resolutions, calls } = await pluginApproval({
+        pluginKey: 'quirky.workstreams',
+        held: true,
+        options: [
+          { id: 'ship', label: 'Ship it' },
+          { id: 'wait', label: 'Wait' }
+        ]
+      })
+      expect(ledger.get(itemId)).toMatchObject({ kind: 'workstream-decision', state: 'held' })
+
+      const answer = { itemId, optionId: 'reject' }
+      expect(await call('avatar.answer', answer, transport)).toMatchObject({
+        ok: true,
+        result: {
+          item: {
+            id: itemId,
+            state: 'resolved',
+            resolution: { by: 'you', surface, answerLabel: 'Wait' }
+          }
+        }
+      })
+      expect(await call('avatar.answer', answer, transport)).toMatchObject({ ok: false })
+      expect(resolutions()).toMatchObject([{ optionId: 'wait', actor: surface }])
+      expect(resolutions()).toHaveLength(1)
+      expect(calls).toEqual([])
+    }
+  )
+
+  it.each([undefined, 'irreversible'] as const)(
+    'keeps a Workstreams decision with floor %s held when a rule or an agent tries to answer it',
+    async (floor) => {
+      const { call, itemId, ledger, resolutions, stores, settlement } = await pluginApproval({
+        pluginKey: 'quirky.workstreams',
+        held: true,
+        ...(floor ? { floor } : {})
+      })
+      const rule = stores.rules.add(
+        {
+          text: 'Approve Workstreams decisions',
+          kind: 'judgment',
+          action: null,
+          scope: { kind: 'global', id: null },
+          coversKinds: ['workstream-decision']
+        },
+        'user'
+      )
+
+      await expect(
+        settlement.settle({ itemId, ruleId: rule.id, answer: { optionId: 'approve' } })
+      ).rejects.toMatchObject({
+        code: 'avatar_cannot_settle',
+        detail: { reason: 'kind-is-yours' }
+      })
+      expect(
+        await call(
+          'avatar.answer',
+          { itemId, optionId: 'approve' },
+          {
+            caller: { kind: 'avatar', sessionId: 'avatar-session' }
+          }
+        )
+      ).toMatchObject({
+        ok: false,
+        error: { code: 'unauthorized' }
+      })
+      expect(ledger.get(itemId)).toMatchObject({ state: 'held', floor: floor ?? null })
+      expect(resolutions()).toEqual([])
+    }
+  )
 
   it('lets neither the avatar nor a rule settle a plugin approval', async () => {
     const { itemId, resolutions, ledger, stores, hold } = await pluginApproval()

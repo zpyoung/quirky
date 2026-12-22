@@ -157,6 +157,7 @@ function originOf(pluginName: string, projectLabel: string | null): InboxItemOri
 }
 
 function itemOf(
+  pluginKey: string,
   holdKey: string,
   params: OwnerApprovalSubmitParams,
   origin: InboxItemOrigin
@@ -195,13 +196,25 @@ function itemOf(
       informational: true
     }
   }
+  const workstreamDecision = pluginKey === 'quirky.workstreams'
   return {
     ...shared,
-    kind: 'approval',
+    kind: workstreamDecision ? 'workstream-decision' : 'approval',
     floor: params.floor ?? null,
     blocked: true,
     informational: false,
-    answerOptions
+    answerOptions,
+    directNotice: workstreamDecision
+      ? {
+          channel: 'delivery-service',
+          request: {
+            source: 'needs-you',
+            title: shared.title,
+            body: origin.workspaceLabel ?? pluginKey,
+            attentionKey: holdKey
+          }
+        }
+      : null
   }
 }
 
@@ -267,6 +280,7 @@ export function pluginApprovalAttention(
       const holdKey = holdKeyFor(pluginKey, params.projectKey, params.correlationId)
       const pluginName = owners.get(broker)?.findValidPlugin(pluginKey)?.manifest.name ?? pluginKey
       const input = itemOf(
+        pluginKey,
         holdKey,
         params,
         originOf(pluginName, projectLabelOf(runtime, params.projectKey))
@@ -280,12 +294,12 @@ export function pluginApprovalAttention(
       if (open && !same) {
         ledger.resolve(holdKey, { by: 'source', reason: 'withdrawn', at: Date.now() })
       }
-      ledger.record(input)
+      const delivery = ledger.record(input)
       const recorded = ledger.openItemForHoldKey(holdKey)
       if (!recorded) {
         throw new Error('owner_approvals_unavailable')
       }
-      if (!same && !params.informational) {
+      if (!same && !params.informational && delivery !== 'held') {
         alert(runtime, recorded, input, pluginName)
       }
     },
