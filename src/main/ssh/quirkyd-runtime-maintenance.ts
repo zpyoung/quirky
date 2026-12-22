@@ -49,10 +49,17 @@ import { rollbackQuirkyd } from '../managed-server/install/quirkyd-remote-rollba
 import { collectManagedTerminalCensus } from './quirkyd-terminal-census-client'
 import { updateTerminalCounts } from './quirkyd-update-terminal-counts'
 import { hasIncompleteManagedQuirkydMigration } from '../managed-server/lifecycle/quirkyd-managed-migration-status'
+import { findUnfinishedQuirkydMigration } from './quirkyd-migration-cutover-journal'
+import { LAST_PROJECT_MOVING_VERSION } from './targets/ssh-target-quirkyd-blockers'
 import { latestQuirkydMigrationInto } from './quirkyd-migration-rollback-mark'
 import { tunneledQuirkydPairingCode } from './quirkyd-tunneled-pairing'
 
 type LifecycleArgs = { selector: string; signal?: AbortSignal }
+
+const UNFINISHED_MOVE_UPDATE_MESSAGE =
+  'An earlier version of Quirky started moving this host’s projects to this server and didn’t ' +
+  `finish. Updating the server would stop Quirky ${LAST_PROJECT_MOVING_VERSION} from finishing, ` +
+  'so connect once with that version first, or forget this server.'
 
 export function withManagedQuirkydLifecycle<T>(
   userDataPath: string,
@@ -121,6 +128,10 @@ export function updateManagedQuirkydEnvironment(
 ): Promise<QuirkydManagedDeployResult> {
   const { pastLiveTerminals } = args
   return withManagedQuirkydLifecycle(userDataPath, args.selector, async (managed) => {
+    // Why: a newer server drops the calls the release that must finish the move makes.
+    if (findUnfinishedQuirkydMigration(userDataPath, managed.deployment.sshTargetId)) {
+      throw new Error(UNFINISHED_MOVE_UPDATE_MESSAGE)
+    }
     const appVersion = getAppEnvironment().getVersion()
     // Why under the host fence: another desktop may have activated a build since the confirm.
     const admitRecord: QuirkydDeployOptions['admitRecord'] | undefined = pastLiveTerminals

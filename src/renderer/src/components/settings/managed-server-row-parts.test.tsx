@@ -164,6 +164,21 @@ describe('managed server row', () => {
     expect(gone.forget).toHaveBeenCalledWith({ selector: 'env-1' })
   })
 
+  it('swaps every Update for Forget while a project move into the server is unfinished', async () => {
+    const stuck: QuirkydManagedRuntimeStatus = {
+      ...status,
+      unfinishedMove: true,
+      // A stale offer must not be enough to show the button.
+      availableUpdate: '0.1.0+b'
+    }
+    const { container, forget } = await render(stuck)
+    expect(button(container, 'Update')).toBeUndefined()
+    expect(button(container, 'Update Quirky on this host')).toBeUndefined()
+    await act(async () => button(container, 'Forget…')?.click())
+    await act(async () => button(container, 'Forget on this desktop')?.click())
+    expect(forget).toHaveBeenCalledWith({ selector: 'env-1' })
+  })
+
   it('restores a snapshot over changed state only after the operator accepts it', async () => {
     const recovery = {
       operation: 'activate' as const,
@@ -274,8 +289,8 @@ describe('managed server row', () => {
 
 describe('managedServerForgettable', () => {
   it('offers Forget for a replaced server even while its host still answers', () => {
-    expect(managedServerForgettable({ statusError: null }, true)).toBe(true)
-    expect(managedServerForgettable({ statusError: 'unreachable' }, false)).toBe(true)
-    expect(managedServerForgettable({ statusError: null }, false)).toBe(false)
+    expect(managedServerForgettable({ status: null, statusError: null }, true)).toBe(true)
+    expect(managedServerForgettable({ status: null, statusError: 'unreachable' }, false)).toBe(true)
+    expect(managedServerForgettable({ status: null, statusError: null }, false)).toBe(false)
   })
 })

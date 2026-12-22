@@ -104,6 +104,28 @@ function expectEnrolledPairing(): void {
   expect(environment?.quirkydDeployment).toEqual(harness.environment.quirkydDeployment)
 }
 
+describe('a server an unfinished project move points at', () => {
+  beforeEach(() => {
+    seedQuirkydMigrationJournal(harness.userDataPath, {
+      ...quirkydMigrationCutoverFixture('m-1', 'ssh-1', { environmentId: 'environment-1' }),
+      phase: 'destination-staged'
+    })
+  })
+
+  it.each([false, true])('is not updated, even with force %s', async (force) => {
+    await expect(
+      updateManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed', force })
+    ).rejects.toThrow(/didn’t finish.*forget this server/)
+    expect(mocks.resolveContext).not.toHaveBeenCalled()
+    expect(mocks.deploy).not.toHaveBeenCalled()
+  })
+
+  it('offers no update in status and says why', async () => {
+    const status = await getManagedQuirkydRuntimeStatus(harness.userDataPath, 'Managed')
+    expect(status).toMatchObject({ unfinishedMove: true, availableUpdate: null })
+  })
+})
+
 describe('updateManagedQuirkydEnvironment', () => {
   it('defers over live or unverifiable terminals and reports the deferral in status', async () => {
     mocks.census.mockResolvedValue({ ...idle, liveSessions: null })

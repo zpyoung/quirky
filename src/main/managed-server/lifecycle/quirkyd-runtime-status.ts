@@ -8,6 +8,7 @@ import {
 } from './quirkyd-managed-runtime-context'
 import { currentManagedQuirkydUpdateDeferral } from './quirkyd-managed-update-deferrals'
 import { collectManagedTerminalCensus } from '../../ssh/quirkyd-terminal-census-client'
+import { findUnfinishedQuirkydMigration } from '../../ssh/quirkyd-migration-cutover-journal'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import {
   availableManagedQuirkydUpdate,
@@ -50,14 +51,29 @@ export async function getManagedQuirkydRuntimeStatus(
   // Why outside the host queue: hashing the local template must not hold up host actions, and
   // a local template fault hides only the offer, never the host's status.
   const candidateVersion = await bundledManagedQuirkydVersion(serverTarget).catch(() => null)
+  const unfinishedMove = readUnfinishedMove(userDataPath, deployment.sshTargetId)
   return {
     ...status,
-    availableUpdate: availableManagedQuirkydUpdate({
-      record,
-      candidateVersion,
-      appVersion: getAppEnvironment().getVersion(),
-      deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
-    })
+    ...(unfinishedMove === true ? { unfinishedMove } : {}),
+    availableUpdate:
+      unfinishedMove === false
+        ? availableManagedQuirkydUpdate({
+            record,
+            candidateVersion,
+            appVersion: getAppEnvironment().getVersion(),
+            deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
+          })
+        : null
+  }
+}
+
+/** Null when the journal can't be read: no update is offered, and Update itself says why. */
+function readUnfinishedMove(userDataPath: string, sshTargetId: string): boolean | null {
+  try {
+    return findUnfinishedQuirkydMigration(userDataPath, sshTargetId) !== null
+  } catch (error) {
+    console.warn('[ssh] Could not read the project move journal:', error)
+    return null
   }
 }
 

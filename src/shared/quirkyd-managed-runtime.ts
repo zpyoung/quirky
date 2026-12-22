@@ -179,4 +179,6 @@ export type QuirkydManagedRuntimeStatus = {
   activeAppVersion?: string | null
   /** This desktop's bundled build when Update would move the host to it; absent from older desktops. */
   availableUpdate?: string | null
+  /** An earlier build's move into this server never finished: no update, and Forget is offered. */
+  unfinishedMove?: true
 }
