@@ -67,14 +67,14 @@ at the full count. The same test discovery and coverage checks apply at every wi
 
 ## Current E2E weights
 
-They come from the shard logs of [run 50952968924](https://github.com/zpyoung/quirky/actions/runs/50952968924),
-524 files and 329 minutes of tests. Two of its shards were cancelled at the 30-minute
-cap, so a file from those shards keeps its previous weight when that is the larger one,
-and seven files that never ran keep their previous weight. The old weights loaded shards
-with 17 to 33 minutes of tests.
+They come from the shard logs of [run 50961252463](https://github.com/zpyoung/quirky/actions/runs/50961252463).
+One of its 14 shards was cancelled at the 30-minute cap, so a file from that shard keeps its
+previous weight when that is the larger one. Three files that failed there are weighted from
+passing runs instead: `workspace-layout-oracle-latency` and `artificial-opencode-terminal-load`
+from run 50967423683, and `paired-remote-terminal-materialization-reconnect` from run 50968623758.
 
-A shard's test step takes about 1.18 times its measured load, plus two minutes of setup.
-Fourteen even shards would each take about 30 minutes, so the suite uses 16.
+A shard's job takes its measured load plus about two minutes of setup and one or two of overhead.
+Fourteen shards came within five minutes of the cap even when balanced, so the suite uses 16.
 
 ## Historical unit refresh: October 14, 2026
 

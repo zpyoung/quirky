@@ -190,8 +190,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 329 minutes of tests plus setup put 14 even shards at the 30-minute
-          # cap, so 16 leaves each one a few minutes of failure headroom.
+          # Fourteen even shards run about 25 minutes, too close to the 30-minute
+          # cap once a few tests time out, so 16 leaves more failure headroom.
           - shard: '1/16'
             shard_name: 1-of-16
           - shard: '2/16'
