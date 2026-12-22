@@ -68,6 +68,19 @@ it.each(['layout', 'transport'] as const)(
   }
 )
 
+it('stops a pending split whose binding main’s frame dropped before the pane closed', async () => {
+  const p = await preparePendingSplitClose()
+  ;(await import('@/runtime/layout-frame-position')).noteLayoutFramePosition(1)
+
+  p.actions.executeClosePane(1, 'user')
+  p.state.terminalLayoutsByTabId = {}
+  p.state.ptyIdsByTabId = {}
+  p.state.tabsByWorktree = { workspace: [makeCloseTestTab(p.tabId, null)] }
+  p.actions.closePaneLocally(1, p.leafId, 'user')
+
+  expect(window.api.pty.kill).toHaveBeenCalledExactlyOnceWith('pty-restored')
+})
+
 it('protects a different tab owner present before explicit close', async () => {
   const p = await preparePendingSplitClose()
   p.state.tabsByWorktree.workspace.push(makeCloseTestTab('survivor', 'pty-restored'))
