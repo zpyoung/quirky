@@ -11,6 +11,7 @@ import {
 } from './MobileNativeChatView.render-stubs.test-fixture'
 
 export type Overrides = {
+  agent?: string
   messages?: Parameters<typeof MobileNativeChatView>[0]['messages']
   folded?: Parameters<typeof MobileNativeChatView>[0]['folded']
   streaming?: string | null

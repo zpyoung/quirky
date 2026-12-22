@@ -260,6 +260,44 @@ describe('a list read that fails', () => {
     expect(feed.getSnapshot().agents?.get(AGENT)?.displayName).toBe('Pi-Bolt')
   })
 
+  it('waits for the scheduled retry when a frame brings nothing newer', async () => {
+    const { host } = await openWithFailingReads(100)
+    host.push(1)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(host.sendRequest).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
+    host.push(1)
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(host.sendRequest).toHaveBeenCalledTimes(3)
+  })
+
+  it('is read at once for a newer roster revision', async () => {
+    const { host } = await openWithFailingReads(100)
+    host.push(2)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('is read at once on a new connection', async () => {
+    const { host } = await openWithFailingReads(100)
+    host.setState('disconnected')
+    host.setState('connected')
+    host.push(1)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('is read at once on a reopened stream, even after a retry that ran without one', async () => {
+    const { host } = await openWithFailingReads(100)
+    host.end()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(host.opened()).toBe(2)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
+    host.push(1)
+    expect(host.sendRequest).toHaveBeenCalledTimes(3)
+  })
+
   it('drops its retry when a newer read starts', async () => {
     const { host } = await openWithFailingReads(1)
     host.push(2)

@@ -70,7 +70,7 @@ describe("an untitled plugin chat's header", () => {
         )
       )
     })
-    expect(texts()).toContain(`Chat · ${AGENT}`)
+    expect(texts()).toContain('Chat · pi-bolt')
 
     act(() =>
       publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: 'Pi-Bolt' })])

@@ -81,7 +81,7 @@ describe("a plugin chat's not-sent line", () => {
         createElement(MobileHostIdContext.Provider, { value: 'host-1' }, createElement(Row))
       )
     })
-    expect(notice()).toContain(AGENT)
+    expect(notice()).toContain('pi-bolt couldn')
 
     act(() =>
       publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: 'Pi-Bolt' })])

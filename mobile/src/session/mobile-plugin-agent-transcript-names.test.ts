@@ -30,6 +30,14 @@ describe('switch rows naming a plugin agent', () => {
     ])
   })
 
+  it.each(['claude', 'unknown', 'codex'])('shows the host’s name %s exactly', (name) => {
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: name })])
+    const [named] = namePluginAgentsInSwitchItems([switchItem('claude', AGENT)])
+    expect(projectStructuredItemToNativeChat(named!)?.blocks).toEqual([
+      { type: 'text', text: `Switched Claude → ${name}` }
+    ])
+  })
+
   it('leaves a transcript of built-in agents as it was', () => {
     const items = [switchItem('claude', 'codex')]
     expect(namePluginAgentsInSwitchItems(items)).toBe(items)

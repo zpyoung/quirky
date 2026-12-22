@@ -1,8 +1,9 @@
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
+import type { SwitchItemAgentNames } from '../../../src/shared/structured-agent-session-projection'
 import { mobilePluginAgentName } from './mobile-host-agent-directory'
 
-/** The items with a plugin agent's name, as the chat's host gives it, in place of its id on each
- *  switch row, ready to project. The same array when no row names one. */
+/** The items with each switch row's plugin agents named as the chat's host names them, ready to
+ *  project. The same array when no row has one. */
 export function namePluginAgentsInSwitchItems(
   items: readonly AgentJournalRenderItem[],
   agentHostId?: string | null
@@ -19,10 +20,11 @@ export function namePluginAgentsInSwitchItems(
       return item
     }
     renamed = true
-    return {
-      ...item,
-      body: { ...body, fromAgent: fromAgent ?? body.fromAgent, toAgent: toAgent ?? body.toAgent }
+    const names: SwitchItemAgentNames = {
+      fromAgentName: fromAgent ?? undefined,
+      toAgentName: toAgent ?? undefined
     }
+    return { ...item, body: { ...body, ...names } }
   })
   return renamed ? named : items
 }

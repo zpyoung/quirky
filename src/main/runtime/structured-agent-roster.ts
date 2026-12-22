@@ -1,7 +1,7 @@
 // The structured agents this host runs: the built-in catalog, plus the plugin agents that join and
 // leave while Quirky runs. Host code asks here, never the static catalog.
 
-import { isPluginAgentId } from '../../shared/plugins/plugin-agent-id'
+import { isPluginAgentId, pluginAgentHarnessId } from '../../shared/plugins/plugin-agent-id'
 import type { PluginAgentDriver } from '../../shared/plugins/plugin-agent-manifest'
 import type { StructuredAgentSessionHistory } from '../native-chat/structured-agent-cli-conversations'
 import { PI_SESSION_HISTORY } from '../pi/pi-session-history'
@@ -131,7 +131,7 @@ export function createStructuredAgentRoster(): HostStructuredAgentRoster {
     }
     return {
       agent,
-      displayName: agent.slice(0, agent.lastIndexOf('-p')),
+      displayName: pluginAgentHarnessId(agent),
       driver,
       sessionHistory: pluginAgentSessionHistory(driver, () => []),
       reason: 'plugin-off'

@@ -70,7 +70,7 @@ describe('an untitled plugin chat in the tab sidebar', () => {
         )
       )
     })
-    expect(texts()).toContain(`Chat · ${AGENT}`)
+    expect(texts()).toContain('Chat · pi-bolt')
 
     rename('Pi-Bolt')
     expect(texts()).toContain('Chat · Pi-Bolt')

@@ -3,9 +3,12 @@ import {
   composer,
   hostType,
   installChatViewHooks,
+  list,
   render,
   root
 } from './MobileNativeChatView.harness.test-fixture'
+import { publishMobileHostAgentRows } from './mobile-host-agent-directory'
+import { pluginAgentRow } from './mobile-plugin-agent.test-fixture'
 
 vi.mock('react-native', async () => {
   const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
@@ -71,6 +74,16 @@ describe("MobileNativeChatView: a plugin agent that can't run", () => {
       .findAll((node) => hostType(node) === 'Text')
       .map((node) => node.props.children)
     expect(drawn).toContain('To approve it, open Settings, Plugins on studio.')
+  })
+
+  it.each(['claude', 'unknown'])('calls an empty chat by the host’s name %s', async (name) => {
+    const agent = 'pi-bolt-p0123456789'
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { displayName: name })])
+
+    await render({ agent, status: 'ready' })
+
+    const [title] = list().props.ListEmptyComponent.props.children
+    expect(title.props.children).toBe(`Start a chat with ${name}`)
   })
 
   it('leaves Send alone otherwise', async () => {

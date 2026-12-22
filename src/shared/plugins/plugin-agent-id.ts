@@ -11,6 +11,11 @@ export function pluginAgentId(pluginKey: string, harnessId: string): string {
   return `${harnessId}-p${hex.join('')}`
 }
 
+/** The harness id inside a plugin agent id: what to call an agent nothing has named. */
+export function pluginAgentHarnessId(agentId: string): string {
+  return agentId.slice(0, agentId.lastIndexOf('-p'))
+}
+
 /** Whether `value` has the shape of a plugin agent id, which no built-in agent id has. */
 export function isPluginAgentId(value: unknown): value is string {
   return typeof value === 'string' && PLUGIN_AGENT_ID_PATTERN.test(value)
