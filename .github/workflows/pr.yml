@@ -243,10 +243,18 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
           QUIRKY_UNIT_SELECTION_MODE: ${{ needs.code_paths.outputs.unit_selection_mode }}
           QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || '24' }}
+          # Set the variable to a number to pin the width.
+          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || 'auto' }}
+          QUIRKY_RUNNER_SHARE_PATH: ${{ runner.temp }}/runner-share.json
+          QUIRKY_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
           QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
         run: |
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
+          if [ "$QUIRKY_UNIT_FULL_SHARD_COUNT" = auto ]; then
+            node config/scripts/ci-linux-runner-share.mjs "$QUIRKY_RUNNER_SHARE_PATH" ||
+              echo '::warning::Runner demand is unavailable; planning the default unit width.'
+          fi
           node config/scripts/ci-unit-plan.mjs
 
       - wait: typecheck

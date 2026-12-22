@@ -21,6 +21,7 @@ jobs:
   layout_owner_switch_on:
     name: layout owner (switch on)
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/e2e.yml
     with:

@@ -180,7 +180,7 @@ it('compares an explicit ancestor only for a dispatched reference', () => {
   expect(scheduled.plan.mode).toBe('full')
 })
 
-it.each(['5', '10', '14', '20', '22', '24', '0', 'invalid'])(
+it.each(['5', '8', '10', '14', '20', '22', '24', '0', 'invalid'])(
   'preserves scheduled full coverage at shard count %s',
   (count) => {
     const repo = repository()

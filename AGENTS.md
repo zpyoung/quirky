@@ -19,6 +19,10 @@ gh workflow run e2e.yml -R zpyoung/quirky -f ref=your-branch \
 gh run watch -R zpyoung/quirky <run id>
 ```
 
+Put every spec for one commit in a single dispatch; long lists split across runners and share one
+build. To sample a flaky spec, set `-f repeat_each=5` instead of dispatching again: a request
+identical to one that is running or passed stops with a link to it.
+
 Tests and app code must never steal focus or reveal windows: no `show()`, `showInactive()`,
 `bringToFront()`, `app.focus()`, or OS activation. Check hidden renderers through CDP screenshots
 (the `$electron` skill and Playwright CDP), never computer-use.
