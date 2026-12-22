@@ -24,6 +24,21 @@ const UNSTABLE_NAME =
 const UNSTABLE_SOURCE =
   /\b(?:Math\.random|randomUUID|randomBytes|performance\.now|hrtime|useRealTimers|setTimeout|setInterval|setImmediate|process\.(?:env|platform|arch|version|versions|cwd|pid)|fetch|WebSocket|localhost|127\.0\.0\.1)\b/
 
+/** The first index in sorted `values` that is not before `target`. */
+function lowerBound(values, target) {
+  let low = 0
+  let high = values.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (values[middle] < target) {
+      low = middle + 1
+    } else {
+      high = middle
+    }
+  }
+  return low
+}
+
 const digest = (parts) => createHash('sha256').update(parts.join('\n')).digest('hex')
 
 /** Tracked files and their Git blob IDs, so content is compared without reading it again. */
@@ -132,14 +147,15 @@ export function fingerprintUnitResults({ files, graph, blobs, readSource, runtim
   const sortedBlobs = [...blobs.keys()].sort()
   const directoryDigest = (directory) => {
     if (!directories.has(directory)) {
-      directories.set(
-        directory,
-        digest(
-          sortedBlobs
-            .filter((file) => file.startsWith(directory))
-            .map((file) => `${file} ${blobs.get(file)}`)
-        )
-      )
+      const entries = []
+      for (
+        let index = lowerBound(sortedBlobs, directory);
+        sortedBlobs[index]?.startsWith(directory);
+        index += 1
+      ) {
+        entries.push(`${sortedBlobs[index]} ${blobs.get(sortedBlobs[index])}`)
+      }
+      directories.set(directory, digest(entries))
     }
     return directories.get(directory)
   }
@@ -220,6 +236,7 @@ async function main(output, env = process.env) {
   const started = performance.now()
   const { readFileSync } = await import('node:fs')
   const graph = collectUnitDependencyGraph()
+  const graphMs = Math.round(performance.now() - started)
   const files = discoverUnitFiles()
   const runtime = {
     image: `${env.ImageOS ?? 'unknown'}-${env.ImageVersion ?? 'unknown'}`,
@@ -237,7 +254,7 @@ async function main(output, env = process.env) {
   writeAssignment(output, { version: FINGERPRINT_VERSION, runtime, files: fingerprints })
   const eligible = Object.values(fingerprints).filter((entry) => !entry.ineligible).length
   console.log(
-    `Fingerprinted ${eligible} of ${files.length} unit files in ${Math.round(performance.now() - started)} ms`
+    `Fingerprinted ${eligible} of ${files.length} unit files in ${Math.round(performance.now() - started)} ms (dependency graph ${graphMs} ms)`
   )
 }
 

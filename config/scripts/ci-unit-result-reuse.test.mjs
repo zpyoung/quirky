@@ -122,6 +122,20 @@ describe('unit input fingerprints', () => {
     })
   })
 
+  it('covers every file below a directory the test names, and no sibling', () => {
+    const sources = {
+      'src/shared/scan.test.ts': "export const root = join('src', 'fixtures')",
+      'src/fixtures/one.ts': 'export const one = 1',
+      'src/fixtures-old/two.ts': 'export const two = 1'
+    }
+    const print = (changes) =>
+      fingerprints({ ...sources, ...changes })['src/shared/scan.test.ts'].fingerprint
+    const before = print({})
+    expect(print({ 'src/fixtures/one.ts': 'export const one = 2' })).not.toBe(before)
+    expect(print({ 'src/fixtures/added.ts': 'export const added = 1' })).not.toBe(before)
+    expect(print({ 'src/fixtures-old/two.ts': 'export const two = 2' })).toBe(before)
+  })
+
   it('refuses to fingerprint a test missing from the graph or from Git', () => {
     expect(() => fingerprints({}, { files: ['src/shared/ghost.test.ts'] })).toThrow('missing')
   })
