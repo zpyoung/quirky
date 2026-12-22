@@ -68,7 +68,7 @@ QUIRKY orchestration gate-list --task <task_id> --json
 ```
 
 Pass `json_array` using the quoting rules of the active shell; do not copy POSIX
-single-quote syntax into PowerShell or `cmd.exe`.
+single-quote syntax into a shell that does not share it.
 
 Do not create a gate merely to answer a worker's `ask`.
 

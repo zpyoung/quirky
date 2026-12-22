@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppState } from '../types'
 import {
   getRemoteConnectionIdForWorktree,
-  worktreeUsesRemoteConnection,
-  worktreeUsesWslPath
+  worktreeUsesRemoteConnection
 } from './terminal-workspace-routing'
 import { rightSidebarShowsPullRequestData } from '@/lib/right-sidebar-visibility'
 
@@ -64,7 +63,6 @@ describe('terminal workspace routing scales with tab count, not workspace count'
     for (let call = 0; call < CALLS; call++) {
       worktreeUsesRemoteConnection(state, worktreeId)
       getRemoteConnectionIdForWorktree(state, worktreeId)
-      worktreeUsesWslPath(state, worktreeId)
       rightSidebarShowsPullRequestData(state)
     }
 
@@ -87,7 +85,6 @@ describe('terminal workspace routing scales with tab count, not workspace count'
     expect(getRemoteConnectionIdForWorktree(remoteState, worktreeId)).toBe('ssh-host-1')
     expect(worktreeUsesRemoteConnection(state, worktreeId)).toBe(false)
     expect(getRemoteConnectionIdForWorktree(state, worktreeId)).toBeNull()
-    expect(worktreeUsesWslPath(state, worktreeId)).toBe(false)
   })
 
   it('returns null for a worktree id that no repo owns', () => {

@@ -14,9 +14,7 @@ import {
 } from './terminal-worktree-path-link'
 import {
   getTerminalFileContext,
-  mapTerminalFilePath,
-  shouldOpenTerminalFileWithSystemDefault,
-  terminalLinkWslDistro
+  shouldOpenTerminalFileWithSystemDefault
 } from './terminal-file-path-mapping'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -42,10 +40,7 @@ import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-fi
 
 export {
   getTerminalFileContext,
-  mapTerminalFilePath,
   shouldOpenTerminalFileWithSystemDefault,
-  terminalLinkWslDistro,
-  terminalPathWslDistro,
   type TerminalFileContext
 } from './terminal-file-path-mapping'
 import { runtimeTargetEnvironmentId } from '@/runtime/runtime-client-target'
@@ -65,7 +60,6 @@ type TerminalFileOpenDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
-  wslDistro?: string | null
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
   openWithSystemDefault?: boolean
   /** Routes like openWithSystemDefault, but only saves a copy of the file or folder; never opens it. */
@@ -93,11 +87,7 @@ export function openDetectedFilePath(
   const { runtimeEnvironmentId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
-  let mappedFilePath = mapTerminalFilePath(
-    filePath,
-    worktreePath,
-    terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
-  )
+  let targetFilePath = filePath
   const isCurrentRequest = reserveDetectedFilePathOpenTurn()
   const explicitGroupRequest =
     deps.openInSourceGroup === true || deps.openInSourceGroupSurface !== undefined
@@ -109,7 +99,7 @@ export function openDetectedFilePath(
     { explicitSourceGroup: explicitGroupRequest }
   )
   const refuseExplicitNonEditorRoute = (): boolean =>
-    refuseOpenInGroupRequest(mappedFilePath, explicitGroupRequest, isCurrentRequest)
+    refuseOpenInGroupRequest(targetFilePath, explicitGroupRequest, isCurrentRequest)
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
   if (explicitGroupRequest && !linkIntent) {
     refuseExplicitNonEditorRoute()
@@ -139,7 +129,7 @@ export function openDetectedFilePath(
     }
     if (!openWithSystemDefault) {
       const worktreeRootLink = resolveKnownWorktreeRootPathLink(
-        mappedFilePath,
+        targetFilePath,
         useAppStore.getState(),
         fileContext
       )
@@ -163,12 +153,12 @@ export function openDetectedFilePath(
     try {
       const linkOwner = await resolveHostWorkspaceFile(
         fileContext,
-        mappedFilePath,
+        targetFilePath,
         deps.terminalHandle
       )
       if (linkOwner?.kind === 'grant') {
         hostGrant = hostGrantedEditorFields(linkOwner)
-        mappedFilePath = linkOwner.absolutePath
+        targetFilePath = linkOwner.absolutePath
         statResult = { isDirectory: false, escapesWorktree: true }
       } else if (linkOwner?.kind === 'client') {
         clientLocal = true
@@ -181,11 +171,11 @@ export function openDetectedFilePath(
       } else if (linkOwner) {
         hostWorkspaceFile = linkOwner
         // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
-        ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
+        ;({ worktreeId, worktreePath, absolutePath: targetFilePath } = hostWorkspaceFile)
         fileContext = { ...fileContext, worktreeId, worktreePath }
         statResult = { isDirectory: hostWorkspaceFile.isDirectory, escapesWorktree: false }
       } else {
-        statResult = await statUserOpenedPath(fileContext, mappedFilePath)
+        statResult = await statUserOpenedPath(fileContext, targetFilePath)
       }
     } catch (error) {
       if (isCurrentRequest() && deps.onOpenFailure) {
@@ -205,8 +195,8 @@ export function openDetectedFilePath(
     // Why: download-only never opens or reveals the path, even one that turned out to be on this computer.
     if (deps.downloadOnly) {
       await (statResult.isDirectory
-        ? downloadRemoteTerminalFolder(fileContext, mappedFilePath)
-        : downloadRemoteTerminalFile(fileContext, mappedFilePath))
+        ? downloadRemoteTerminalFolder(fileContext, targetFilePath)
+        : downloadRemoteTerminalFile(fileContext, targetFilePath))
       return
     }
 
@@ -221,7 +211,7 @@ export function openDetectedFilePath(
       !clientLocal &&
       hostGrant === null &&
       !explicitGroupRequest &&
-      isHtmlFilePath(mappedFilePath)
+      isHtmlFilePath(targetFilePath)
         ? (deps.browserDestination ??
           httpLinkDirectClickDestination(localHtmlFileDestinations(), openWithSystemDefault))
         : null
@@ -233,7 +223,7 @@ export function openDetectedFilePath(
       // user's OS file associations without adding editor-specific settings.
       const location = line === null ? undefined : { line, column: column ?? undefined }
       const openedWithSystemDefault = await window.api.shell.openFilePath(
-        mappedFilePath,
+        targetFilePath,
         LOCAL_EXECUTION_HOST_ID,
         location
       )
@@ -247,7 +237,7 @@ export function openDetectedFilePath(
         return
       }
       if (canOpenWithSystemDefault) {
-        await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID)
+        await window.api.shell.openFilePath(targetFilePath, LOCAL_EXECUTION_HOST_ID)
       } else if (hostWorkspaceFile) {
         revealHostWorkspaceRoot(hostWorkspaceFile)
       }
@@ -258,12 +248,12 @@ export function openDetectedFilePath(
     if (openWithSystemDefault && !canOpenWithSystemDefault && hostGrant === null) {
       // Why: the popover names Shift+Cmd/Ctrl "Download & open with default app", and the OS
       // cannot launch a remote path, so the direct gesture must reach the same download.
-      await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath)
+      await downloadAndOpenRemoteTerminalFile(fileContext, targetFilePath)
       return
     }
 
     // Host grants are usable by the editor only; a browser preview would read without the grant.
-    if (isHtmlFilePath(mappedFilePath) && hostGrant === null) {
+    if (isHtmlFilePath(targetFilePath) && hostGrant === null) {
       if (deps.openInSourceGroup) {
         refuseExplicitNonEditorRoute()
         return
@@ -271,7 +261,7 @@ export function openDetectedFilePath(
       const fileExecutionHostId = hostWorkspaceFile?.executionHostId ?? sourceFileHostId
       if (
         openTerminalHtmlFileInBrowser({
-          filePath: mappedFilePath,
+          filePath: targetFilePath,
           worktreeId,
           clientLocal,
           canOpenWithSystemDefault,
@@ -297,9 +287,9 @@ export function openDetectedFilePath(
       (runtimeOwnerId
         ? toRuntimeExecutionHostId(runtimeOwnerId)
         : getConnectionExecutionHostId(fileContext.connectionId))
-    let relativePath = mappedFilePath
-    if (worktreePath && isPathInsideWorktree(mappedFilePath, worktreePath)) {
-      const maybeRelative = toWorktreeRelativePath(mappedFilePath, worktreePath)
+    let relativePath = targetFilePath
+    if (worktreePath && isPathInsideWorktree(targetFilePath, worktreePath)) {
+      const maybeRelative = toWorktreeRelativePath(targetFilePath, worktreePath)
       // Why: a link out of the project keeps its absolute path, so the tab reads it as the file
       // the user named, before and after a restart, instead of being refused as a project file.
       if (maybeRelative !== null && maybeRelative.length > 0 && !statResult.escapesWorktree) {
@@ -311,11 +301,11 @@ export function openDetectedFilePath(
       // a local file opens in the workspace it was clicked in, even if another holds it open
       targetExecutionHostId !== LOCAL_EXECUTION_HOST_ID &&
       store.openFiles.some(
-        (openFile) => openFile.filePath === mappedFilePath && openFile.worktreeId !== worktreeId
+        (openFile) => openFile.filePath === targetFilePath && openFile.worktreeId !== worktreeId
       )
     ) {
       // Why: early resolution is only needed to avoid an existing sibling-tab collision.
-      const siblingRoute = findWorkspaceFileRoute(store, targetExecutionHostId, mappedFilePath)
+      const siblingRoute = findWorkspaceFileRoute(store, targetExecutionHostId, targetFilePath)
       if (siblingRoute) {
         targetWorktreeId = siblingRoute.worktreeId
         targetExecutionHostId = siblingRoute.executionHostId
@@ -343,7 +333,7 @@ export function openDetectedFilePath(
 
     const opened = openLinkedFileInEditor(
       {
-        filePath: mappedFilePath,
+        filePath: targetFilePath,
         relativePath,
         worktreeId: targetWorktreeId || '',
         runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,

@@ -51,7 +51,7 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
   {
     wiring: 'ctor:prepareClaudeAuth',
     missingOn: 'quirkyd',
-    reason: 'quirkyd passes it to registerHeadlessPtyRuntime instead, and only off WSL.'
+    reason: 'quirkyd passes it to registerHeadlessPtyRuntime instead.'
   },
   {
     wiring: 'ctor:onPtyStopped',
@@ -190,7 +190,7 @@ const SPREAD_SOURCES: Record<string, { file: string; anchor: string }> = {
     file: 'src/main/quirkyd/quirkyd-paired-environment-options.ts',
     anchor: 'runtimeOptions: {'
   },
-  'accountLaunch?.runtimeDeps': {
+  'accountLaunch.runtimeDeps': {
     file: 'src/main/quirkyd/quirkyd-account-services.ts',
     anchor: 'runtimeDeps: {'
   },

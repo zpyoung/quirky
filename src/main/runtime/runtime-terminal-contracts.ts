@@ -31,12 +31,10 @@ import type { WorkerTerminalHostScope } from '../../shared/worker-terminal-host-
 export type TerminalCreateOptions = {
   command?: string
   /**
-   * Windows shell to spawn AS the PTY process, instead of the host default shell.
+   * Shell to spawn AS the PTY process, instead of the host default shell.
    *
    * Distinct from `command`, which is typed into whatever shell the host spawns: a caller asking
-   * for cmd or PowerShell through `command` gets it as a CHILD of the default shell, so the
-   * terminal's own process is still the default shell and leaving that child lands back on a
-   * prompt the caller never asked for.
+   * for another shell through `command` gets it as a CHILD of the default shell.
    */
   shellOverride?: string
   claudeAgentTeamsSourceCommand?: string
@@ -112,8 +110,6 @@ export type TerminalCreateOptions = {
   leafId?: string
   /** Layout-owner build: a pane this create writes stays when its start fails, showing why. */
   keepPaneOnStartFailure?: true
-  /** With `keepPaneOnStartFailure`: a start already known to fail; only its pane is written. */
-  startFailure?: Error
   /** Refuse, rather than attach, when `tabId`/`leafId` name a pane whose PTY is already live. */
   requireFreshPane?: boolean
   sessionId?: string

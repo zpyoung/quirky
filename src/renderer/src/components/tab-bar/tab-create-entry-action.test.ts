@@ -47,7 +47,6 @@ describe('openTabEntryWithOperations', () => {
     groupId: 'group-1',
     getFileContext: () => ({ worktreePath: '/repo', runtimeContext }),
     allowAbsolutePaths: true,
-    localPlatform: 'posix' as const,
     searchEngine: 'google' as const
   }
 
@@ -370,7 +369,7 @@ describe('openTabEntryWithOperations', () => {
     expect(operations.openFile).not.toHaveBeenCalled()
   })
 
-  it('rejects Windows path syntax before touching a native POSIX path', async () => {
+  it('rejects drive-letter path syntax before touching a native POSIX path', async () => {
     const operations = makeOperations()
 
     await expect(
@@ -384,21 +383,6 @@ describe('openTabEntryWithOperations', () => {
 
     expect(operations.statUserOpenedPath).not.toHaveBeenCalled()
     expect(operations.openFile).not.toHaveBeenCalled()
-  })
-
-  it('normalizes and opens Windows drive paths on Windows', async () => {
-    const operations = makeOperations()
-
-    await openTabEntryWithOperations({
-      ...baseArgs,
-      localPlatform: 'windows',
-      getFileContext: () => ({ worktreePath: 'C:/repo', runtimeContext }),
-      classification: { kind: 'absolute-file', filePath: 'C:\\tmp\\notes.md' },
-      query: 'C:\\tmp\\notes.md',
-      operations
-    })
-
-    expect(operations.statUserOpenedPath).toHaveBeenCalledWith(runtimeContext, 'C:/tmp/notes.md')
   })
 
   it('stops after the file check when ownership becomes remote or ambiguous', async () => {

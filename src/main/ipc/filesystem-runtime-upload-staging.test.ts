@@ -121,7 +121,7 @@ describe('stageOneSourceForRuntimeUpload', () => {
   })
 
   // symlink() needs privileges or Developer Mode on Windows.
-  it.skipIf(process.platform === 'win32')('keeps rejecting symlinked sources', async () => {
+  it('keeps rejecting symlinked sources', async () => {
     const targetPath = join(workDir, 'target.txt')
     await writeFile(targetPath, 'data')
     const linkPath = join(workDir, 'link.txt')

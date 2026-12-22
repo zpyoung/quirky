@@ -1,5 +1,6 @@
 // Real-binary coverage for worktree removal: the mocked-runner suite cannot prove what Git deletes,
 // deregisters and refuses, or that deleting a checkout leaves Node's file pool free.
+import { removeTree } from '../../shared/tree-removal'
 import { execFile } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { link, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
@@ -8,7 +9,6 @@ import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { removeTree } from '../../shared/windows-transient-lock-removal'
 import { classifyWorktreeForceDeleteReason } from '../../shared/worktree/removal'
 import { formatWorktreeRemovalError } from '../ipc/worktree-logic'
 import { assertWorktreeCleanForRemoval, listWorktreesStrict, removeWorktree } from './worktree'
@@ -29,7 +29,6 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout
 }
 
-// Why parsed: Git prints forward slashes on Windows, so raw text never contains a joined path.
 async function isRegistered(path: string): Promise<boolean> {
   return (await listWorktreesStrict(repoPath)).some((worktree) =>
     areWorktreePathsEqual(worktree.path, path)
@@ -193,7 +192,6 @@ describe('worktree removal against the real Git binary', () => {
       removeStaleLocalWorktreeRegistration({
         canonicalWorktreePath: row.path,
         repoPath,
-        localWorktreeGitOptions: {},
         registeredWorktree: row,
         deleteBranch: true
       })
@@ -228,7 +226,6 @@ describe('worktree removal against the real Git binary', () => {
       removeStaleLocalWorktreeRegistration({
         canonicalWorktreePath: row.path,
         repoPath,
-        localWorktreeGitOptions: {},
         registeredWorktree: row,
         deleteBranch: true
       })

@@ -26,13 +26,6 @@ export type ResolvedSkillDiscoveryTarget = {
 export function resolveSkillDiscoveryTarget(
   target: SkillDiscoveryTarget | undefined
 ): ResolvedSkillDiscoveryTarget {
-  const projectRuntime = target?.projectRuntime
-  if (projectRuntime?.status === 'repair-required') {
-    throw new Error(
-      `Project runtime requires repair before skill discovery: ${projectRuntime.repair.reason}`
-    )
-  }
-
   return {
     kind: 'native-host',
     cwd: target?.cwd?.trim() || undefined,

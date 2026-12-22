@@ -1,6 +1,6 @@
 import type { HostedReviewSitterDefinition } from '../../shared/fork-hosted-review-sitter/types'
 import type { GitPushTarget } from '../../shared/worktree/types'
-import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
+import type { LocalProjectGhExecOptions } from '../project-runtime-git-options'
 import {
   acquire as acquireGitHub,
   ghExecFileAsync,
@@ -24,7 +24,7 @@ import { encodedProject } from '../gitlab/project-path-encoding'
 
 export type HostedReviewSitterPushTargetContext = {
   connectionId: string | null
-  localGitOptions: LocalProjectWorktreeGitOptions
+  localGitOptions: LocalProjectGhExecOptions
   exec(args: string[], signal?: AbortSignal): Promise<{ stdout: string; stderr: string }>
 }
 
@@ -150,9 +150,7 @@ async function resolveGitLabPushTarget(
 ): Promise<GitPushTarget | null> {
   const targetProject =
     gitLabProjectFromReviewUrl(definition.reviewUrl, definition.reviewNumber) ??
-    (await getProjectSlug(definition.repoPath, context.connectionId, {
-      localGitExecOptions: context.localGitOptions
-    }).catch(() => null))
+    (await getProjectSlug(definition.repoPath, context.connectionId).catch(() => null))
   if (!targetProject) {
     return null
   }
@@ -162,7 +160,7 @@ async function resolveGitLabPushTarget(
   let sourceProjectPath = ''
   try {
     const options = {
-      ...glabRepoExecOptions(definition.repoPath, context.connectionId, context.localGitOptions),
+      ...glabRepoExecOptions(definition.repoPath, context.connectionId),
       ...(signal ? { signal } : {})
     }
     const { stdout: mergeRequestJson } = await glabExecFileAsync(

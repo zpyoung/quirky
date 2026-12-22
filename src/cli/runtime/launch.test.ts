@@ -75,7 +75,7 @@ const INVALID_SSH_RECIPE_JSON = SSH_RECIPE_JSON.replace('/workspace/repo', 'rela
 const IGNORED_NON_RECIPE_STDOUT = '[serve] ignored non-recipe stdout'
 const PROFILE = resolve('/profiles/serve')
 const PIN_PROFILE = `--user-data-dir=${PROFILE}`
-// Linux CI runners get the X11 pin; macOS and Windows hosts get nothing.
+// Linux CI runners get the X11 pin; macOS hosts get nothing.
 const HOST_SERVE_OZONE_SWITCHES = headlessServeOzonePlatformSwitches(process.platform)
 
 function restoreEnv(key: string, value: string | undefined): void {
@@ -742,39 +742,6 @@ describe('serveQuirkyApp', () => {
 
     expect(stdoutSpy).toHaveBeenCalledWith(`${RECIPE_JSON}\n`)
     expect(child.unref).toHaveBeenCalledOnce()
-  })
-
-  it('runs a Windows command-shim Electron executable through cmd.exe without a raw shell', async () => {
-    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    process.env.QUIRKY_APP_EXECUTABLE = 'C:\\repo\\node_modules\\.bin\\electron.cmd'
-    const child = {
-      kill: vi.fn(),
-      once: vi.fn(
-        (event: string, handler: (code: number | null, signal: string | null) => void) => {
-          if (event === 'exit') {
-            queueMicrotask(() => handler(0, null))
-          }
-          return child
-        }
-      )
-    }
-    spawnMock.mockReturnValue(child)
-
-    try {
-      await expect(serveQuirkyApp({ json: true })).resolves.toBe(0)
-      const [program, [commandLine], options] = spawnMock.mock.calls[0]
-      expect(program).toMatch(/cmd\.exe$/i)
-      expect(commandLine).toContain('C:\\repo\\node_modules\\.bin\\electron.cmd')
-      expect(commandLine).toContain('--serve-json')
-      expect(options).toEqual(
-        expect.objectContaining({ shell: false, windowsHide: true, windowsVerbatimArguments: true })
-      )
-    } finally {
-      if (platformDescriptor) {
-        Object.defineProperty(process, 'platform', platformDescriptor)
-      }
-    }
   })
 })
 

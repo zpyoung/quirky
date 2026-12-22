@@ -135,11 +135,11 @@ export function structuredWorkerQuirkySessionIdForIncarnation(
   return sessionId !== null && isQuirkySessionId(sessionId) ? sessionId : null
 }
 
-/** Structured sessions can only exist local and outside WSL; anything else is not our authority. */
+/** Structured sessions can only exist locally; anything else is not our authority. */
 export function structuredWorkerHostScope(
   location: AgentSessionExecutionLocation
 ): WorkerTerminalHostScope | null {
-  return location.executionHostId === LOCAL_EXECUTION_HOST_ID && !location.wslDistro
+  return location.executionHostId === LOCAL_EXECUTION_HOST_ID
     ? { kind: 'local', hostId: 'local' }
     : null
 }

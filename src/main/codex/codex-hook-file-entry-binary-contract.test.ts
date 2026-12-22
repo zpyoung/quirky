@@ -208,56 +208,53 @@ describe.runIf(binary)('codex hook file-entry binary contract', { timeout: 180_0
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'runs the managed-home entry in a real turn with no review, posting to the pane that started Codex',
-    async () => {
-      await installManagedHome()
-      const posts: string[] = []
-      const receiver = await listen(recordPosts(posts))
-      const model = await startMockResponses()
-      let stderr = ''
-      try {
-        const workdir = join(home, 'work')
-        mkdirSync(workdir)
-        const run = execFileAsync(
-          binary!,
-          [
-            '-c',
-            'model_provider=mock',
-            '-c',
-            `model_providers.mock={name="mock",base_url="http://127.0.0.1:${port(model)}/v1",wire_api="responses",env_key="QUIRKY_CONTRACT_MOCK_KEY"}`,
-            'exec',
-            '--skip-git-repo-check',
-            'say hi'
-          ],
-          {
-            cwd: workdir,
-            timeout: TIMEOUT_MS,
-            env: {
-              PATH: process.env.PATH,
-              HOME: home,
-              CODEX_HOME: accountHome(),
-              QUIRKY_CONTRACT_MOCK_KEY: 'x',
-              QUIRKY_PANE_KEY: 'contract-pane',
-              QUIRKY_AGENT_HOOK_PORT: String(port(receiver)),
-              QUIRKY_AGENT_HOOK_TOKEN: 'contract-token'
-            }
+  it('runs the managed-home entry in a real turn with no review, posting to the pane that started Codex', async () => {
+    await installManagedHome()
+    const posts: string[] = []
+    const receiver = await listen(recordPosts(posts))
+    const model = await startMockResponses()
+    let stderr = ''
+    try {
+      const workdir = join(home, 'work')
+      mkdirSync(workdir)
+      const run = execFileAsync(
+        binary!,
+        [
+          '-c',
+          'model_provider=mock',
+          '-c',
+          `model_providers.mock={name="mock",base_url="http://127.0.0.1:${port(model)}/v1",wire_api="responses",env_key="QUIRKY_CONTRACT_MOCK_KEY"}`,
+          'exec',
+          '--skip-git-repo-check',
+          'say hi'
+        ],
+        {
+          cwd: workdir,
+          timeout: TIMEOUT_MS,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            CODEX_HOME: accountHome(),
+            QUIRKY_CONTRACT_MOCK_KEY: 'x',
+            QUIRKY_PANE_KEY: 'contract-pane',
+            QUIRKY_AGENT_HOOK_PORT: String(port(receiver)),
+            QUIRKY_AGENT_HOOK_TOKEN: 'contract-token'
           }
-        )
-        // Why: `codex exec` also reads a prompt from stdin until it closes.
-        run.child.stdin?.end()
-        stderr = (await run).stderr
-      } finally {
-        model.close()
-        receiver.close()
-      }
-      expect(posts.length).toBeGreaterThan(0)
-      expect(posts.every((url) => url.includes('codex'))).toBe(true)
-      expect(stderr).not.toMatch(/need(s)? review/i)
+        }
+      )
+      // Why: `codex exec` also reads a prompt from stdin until it closes.
+      run.child.stdin?.end()
+      stderr = (await run).stderr
+    } finally {
+      model.close()
+      receiver.close()
     }
-  )
+    expect(posts.length).toBeGreaterThan(0)
+    expect(posts.every((url) => url.includes('codex'))).toBe(true)
+    expect(stderr).not.toMatch(/need(s)? review/i)
+  })
 
-  it.skipIf(process.platform === 'win32' || !hasPython())(
+  it.skipIf(!hasPython())(
     'shows no review in a real TUI start on the managed home, and the hook posts',
     async () => {
       await installManagedHome()
@@ -267,7 +264,7 @@ describe.runIf(binary)('codex hook file-entry binary contract', { timeout: 180_0
     }
   )
 
-  it.skipIf(process.platform === 'win32' || !hasPython())(
+  it.skipIf(!hasPython())(
     'shows the review in a real TUI start when the approval does not match (control)',
     async () => {
       await installManagedHome()
@@ -396,7 +393,7 @@ describe.runIf(binary)('codex hook file-entry binary contract', { timeout: 180_0
       await expect(realHomeListings()).resolves.toBeDefined()
     })
 
-    it.skipIf(process.platform === 'win32' || !hasPython())(
+    it.skipIf(!hasPython())(
       'shows no review in a real TUI start on ~/.codex, and the hook posts',
       async () => {
         await freshRealHomeWithEntry('tui')

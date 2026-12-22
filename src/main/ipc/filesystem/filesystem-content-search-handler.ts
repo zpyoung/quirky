@@ -1,13 +1,11 @@
 import { ipcMain } from 'electron'
 import type { SearchOptions, SearchResult } from '../../../shared/code-search-types'
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
-import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { resolveDesktopAuthorizedPath } from '../local-file-access-resolution'
 import { createSenderScopedRequestCancellations } from '../sender-scoped-request-cancellation'
 import { stopBundledRipgrep } from '../../ripgrep/bundled-ripgrep-stop'
 import { runBundledRipgrepTextSearch } from '../../ripgrep/bundled-ripgrep-text-search'
-import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
 
 export function registerFilesystemContentSearchHandler(context: FilesystemHandlerContext): void {
@@ -36,27 +34,16 @@ export function registerFilesystemContentSearchHandler(context: FilesystemHandle
           signal
         )
         throwIfSignalAborted(signal)
-        const localGitOptions = getLocalGitOptionsForRegisteredWorktree(
-          store,
-          args.rootPath,
-          rootPath
-        )
         const searchKey = `${event.sender.id}:${rootPath}`
-        const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-          rootPath,
-          localGitOptions.wslDistro
-        )
 
         const previousChild = activeTextSearches.get(searchKey)
         if (previousChild) {
-          stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
+          stopBundledRipgrep(previousChild)
         }
         return await runBundledRipgrepTextSearch({
           options,
           rootPath,
           resultRootPath: args.rootPath,
-          wslDistro,
-          wslDistroForOutput,
           signal,
           onSpawn: (child) => {
             activeTextSearches.set(searchKey, child)

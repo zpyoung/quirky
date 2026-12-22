@@ -74,9 +74,6 @@ export function getServeSuperviseValidationError(input: {
   if (!input.supervise) {
     return null
   }
-  if ((input.platform ?? process.platform) === 'win32') {
-    return '--supervise is not supported on Windows yet. Run `quirky serve` under your own service wrapper instead.'
-  }
   if (input.recipeJson) {
     return '--recipe-json starts a detached server and returns; it cannot be combined with --supervise.'
   }

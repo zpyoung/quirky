@@ -32,7 +32,7 @@ async function createRepoWithOutsideDirectory(): Promise<{
 }
 
 async function createDirectoryLink(target: string, linkPath: string): Promise<void> {
-  await symlink(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
+  await symlink(target, linkPath, 'dir')
 }
 
 afterEach(async () => {

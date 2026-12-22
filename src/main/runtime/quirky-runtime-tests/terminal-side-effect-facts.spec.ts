@@ -496,7 +496,7 @@ describe('terminal side-effect fact channel', () => {
     )
   })
 
-  it.each(['wsl.exe', 'tmux'])(
+  it.each(['tmux'])(
     'confirms an exit when the foreground answers with non-agent %s',
     async (foreground) => {
       const { runtime, batches } = createSideEffectRuntime(async () => null)

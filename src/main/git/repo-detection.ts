@@ -1,8 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { normalizeRuntimePathSeparators } from '../../shared/cross-platform-path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
-import { toWindowsWslPath } from '../wsl'
 import { scanGitMarkerSync, resolveRealPathSync } from './repo-git-marker-scan'
 import { extractExecError } from './exec-error'
 import {
@@ -148,7 +145,7 @@ function* inspectGitRepoForRegistrationCommands(
                 ...(yield* readGitRepoDirectories(path))
               }
         if (location.toplevel) {
-          rootPath = normalizeGitRepoRootForInputPath(path, location.toplevel)
+          rootPath = normalizeGitRepoRootForInputPath(location.toplevel)
           mainRepoPath = mainRepoPathFromProbe(path, {
             result: 'repo',
             insideWorkTree: true,
@@ -182,7 +179,7 @@ function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
     if (firstNewline !== -1 && output.slice(0, firstNewline).trim() === 'true') {
       const toplevel = readGitPathOutput(output.slice(firstNewline + 1))
       if (toplevel) {
-        return normalizeGitRepoRootForInputPath(path, toplevel)
+        return normalizeGitRepoRootForInputPath(toplevel)
       }
     }
   } catch {
@@ -209,7 +206,7 @@ function* readGitRepoDirectories(
 function rootPathFromMarker(path: string): string {
   const markerScan = scanGitMarkerSync(path)
   if (markerScan.status === 'valid') {
-    return normalizeGitRepoRootForInputPath(path, markerScan.rootPath)
+    return normalizeGitRepoRootForInputPath(markerScan.rootPath)
   }
   return path
 }
@@ -245,14 +242,9 @@ function mainRepoPathFromProbe(path: string, probe: GitRepoProbe): string | null
   return dirname(absoluteCommonDir)
 }
 
-export function normalizeGitRepoRootForInputPath(inputPath: string, rootPath: string): string {
-  const inputWsl = parseWslUncPath(inputPath)
-  if (inputWsl && rootPath.startsWith('/')) {
-    // Why: persist the UNC root so later Git calls keep routing through the WSL runner.
-    return toWindowsWslPath(rootPath, inputWsl.distro)
-  }
+export function normalizeGitRepoRootForInputPath(rootPath: string): string {
   // Why: on POSIX a backslash is a filename character, and git already reports `/` separators.
-  return process.platform === 'win32' ? normalizeRuntimePathSeparators(rootPath) : rootPath
+  return rootPath
 }
 
 export function isGitRepo(path: string): boolean {

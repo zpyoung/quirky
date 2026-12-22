@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-const hasZsh = process.platform !== 'win32' && spawnSync('which', ['zsh']).status === 0
+const hasZsh = spawnSync('which', ['zsh']).status === 0
 const describeIfZsh = hasZsh ? describe : describe.skip
 
 describeIfZsh('shell-script-literal framework example', () => {

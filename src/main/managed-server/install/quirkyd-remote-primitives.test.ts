@@ -9,14 +9,8 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
 }))
 
 vi.mock('../../ssh/ssh-remote-platform-detection', () => ({ detectRemoteHostPlatform: vi.fn() }))
-vi.mock('../host-state/quirkyd-windows-host-preparation', () => ({
-  prepareWindowsQuirkydHost: vi.fn()
-}))
 
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { detectRemoteHostPlatform } from '../../ssh/ssh-remote-platform-detection'
-import { prepareWindowsQuirkydHost } from '../host-state/quirkyd-windows-host-preparation'
-import { resolveQuirkydRemoteContext } from './quirkyd-remote-context'
 import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import type { QuirkydHostTransport } from '../../ssh/quirkyd-host-transport'
 import {
@@ -38,14 +32,13 @@ import { parseQuirkydReadinessOutput } from './quirkyd-remote-launch'
 
 const mockExec = vi.mocked(execCommand)
 const linux = getRemoteHostPlatform('linux-x64')
-const windows = getRemoteHostPlatform('win32-x64')
 const conn: QuirkydHostTransport = Object.create(null)
 const target = { conn, host: linux }
 const BUILD_HASH = 'abc123def4567890'
 
 function readyLine(
   buildHash = BUILD_HASH,
-  daemon: { coverage?: 'pty-spawn' | 'handshake'; platform?: string } = {}
+  daemon: { coverage?: 'pty-spawn' | 'handshake' } = {}
 ): string {
   const selfTest = { ok: true, verdict: 'healthy', durationMs: 5 }
   return JSON.stringify({
@@ -53,14 +46,13 @@ function readyLine(
     runtimeId: 'r1',
     boundEndpoint: 'ws://127.0.0.1:7777',
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: { available: false, reason: 'disabled_by_operator', guidance: 'n/a' },
     health: {
       buildHash,
       buildVersion: '0.2.0+bb01',
       nodeVersion: '24.21.0',
       nodeAbi: '137',
-      platform: daemon.platform ?? 'linux',
+      platform: 'linux',
       arch: 'x64',
       pid: 1,
       terminalDaemon: {
@@ -107,13 +99,6 @@ describe('quirkyd host record files', () => {
     mockExec.mockRejectedValueOnce(new Error('exit 1')).mockResolvedValueOnce('')
     await expect(writeAtomicQuirkydRemoteRecord(target, '/r.json', '{}')).rejects.toThrow()
     expect(String(mockExec.mock.calls.at(-1)?.[1])).toContain('rm -f')
-  })
-
-  it('refuses a Windows read that names no pinned node.exe to run it', async () => {
-    await expect(
-      readBoundedQuirkydRemoteRecord({ conn, host: windows }, 'C:/r.json', 64)
-    ).rejects.toThrow('pinned node.exe')
-    expect(mockExec).not.toHaveBeenCalled()
   })
 })
 
@@ -179,10 +164,6 @@ describe('installed build identity and readiness', () => {
 
   it.each([
     ['a spawn-probed PTY', { coverage: 'pty-spawn' as const }],
-    [
-      'a handshake on a host whose daemon never spawn-probes',
-      { coverage: 'handshake' as const, platform: 'win32' }
-    ],
     ['an older build that does not report coverage', { coverage: undefined }]
   ])('accepts %s', async (_name, daemon) => {
     mockExec
@@ -256,30 +237,5 @@ describe('readiness parsing bounds', () => {
     expect(parseQuirkydReadinessOutput('x'.repeat(256 * 1024 + 1))).toMatchObject({
       state: 'malformed'
     })
-  })
-})
-
-describe('quirkyd remote context', () => {
-  it('prepares a Windows host (runtime, host script) before reading the activation record', async () => {
-    vi.mocked(detectRemoteHostPlatform).mockResolvedValueOnce(windows)
-    const order: string[] = []
-    vi.mocked(prepareWindowsQuirkydHost).mockImplementationOnce(async () => {
-      order.push('prepare')
-    })
-    mockExec.mockImplementation(async (_conn, command: string) => {
-      if (command.includes('record-read')) {
-        order.push('record')
-        return '__QUIRKYD_RECORD_ABSENT__\r\n'
-      }
-      return 'C:\\Users\\u\r\n'
-    })
-    const sshTarget = { id: 't', label: 't', host: 'h', port: 22, username: 'u' }
-    const context = await resolveQuirkydRemoteContext(sshTarget, conn)
-    expect(context).toMatchObject({ serverTarget: 'win32-x64', remoteHome: 'C:/Users/u' })
-    expect(vi.mocked(prepareWindowsQuirkydHost).mock.calls[0]?.[0]).toMatchObject({
-      remoteHome: 'C:/Users/u',
-      serverTarget: 'win32-x64'
-    })
-    expect(order).toEqual(['prepare', 'record'])
   })
 })

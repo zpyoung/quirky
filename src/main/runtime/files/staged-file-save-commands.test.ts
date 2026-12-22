@@ -36,7 +36,7 @@ function commands(executionHostId = 'local') {
 }
 
 describe('a staged save through the runtime', () => {
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'writes through a symlinked target to the file it names, keeping the link',
     async () => {
       writeFileSync(join(root, 'real.json'), 'old')

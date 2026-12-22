@@ -297,7 +297,7 @@ describe('openComputerUsePermissions', () => {
     })
     // Argv is asserted exactly; the options belong to the shared spawn chokepoint these now run
     // through, which owns and tests them.
-    const throughChokepoint = expect.objectContaining({ shell: false, windowsHide: true })
+    const throughChokepoint = expect.objectContaining({ shell: false })
     expect(spawn).toHaveBeenCalledWith(
       '/usr/libexec/PlistBuddy',
       ['-c', 'Print :CFBundleIdentifier', helperInfoPlistPath],

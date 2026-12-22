@@ -16,20 +16,6 @@ describe('Copilot resume startup plan', () => {
     expect(plan?.launchCommand).toBe(`copilot '--yolo' '--resume=${SESSION.id}'`)
   })
 
-  it('quotes the resume argv for cmd.exe', () => {
-    const plan = buildAgentResumeStartupPlan({
-      agent: 'copilot',
-      providerSession: SESSION,
-      cmdOverrides: {},
-      agentArgs: '--yolo',
-      platform: 'win32',
-      shell: 'cmd'
-    })
-
-    // Why: cmd.exe treats single quotes as literal characters.
-    expect(plan?.launchCommand).toBe(`copilot "--yolo" "--resume=${SESSION.id}"`)
-  })
-
   it('honors a command override', () => {
     const plan = buildAgentResumeStartupPlan({
       agent: 'copilot',

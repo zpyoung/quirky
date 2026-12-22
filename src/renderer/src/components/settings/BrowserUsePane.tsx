@@ -8,7 +8,6 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
 } from '@/hooks/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '../../store'
 import { BROWSER_FAMILY_LABELS } from '../../../../shared/constants'
@@ -20,7 +19,6 @@ import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
-import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { translate } from '@/i18n/i18n'
 
 type BrowserUseSetupProps = {
@@ -37,10 +35,7 @@ export function BrowserUseSetup({
   const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
 
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const browserUseInstallCommand = !activeSkillRuntime.installDisabledReason
-    ? buildSkillCommandForRuntime(QUIRKY_CLI_SKILL_INSTALL_COMMAND, activeSkillRuntime.agentRuntime)
-    : QUIRKY_CLI_SKILL_INSTALL_COMMAND
+  const browserUseInstallCommand = QUIRKY_CLI_SKILL_INSTALL_COMMAND
 
   const [browserUseEnabled, setBrowserUseEnabled] = useState<boolean>(() => {
     return localStorage.getItem(BROWSER_USE_ENABLED_STORAGE_KEY) === '1'
@@ -71,7 +66,6 @@ export function BrowserUseSetup({
     refresh: refreshSkill
   } = useInstalledAgentSkill(QUIRKY_CLI_SKILL_NAME, {
     enabled: browserUseEnabled,
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
@@ -85,7 +79,6 @@ export function BrowserUseSetup({
   ])
   const steps = [skillDetected, cookiesImported]
   const completedCount = steps.filter(Boolean).length
-  const skillDisabled = Boolean(activeSkillRuntime.installDisabledReason)
 
   const sourceLabel = defaultProfile?.source
     ? `${BROWSER_FAMILY_LABELS[defaultProfile.source.browserFamily] ?? defaultProfile.source.browserFamily}${defaultProfile.source.profileName ? ` (${defaultProfile.source.profileName})` : ''}`
@@ -159,19 +152,13 @@ export function BrowserUseSetup({
             "Install the Browser Use skill so agents can operate Quirky's browser."
           )}
           keywords={getBrowserUsePaneSearchEntries()[0].keywords}
-          className={cn(
-            'rounded-xl border border-border/60 bg-card/50 p-4',
-            skillDisabled && 'opacity-60'
-          )}
+          className={cn('rounded-xl border border-border/60 bg-card/50 p-4')}
         >
           <BrowserUseSkillStep
             command={browserUseInstallCommand}
             skillDetected={skillDetected}
             skillLoading={skillLoading}
-            skillError={activeSkillRuntime.installDisabledReason ?? skillError}
-            disabled={skillDisabled}
-            terminalShellOverride={activeSkillRuntime.terminalShellOverride}
-            terminalRuntime={activeSkillRuntime.agentRuntime}
+            skillError={skillError}
             onBeforeOpenTerminal={() => {
               useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
             }}

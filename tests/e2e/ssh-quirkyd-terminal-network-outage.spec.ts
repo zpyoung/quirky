@@ -19,7 +19,6 @@ import {
 } from './helpers/quirkyd-managed-workspace'
 
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
 
 const OUTAGES = [
   { mode: 'silent', ms: 30_000, label: '30 s' },

@@ -207,22 +207,19 @@ describe('worktree git-common narrow watch (local native platforms)', () => {
     expect(received.flat()).toContainEqual({ type: 'create', path: entryPath })
   })
 
-  it.each(['linux', 'win32'] as const)(
-    'uses the crash-isolated narrow stream on %s',
-    async (platform) => {
-      installSubscribeMock()
-      const commonDir = await makeCommonDir(true)
-      const received: WorktreeBasePollEvent[][] = []
-      await startWatch(commonDir, received, undefined, undefined, platform)
+  it.each(['linux'] as const)('uses the crash-isolated narrow stream on %s', async (platform) => {
+    installSubscribeMock()
+    const commonDir = await makeCommonDir(true)
+    const received: WorktreeBasePollEvent[][] = []
+    await startWatch(commonDir, received, undefined, undefined, platform)
 
-      expect(subscribeMock).toHaveBeenCalledTimes(2)
-      const narrowCall = subscribeMock.mock.calls.find(([dir]) => dir.endsWith('worktrees'))
-      expect(narrowCall?.[2]).toEqual(platform === 'win32' ? { backend: 'windows' } : {})
-      const entryPath = join(commonDir, 'worktrees', `${platform}-entry`)
-      narrowSubscription().callback(null, [{ type: 'create', path: entryPath }])
-      expect(received.flat()).toContainEqual({ type: 'create', path: entryPath })
-    }
-  )
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    const narrowCall = subscribeMock.mock.calls.find(([dir]) => dir.endsWith('worktrees'))
+    expect(narrowCall?.[2]).toEqual({})
+    const entryPath = join(commonDir, 'worktrees', `${platform}-entry`)
+    narrowSubscription().callback(null, [{ type: 'create', path: entryPath }])
+    expect(received.flat()).toContainEqual({ type: 'create', path: entryPath })
+  })
 
   it('detects a common config write via the shallow primary-metadata watcher', async () => {
     // Why: an external `git push -u` rewrites only the common config (plus

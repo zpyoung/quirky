@@ -116,7 +116,7 @@ describe('DaemonPtyRouter keeps live sessions on their older daemon', () => {
     expect(current.spawn).not.toHaveBeenCalled()
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'creates on the current daemon once the older daemon socket and pid are both gone',
     async () => {
       const current = createAdapter('current')

@@ -22,10 +22,6 @@ vi.mock('./git/worktree-base-ref-probe', () => ({
   resolveLocalWorktreeBaseRef: mocks.resolveBaseRef
 }))
 vi.mock('./git/worktree-base-divergence', () => ({ measureRetargetDivergence: vi.fn() }))
-vi.mock('./project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: vi.fn(),
-  getWorktreeMirrorDistro: vi.fn()
-}))
 vi.mock('./ipc/worktree-logic', () => ({
   computeWorkspaceRootAsync: vi.fn(),
   getWorktreePathSettings: vi.fn()
@@ -55,8 +51,7 @@ function prepare() {
     repoPath: request.repoPath,
     workspaceRoot: request.workspaceRoot,
     baseBranch: request.baseBranch,
-    canonicalBase: 'refs/remotes/origin/main',
-    options: {}
+    canonicalBase: 'refs/remotes/origin/main'
   })
 }
 
@@ -201,8 +196,7 @@ describe('prepared checkout create timing', () => {
       repoPath: request.repoPath,
       workspaceRoot: request.workspaceRoot,
       baseBranch: 'origin/release',
-      canonicalBase: 'refs/remotes/origin/release',
-      options: {}
+      canonicalBase: 'refs/remotes/origin/release'
     })
     let now = 0
     const timing = createWorktreeCreateTimingRecorder(() => now)
@@ -230,8 +224,7 @@ describe('prepared checkout create timing', () => {
         repoPath: request.repoPath,
         workspaceRoot: request.workspaceRoot,
         baseBranch: request.baseBranch,
-        canonicalBase: 'refs/remotes/origin/main',
-        options: {}
+        canonicalBase: 'refs/remotes/origin/main'
       },
       'automatic'
     )
@@ -254,8 +247,7 @@ describe('prepared checkout create timing', () => {
       repoPath: request.repoPath,
       workspaceRoot: request.workspaceRoot,
       baseBranch: request.baseBranch,
-      canonicalBase: 'refs/remotes/origin/main',
-      options: {}
+      canonicalBase: 'refs/remotes/origin/main'
     }
     await startPreparation(args, 'automatic')
     await startPreparation(args, 'explicit')

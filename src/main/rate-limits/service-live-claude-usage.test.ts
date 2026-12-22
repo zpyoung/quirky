@@ -619,8 +619,6 @@ describe('RateLimitService', () => {
         return {
           configDir: outgoing ? '/outgoing/.claude' : '/incoming/.claude',
           runtime: 'host',
-          wslDistro: null,
-          wslLinuxConfigDir: null,
           envPatch: {
             CLAUDE_CONFIG_DIR: outgoing ? '/outgoing/.claude' : '/incoming/.claude'
           },

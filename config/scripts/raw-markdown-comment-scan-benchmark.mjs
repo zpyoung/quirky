@@ -28,9 +28,7 @@ async function load(contents) {
   )
 }
 const arms = {
-  before: await load(
-    execFileSync('git', ['show', `${baseline}:${file}`], { encoding: 'utf8', windowsHide: true })
-  ),
+  before: await load(execFileSync('git', ['show', `${baseline}:${file}`], { encoding: 'utf8' })),
   after: await load(readFileSync(file, 'utf8'))
 }
 const key = '0123456789abcdef0123456789abcdef'

@@ -30,7 +30,7 @@ function codexMessage(id: string, text: string): string {
   })
 }
 
-describe('worker output archive WSL routing', () => {
+describe('worker output archive routing', () => {
   let directory: string
   let transcriptPath: string
   let transcriptReadSpy: { mockRestore: () => void } | undefined
@@ -38,75 +38,12 @@ describe('worker output archive WSL routing', () => {
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'quirky-worker-archive-'))
     transcriptPath = join(directory, 'session.jsonl')
-    await writeFile(transcriptPath, `${codexMessage('wsl', 'WSL archive output')}\n`)
+    await writeFile(transcriptPath, `${codexMessage('local', 'local archive output')}\n`)
   })
 
   afterEach(async () => {
     transcriptReadSpy?.mockRestore()
     await rm(directory, { recursive: true, force: true })
-  })
-
-  it('keeps WSL relay sessions on the local guarded transcript resolver', async () => {
-    const guestTranscriptPath = '/home/ada/.codex/sessions/rollout-wsl.jsonl'
-    transcriptReadSpy = vi.spyOn(workerTranscriptRead, 'readWorkerTranscript').mockResolvedValue({
-      ok: true,
-      filePath: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.codex\\sessions\\rollout-wsl.jsonl',
-      sourceFingerprint: 'wsl-source',
-      boundaryCheckpoint: 'wsl-boundary',
-      messages: [
-        {
-          id: 'wsl',
-          role: 'assistant',
-          timestamp: 0,
-          source: 'transcript',
-          blocks: [{ type: 'text', text: 'WSL archive output' }]
-        }
-      ],
-      nextOffset: 42,
-      limited: false,
-      clipping: [],
-      warnings: []
-    })
-    const session = {
-      paneKey: 'tab:worker',
-      processIncarnation: 'pty:wsl-incarnation',
-      connectionId: 'wsl:Ubuntu',
-      wslDistro: 'Ubuntu',
-      agent: 'codex' as const,
-      providerSession: {
-        key: 'session_id',
-        id: 'wsl-session',
-        transcriptPath: guestTranscriptPath
-      },
-      observedAt: Date.now()
-    }
-    const runtime = {
-      getExactWorkerProviderSession: vi.fn(() => session),
-      readTerminal: vi.fn()
-    } as unknown as QuirkyRuntimeService
-
-    const result = await captureWorkerOutputArchive({
-      runtime,
-      dispatchId: 'dispatch-wsl',
-      terminalHandle: 'term-wsl',
-      attachedAtMs: Date.now() - 1
-    })
-
-    expect(workerTranscriptRead.readWorkerTranscript).toHaveBeenCalledWith({
-      agent: 'codex',
-      sessionId: 'wsl-session',
-      transcriptPath: guestTranscriptPath,
-      wslDistro: 'Ubuntu',
-      limit: expect.any(Number)
-    })
-    expect(runtime.readTerminal).not.toHaveBeenCalled()
-    expect(result).toMatchObject({
-      kind: 'transcript_pin',
-      status: 'captured',
-      content: {
-        messages: [{ id: 'wsl', blocks: [{ type: 'text', text: 'WSL archive output' }] }]
-      }
-    })
   })
 
   it('does not resolve an SSH transcript locally', async () => {

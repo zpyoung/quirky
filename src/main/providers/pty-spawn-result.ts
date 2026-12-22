@@ -17,7 +17,7 @@ export type PtySpawnResult = {
   /** The provider observed this exact spawn exit before returning its spawn result. */
   exitedBeforeSpawnReply?: true
   /** Whether the execution host armed the shell-ready marker for a renderer-delivered startup
-   *  command. `false` means the host looked and did not (fish, sh, Windows) so the client must
+   *  command. `false` means the host looked and did not (fish, sh) so the client must
    *  not wait; absent means the host predates the field and the client keeps its own guess.
    *  Never collapse absent into `false`. */
   shellReadyArmed?: boolean
@@ -29,8 +29,7 @@ export type PtySpawnResult = {
   pid?: number | null
   /** Minimal allowlisted launch ownership returned by daemon reattach. */
   launchAgent?: TuiAgent
-  /** Local WSL context: null is native; undefined is unavailable/legacy. */
-  wslDistro?: string | null
+
   /** ANSI snapshot of the terminal screen, present when reattaching to an
    *  existing daemon session. Write this to xterm.js to restore visual state. */
   snapshot?: string

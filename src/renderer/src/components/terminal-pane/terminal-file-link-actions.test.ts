@@ -21,10 +21,8 @@ vi.mock('@/store', () => ({
 
 vi.mock('./terminal-file-open-routing', () => ({
   getTerminalFileContext: () => ({ sourceHostResolved: true }),
-  mapTerminalFilePath: (filePath: string) => filePath,
   openDetectedFilePath: mocks.openDetectedFilePath,
-  shouldOpenTerminalFileWithSystemDefault: () => mocks.canOpenWithSystemDefault,
-  terminalLinkWslDistro: () => null
+  shouldOpenTerminalFileWithSystemDefault: () => mocks.canOpenWithSystemDefault
 }))
 
 vi.mock('./terminal-worktree-path-link', () => ({
@@ -246,12 +244,12 @@ describe('terminal file link actions', () => {
     })
 
     it('uses the platform file manager name', () => {
-      vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' })
+      vi.stubGlobal('navigator', { userAgent: 'Linux' })
       const request = vi.fn()
-      handleTerminalFileLink('C:\\repo\\a.ts', null, null, plainEvent(), deps, context(request))
+      handleTerminalFileLink('/repo/a.ts', null, null, plainEvent(), deps, context(request))
 
       expect(request.mock.calls[0][0].secondaryActions).toEqual([
-        expect.objectContaining({ label: 'Reveal in File Explorer' })
+        expect.objectContaining({ label: 'Open Containing Folder' })
       ])
     })
 

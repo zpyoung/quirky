@@ -14,17 +14,12 @@ import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildPosixCommandPathLookupScript } from './posix-command-path-lookup'
-import { buildWslCapturedLoginShellCommand, buildWslExecArgs } from './wsl-login-shell-command'
 
 type ShellCase = {
   name: string
   path: string | null
   args?: string[]
 }
-
-const isWindows = process.platform === 'win32'
-const WSL_TEST_COMMAND_TIMEOUT_MS = 10_000
-let wslShAvailable: boolean | null = null
 const shellCases: ShellCase[] = [
   { name: 'sh', path: executablePath(['/bin/sh']) },
   { name: 'bash', path: executablePath(['/bin/bash', '/usr/bin/bash']) },
@@ -34,7 +29,7 @@ const shellCases: ShellCase[] = [
 
 describe('buildPosixCommandPathLookupScript', () => {
   for (const shell of shellCases) {
-    it.skipIf(isWindows || shell.path === null)(
+    it.skipIf(shell.path === null)(
       `resolves without mutating alias and function masks in ${shell.name}`,
       () => {
         const commandName = basename(process.execPath)
@@ -69,7 +64,7 @@ describe('buildPosixCommandPathLookupScript', () => {
     )
   }
 
-  it.skipIf(isWindows || executablePath(['/bin/sh']) === null)(
+  it.skipIf(executablePath(['/bin/sh']) === null)(
     'resolves a command held in a validated shell variable',
     () => {
       const commandName = basename(process.execPath)
@@ -94,7 +89,7 @@ describe('buildPosixCommandPathLookupScript', () => {
     }
   )
 
-  it.skipIf(isWindows || executablePath(['/bin/bash', '/usr/bin/bash']) === null)(
+  it.skipIf(executablePath(['/bin/bash', '/usr/bin/bash']) === null)(
     'resolves past a readonly bash function mask',
     () => {
       const commandName = basename(process.execPath)
@@ -121,7 +116,7 @@ describe('buildPosixCommandPathLookupScript', () => {
     }
   )
 
-  it.skipIf(isWindows || executablePath(['/bin/sh']) === null)(
+  it.skipIf(executablePath(['/bin/sh']) === null)(
     'prefers the first external executable even when its name is a shell builtin',
     () => {
       withExecutableFixture('printf', (directory, executable, root) => {
@@ -144,7 +139,7 @@ describe('buildPosixCommandPathLookupScript', () => {
     }
   )
 
-  it.skipIf(isWindows || executablePath(['/bin/sh']) === null)(
+  it.skipIf(executablePath(['/bin/sh']) === null)(
     'makes relative and trailing-empty PATH matches absolute',
     () => {
       withExecutableFixture('relative-agent', (directory, executable, root) => {
@@ -176,7 +171,7 @@ describe('buildPosixCommandPathLookupScript', () => {
     }
   )
 
-  it.skipIf(isWindows || executablePath(['/bin/sh']) === null)(
+  it.skipIf(executablePath(['/bin/sh']) === null)(
     'handles leading-dash names and explicit relative paths',
     () => {
       withExecutableFixture('-agent', (directory, executable) => {
@@ -200,7 +195,7 @@ describe('buildPosixCommandPathLookupScript', () => {
     }
   )
 
-  it.skipIf(isWindows || executablePath(['/bin/sh']) === null)(
+  it.skipIf(executablePath(['/bin/sh']) === null)(
     'keeps set -e callers running when the command is absent',
     () => {
       const script = [
@@ -233,54 +228,11 @@ describe('buildPosixCommandPathLookupScript', () => {
 
     expect(script).toContain(`_quirky_lookup_command='agent'\\''; echo injected; '\\'''`)
   })
-
-  it.skipIf(!canRunWslSh())(
-    'resolves through the Windows-to-WSL login-shell boundary with inline masks',
-    () => {
-      const lookup = buildPosixCommandPathLookupScript({ kind: 'literal', value: 'sh' })
-      // Why the captured form: an interactive login shell also prints the distro's
-      // rc/motd to stdout, which would land in front of the resolved path.
-      const captured = buildWslCapturedLoginShellCommand(
-        [
-          `sh() { printf '%s\\n' masked-function; }`,
-          `alias sh='printf masked-alias'`,
-          lookup,
-          `printf '%s' "$resolved"`
-        ].join('\n')
-      )
-      const stdout = execFileSync(
-        'wsl.exe',
-        buildWslExecArgs(undefined, ['sh', '-lc', captured.command]),
-        { encoding: 'utf8', timeout: WSL_TEST_COMMAND_TIMEOUT_MS }
-      )
-
-      expect(captured.readStdout(stdout)?.trim()).toMatch(/^\/.+\/sh$/)
-    },
-    30_000
-  )
 })
 
 function expectResolvedExecutable(resolved: string, executable: string): void {
   expect(isAbsolute(resolved)).toBe(true)
   expect(realpathSync(resolved)).toBe(realpathSync(executable))
-}
-
-function canRunWslSh(): boolean {
-  if (!isWindows) {
-    return false
-  }
-  if (wslShAvailable !== null) {
-    return wslShAvailable
-  }
-  try {
-    execFileSync('wsl.exe', ['--exec', 'sh', '-lc', 'true'], {
-      timeout: WSL_TEST_COMMAND_TIMEOUT_MS
-    })
-    wslShAvailable = true
-  } catch {
-    wslShAvailable = false
-  }
-  return wslShAvailable
 }
 
 function withExecutableFixture(
@@ -301,9 +253,6 @@ function withExecutableFixture(
 }
 
 function executablePath(candidates: readonly string[]): string | null {
-  if (isWindows) {
-    return null
-  }
   for (const candidate of candidates) {
     if (!existsSync(candidate)) {
       continue

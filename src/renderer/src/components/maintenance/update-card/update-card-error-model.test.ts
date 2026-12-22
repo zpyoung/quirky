@@ -33,16 +33,6 @@ describe('update card error model precedence', () => {
     expect(model?.releaseUrl).toBeUndefined()
   })
 
-  it('routes publisher mismatch ahead of the generic retry model', () => {
-    const model = build({
-      state: 'error',
-      message: 'New version 1.4.200 is not signed by the application owner: publisherNames: Quirky'
-    })
-    expect(model?.variant).toBe('security')
-    expect(model?.primaryAction).toBeUndefined()
-    expect(model?.manualLabel).toBe('Check official releases')
-  })
-
   it('preserves the pending HTTP/1 compatibility recovery action', () => {
     const onEnableHttp1Compatibility = vi.fn()
     const model = buildUpdateCardErrorModel({

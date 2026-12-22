@@ -10,8 +10,7 @@ const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => mark
 export type LaunchedAgentWriteGuardRuntime = Pick<
   QuirkyRuntimeService,
   'readLaunchedAgentForeground' | 'subscribeToTerminalData'
-> &
-  Partial<Pick<QuirkyRuntimeService, 'launchedAgentHostProvesAgent'>>
+>
 
 export type LaunchedAgentWriteGuard = {
   beforeWrite: (ptyId: string) => Promise<void>
@@ -20,17 +19,14 @@ export type LaunchedAgentWriteGuard = {
 
 /**
  * The check before each write of a launch prompt: the paste, its Enter, and Codex's second Enter.
- * A write needs a fresh read that finds the agent in front; a shell, or a host that cannot tell,
+ * A write needs a fresh read that finds the agent in front; a shell, or a read that cannot tell,
  * refuses it, since a ready signal alone can come from a shell back at its prompt. Once a read finds
  * the agent, later writes reuse it until the terminal shows a shell coming back to its prompt, so
  * Enter follows the paste on the desktop's timing instead of waiting out another process read.
  */
 export function createLaunchedAgentWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
-  agent: TuiAgent,
-  /** `write-unless-shell`: on a host that cannot find the agent in front (Windows), only a shell
-   *  proven in front refuses, so a caller that wrote there before keeps doing so. */
-  { unprovableHost = 'refuse' }: { unprovableHost?: 'refuse' | 'write-unless-shell' } = {}
+  agent: TuiAgent
 ): LaunchedAgentWriteGuard {
   let disposed = false
   let current: {
@@ -79,14 +75,7 @@ export function createLaunchedAgentWriteGuard(
         watch.proven = true
         return
       }
-      clearWatch()
-      if (
-        foreground === 'shell' ||
-        unprovableHost === 'refuse' ||
-        runtime.launchedAgentHostProvesAgent?.(ptyId) !== false
-      ) {
-        throw new Error('agent_not_in_foreground')
-      }
+      throw new Error('agent_not_in_foreground')
     } catch (error) {
       if (current === watch) {
         clearWatch()
@@ -106,7 +95,5 @@ export function createWorkerBriefWriteGuard(
   agent: string | null | undefined,
   freshLaunch: boolean
 ): LaunchedAgentWriteGuard | null {
-  return freshLaunch && isTuiAgent(agent)
-    ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
-    : null
+  return freshLaunch && isTuiAgent(agent) ? createLaunchedAgentWriteGuard(runtime, agent) : null
 }

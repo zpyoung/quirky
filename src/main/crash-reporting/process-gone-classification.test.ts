@@ -116,25 +116,6 @@ describe('shouldRecordProcessGoneCrash', () => {
     ).toBe(false)
   })
 
-  it('skips Windows control termination killed events outside expected lifecycle teardown', () => {
-    expect(
-      shouldRecordProcessGoneCrash({
-        source: 'renderer',
-        reason: 'killed',
-        exitCode: -1073741510,
-        expectedTeardown: 'none'
-      })
-    ).toBe(false)
-    expect(
-      shouldRecordProcessGoneCrash({
-        source: 'child',
-        reason: 'killed',
-        exitCode: 1073807364,
-        expectedTeardown: 'none'
-      })
-    ).toBe(false)
-  })
-
   it('skips recoverable Chromium child process exits', () => {
     expect(
       shouldRecordProcessGoneCrash({
@@ -327,7 +308,7 @@ describe('shouldRecordProcessGoneCrash', () => {
     ).toBe(true)
   })
 
-  it('records Windows renderer killed exit 1 outside expected lifecycle teardown only', () => {
+  it('records renderer killed exit 1 outside expected lifecycle teardown only', () => {
     expect(
       shouldRecordProcessGoneCrash({
         source: 'renderer',

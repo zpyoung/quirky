@@ -167,22 +167,20 @@ describe('sparse preset repo IPC handlers', () => {
     expect(mockStore.saveSparsePreset).not.toHaveBeenCalled()
   })
 
-  it.each([
-    '/Users/me/repo/packages/web',
-    'C:\\repo\\packages\\web',
-    '\\\\server\\share\\repo',
-    '\\repo\\packages\\web'
-  ])('rejects absolute sparse preset directory before normalization: %s', (directory) => {
-    expect(() =>
-      handlers.get('sparsePresets:save')!(null, {
-        repoId: 'repo-1',
-        name: 'Web',
-        directories: ['packages/web', directory]
-      })
-    ).toThrow('Preset directories must be repo-relative paths.')
+  it.each(['/Users/me/repo/packages/web', '\\\\server\\share\\repo', '\\repo\\packages\\web'])(
+    'rejects absolute sparse preset directory before normalization: %s',
+    (directory) => {
+      expect(() =>
+        handlers.get('sparsePresets:save')!(null, {
+          repoId: 'repo-1',
+          name: 'Web',
+          directories: ['packages/web', directory]
+        })
+      ).toThrow('Preset directories must be repo-relative paths.')
 
-    expect(mockStore.saveSparsePreset).not.toHaveBeenCalled()
-  })
+      expect(mockStore.saveSparsePreset).not.toHaveBeenCalled()
+    }
+  )
 
   it('rejects sparse preset saves for unknown repos', () => {
     mockStore.getRepo.mockReturnValue(null)

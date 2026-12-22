@@ -450,48 +450,38 @@ describe('ClaudeProfileRouter', () => {
     expect(none.router.terminalEnv()).not.toHaveProperty('QUIRKY_CLAUDE_USER_CONFIG_DIR')
   })
 
-  // Why not win32: runs the POSIX claude function under bash.
-  it.skipIf(process.platform === 'win32')(
-    'gives an account terminal back the inherited CLAUDE_CONFIG_DIR, or none, on System default',
-    () => {
-      for (const inherited of [{ CLAUDE_CONFIG_DIR: resolve('/user/own') }, {}]) {
-        const f = fixture(inherited)
-        mkdirSync(f.home('a'), { recursive: true })
-        const claude = claudeShellProbe(f.root)
-        // The pane opens while account A is selected, so Quirky replaces the inherited value.
-        f.router.publish()
-        const pane = { ...inherited, ...f.router.terminalEnv() }
-        expect(claude(pane)).toBe(f.home('a'))
-        f.settings.activeClaudeManagedAccountId = null
-        f.router.publish()
-        expect(claude(pane)).toBe(inherited.CLAUDE_CONFIG_DIR ?? 'unset')
-      }
-    }
-  )
-
-  // Why not win32: runs the POSIX claude function under bash.
-  it.skipIf(process.platform === 'win32')(
-    'moves a System default terminal whose rc exports the user’s own value to a later selection',
-    () => {
-      const own = resolve('/user/own')
-      const f = fixture({ CLAUDE_CONFIG_DIR: own })
+  it('gives an account terminal back the inherited CLAUDE_CONFIG_DIR, or none, on System default', () => {
+    for (const inherited of [{ CLAUDE_CONFIG_DIR: resolve('/user/own') }, {}]) {
+      const f = fixture(inherited)
       mkdirSync(f.home('a'), { recursive: true })
       const claude = claudeShellProbe(f.root)
+      // The pane opens while account A is selected, so Quirky replaces the inherited value.
+      f.router.publish()
+      const pane = { ...inherited, ...f.router.terminalEnv() }
+      expect(claude(pane)).toBe(f.home('a'))
       f.settings.activeClaudeManagedAccountId = null
       f.router.publish()
-      const pane = { CLAUDE_CONFIG_DIR: own, ...f.router.terminalEnv() }
-      expect(claude(pane)).toBe(own)
-      f.settings.activeClaudeManagedAccountId = 'a'
-      f.router.publish()
-      expect(claude(pane)).toBe(f.home('a'))
-      // An rc export lands after Quirky's injected value, and a pane's own folder still wins.
-      const injected = { ...f.router.terminalEnv() }
-      expect(claude(injected, `export CLAUDE_CONFIG_DIR='${own}'\n`)).toBe(f.home('a'))
-      expect(claude(injected, "export CLAUDE_CONFIG_DIR='/somewhere/else'\n")).toBe(
-        '/somewhere/else'
-      )
+      expect(claude(pane)).toBe(inherited.CLAUDE_CONFIG_DIR ?? 'unset')
     }
-  )
+  })
+
+  it('moves a System default terminal whose rc exports the user’s own value to a later selection', () => {
+    const own = resolve('/user/own')
+    const f = fixture({ CLAUDE_CONFIG_DIR: own })
+    mkdirSync(f.home('a'), { recursive: true })
+    const claude = claudeShellProbe(f.root)
+    f.settings.activeClaudeManagedAccountId = null
+    f.router.publish()
+    const pane = { CLAUDE_CONFIG_DIR: own, ...f.router.terminalEnv() }
+    expect(claude(pane)).toBe(own)
+    f.settings.activeClaudeManagedAccountId = 'a'
+    f.router.publish()
+    expect(claude(pane)).toBe(f.home('a'))
+    // An rc export lands after Quirky's injected value, and a pane's own folder still wins.
+    const injected = { ...f.router.terminalEnv() }
+    expect(claude(injected, `export CLAUDE_CONFIG_DIR='${own}'\n`)).toBe(f.home('a'))
+    expect(claude(injected, "export CLAUDE_CONFIG_DIR='/somewhere/else'\n")).toBe('/somewhere/else')
+  })
 
   it('removes a folder only after its running setup, so the setup cannot bring it back', async () => {
     const f = fixture()
@@ -551,19 +541,15 @@ describe('ClaudeProfileRouter', () => {
     expect(carried.router.systemDefaultHome()).toBe(resolve('/user/own'))
   })
 
-  // Why not win32: creating the link needs privileges there.
-  it.skipIf(process.platform === 'win32')(
-    'lists account history the System default cannot see, skipping linked folders',
-    () => {
-      const f = fixture()
-      expect(claudeProfileHistoryDirs('projects')).toEqual([])
-      installClaudeProfileRouter(f.router)
-      mkdirSync(join(f.home('a'), 'projects'), { recursive: true })
-      mkdirSync(f.home('b'), { recursive: true })
-      symlinkSync(join(f.userHome, '.claude'), join(f.home('b'), 'projects'))
-      // The pointer file sits among the account folders and must not read as one.
-      writeFileSync(join(f.dataRoot, 'claude-profiles', 'selected-host'), '')
-      expect(claudeProfileHistoryDirs('projects')).toEqual([join(f.home('a'), 'projects')])
-    }
-  )
+  it('lists account history the System default cannot see, skipping linked folders', () => {
+    const f = fixture()
+    expect(claudeProfileHistoryDirs('projects')).toEqual([])
+    installClaudeProfileRouter(f.router)
+    mkdirSync(join(f.home('a'), 'projects'), { recursive: true })
+    mkdirSync(f.home('b'), { recursive: true })
+    symlinkSync(join(f.userHome, '.claude'), join(f.home('b'), 'projects'))
+    // The pointer file sits among the account folders and must not read as one.
+    writeFileSync(join(f.dataRoot, 'claude-profiles', 'selected-host'), '')
+    expect(claudeProfileHistoryDirs('projects')).toEqual([join(f.home('a'), 'projects')])
+  })
 })

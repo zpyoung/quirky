@@ -136,29 +136,6 @@ describe('issue mutations follow the issue source preference', () => {
     )
   })
 
-  it('preserves local WSL execution with an explicit issue repository', async () => {
-    ghExecFileAsyncMock.mockResolvedValue({ stdout: '' })
-
-    await updateIssue(
-      '/home/fixture/widgets',
-      5,
-      { body: 'Origin edit' },
-      null,
-      { wslDistro: 'Ubuntu' },
-      'upstream',
-      ORIGIN
-    )
-
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      expect.arrayContaining(['repos/fork-owner/widgets/issues/5']),
-      expect.objectContaining({
-        cwd: '/home/fixture/widgets',
-        wslDistro: 'Ubuntu',
-        host: 'github.com'
-      })
-    )
-  })
-
   it('refuses unresolved Origin mutations instead of using ambient gh', async () => {
     resolveIssueSourceMock.mockResolvedValue({ source: null, fellBack: false })
 

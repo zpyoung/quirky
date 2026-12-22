@@ -46,21 +46,13 @@ const LEGACY_QUIRKY_PROFILE_LINES = [
 // Why a retired form: the sweep may remove only commands no current build writes
 // (#1536's exec-guarded form on POSIX, a per-userData bare path on Windows).
 function legacyManagedHookCommand(): string {
-  if (process.platform === 'win32') {
-    return join(homes.userDataDir, 'agent-hooks', 'codex-hook.cmd')
-  }
   const quoted = `'${join(homes.tmpHome, '.quirky', 'agent-hooks', 'codex-hook.sh')}'`
   return `if [ -x ${quoted} ]; then /bin/sh ${quoted}; fi`
 }
 
 function currentManagedHookCommand(): string {
-  const scriptPath = join(
-    homes.tmpHome,
-    '.quirky',
-    'agent-hooks',
-    process.platform === 'win32' ? 'codex-hook.cmd' : 'codex-hook.sh'
-  )
-  return process.platform === 'win32' ? scriptPath : wrapPosixHookCommand(scriptPath)
+  const scriptPath = join(homes.tmpHome, '.quirky', 'agent-hooks', 'codex-hook.sh')
+  return wrapPosixHookCommand(scriptPath)
 }
 
 describe('CodexHookService', () => {

@@ -102,7 +102,6 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
     return null
   }
   return {
-    appIcon: store.getSettings().appIcon,
     isDevInstance: state.devInstanceIdentity?.isDev ?? false,
     devInstanceLabel: state.devInstanceIdentity?.devLabel ?? null,
     onOpen: showMainWindowFromTray,
@@ -169,13 +168,11 @@ export function sendOpenCrashReport(targetWindow?: BrowserWindow | null): void {
 export async function showRendererRecoveryPrompt(
   recentRecoveryCount: number,
   failure?: RendererRecoveryPromptFailure,
-  retry?: () => void,
-  availableCommitMB?: number
+  retry?: () => void
 ): Promise<void> {
   await presentRendererRecoveryPrompt({
     recentRecoveryCount,
     ...(failure ? { failure } : {}),
-    ...(availableCommitMB === undefined ? {} : { availableCommitMB }),
     isQuitting: () => state.isQuitting,
     probeLaunchCapacity: () => probeRendererLaunchCapacity(),
     showMessageBox: (options) => {

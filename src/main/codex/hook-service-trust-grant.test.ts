@@ -20,12 +20,8 @@ import {
   upsertHookTrustEntries,
   type CodexTrustEntry
 } from './config-toml-trust'
-import { codexAppServerCapabilityCache } from './codex-app-server-capability-cache'
-import { _internals as trustGrantInternals } from './codex-hook-trust-grant'
-import {
-  readCodexTrustGrantLedgerHome,
-  writeCodexTrustGrantLedgerHome
-} from './codex-trust-grant-ledger'
+import { readCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger'
+import { seedCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger.test-fixture'
 import { getCodexHookTrustSignature } from './codex-hook-identity'
 
 const { getPathMock, homedirMock, resolveCodexCommandMock } = vi.hoisted(() => ({
@@ -46,11 +42,8 @@ import { CodexHookService, getCodexManagedHookInstallMaterial } from './hook-ser
 let tmpHome: string
 let userDataDir: string
 let previousUserDataPath: string | undefined
-let previousDisableTrustRpc: string | undefined
 
 beforeEach(() => {
-  previousDisableTrustRpc = process.env.QUIRKY_DISABLE_CODEX_TRUST_RPC
-  delete process.env.QUIRKY_DISABLE_CODEX_TRUST_RPC
   tmpHome = mkdtempSync(join(tmpdir(), 'quirky-codex-home-'))
   userDataDir = mkdtempSync(join(tmpdir(), 'quirky-codex-user-data-'))
   previousUserDataPath = process.env.QUIRKY_USER_DATA_PATH
@@ -63,19 +56,9 @@ beforeEach(() => {
     }
     throw new Error(`unexpected app.getPath(${name})`)
   })
-  trustGrantInternals.resetDiagnostics()
-  codexAppServerCapabilityCache.clear()
 })
 
 afterEach(() => {
-  trustGrantInternals.setGrantSessionRunner(null)
-  trustGrantInternals.resetDiagnostics()
-  codexAppServerCapabilityCache.clear()
-  if (previousDisableTrustRpc === undefined) {
-    delete process.env.QUIRKY_DISABLE_CODEX_TRUST_RPC
-  } else {
-    process.env.QUIRKY_DISABLE_CODEX_TRUST_RPC = previousDisableTrustRpc
-  }
   rmSync(tmpHome, { recursive: true, force: true })
   rmSync(userDataDir, { recursive: true, force: true })
   if (previousUserDataPath === undefined) {
@@ -85,15 +68,6 @@ afterEach(() => {
   }
   vi.clearAllMocks()
 })
-
-// Why: the opt-out only strips files; a grant session here would mean it asked Codex to trust something.
-function forbidGrantSessions(): ReturnType<typeof vi.fn> {
-  const runner = vi.fn(async () => {
-    throw new Error('opt-out must not run a Codex trust-grant session')
-  })
-  trustGrantInternals.setGrantSessionRunner(runner)
-  return runner
-}
 
 function prepareSystemHome(): void {
   mkdirSync(join(tmpHome, '.codex'), { recursive: true })
@@ -119,8 +93,7 @@ describe('CodexHookService opt-out of the real-home entry', () => {
     const trustKey = computeTrustKey(entry)
     writeFileSync(hooksPath, `${JSON.stringify({ hooks: {} }, null, 2)}\n`)
     upsertHookTrustEntries(configPath, [entry])
-    writeCodexTrustGrantLedgerHome(systemHome, {
-      binary: null,
+    seedCodexTrustGrantLedgerHome(systemHome, {
       entries: {
         [normalizeHookTrustKeyForLookup(trustKey)]: {
           signature: getCodexHookTrustSignature(entry),
@@ -128,73 +101,54 @@ describe('CodexHookService opt-out of the real-home entry', () => {
         }
       }
     })
-    const grantSession = forbidGrantSessions()
-
     await new CodexHookService().remove()
-
-    expect(grantSession).not.toHaveBeenCalled()
 
     expect(readHookTrustEntries(configPath).has(trustKey)).toBe(false)
     expect(readCodexTrustGrantLedgerHome(systemHome)).toBeNull()
   })
 
-  // Why: ordinary Windows CI tokens cannot create file symlinks without Developer Mode.
-  it.skipIf(process.platform === 'win32')(
-    'keeps a real-home symlink and moves later user trust during an explicit opt-out',
-    async () => {
-      prepareSystemHome()
-      const systemHome = join(tmpHome, '.codex')
-      const hooksPath = join(systemHome, 'hooks.json')
-      const targetPath = join(tmpHome, 'dotfiles-hooks.json')
-      const material = getCodexManagedHookInstallMaterial()
-      const userHook = { type: 'command' as const, command: 'after-quirky.sh' }
-      writeFileSync(
-        targetPath,
-        `${JSON.stringify(
-          {
-            hooks: {
-              Stop: [
-                { hooks: [{ type: 'command', command: material.command }] },
-                { hooks: [userHook] }
-              ]
-            }
-          },
-          null,
-          2
-        )}\n`
-      )
-      symlinkSync(targetPath, hooksPath)
-      const grantSession = forbidGrantSessions()
+  it('keeps a real-home symlink and moves later user trust during an explicit opt-out', async () => {
+    prepareSystemHome()
+    const systemHome = join(tmpHome, '.codex')
+    const hooksPath = join(systemHome, 'hooks.json')
+    const targetPath = join(tmpHome, 'dotfiles-hooks.json')
+    const material = getCodexManagedHookInstallMaterial()
+    const userHook = { type: 'command' as const, command: 'after-quirky.sh' }
+    writeFileSync(
+      targetPath,
+      `${JSON.stringify(
+        {
+          hooks: {
+            Stop: [
+              { hooks: [{ type: 'command', command: material.command }] },
+              { hooks: [userHook] }
+            ]
+          }
+        },
+        null,
+        2
+      )}\n`
+    )
+    symlinkSync(targetPath, hooksPath)
+    await new CodexHookService().remove()
 
-      await new CodexHookService().remove()
+    expect(lstatSync(hooksPath).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(targetPath, 'utf-8')).hooks.Stop).toEqual([
+      { hooks: [userHook] }
+    ])
+  })
 
-      expect(grantSession).not.toHaveBeenCalled()
+  it('preserves restrictive real-home hooks permissions during an explicit opt-out', async () => {
+    prepareSystemHome()
+    const hooksPath = join(tmpHome, '.codex', 'hooks.json')
+    const material = getCodexManagedHookInstallMaterial()
+    writeFileSync(
+      hooksPath,
+      `${JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: material.command }] }] } }, null, 2)}\n`
+    )
+    chmodSync(hooksPath, 0o600)
+    await new CodexHookService().remove()
 
-      expect(lstatSync(hooksPath).isSymbolicLink()).toBe(true)
-      expect(JSON.parse(readFileSync(targetPath, 'utf-8')).hooks.Stop).toEqual([
-        { hooks: [userHook] }
-      ])
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'preserves restrictive real-home hooks permissions during an explicit opt-out',
-    async () => {
-      prepareSystemHome()
-      const hooksPath = join(tmpHome, '.codex', 'hooks.json')
-      const material = getCodexManagedHookInstallMaterial()
-      writeFileSync(
-        hooksPath,
-        `${JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: material.command }] }] } }, null, 2)}\n`
-      )
-      chmodSync(hooksPath, 0o600)
-      const grantSession = forbidGrantSessions()
-
-      await new CodexHookService().remove()
-
-      expect(grantSession).not.toHaveBeenCalled()
-
-      expect(statSync(hooksPath).mode & 0o777).toBe(0o600)
-    }
-  )
+    expect(statSync(hooksPath).mode & 0o777).toBe(0o600)
+  })
 })

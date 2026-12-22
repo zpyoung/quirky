@@ -21,7 +21,7 @@ import {
   stopCodexSharedServer
 } from './codex-shared-server-fix'
 
-const FILE_NAME = process.platform === 'win32' ? 'codex.exe' : 'codex'
+const FILE_NAME = 'codex'
 const LIST_OFF = 'apps            stable       true\ndaemon_auto_start  experimental  false\n'
 const LIST_ON = 'daemon_auto_start  experimental  true\n'
 let home: string

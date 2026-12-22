@@ -1,12 +1,12 @@
 /**
  * The host-agnostic hostile-host setup: app environment and a real SshConnection. The Docker
- * matrix and the Windows SSH-host lanes both run cells through it.
+ * matrix runs its cells through it.
  */
+import { removeTreeSync } from '../../../shared/tree-removal'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setAppEnvironment } from '../../../shared/app-environment'
-import { removeTreeSync } from '../../../shared/windows-transient-lock-removal'
 import type { SshTarget } from '../../../shared/ssh-types'
 import { SshConnection } from '../connection/ssh-connection'
 

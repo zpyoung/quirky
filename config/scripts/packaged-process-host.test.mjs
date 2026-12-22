@@ -1,10 +1,10 @@
+import { removeTree } from '../../src/shared/tree-removal'
 import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { removeTree } from '../../src/shared/windows-transient-lock-removal.ts'
 import {
   runPackagedProcessHostConsumer,
   stagePackagedProcessHost,

@@ -13,7 +13,6 @@ import { _resetTracerForTests, setActiveSink } from '../observability/tracer'
 import { agentHookServer } from '../agent-hooks/server'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import {
-  setPlatform,
   listWorktreesMock,
   removeWorktreeMock,
   getEffectiveHooksMock,
@@ -348,11 +347,7 @@ describe('registerWorktreeHandlers', () => {
       await handlers['worktrees:remove'](null, {
         worktreeId: 'repo-1::/workspace/feature-wt'
       })
-      expect(unregister).toHaveBeenCalledExactlyOnceWith(
-        '/workspace/repo',
-        '/workspace/feature-wt',
-        {}
-      )
+      expect(unregister).toHaveBeenCalledExactlyOnceWith('/workspace/repo', '/workspace/feature-wt')
     } finally {
       unregister.mockRestore()
     }
@@ -509,69 +504,12 @@ describe('registerWorktreeHandlers', () => {
     ).rejects.toThrow('No preserved branch cleanup is pending')
   })
 
-  it('does not recover Windows long-path worktree removal without force', async () => {
-    setPlatform('win32')
-    mockKnownFeatureWorktree()
-    const longPathError = Object.assign(new Error('git worktree remove failed'), {
-      stderr: 'error: failed to delete deep/file.txt: Filename too long'
-    })
-    removeWorktreeMock.mockRejectedValue(longPathError)
-
-    await expect(
-      handlers['worktrees:remove'](null, {
-        worktreeId: 'repo-1::/workspace/feature-wt'
-      })
-    ).rejects.toThrow('Failed to delete worktree at /workspace/feature-wt.')
-
-    expect(store.removeWorktreeMeta).not.toHaveBeenCalled()
-  })
-
-  it('refuses Windows recovery while Git still reports the row and keeps metadata', async () => {
-    setPlatform('win32')
-    mockKnownFeatureWorktree()
-    store.getWorktreeMeta.mockReturnValue(makeWorktreeMeta())
-    const removePathSpy = vi
-      .spyOn(localWorktreeFilesystem, 'removeLocalWorktreePath')
-      .mockResolvedValue(undefined)
-    removeWorktreeMock.mockRejectedValue(
-      Object.assign(new Error('git worktree remove failed'), {
-        stderr: 'error: failed to delete deep/file.txt: Filename too long'
-      })
-    )
-
-    try {
-      await expect(
-        handlers['worktrees:remove'](null, {
-          worktreeId: 'repo-1::/workspace/feature-wt',
-          force: true
-        })
-      ).rejects.toThrow(
-        'Failed to force delete worktree at /workspace/feature-wt. error: failed to delete deep/file.txt: Filename too long'
-      )
-
-      expect(removePathSpy).not.toHaveBeenCalled()
-      expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(
-        ['worktree', 'prune'],
-        expect.anything()
-      )
-      expect(store.removeWorktreeMeta).not.toHaveBeenCalled()
-    } finally {
-      removePathSpy.mockRestore()
-    }
-  })
-
-  it.each([false, true])(
-    'retries missing registration cleanup (prunable marker: %s)',
-    async (prunableMarker) => {
-      if (!prunableMarker) {
-        setPlatform('win32')
-      }
-      const missingWorktreePath = prunableMarker
-        ? '/workspace/already-removed/.git'
-        : 'C:\\workspace\\already-removed'
+  it.each(['/workspace/already-removed/.git'])(
+    'retries missing registration cleanup for %s',
+    async (missingWorktreePath) => {
       const worktreeId = `repo-1::${missingWorktreePath}`
       const registeredWorktrees = mockKnownFeatureWorktree(missingWorktreePath).map((row) =>
-        prunableMarker && row.path === missingWorktreePath
+        row.path === missingWorktreePath
           ? { ...row, branch: 'refs/heads/feature', prunable: true }
           : row
       )
@@ -634,8 +572,7 @@ describe('registerWorktreeHandlers', () => {
   })
 
   it('preserves a locked missing registration even with force', async () => {
-    setPlatform('win32')
-    const missingWorktreePath = 'C:\\workspace\\locked-already-removed'
+    const missingWorktreePath = '/workspace/locked-already-removed'
     const worktreeId = `repo-1::${missingWorktreePath}`
     const registeredWorktrees: GitWorktreeInfo[] = [
       {

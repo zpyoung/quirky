@@ -15,11 +15,6 @@ import { notifyReposChanged } from './repos-changed-notification'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktree-base-directory-watcher'
 import { ProjectUpdateIpcArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
 import { visibleProjectHostSetups, visibleRepos } from '../../ssh/quirkyd-retained-source'
-import {
-  assertWslMoveProjectWritable,
-  assertWslMoveReposWritable,
-  isWslMoveSourceHost
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { withLedgerErrorCode } from './ledger-removal-guard'
 
 export function registerRepoCatalogHandlers(
@@ -49,9 +44,7 @@ export function registerRepoCatalogHandlers(
       rawArgs,
       'project_update_invalid_args'
     )
-    const project = store.getProjects().find((entry) => entry.id === args.projectId)
-    assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
-    return store.updateProject(args.projectId, args.updates)
+    return store.updateProject(args.projectId)
   })
 
   ipcMain.handle('projectHostSetups:list', () => {
@@ -108,9 +101,7 @@ export function registerRepoCatalogHandlers(
       if (!hostId) {
         throw new Error(`Invalid host ID: ${args.hostId}`)
       }
-      if (isWslMoveSourceHost(hostId)) {
-        assertWslMoveProjectWritable(store, { repoId: args.repoId })
-      }
+
       const row = store
         .getRepos()
         .find((repo) => repo.id === args.repoId && getRepoExecutionHostId(repo) === hostId)

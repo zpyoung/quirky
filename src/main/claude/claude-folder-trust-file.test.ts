@@ -48,12 +48,7 @@ function readConfig(file: string): Record<string, unknown> {
 describe('toClaudeTrustKey', () => {
   it('NFC-normalises so a decomposed path matches the key Claude looks up', () => {
     const decomposed = '/tmp/cafe\u0301'
-    expect(toClaudeTrustKey(decomposed, 'posix')).toBe('/tmp/caf\u00e9')
-  })
-
-  it('uses forward slashes on Windows, as Claude does', () => {
-    expect(toClaudeTrustKey('C:\\Users\\me\\wt\\', 'win32')).toBe('C:/Users/me/wt/')
-    expect(toClaudeTrustKey('C:\\Users\\me\\.\\wt', 'win32')).toBe('C:/Users/me/wt')
+    expect(toClaudeTrustKey(decomposed)).toBe('/tmp/caf\u00e9')
   })
 })
 
@@ -61,9 +56,9 @@ describe('resolveClaudeGlobalConfigFile', () => {
   const none = (): boolean => false
 
   it('defaults to ~/.claude.json, never ~/.claude/.claude.json', () => {
-    expect(
-      resolveClaudeGlobalConfigFile({ env: {}, homeDir: '/home/u', style: 'posix', exists: none })
-    ).toBe('/home/u/.claude.json')
+    expect(resolveClaudeGlobalConfigFile({ env: {}, homeDir: '/home/u', exists: none })).toBe(
+      '/home/u/.claude.json'
+    )
   })
 
   it('uses CLAUDE_CONFIG_DIR/.claude.json when set', () => {
@@ -71,7 +66,6 @@ describe('resolveClaudeGlobalConfigFile', () => {
       resolveClaudeGlobalConfigFile({
         env: { CLAUDE_CONFIG_DIR: '/cfg' },
         homeDir: '/home/u',
-        style: 'posix',
         exists: none
       })
     ).toBe('/cfg/.claude.json')
@@ -82,7 +76,6 @@ describe('resolveClaudeGlobalConfigFile', () => {
       resolveClaudeGlobalConfigFile({
         env: {},
         homeDir: '/home/u',
-        style: 'posix',
         exists: (p) => p === '/home/u/.claude/.config.json'
       })
     ).toBe('/home/u/.claude/.config.json')
@@ -93,7 +86,6 @@ describe('resolveClaudeGlobalConfigFile', () => {
       resolveClaudeGlobalConfigFile({
         env: { CLAUDE_CODE_CUSTOM_OAUTH_URL: 'https://x' },
         homeDir: '/home/u',
-        style: 'posix',
         exists: none
       })
     ).toBe('/home/u/.claude-custom-oauth.json')
@@ -249,9 +241,7 @@ describe('grantClaudeWorkspaceTrust', () => {
     symlinkSync(real, link)
     const file = join(root, '.claude.json')
     writeConfig(file, {})
-    await expect(
-      grantClaudeWorkspaceTrust({ configFile: file, keyStyle: 'posix' }, link)
-    ).resolves.toBe('granted')
+    await expect(grantClaudeWorkspaceTrust({ configFile: file }, link)).resolves.toBe('granted')
     expect(readConfig(file)).toEqual({
       projects: {
         [link]: { hasTrustDialogAccepted: true },
@@ -264,38 +254,15 @@ describe('grantClaudeWorkspaceTrust', () => {
     const file = join(root, '.claude.json')
     writeConfig(file, { projects: { [root]: { hasTrustDialogAccepted: true } } })
     mkdirSync(`${file}.lock`)
-    await expect(
-      grantClaudeWorkspaceTrust({ configFile: file, keyStyle: 'posix' }, root)
-    ).resolves.toBe('unchanged')
-  })
-
-  it('maps a host path to the path Claude sees and skips one it cannot map', async () => {
-    const file = join(root, '.claude.json')
-    writeConfig(file, {})
-    await grantClaudeWorkspaceTrust(
-      { configFile: file, keyStyle: 'posix', toClaudePath: () => '/home/u/wt' },
-      join(root, 'missing')
-    )
-    expect(readConfig(file)).toEqual({
-      projects: { '/home/u/wt': { hasTrustDialogAccepted: true } }
-    })
-    await expect(
-      grantClaudeWorkspaceTrust(
-        { configFile: file, keyStyle: 'posix', toClaudePath: () => null },
-        join(root, 'other')
-      )
-    ).resolves.toBe('unchanged')
+    await expect(grantClaudeWorkspaceTrust({ configFile: file }, root)).resolves.toBe('unchanged')
   })
 })
 
 describe('resolveLocalClaudeTrustConfig', () => {
   it('reads the final spawn env for a host launch', () => {
     const target = resolveLocalClaudeTrustConfig({
-      workspacePath: '/repo/wt',
-      env: { CLAUDE_CONFIG_DIR: '/cfg', HOME: '/home/u' },
-      claudeAuth: null,
-      wslDistro: null
+      env: { CLAUDE_CONFIG_DIR: '/cfg', HOME: '/home/u' }
     })
-    expect(target?.configFile).toBe(join('/cfg', '.claude.json'))
+    expect(target.configFile).toBe(join('/cfg', '.claude.json'))
   })
 })

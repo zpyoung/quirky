@@ -9,7 +9,6 @@ import {
 import type { Repo } from '../../../shared/repo-types'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
-import { isWslUncPath, parseWslUncPath } from '../../../shared/wsl-paths'
 import { antigravitySessionOrigin } from '../../../shared/antigravity-session-origin'
 import { canResumeAiVaultSessionOnSshHost } from '../../../shared/ai-vault-ssh-resume-target'
 import type { AppState } from '@/store/types'
@@ -26,7 +25,7 @@ export function getAiVaultResumeRepoTargetStatus(
   if (!repo) {
     return 'unknown'
   }
-  // Why: SSH and WSL targets use the normal PTY startup path. Runtime-owned
+  // Why: SSH targets use the normal PTY startup path. Runtime-owned
   // repos intentionally keep connectionId null, so check the execution host.
   return getAiVaultResumeExecutionHostTargetStatus(getRepoExecutionHostId(repo))
 }
@@ -35,16 +34,11 @@ export function isSupportedAiVaultResumeTargetStatus(status: AiVaultResumeTarget
   return status === 'local' || status === 'ssh' || status === 'runtime'
 }
 
-export function isWslStoredAiVaultSessionFile(sessionFilePath: string | null | undefined): boolean {
-  return Boolean(sessionFilePath && isWslUncPath(sessionFilePath))
-}
-
 export function canResumeAiVaultSessionOnTarget(args: {
   sessionFilePath: string | null | undefined
   sessionExecutionHostId?: ExecutionHostId | null
   targetStatus: AiVaultResumeTargetStatus
   targetExecutionHostId?: ExecutionHostId | null
-  targetWslDistro?: string | null
 }): boolean {
   const sessionExecutionHostId = normalizeExecutionHostId(args.sessionExecutionHostId)
   const targetExecutionHostId = normalizeExecutionHostId(args.targetExecutionHostId)
@@ -56,23 +50,9 @@ export function canResumeAiVaultSessionOnTarget(args: {
     const sourceHost = sessionExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
     const targetHost =
       targetExecutionHostId ?? (args.targetStatus === 'local' ? LOCAL_EXECUTION_HOST_ID : null)
-    if (sourceHost !== targetHost) {
-      // #6270's SSH/UNC labels do not prove this host owns the referenced file.
-      return false
-    }
-    if (args.targetStatus === 'local' && args.targetWslDistro === undefined) {
-      return false
-    }
-    const sourceWsl = args.sessionFilePath ? parseWslUncPath(args.sessionFilePath) : null
-    if (sourceWsl) {
-      return (
-        args.targetStatus === 'local' &&
-        Boolean(args.targetWslDistro) &&
-        sourceWsl.distro.toLowerCase() === args.targetWslDistro?.toLowerCase()
-      )
-    }
-    // File references require the original filesystem, unlike legacy ID resumes.
-    return args.targetStatus !== 'local' || !args.targetWslDistro
+    // File references require the original filesystem, unlike legacy ID resumes;
+    // #6270's SSH labels do not prove another host owns the referenced file.
+    return sourceHost === targetHost
   }
   if (args.targetStatus === 'runtime') {
     // Runtime session stores live on one paired server; only queue resumes back
@@ -93,32 +73,10 @@ export function canResumeAiVaultSessionOnTarget(args: {
       targetExecutionHostId
     })
   }
-  if (!isAiVaultSessionInWslNamespace(args.sessionFilePath, args.targetWslDistro)) {
-    return false
-  }
   if (sessionExecutionHostId && targetExecutionHostId) {
     return sessionExecutionHostId === targetExecutionHostId
   }
   return !sessionExecutionHostId || sessionExecutionHostId === LOCAL_EXECUTION_HOST_ID
-}
-
-/**
- * On Windows a WSL workspace and a Windows workspace are both `local`, but the agent runs
- * in only one of them and finds only that namespace's sessions (#24408). `undefined` is an
- * unknown namespace and refuses nothing; `null` is native.
- */
-function isAiVaultSessionInWslNamespace(
-  sessionFilePath: string | null | undefined,
-  targetWslDistro: string | null | undefined
-): boolean {
-  if (targetWslDistro === undefined) {
-    return true
-  }
-  const sourceWsl = sessionFilePath ? parseWslUncPath(sessionFilePath) : null
-  if (!sourceWsl) {
-    return !targetWslDistro
-  }
-  return sourceWsl.distro.toLowerCase() === targetWslDistro?.toLowerCase()
 }
 
 export function getAiVaultResumeWorkspaceExecutionHostId(

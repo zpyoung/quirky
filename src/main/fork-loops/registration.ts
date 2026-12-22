@@ -11,7 +11,6 @@ import type { Store } from '../persistence'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindLoopService } from '../runtime/rpc/methods/fork-loops/service-binding'
-import { parseWslPath } from '../wsl'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
 import { mainProcessState } from '../startup/main-process-state'
 import { automationUsageClient } from '../usage/usage-service-protocol'
@@ -60,21 +59,18 @@ export async function resolveLoopTargets(
     )
   }
   if (host.kind === 'local') {
-    const wslDistro = parseWslPath(path)?.distro
     return {
       executionHostId,
       check: { type: 'local', cwd: path },
       workspace: {
         kind,
         workspacePath: path,
-        pathFlavor: process.platform === 'win32' ? 'win32' : 'posix',
         fs: createLocalLoopFilesystem(),
         runGit:
           kind === 'git'
             ? (args, options) =>
                 gitExecFileAsync(args, {
                   cwd: path,
-                  ...(wslDistro ? { wslDistro } : {}),
                   ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
                 })
             : null

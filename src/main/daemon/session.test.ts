@@ -24,7 +24,6 @@ function createMockSubprocess() {
   let onData: ((data: string) => void) | null = null
   let onExit: ((code: number) => void) | null = null
   let killed = false
-  let clearCalls = 0
   let pid = 12345
   let pauseCalls = 0
   let resumeCalls = 0
@@ -58,12 +57,6 @@ function createMockSubprocess() {
     },
     resume() {
       resumeCalls++
-    },
-    get clearCalls() {
-      return clearCalls
-    },
-    clear() {
-      clearCalls++
     },
     kill() {
       killed = true
@@ -121,7 +114,6 @@ describe('Session', () => {
       deadlineMs: number
     }
     ownerBackend?: 'posix-pty' | 'windows-conpty' | 'windows-wsl'
-    wslDistro?: string
     reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
     historySeedChunks?: readonly string[]
   }): Session {
@@ -131,7 +123,6 @@ describe('Session', () => {
       cols: opts?.cols ?? 80,
       rows: opts?.rows ?? 24,
       ...(opts?.launchAgent ? { launchAgent: opts.launchAgent } : {}),
-      wslDistro: opts?.wslDistro,
       subprocess,
       historySeedChunks: opts?.historySeedChunks,
       ...(opts?.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
@@ -258,7 +249,6 @@ describe('Session', () => {
 
     it('classifies startup queries and cooked echoes before model, persistence, and fanout', () => {
       createSession({
-        ownerBackend: 'windows-conpty',
         startupIngress: {
           colors: { foreground: '#2e3434', background: '#ffffff' },
           deadlineMs: 5_000
@@ -267,7 +257,7 @@ describe('Session', () => {
       const onData = vi.fn()
       session.attachClient({ onData, onExit: () => {} })
       const query = '\x1b]10;?\x07'
-      const echo = ']10;rgb:2e2e/3434/3434\\'
+      const echo = '^[]10;rgb:2e2e/3434/3434^[\\'
 
       subprocess.simulateData(query)
       subprocess.simulateData(echo)
@@ -291,19 +281,18 @@ describe('Session', () => {
 
     it('releases a held cooked-echo prefix before taking a snapshot', () => {
       createSession({
-        ownerBackend: 'windows-conpty',
         startupIngress: {
           colors: { foreground: '#2e3434', background: '#ffffff' },
           deadlineMs: 5_000
         }
       })
       subprocess.simulateData('\x1b]10;?\x07')
-      subprocess.simulateData(']10;rgb:2e2e/')
+      subprocess.simulateData('^[]10;rgb:2e2e/')
 
       const snapshot = session.getSnapshot()
 
-      expect(snapshot?.snapshotAnsi).toContain(']10;rgb:2e2e/')
-      expect(snapshot?.outputSequence).toBe('\x1b]10;?\x07]10;rgb:2e2e/'.length)
+      expect(snapshot?.snapshotAnsi).toContain('^[]10;rgb:2e2e/')
+      expect(snapshot?.outputSequence).toBe('\x1b]10;?\x07^[]10;rgb:2e2e/'.length)
     })
 
     it('answers a late query itself on every backend, so no downstream view is asked', () => {
@@ -854,13 +843,6 @@ describe('Session', () => {
   })
 
   describe('snapshot', () => {
-    it('parses live OSC-7 output in the session WSL distro', () => {
-      createSession({ wslDistro: 'Ubuntu' })
-
-      subprocess.simulateData('\x1b]7;file://DESKTOP-QUIRKY/home/jin/repo\x07')
-
-      expect(session.getCwd()).toBe('\\\\wsl.localhost\\Ubuntu\\home\\jin\\repo')
-    })
     it('returns a terminal snapshot', async () => {
       createSession()
       subprocess.simulateData('$ hello\r\n')

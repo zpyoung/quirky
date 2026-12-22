@@ -41,7 +41,7 @@ describe('keybindings', () => {
     ).toBe(false)
   })
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'defers editing and history chords on %s while app focus retains them',
     (platform) => {
       const chords = [

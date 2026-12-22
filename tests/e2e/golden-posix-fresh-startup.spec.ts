@@ -1,7 +1,5 @@
 import { expect, test } from './helpers/quirky-app'
 
-test.skip(process.platform === 'win32', 'POSIX fresh-startup golden; Windows has its own suite')
-
 test.describe('POSIX fresh startup golden', () => {
   test.use({ dismissOnboarding: false, seedTestRepo: false })
 

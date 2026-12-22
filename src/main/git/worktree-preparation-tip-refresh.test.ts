@@ -48,10 +48,9 @@ describe('prepared checkout fetched tip materialization', () => {
     expect(mocks.mutation).not.toHaveBeenCalled()
   })
 
-  it('resets only to the fetched commit on the owning WSL host without checkout hooks', async () => {
+  it('resets only to the fetched commit without checkout hooks', async () => {
     const signal = new AbortController().signal
     await refreshPreparedWorktreeTip('/repo', '/prepared', BASE, 'owner', {
-      wslDistro: 'Ubuntu',
       admissionTier: 'status',
       signal
     })
@@ -59,7 +58,6 @@ describe('prepared checkout fetched tip materialization', () => {
       ['reset', '--hard', NEW],
       expect.objectContaining({
         cwd: '/prepared',
-        wslDistro: 'Ubuntu',
         admissionTier: 'status',
         signal
       })

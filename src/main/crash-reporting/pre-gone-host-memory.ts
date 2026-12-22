@@ -12,7 +12,7 @@ import {
 // allocation.
 // Why 10 s and not the 60 s process-metrics cadence: at 60 s, four of five
 // field OOMs carried a ~37 s old host reading — far too stale to see a
-// transient commit refusal. A refusal shorter than the interval stays
+// transient allocation refusal. A refusal shorter than the interval stays
 // invisible; no cadence fixes that.
 
 export const PRE_GONE_SYSTEM_MEMORY_SAMPLE_INTERVAL_MS = 10_000
@@ -30,7 +30,6 @@ let preGoneSample: PreGoneSystemMemorySample | null = null
 let preGoneTimer: ReturnType<typeof setInterval> | null = null
 let swapVolumeReadInFlight = false
 let samplingGeneration = 0
-let sampleTick = 0
 
 const PRESSURE_SIGNAL_KEY = `${SYSTEM_MEMORY_KEY_PREFIX}PressureSignal`
 
@@ -40,7 +39,7 @@ const PRESSURE_SIGNAL_KEY = `${SYSTEM_MEMORY_KEY_PREFIX}PressureSignal`
  * Why: a statfs slower than one tick would otherwise make the field vanish from
  * the reports it exists for — the next tick replaces the sample wholesale, and
  * the in-flight latch keeps intervening ticks from merging anything. It ships
- * with its own (now larger) age and, not being co-timed, never names the label.
+ * with its own (now larger) age.
  */
 function withCarriedSwapVolume(sample: PreGoneSystemMemorySample): PreGoneSystemMemorySample {
   const previous = preGoneSample
@@ -54,7 +53,7 @@ function withCarriedSwapVolume(sample: PreGoneSystemMemorySample): PreGoneSystem
   }
   return {
     ...sample,
-    details: withSwapVolumeFreeSpace(sample.details, { freeMB, volume }, process.platform, false),
+    details: withSwapVolumeFreeSpace(sample.details, { freeMB, volume }),
     swapVolumeSampledAtMs: previous.swapVolumeSampledAtMs
   }
 }
@@ -75,7 +74,7 @@ function commitHostMemorySample(nowMs: number): boolean {
   }
 }
 
-async function mergeSwapVolumeFreeSpace(issuedOnTick: number): Promise<void> {
+async function mergeSwapVolumeFreeSpace(): Promise<void> {
   if (swapVolumeReadInFlight) {
     return
   }
@@ -85,15 +84,9 @@ async function mergeSwapVolumeFreeSpace(issuedOnTick: number): Promise<void> {
   try {
     const volume = await readSwapVolumeFreeSpace()
     if (volume && preGoneSample && generation === samplingGeneration) {
-      // Why only its own tick qualifies: a statfs that outlived its tick carries a
-      // pre-storm volume number, and the latch makes that lag unbounded. It still
-      // ships beside its age, but it may not decide the verdict.
-      // Why the tick counter and not sample identity: a tick whose host read fails
-      // leaves the sample object in place, so identity alone reads as co-timed.
-      const coTimed = issuedOnTick === sampleTick
       preGoneSample = {
         ...preGoneSample,
-        details: withSwapVolumeFreeSpace(preGoneSample.details, volume, process.platform, coTimed),
+        details: withSwapVolumeFreeSpace(preGoneSample.details, volume),
         swapVolumeSampledAtMs: issuedFor?.sampledAtMs
       }
     }
@@ -105,14 +98,10 @@ async function mergeSwapVolumeFreeSpace(issuedOnTick: number): Promise<void> {
 }
 
 export async function samplePreGoneSystemMemory(nowMs: number = Date.now()): Promise<void> {
-  // Why commit before awaiting: the volume read is a statfs, and under the very
-  // paging storm this targets it is slowest — it must never delay, or (via an
-  // in-flight latch) skip, the cheap synchronous host reading.
-  const tick = ++sampleTick
   if (!commitHostMemorySample(nowMs)) {
     return
   }
-  await mergeSwapVolumeFreeSpace(tick)
+  await mergeSwapVolumeFreeSpace()
 }
 
 export function startPreGoneSystemMemorySampling(

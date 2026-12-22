@@ -201,7 +201,7 @@ describe('readCursorAuthSession', () => {
   })
 
   it('reports signed out off macOS when only a keychain session exists', async () => {
-    setPlatform('win32')
+    setPlatform('linux')
     keychainState.token = jwt('auth0|user_keychain')
     expect(await readCursorAuthSession(options)).toEqual({ status: 'missing' })
   })

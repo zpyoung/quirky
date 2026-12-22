@@ -60,9 +60,9 @@ export type RemoteWatcherResyncState = {
   worktreePath: string
 }
 
-// Why: cache roots that failed watcher creation (e.g. WSL UNC paths) so we don't retry every worktree switch and spam the console with errors.
+// Why: cache roots that failed watcher creation so we don't retry every worktree switch and spam the console with errors.
 export const UNWATCHABLE_ROOT_CACHE_MAX = 256
-// Why: recreating @parcel/watcher on Windows is expensive (ReadDirectoryChangesW + AV, 500ms+); a 30s grace lets rapid switches reuse the watcher.
+// Why: recreating @parcel/watcher is expensive; a 30s grace lets rapid switches reuse the watcher.
 export const WATCHER_TEARDOWN_GRACE_MS = 30_000
 export const REMOTE_WATCH_RETRY_MS = 1_000
 export const REMOTE_WATCH_RETRY_TIMEOUT_MS = 60_000

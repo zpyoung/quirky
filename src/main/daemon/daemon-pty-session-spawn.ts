@@ -73,20 +73,14 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       opts.attachOnly === true ||
       (opts.sessionId !== undefined && opts.isNewSession !== true) ||
       !opts.worktreeId ||
-      opts.historyIsolationEnabled !== true ||
-      process.platform === 'win32'
+      opts.historyIsolationEnabled !== true
     ) {
       return opts
     }
     const env = { ...opts.env }
     const preferredShell = opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
     const shellPath = resolveUnixShellPath(preferredShell)
-    const result = injectHistoryEnv(
-      env,
-      opts.worktreeId,
-      shellPath,
-      opts.cwd ?? resolveSafePtyDefaultCwd()
-    )
+    const result = injectHistoryEnv(env, opts.worktreeId, shellPath)
     logHistoryInjection(opts.worktreeId, result)
     return { ...opts, env }
   }
@@ -195,10 +189,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const effectiveShellPath =
-      process.platform !== 'win32' && opts.command
-        ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
-        : ''
+    const effectiveShellPath = opts.command
+      ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
+      : ''
     const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
     const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
     const shellReadyTimeoutMs =
@@ -221,7 +214,6 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       attachOnly,
       emulateLegacyAttachOnly,
       sessionId,
-      wslDistro: undefined,
       restoreInfo,
       restoreSkippedForLiveSession,
       effectiveCwd,

@@ -2,14 +2,11 @@ import { Menu, Tray, nativeImage, nativeTheme, type NativeImage } from 'electron
 import menuBarIconPath from '../../../resources/tray/quirky-menu-barTemplate.png?asset&asarUnpack'
 import menuBarIconRetinaPath from '../../../resources/tray/quirky-menu-barTemplate@2x.png?asset&asarUnpack'
 import { deferAppKitSceneMutation } from '../appkit-scene-mutation'
-import { createAppIconImage } from '../app-icon'
 import { translateMain } from '../i18n/main-i18n'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
 import { stampTrayDevBadge } from './tray-dev-badge'
 
 export type SystemTrayOptions = {
-  /** App icon id from settings; the tray reuses the app icon image. */
-  appIcon: unknown
   /** True for dev/unpackaged instances; shows a DEV marker on the tray. */
   isDevInstance: boolean
   /** Worktree/branch label identifying the dev instance, when known. */
@@ -53,10 +50,6 @@ function baseTooltip(): string {
   return devIndicator.label ? `Quirky DEV (${devIndicator.label})` : 'Quirky DEV'
 }
 
-// Why: on Windows the notification area expects a 16px icon; the app icon PNG
-// is larger, so downscale to avoid a cropped/blurry tray glyph.
-const TRAY_ICON_SIZE = 16
-
 // Why: centralize which image the tray shows so both creation and attention
 // toggling stay in sync. No-ops safely when the tray or base image is missing.
 function applyTrayImage(): void {
@@ -64,49 +57,44 @@ function applyTrayImage(): void {
     return
   }
 
-  if (process.platform === 'darwin') {
-    if (attentionActive) {
-      try {
-        // Why: disabling template tinting makes the amber dot possible, but the
-        // glyph then needs literal pixels chosen for the current menu-bar theme.
-        const useLightGlyph = nativeTheme.shouldUseDarkColors
-        const attentionImage = composeTrayAttentionIcon(
-          tintTrayTemplateForAttention(baseTrayImage, useLightGlyph)
+  if (attentionActive) {
+    try {
+      // Why: disabling template tinting makes the amber dot possible, but the
+      // glyph then needs literal pixels chosen for the current menu-bar theme.
+      const useLightGlyph = nativeTheme.shouldUseDarkColors
+      const attentionImage = composeTrayAttentionIcon(
+        tintTrayTemplateForAttention(baseTrayImage, useLightGlyph)
+      )
+      if (baseTrayImage.getScaleFactors().includes(2)) {
+        // Why: toBitmap reads only the 1x pixels, so rebuild the @2x
+        // representation or the glyph blurs on Retina during attention.
+        const retinaAttentionImage = composeTrayAttentionIcon(
+          tintTrayTemplateForAttention(baseTrayImage, useLightGlyph, 2)
         )
-        if (baseTrayImage.getScaleFactors().includes(2)) {
-          // Why: toBitmap reads only the 1x pixels, so rebuild the @2x
-          // representation or the glyph blurs on Retina during attention.
-          const retinaAttentionImage = composeTrayAttentionIcon(
-            tintTrayTemplateForAttention(baseTrayImage, useLightGlyph, 2)
-          )
-          attentionImage.addRepresentation({
-            scaleFactor: 2,
-            dataURL: retinaAttentionImage.toDataURL()
-          })
-        }
-        attentionImage.setTemplateImage(false)
-        tray.setImage(attentionImage)
-        tray.setToolTip(
-          devIndicator
-            ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
-            : translateMain('tray.activityWaiting', 'Quirky - activity waiting')
-        )
-        return
-      } catch (error) {
-        // Why: this path runs inside unguarded callbacks (nativeTheme 'updated',
-        // the notification bell), so a NativeImage failure must degrade to the
-        // plain template icon rather than throw an uncaught exception into them.
-        console.warn('[system-tray] macOS attention icon failed; showing plain icon', error)
+        attentionImage.addRepresentation({
+          scaleFactor: 2,
+          dataURL: retinaAttentionImage.toDataURL()
+        })
       }
+      attentionImage.setTemplateImage(false)
+      tray.setImage(attentionImage)
+      tray.setToolTip(
+        devIndicator
+          ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
+          : translateMain('tray.activityWaiting', 'Quirky - activity waiting')
+      )
+      return
+    } catch (error) {
+      // Why: this path runs inside unguarded callbacks (nativeTheme 'updated',
+      // the notification bell), so a NativeImage failure must degrade to the
+      // plain template icon rather than throw an uncaught exception into them.
+      console.warn('[system-tray] macOS attention icon failed; showing plain icon', error)
     }
-
-    baseTrayImage.setTemplateImage(true)
-    tray.setImage(baseTrayImage)
-    tray.setToolTip(baseTooltip())
-    return
   }
 
-  tray.setImage(attentionActive ? composeTrayAttentionIcon(baseTrayImage) : baseTrayImage)
+  baseTrayImage.setTemplateImage(true)
+  tray.setImage(baseTrayImage)
+  tray.setToolTip(baseTooltip())
 }
 
 // Why: collapse bursts (rapid show/hide) into one repaint; the deferred pass reads
@@ -219,11 +207,11 @@ function safeMenuAction(action: () => void): () => void {
 }
 
 /**
- * Creates the Windows notification icon or macOS menu bar status item. No-op
+ * Creates the macOS menu bar status item. No-op
  * on Linux. Idempotent: repeated calls never stack duplicate icons.
  */
 export function createSystemTray(opts: SystemTrayOptions): Tray | null {
-  if (process.platform !== 'win32' && process.platform !== 'darwin') {
+  if (process.platform !== 'darwin') {
     return null
   }
   if (tray && !tray.isDestroyed()) {
@@ -232,19 +220,12 @@ export function createSystemTray(opts: SystemTrayOptions): Tray | null {
 
   devIndicator = opts.isDevInstance ? { label: opts.devInstanceLabel } : null
 
-  if (process.platform === 'darwin') {
-    baseTrayImage = createMacMenuBarImage()
-    if (!baseTrayImage) {
-      return null
-    }
-    if (devIndicator) {
-      baseTrayImage = stampMacDevBadge(baseTrayImage)
-    }
-  } else {
-    baseTrayImage = createAppIconImage(opts.appIcon).resize({
-      width: TRAY_ICON_SIZE,
-      height: TRAY_ICON_SIZE
-    })
+  baseTrayImage = createMacMenuBarImage()
+  if (!baseTrayImage) {
+    return null
+  }
+  if (devIndicator) {
+    baseTrayImage = stampMacDevBadge(baseTrayImage)
   }
 
   tray = new Tray(baseTrayImage)
@@ -253,17 +234,7 @@ export function createSystemTray(opts: SystemTrayOptions): Tray | null {
 
   trayOptions = opts
   tray.setContextMenu(buildTrayMenu(opts))
-  if (process.platform === 'win32') {
-    tray.setToolTip(baseTooltip())
-    // Why: a left-click on the tray icon is the conventional Windows gesture to
-    // restore a minimized-to-tray app; macOS opens the attached menu instead.
-    tray.on(
-      'click',
-      safeMenuAction(() => opts.onOpen())
-    )
-  } else {
-    watchMacAppearance()
-  }
+  watchMacAppearance()
   return tray
 }
 
@@ -283,19 +254,15 @@ function buildTrayMenu(opts: SystemTrayOptions): Menu {
     },
     { type: 'separator' },
     // Why: reuse the app menu's keys so the two entry points never drift.
-    ...(process.platform === 'darwin'
-      ? ([
-          {
-            label: translateMain('menu.settings', 'Settings'),
-            click: safeMenuAction(() => opts.onOpenSettings())
-          },
-          {
-            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-            click: safeMenuAction(() => opts.onCheckForUpdates())
-          },
-          { type: 'separator' }
-        ] satisfies Electron.MenuItemConstructorOptions[])
-      : []),
+    {
+      label: translateMain('menu.settings', 'Settings'),
+      click: safeMenuAction(() => opts.onOpenSettings())
+    },
+    {
+      label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
+      click: safeMenuAction(() => opts.onCheckForUpdates())
+    },
+    { type: 'separator' },
     { label: translateMain('tray.quit', 'Quit'), click: safeMenuAction(() => opts.onQuit()) }
   ])
 }
@@ -312,7 +279,7 @@ export function rebuildSystemTrayMenu(): void {
   })
 }
 
-/** Applies the persisted macOS visibility preference without affecting Windows. */
+/** Applies the persisted macOS visibility preference. */
 export function setMacMenuBarIconVisible(visible: boolean, opts: SystemTrayOptions): Tray | null {
   if (process.platform !== 'darwin') {
     return null

@@ -41,8 +41,6 @@ export type StoredTierEvidence = {
 
 export type SortStampsSources = {
   store: () => SortStampsStore | null
-  /** A WSL move freezes the project; stamps are background bookkeeping it drops. */
-  isWriteFenced: (worktreeId: string) => boolean
   /** Consumes terminal side effects, so the host scans its own bytes for bells. */
   onClientEvent: (
     listener: (event: RuntimeClientEvent) => void,
@@ -265,10 +263,6 @@ export class SortStampsProducer {
     now = this.sources.now(),
     paneKey: string | null = null
   ): void {
-    // A WSL move only takes this machine's projects.
-    if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
-      return
-    }
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
     const turnEnd = isTurnEnd(event)
     const unwatched =

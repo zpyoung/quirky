@@ -239,14 +239,10 @@ function killProcessTree(proc) {
   if (proc.exitCode !== null || proc.signalCode !== null) {
     return
   }
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' })
-  } else {
-    try {
-      proc.kill('SIGKILL')
-    } catch {
-      // already gone
-    }
+  try {
+    proc.kill('SIGKILL')
+  } catch {
+    // already gone
   }
 }
 

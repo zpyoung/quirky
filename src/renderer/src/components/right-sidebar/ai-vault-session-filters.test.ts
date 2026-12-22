@@ -251,49 +251,6 @@ describe('filterAiVaultSessions', () => {
     ).toEqual([])
   })
 
-  it('matches Windows workspace paths case-insensitively', () => {
-    expect(
-      filterAiVaultSessions(
-        [
-          {
-            ...baseSession,
-            cwd: 'C:\\Users\\Ada\\Repo\\App'
-          }
-        ],
-        {
-          query: '',
-          agents: ['claude'],
-          scope: 'workspace',
-          sort: 'updated',
-          activeWorktreePaths: ['c:\\users\\ada\\repo'],
-          hideEmptySessions: true
-        }
-      )
-    ).toHaveLength(1)
-  })
-
-  it('matches WSL UNC workspace paths against Linux session cwd values', () => {
-    expect(
-      filterAiVaultSessions(
-        [
-          {
-            ...baseSession,
-            cwd: '/home/ada/repo/app',
-            filePath: '//wsl$/Ubuntu/home/ada/.claude/projects/session-1.jsonl'
-          }
-        ],
-        {
-          query: '',
-          agents: ['claude'],
-          scope: 'workspace',
-          sort: 'updated',
-          activeWorktreePaths: [String.raw`\\wsl.localhost\Ubuntu\home\ada\repo`],
-          hideEmptySessions: true
-        }
-      )
-    ).toHaveLength(1)
-  })
-
   it('returns no sessions for oversized pasted queries before reading session fields', () => {
     const unreadableSession = { ...baseSession }
     Object.defineProperty(unreadableSession, 'agent', {
@@ -402,19 +359,19 @@ describe('deriveAiVaultWorkspaceScopePaths', () => {
   it('ignores malformed, different-repo, relative, empty, and duplicate aliases', () => {
     expect(
       deriveAiVaultWorkspaceScopePaths({
-        id: 'repo1::C:\\Users\\Ada\\Repo',
+        id: 'repo1::/Users/ada/Repo',
         repoId: 'repo1',
-        path: 'C:\\Users\\Ada\\Repo',
+        path: '/Users/ada/Repo',
         priorWorktreeIds: [
           'not-a-worktree-id',
-          'repo2::C:\\Users\\Ada\\OldRepo',
+          'repo2::/Users/ada/OldRepo',
           'repo1::relative/path',
           'repo1::',
-          'repo1::c:\\users\\ada\\repo',
-          'repo1::C:\\Users\\Ada\\OldRepo'
+          'repo1::/Users/ada/Repo/',
+          'repo1::/Users/ada/OldRepo'
         ]
       })
-    ).toEqual(['C:\\Users\\Ada\\Repo', 'C:\\Users\\Ada\\OldRepo'])
+    ).toEqual(['/Users/ada/Repo', '/Users/ada/OldRepo'])
   })
 
   it('ignores prior paths claimed by another live worktree in the same repo', () => {
@@ -685,6 +642,6 @@ describe('parseVaultQuery', () => {
 
 describe('folderLabel', () => {
   it('uses the last two path segments for compact labels', () => {
-    expect(folderLabel('C:\\Users\\Ada\\repo\\app')).toBe('repo/app')
+    expect(folderLabel('/Users/ada/repo/app')).toBe('repo/app')
   })
 })

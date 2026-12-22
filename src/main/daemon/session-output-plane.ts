@@ -12,8 +12,6 @@ import type {
 } from './types'
 import { projectTerminalVisibleLines } from './terminal-screen-projection'
 import type { TerminalOwner } from '../../shared/terminal-owner'
-import type { SubprocessHandle } from './session-subprocess-handle'
-import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
 
 // Why: bounds in-memory pending output when no client drains it; past the cap we drop records and flag
 // overflow so the next take falls back to one full snapshot. UTF-16 units; worst-case wire is ~6x, under NDJSON_MAX_LINE_BYTES (16MB).
@@ -29,7 +27,6 @@ export type SessionOutputPlaneOptions = {
   cols: number
   rows: number
   scrollback?: number | undefined
-  wslDistro?: string | undefined
   historySeedChunks?: readonly string[] | undefined
   historySeedAfterContent?: true | undefined
   /** Read from the recovery barrier at snapshot time; the barrier scans bytes
@@ -58,8 +55,7 @@ export class SessionOutputPlane {
     this.emulator = new HeadlessEmulator({
       cols: size.cols,
       rows: size.rows,
-      scrollback: opts.scrollback,
-      wslDistro: opts.wslDistro
+      scrollback: opts.scrollback
       // No onData: the daemon emulator must never reply to query sequences — the renderer's xterm is
       // the authoritative responder and a daemon reply would race ahead and clobber it. See HeadlessEmulator.
       // The one exception is DA1 while the shell-ready barrier holds (below): the renderer's reply
@@ -132,18 +128,12 @@ export class SessionOutputPlane {
     this.record({ kind: 'resize', cols, rows })
   }
 
-  clearScrollback(subprocess: SubprocessHandle, isGatingWrites: boolean): void {
+  clearScrollback(): void {
     if (this.disposed) {
       return
     }
     this.emulator.clearScrollback()
     this.record({ kind: 'clear' })
-    subprocess.clear?.()
-    nudgePowerShellPromptRepaint({
-      subprocess,
-      isGatingWrites,
-      isCursorOnEmptyPromptLine: () => this.isCursorOnEmptyPromptLine()
-    })
   }
 
   /** Grounds the emulator and the cold-restore records without a client
@@ -154,10 +144,6 @@ export class SessionOutputPlane {
     }
     this.emulator.write(ground)
     this.record({ kind: 'output', data: ground })
-  }
-
-  isCursorOnEmptyPromptLine(): boolean {
-    return this.emulator.isCursorOnEmptyPromptLine()
   }
 
   getCwd(): string | null {

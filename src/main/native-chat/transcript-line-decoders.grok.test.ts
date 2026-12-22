@@ -34,11 +34,8 @@ describe('decodeGrokTranscriptLine', () => {
   })
 
   it.each([
-    'C:\\Users\\me\\AppData\\Local\\Temp\\quirky-paste-1783675302563-2207c073-535f-4b83-a181-61127c8bbd68.png',
     '/tmp/quirky-paste-1783675302563-2207c073-535f-4b83-a181-61127c8bbd68.png',
-    'C:\\quirky-paste-1783675302563-2207c073-535f-4b83-a181-61127c8bbd68.png',
-    '/quirky-paste-1783675302563-2207c073-535f-4b83-a181-61127c8bbd68.png',
-    '\\\\server\\temp\\quirky-paste-1783675302563-2207c073-535f-4b83-a181-61127c8bbd68.png'
+    '/quirky-paste-1783675302563-2207c073-535f-4b83-a181-61127c8bbd68.png'
   ])('restores a pasted image and prompt from Grok transcript text for %s', (imagePath) => {
     const line = JSON.stringify({
       type: 'user',

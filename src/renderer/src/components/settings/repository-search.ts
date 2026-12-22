@@ -1,6 +1,5 @@
 import type { Repo } from '../../../../shared/repo-types'
 import { isFolderRepo } from '../../../../shared/repo-kind'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { SettingsSearchEntry } from './settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
@@ -12,7 +11,6 @@ import { getRepositoryWorkspaceCleanupSearchEntry } from './repository-workspace
 
 type RepositoryPaneSearchOptions = {
   pluginSettings?: SettingsSearchEntry[]
-  isLocalWindowsProject?: boolean
   windowsRuntimeSupported?: boolean
 }
 
@@ -21,10 +19,6 @@ export function getRepositoryPaneSearchEntries(
   options: RepositoryPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
   const isFolder = isFolderRepo(repo)
-  const isLocalWindowsProject =
-    options.isLocalWindowsProject ??
-    (Boolean(options.windowsRuntimeSupported) &&
-      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
   return [
     getRepositoryFormatterSearchEntry(),
     {
@@ -177,48 +171,6 @@ export function getRepositoryPaneSearchEntries(
           }
         ]
       : []),
-    ...(isFolder || !isLocalWindowsProject
-      ? []
-      : [
-          {
-            title: translate(
-              'auto.components.settings.repository.search.projectRuntime',
-              'Project Runtime'
-            ),
-            description: translate(
-              'auto.components.settings.repository.search.projectRuntimeDescription',
-              'Choose whether this project runs on Windows or WSL.'
-            ),
-            keywords: [
-              repo.displayName,
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.runtime',
-                'runtime'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.execution',
-                'execution'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.windowsHost',
-                'windows host'
-              ),
-              ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.distro',
-                'distro'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.agentRuntime',
-                'agent runtime'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.skillRuntime',
-                'skill runtime'
-              )
-            ]
-          }
-        ]),
     ...(isFolder ? [] : getRepositoryGitWorktreeSearchEntries(repo)),
     ...(isFolder ? [] : [getRepositoryWorkspaceCleanupSearchEntry(repo)]),
     ...(isFolder ? [] : (options.pluginSettings ?? [])),

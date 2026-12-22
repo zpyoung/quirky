@@ -1,7 +1,7 @@
 import { runProcess } from '@quirky/process-host'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
 
-/** 'ok' when a throwaway child could start, the spawn errno (EAGAIN = per-user process limit), or 'skipped' on Windows. */
+/** 'ok' when a throwaway child could start, or the spawn errno (EAGAIN = per-user process limit). */
 export type RendererLaunchProbeResult = string
 
 const PROBE_TIMEOUT_MS = 5_000
@@ -16,13 +16,7 @@ export function classifyLaunchProbeError(error: unknown): RendererLaunchProbeRes
  * Chromium reports any failed helper spawn as launch-failed (macOS exit 1003 = LAUNCH_RESULT_FAILURE),
  * so spawn an unrelated child to learn whether the OS is refusing every new process.
  */
-export async function probeRendererLaunchCapacity(
-  platform: NodeJS.Platform = process.platform
-): Promise<RendererLaunchProbeResult> {
-  // Why skip Windows: a short-lived child per failed launch is the per-operation spawn burst EDR scores (windows-edr-posture.md).
-  if (platform === 'win32') {
-    return 'skipped'
-  }
+export async function probeRendererLaunchCapacity(): Promise<RendererLaunchProbeResult> {
   try {
     // Exit status is irrelevant: a child that started proves spawn headroom. /bin/sh is at a fixed path on every POSIX host.
     await runProcess({

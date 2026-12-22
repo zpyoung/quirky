@@ -8,7 +8,7 @@ vi.mock('./local-pty-utils', () => ({
 
 afterEach(() => vi.unstubAllEnvs())
 
-describe.skipIf(process.platform === 'win32')('default terminal shell', () => {
+describe.skipIf(false)('default terminal shell', () => {
   it.each(['/bin/bash', '/bin/zsh', '/usr/bin/fish', '/usr/bin/nu'])(
     'uses the configured executable %s',
     (shell) => {

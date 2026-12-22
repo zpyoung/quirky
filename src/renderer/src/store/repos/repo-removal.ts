@@ -213,15 +213,6 @@ export function createRepoRemovalActions(
         // Why rechecked: a concurrent removal of the other copy leaves no survivor to share with.
         const twins = collectRemovedHostTwins(get(), worktreeIds, ownerHostId)
         const exclusiveWorktreeIds = worktreeIds.filter((id) => !twins.twinHostIds.has(id))
-        const localAgentContextProjectIds =
-          ownerHostId === LOCAL_EXECUTION_HOST_ID
-            ? [
-                projectId,
-                ...(get().worktreesByRepo[projectId] ?? [])
-                  .filter((worktree) => worktreeBelongsToHost(worktree, ownerHostId))
-                  .flatMap((worktree) => (worktree.projectId ? [worktree.projectId] : []))
-              ]
-            : []
         // Backstop for the host's sweep, which a spent budget or reloading graph can cut short.
         for (const wId of exclusiveWorktreeIds) {
           const tabs = get().tabsByWorktree[wId] ?? []
@@ -242,7 +233,6 @@ export function createRepoRemovalActions(
         closeRemovedHostTwinState(get, set, twins, preCallTwins)
         get().purgeWorktreeTerminalState(exclusiveWorktreeIds)
         deleteWorkspaceChatDrafts(chatDraftKeys)
-        get().clearLocalDetectedAgentContextsForProjects(localAgentContextProjectIds)
 
         set((s) => {
           const nextWorktrees = { ...s.worktreesByRepo }

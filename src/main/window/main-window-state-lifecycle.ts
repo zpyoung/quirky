@@ -38,9 +38,9 @@ export function installMainWindowStateLifecycle(args: {
   // Why: macOS+Electron 41 re-emits ready-to-show on webview-guest creation; a one-shot guard stops re-running maximize() after resize (#591).
   let handledInitialReadyToShow = false
   let initialRevealFallbackTimer: ReturnType<typeof setTimeout> | null =
-    process.platform === 'win32' || process.platform === 'linux'
+    process.platform === 'linux'
       ? setTimeout(() => {
-          // Why: GPU/driver failures on Windows/Linux can prevent ready-to-show forever, hiding the only app window (#8421).
+          // Why: GPU/driver failures on Linux can prevent ready-to-show forever, hiding the only app window (#8421).
           initialRevealFallbackTimer = null
           revealInitialWindow()
         }, 10_000)

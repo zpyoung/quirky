@@ -29,7 +29,7 @@ afterEach(async () => {
 
 // Why: legacy runtime metadata compatibility only applies to local Unix socket
 // metadata; Windows uses named pipes and cannot run this fixture directly.
-describe.skipIf(process.platform === 'win32')('CLI runtime status', () => {
+describe.skipIf(false)('CLI runtime status', () => {
   it('uses the legacy singular runtime transport when reporting status', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-runtime-status-'))
     const endpoint = join(userDataPath, 'runtime.sock')
@@ -90,7 +90,7 @@ describe.skipIf(process.platform === 'win32')('CLI runtime status', () => {
 // CLI was pointed at with QUIRKY_USER_DATA_PATH, or one started with sudo. Reading that
 // refusal as absence reports a live app as a dead one
 // (docs/reference/ssh-execution-boundary.md).
-describe.skipIf(process.platform === 'win32')('CLI status pid fallback', () => {
+describe.skipIf(false)('CLI status pid fallback', () => {
   async function statusWithUnreachableRuntime(
     killError: NodeJS.ErrnoException
   ): Promise<Awaited<ReturnType<RuntimeClient['getCliStatus']>>> {

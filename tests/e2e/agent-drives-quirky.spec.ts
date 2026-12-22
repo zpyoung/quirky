@@ -12,7 +12,7 @@ import { expect, test } from './helpers/quirky-app'
 import { runCompiledQuirkyCli, type QuirkyCliResult } from './helpers/compiled-quirky-cli'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { SUPPORTED, test as chatTest } from './helpers/structured-claude-stub'
+import { test as chatTest } from './helpers/structured-claude-stub'
 
 const RuntimeStatusResult = z.object({ runtime: z.object({ reachable: z.boolean() }) })
 const SchemaIndex = z.array(z.object({ command: z.string(), summary: z.string() }))
@@ -238,8 +238,6 @@ async function useStubClaude(page: Page, stubCommand: string): Promise<void> {
 }
 
 chatTest.describe('an agent chats through the CLI', () => {
-  chatTest.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
-
   chatTest(
     'create, send --wait, history and requests work against a stubbed Claude',
     async ({ quirkyPage, electronApp, claudeStub }) => {

@@ -24,7 +24,7 @@ it.each([
 it.each([
   'package.json',
   'pnpm-lock.yaml',
-  'native/windows-registry/src/addon.cc',
+  'native/macos-history-swipe/binding.gyp',
   'config/patches/node-pty.patch',
   '.github/actions/install-node-dependencies/action.yml',
   '.github/actions/restore-pnpm-verification/action.yml',
@@ -67,40 +67,24 @@ it.each([
   expect(nodeServerQualification([file], scope)).toEqual({ runners, qualification })
 })
 
-it('combines platform families without adding Linux compatibility work', () => {
-  expect(
-    nodeServerQualification(
-      ['src/main/windows/windows-process-table.ts', 'src/main/daemon/darwin-process.ts'],
-      scope
-    )
-  ).toEqual({
-    runners: ['ubuntu-22.04', 'macos-15'],
-    qualification: false
-  })
-})
-
 it('keeps all hosts for shared changes alongside a platform-specific change', () => {
   expect(
     nodeServerQualification(
-      ['src/main/windows/windows-process-table.ts', 'src/main/daemon/entry.ts'],
+      ['src/main/daemon/darwin-process.ts', 'src/main/daemon/entry.ts'],
       scope
     )
   ).toEqual({ runners: NODE_SERVER_RUNNERS, qualification: true })
 })
 
-it.each([
-  'src/main/managed-server/install/remote-node-runtime-store-windows.ts',
-  'src/main/managed-server/install/quirkyd-remote-node-runtime-windows.ts',
-  'src/main/ssh/ssh-posix-command-wrapper.test.ts',
-  'src/main/providers/agent-foreground-process-git-bash.win32.test.ts',
-  'src/main/runtime/windows-firewall-remote-scope.ts',
-  'src/shared/remote-windows-path.ts'
-])('qualifies every client platform for a remote execution input: %s', (file) => {
-  expect(nodeServerQualification([file], scope)).toEqual({
-    runners: NODE_SERVER_RUNNERS,
-    qualification: true
-  })
-})
+it.each(['src/main/ssh/ssh-posix-command-wrapper.test.ts', 'src/shared/remote-linux-path.ts'])(
+  'qualifies every client platform for a remote execution input: %s',
+  (file) => {
+    expect(nodeServerQualification([file], scope)).toEqual({
+      runners: NODE_SERVER_RUNNERS,
+      qualification: true
+    })
+  }
+)
 
 it.each([
   '.github/workflows/node-server-tests.yml',

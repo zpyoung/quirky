@@ -1,10 +1,8 @@
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { getLocalExecutionHostLabel } from '../../../../shared/execution-host'
-import { useAppStore } from '@/store'
 import { AgentApprovalsSetting } from './AgentApprovalsSetting'
 import { AgentAwakeSetting } from './AgentAwakeSetting'
 import { AgentCacheTimerSection } from './AgentCacheTimerSection'
-import { AgentRuntimeSetting } from './AgentRuntimeSetting'
 import { CodexTerminalServerIsolationSetting } from './CodexTerminalServerIsolationSetting'
 import {
   getAgentGeneratedTabTitlesDescription,
@@ -46,22 +44,13 @@ type AgentSettingProps = {
 type AgentsPaneProps = AgentSettingProps & {
   /** Host whose agent launch settings and detected agents the pane shows. */
   hostScope: SettingsHostScope
-  wslSupportedPlatform?: boolean
-  wslAvailable?: boolean
-  wslDistros?: string[]
-  wslCapabilitiesLoading?: boolean
 }
 
 export function AgentsPane({
   settings,
   updateSettings,
-  hostScope,
-  wslSupportedPlatform,
-  wslAvailable,
-  wslDistros,
-  wslCapabilitiesLoading
+  hostScope
 }: AgentsPaneProps): React.JSX.Element {
-  const refreshLocalAgents = useAppStore((state) => state.refreshDetectedAgents)
   return (
     <div className="space-y-8">
       <AgentLaunchSettingsSection
@@ -73,15 +62,6 @@ export function AgentsPane({
       <AgentApprovalsSetting settings={settings} updateSettings={updateSettings} />
       <section className="space-y-8">
         <SettingsSubsectionHeader title={getLocalExecutionHostLabel()} />
-        <AgentRuntimeSetting
-          settings={settings}
-          updateSettings={updateSettings}
-          refresh={refreshLocalAgents}
-          wslSupportedPlatform={wslSupportedPlatform}
-          wslAvailable={wslAvailable}
-          wslDistros={wslDistros}
-          wslCapabilitiesLoading={wslCapabilitiesLoading}
-        />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
         {!isPairedWebClientWindow() ? (
           <>

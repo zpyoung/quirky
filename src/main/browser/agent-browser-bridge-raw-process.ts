@@ -32,9 +32,7 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
         {
           timeout: execOptions?.timeoutMs ?? EXEC_TIMEOUT_MS,
           maxBuffer: 50 * 1024 * 1024,
-          // Why windowsHide: see the stale-session close above -- every
-          // agent-browser invocation would otherwise flash a console (#14543).
-          windowsHide: true,
+
           env: execOptions?.envOverrides
             ? { ...this.agentBrowserEnv, ...execOptions.envOverrides }
             : this.agentBrowserEnv
@@ -104,7 +102,7 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
           resolve(stdout)
         }
       )
-      // Why: a Windows daemon inherits the helper's stdio pipes (vercel-labs/agent-browser#1407), so
+      // Why: a daemon can inherit the helper's stdio pipes (vercel-labs/agent-browser#1407), so
       // EOF never arrives; after exit, drain briefly then release the pipes so execFile settles.
       child.once('exit', () => {
         exitDrainTimer = setTimeout(() => {

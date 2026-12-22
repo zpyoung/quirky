@@ -26,7 +26,7 @@ describe('native worktree symlink reconciliation (real Git)', () => {
     const requestedPath = join(aliasRoot, 'feature')
     await mkdir(repoPath)
     await mkdir(canonicalRoot)
-    await symlink(canonicalRoot, aliasRoot, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(canonicalRoot, aliasRoot, 'dir')
 
     git(repoPath, ['init', '--quiet'])
     git(repoPath, ['config', 'user.email', 'review@example.invalid'])
@@ -68,10 +68,8 @@ describe('native worktree symlink reconciliation (real Git)', () => {
     expect(staleIndex).toBeGreaterThanOrEqual(0)
     expect(createdIndex).toBeGreaterThan(staleIndex)
     expect(await realpath(listed.path)).toBe(await realpath(requestedPath))
-    if (process.platform !== 'win32') {
-      expect(listed.path).toBe(join(await realpath(canonicalRoot), 'feature'))
-      expect(areWorktreePathsEqual(listed.path, requestedPath)).toBe(false)
-    }
+    expect(listed.path).toBe(join(await realpath(canonicalRoot), 'feature'))
+    expect(areWorktreePathsEqual(listed.path, requestedPath)).toBe(false)
     expect(findCreatedWorktree(listedRows, requestedPath, 'feature')).toBe(listed)
   })
 })

@@ -77,7 +77,7 @@ afterEach(() => {
   }
 })
 
-describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook executable contract', () => {
+describe.skipIf(false)('Antigravity POSIX hook executable contract', () => {
   it('delivers UTF-8 JSON with open stdin through a directly spawned command', async () => {
     home = mkdtempSync(join(tmpdir(), "quirky-agy-hook-'quoted-"))
     const payload = JSON.stringify({

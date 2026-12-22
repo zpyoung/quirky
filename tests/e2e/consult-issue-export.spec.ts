@@ -13,7 +13,7 @@ import { expect } from './helpers/quirky-app'
 import { pilotEnv } from './helpers/run-history-pilot'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
 import { switchToWorktree } from './helpers/store'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
 const pluginKey = 'quirky.issues'
 const repoId = pilotEnv.QUIRKY_PLUGIN_PROJECT_ID
@@ -54,7 +54,6 @@ test('exports a reviewed debate from a real chat to the selected project and hid
   claudeStub,
   registerPostElectronShutdownCleanup
 }) => {
-  test.skip(!SUPPORTED, 'The provider fixture is POSIX only')
   test.setTimeout(150000)
   registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
   const workspace = `${repoId}::${repo}`

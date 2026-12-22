@@ -51,7 +51,7 @@ function slotRuntime(directory) {
   if (!/^[a-f0-9]{64}$/.test(digest)) {
     throw new Error(`Invalid Node runtime digest in ${marker}`)
   }
-  return join(directory, ...quirkydNodeRuntimeRelativePath(currentTarget(), digest))
+  return join(directory, ...quirkydNodeRuntimeRelativePath(digest))
 }
 
 const STANDALONE_DIR = resolve(
@@ -416,7 +416,7 @@ async function main() {
       )
     }
     log('terminal round trip OK')
-    if (launch.env.QUIRKY_USER_DATA && process.platform !== 'win32') {
+    if (launch.env.QUIRKY_USER_DATA) {
       const cliNonce = randomBytes(8).toString('hex')
       quirky(pairingCode, [
         'terminal',

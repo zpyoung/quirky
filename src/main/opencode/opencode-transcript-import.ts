@@ -22,12 +22,7 @@ function accountDatabase(
     managedAccounts: getManagedDataAccountService(),
     baseEnvironment: launchEnv
   })
-  return absoluteConversationStore(
-    resolveOpenCodeDatabasePath(
-      env,
-      (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir()
-    )
-  )
+  return absoluteConversationStore(resolveOpenCodeDatabasePath(env, env.HOME || homedir()))
 }
 
 export const OPENCODE_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {

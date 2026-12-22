@@ -136,26 +136,4 @@ describe('collectWorktreeTrashSweepRoots', () => {
       )
     ).toEqual([])
   })
-
-  it('skips WSL repos that cannot create host trash', async () => {
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    try {
-      expect(
-        await collectWorktreeTrashSweepRoots(
-          [
-            repo({ path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\quirky' }),
-            repo({
-              id: 'repo-2',
-              path: 'C:\\code\\quirky',
-              worktreeBasePath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\trees'
-            })
-          ],
-          settings
-        )
-      ).toEqual([])
-    } finally {
-      Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-    }
-  })
 })

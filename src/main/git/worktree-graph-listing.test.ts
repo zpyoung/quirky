@@ -1,13 +1,10 @@
 // listWorktreeGraph: -z porcelain listing plus the older-Git usage-error fallback.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, gitExecFileSyncMock, translateWslOutputPathsMock } = vi.hoisted(
-  () => ({
-    gitExecFileAsyncMock: vi.fn(),
-    gitExecFileSyncMock: vi.fn(),
-    translateWslOutputPathsMock: vi.fn((output: string) => output)
-  })
-)
+const { gitExecFileAsyncMock, gitExecFileSyncMock } = vi.hoisted(() => ({
+  gitExecFileAsyncMock: vi.fn(),
+  gitExecFileSyncMock: vi.fn()
+}))
 
 vi.mock('../../shared/git-worktree-admin', () => ({
   annotateWorktreeLocksFromAdmin: async (_repoPath: string, rows: unknown[]) => rows
@@ -15,8 +12,7 @@ vi.mock('../../shared/git-worktree-admin', () => ({
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 import { listWorktreeGraph, WORKTREE_LIST_TIMEOUT_MS } from './worktree'
@@ -28,7 +24,6 @@ describe('listWorktreeGraph', () => {
   beforeEach(() => {
     gitExecFileAsyncMock.mockReset()
     gitExecFileSyncMock.mockReset()
-    translateWslOutputPathsMock.mockClear()
   })
 
   it('returns the worktree graph without sparse-checkout annotation probes', async () => {

@@ -187,8 +187,7 @@ describe('Ports panel forwards', () => {
   const ports = { localPort: 41_000, remotePort: 6768 }
   const environments = [
     { id: 'env-paired' },
-    { id: 'env-ssh', quirkydDeployment: { sshTargetId: 'box', sshTargetGeneration: 1, ...ports } },
-    { id: 'env-wsl', quirkydDeployment: { kind: 'wsl' as const, distro: 'Ubuntu', ...ports } }
+    { id: 'env-ssh', quirkydDeployment: { sshTargetId: 'box', sshTargetGeneration: 1, ...ports } }
   ]
   const onServer = (environmentId: string): PortsPanelHost => ({
     kind: 'endpoint',
@@ -198,7 +197,6 @@ describe('Ports panel forwards', () => {
   // #29153: a moved host's workspace is owned by its server, yet forwards still ride its SSH host.
   it.each<[string, PortsPanelHost, string | null]>([
     ['a workspace on a managed server reached over SSH', onServer('env-ssh'), 'box'],
-    ['a workspace on a managed WSL server', onServer('env-wsl'), null],
     ['a workspace on a paired server', onServer('env-paired'), null],
     ['a workspace on an unknown server', onServer('env-gone'), null],
     ['a local workspace', { kind: 'endpoint', target: { kind: 'local' } }, null],

@@ -57,7 +57,7 @@ describe('RuntimeGitSyncCommands admission', () => {
       resolveRuntimeGitTarget: async () => ({
         executionHostId: 'local',
         worktree,
-        localGitOptions: { wslDistro: 'Ubuntu' }
+        localGitOptions: {}
       }),
       getRuntimeSettings: () => ({}) as GlobalSettings
     })
@@ -72,7 +72,7 @@ describe('RuntimeGitSyncCommands admission', () => {
     await commands.fastForwardRuntimeGit('id:wt-1', pushTarget)
     await commands.commitRuntimeGit('id:wt-1', 'feat: prioritize user action')
 
-    const options = { admissionTier: 'interactive', wslDistro: 'Ubuntu' }
+    const options = { admissionTier: 'interactive' }
     expect(mocks.abortMerge).toHaveBeenCalledWith(worktree.path, options)
     expect(mocks.abortRebase).toHaveBeenCalledWith(worktree.path, options)
     expect(mocks.gitFetch).toHaveBeenCalledWith(worktree.path, pushTarget, options)

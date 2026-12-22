@@ -40,7 +40,7 @@ export function collectQuirkydMigrationSourceCatalog(
   return { repositories, projectGroups, folderWorkspaces }
 }
 
-export function collectProjectGroups(
+function collectProjectGroups(
   groups: ProjectGroup[],
   initialIds: ReadonlySet<string>
 ): ProjectGroup[] {

@@ -87,18 +87,13 @@ export function skillDeletePlacementSummary(plan: SkillDeletePlan): string | nul
   )
 }
 
-/**
- * Not `node:path`: the renderer may be showing a Windows host's paths from macOS,
- * so `dirname` would pick the wrong separator. Both separators are honoured, and
- * a root keeps its trailing one — `/SKILL.md` is `/`, `C:\SKILL.md` is `C:\`.
- */
+/** The renderer has no `node:path`; a root keeps its slash, so `/SKILL.md` is `/`. */
 function parentDirectory(path: string): string {
-  const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
-  if (index < 0) {
+  const index = path.lastIndexOf('/')
+  if (index === -1) {
     return path
   }
-  const isDriveRoot = index === 2 && path[1] === ':'
-  return index === 0 || isDriveRoot ? path.slice(0, index + 1) : path.slice(0, index)
+  return index === 0 ? '/' : path.slice(0, index)
 }
 
 /**

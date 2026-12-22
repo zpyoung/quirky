@@ -4,7 +4,7 @@
  *
  * Launches the built app (out/) against a synthetic userData fixture that
  * mimics a long-lived real profile (tens of thousands of Chromium cache
- * files — the documented pathological case for the win32 startup ACL grant),
+ * files),
  * parses `QUIRKY_STARTUP_DIAGNOSTICS=1` milestone lines from stderr, and
  * reports per-phase timings across iterations.
  *
@@ -57,7 +57,7 @@ function parseArgs(argv) {
     ghHangMs: 0,
     waitForEvent: 'did-finish-load',
     // How long the app stays alive after did-finish-load before the harness
-    // kills it. Raise to let background work (e.g. the async win32 ACL grant)
+    // kills it. Raise to let background work
     // complete the way it would in a real session.
     lingerMs: 500
   }
@@ -112,7 +112,7 @@ function parseArgs(argv) {
 
 /**
  * Build a userData tree shaped like a real long-lived profile. The file count
- * drives the win32 icacls walk cost; contents are irrelevant, so files are
+ * drives the profile walk cost; contents are irrelevant, so files are
  * tiny. Layout mirrors Chromium cache dirs plus a few Quirky-owned dirs.
  */
 function ensureFixture(fixtureDir, options) {
@@ -193,17 +193,9 @@ function writeGhShim(fixtureDir, ghHangMs) {
   const shimDir = join(fixtureDir, 'gh-shim')
   mkdirSync(shimDir, { recursive: true })
   const hangSeconds = Math.max(1, Math.ceil(ghHangMs / 1000))
-  if (process.platform === 'win32') {
-    // ping -n K waits K-1 seconds between K probes of localhost.
-    writeFileSync(
-      join(shimDir, 'gh.cmd'),
-      `@echo off\r\nping -n ${hangSeconds + 1} 127.0.0.1\r\nexit /b 1\r\n`
-    )
-  } else {
-    const shimPath = join(shimDir, 'gh')
-    writeFileSync(shimPath, `#!/bin/sh\nsleep ${hangSeconds}\nexit 1\n`)
-    spawnSync('chmod', ['+x', shimPath], { stdio: 'ignore' })
-  }
+  const shimPath = join(shimDir, 'gh')
+  writeFileSync(shimPath, `#!/bin/sh\nsleep ${hangSeconds}\nexit 1\n`)
+  spawnSync('chmod', ['+x', shimPath], { stdio: 'ignore' })
   return shimDir
 }
 
@@ -240,12 +232,6 @@ function buildLaunchEnvironment({ fixtureDir, githubRepos, ghShimDir }) {
 }
 
 function killProcessTree(proc) {
-  if (process.platform === 'win32') {
-    if (proc.exitCode === null && proc.signalCode === null) {
-      spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' })
-    }
-    return
-  }
   // Why the whole group and not just the child: Electron's helper processes
   // inherit the stderr pipe, so killing only the launcher leaves them holding it
   // open — the harness then never sees EOF and never exits after its last run.
@@ -297,7 +283,7 @@ function runIteration({ exe, timeoutMs, lingerMs, waitForEvent, launchEnv }) {
       stdio: ['ignore', 'ignore', 'pipe'],
       // Why: gives the launcher its own process group so teardown can reap every
       // Electron helper it spawned (see killProcessTree).
-      detached: process.platform !== 'win32'
+      detached: true
     })
     let finished = false
     let buffer = ''
@@ -308,7 +294,7 @@ function runIteration({ exe, timeoutMs, lingerMs, waitForEvent, launchEnv }) {
       finished = true
       clearTimeout(timer)
       // Keep the app alive briefly so trailing diagnostic lines (and, with
-      // --linger-ms raised, background work like the async ACL grant) finish.
+      // --linger-ms raised, background work) finish.
       setTimeout(() => {
         killProcessTree(child)
         resolvePromise({ outcome, events })

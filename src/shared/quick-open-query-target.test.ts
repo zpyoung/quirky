@@ -24,13 +24,7 @@ it.each([
   expect(parseQuickOpenQueryTarget(query)).toEqual({ pathQuery: query })
 })
 
-it.each([
-  '/home/app.ts',
-  'C:/src/app.ts',
-  'C:\\src\\app.ts',
-  '\\\\server\\share\\app.ts',
-  '//server/share/app.ts'
-])('recognizes an absolute path: %s', (path) => {
+it.each(['/home/app.ts', '//server/share/app.ts'])('recognizes an absolute path: %s', (path) => {
   expect(isQuickOpenAbsolutePath(path)).toBe(true)
 })
 

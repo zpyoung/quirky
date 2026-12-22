@@ -174,22 +174,8 @@ describe('readHookTrustEntries', () => {
     expect(result.get(key)).toEqual({ trustedHash: 'sha256:AAA', enabled: true })
   })
 
-  it('normalizes backslash block key to forward-slash at ingestion', () => {
-    // Why: normalize the Map key (backslash -> forward-slash) so computeTrustKey lookups match either encoding.
-    const original = [
-      '[hooks.state."C:\\\\foo\\\\hooks.json:pre_tool_use:0:0"]',
-      'enabled = true',
-      'trusted_hash = "sha256:WIN"',
-      ''
-    ].join('\n')
-    writeFileSync(configPath, original, 'utf-8')
-
-    const result = readHookTrustEntries(configPath)
-    expect(result.get('C:/foo/hooks.json:pre_tool_use:0:0')?.trustedHash).toBe('sha256:WIN')
-  })
-
   it('reads a literal-string hook table key', () => {
-    const rawKey = 'C:\\foo\\hooks.json:session_start:0:0'
+    const rawKey = '/home/u/foo/hooks.json:session_start:0:0'
     const original = [
       `[hooks.state.'${rawKey}']`,
       'enabled = false',
@@ -199,27 +185,10 @@ describe('readHookTrustEntries', () => {
     writeFileSync(configPath, original, 'utf-8')
 
     const result = readHookTrustEntries(configPath)
-    expect(result.get('C:/foo/hooks.json:session_start:0:0')).toEqual({
+    expect(result.get(rawKey)).toEqual({
       trustedHash: 'sha256:LITERAL',
       enabled: false
     })
-  })
-
-  it('supports case-insensitive lookups for Windows hook trust keys read from config', () => {
-    // Why: Codex and realpathSync.native can disagree on path casing, but lookups must still match.
-    const rawKey = 'C:\\Users\\rod\\AppData\\Roaming\\quirky\\hooks.json:session_start:0:0'
-    const lookupKey = 'C:/Users/Rod/AppData/Roaming/quirky/hooks.json:session_start:0:0'
-    const original = [
-      `[hooks.state.'${rawKey}']`,
-      'enabled = true',
-      'trusted_hash = "sha256:CASE"',
-      ''
-    ].join('\n')
-    writeFileSync(configPath, original, 'utf-8')
-
-    const result = readHookTrustEntries(configPath)
-
-    expect(result.get(lookupKey)).toEqual({ trustedHash: 'sha256:CASE', enabled: true })
   })
 
   it('keeps POSIX-shaped hook trust paths case-sensitive', () => {
@@ -243,35 +212,6 @@ describe('readHookTrustEntries', () => {
     const result = readHookTrustEntries(configPath)
 
     expect(result.get(upperKey)?.trustedHash).toBe('sha256:UPPER')
-    expect(result.get(lowerKey)?.trustedHash).toBe('sha256:LOWER')
-    expect(result.size).toBe(2)
-  })
-
-  it('keeps case-distinct WSL UNC hook paths distinct', () => {
-    // Why: \\wsl$\<distro> is case-insensitive but the Linux tail is not — don't fold two distinct sources.
-    const upperKey = '\\\\wsl$\\Ubuntu\\home\\u\\Repo\\hooks.json:session_start:0:0'
-    const lowerKey = '\\\\wsl$\\Ubuntu\\home\\u\\repo\\hooks.json:session_start:0:0'
-    writeFileSync(
-      configPath,
-      [
-        `[hooks.state.'${upperKey}']`,
-        'enabled = true',
-        'trusted_hash = "sha256:UPPER"',
-        '',
-        `[hooks.state.'${lowerKey}']`,
-        'enabled = true',
-        'trusted_hash = "sha256:LOWER"',
-        ''
-      ].join('\n'),
-      'utf-8'
-    )
-
-    const result = readHookTrustEntries(configPath)
-
-    // Same share, different-cased distro/separators still fold to one key.
-    expect(result.get('//WSL$/ubuntu/home/u/Repo/hooks.json:session_start:0:0')?.trustedHash).toBe(
-      'sha256:UPPER'
-    )
     expect(result.get(lowerKey)?.trustedHash).toBe('sha256:LOWER')
     expect(result.size).toBe(2)
   })

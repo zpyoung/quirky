@@ -1,10 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
-import {
-  isWindowsAbsolutePathLike,
-  relativePathInsideRoot
-} from '../../../../shared/cross-platform-path'
+import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 import {
   restoreRecentlyClosedTabPosition,
   type RecentlyClosedTabPosition
@@ -91,11 +88,9 @@ export function remapClosedTerminalTabSnapshotCwds(
     if (!relative) {
       return { ...snapshot, startupCwd: newWorktreePath }
     }
-    const useBackslash =
-      isWindowsAbsolutePathLike(newWorktreePath) && newWorktreePath.includes('\\')
-    const separator = useBackslash ? '\\' : '/'
+    const separator = '/'
     const base = newWorktreePath.replace(/[\\/]+$/g, '')
-    const suffix = useBackslash ? relative.replace(/\//g, '\\') : relative
+    const suffix = relative
     return { ...snapshot, startupCwd: `${base}${separator}${suffix}` }
   })
 }

@@ -10,9 +10,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (signal.aborted) {
       return
     }
-    const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration
-    const codexHome = await this.resolveCodexHome(codexTarget)
+    const codexHome = await this.resolveCodexHome()
     // Why: return before the "fetching" mark — a skipped cycle never settles it (#STA-4422).
     if (codexHome.skip) {
       if (
@@ -24,7 +23,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
     const codexHomePath = codexHome.homePath
-    const codexProvenance = this.getCodexProvenance(codexTarget, codexHomePath)
+    const codexProvenance = this.getCodexProvenance(codexHomePath)
     const previousState = this.state
 
     this.updateState({
@@ -32,18 +31,11 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       codex: this.withFetchingStatus(previousState.codex, 'codex')
     })
 
-    const missingWslCodexHome = codexHomePath
-      ? null
-      : this.getMissingWslCodexHomeResult(codexTarget)
-    const codex = await (
-      missingWslCodexHome
-        ? Promise.resolve(missingWslCodexHome)
-        : fetchCodexRateLimits({
-            codexHomePath,
-            networkProxySettings: this.networkProxySettingsResolver?.(),
-            signal
-          })
-    ).catch((err): ProviderRateLimits => ({
+    const codex = await fetchCodexRateLimits({
+      codexHomePath,
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      signal
+    }).catch((err): ProviderRateLimits => ({
       provider: 'codex',
       session: null,
       weekly: null,
@@ -56,7 +48,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
 
-    const latestCodexHome = await this.resolveCodexHome(codexTarget)
+    const latestCodexHome = await this.resolveCodexHome()
     if (latestCodexHome.skip && codexGeneration === this.codexFetchGeneration) {
       this.updateState({
         ...this.state,
@@ -67,7 +59,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const shouldApplyCodex =
       !latestCodexHome.skip &&
       codexGeneration === this.codexFetchGeneration &&
-      codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
+      codexProvenance === this.getCodexProvenance(latestCodexHome.homePath)
 
     if (shouldApplyCodex) {
       this.trackActiveFailureStreak('codex', codex)
@@ -89,14 +81,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (!options?.force && this.shouldSkipAutomatedClaudeFetch(this.state.claude)) {
       return
     }
-    const claudeTarget = this.claudeFetchTarget
     // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
-    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
+    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.()
     if (signal.aborted || claudeGeneration !== this.claudeFetchGeneration) {
       return
     }
-    this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
+    this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration)
     // Keep attribution ready even when OAuth requests are prohibited.
     if (!this.claudeOAuthUsageEnabled) {
       this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
@@ -129,15 +120,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
 
-    const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
+    const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.()
     if (signal.aborted) {
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
     const shouldApplyClaude =
-      claudeGeneration === this.claudeFetchGeneration &&
-      claudeProvenance === latestClaudeProvenance &&
-      this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
+      claudeGeneration === this.claudeFetchGeneration && claudeProvenance === latestClaudeProvenance
 
     if (shouldApplyClaude) {
       this.trackActiveFailureStreak('claude', claude)

@@ -1,3 +1,4 @@
+import { removeTreeSync } from '../../shared/tree-removal'
 import {
   existsSync,
   mkdirSync,
@@ -12,7 +13,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { runProcess, runProcessSync, spawnProcess } from '@quirky/process-host'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
 import { getCursorHookResponse } from './hook-events'
 import { CursorHookService } from './hook-service'
 
@@ -22,18 +22,13 @@ vi.mock('node:os', async (importOriginal) => ({
   homedir: homeMock
 }))
 
-const shells =
-  process.platform === 'win32'
-    ? []
-    : ['sh', 'bash', 'zsh', 'dash', 'fish', 'nu'].flatMap((name) => {
-        const path = runProcessSync({
-          program: '/bin/sh',
-          args: ['-c', 'command -v "$1"', 'shell-lookup', name]
-        }).stdout.trim()
-        return path
-          ? [{ name, path, args: name === 'nu' ? ['--no-config-file', '-c'] : ['-c'] }]
-          : []
-      })
+const shells = ['sh', 'bash', 'zsh', 'dash', 'fish', 'nu'].flatMap((name) => {
+  const path = runProcessSync({
+    program: '/bin/sh',
+    args: ['-c', 'command -v "$1"', 'shell-lookup', name]
+  }).stdout.trim()
+  return path ? [{ name, path, args: name === 'nu' ? ['--no-config-file', '-c'] : ['-c'] }] : []
+})
 
 const configSchema = z.object({
   hooks: z.record(z.string(), z.array(z.object({ command: z.string() })))
@@ -42,7 +37,7 @@ const hostileLiteral =
   'space \' " $QUIRKY_TEST_EXPAND $(touch injected) `touch backtick-injected` \\'
 const payload = JSON.stringify({ text: `漢字😀${'x'.repeat(256 * 1024)}` })
 
-describe.skipIf(process.platform === 'win32')('local Cursor hooks through login shells', () => {
+describe.skipIf(false)('local Cursor hooks through login shells', () => {
   let fixture: string
   let scriptPath: string
   let command: string

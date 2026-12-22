@@ -7,9 +7,6 @@ const { listRepoWorktreesMock } = vi.hoisted(() => ({ listRepoWorktreesMock: vi.
 vi.mock('../../../repo-worktrees', () => ({
   listRepoWorktreesForDetectedScan: listRepoWorktreesMock
 }))
-vi.mock('../../../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: () => ({})
-}))
 vi.mock('../../registered-worktree-roots-cache', () => ({
   getRegisteredWorktreeRootsRevision: () => 1,
   registerWorktreeRootsForRepo: vi.fn()

@@ -31,11 +31,7 @@ vi.mock('./gh-utils', () => ({
       ? getOwnerRepoMock(repoPath, connectionId, localGitOptions)
       : Promise.resolve(null),
   resolveIssueSource: vi.fn(),
-  ghRepoExecOptions: vi.fn((context) =>
-    context.connectionId
-      ? {}
-      : { cwd: context.repoPath, ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}) }
-  ),
+  ghRepoExecOptions: vi.fn((context) => (context.connectionId ? {} : { cwd: context.repoPath })),
   githubRepoContext: vi.fn((repoPath, connectionId, localGitOptions) => ({
     repoPath,
     connectionId: connectionId ?? null,
@@ -114,27 +110,6 @@ describe('setPRFileViewed', () => {
 
     const args = ghExecFileAsyncMock.mock.calls[0][0]
     expect(args.find((arg: string) => arg.startsWith('query='))).toContain('unmarkFileAsViewed')
-  })
-
-  it('routes local WSL file-viewed mutations through the selected distro', async () => {
-    ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '{}' })
-
-    await expect(
-      setPRFileViewed({
-        repoPath: '/repo-root',
-        connectionId: null,
-        localGitOptions: { wslDistro: 'Ubuntu' },
-        pullRequestId: 'PR_kwDO123',
-        path: 'src/app.ts',
-        viewed: true
-      })
-    ).resolves.toBe(true)
-
-    expect(ghExecFileAsyncMock.mock.calls[0][1]).toEqual({
-      cwd: '/repo-root',
-      host: 'github.com',
-      wslDistro: 'Ubuntu'
-    })
   })
 
   it('routes SSH-backed GitHub Enterprise file-viewed mutations to the Enterprise host', async () => {

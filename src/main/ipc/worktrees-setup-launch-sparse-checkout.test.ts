@@ -117,8 +117,6 @@ describe('registerWorktreeHandlers', () => {
       '/workspace/improve-dashboard',
       'pnpm worktree:setup',
       undefined,
-      undefined,
-      undefined,
       null
     )
     expect(result).toMatchObject({
@@ -171,8 +169,6 @@ describe('registerWorktreeHandlers', () => {
       expect.objectContaining({ id: 'repo-1' }),
       '/workspace/improve-dashboard',
       'pnpm worktree:setup # worktree',
-      undefined,
-      undefined,
       undefined,
       null
     )
@@ -357,7 +353,7 @@ describe('registerWorktreeHandlers', () => {
     expect(addWorktreeMock).not.toHaveBeenCalled()
   })
 
-  it.each(['/Users/me/repo/packages/web', 'C:\\repo\\packages\\web', '\\\\server\\share\\repo'])(
+  it.each(['/Users/me/repo/packages/web', '\\\\server\\share\\repo'])(
     'rejects absolute sparse checkout directory before normalization: %s',
     async (directory) => {
       await expect(

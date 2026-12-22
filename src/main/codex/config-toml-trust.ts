@@ -6,15 +6,12 @@ import {
   computeCodexTrustKey,
   getExplicitHomeCodexHookSourcePath,
   normalizeCodexHookTrustLookupKey,
-  normalizeCodexTrustProjectPath,
-  normalizeCodexTrustProjectRevocationPath,
   normalizeCodexTrustSourcePath,
   parseCodexTrustKey
 } from './codex-trust-identity'
 import { writeTomlConfigAtomically } from './config-toml-atomic-write'
 import { findAllHookTrustBlocks } from './config-toml-hook-trust-blocks'
 import {
-  getTrustKeyWriteVariants,
   moveHookTrustContent,
   readHookTrustBlockTexts,
   removeHookTrustContent,
@@ -87,16 +84,8 @@ export function normalizeCodexHookSourcePath(sourcePath: string): string {
   return normalizeCodexTrustSourcePath(sourcePath)
 }
 
-export function normalizeCodexProjectPathForLookup(projectPath: string): string {
-  return normalizeCodexTrustProjectPath(projectPath)
-}
-
 export function codexHookSourcePathsEqual(left: string, right: string): boolean {
   return codexTrustSourcePathsEqual(left, right)
-}
-
-export function normalizeCodexProjectPathForRevocationLookup(projectPath: string): string {
-  return normalizeCodexTrustProjectRevocationPath(projectPath)
 }
 
 export function parseTrustKey(key: string): {
@@ -284,9 +273,8 @@ export function readHookTrustEntries(configPath: string): Map<string, CodexHookT
 }
 
 /**
- * Whether config.toml holds an approval key under every spelling Quirky writes,
- * as written: Codex on Windows reads only the backslash one, so a lookup that
- * folds separators would count a forward-slash table alone as approved.
+ * Whether config.toml holds an approval key exactly as Quirky writes it: Codex reads
+ * the key as written, so a lookup that normalizes paths could overstate approval.
  */
 export function readHookTrustKeySpellings(configPath: string): (key: string) => boolean {
   const written = new Set(
@@ -294,7 +282,7 @@ export function readHookTrustKeySpellings(configPath: string): (key: string) => 
       ? findAllHookTrustBlocks(readTomlFile(configPath)).map(({ key }) => key)
       : []
   )
-  return (key) => getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
+  return (key) => written.has(key)
 }
 
 export function readHookTrustEntriesFromContent(content: string): Map<string, CodexHookTrustState> {

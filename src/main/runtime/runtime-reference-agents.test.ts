@@ -228,14 +228,4 @@ describe('reference agent discovery', () => {
       'term_exact'
     ])
   })
-
-  it('does not claim authority over WSL or remote native records', () => {
-    const record = agentSessionRecordFixture()
-    record.location.wslDistro = 'Ubuntu'
-    const candidate = createReferenceAgentIndex(runtime([]), null, sessionStore([record])).get(
-      'local|workspace-1'
-    )?.[0]
-    expect(candidate?.liveness).toBe('unverifiable')
-    expect(candidate).not.toHaveProperty('mailbox')
-  })
 })

@@ -11,8 +11,6 @@ import { RESET_TERMINAL_CURSOR_STYLE } from '../../../../../shared/terminal-mode
 import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-structural-replay-coordinator'
 import { makePaneKey } from '../../../../../shared/stable-pane-id'
-import type { AgentType } from '../../../../../shared/agent-status-types'
-import { resolveCommittedTitleAgentType } from '@/lib/pane-agent-evidence'
 
 import { shouldWritePtyOutputForeground } from './foreground-output-scan'
 import { exposeE2eTerminalPtyOutputDebug } from './e2e-terminal-pty-harness'
@@ -96,15 +94,10 @@ export function connectPanePty(
     !session.wasAgentTaskCompleteTrackingEnabled
   session.wasAgentTaskCompleteOsNotificationEnabled = isAgentTaskCompleteNotificationEnabled()
   session.reattachIdleAgentCursorResetTimer = null
-  session.shiftEnterReconfirmTimer = null
-  session.synchronizedForegroundOutputActive = false
-  // Why: carries up to one marker-length-1 of trailing bytes so a ConPTY-split DEC 2026 marker is still detected (#8754).
-  session.synchronizedForegroundMarkerTail = ''
+  // Why: carries up to one marker-length-1 of trailing bytes so a DEC 2026 marker split across chunks is still detected (#8754).
   // Why: tracks the keystroke proximity captured when the current synchronized
   // foreground frame opened, so a split end marker that lands after the redraw
   // window still drains on the fast path instead of the 1s coalesce fallback.
-  session.synchronizedForegroundFrameInteractive = false
-  session.synchronizedForegroundInteractivePresentPending = false
   session.suppressStructuralReplayPtyResize = false
   // Why: hidden-delivery gate sync is wired up alongside the deferred PTY
   // output plumbing inside the connect frame; lifecycle hooks (visibility
@@ -117,15 +110,6 @@ export function connectPanePty(
   session.remoteOutputGatedPtyId = null
   session.remoteOutputFactConsumerPtyId = null
   session.suppressViewportClaimTerminalResize = false
-  session.suppressNativeWindowsIdleCodexFocusReports = false
-  session.setFocusReportSuppressionForAgentCompletion = (
-    title: string | undefined,
-    agentType: AgentType | undefined
-  ): void => {
-    const titleAgentType = resolveCommittedTitleAgentType(title ?? '')
-    session.suppressNativeWindowsIdleCodexFocusReports =
-      agentType && agentType !== 'unknown' ? agentType === 'codex' : titleAgentType === 'codex'
-  }
   // Why: idle callbacks are registered before the deferred PTY output plumbing
   // exists. Start with the shared scheduler, then switch to the PTY writer
   // so hidden-tab resets keep backlog-recovery callbacks and byte order.

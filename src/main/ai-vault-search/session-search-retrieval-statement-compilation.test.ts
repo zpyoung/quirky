@@ -23,7 +23,7 @@ async function seededRetrieval(): Promise<SessionSearchRetrieval> {
     addSyntheticSession(harness.db, {
       id,
       agent: id % 2 === 0 ? 'claude' : 'codex',
-      cwd: id % 3 === 0 ? null : 'C:\\Work\\App',
+      cwd: id % 3 === 0 ? null : '/srv/work/app',
       text: 'needle'
     })
   }
@@ -32,7 +32,7 @@ async function seededRetrieval(): Promise<SessionSearchRetrieval> {
       `UPDATE sessions SET codex_home = ?, branch = ?, created_at = ?,
        content_hash = ?, content_hash_count = ? WHERE id = ?`
     )
-    .run('C:\\Accounts\\primary', 'feature', '2026-08-01T00:00:00.000Z', 'hash', 8, 2)
+    .run('/srv/accounts/primary', 'feature', '2026-08-01T00:00:00.000Z', 'hash', 8, 2)
   return new SessionSearchRetrieval(harness.db)
 }
 

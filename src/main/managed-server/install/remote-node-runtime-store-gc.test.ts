@@ -135,7 +135,7 @@ describe('parseRuntimeStoreInventory', () => {
   })
 })
 
-const posixOnly = process.platform === 'win32' ? describe.skip : describe
+const posixOnly = describe
 
 posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
   let home: string
@@ -340,7 +340,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
 
   it('is inert when the store does not exist', async () => {
     rmSync(join(root, 'runtimes'), { recursive: true })
-    const out = execFileSync('/bin/sh', ['-c', runtimeStoreInventoryCommand(host, home)], {
+    const out = execFileSync('/bin/sh', ['-c', runtimeStoreInventoryCommand(home)], {
       encoding: 'utf8'
     })
     expect(parseRuntimeStoreInventory(out)?.entries).toEqual([])

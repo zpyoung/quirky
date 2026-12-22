@@ -95,9 +95,8 @@ async function resolveWorkspaceCleanupActivityAt(
   return Math.max(persistedActivityAt, await filesystemActivity)
 }
 
-// Why: best-effort only. Win32 stat over \\wsl.localhost (9P) can falsely
-// report ENOENT (see wslUncDirectoryExistsAsync), so a failed stat degrades to the
-// persisted activity timestamp instead of blocking or mislabeling the row.
+// Why: best-effort only. A failed stat degrades to the persisted activity timestamp instead of
+// blocking or mislabeling the row.
 async function getNewestLocalWorktreeActivityAt(
   worktreePath: string,
   statPath: StatPath,
@@ -177,9 +176,7 @@ async function readLocalWorktreeGitDir(
       return null
     }
     // Why: linked worktrees keep mutable git state outside the worktree; the
-    // pointer file mtime alone can miss recent external commits. The pointer is
-    // written in the namespace of the git that wrote it, which on Windows may
-    // be a WSL guest spelling that Win32 stat cannot follow.
+    // pointer file mtime alone can miss recent external commits.
     return resolveGitMetadataPath(worktreePath, gitDir)
   } catch {
     return null

@@ -9,7 +9,7 @@ import {
   type LoginShellHarness
 } from './structured-session-login-shell-test-harness'
 
-describe.runIf(process.platform !== 'win32')('a structured session in a zsh login shell', () => {
+describe.runIf(true)('a structured session in a zsh login shell', () => {
   let harness: LoginShellHarness
 
   beforeEach(() => {

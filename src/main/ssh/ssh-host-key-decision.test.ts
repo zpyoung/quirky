@@ -273,7 +273,7 @@ describe('deciding what to do with a presented host key', () => {
   })
 
   // By product decision: ssh warns and treats the host as unknown rather than refusing, and
-  // refusing breaks an ordinary offline Windows laptop whose OneDrive-backed known_hosts is a cloud
+  // refusing breaks an ordinary offline laptop whose cloud-synced known_hosts is a cloud
   // placeholder — while blaming a config file that is fine. We connect as ssh does, but write
   // nothing, so a first contact we could not check never becomes durable trust.
   describe('an unreadable known_hosts file', () => {

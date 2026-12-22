@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { killStaleDaemon } from './daemon-stale-kill'
 
-describe.skipIf(process.platform === 'win32')('killStaleDaemon endpoint entries', () => {
+describe.skipIf(false)('killStaleDaemon endpoint entries', () => {
   let dir: string
   let socketPath: string
 

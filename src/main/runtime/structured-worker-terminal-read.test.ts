@@ -41,7 +41,7 @@ function installHost(options: {
         getRecord: (sessionId: string) =>
           ({
             sessionId,
-            location: { executionHostId: 'local', wslDistro: null },
+            location: { executionHostId: 'local' },
             lease: { ...lease, runtimeFence: 1, deathEvidence: null }
           }) as unknown as AgentSessionRecord
       }

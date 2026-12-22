@@ -78,7 +78,7 @@ absence without exposing the key in diagnostics. There is no runtime setting for
 question out of shadow mode.
 
 Enabling access permits sending bounded objective, plan, validated report, and relevant ledger
-projections to the external API. Only local desktop watchers participate; SSH, WSL and runtime-owned
+projections to the external API. Only local desktop watchers participate; SSH and runtime-owned
 watchers record an explicit remote-host absence without reading the credentials or calling the API.
 This supports both Git and folder objectives.
 

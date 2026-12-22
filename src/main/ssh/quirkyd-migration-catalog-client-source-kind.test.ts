@@ -54,15 +54,9 @@ function sshManifest(): QuirkydMigrationManifest {
   return { ...unsigned, manifestSha256: computeQuirkydMigrationManifestSha256(unsigned) }
 }
 
-/** A WSL source, or any other `kind` as a newer or confused peer could put on the wire. */
+/** A manifest with any `kind` as a newer or confused peer could put on the wire. */
 function manifestOfKind(kind: string): QuirkydMigrationManifest {
-  const source: QuirkydMigrationManifest['source'] = {
-    kind: 'local-wsl',
-    distro: 'Ubuntu',
-    scopeRepoIds: [],
-    scopeFolderWorkspaceIds: [],
-    generation: 1
-  }
+  const { source } = sshManifest()
   Object.assign(source, { kind })
   return { ...sshManifest(), source }
 }
@@ -96,15 +90,6 @@ describe('quirkyd migration source-kind capability gate', () => {
       QUIRKYD_MIGRATION_DESTINATION_SOURCE_KIND_UNSUPPORTED
     )
     expect(sendRequest).not.toHaveBeenCalled()
-  })
-
-  it.each(OPERATIONS)('sends a WSL manifest once the destination advertises it', async (op) => {
-    status.capabilities = [
-      QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
-      QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY
-    ]
-    await expect(op(pairingCode, manifestOfKind('local-wsl'))).rejects.toThrow('sent')
-    expect(sendRequest).toHaveBeenCalledTimes(1)
   })
 
   it.each(['ssh-relay', 'wsl', ''])(

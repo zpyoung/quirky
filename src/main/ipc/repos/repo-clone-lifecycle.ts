@@ -8,7 +8,7 @@ import type { Repo } from '../../../shared/repo-types'
 import { isFolderRepo } from '../../../shared/repo-kind'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/constants'
 import { getGitCloneFailureMessage } from '../../../shared/git-clone-failure-message'
-import { gitSpawnAfterWindowsEnvironmentReady, promptGuardGitEnv } from '../../git/runner'
+import { gitSpawnWithNetworkPolicy, promptGuardGitEnv } from '../../git/runner'
 import { reuseSavedCloneTarget } from '../../git/saved-clone-target'
 import { getRepoName } from '../../git/repo'
 import { resolveCreatePathAlias } from '../../worktree-create-in-flight'
@@ -136,7 +136,7 @@ export function registerRepoCloneHandlers(mainWindow: BrowserWindow, store: Stor
         await pendingAbortCleanupByPath.get(clonePathKey)
         const cloneMetadataRef: { current: ActiveCloneMetadata | null } = { current: null }
         let claimedTarget: ClaimedCloneTarget
-        let proc: Awaited<ReturnType<typeof gitSpawnAfterWindowsEnvironmentReady>>
+        let proc: Awaited<ReturnType<typeof gitSpawnWithNetworkPolicy>>
         // Why: registered before the saved-project check so Cancel also stops that git read.
         const pendingController = new AbortController()
         pendingLocalCloneControllers.add(pendingController)
@@ -159,14 +159,13 @@ export function registerRepoCloneHandlers(mainWindow: BrowserWindow, store: Stor
           // Why: spawn (not execFile) avoids the maxBuffer limit — clone progress on stderr can exceed Node's 1 MB default.
           // Why: --progress forces git to emit progress even when stderr isn't a TTY.
           try {
-            // Why: use the parent destination as cwd so the runner detects a WSL path and routes through wsl.exe.
             // Why: '--' isolates the URL so a malicious URL can't be read as git flags (command injection).
-            proc = await gitSpawnAfterWindowsEnvironmentReady(
+            proc = await gitSpawnWithNetworkPolicy(
               ['clone', '--progress', '--', args.url, clonePath],
               {
                 cwd: args.destination,
                 admissionTier: 'interactive',
-                // Why: without this, an auth-needing clone pops Git Credential Manager's OAuth window on Windows, unclosable in a restricted env (issue #7652).
+                // Why: without this, an auth-needing clone pops Git Credential Manager's OAuth window, unclosable in a restricted env (issue #7652).
                 env: promptGuardGitEnv(),
                 signal: pendingController.signal,
                 stdio: ['ignore', 'ignore', 'pipe']

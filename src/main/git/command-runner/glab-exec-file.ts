@@ -16,7 +16,6 @@ const DEFAULT_GLAB_EXEC_TIMEOUT_MS = 30_000
 
 export type GlabExecOptions = Omit<GitExecOptions, 'cwd'> & {
   cwd?: string
-  wslDistro?: string
   idempotent?: boolean
 }
 

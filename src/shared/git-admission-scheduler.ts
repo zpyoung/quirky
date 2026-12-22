@@ -1,4 +1,3 @@
-import { uncRouteKey } from './wsl-paths'
 import { classifyGitCommand } from './git-command-classification'
 import { GitAdmissionWaiterQueue } from './git-admission-waiter-queue'
 import {
@@ -25,15 +24,8 @@ export {
   GIT_ADMISSION_AGING_MS,
   MAX_GIT_CHILDREN,
   NETWORK_CAP,
-  NETWORK_HEADROOM,
-  ROUTE_CAP,
-  ROUTE_HEADROOM
+  NETWORK_HEADROOM
 } from './git-admission-state'
-
-function routeKey(request: GitAdmissionRequest): string | null {
-  const distro = request.wslDistro?.trim().toLowerCase()
-  return distro ? `wsl:${distro}` : uncRouteKey(request.cwd)
-}
 
 export class GitAdmissionScheduler {
   private readonly config: AdmissionSchedulerConfig
@@ -52,14 +44,13 @@ export class GitAdmissionScheduler {
       return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
     }
     const enqueuedAt = this.config.now()
-    const { admissionClass, route, budgetKeys } = this.resolveBudgets(request)
+    const { admissionClass, budgetKeys } = this.resolveBudgets(request)
     return new Promise<GitAdmissionGrant>((resolve, reject) => {
       const waiter: AdmissionWaiter = {
         id: this.nextWaiterId++,
         args: request.args,
         tier: request.tier ?? 'status',
         admissionClass,
-        route,
         enqueuedAt,
         budgetKeys,
         signal: request.signal,
@@ -69,7 +60,6 @@ export class GitAdmissionScheduler {
         onAbort: () => this.abort(waiter)
       }
       this.waiters.enqueue(waiter)
-      this.refreshRouteEligibility(admissionClass, route)
       request.signal?.addEventListener('abort', waiter.onAbort, { once: true })
       if (request.signal?.aborted) {
         this.abort(waiter)
@@ -87,13 +77,11 @@ export class GitAdmissionScheduler {
     queued: number
     queuedWaiters: { id: number; args: readonly string[]; tier: AdmissionWaiter['tier'] }[]
     budgets: Record<string, { baseUsed: number; headroomUsed: number }>
-    candidateCount: number
   } {
     const queuedWaiters = this.waiters.snapshot()
     return {
       queued: this.waiters.count,
       queuedWaiters: queuedWaiters.map(({ id, args, tier }) => ({ id, args, tier })),
-      candidateCount: this.waiters.candidateCountForTests,
       budgets: Object.fromEntries(
         [...this.budgets].map(([key, budget]) => [
           key,
@@ -105,21 +93,13 @@ export class GitAdmissionScheduler {
 
   private resolveBudgets(request: GitAdmissionRequest): {
     admissionClass: AdmissionClass
-    route: string | null
     budgetKeys: readonly string[]
   } {
     const admissionClass =
       request.admissionClass ??
       (classifyGitCommand(request.args) === 'network' ? 'network' : 'general')
-    const route = routeKey(request)
-    const keys: string[] = [admissionClass]
-    if (route) {
-      keys.push(`route:${admissionClass}:${route}`)
-    }
-    for (const key of keys) {
-      this.ensureBudget(key)
-    }
-    return { admissionClass, route, budgetKeys: keys }
+    this.ensureBudget(admissionClass)
+    return { admissionClass, budgetKeys: [admissionClass] }
   }
 
   private ensureBudget(key: string): AdmissionBudget {
@@ -127,24 +107,19 @@ export class GitAdmissionScheduler {
     if (budget) {
       return budget
     }
-    const isRoute = key.startsWith('route:')
     const isNetwork = key === 'network'
     const isCheckout = key === 'checkout'
     budget = {
-      baseCapacity: isRoute
-        ? this.config.routeCap
-        : isNetwork
-          ? this.config.networkCap
-          : isCheckout
-            ? this.config.checkoutCap
-            : this.config.generalCap,
-      headroomCapacity: isRoute
-        ? this.config.routeHeadroom
-        : isNetwork
-          ? this.config.networkHeadroom
-          : isCheckout
-            ? this.config.checkoutHeadroom
-            : this.config.generalHeadroom,
+      baseCapacity: isNetwork
+        ? this.config.networkCap
+        : isCheckout
+          ? this.config.checkoutCap
+          : this.config.generalCap,
+      headroomCapacity: isNetwork
+        ? this.config.networkHeadroom
+        : isCheckout
+          ? this.config.checkoutHeadroom
+          : this.config.generalHeadroom,
       baseUsed: 0,
       headroomUsed: 0
     }
@@ -205,7 +180,6 @@ export class GitAdmissionScheduler {
         budget.headroomUsed += 1
       }
     }
-    this.refreshRouteEligibility(waiter.admissionClass, waiter.route)
     this.waiters.dequeue(waiter)
     const queueWaitMs = Math.max(0, now - waiter.enqueuedAt)
     this.publishEvent(waiter, slotKind, 'grant', queueWaitMs)
@@ -241,9 +215,7 @@ export class GitAdmissionScheduler {
           budget.headroomUsed -= 1
         }
       }
-      this.refreshRouteEligibility(waiter.admissionClass, waiter.route)
       this.publishEvent(waiter, slotKind, 'release', queueWaitMs)
-      this.pruneRouteBudgets(waiter.budgetKeys)
       this.drain(waiter.admissionClass)
     }
   }
@@ -264,7 +236,6 @@ export class GitAdmissionScheduler {
     waiter.signal?.removeEventListener('abort', waiter.onAbort)
     if (wasQueued) {
       this.waiters.dequeue(waiter)
-      this.pruneRouteBudgets(waiter.budgetKeys)
     }
     waiter.reject(new DOMException('The operation was aborted.', 'AbortError'))
   }
@@ -283,30 +254,5 @@ export class GitAdmissionScheduler {
       queued: this.waiters.count,
       budgets: this.budgets
     })
-  }
-
-  private pruneRouteBudgets(keys: readonly string[]): void {
-    for (const key of keys) {
-      const budget = this.budgets.get(key)
-      if (
-        budget &&
-        key.startsWith('route:') &&
-        budget.baseUsed === 0 &&
-        budget.headroomUsed === 0 &&
-        !this.waiters.hasBudget(key)
-      ) {
-        this.budgets.delete(key)
-      }
-    }
-  }
-
-  private refreshRouteEligibility(admissionClass: AdmissionClass, route: string | null): void {
-    const budget = route ? this.ensureBudget(`route:${admissionClass}:${route}`) : null
-    this.waiters.updateRouteEligibility(
-      admissionClass,
-      route,
-      !budget || budget.baseUsed < budget.baseCapacity,
-      !budget || budget.headroomUsed < budget.headroomCapacity
-    )
   }
 }

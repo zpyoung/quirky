@@ -32,7 +32,7 @@ describe('daemon automatic-work resume', () => {
       JSON.stringify({
         schemaVersion: 1,
         boot: {
-          bootTimeMs: process.platform === 'win32' ? null : Date.now() - uptime() * 1000,
+          bootTimeMs: Date.now() - uptime() * 1000,
           bootId: null
         },
         state: 'running',
@@ -60,18 +60,12 @@ describe('daemon automatic-work resume', () => {
     const resumed = await client.request<Record<string, unknown>>('resumeAutomaticWork', undefined)
     const after = await client.request<{ mode: { kind: string } }>('automaticWorkStatus', undefined)
 
-    // Windows cannot tell a new boot from the same one, so it never pauses (Fast Startup).
-    if (process.platform === 'win32') {
-      expect(before.mode).toEqual({ kind: 'normal' })
-      expect(resumed).toMatchObject({ cleared: null })
-    } else {
-      expect(before.mode).toMatchObject({ kind: 'paused', reason: 'unclean_host_death' })
-      expect(resumed).toMatchObject({
-        admission: 'enforce',
-        mode: { kind: 'normal' },
-        cleared: { kind: 'paused', reason: 'unclean_host_death' }
-      })
-    }
+    expect(before.mode).toMatchObject({ kind: 'paused', reason: 'unclean_host_death' })
+    expect(resumed).toMatchObject({
+      admission: 'enforce',
+      mode: { kind: 'normal' },
+      cleared: { kind: 'paused', reason: 'unclean_host_death' }
+    })
     expect(after.mode).toEqual({ kind: 'normal' })
   })
 

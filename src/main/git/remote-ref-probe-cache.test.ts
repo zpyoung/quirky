@@ -57,7 +57,7 @@ describe('remote ref probe cache (P1-D)', () => {
     expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
 
     // A remote added after the miss is only visible once the negative expires;
-    // nothing here watches .git/config, and SSH/WSL repos have no file to watch.
+    // nothing here watches .git/config, and SSH repos have no file to watch.
     gitExecFileAsyncMock.mockResolvedValue({ stdout: 'git@example.com:team/repo.git\n' })
     vi.setSystemTime(1_000_000 + NEGATIVE_ENTRY_TTL_MS + 1)
 

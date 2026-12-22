@@ -240,31 +240,6 @@ describe('web rate limits and accounts preload API', () => {
     })
   })
 
-  it('selects a WSL Codex lane through the targeted RPC so the host lane is untouched', async () => {
-    const selected = snapshot(null).codex
-    callResults['accounts.selectCodexForTarget'] = selected
-    const { api } = await install()
-
-    await expect(
-      api.codexAccounts.select({ accountId: null, runtime: 'wsl', wslDistro: 'Ubuntu' })
-    ).resolves.toEqual(selected)
-    expect(calls).toContainEqual({
-      method: 'accounts.selectCodexForTarget',
-      params: { accountId: null, target: { runtime: 'wsl', wslDistro: 'Ubuntu' } }
-    })
-    expect(calls.some((call) => call.method === 'accounts.selectCodex')).toBe(false)
-  })
-
-  it('refuses a WSL Claude system-default switch instead of clearing the host lane', async () => {
-    callResults['accounts.selectClaude'] = snapshot(null).claude
-    const { api } = await install()
-
-    await expect(
-      api.claudeAccounts.select({ accountId: null, runtime: 'wsl', wslDistro: 'Ubuntu' })
-    ).rejects.toThrow(/desktop app/)
-    expect(calls.some((call) => call.method === 'accounts.selectClaude')).toBe(false)
-  })
-
   it('reopens the usage stream after a manual disconnect is lifted', async () => {
     const { api } = await install()
     const session = await import('./preload-api/web-runtime-session')

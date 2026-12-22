@@ -43,7 +43,7 @@ export function assemblePtySpawnEnvDeletions(input: {
   codexResumeHomeSelected: boolean
   settings: GlobalSettings | undefined
 }): { env: Record<string, string> | undefined; envToDelete: string[] } {
-  // Why here: every provider (local, daemon, SSH relay, WSL) spawns from this env.
+  // Why here: every provider (local, daemon, SSH relay) spawns from this env.
   const env = withCodexTerminalServerIsolationEnv(input.env, input.settings)
   let envToDelete =
     mergePtyEnvDeletions(
@@ -51,7 +51,7 @@ export function assemblePtySpawnEnvDeletions(input: {
       // Persistent daemons and older SSH hosts must not resurrect a parent Pi's ownership.
       PI_PROCESS_OWNER_ENV_KEYS,
       input.agentTeamsEnvToDelete,
-      // Why: disable old hosts without removing QUIRKY_REAL_* while their Windows shim remains on PATH.
+      // Why: disable old hosts without removing QUIRKY_REAL_* while their shim remains on PATH.
       input.isDaemonHostSpawn || input.connectionId ? LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS : [],
       input.isDaemonHostSpawn ? getInheritedAgentHookEnvKeysToDelete(env) : [],
       // The daemon must judge its own inherited value; main may have a different config.
@@ -91,13 +91,10 @@ export type PtySpawnLaunchOptionsInput = {
   envToDelete: string[]
   launchCommand: string | undefined
   cwd: string | undefined
-  /** Window only: the renderer validated cwd; a daemon re-validates it in its own process. */
-  prevalidatedCwd?: string
   isDaemonHostSpawn: boolean
   preAdoptedStablePane: boolean
   isNewSession: boolean
   codexRuntime: CodexAccountSelectionTarget['runtime']
-  expectedWslDistro: string | null
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   shellOverride: string | undefined
@@ -130,10 +127,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     cwd: input.cwd,
     connectionId,
     worktreeId: args.worktreeId,
-    isFreshLaunch: !input.preAdoptedStablePane && input.launchCommand !== undefined,
-    ...(input.codexRuntime === 'wsl'
-      ? { wsl: { distro: input.expectedWslDistro ?? undefined } }
-      : {})
+    isFreshLaunch: !input.preAdoptedStablePane && input.launchCommand !== undefined
   })
   const fileLaunch = input.preAdoptedStablePane
     ? null
@@ -170,9 +164,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     cols: args.cols,
     rows: args.rows,
     cwd: input.cwd,
-    ...(input.prevalidatedCwd && !input.isDaemonHostSpawn
-      ? { prevalidatedCwd: input.prevalidatedCwd }
-      : {}),
     env,
     historyIsolationEnabled:
       input.historyIsolationEnabled ??
@@ -186,8 +177,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   }
   const noDaemonLaunch = planCodexNoDaemonLaunch({
     command: launchCommand,
-    executesOnThisHost: !connectionId && input.codexRuntime !== 'wsl',
-    shellOverride: input.shellOverride,
+    executesOnThisHost: !connectionId,
     env,
     envToDelete: input.envToDelete,
     cwd: input.cwd
@@ -224,7 +214,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings: input.getSettings?.(),
     env,
     claudeAuth: input.claudeAuth,
-    wslDistro: input.expectedWslDistro,
     connectionId: connectionId ?? null,
     spawnOptions
   })
@@ -251,13 +240,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       launchCommand,
       settings: input.getSettings?.()
     })
-    if (process.platform === 'win32') {
-      // Why: the renderer models PowerShell as one shell family; thread the implementation choice so both PTY paths resolve the same executable.
-      spawnOptions.terminalWindowsWslDistro = input.expectedWslDistro
-      spawnOptions.terminalWindowsPowerShellImplementation = input.getSettings
-        ? (input.getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto')
-        : undefined
-    }
   }
   return { spawnOptions, env, launchCommand, mcpDelivery }
 }

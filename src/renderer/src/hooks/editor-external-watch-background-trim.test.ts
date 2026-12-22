@@ -188,37 +188,6 @@ describe('background workspace watch trim', () => {
     expect(watchedIds({ ...state, lastVisitedAtByWorktreeId: { wt1: 1 } })).toEqual(['wt0', 'wt1'])
   })
 
-  it('applies the same policy to SSH, runtime-owned and WSL workspaces', () => {
-    const sshRepo = repo('ssh-repo', 'ssh-1')
-    const sshWorktree = worktree('ssh-repo', 'wt-ssh', '/remote/wt-ssh')
-    const wslWorktree = worktree('r', 'wt-wsl', '\\\\wsl.localhost\\Ubuntu\\home\\me\\wt')
-    const openFiles = [
-      tab('wt0'),
-      tab('wt-ssh'),
-      tab('wt1', { id: 'runtime-tab', runtimeEnvironmentId: 'env-1' }),
-      tab('wt-wsl')
-    ]
-    const state = makeState({
-      worktrees: [...worktrees, sshWorktree, wslWorktree],
-      repos: [repo('r'), sshRepo],
-      openFiles,
-      activeWorktreeId: 'wt0'
-    })
-    expect(watchedIds(state)).toEqual(['wt0'])
-
-    const recent = {
-      ...state,
-      lastVisitedAtByWorktreeId: { 'wt-ssh': 3, wt1: 2, 'wt-wsl': 1 }
-    }
-    expect(selectEditorExternalWatchTargets(recent).targets).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ worktreeId: 'wt-ssh', connectionId: 'ssh-1' }),
-        expect.objectContaining({ worktreeId: 'wt1', runtimeEnvironmentId: 'env-1' }),
-        expect.objectContaining({ worktreeId: 'wt-wsl' })
-      ])
-    )
-  })
-
   it('treats folder workspaces like worktrees', () => {
     const folder = (id: string): FolderWorkspace =>
       makeFolderWorkspace({

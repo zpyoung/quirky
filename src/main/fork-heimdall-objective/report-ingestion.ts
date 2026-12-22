@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import { createHash } from 'node:crypto'
 import { chmod, mkdir } from 'node:fs/promises'
 import type { ZodIssue } from 'zod'
@@ -20,8 +21,6 @@ import {
   type PlanReviewReport
 } from '../../shared/fork-heimdall-objective/plan-review-schema'
 import { resolveGitMetadataPath } from '../../shared/git-metadata-path'
-import { localGitOptionsForTarget } from '../runtime/runtime-git-command-target'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 import {
   readHardenedReportBytes,
   type HardenedReportBytes
@@ -118,16 +117,9 @@ async function resolveObjectiveReportLocation(
     if (target.executionHostId !== 'local') {
       throw new Error('Remote objective target is not served by this host')
     }
-    const pathFlavor = resolveLeasePathFlavor(target.executionHostId, target.workspacePath)
     return {
       authorityRoot: target.workspacePath,
-      directory: pathFlavor.join(
-        target.workspacePath,
-        '.quirky',
-        'heimdall',
-        'objective',
-        'reports'
-      )
+      directory: posix.join(target.workspacePath, '.quirky', 'heimdall', 'objective', 'reports')
     }
   }
 
@@ -141,28 +133,21 @@ async function resolveObjectiveReportLocation(
   if (!rawGitDirectory) {
     throw new Error('Git did not return an absolute git directory')
   }
-  const gitDirectory = resolveGitMetadataPath(
-    target.workspacePath,
-    rawGitDirectory,
-    localGitOptionsForTarget(gitTarget)
-  )
+  const gitDirectory = resolveGitMetadataPath(target.workspacePath, rawGitDirectory)
   if (!gitDirectory) {
     throw new Error('Git returned an unusable git directory')
   }
-  const pathFlavor = resolveLeasePathFlavor(target.executionHostId, gitDirectory)
   return {
     authorityRoot: gitDirectory,
-    directory: pathFlavor.join(gitDirectory, 'quirky-heimdall', 'objective', 'reports')
+    directory: posix.join(gitDirectory, 'quirky-heimdall', 'objective', 'reports')
   }
 }
 
 function reportPathForLocation(
-  target: ObjectiveWorkspaceTarget,
   location: ObjectiveReportLocation,
   attemptFingerprint: string
 ): string {
-  const pathFlavor = resolveLeasePathFlavor(target.executionHostId, location.directory)
-  return pathFlavor.join(location.directory, fingerprintFileName(attemptFingerprint))
+  return posix.join(location.directory, fingerprintFileName(attemptFingerprint))
 }
 
 export async function resolveExpectedObjectiveReportPath(
@@ -170,7 +155,7 @@ export async function resolveExpectedObjectiveReportPath(
   attemptFingerprint: string
 ): Promise<string> {
   const location = await resolveObjectiveReportLocation(target)
-  return reportPathForLocation(target, location, attemptFingerprint)
+  return reportPathForLocation(location, attemptFingerprint)
 }
 
 export async function issueObjectiveReportPath(
@@ -183,7 +168,7 @@ export async function issueObjectiveReportPath(
   }
   await mkdir(location.directory, { recursive: true, mode: 0o700 })
   await chmod(location.directory, 0o700)
-  return reportPathForLocation(target, location, attemptFingerprint)
+  return reportPathForLocation(location, attemptFingerprint)
 }
 
 function formatIssuePath(path: readonly PropertyKey[]): string {
@@ -312,7 +297,6 @@ async function readReportBytes(
     throw new Error('Remote objective target is not served by this host')
   }
   return await readHardenedReportBytes({
-    executionHostId: target.executionHostId,
     reportPath,
     authorityRoot,
     maxBytes: MAX_OBJECTIVE_REPORT_BYTES
@@ -323,7 +307,7 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
   request: ObjectiveRoleReportReadRequest<R>
 ): Promise<ObjectiveRoleReportReadResult<R>> {
   const location = await resolveObjectiveReportLocation(request.target)
-  const expectedPath = reportPathForLocation(request.target, location, request.attemptFingerprint)
+  const expectedPath = reportPathForLocation(location, request.attemptFingerprint)
   if (request.mailboxReportPath !== expectedPath) {
     return { ok: false, reason: 'path-mismatch' }
   }

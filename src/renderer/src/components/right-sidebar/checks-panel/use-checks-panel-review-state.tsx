@@ -49,7 +49,6 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
     linkedGitLabMR,
     linkedPR,
     linkedReviewNumber,
-    localExecutionScope,
     ownerTarget,
     panelContextKey,
     pr,
@@ -152,8 +151,7 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
         behind: remoteStatus?.behind,
         base: repo?.worktreeBaseRef ?? null,
         runtimeEnvironmentId,
-        repoConnectionId,
-        localExecutionScope
+        repoConnectionId
       })
     : null
   // Why: Publish can use the worktree poller when the stricter panel snapshot is delayed; still blocked for dirty fallback status.

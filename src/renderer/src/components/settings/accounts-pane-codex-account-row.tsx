@@ -9,11 +9,8 @@ import {
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { getCodexAccountAuthWarning } from './codex-account-auth-warning'
-import {
-  getProviderAccountRuntime,
-  providerAccountIsActiveInView
-} from './provider-account-visibility'
-import { formatAccountTimestamp, getCodexAccountRuntimeLabel } from './accounts-pane-runtime'
+import { formatAccountTimestamp } from './accounts-pane-runtime'
+import { getProviderAccountActiveId } from './provider-account-active-id'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { AccountPresentationMenu } from './AccountPresentationMenu'
 import { SavedAccountUsage } from './SavedAccountUsage'
@@ -25,35 +22,25 @@ export function renderCodexAccountRow(
   filtering: boolean
 ): React.JSX.Element {
   const {
-    accountRuntime,
+    accountRuntimeLabel,
     accountUsage,
     canEditPresentation,
-    accountRuntimeUnavailable,
-    accountVisibilityOptions,
     activeCodexAccountId,
     codexAccounts,
     codexAction,
     codexRateLimits,
-    codexRateLimitTarget,
     isRemoteAccountScope,
     runCodexAccountAction,
-    setRemoveCodexTarget,
+    setRemoveCodexAccountId,
     accountOwner
   } = model
-  const isActive = providerAccountIsActiveInView(
-    account,
-    codexAccounts,
-    accountRuntime,
-    accountVisibilityOptions
-  )
+  const isActive = getProviderAccountActiveId(codexAccounts) === account.id
   // Why: same remote gate as the section-level warning — the
   // desktop's rate-limit poll says nothing about server accounts.
   const accountAuthWarning = isRemoteAccountScope
     ? null
     : getCodexAccountAuthWarning({
         limits: codexRateLimits,
-        target: codexRateLimitTarget,
-        runtime: accountRuntime,
         activeAccountId: activeCodexAccountId,
         accountId: account.id
       })
@@ -61,8 +48,7 @@ export function renderCodexAccountRow(
   const accountDetail = getCodexAccountDisplayDetail(account, codexAccounts.accounts)
   const isReauthing = codexAction === `reauth:${account.id}`
   const isRemoving = codexAction === `remove:${account.id}`
-  const isBusy = codexAction !== 'idle' || accountRuntimeUnavailable
-  const accountRuntimeView = getProviderAccountRuntime(account)
+  const isBusy = codexAction !== 'idle'
 
   return (
     <div
@@ -79,14 +65,11 @@ export function renderCodexAccountRow(
         <button
           type="button"
           onClick={() => {
-            void runCodexAccountAction(
-              `select:${account.id}`,
-              () =>
-                selectCodexProviderAccount(accountOwner, {
-                  accountId: account.id,
-                  ...accountRuntimeView
-                }),
-              accountRuntimeView
+            void runCodexAccountAction(`select:${account.id}`, () =>
+              selectCodexProviderAccount(accountOwner, {
+                accountId: account.id,
+                runtime: 'host'
+              })
             )
           }}
           disabled={isBusy}
@@ -100,7 +83,7 @@ export function renderCodexAccountRow(
               variant="outline"
               className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/70"
             >
-              {getCodexAccountRuntimeLabel(account, accountRuntime.label)}
+              {accountRuntimeLabel}
             </Badge>
             {isActive ? (
               <Badge
@@ -146,7 +129,6 @@ export function renderCodexAccountRow(
             state={accountUsage}
             provider="codex"
             accountId={account.id}
-            accountRuntime={accountRuntimeView}
             active={isActive}
           />
         </button>
@@ -160,13 +142,10 @@ export function renderCodexAccountRow(
             size="xs"
             onClick={(event) => {
               event.stopPropagation()
-              void runCodexAccountAction(
-                `reauth:${account.id}`,
-                () =>
-                  window.api.codexAccounts.reauthenticate({
-                    accountId: account.id
-                  }),
-                getProviderAccountRuntime(account)
+              void runCodexAccountAction(`reauth:${account.id}`, () =>
+                window.api.codexAccounts.reauthenticate({
+                  accountId: account.id
+                })
               )
             }}
             disabled={isRemoteAccountScope || isBusy}
@@ -184,10 +163,7 @@ export function renderCodexAccountRow(
             size="xs"
             onClick={(event) => {
               event.stopPropagation()
-              setRemoveCodexTarget({
-                id: account.id,
-                runtime: getProviderAccountRuntime(account)
-              })
+              setRemoveCodexAccountId(account.id)
             }}
             disabled={isBusy}
             className="h-6 px-2 text-muted-foreground hover:text-destructive"
@@ -203,7 +179,7 @@ export function renderCodexAccountRow(
             <AccountPresentationMenu
               account={account}
               first={filtering || index === 0}
-              last={filtering || index === model.visibleCodexAccounts.length - 1}
+              last={filtering || index === model.codexAccounts.accounts.length - 1}
               disabled={isBusy}
               onEdit={(edit) =>
                 void runCodexAccountAction(`presentation:${account.id}`, () =>

@@ -65,7 +65,7 @@ it('keeps an include filter for a folder whose name starts with #', async () => 
   expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
 })
 
-it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+it.skipIf(process.getuid?.() === 0)(
   'skips unreadable files and folders but still fails for an unreadable root or a bad regex',
   async () => {
     writeFileSync(join(root, 'secret.txt'), 'a = 1;\n')

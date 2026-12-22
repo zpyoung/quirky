@@ -56,7 +56,7 @@ describe('collectRetiredNamesFromLeafNames', () => {
 
 describe('discoverRetiredWorktreeNames', () => {
   /** Buckets are written with the REAL per-character encoding, because a helper that mirrors the
-   *  implementation would pass against a broken encoder — which is how the Windows gap shipped. */
+   *  implementation would pass against a broken encoder — which is how an encoding gap shipped. */
   async function withFakeHome(
     buckets: readonly string[],
     run: (home: string) => Promise<void>
@@ -113,19 +113,6 @@ describe('discoverRetiredWorktreeNames', () => {
     await withFakeHome([`-Users-ada--quirky-worktrees-${FIRST}`], async (home) => {
       const retired = await discoverRetiredWorktreeNames({
         workspaceRoots: ['/Users/ada/.quirky/worktrees'],
-        home,
-        env: {}
-      })
-      expect(retired.names).toEqual(new Set([FIRST]))
-    })
-  })
-
-  it('matches a Windows drive root', async () => {
-    // `getDefaultWorkspaceDir` returns `C:\Users\<user>\quirky\workspaces` on Windows, so an encoder
-    // that collapsed `:\` rejected every bucket on that platform by default.
-    await withFakeHome([`C--Users-ada-quirky-workspaces-${FIRST}`], async (home) => {
-      const retired = await discoverRetiredWorktreeNames({
-        workspaceRoots: ['C:\\Users\\ada\\quirky\\workspaces'],
         home,
         env: {}
       })

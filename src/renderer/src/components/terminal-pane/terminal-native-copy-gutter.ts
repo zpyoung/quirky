@@ -9,7 +9,7 @@ type NativeCopyTerminal = Pick<Terminal, 'getSelection' | 'hasSelection'> & {
  * xterm binds its own DOM `copy` listener that writes raw screen cells
  * (CoreBrowserTerminal `_initGlobal`). Quirky's own chords never reach it — they
  * preventDefault in keydown — but a native copy Quirky does not bind still does:
- * Ctrl+Insert is a Chromium copy accelerator on Windows/Linux and is not in
+ * Ctrl+Insert is a Chromium copy accelerator on Linux and is not in
  * `terminal.copySelection`'s bindings, so it would carry the gutter (#19770).
  * Capture phase, so this wins when the event targets the helper textarea and
  * xterm's element-level listener is next in line.

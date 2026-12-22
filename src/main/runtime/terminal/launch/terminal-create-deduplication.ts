@@ -109,10 +109,7 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     const pty = this.recordPtyWorktree(session.id, worktreeId, {
       connected: true,
       title: session.title,
-      ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
-      ...(session.wslDistro !== undefined
-        ? { wslDistro: session.wslDistro, isWsl: session.wslDistro !== null }
-        : {})
+      ...(session.incarnationId ? { incarnationId: session.incarnationId } : {})
     })
     const adoptedHandle = this.issuePtyHandle(pty)
     if (adoptedHandle !== terminalHandle) {
@@ -148,7 +145,7 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     return {
       executionHostId: LOCAL_EXECUTION_HOST_ID,
       ...(pty.incarnationId ? { incarnationId: pty.incarnationId } : {}),
-      hostPlatform: pty.isWsl || pty.wslDistro ? 'linux' : process.platform
+      hostPlatform: process.platform
     }
   }
 
@@ -178,9 +175,6 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
       ...(opts.launchOverrides ? { launchOverrides: opts.launchOverrides } : {}),
       launchScope: await this.resolveTerminalWorkspaceLaunchScope(`id:${worktree.id}`)
     })
-    if (startup.launchRuntime instanceof Error) {
-      throw startup.launchRuntime
-    }
     const terminal = await this.createTerminal(`id:${worktree.id}`, {
       command: startup.startup.command,
       env: startup.startup.env,

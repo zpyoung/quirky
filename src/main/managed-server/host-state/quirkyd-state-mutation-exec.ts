@@ -37,7 +37,7 @@ export async function execQuirkydStateMutation(
   let output: string
   try {
     output = await execCommand(target.conn, command, {
-      wrapCommand: target.host.commandDialect !== 'powershell',
+      wrapCommand: true,
       timeoutMs: QUIRKYD_STATE_MUTATION_CLIENT_TIMEOUT_MS
     })
   } catch (error) {

@@ -222,7 +222,7 @@ export async function setPRAutoMerge(
         method,
         ownerRepo,
         ghOptions,
-        githubPRStackExecutionScope(connectionId, localGitOptions),
+        githubPRStackExecutionScope(connectionId),
         expectedHeadSha
       )
       if (result.ok) {

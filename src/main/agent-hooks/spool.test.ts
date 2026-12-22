@@ -228,7 +228,7 @@ describe('agent hook spool', () => {
       'QUIRKY_AGENT_HOOK_PORT=9\nQUIRKY_AGENT_HOOK_TOKEN=stale\nQUIRKY_AGENT_HOOK_ENV=production\nQUIRKY_AGENT_HOOK_VERSION=1\n'
     )
     const script = join(dir, 'codex-hook.sh')
-    writeFileSync(script, codexInternals.getManagedScript('posix'))
+    writeFileSync(script, codexInternals.getManagedScript())
     chmodSync(script, 0o755)
     execFileSync('/bin/sh', [script], {
       input: '{"hook_event_name":"SubagentStop","agent_id":"child"}\n',
@@ -255,7 +255,7 @@ describe('agent hook spool', () => {
     const endpoint = join(endpointDir, 'endpoint.env')
     writeFileSync(endpoint, 'QUIRKY_AGENT_HOOK_PORT=9\nQUIRKY_AGENT_HOOK_TOKEN=stale\n')
     const script = join(dir, 'claude-hook.sh')
-    writeFileSync(script, getClaudeManagedScript('posix'))
+    writeFileSync(script, getClaudeManagedScript())
     const run = (input: string) =>
       execFileSync('/bin/sh', [script], {
         input,

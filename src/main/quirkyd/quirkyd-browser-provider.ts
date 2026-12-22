@@ -1,6 +1,6 @@
 import { access, mkdir, open, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { resolveRuntimeHome } from '../../shared/runtime-home'
 import {
   setRuntimeBrowserUnavailableCause,
@@ -53,7 +53,7 @@ async function cleanupFailedProvider(
 
 /** Splits the two failures apart: a wrong path and a forgotten chmod +x need different fixes. */
 async function probeExecutable(path: string): Promise<ExecutableProbe> {
-  const mode = process.platform === 'win32' ? constants.F_OK : constants.X_OK
+  const mode = constants.X_OK
   try {
     await access(path, mode)
     return 'ok'
@@ -78,26 +78,12 @@ function errorDetail(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function installedElectronCandidates(
-  platform: NodeJS.Platform,
-  homePath: string,
-  environment: NodeJS.ProcessEnv
-): string[] {
-  const joinPath = platform === 'win32' ? win32.join : posix.join
+export function installedElectronCandidates(platform: NodeJS.Platform, homePath: string): string[] {
+  const joinPath = posix.join
   if (platform === 'darwin') {
     return [
       '/Applications/Quirky.app/Contents/MacOS/Quirky',
       joinPath(homePath, 'Applications', 'Quirky.app', 'Contents', 'MacOS', 'Quirky')
-    ]
-  }
-  if (platform === 'win32') {
-    return [
-      ...(environment.LOCALAPPDATA
-        ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Quirky', 'Quirky.exe')]
-        : []),
-      ...(environment.ProgramFiles
-        ? [joinPath(environment.ProgramFiles, 'Quirky', 'Quirky.exe')]
-        : [])
     ]
   }
   return [
@@ -126,11 +112,7 @@ async function isScriptShim(path: string): Promise<boolean> {
 
 /** Only paths with stable installer ownership qualify; never guess arbitrary AppImage locations. */
 export async function resolveInstalledElectronExecutable(
-  candidates: string[] = installedElectronCandidates(
-    process.platform,
-    resolveRuntimeHome(),
-    process.env
-  )
+  candidates: string[] = installedElectronCandidates(process.platform, resolveRuntimeHome())
 ): Promise<string | null> {
   for (const candidate of candidates) {
     if ((await executableExists(candidate)) && !(await isScriptShim(candidate))) {

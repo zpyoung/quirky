@@ -54,25 +54,22 @@ afterEach(() => {
 })
 
 describe('pinned-Node runtime store on a host that refuses to run programs', () => {
-  it.skipIf(process.platform === 'win32')(
-    'reports nothing and leaves no probe behind where programs may run',
-    () => {
-      const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-noexec-'))
-      directories.push(root)
-      const stage = join(root, 'runtimes', '.stage-node-x-1')
-      const result = runProcessSync({
-        program: '/bin/sh',
-        args: ['-c', createExecProbedStageCommand(host, stage)],
-        timeoutMs: 30_000
-      })
-      expect(result.code).toBe(0)
-      expect(result.stdout.trim()).toBe('')
-      expect(existsSync(stage)).toBe(true)
-      expect(readdirSync(stage)).toEqual([])
-    }
-  )
+  it.skipIf(false)('reports nothing and leaves no probe behind where programs may run', () => {
+    const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-noexec-'))
+    directories.push(root)
+    const stage = join(root, 'runtimes', '.stage-node-x-1')
+    const result = runProcessSync({
+      program: '/bin/sh',
+      args: ['-c', createExecProbedStageCommand(stage)],
+      timeoutMs: 30_000
+    })
+    expect(result.code).toBe(0)
+    expect(result.stdout.trim()).toBe('')
+    expect(existsSync(stage)).toBe(true)
+    expect(readdirSync(stage)).toEqual([])
+  })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'skips the probe when the stage can’t be written, leaving a full disk to the upload',
     () => {
       const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-noexec-'))
@@ -81,7 +78,7 @@ describe('pinned-Node runtime store on a host that refuses to run programs', () 
       mkdirSync(stage, { mode: 0o500 })
       const result = runProcessSync({
         program: '/bin/sh',
-        args: ['-c', createExecProbedStageCommand(host, stage)],
+        args: ['-c', createExecProbedStageCommand(stage)],
         timeoutMs: 30_000
       })
       chmodSync(stage, 0o700)

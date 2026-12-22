@@ -8,7 +8,6 @@ import {
   type DirEntry
 } from './remote-file-browser-helpers'
 import type { PreviewState } from './remote-file-browser-path-preview-resolver'
-import type { FilesystemPathFlavor } from '../../../../shared/filesystem-entry-types'
 
 export type RemoteFileBrowserFilterKeyCommandsArgs = {
   filter: string
@@ -17,7 +16,6 @@ export type RemoteFileBrowserFilterKeyCommandsArgs = {
   preview: PreviewState | null
   discardPreview: () => void
   resolvedPath: string
-  pathFlavor: FilesystemPathFlavor
   navigate: (dirPath: string) => void
   navigateInto: (name: string) => void
   navigateUp: () => void
@@ -33,7 +31,6 @@ export function useRemoteFileBrowserFilterKeyCommands({
   preview,
   discardPreview,
   resolvedPath,
-  pathFlavor,
   navigate,
   navigateInto,
   navigateUp,
@@ -50,7 +47,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
             e.preventDefault()
             return
           }
-          const parsed = parsePathInput(filter, pathFlavor)
+          const parsed = parsePathInput(filter)
           // Fully-resolved directory (trailing `/` or bare base marker): navigate to the preview path itself.
           if (parsed.mode === 'path' && parsed.trailingFilter === '') {
             e.preventDefault()
@@ -62,7 +59,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
           const action = decideEnterAction(filtered)
           if (action.type === 'navigate') {
             e.preventDefault()
-            navigate(joinPath(preview.resolvedPath, action.name, pathFlavor))
+            navigate(joinPath(preview.resolvedPath, action.name))
           } else if (action.type === 'fileHint') {
             e.preventDefault()
             triggerFileHint()
@@ -112,7 +109,6 @@ export function useRemoteFileBrowserFilterKeyCommands({
       triggerFileHint,
       clearFileHint,
       onCancel,
-      pathFlavor,
       setFilter,
       discardPreview
     ]

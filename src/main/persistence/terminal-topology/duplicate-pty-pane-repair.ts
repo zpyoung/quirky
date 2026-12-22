@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/stable-pane-id'
 import {
   normalizeTerminalLayoutPtyOwnership,
@@ -7,7 +7,6 @@ import {
 import type { TerminalLayoutSnapshot } from '../../../shared/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type { DurableProfileStateMutation } from '../loading-store/store-runtime-state'
-import { isWslMoveWorkspaceSessionFrozen } from '../moving-wsl-projects/wsl-move-scope-guard'
 import { findWorktreeIdForTab } from '../restoring-sessions/pane-identity-migration'
 import { writeRestorable } from './restorable-write'
 import {
@@ -15,7 +14,7 @@ import {
   rekeyPaneProfileRecords,
   writeRekeyedProfileRecords
 } from './terminal-leaf-move'
-import { keepFrozen, type TerminalTopologyCommitContext } from './terminal-topology-commit'
+import type { TerminalTopologyCommitContext } from './terminal-topology-commit'
 import { assignWorkspaceSessionPartition } from './terminal-topology-membership'
 
 /** A pane the repair drops, and the pane of the same tab that keeps its terminal. */
@@ -36,17 +35,14 @@ function boundByOtherTab(session: WorkspaceSessionState, tabId: string, ptyId: s
 
 /** The partition with one pane per terminal, and the owner transfers that implies; null when none. */
 export function planDuplicatePtyPaneRepair(
-  session: WorkspaceSessionState,
-  /** A workspace whose stored session must stay as it is (a paused WSL move). */
-  isFrozen: (worktreeId: string) => boolean = () => false
+  session: WorkspaceSessionState
 ): { session: WorkspaceSessionState; transfers: DuplicatePtyPaneTransfer[] } | null {
   let layouts: Record<string, TerminalLayoutSnapshot> | null = null
   const transfers: DuplicatePtyPaneTransfer[] = []
   for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
     const repaired = normalizeTerminalLayoutPtyOwnership(layout)
     const worktreeId = findWorktreeIdForTab(session, tabId)
-    // The write keeps a frozen workspace's stored tree, so its owners must not move either.
-    if (!repaired.changed || (worktreeId && isFrozen(worktreeId))) {
+    if (!repaired.changed) {
       continue
     }
     layouts ??= { ...session.terminalLayoutsByTabId }
@@ -109,11 +105,7 @@ export function repairDuplicatePtyPanesMutation(
       // A paired server's partition is a display copy of that server's own layout.
       .filter((hostId) => !hostId.startsWith('runtime:'))
       .flatMap((hostId: ExecutionHostId) => {
-        const plan = planDuplicatePtyPaneRepair(
-          context.getSession(hostId),
-          (worktreeId) =>
-            hostId === LOCAL_EXECUTION_HOST_ID && isWslMoveWorkspaceSessionFrozen(worktreeId)
-        )
+        const plan = planDuplicatePtyPaneRepair(context.getSession(hostId))
         return plan ? [{ hostId, ...plan }] : []
       })
     if (plans.length === 0) {
@@ -130,11 +122,7 @@ export function repairDuplicatePtyPanesMutation(
       writeRestorable(
         () => context.getSession(hostId),
         (value) => context.markDirty(assignWorkspaceSessionPartition(context.state, hostId, value)),
-        keepFrozen(
-          hostId,
-          transfers.filter((move) => moved.has(move)).reduce(rekeyPaneSessionRecords, session),
-          context
-        )
+        transfers.filter((move) => moved.has(move)).reduce(rekeyPaneSessionRecords, session)
       )
     )
     for (const move of moved) {

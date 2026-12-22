@@ -37,15 +37,12 @@ export const TESTS_OUTSIDE_PROGRAM = new Map([
   ]
 ])
 
-// The baseline stores POSIX paths regardless of the compiler host's separator.
-const toPosix = (filePath) => filePath.replaceAll('\\', '/')
-
 export function parseFailingFiles(tscOutput) {
   const files = new Set()
   for (const line of tscOutput.split('\n')) {
     const matched = ERROR_LINE.exec(line)
     if (matched) {
-      files.add(toPosix(matched[1]))
+      files.add(matched[1])
     }
   }
   return [...files].sort()
@@ -74,12 +71,12 @@ export function collectTestFilesOnDisk(root = process.cwd()) {
 // diagnostic carries `(line,col): error` and a path relative to cwd, so neither filter can take the
 // other's lines.
 export function parseProgramTestFiles(tscOutput, realRoot) {
-  const prefix = `${toPosix(realRoot).replace(/\/$/, '')}/`
+  const prefix = `${realRoot.replace(/\/$/, '')}/`
   return [
     ...new Set(
       tscOutput
         .split('\n')
-        .map((line) => toPosix(line.trim()))
+        .map((line) => line.trim())
         .filter((line) => /\.test\.tsx?$/.test(line) && line.startsWith(prefix))
         .map((line) => line.slice(prefix.length))
     )
@@ -200,7 +197,7 @@ function printAddedFailure(added, tscOutput = '') {
   const addedSet = new Set(added)
   for (const line of tscOutput.split('\n')) {
     const matched = ERROR_LINE.exec(line)
-    if (matched && addedSet.has(toPosix(matched[1]))) {
+    if (matched && addedSet.has(matched[1])) {
       console.error(line)
     }
   }

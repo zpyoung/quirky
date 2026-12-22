@@ -141,12 +141,12 @@ export function applyJcodeManagedHooks(
       }
       continue
     }
-    // Parse the string so trailing comments cannot confer ownership and escaped Windows paths still match.
+    // Parse the string so trailing comments cannot confer ownership and escaped paths still match.
     const value = parseTomlSingleLineStringValue(content, assignment.valueStart)?.value
     if (!isManaged(value)) {
       userOwnedEvents.push(event)
     } else if (value !== managedCommand) {
-      // Repair stale managed paths after copied configs or platform switches.
+      // Repair stale managed paths after copied configs.
       edits.push({
         offset: assignment.lineStart,
         length: assignment.lineEnd - assignment.lineStart,

@@ -20,12 +20,9 @@ const store = {
   projects: [] as {
     id: string
     sourceRepoIds: string[]
-    localWindowsRuntimePreference?: { kind: 'windows-host' } | { kind: 'wsl'; distro: string }
   }[],
   repos: [] as { id: string; kind?: 'git' | 'folder'; connectionId?: string | null }[],
-  settings: {} as {
-    localWindowsRuntimeDefault?: { kind: 'windows-host' } | { kind: 'wsl'; distro: string }
-  },
+  settings: {} as {},
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty test catalog; rows are typed below.
   worktreesByRepo: {} as Record<
     string,
@@ -85,10 +82,10 @@ describe('forkAgentSessionFromPane', () => {
       }
     ]
     store.repos = [{ id: 'repo-1', kind: 'git' }]
-    store.settings = { localWindowsRuntimeDefault: { kind: 'windows-host' } }
+    store.settings = {}
     store.worktreesByRepo = {
       'repo-1': [
-        { id: 'wt-1', repoId: 'repo-1', path: 'C:\\repo', projectId: 'repo-1', hostId: 'local' }
+        { id: 'wt-1', repoId: 'repo-1', path: '/repo', projectId: 'repo-1', hostId: 'local' }
       ]
     }
     store.agentStatusByPaneKey = {}
@@ -122,7 +119,7 @@ describe('forkAgentSessionFromPane', () => {
           writeTerminalClipboardText: mockWriteClipboardText
         },
         platform: {
-          get: () => ({ platform: 'win32' })
+          get: () => ({ platform: 'linux' })
         }
       }
     })
@@ -342,69 +339,6 @@ describe('forkAgentSessionFromPane', () => {
     expect(mockLaunchAgentInNewTab).toHaveBeenCalledWith(
       expect.objectContaining({
         agent: 'codex',
-        worktreeId: 'wt-fork',
-        launchPlatform: 'linux'
-      })
-    )
-  })
-
-  it('uses Linux startup quoting for WSL workspaces', async () => {
-    store.agentStatusByPaneKey = {
-      [`tab-1:${LEAF_ID}`]: { agentType: 'pi' }
-    }
-    mockCreateWorktree.mockResolvedValueOnce({
-      worktree: {
-        id: 'wt-fork',
-        path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo\\auth-feature-fork'
-      }
-    })
-    const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
-
-    await forkAgentSessionFromPane({
-      pane: await makePane('User: compare OAuth options'),
-      tabId: 'tab-1',
-      worktreeId: 'wt-1',
-      groupId: null
-    })
-
-    expect(mockLaunchAgentInNewTab).toHaveBeenCalledWith(
-      expect.objectContaining({
-        agent: 'pi',
-        worktreeId: 'wt-fork',
-        launchPlatform: 'linux'
-      })
-    )
-  })
-
-  it('uses Linux startup quoting when a Windows-path project is forced to WSL', async () => {
-    store.projects = [
-      {
-        id: 'repo-1',
-        sourceRepoIds: ['repo-1'],
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-      }
-    ]
-    store.agentStatusByPaneKey = {
-      [`tab-1:${LEAF_ID}`]: { agentType: 'pi' }
-    }
-    mockCreateWorktree.mockResolvedValueOnce({
-      worktree: {
-        id: 'wt-fork',
-        path: 'C:\\repo\\auth-feature-fork'
-      }
-    })
-    const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
-
-    await forkAgentSessionFromPane({
-      pane: await makePane('User: compare OAuth options'),
-      tabId: 'tab-1',
-      worktreeId: 'wt-1',
-      groupId: null
-    })
-
-    expect(mockLaunchAgentInNewTab).toHaveBeenCalledWith(
-      expect.objectContaining({
-        agent: 'pi',
         worktreeId: 'wt-fork',
         launchPlatform: 'linux'
       })

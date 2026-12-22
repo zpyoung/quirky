@@ -165,12 +165,7 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
     if (hostScope.kind === 'local') {
       return host === undefined
     }
-    if (hostScope.kind === 'wsl') {
-      return (
-        host?.kind === 'wsl' && host.hostId === hostScope.hostId && host.distro === hostScope.distro
-      )
-    }
-    if (host?.kind !== 'ssh' || host.targetId !== hostScope.targetId) {
+    if (hostScope.kind !== 'ssh' || host?.kind !== 'ssh' || host.targetId !== hostScope.targetId) {
       return false
     }
     const authority = this.orchestrationCompatibilitySshAttachments.get(host.attachmentId)
@@ -190,20 +185,14 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
     if (left.kind === 'local' && right.kind === 'local') {
       return left.hostId === right.hostId
     }
-    if (left.kind === 'wsl' && right.kind === 'wsl') {
-      return left.hostId === right.hostId && left.distro === right.distro
-    }
     return left.kind === 'ssh' && right.kind === 'ssh' && left.targetId === right.targetId
   }
 
   protected getOrchestrationCompatibilityHostScope(
     pty: RuntimePtyWorktreeRecord
-  ): OrchestrationCompatibilityTerminalAuthority['hostScope'] | null {
+  ): OrchestrationCompatibilityTerminalAuthority['hostScope'] {
     if (pty.connectionId) {
       return { kind: 'ssh', targetId: pty.connectionId }
-    }
-    if (pty.isWsl || pty.wslDistro) {
-      return pty.wslDistro ? { kind: 'wsl', hostId: 'local', distro: pty.wslDistro } : null
     }
     return { kind: 'local', hostId: 'local' }
   }
@@ -215,7 +204,7 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
   ): void {
     const paneKey = pty.paneKey
     const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
-    if (!paneKey || !parsePaneKey(paneKey) || !hostScope) {
+    if (!paneKey || !parsePaneKey(paneKey)) {
       this.restoredOrchestrationAuthorityByPtyId.delete(pty.ptyId)
       return
     }

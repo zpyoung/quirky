@@ -98,7 +98,6 @@ test('Reset Terminal grounds modes an unhooked crash left armed, through park an
   quirkyPage,
   electronApp
 }) => {
-  test.skip(process.platform === 'win32', 'ConPTY panes withhold the kitty protocol')
   await installTerminalPtyWriteSpy(electronApp)
   await waitForSessionReady(quirkyPage)
   const worktreeId = await waitForActiveWorktree(quirkyPage)

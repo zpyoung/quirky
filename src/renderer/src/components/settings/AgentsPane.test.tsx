@@ -19,8 +19,6 @@ import {
 } from './agent-awake-copy'
 import { getCodexTerminalServerIsolationTitle } from './codex-terminal-server-isolation-copy'
 import { AgentAwakeSetting } from './AgentAwakeSetting'
-import { AgentRuntimeSetting } from './AgentRuntimeSetting'
-import type * as AgentRuntimeSettingModule from './AgentRuntimeSetting'
 import {
   AgentAvailabilityControl,
   AgentPermissionsSetting,
@@ -43,10 +41,6 @@ const detectedAgentsMock = vi.hoisted(() => ({
   refresh: vi.fn(),
   lastTarget: undefined as unknown
 }))
-const agentRuntimeSettingMock = vi.hoisted(() => ({
-  lastRefresh: null as (() => Promise<unknown>) | null
-}))
-
 vi.mock('@/hooks/useDetectedAgents', () => ({
   useDetectedAgents: (target: unknown) => {
     detectedAgentsMock.lastTarget = target
@@ -59,17 +53,6 @@ vi.mock('@/hooks/useDetectedAgents', () => ({
     }
   }
 }))
-
-vi.mock('./AgentRuntimeSetting', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentRuntimeSettingModule>()
-  return {
-    ...actual,
-    AgentRuntimeSetting: (props: React.ComponentProps<typeof actual.AgentRuntimeSetting>) => {
-      agentRuntimeSettingMock.lastRefresh = props.refresh
-      return actual.AgentRuntimeSetting(props)
-    }
-  }
-})
 
 type ReactElementLike = {
   type: unknown
@@ -173,7 +156,6 @@ describe('AgentsPane', () => {
     detectedAgentsMock.detectionFailed = false
     detectedAgentsMock.refresh.mockReset()
     detectedAgentsMock.lastTarget = undefined
-    agentRuntimeSettingMock.lastRefresh = null
     useAppStore.setState({
       settingsSearchQuery: '',
       detectedAgentIds: ['claude'],
@@ -247,21 +229,6 @@ describe('AgentsPane', () => {
     expect(markup).not.toContain('Couldn’t detect installed agents')
   })
 
-  it('keeps Windows runtime changes scoped to the local agent refresh', () => {
-    renderPane(
-      {
-        ...getDefaultSettings('/tmp'),
-        activeRuntimeEnvironmentId: 'env-1'
-      },
-      { wslSupportedPlatform: true, wslAvailable: true, wslDistros: ['Ubuntu'] }
-    )
-
-    expect(agentRuntimeSettingMock.lastRefresh).toBe(
-      useAppStore.getInitialState().refreshDetectedAgents
-    )
-    expect(agentRuntimeSettingMock.lastRefresh).not.toBe(detectedAgentsMock.refresh)
-  })
-
   it('renders the keep-awake modes from settings', () => {
     const markup = renderPane(getDefaultSettings('/tmp'))
 
@@ -314,64 +281,6 @@ describe('AgentsPane', () => {
     }
   })
 
-  it('renders the agent runtime control on Windows-class hosts', () => {
-    const markup = renderPane(
-      {
-        ...getDefaultSettings('/tmp'),
-        localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-      },
-      { wslSupportedPlatform: true, wslAvailable: true, wslDistros: ['Ubuntu'] }
-    )
-
-    expect(markup).not.toContain('Agent location')
-    expect(markup).toContain('Agent runtime')
-    expect(markup).toContain('aria-label="Agent runtime"')
-    expect(markup).toContain('Detect and launch agents in Ubuntu via WSL')
-  })
-
-  it('hides the WSL agent location controls on platforms without WSL support', () => {
-    const markup = renderPane({
-      ...getDefaultSettings('/tmp'),
-      localAgentRuntime: 'wsl',
-      terminalWindowsShell: 'wsl.exe'
-    })
-
-    expect(markup).not.toContain('Agent location')
-    expect(markup).not.toContain('aria-label="Agent location"')
-    expect(markup).not.toContain('Agent runtime')
-    expect(markup).not.toContain('aria-label="Agent runtime"')
-    expect(markup).not.toContain('WSL is not available on this machine.')
-  })
-
-  it('updates the global project runtime when changing agent runtime', async () => {
-    const updateSettings = vi.fn()
-    const element = AgentRuntimeSetting({
-      settings: getDefaultSettings('/tmp'),
-      updateSettings,
-      refresh: detectedAgentsMock.refresh,
-      wslSupportedPlatform: true,
-      wslAvailable: true,
-      wslDistros: ['Ubuntu'],
-      wslCapabilitiesLoading: false
-    })
-    const control = findSegmentedControl(element, 'Agent runtime')
-    const onChange = control.props.onChange as (value: 'windows-host' | 'wsl') => void
-
-    onChange('wsl')
-    await flushPromiseQueue()
-
-    expect(updateSettings).toHaveBeenCalledWith({
-      localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-    })
-    expect(detectedAgentsMock.refresh).toHaveBeenCalledTimes(1)
-  })
-
-  it('describes Windows lid behavior according to the device', () => {
-    expect(getAgentAwakeDescription('Windows')).toBe(
-      "Choose On, Agent, or Off. Agent mode stays awake while agents are working; lid-close behavior follows this device's power settings."
-    )
-  })
-
   it('describes macOS lid behavior without promising lid-closed wake', () => {
     expect(getAgentAwakeDescription('Macintosh')).toBe(
       'Choose On, Agent, or Off. Agent mode prevents idle sleep while agents work, so long runs finish with the lid open. Closing the lid still puts this Mac to sleep.'
@@ -381,9 +290,6 @@ describe('AgentsPane', () => {
   it('picks the lid note for each platform', () => {
     expect(getAgentAwakeLidNote('Macintosh')).toBe(
       'Prevents idle sleep with the lid open; closing the lid still puts this Mac to sleep.'
-    )
-    expect(getAgentAwakeLidNote('Windows')).toBe(
-      "Lid-close behavior follows this device's power settings."
     )
     expect(getAgentAwakeLidNote('X11; Linux x86_64')).toBe(
       'Quirky also asks this device to stay awake when the lid is closed, subject to its power policy.'
@@ -622,14 +528,6 @@ describe('AgentsPane', () => {
     ).toEqual({
       disabledTuiAgents: []
     })
-  })
-
-  it('includes agent runtime search metadata', () => {
-    expect(matchesSettingsSearch('agent runtime', getAgentsPaneSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('agent location', getAgentsPaneSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('installed agents in wsl', getAgentsPaneSearchEntries())).toBe(
-      true
-    )
   })
 
   it('serializes rapid availability writes against the latest settings snapshot', async () => {

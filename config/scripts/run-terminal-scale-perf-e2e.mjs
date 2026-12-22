@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 
-const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx'
+const npxCommand = 'npx'
 
 const env = {
   ...process.env,

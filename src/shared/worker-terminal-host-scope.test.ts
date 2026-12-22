@@ -45,24 +45,6 @@ const CASES: readonly HostScopeCase[] = [
     accepts: null
   },
   {
-    label: 'wsl on local',
-    hostScope: '{"kind":"wsl","hostId":"local"}',
-    host: { kind: 'local', id: 'local' },
-    accepts: null
-  },
-  {
-    label: 'wsl on local with a distro',
-    hostScope: '{"kind":"wsl","hostId":"local","distro":"Ubuntu"}',
-    host: { kind: 'local', id: 'local' },
-    accepts: null
-  },
-  {
-    label: 'wsl on local carrying a stray target id',
-    hostScope: '{"kind":"wsl","hostId":"local","distro":"Ubuntu","targetId":"host-9"}',
-    host: { kind: 'local', id: 'local' },
-    accepts: null
-  },
-  {
     label: 'ssh target',
     hostScope: '{"kind":"ssh","targetId":"host-1"}',
     host: { kind: 'remote', id: 'host-1' },
@@ -187,15 +169,11 @@ describe('worker terminal host scope', () => {
       kind: 'ssh',
       targetId: 'host-1'
     })
-    expect(
-      parseWorkerTerminalHostScope('{"kind":"wsl","hostId":"local","distro":"Ubuntu"}')
-    ).toEqual({ kind: 'wsl', hostId: 'local', distro: 'Ubuntu' })
     expect(parseWorkerTerminalHostScope('{"kind":"local","hostId":"local"}')).toEqual({
       kind: 'local',
       hostId: 'local'
     })
     // A scope missing the facts its kind requires is not a scope.
-    expect(parseWorkerTerminalHostScope('{"kind":"wsl","hostId":"local"}')).toBeNull()
     expect(parseWorkerTerminalHostScope('{"kind":"ssh"}')).toBeNull()
     expect(parseWorkerTerminalHostScope('local:workspace-1')).toBeNull()
     expect(parseWorkerTerminalHostScope(null)).toBeNull()

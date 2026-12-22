@@ -3,7 +3,6 @@ import { abortSignalWithTimeout } from '../lib/abort-signal-with-timeout'
 import type { GitAdmissionTier } from './command-runner/git-exec-options'
 
 export type RetargetDivergenceOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
   /** The create's own cancellation signal. Without it a cancelled create leaves these probes
    *  running until the budget expires. */
@@ -34,7 +33,7 @@ export const RETARGET_MAX_COMMIT_DIVERGENCE = 100
  * Headroom for the walk itself, on top of the worst pre-spawn wait.
  *
  * ~3x the slowest walk measured on the 12GB/80k-ref repo (180ms to reject, 57ms to allow), so a
- * cold WSL environment probe cannot eat the whole budget and make the answer `unknown` by
+ * cold environment probe cannot eat the whole budget and make the answer `unknown` by
  * construction.
  */
 const RETARGET_DIVERGENCE_WALK_HEADROOM_MS = 500
@@ -57,18 +56,16 @@ function probeOptions(
   signal: AbortSignal
 ): {
   cwd: string
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
   signal: AbortSignal
   timeout: number
 } {
   // Built field by field rather than spread: the caller's bag carries a test-only key that must
   // never reach git's exec options.
-  // Both bounds: the signal covers the pre-spawn waits (admission queue, WSL environment) that a
+  // Both bounds: the signal covers the pre-spawn waits (admission queue, environment) that a
   // command timeout cannot see, and the timeout keeps the bounded tree-kill path for a hung spawn.
   return {
     cwd: repoPath,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
     signal,
     timeout: RETARGET_DIVERGENCE_BUDGET_MS

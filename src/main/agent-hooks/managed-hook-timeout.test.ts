@@ -210,9 +210,7 @@ describe('managed agent hook timeouts', () => {
       const carriers = countManagedCarriersWithTimeout(
         config,
         MANAGED_HOOK_TIMEOUT_SECONDS,
-        (command) =>
-          command.replaceAll('\\', '/').includes(MANAGED_HOOKS_DIR_NEEDLE) ||
-          (process.platform === 'win32' && command.includes('-EncodedCommand'))
+        (command) => command.replaceAll('\\', '/').includes(MANAGED_HOOKS_DIR_NEEDLE)
       )
       expect(carriers).toBeGreaterThan(0)
     } finally {
@@ -265,7 +263,6 @@ describe('managed agent hook timeouts', () => {
     })
 
     const hasPosixCurl =
-      process.platform !== 'win32' &&
       spawnSync('sh', ['-c', 'command -v curl'], { encoding: 'utf8' }).status === 0
 
     function runHookScript(scriptPath: string, port: number): Promise<{ status: number | null }> {

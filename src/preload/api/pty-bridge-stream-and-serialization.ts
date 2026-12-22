@@ -27,11 +27,11 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.invoke('pty:stopCodexSharedServer', { id }),
   openedBeforeClaudeAccounts: (
     id: string,
-    target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
+    target: { runtime: 'host' } | { runtime: 'wsl' }
   ): Promise<boolean> => ipcRenderer.invoke('pty:openedBeforeClaudeAccounts', { id, target }),
   claudeDiffPanelMayAutoOpen: (
     id: string,
-    target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
+    target: { runtime: 'host' } | { runtime: 'wsl' }
   ): Promise<boolean> => ipcRenderer.invoke('pty:claudeDiffPanelMayAutoOpen', { id, target }),
   readNewerDaemonHeldScreen: (sessionId: string): Promise<NewerDaemonHeldScreen | null> =>
     ipcRenderer.invoke('pty:readNewerDaemonHeldScreen', { sessionId }),

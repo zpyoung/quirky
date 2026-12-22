@@ -4,11 +4,7 @@ import type { SFTPWrapper } from 'ssh2'
 // Muse runs managed hooks with an explicit environment allowlist. The installer
 // persists Quirky's hook coordinates in that allowlist so events stay attributed.
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
-import {
-  buildWindowsAgentHookCurlPostCommand,
-  writeHooksJson,
-  writeManagedScript
-} from '../agent-hooks/installer-utils'
+import { writeHooksJson, writeManagedScript } from '../agent-hooks/installer-utils'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readTextFileRemote,
@@ -17,9 +13,7 @@ import {
 } from '../agent-hooks/installer-utils-remote'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
 import {
@@ -33,8 +27,7 @@ import {
   getMuseRemoteManagedCommand,
   getMuseRemoteManagedHooksPath,
   MUSE_HOOK_EVENTS,
-  readManagedMuseHookEvents,
-  refreshMuseManagedHooksFile
+  readManagedMuseHookEvents
 } from './hook-settings'
 import {
   hasQuirkyEnvVars,
@@ -44,20 +37,7 @@ import {
   serializeMuseSettings
 } from './hook-config-json'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('muse'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     ...buildPosixHookPayloadCapture(),
@@ -147,13 +127,7 @@ function buildStatus(
 
 export class MuseHookService {
   async refreshManagedScripts(): Promise<void> {
-    const present = await refreshManagedScriptIfPresent(
-      getMuseManagedScriptPath(),
-      getManagedScript()
-    )
-    if (present && process.platform === 'win32') {
-      await refreshMuseManagedHooksFile()
-    }
+    await refreshManagedScriptIfPresent(getMuseManagedScriptPath(), getManagedScript())
   }
 
   getStatus(): AgentHookInstallStatus {
@@ -256,7 +230,7 @@ export class MuseHookService {
       }
       const command = getMuseRemoteManagedCommand(remoteScriptPath)
       // Write the script and managed hooks file first so settings.json never points at missing files.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
       await writeTextFileRemoteAtomic(
         sftp,
         remoteManagedHooksPath,

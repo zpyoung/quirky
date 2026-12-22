@@ -31,8 +31,7 @@ function parseArgs(argv) {
 function git(repo, args) {
   const result = spawnSync('git', ['-C', repo, ...args], {
     encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    windowsHide: true
+    maxBuffer: 64 * 1024 * 1024
   })
   if (result.status !== 0) {
     throw new Error(`git ${args.join(' ')} failed\n${result.stderr || result.stdout}`)

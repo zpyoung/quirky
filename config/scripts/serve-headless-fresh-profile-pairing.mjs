@@ -67,7 +67,7 @@ console.error(
 
 child = spawn(process.execPath, [quirkyDevScript, 'serve', '--json', ...serveArgs], {
   cwd: repoRoot,
-  detached: process.platform !== 'win32',
+  detached: true,
   env: childEnv,
   stdio: ['inherit', 'pipe', 'inherit']
 })
@@ -287,17 +287,7 @@ function stopChild(signal) {
   }
   stopAttempts += 1
   const targetSignal = stopAttempts > 1 ? 'SIGKILL' : signal
-  if (process.platform === 'win32' && child.pid) {
-    // Why: child.kill() only targets quirky-dev on Windows; taskkill walks the
-    // CLI/Electron descendants so the fresh profile is not left locked.
-    const killer = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    killer.on('error', () => child?.kill(targetSignal))
-    return
-  }
-  if (process.platform !== 'win32' && child.pid) {
+  if (child.pid) {
     // Why: quirky-dev synchronously owns the CLI child, which owns Electron; kill
     // the spawned process group so programmatic shutdown does not orphan serve.
     try {

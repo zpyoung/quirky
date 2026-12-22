@@ -47,28 +47,25 @@ async function fixture() {
   return { root, pkg, executable, run }
 }
 
-it.skipIf(process.platform === 'win32')(
-  'reports a read-only package as protected in preview and apply',
-  async () => {
-    const { pkg, executable, run } = await fixture()
-    await chmod(pkg, 0o555)
-    try {
-      for (const apply of [false, true]) {
-        const result = await run(apply)
-        expect(result.code, result.stderr).toBe(0)
-        expect(result.stdout).toContain('Electron package directory is not writable')
-        expect(result.stdout).toContain('0 worktree(s)')
-        expect(result.stdout).toContain('skipped 1')
-        expect(await readFile(executable, 'utf8')).toBe('fake electron executable\n')
-        await expect(readFile(join(pkg, '.quirky-shared-dist'))).rejects.toMatchObject({
-          code: 'ENOENT'
-        })
-      }
-    } finally {
-      await chmod(pkg, 0o755)
+it.skipIf(false)('reports a read-only package as protected in preview and apply', async () => {
+  const { pkg, executable, run } = await fixture()
+  await chmod(pkg, 0o555)
+  try {
+    for (const apply of [false, true]) {
+      const result = await run(apply)
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stdout).toContain('Electron package directory is not writable')
+      expect(result.stdout).toContain('0 worktree(s)')
+      expect(result.stdout).toContain('skipped 1')
+      expect(await readFile(executable, 'utf8')).toBe('fake electron executable\n')
+      await expect(readFile(join(pkg, '.quirky-shared-dist'))).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
     }
+  } finally {
+    await chmod(pkg, 0o755)
   }
-)
+})
 
 it('shares a writable install and preserves its executable bytes', async () => {
   const { pkg, executable, run } = await fixture()
@@ -89,7 +86,7 @@ it('shares a writable install and preserves its executable bytes', async () => {
 it('protects the launching worktree, including when selected through a filesystem alias', async () => {
   const { root, pkg, executable, run } = await fixture()
   const alias = join(root, 'alias')
-  await symlink(root, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  await symlink(root, alias, 'dir')
   for (const exclusion of [root, alias]) {
     for (const apply of [false, true]) {
       const result = await run(apply, ['--exclude-worktree', exclusion])

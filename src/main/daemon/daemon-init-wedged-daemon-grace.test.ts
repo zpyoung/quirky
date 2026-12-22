@@ -186,7 +186,7 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
   }
 
   it('adopts a transiently wedged daemon that drains and reports live sessions within the grace window', async () => {
-    // Why: Windows update-relaunch — post-install load wedges the daemon briefly; it still owns live sessions, so grace-adopt not kill.
+    // Why: update-relaunch — post-install load wedges the daemon briefly; it still owns live sessions, so grace-adopt not kill.
     const mod = await importFresh()
     await mod.initDaemonPtyProvider()
 
@@ -361,7 +361,7 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
 
   it('still adopts a wedge that drains at the far edge of the documented window (#8697)', async () => {
     // Why: the wall clock now ends the grace, so the budget is the only thing keeping the
-    // Windows update-relaunch wedge adoptable. It comes back owning live sessions well after the
+    // update-relaunch wedge adoptable. It comes back owning live sessions well after the
     // probes start failing; recovery has to still be probing then instead of having killed it.
     const recoveryMs = await runWedgedRecovery('handshake', TRANSIENT_WEDGE_DRAIN_MS)
 
@@ -373,7 +373,7 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
   it('replaces a wedge that drains after the recovery budget (accepted trade vs #8697)', async () => {
     // Why pinned rather than left implicit: #8697's merged grace was 11 retries ~= 60s, chosen to
     // keep live-session loss near zero. Bounding it at DAEMON_RECOVERY_BUDGET_MS is a deliberate
-    // narrowing — a Windows update-relaunch wedge that drains after the budget is now replaced and
+    // narrowing — an update-relaunch wedge that drains after the budget is now replaced and
     // its live terminal/agent sessions are destroyed. Only the window size is tunable.
     await runWedgedRecovery('handshake', DAEMON_RECOVERY_BUDGET_MS + 5_000)
 

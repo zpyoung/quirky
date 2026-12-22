@@ -18,8 +18,7 @@ import {
   sha256Of,
   slotGlibcFloor,
   slotSourceFiles,
-  SLOT_NAPI_VERSION,
-  windowsConptyRuntimeDir
+  SLOT_NAPI_VERSION
 } from './quirkyd-prebuild-slot-contents.mjs'
 import {
   QUIRKYD_ADDON_NAPI_VERSION,
@@ -139,42 +138,6 @@ describe('slotSourceFiles', () => {
     expect(names('linux', 'x64')).toEqual(['pty.node'])
     expect(names('darwin', 'arm64')).toEqual(['pty.node', 'spawn-helper'])
   })
-
-  it('ships conpty.node with the vendored ConPTY runtime and console-list module on Windows', () => {
-    const nodePtyDir = temp()
-    mkdirSync(join(nodePtyDir, 'third_party', 'conpty', '1.23.251008001', 'win10-arm64'), {
-      recursive: true
-    })
-    const files = slotSourceFiles({ platform: 'win32', arch: 'arm64', buildDir: '/b', nodePtyDir })
-    expect(files.map(([file]) => file)).toEqual([
-      'conpty.node',
-      'conpty_console_list.node',
-      'conpty/conpty.dll',
-      'conpty/OpenConsole.exe',
-      'pty.node',
-      'winpty.dll',
-      'winpty-agent.exe'
-    ])
-    // Upstream's winpty prebuilds: Quirky's patch removes winpty from the source build.
-    const sources = Object.fromEntries(files)
-    for (const file of ['pty.node', 'winpty.dll', 'winpty-agent.exe']) {
-      expect(sources[file]).toBe(join(nodePtyDir, 'prebuilds', 'win32-arm64', file))
-    }
-    expect(files[2][1]).toBe(
-      join(nodePtyDir, 'third_party', 'conpty', '1.23.251008001', 'win10-arm64', 'conpty.dll')
-    )
-  })
-
-  it('refuses an ambiguous or absent ConPTY payload rather than picking one', () => {
-    const nodePtyDir = temp()
-    expect(() => windowsConptyRuntimeDir(nodePtyDir, 'x64')).toThrow(/found 0/)
-    for (const version of ['1.22.0', '1.23.0']) {
-      mkdirSync(join(nodePtyDir, 'third_party', 'conpty', version, 'win10-x64'), {
-        recursive: true
-      })
-    }
-    expect(() => windowsConptyRuntimeDir(nodePtyDir, 'x64')).toThrow(/found 2/)
-  })
 })
 
 describe('highestGlibcNeed', () => {
@@ -210,8 +173,10 @@ describe('mergeManifest', () => {
 
   it('refuses to merge builds of different N-API levels or node-pty versions', () => {
     const once = mergeManifest(null, next('darwin-arm64'))
-    expect(() => mergeManifest(once, next('win32-x64', { napi: 9 }))).toThrow(/refusing to merge/)
-    expect(() => mergeManifest(once, next('win32-x64', { version: '1.2.0' }))).toThrow(
+    expect(() => mergeManifest(once, next('linux-x64-musl', { napi: 9 }))).toThrow(
+      /refusing to merge/
+    )
+    expect(() => mergeManifest(once, next('linux-x64-musl', { version: '1.2.0' }))).toThrow(
       /refusing to merge/
     )
   })
@@ -228,8 +193,11 @@ describe('mergeManifest', () => {
   })
 
   it('drops a schema 1 manifest rather than mixing its ABI-gated slots in', () => {
-    const merged = mergeManifest({ nodeAbi: '127', slots: ['linux-x64-glibc'] }, next('win32-x64'))
-    expect(Object.keys(merged.slots)).toEqual(['win32-x64'])
+    const merged = mergeManifest(
+      { nodeAbi: '127', slots: ['linux-x64-glibc'] },
+      next('linux-x64-musl')
+    )
+    expect(Object.keys(merged.slots)).toEqual(['linux-x64-musl'])
   })
 })
 
@@ -245,8 +213,8 @@ describe('findSlotProblems', () => {
       })
     )
     expect(findSlotProblems(manifest, dir, ['darwin-arm64'])).toEqual([])
-    expect(findSlotProblems(manifest, dir, ['darwin-arm64', 'win32-x64'])).toEqual([
-      'win32-x64: not built'
+    expect(findSlotProblems(manifest, dir, ['darwin-arm64', 'linux-x64-musl'])).toEqual([
+      'linux-x64-musl: not built'
     ])
     writeFileSync(join(dir, 'darwin-arm64', 'pty.node'), 'torn')
     expect(findSlotProblems(manifest, dir, ['darwin-arm64'])).toEqual([

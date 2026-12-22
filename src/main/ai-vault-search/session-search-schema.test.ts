@@ -1,13 +1,9 @@
+import { removeTree } from '../../shared/tree-removal'
 import type * as NodeFs from 'node:fs'
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  removeTree,
-  WINDOWS_RM_MAX_RETRIES,
-  WINDOWS_RM_RETRY_DELAY_MS
-} from '../../shared/windows-transient-lock-removal'
 import SyncDatabase from '../sqlite/sync-database'
 import {
   SESSION_SEARCH_SCHEMA_VERSION,
@@ -287,44 +283,5 @@ it('keeps only the session indexes a retrieval query can seek', async () => {
     expect(names).toEqual(['sessions_agent', 'sessions_cwd_key', 'sessions_updated_at'])
   } finally {
     db.close()
-  }
-})
-
-it("retries a Windows lock that outlives rmSync's own retries", async () => {
-  const path = await tempDatabasePath()
-  openSessionSearchDatabase(path).close()
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  recordedRmSync.mockReset()
-  const locked = Object.assign(new Error('EPERM: operation not permitted'), {
-    code: 'EPERM'
-  })
-  recordedRmSync.mockImplementationOnce(() => {
-    throw locked
-  })
-  try {
-    expect(() => removeSessionSearchDatabase(path)).not.toThrow()
-    expect(recordedRmSync.mock.calls.length).toBe(5)
-    await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' })
-  } finally {
-    recordedRmSync.mockReset()
-    vi.restoreAllMocks()
-  }
-})
-
-it('gives Windows the shared retry options for a late handle release', async () => {
-  const path = await tempDatabasePath()
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  recordedRmSync.mockClear()
-  try {
-    removeSessionSearchDatabase(path)
-    expect(recordedRmSync).toHaveBeenCalled()
-    for (const [, options] of recordedRmSync.mock.calls) {
-      expect(options).toMatchObject({
-        maxRetries: WINDOWS_RM_MAX_RETRIES,
-        retryDelay: WINDOWS_RM_RETRY_DELAY_MS
-      })
-    }
-  } finally {
-    vi.restoreAllMocks()
   }
 })

@@ -12,21 +12,7 @@ import { execCommand, isSshCommandExitError } from './remote-exec/remote-exec-co
 import { readRemoteHomeCommand } from './ssh-remote-commands'
 import type { SshConnection } from './connection/ssh-connection'
 import { tryResolveViaLoginShell } from './ssh-remote-node-resolution'
-import {
-  normalizeRemoteHome,
-  validateRemoteHome,
-  type RemoteHostPlatform
-} from './ssh-remote-platform'
-
-const LINUX_HOST: RemoteHostPlatform = {
-  os: 'linux',
-  arch: 'x64',
-  relayPlatform: 'linux-x64',
-  pathFlavor: 'posix',
-  commandDialect: 'posix',
-  pathSeparator: '/',
-  pathDelimiter: ':'
-}
+import { normalizeRemoteHome, validateRemoteHome } from './ssh-remote-platform'
 
 const HOME = '/home/fishu'
 
@@ -63,15 +49,12 @@ const STARTUP_NOISE: [string, string][] = [
   ['a banner with no trailing newline', "printf 'motd-without-newline'"]
 ]
 
-describe.skipIf(process.platform === 'win32')('SSH exec under noisy startup files', () => {
+describe.skipIf(false)('SSH exec under noisy startup files', () => {
   it.each(STARTUP_NOISE)('reads a valid remote home despite %s', async (_name, startup) => {
     const conn = hostWithStartupOutput(startup)
-    const home = normalizeRemoteHome(
-      await execCommand(conn, readRemoteHomeCommand(LINUX_HOST)),
-      LINUX_HOST
-    )
+    const home = normalizeRemoteHome(await execCommand(conn, readRemoteHomeCommand()))
     expect(home).toBe(HOME)
-    expect(validateRemoteHome(home, LINUX_HOST)).toBe(true)
+    expect(validateRemoteHome(home)).toBe(true)
   })
 
   it('keeps token probes exact and the exit code intact', async () => {
@@ -100,7 +83,7 @@ describe.skipIf(process.platform === 'win32')('SSH exec under noisy startup file
   })
 })
 
-describe.skipIf(process.platform === 'win32' || !existsSync('/bin/bash'))(
+describe.skipIf(!existsSync('/bin/bash'))(
   'login-shell Node probe under noisy startup files',
   () => {
     it.each(STARTUP_NOISE)(

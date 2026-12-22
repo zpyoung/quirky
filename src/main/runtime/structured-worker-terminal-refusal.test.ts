@@ -24,7 +24,7 @@ function installRecord(): void {
         getRecord: (sessionId: string) =>
           ({
             sessionId,
-            location: { executionHostId: 'local', wslDistro: null },
+            location: { executionHostId: 'local' },
             lease: {
               runtimeKind: 'native',
               claimStatus: 'live',

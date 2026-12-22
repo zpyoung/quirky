@@ -133,25 +133,10 @@ describe('AI Vault session scanner text values', () => {
     )
   })
 
-  // Why: any non-absolute root would resolve against the main-process cwd. The
-  // drive-shaped values ('C:foo' is the form that resolves against a per-drive
-  // cwd on Windows) are non-absolute on posix too, so they assert the same
-  // fallback here; real win32 semantics cannot be pinned on a posix runner.
+  // Why: any non-absolute root would resolve against the main-process cwd.
   it('falls back to the default root for every non-absolute agent dir', () => {
     const fallback = join(homedir(), '.prime', 'agent', 'sessions')
-    for (const value of [
-      '/',
-      '//',
-      '   ',
-      '',
-      '.',
-      '..',
-      'sessions',
-      'rel/path',
-      'C:\\',
-      'C:/',
-      'C:foo'
-    ]) {
+    for (const value of ['/', '//', '   ', '', '.', '..', 'sessions', 'rel/path']) {
       expect(normalizePrimeAgentSessionsDir(value)).toBe(fallback)
     }
   })

@@ -116,7 +116,6 @@ export async function probeOpenCodeLaunchModelContext(options: {
       OPENCODE_SERVER_USERNAME: 'opencode',
       OPENCODE_SERVER_PASSWORD: password
     },
-    process.platform,
     // `opencode serve` never exits on stdin end, so on POSIX only its supervisor stops it with Quirky.
     { lifetime: 'one-shot' }
   )

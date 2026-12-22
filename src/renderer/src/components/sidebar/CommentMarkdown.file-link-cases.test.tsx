@@ -56,12 +56,9 @@ describe('CommentMarkdown host-confirmed file cases', () => {
     {
       name: 'spaced paths anchored at a root',
       content:
-        'Open `~/Library/Application Support/quirky/log.json` and "C:\\My Folder\\notes.txt:12:3".',
-      files: ['~/Library/Application Support/quirky/log.json', String.raw`C:\My Folder\notes.txt`],
-      linked: [
-        '~/Library/Application Support/quirky/log.json',
-        String.raw`C:\My Folder\notes.txt:12:3`
-      ]
+        'Open `~/Library/Application Support/quirky/log.json` and "/opt/My Folder/notes.txt:12:3".',
+      files: ['~/Library/Application Support/quirky/log.json', '/opt/My Folder/notes.txt'],
+      linked: ['~/Library/Application Support/quirky/log.json', '/opt/My Folder/notes.txt:12:3']
     },
     {
       name: 'existing paths under known and unlisted roots',

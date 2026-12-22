@@ -308,8 +308,7 @@ describe('profile domain transfers', () => {
           badgeColor: 'neutral',
           sourceRepoIds: ['repo-1'],
           createdAt: 1,
-          updatedAt: 1,
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+          updatedAt: 1
         }
       ]
       input.workspaceSession = {
@@ -496,14 +495,14 @@ describe('profile domain transfers', () => {
   const crashStages = [
     'intent-before-publish',
     'intent-published',
-    ...(process.platform === 'win32' ? [] : ['intent-durable']),
+    'intent-durable',
     'target-before-commit',
     'target-committed',
     'source-before-commit',
     'source-committed',
     'cleanup-before-remove',
     'cleanup-removed',
-    ...(process.platform === 'win32' ? [] : ['cleanup-durable'])
+    'cleanup-durable'
   ]
   it.each(crashStages)('recovers exact state after actual SIGKILL at %s', async (stage) => {
     const sourceBefore = raw('source').json
@@ -523,9 +522,7 @@ describe('profile domain transfers', () => {
     expect(child.timedOut, child.stderr).toBe(false)
     expect(child.stdout, child.stderr).toBe(`${stage}\n`)
     expect(child.code).not.toBe(0)
-    if (process.platform !== 'win32') {
-      expect(child.signal).toBe('SIGKILL')
-    }
+    expect(child.signal).toBe('SIGKILL')
     recoverPendingProfileProjectMoves(root)
     const targetCommitted = ![
       'intent-before-publish',

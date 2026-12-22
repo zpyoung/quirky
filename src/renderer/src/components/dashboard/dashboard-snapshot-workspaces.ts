@@ -2,7 +2,6 @@ import type { AppState } from '@/store/types'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/runtime-terminal-stream'
 import {
   DASHBOARD_MAX_LABEL_LENGTH,
-  type DashboardCard,
   type DashboardCardHostKind,
   type DashboardCardWorkspaceKind
 } from '../../../../shared/dashboard-snapshot'
@@ -147,9 +146,7 @@ export function collectActiveDashboardWorkspaces(
 
 export function dashboardCardHostKind(
   workspace: ActiveDashboardWorkspace,
-  ptyId: string | null,
-  terminalInput: DashboardCard['terminalInput'],
-  clientPlatform: NodeJS.Platform
+  ptyId: string | null
 ): DashboardCardHostKind {
   if (workspace.remoteHostKind) {
     return workspace.remoteHostKind
@@ -160,14 +157,12 @@ export function dashboardCardHostKind(
   if (ptyId && getRemoteRuntimePtyEnvironmentId(ptyId)) {
     return 'remote'
   }
-  return clientPlatform === 'win32' && terminalInput?.hostPlatform === 'linux' ? 'wsl' : 'local'
+  return 'local'
 }
 
 export function dashboardCardMapWorkspaceMetadata(
   workspace: ActiveDashboardWorkspace,
-  ptyId: string | null,
-  terminalInput: DashboardCard['terminalInput'],
-  clientPlatform: NodeJS.Platform
+  ptyId: string | null
 ): {
   hostKind: DashboardCardHostKind
   executionHostId: ExecutionHostId
@@ -175,7 +170,7 @@ export function dashboardCardMapWorkspaceMetadata(
   hostLabel?: string
 } {
   return {
-    hostKind: dashboardCardHostKind(workspace, ptyId, terminalInput, clientPlatform),
+    hostKind: dashboardCardHostKind(workspace, ptyId),
     executionHostId: getWorktreeExecutionHostId(workspace.worktree, workspace.repo ?? undefined),
     workspaceKind: workspace.workspaceKind,
     ...(workspace.hostLabel ? { hostLabel: workspace.hostLabel } : {})

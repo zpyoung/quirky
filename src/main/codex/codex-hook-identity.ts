@@ -35,7 +35,7 @@ export const CODEX_EVENT_NAME_BY_LABEL: Record<CodexEventLabel, string> = {
 }
 
 export function getCodexManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'codex-hook.cmd' : 'codex-hook.sh'
+  return 'codex-hook.sh'
 }
 
 export function createCodexHookTrustEntry(

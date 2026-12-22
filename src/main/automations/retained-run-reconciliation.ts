@@ -3,7 +3,7 @@ import type { AutomationRun } from '../../shared/automations-types'
 /** Cadence for re-checking a retained run whose pane has not remounted yet. */
 const RETRY_INTERVAL_MS = 2_000
 /** Grace after the terminal surface reports ready before an unresolvable run is
- *  called lost. Covers restored-pane remount and SSH/WSL reattach, and matches
+ *  called lost. Covers restored-pane remount and SSH reattach, and matches
  *  the run observer's agent-start deadline. */
 const SURFACE_SETTLE_MS = 2 * 60 * 1000
 

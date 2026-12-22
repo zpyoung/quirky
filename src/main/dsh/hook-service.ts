@@ -4,11 +4,7 @@ import type { SFTPWrapper } from 'ssh2'
 
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
-import {
-  buildWindowsAgentHookCurlPostCommand,
-  writeHooksJson,
-  writeManagedScript
-} from '../agent-hooks/installer-utils'
+import { writeHooksJson, writeManagedScript } from '../agent-hooks/installer-utils'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readTextFileRemote,
@@ -17,9 +13,7 @@ import {
 } from '../agent-hooks/installer-utils-remote'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
 import {
@@ -42,23 +36,7 @@ import {
   readManagedDshHookEvents
 } from './hook-settings'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      // Why: same scrub as POSIX — restore the canonical names from their aliases first.
-      'if not defined QUIRKY_PANE_KEY if defined QUIRKY_AGENT_PANE set "QUIRKY_PANE_KEY=%QUIRKY_AGENT_PANE%"',
-      'if not defined QUIRKY_AGENT_LAUNCH_TOKEN if defined QUIRKY_AGENT_LAUNCH set "QUIRKY_AGENT_LAUNCH_TOKEN=%QUIRKY_AGENT_LAUNCH%"',
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('dsh'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     // Why first: DSH's shell executor drops every env var whose NAME contains KEY, TOKEN,
@@ -217,7 +195,7 @@ export class DshHookService {
     const remoteManagedHooksPath = getDshRemoteManagedHooksPath(remoteHome)
     try {
       const body = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
       await writeTextFileRemoteAtomic(
         sftp,
         remoteManagedHooksPath,

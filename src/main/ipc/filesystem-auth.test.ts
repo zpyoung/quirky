@@ -1,4 +1,3 @@
-import type * as NodePath from 'node:path'
 import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -339,34 +338,31 @@ describe('filesystem-auth path containment', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects paths through a symlink out of the repo, and any dangling symlink',
-    async () => {
-      const tempRoot = await mkdtemp(join(tmpdir(), 'quirky-auth-symlink-'))
-      try {
-        const repoPath = join(tempRoot, 'repo')
-        const outsidePath = join(tempRoot, 'outside')
-        await mkdir(repoPath)
-        await mkdir(outsidePath)
-        await symlink(outsidePath, join(repoPath, 'linked-outside'), 'dir')
-        await symlink(join(outsidePath, 'new.txt'), join(repoPath, 'dangling.txt'))
-        await symlink(join(repoPath, 'later.txt'), join(repoPath, 'inside.txt'))
-        const store = makeStore([{ ...repo, id: 'repo-temp', path: repoPath }])
+  it('rejects paths through a symlink out of the repo, and any dangling symlink', async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'quirky-auth-symlink-'))
+    try {
+      const repoPath = join(tempRoot, 'repo')
+      const outsidePath = join(tempRoot, 'outside')
+      await mkdir(repoPath)
+      await mkdir(outsidePath)
+      await symlink(outsidePath, join(repoPath, 'linked-outside'), 'dir')
+      await symlink(join(outsidePath, 'new.txt'), join(repoPath, 'dangling.txt'))
+      await symlink(join(repoPath, 'later.txt'), join(repoPath, 'inside.txt'))
+      const store = makeStore([{ ...repo, id: 'repo-temp', path: repoPath }])
 
-        await expect(
-          resolveAuthorizedPath(join(repoPath, 'linked-outside', 'new', 'file.ts'), store)
-        ).rejects.toThrow('Access denied')
-        // A write follows a dangling link wherever it points, so any dangling link is refused.
-        for (const name of ['dangling.txt', 'inside.txt']) {
-          await expect(resolveAuthorizedPath(join(repoPath, name), store)).rejects.toThrow(
-            'Access denied'
-          )
-        }
-      } finally {
-        await rm(tempRoot, { recursive: true, force: true })
+      await expect(
+        resolveAuthorizedPath(join(repoPath, 'linked-outside', 'new', 'file.ts'), store)
+      ).rejects.toThrow('Access denied')
+      // A write follows a dangling link wherever it points, so any dangling link is refused.
+      for (const name of ['dangling.txt', 'inside.txt']) {
+        await expect(resolveAuthorizedPath(join(repoPath, name), store)).rejects.toThrow(
+          'Access denied'
+        )
       }
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true })
     }
-  )
+  })
 
   it('allows descendants whose path segment starts with dotdot characters', () => {
     const root = resolve('/workspace/repo')
@@ -389,36 +385,5 @@ describe('filesystem-auth path containment', () => {
     expect(() => validateGitRelativeFilePath(root, '../other/file.ts')).toThrow(
       'Access denied: git file path escapes the selected worktree'
     )
-  })
-
-  it('accepts Windows descendants when drive and root casing differ', async () => {
-    vi.resetModules()
-    vi.doMock('../repo-worktrees', () => ({
-      isRepoRoot: vi.fn(),
-      listRepoWorktreeGraph: vi.fn()
-    }))
-    vi.doMock('path', async () => {
-      const path = await vi.importActual<typeof NodePath>('node:path')
-      return {
-        ...path.win32,
-        default: path.win32
-      }
-    })
-
-    try {
-      const { isDescendantOrEqual: isDescendantOrEqualWithWinPath } =
-        await import('./filesystem-path-containment')
-
-      expect(
-        isDescendantOrEqualWithWinPath(String.raw`c:\repo\src\app.ts`, String.raw`C:\Repo`)
-      ).toBe(true)
-      expect(
-        isDescendantOrEqualWithWinPath(String.raw`D:\repo\src\app.ts`, String.raw`C:\Repo`)
-      ).toBe(false)
-    } finally {
-      vi.doUnmock('path')
-      vi.doUnmock('../repo-worktrees')
-      vi.resetModules()
-    }
   })
 })

@@ -11,7 +11,7 @@ import {
 import { useAppStore } from '@/store'
 import {
   getLocalPathOpenOwnerForRoute,
-  isRevealOrEditorOpenBlocked,
+  isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/local-path-open-guard'
 import { getLocalFileManagerLabel } from '@/lib/local-file-manager-label'
@@ -70,7 +70,7 @@ export function getOpenInEntryAvailability(
   runtimeSshHost?: WorkspaceEditorSshHost | null
 ): { disabled: boolean; metadata?: string; disabledReason?: string } {
   if (entry.target === 'file-manager') {
-    const disabled = isRevealOrEditorOpenBlocked(
+    const disabled = isLocalPathOpenBlocked(
       getLocalPathOpenOwnerForRoute({ connectionId, runtimeEnvironmentId, ownerUnresolved })
     )
     return disabled
@@ -101,12 +101,6 @@ export function getOpenInEntryAvailability(
               'auto.components.sidebar.WorktreeOpenInMenu.remoteRuntimeEditorHint',
               'Apps on this computer can open this server’s files only when Quirky reaches it over SSH.'
             )
-    }
-  }
-  if (capability.wsl) {
-    return {
-      disabled: false,
-      metadata: translate('auto.components.sidebar.WorktreeOpenInMenu.wsl', 'WSL')
     }
   }
   return capability.remote
@@ -150,7 +144,7 @@ export async function openWorktreePath(args: {
   })
   let editorConnectionId = args.connectionId
   if (args.target === 'file-manager') {
-    if (isRevealOrEditorOpenBlocked(owner)) {
+    if (isLocalPathOpenBlocked(owner)) {
       showLocalPathOpenBlockedToast()
       return
     }

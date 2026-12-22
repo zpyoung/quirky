@@ -35,7 +35,7 @@ describe('serve supervisor disconnect quit', () => {
     installedEnvironment = slot[APP_ENVIRONMENT_SLOT]
     delete slot[APP_ENVIRONMENT_SLOT]
     // Why pin darwin: hasServeUpdateSupervisor() short-circuits off-macOS, so the guard would
-    // silently cover nothing on Linux/Windows CI — where this suite actually runs.
+    // silently cover nothing on Linux CI — where this suite actually runs.
     Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
     process.env[SERVE_UPDATE_HANDOFF_PATH_ENV] = getServeUpdateHandoffPath(userDataDir)
   })

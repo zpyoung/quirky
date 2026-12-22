@@ -25,8 +25,6 @@ function shellPty(): RuntimePtyWorktreeRecord {
     worktreeId: 'wt-1',
     connectionId: null,
     runtimeSessionOwned: true,
-    isWsl: false,
-    wslDistro: null,
     tabId: 'tab',
     paneKey: 'tab:leaf',
     surfaceRecordedAtGraphSequence: 0,

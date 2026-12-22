@@ -101,10 +101,7 @@ function handle(method, params) {
   return control().results?.[method] ?? { browserPageId: params.page ?? undefined, method }
 }
 
-const endpoint =
-  process.platform === 'win32'
-    ? `\\\\.\\pipe\\quirkyd-fake-sidecar-${process.pid}`
-    : join(userDataDir, 'rpc.sock')
+const endpoint = join(userDataDir, 'rpc.sock')
 
 const server = createServer((socket) => {
   socket.setEncoding('utf8')
@@ -161,7 +158,7 @@ server.listen(endpoint, () => {
     JSON.stringify({
       runtimeId: `fake-sidecar-${process.pid}`,
       pid: process.pid,
-      transports: [{ kind: process.platform === 'win32' ? 'named-pipe' : 'unix', endpoint }],
+      transports: [{ kind: 'unix', endpoint }],
       authToken: 'fake-sidecar-auth-token',
       startedAt: Date.now()
     })

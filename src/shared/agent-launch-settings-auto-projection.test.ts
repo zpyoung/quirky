@@ -48,19 +48,19 @@ describe('agent launch permission projection compatibility', () => {
       mode: 'auto',
       ...applyAgentPermissionMode({ mode: 'yolo' })
     })
-    const updates = agentLaunchSettingsMutationUpdates(
-      automatic,
-      { type: 'permissions', mode: 'manual', exceptAuto: true },
-      'darwin'
-    )
+    const updates = agentLaunchSettingsMutationUpdates(automatic, {
+      type: 'permissions',
+      mode: 'manual',
+      exceptAuto: true
+    })
     expect(updates.agentDefaultArgs).toMatchObject(AUTO_TUI_AGENT_ARGS)
     expect(updates.agentDefaultArgs?.gemini).toBe('')
     expect(() =>
-      agentLaunchSettingsMutationUpdates(
-        automatic,
-        { type: 'permissions', mode: 'auto', exceptAuto: true },
-        'darwin'
-      )
+      agentLaunchSettingsMutationUpdates(automatic, {
+        type: 'permissions',
+        mode: 'auto',
+        exceptAuto: true
+      })
     ).toThrow()
   })
 })

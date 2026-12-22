@@ -122,25 +122,6 @@ describe('getEditorExternalWatchTargets', () => {
     }
   )
 
-  it('enables WSL aliases for a proven-local Windows drive watcher', () => {
-    const repo = makeRepo('repo-local-drive', null, 'local')
-    const worktree = makeWorktree(repo.id, 'wt-local-drive')
-    worktree.path = 'C:\\repo'
-    worktree.hostId = 'local'
-    const state = makeState({ repo, worktree, openFiles: [makeOpenFile(worktree.id)] })
-    state.repos = [makeRepo(repo.id, 'ssh-1', 'ssh:ssh-1'), repo]
-
-    expect(getEditorExternalWatchTargets(state).targets).toEqual([
-      {
-        worktreeId: 'wt-local-drive',
-        worktreePath: 'C:\\repo',
-        connectionId: undefined,
-        runtimeEnvironmentId: null,
-        allowLocalWindowsWslAliases: true
-      }
-    ])
-  })
-
   it('does not infer a local alias owner while repo metadata is missing', () => {
     const repo = makeRepo('repo-unresolved', null, 'local')
     const worktree = makeWorktree(repo.id, 'wt-unresolved')
@@ -201,46 +182,6 @@ describe('getEditorExternalWatchTargets', () => {
       expect(target).not.toHaveProperty('allowLocalWindowsWslAliases')
     }
   )
-
-  it('enables WSL aliases for a proven-local folder workspace', () => {
-    const repo = makeRepo('unused', null, 'local')
-    const worktree = makeWorktree(repo.id)
-    const folderWorkspaceId = 'folder-local'
-    const workspaceKey = `folder:${folderWorkspaceId}`
-    const state = makeState({
-      repo,
-      worktree,
-      openFiles: [makeOpenFile(workspaceKey)]
-    })
-    state.folderWorkspaces = [
-      {
-        id: folderWorkspaceId,
-        projectGroupId: 'group-local',
-        folderPath: 'C:\\folder',
-        executionHostId: 'local'
-      } as EditorExternalWatchTargetState['folderWorkspaces'][number]
-    ]
-    state.projectGroups = [
-      {
-        id: 'group-local',
-        executionHostId: 'runtime:env-1'
-      } as EditorExternalWatchTargetState['projectGroups'][number],
-      {
-        id: 'group-local',
-        executionHostId: 'local'
-      } as EditorExternalWatchTargetState['projectGroups'][number]
-    ]
-
-    expect(getEditorExternalWatchTargets(state).targets).toEqual([
-      {
-        worktreeId: workspaceKey,
-        worktreePath: 'C:\\folder',
-        connectionId: undefined,
-        runtimeEnvironmentId: null,
-        allowLocalWindowsWslAliases: true
-      }
-    ])
-  })
 
   it.each(['ssh', 'missing-group'] as const)(
     'does not grant local aliases for a %s folder workspace owner',

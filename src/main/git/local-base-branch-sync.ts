@@ -39,7 +39,7 @@ export async function runLocalBaseBranchSync(
   cwd: string,
   caller: string,
   action: LocalBaseBranchSyncAction,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions = {}
 ): Promise<LocalBaseBranchSyncResult> {
   const gitOptions = { cwd, ...options, timeout: TIMEOUT, admissionTier: 'interactive' as const }
   const commonDir = async (): Promise<string> => {
@@ -175,8 +175,7 @@ async function writeBranchSync(
   const grant = await acquireGitAdmission({
     args: argv,
     cwd: options.cwd,
-    tier: 'interactive',
-    wslDistro: options.wslDistro
+    tier: 'interactive'
   })
   let backupBranch = undoBackup
   let writeStarted = false

@@ -52,14 +52,6 @@ describe('GitHub project repo matching', () => {
     ).toEqual({ id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' })
   })
 
-  it('normalizes Windows paths before path slug fallback matching', () => {
-    expect(
-      findRepoForGitHubProjectRepository('stablyai/quirky', [
-        { id: 'repo-1', path: 'C:\\Users\\me\\stablyai\\quirky', displayName: 'quirky' }
-      ])
-    ).toEqual({ id: 'repo-1', path: 'C:\\Users\\me\\stablyai\\quirky', displayName: 'quirky' })
-  })
-
   it('does not path-match a repo whose resolved slug points somewhere else', () => {
     expect(
       findRepoForGitHubProjectRepository(

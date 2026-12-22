@@ -46,18 +46,6 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeAuthProvenanc
     if (this.lastSyncedAccountId === null) {
       this.captureSystemDefaultSnapshot({ force: false })
     }
-    const activeAccount = this.getActiveAccount(
-      settings.codexManagedAccounts,
-      normalizeCodexRuntimeSelection(settings).host
-    )
-    if (activeAccount) {
-      // Why: only a WSL-managed account can reach here — every host account was
-      // routed to its own self-contained home above. Its auth lives in the
-      // distro-local runtime home, so the host mirror only drops its baseline.
-      this.lastSyncedAccountId = null
-      this.lastWrittenAuthJson = null
-      return
-    }
     if (normalizeCodexRuntimeSelection(settings).host) {
       this.store.updateSettings({
         activeCodexManagedAccountId: null,

@@ -87,7 +87,7 @@ describe('Hermes config preservation on disk', () => {
     expect(readFileSync(`${configPath}.bak`, 'utf8')).toBe(installed)
   })
 
-  it.skipIf(process.platform === 'win32').each([
+  it.skipIf(false).each([
     [0o600, 0o022],
     [0o600, 0],
     [0o640, 0o077],
@@ -107,21 +107,18 @@ describe('Hermes config preservation on disk', () => {
     expect(readdirSync(directory).sort()).toEqual(['config.yaml', 'config.yaml.bak', 'plugins'])
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'creates a private new config with permissive umask',
-    () => {
-      const previous = process.umask(0)
-      try {
-        expect(service.install().state).toBe('installed')
-      } finally {
-        process.umask(previous)
-      }
-      expect(statSync(configPath).mode & 0o777).toBe(0o600)
-      expect(existsSync(`${configPath}.bak`)).toBe(false)
+  it.skipIf(false)('creates a private new config with permissive umask', () => {
+    const previous = process.umask(0)
+    try {
+      expect(service.install().state).toBe('installed')
+    } finally {
+      process.umask(previous)
     }
-  )
+    expect(statSync(configPath).mode & 0o777).toBe(0o600)
+    expect(existsSync(`${configPath}.bak`)).toBe(false)
+  })
 
-  it.skipIf(process.platform === 'win32')('keeps the config symlink and updates its target', () => {
+  it.skipIf(false)('keeps the config symlink and updates its target', () => {
     const target = join(directory, 'dotfiles.yaml')
     writeFileSync(target, initial, { mode: 0o600 })
     symlinkSync(target, configPath)
@@ -131,26 +128,23 @@ describe('Hermes config preservation on disk', () => {
     expect(readFileSync(`${target}.bak`, 'utf8')).toBe(initial)
   })
 
-  it.skipIf(process.platform === 'win32')('refuses a dangling config symlink', () => {
+  it.skipIf(false)('refuses a dangling config symlink', () => {
     symlinkSync(join(directory, 'missing.yaml'), configPath)
     expect(() => service.install()).toThrow()
     expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
     expect(readdirSync(directory)).toEqual(['config.yaml'])
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses a symlinked backup without touching its target',
-    () => {
-      writeFileSync(configPath, initial)
-      const target = join(directory, 'unrelated')
-      writeFileSync(target, 'preserve me')
-      symlinkSync(target, `${configPath}.bak`)
-      expect(() => service.install()).toThrow('Refusing to overwrite symlinked backup')
-      expect(readFileSync(configPath, 'utf8')).toBe(initial)
-      expect(readFileSync(target, 'utf8')).toBe('preserve me')
-      expect(readdirSync(directory).some((name) => name.endsWith('.tmp'))).toBe(false)
-    }
-  )
+  it.skipIf(false)('refuses a symlinked backup without touching its target', () => {
+    writeFileSync(configPath, initial)
+    const target = join(directory, 'unrelated')
+    writeFileSync(target, 'preserve me')
+    symlinkSync(target, `${configPath}.bak`)
+    expect(() => service.install()).toThrow('Refusing to overwrite symlinked backup')
+    expect(readFileSync(configPath, 'utf8')).toBe(initial)
+    expect(readFileSync(target, 'utf8')).toBe('preserve me')
+    expect(readdirSync(directory).some((name) => name.endsWith('.tmp'))).toBe(false)
+  })
 
   it('replaces a hard-linked backup without changing the unrelated inode', () => {
     writeFileSync(configPath, initial)

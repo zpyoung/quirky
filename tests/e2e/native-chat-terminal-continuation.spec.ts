@@ -5,7 +5,7 @@ import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatSendButton, chatView } from './helpers/native-chat-view'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { SUPPORTED, test } from './helpers/structured-claude-stub'
+import { test } from './helpers/structured-claude-stub'
 
 test('Session History continues a subfolder CLI chat and opens its relative file', async ({
   electronApp,
@@ -13,7 +13,6 @@ test('Session History continues a subfolder CLI chat and opens its relative file
   seededRepoPath,
   claudeStub
 }) => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
   const subfolder = path.join(realpathSync(seededRepoPath), 'continuation-subfolder')

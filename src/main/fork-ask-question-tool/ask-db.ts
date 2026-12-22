@@ -104,8 +104,7 @@ type PurgeAskRow = Pick<
 }
 
 function hardenAskDatabaseFiles(dbPath: (string & {}) | ':memory:'): void {
-  if (dbPath === ':memory:' || process.platform === 'win32') {
-    // Why: Windows already restricts userData to the current user; POSIX mode bits are inert there.
+  if (dbPath === ':memory:') {
     return
   }
   for (const path of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {

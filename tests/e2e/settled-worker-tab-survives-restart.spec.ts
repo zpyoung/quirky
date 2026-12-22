@@ -14,7 +14,6 @@ import {
   waitForActivePanePtyId,
   waitForActiveTerminalManager
 } from './helpers/terminal'
-import { FAKE_AGENT_WINDOWS_SHELL } from './helpers/fake-agent-command-override'
 import {
   clearCompletedWorkerLedger,
   completedWorkerFakeCodexCommand,
@@ -131,17 +130,15 @@ for (const daemonSessionGone of [false, true]) {
       await waitForActiveTerminalManager(first.page)
       await waitForActivePanePtyId(first.page)
       await first.page.evaluate(
-        async ({ agentCommand, terminalWindowsShell }) => {
+        async ({ agentCommand }) => {
           await window.__store?.getState().updateSettings({
             agentCmdOverrides: { codex: agentCommand },
-            terminalWindowsShell,
             disabledTuiAgents: [],
             terminalHiddenViewParking: false
           })
         },
         {
-          agentCommand: completedWorkerFakeCodexCommand,
-          terminalWindowsShell: FAKE_AGENT_WINDOWS_SHELL
+          agentCommand: completedWorkerFakeCodexCommand
         }
       )
       const isolatedHome = await firstApp.evaluate(({ app }) => app.getPath('home'))

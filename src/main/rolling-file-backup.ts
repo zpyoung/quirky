@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, rmSync } from 'node:fs'
-import { copyFileWithWindowsRetry, renameFileWithWindowsRetry } from './codex-accounts/fs-utils'
+import { copyFileSync, lstatSync, renameSync, rmSync } from 'node:fs'
 
 export function writeRollingFileBackup(sourcePath: string, backupPath: string): void {
   try {
@@ -19,8 +18,8 @@ export function writeRollingFileBackup(sourcePath: string, backupPath: string): 
   try {
     // Why: replacing the backup from a fresh inode cannot mutate another file
     // through a hard link, and a failed rename leaves the prior backup intact.
-    copyFileWithWindowsRetry(sourcePath, tempPath)
-    renameFileWithWindowsRetry(tempPath, backupPath)
+    copyFileSync(sourcePath, tempPath)
+    renameSync(tempPath, backupPath)
   } finally {
     rmSync(tempPath, { force: true })
   }

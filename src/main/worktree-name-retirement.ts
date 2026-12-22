@@ -33,7 +33,6 @@ import {
 
 export { normalizeRetirableGeneratedName }
 import { runRetirementBackfillScan } from './worktree-retirement-backfill-scan'
-import { getWorktreeMirrorDistro } from './project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from './local-project-runtime-resolution'
 
 const RETIREMENT_PROBE_NAME = 'quirky-retirement-probe'
@@ -55,17 +54,10 @@ type RetirementWriteStore = RetirementRuntimeStore & {
   mergeRetiredWorktreeNamesForNamespace?(namespaceKey: string, names: Iterable<string>): boolean
   getSshTarget?: SshTargetLookup
 }
-type RetirementPathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'> & {
-  wslMirrorDistro?: string
-}
+type RetirementPathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'> & {}
 
-function withMirrorDistro(
-  store: RetirementRuntimeStore,
-  repo: Repo,
-  settings: RetirementPathSettings
-): RetirementPathSettings {
-  const distro = getWorktreeMirrorDistro(store, repo)
-  return distro ? { ...settings, wslMirrorDistro: distro } : settings
+function withMirrorDistro(settings: RetirementPathSettings): RetirementPathSettings {
+  return settings
 }
 
 /** A sparse create error carries this marker only when its rollback also failed, leaving the path
@@ -128,7 +120,7 @@ async function getRetirementCollisionKey(
     repo.worktreeBasePath ?? '',
     settings.workspaceDir,
     settings.nestWorkspaces ? 'nested' : 'flat',
-    settings.wslMirrorDistro ?? ''
+    ''
   ].join('\u0000')
   const cached = collisionKeyCache.get(cacheKey)
   if (cached !== undefined) {
@@ -185,7 +177,7 @@ export async function getRetiredNameRegistryForRepo(
     return EMPTY_RETIRED_NAME_REGISTRY
   }
   const lookup = sshTargetLookup(store)
-  const pathSettings = withMirrorDistro(store, repo, settings)
+  const pathSettings = withMirrorDistro(settings)
   let collisionKey: string | null = null
   try {
     collisionKey = await ensureRetiredWorktreeNamesBackfilled(store, repo, pathSettings)
@@ -210,11 +202,8 @@ export async function getRetiredNameRegistryForRepo(
     }
     collisionKey ??= await getRetirementCollisionKey(repo, pathSettings, lookup)
     if (
-      (await getRetirementCollisionKey(
-        candidate,
-        withMirrorDistro(store, candidate, settings),
-        lookup
-      )) !== collisionKey
+      (await getRetirementCollisionKey(candidate, withMirrorDistro(settings), lookup)) !==
+      collisionKey
     ) {
       continue
     }
@@ -248,7 +237,7 @@ export async function retireGeneratedWorktreeName(
   try {
     const namespaceKey = await getRetirementCollisionKey(
       repo,
-      withMirrorDistro(store, repo, settings),
+      withMirrorDistro(settings),
       sshTargetLookup(store)
     )
     store.mergeRetiredWorktreeNamesForNamespace(namespaceKey, [name])
@@ -282,7 +271,7 @@ export async function ensureRetiredWorktreeNamesBackfilled(
   const probePath = await computeWorktreePathAsync(
     RETIREMENT_PROBE_NAME,
     repo.path,
-    getWorktreePathSettings(repo, settings, settings.wslMirrorDistro)
+    getWorktreePathSettings(repo, settings)
   )
   const scanKey = `${getRepoExecutionHostId(repo)}:${worktreePathComparisonKey(probePath)}`
   const names = await runRetirementBackfillScan(store, scanKey, () =>

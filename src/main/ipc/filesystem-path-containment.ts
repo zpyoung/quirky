@@ -5,8 +5,6 @@ import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 
 /**
  * Check whether resolvedTarget is equal to or a descendant of resolvedBase.
- * Uses relative() so it works with both `/` (Unix) and `\` (Windows) separators.
- *
  * Compared byte-exactly first, then across Unicode forms — but only where both spellings prove to
  * be one filesystem object.
  */
@@ -23,8 +21,7 @@ export function isDescendantOrEqualExact(resolvedTarget: string, resolvedBase: s
     return true
   }
   const rel = relative(resolvedBase, resolvedTarget)
-  // Security: reject "..", "../…" or an absolute rel — on Windows relative() returns absolute across drives, which would bypass drive-traversal checks.
-  // Use isAbsolute, not rejoin+compare: Windows path.relative() ignores drive/root casing, so rejoining would deny valid c:\repo under C:\Repo.
+  // Security: reject "..", "../…" or an absolute rel.
   return rel !== '' && !(rel === '..' || rel.startsWith(`..${sep}`)) && !isAbsolute(rel)
 }
 

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  getServeSuperviseValidationError,
   superviseServeService,
   SERVE_INSTALL_HOLD_POLL_MS,
   type SupervisedServeOptions
@@ -357,18 +356,6 @@ describe('superviseServeService', () => {
     }
     await expect(superviseServeService(h.options)).resolves.toBe(0)
     expect(runs).toBe(1)
-  })
-
-  it('refuses --supervise on Windows and with --recipe-json', () => {
-    expect(
-      getServeSuperviseValidationError({ supervise: true, recipeJson: false, platform: 'win32' })
-    ).toContain('Windows')
-    expect(
-      getServeSuperviseValidationError({ supervise: true, recipeJson: true, platform: 'linux' })
-    ).toContain('--recipe-json')
-    expect(
-      getServeSuperviseValidationError({ supervise: false, recipeJson: true, platform: 'win32' })
-    ).toBeNull()
   })
 })
 

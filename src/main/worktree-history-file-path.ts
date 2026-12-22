@@ -16,9 +16,8 @@
  * relay on a remote host. Desktop and relay drop each other's shapes on purpose
  * — neither owns the other's worktree ids.
  *
- * Why the shape is enough without an Quirky-specific token: two of the three
- * shapes carry one already (`.quirky-remote`, `terminal-history-wsl`), and the
- * third needs an absolute path whose LAST TWO segments are a 16-char lowercase
+ * Why the shape is enough without an Quirky-specific token: one of the two
+ * shapes carries one already (`.quirky-remote`), and the other needs an absolute path whose LAST TWO segments are a 16-char lowercase
  * hex directory directly under `terminal-history`, holding a file named exactly
  * `zsh_history`/`bash_history`. That is a machine-minted layout, not one a
  * person types. The blast radius if it were ever hit is also bounded: the value
@@ -31,17 +30,12 @@
 const WORKTREE_HASH = '[0-9a-f]{16}'
 const HISTORY_FILE = '(?:zsh|bash)_history'
 
-// Why a leading `/` rather than `(?:^|/)`: every minted value is absolute (or a
-// Windows path normalized to forward slashes), so a relative path of the same
+// Why a leading `/` rather than `(?:^|/)`: every minted value is absolute, so a relative path of the same
 // shape is the user's, not Quirky's.
 const QUIRKY_MINTED_HISTFILE = new RegExp(
   '/(?:' +
     // Desktop: <userData>/terminal-history/<hash>/<file>
     `terminal-history/${WORKTREE_HASH}/${HISTORY_FILE}` +
-    '|' +
-    // Desktop WSL: <userData>/terminal-history-wsl/<distro>/<hash>/<file>,
-    // which reaches the guest as the /mnt/<drive>/... form of the same tail.
-    `terminal-history-wsl/[^/]+/${WORKTREE_HASH}/${HISTORY_FILE}` +
     '|' +
     // Relay: ~/.quirky-remote/terminal-history/<hash>-<file>
     `\\.quirky-remote/terminal-history/${WORKTREE_HASH}-${HISTORY_FILE}` +

@@ -31,7 +31,7 @@ let accountsSubscriptionSeq = 0
 const STALE_USAGE_WAIT_MS = 10_000
 
 export const ACCOUNT_METHODS = [
-  // Why runtime clients only: the desktop that owns this host's accounts (a WSL host) pushes them.
+  // Why runtime clients only: the desktop that owns this host's accounts pushes them.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',
     permission: 'accounts-admin',
@@ -227,8 +227,7 @@ export const ACCOUNT_METHODS = [
         throw new Error('Adding Codex accounts is only available on the Quirky host runtime.')
       }
       return runtime.addCodexAccountFromHome(params.sourceHome, {
-        runtime: params.runtime,
-        wslDistro: params.wslDistro ?? null
+        runtime: params.runtime
       })
     }
   }),

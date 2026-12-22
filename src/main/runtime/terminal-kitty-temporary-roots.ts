@@ -1,17 +1,10 @@
 import { tmpdir } from 'node:os'
 import { realpath } from 'node:fs/promises'
-import { parseWslPath, toWindowsWslPath } from '../wsl'
 
-export async function kittyTemporaryRoots(worktreePath: string): Promise<string[]> {
+export async function kittyTemporaryRoots(): Promise<string[]> {
   const roots = new Set<string>([tmpdir()])
-  if (process.platform !== 'win32') {
-    roots.add('/tmp')
-    roots.add('/private/tmp')
-  }
-  const wsl = parseWslPath(worktreePath)
-  if (wsl) {
-    roots.add(toWindowsWslPath('/tmp', wsl.distro))
-  }
+  roots.add('/tmp')
+  roots.add('/private/tmp')
   const canonicalRoots = await Promise.all(
     Array.from(roots).map((root) => realpath(root).catch(() => root))
   )

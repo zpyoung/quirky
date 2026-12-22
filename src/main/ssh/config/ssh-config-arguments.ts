@@ -8,7 +8,7 @@ export function splitOpenSshArguments(input: string): string[] {
     const char = input[index]
     if (char === '\\') {
       const next = input[index + 1]
-      // Other backslashes, e.g. Windows path separators, stay literal.
+      // Other backslashes stay literal.
       if (next === '"' || next === "'" || next === '\\' || (!quote && next === ' ')) {
         current += next
         index++

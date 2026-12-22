@@ -51,7 +51,7 @@ describe('macOS DNS probe admission', () => {
     expect(execFileSync).toHaveBeenCalledOnce()
   })
 
-  it.each(['linux', 'win32'] as const)('never probes on %s', (platform) => {
+  it.each(['linux'] as const)('never probes on %s', (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     expect(withMacTailscaleDnsHint('ENOTFOUND')).toBe('ENOTFOUND')
     expect(execFileSync).not.toHaveBeenCalled()

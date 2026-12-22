@@ -186,7 +186,7 @@ describe('applyBackgroundActivationPolicy', () => {
       applyBackgroundActivationPolicy({
         app,
         env: { QUIRKY_E2E_HEADLESS: '1' },
-        platform: 'win32'
+        platform: 'linux'
       })
     ).toBe(false)
     expect(app.dock.hide).not.toHaveBeenCalled()

@@ -276,20 +276,20 @@ describe('orchestration worker launch preferences', () => {
       assertWorkerLaunchPreferencesRuntimeSupported({
         model: 'gpt-5.6-sol',
         capabilities: [],
-        serverName: 'windows'
+        serverName: 'linux'
       })
     ).toThrow('does not support worker model or effort overrides')
     expect(() =>
       assertWorkerLaunchPreferencesRuntimeSupported({
         capabilities: [],
-        serverName: 'windows'
+        serverName: 'linux'
       })
     ).not.toThrow()
     expect(() =>
       assertWorkerLaunchPreferencesRuntimeSupported({
         model: 'gpt-5.6-sol',
         capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
-        serverName: 'windows'
+        serverName: 'linux'
       })
     ).not.toThrow()
   })

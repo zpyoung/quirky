@@ -279,25 +279,22 @@ describe('fresh discovery pipeline', () => {
     ])
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'reads retargeted and retargeted-back roots from disk',
-    async () => {
-      const [a] = await createFiles(join(root, 'a'), 1)
-      const [b] = await createFiles(join(root, 'b'), 1)
-      const alias = join(root, 'alias')
-      await fs.symlink(join(root, 'a'), alias, 'dir')
-      expect((await scan(alias)).files[0]?.sizeBytes).toBe(3)
-      if (!a || !b) {
-        throw new Error('missing fixture')
-      }
-      await fs.writeFile(b, '{"target":"b"}\n')
-      await fs.unlink(alias)
-      await fs.symlink(join(root, 'b'), alias, 'dir')
-      expect((await scan(alias)).files[0]?.sizeBytes).toBe(15)
-      await fs.writeFile(a, '{"target":"a"}\n')
-      await fs.unlink(alias)
-      await fs.symlink(join(root, 'a'), alias, 'dir')
-      expect((await scan(alias)).files[0]?.sizeBytes).toBe(15)
+  it.skipIf(false)('reads retargeted and retargeted-back roots from disk', async () => {
+    const [a] = await createFiles(join(root, 'a'), 1)
+    const [b] = await createFiles(join(root, 'b'), 1)
+    const alias = join(root, 'alias')
+    await fs.symlink(join(root, 'a'), alias, 'dir')
+    expect((await scan(alias)).files[0]?.sizeBytes).toBe(3)
+    if (!a || !b) {
+      throw new Error('missing fixture')
     }
-  )
+    await fs.writeFile(b, '{"target":"b"}\n')
+    await fs.unlink(alias)
+    await fs.symlink(join(root, 'b'), alias, 'dir')
+    expect((await scan(alias)).files[0]?.sizeBytes).toBe(15)
+    await fs.writeFile(a, '{"target":"a"}\n')
+    await fs.unlink(alias)
+    await fs.symlink(join(root, 'a'), alias, 'dir')
+    expect((await scan(alias)).files[0]?.sizeBytes).toBe(15)
+  })
 })

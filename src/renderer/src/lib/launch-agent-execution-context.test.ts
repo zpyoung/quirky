@@ -8,7 +8,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 vi.mock('@/lib/new-workspace', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  CLIENT_PLATFORM: 'win32'
+  CLIENT_PLATFORM: 'darwin'
 }))
 
 type Store = Parameters<typeof resolveAgentLaunchExecutionContext>[0]
@@ -28,7 +28,7 @@ function runtimeStatus(hostPlatform: NodeJS.Platform): RuntimeEnvironmentStatus 
   }
 }
 
-function sshState(remotePlatform?: 'linux' | 'win32'): SshConnectionState {
+function sshState(remotePlatform?: 'linux' | 'darwin'): SshConnectionState {
   return {
     targetId: 'box',
     status: 'connected',
@@ -66,7 +66,7 @@ function store(args: {
     projects: [],
     activeRepoId: null,
     activeWorktreeId: null,
-    settings: { activeRuntimeEnvironmentId: null, terminalWindowsShell: 'powershell.exe' },
+    settings: { activeRuntimeEnvironmentId: null },
     sshConnectionStates: args.sshConnectionStates ?? new Map(),
     sshStateByEnvironment: args.sshStateByEnvironment ?? new Map(),
     runtimeStatusByEnvironmentId: args.runtimeStatusByEnvironmentId ?? new Map(),
@@ -76,7 +76,7 @@ function store(args: {
   return { ...state, allWorktrees: () => [worktree] } as unknown as Store
 }
 
-describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
+describe('resolveAgentLaunchExecutionContext from a macOS client', () => {
   it('quotes for the Linux Quirky server that runs the agent, not the client (#22204, #12252)', () => {
     const context = resolveAgentLaunchExecutionContext(
       store({
@@ -88,23 +88,7 @@ describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
     )
     expect(context).toMatchObject({
       resolvedLaunchPlatform: 'linux',
-      isRemote: true,
-      queuedShell: undefined
-    })
-  })
-
-  it('does not apply the client PowerShell setting to a Windows Quirky server', () => {
-    const context = resolveAgentLaunchExecutionContext(
-      store({
-        repo: { path: 'D:\\repo', executionHostId: 'runtime:win-box' },
-        worktreePath: 'D:\\repo',
-        runtimeStatusByEnvironmentId: new Map([['win-box', runtimeStatus('win32')]])
-      }),
-      { worktreeId: 'repo::D:\\repo' }
-    )
-    expect(context).toMatchObject({
-      resolvedLaunchPlatform: 'win32',
-      queuedShell: undefined
+      isRemote: true
     })
   })
 
@@ -124,12 +108,12 @@ describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
       store({
         repo: { path: '/home/u/repo', connectionId: 'box' },
         worktreePath: '/home/u/repo',
-        sshConnectionStates: new Map([['box', sshState('win32')]])
+        sshConnectionStates: new Map([['box', sshState('linux')]])
       }),
       { worktreeId: 'repo::/home/u/repo' }
     )
     expect(context).toMatchObject({
-      resolvedLaunchPlatform: 'win32',
+      resolvedLaunchPlatform: 'linux',
       isRemote: true
     })
   })
@@ -137,11 +121,11 @@ describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
   it('withholds a direct SSH launch until the relay reports the host OS', () => {
     const context = resolveAgentLaunchExecutionContext(
       store({
-        repo: { path: 'C:\\repo', connectionId: 'box' },
-        worktreePath: 'C:\\repo',
+        repo: { path: '/home/u/repo', connectionId: 'box' },
+        worktreePath: '/home/u/repo',
         sshConnectionStates: new Map([['box', sshState()]])
       }),
-      { worktreeId: 'repo::C:\\repo' }
+      { worktreeId: 'repo::/home/u/repo' }
     )
     expect(context).toBeNull()
   })
@@ -149,13 +133,9 @@ describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
   it('reads a nested SSH target from the Quirky server that reaches it', () => {
     const context = resolveAgentLaunchExecutionContext(
       store({
-        repo: {
-          path: 'C:\\repo',
-          executionHostId: 'runtime:linux-box',
-          connectionId: 'box'
-        },
-        worktreePath: 'C:\\repo',
-        sshConnectionStates: new Map([['box', sshState('win32')]]),
+        repo: { path: '/srv/repo', executionHostId: 'runtime:linux-box', connectionId: 'box' },
+        worktreePath: '/srv/repo',
+        sshConnectionStates: new Map([['box', sshState('darwin')]]),
         sshStateByEnvironment: new Map([
           [
             'linux-box',
@@ -168,45 +148,43 @@ describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
             }
           ]
         ]),
-        runtimeStatusByEnvironmentId: new Map([['linux-box', runtimeStatus('win32')]])
+        runtimeStatusByEnvironmentId: new Map([['linux-box', runtimeStatus('darwin')]])
       }),
-      { worktreeId: 'repo::C:\\repo' }
+      { worktreeId: 'repo::/srv/repo' }
     )
-    expect(context).toMatchObject({
-      resolvedLaunchPlatform: 'linux',
-      isRemote: true
-    })
+    expect(context).toMatchObject({ resolvedLaunchPlatform: 'linux', isRemote: true })
   })
 
-  it('keeps the client shell setting for a local workspace', () => {
+  it('quotes for the client on a local workspace', () => {
     const context = resolveAgentLaunchExecutionContext(
-      store({ repo: { path: 'C:\\repo' }, worktreePath: 'C:\\repo' }),
-      { worktreeId: 'repo::C:\\repo' }
+      store({ repo: { path: '/Users/u/repo' }, worktreePath: '/Users/u/repo' }),
+      { worktreeId: 'repo::/Users/u/repo' }
     )
-    expect(context).toMatchObject({
-      resolvedLaunchPlatform: 'win32',
-      queuedShell: 'powershell'
-    })
+    expect(context).toMatchObject({ resolvedLaunchPlatform: 'darwin', isRemote: false })
   })
 
-  it('reads a folder workspace path so a WSL folder on a Windows server quotes for Linux', () => {
+  it('quotes a folder workspace on a Linux server for Linux', () => {
     const base = store({
       repo: { path: '/unused' },
       worktreePath: '/unused',
-      runtimeStatusByEnvironmentId: new Map([['win-box', runtimeStatus('win32')]])
+      runtimeStatusByEnvironmentId: new Map([['linux-box', runtimeStatus('linux')]])
     })
-    const folderPath = '\\\\wsl.localhost\\Ubuntu\\home\\me\\project'
     const context = resolveAgentLaunchExecutionContext(
       Object.assign(base, {
         folderWorkspaces: [
-          { id: 'f1', projectGroupId: 'g1', connectionId: null, executionHostId: 'runtime:win-box' }
+          {
+            id: 'f1',
+            projectGroupId: 'g1',
+            connectionId: null,
+            executionHostId: 'runtime:linux-box'
+          }
         ],
-        projectGroups: [{ id: 'g1', connectionId: null, executionHostId: 'runtime:win-box' }],
-        getKnownWorktreeById: () => ({ path: folderPath })
+        projectGroups: [{ id: 'g1', connectionId: null, executionHostId: 'runtime:linux-box' }],
+        getKnownWorktreeById: () => ({ path: '/home/me/project' })
       }),
       { worktreeId: 'folder:f1' }
     )
-    expect(context).toMatchObject({ resolvedLaunchPlatform: 'linux', queuedShell: undefined })
+    expect(context).toMatchObject({ resolvedLaunchPlatform: 'linux', isRemote: true })
   })
 
   it("ignores a caller's client platform for a workspace on a Linux server", () => {
@@ -216,16 +194,16 @@ describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
         worktreePath: '/srv/repo',
         runtimeStatusByEnvironmentId: new Map([['linux-box', runtimeStatus('linux')]])
       }),
-      { worktreeId: 'repo::/srv/repo', launchPlatform: 'win32' }
+      { worktreeId: 'repo::/srv/repo', launchPlatform: 'darwin' }
     )
-    expect(context).toMatchObject({ resolvedLaunchPlatform: 'linux', queuedShell: undefined })
+    expect(context).toMatchObject({ resolvedLaunchPlatform: 'linux' })
   })
 
   it("keeps a caller's platform for a local launch", () => {
     const context = resolveAgentLaunchExecutionContext(
-      store({ repo: { path: 'C:\\repo' }, worktreePath: 'C:\\repo' }),
-      { worktreeId: 'repo::C:\\repo', launchPlatform: 'linux' }
+      store({ repo: { path: '/Users/u/repo' }, worktreePath: '/Users/u/repo' }),
+      { worktreeId: 'repo::/Users/u/repo', launchPlatform: 'linux' }
     )
-    expect(context).toMatchObject({ resolvedLaunchPlatform: 'linux', queuedShell: undefined })
+    expect(context).toMatchObject({ resolvedLaunchPlatform: 'linux' })
   })
 })

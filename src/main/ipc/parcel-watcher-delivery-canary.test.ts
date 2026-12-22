@@ -236,7 +236,7 @@ describe('watcher delivery canary', () => {
     expect(exitSpy).toHaveBeenCalledWith(2)
   })
 
-  it.each(['linux', 'win32'] as const)(
+  it.each(['linux'] as const)(
     'stays disarmed for a crawl of any length on %s',
     async (platform) => {
       setPlatform(platform)
@@ -262,7 +262,7 @@ describe('armedCanaryRevision', () => {
   it('arms for live subscriptions and disarms when idle', async () => {
     const { armedCanaryRevision } = await import('./parcel-watcher-delivery-canary')
     expect(armedCanaryRevision(idle, 'linux')).toBeNull()
-    expect(armedCanaryRevision({ ...idle, liveSubscriptions: 2 }, 'win32')).toBe(4)
+    expect(armedCanaryRevision({ ...idle, liveSubscriptions: 2 }, 'linux')).toBe(4)
   })
 
   it('arms during a pending subscribe only on macOS', async () => {
@@ -270,6 +270,5 @@ describe('armedCanaryRevision', () => {
     const pending = { ...idle, revision: 7, liveSubscriptions: 1, pendingCrawlStartedAt: 1_000 }
     expect(armedCanaryRevision(pending, 'darwin')).toBe(7)
     expect(armedCanaryRevision(pending, 'linux')).toBeNull()
-    expect(armedCanaryRevision(pending, 'win32')).toBeNull()
   })
 })

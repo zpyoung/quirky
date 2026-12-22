@@ -25,9 +25,7 @@ describe('quirky-dev package bin', () => {
       ].join('\n'),
       'utf8'
     )
-    if (process.platform !== 'win32') {
-      chmodSync(cliEntry, 0o755)
-    }
+    chmodSync(cliEntry, 0o755)
 
     execFileSync(process.execPath, [wrapperPath, '--help'], {
       env: {

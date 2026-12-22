@@ -29,8 +29,7 @@ const CWD = 'cwd_key'
  * applies the panel's own predicate over the rows it retrieves instead.
  *
  * `scopePaths` stays here because it is exact: a prefix range over the key
- * `cwdKey` produces, which folds exactly where the execution host folds —
- * Windows drives, never a POSIX directory name.
+ * `cwdKey` produces, which never folds the case of a POSIX directory name.
  */
 export function sessionRowFilter(
   filters: SessionSearchFilters,

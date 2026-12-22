@@ -61,7 +61,7 @@ async function wiredSession() {
           params: {
             location: {
               executionHostId: parent.executionHostId,
-              wslDistro: parent.wslDistro,
+              wslDistro: null,
               workspaceId: parent.workspaceId,
               workspaceKind: parent.workspaceKind
             },

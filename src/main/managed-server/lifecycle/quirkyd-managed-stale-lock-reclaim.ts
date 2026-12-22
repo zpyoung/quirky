@@ -90,7 +90,7 @@ export function runManagedQuirkydStaleLockReclaim(
         })
       )
       if (ran.status === 'unsupported') {
-        const lockPath = joinRemotePath(slot.host, slot.userDataDir, QUIRKYD_LOCK_FILE_NAME)
+        const lockPath = joinRemotePath(slot.userDataDir, QUIRKYD_LOCK_FILE_NAME)
         return { status: 'unsupported', message: ran.message, lockPath }
       }
       if (ran.status === 'unpinned') {
@@ -148,8 +148,8 @@ async function runOnActiveSlot(
     return { status: 'unsupported', message: 'This host has no activated Quirky server.' }
   }
   const slotDir = quirkydSlotDir(slot, active)
-  const entry = joinRemotePath(slot.host, slotDir, QUIRKYD_LAUNCHER_FILENAME)
-  const bundle = joinRemotePath(slot.host, slotDir, QUIRKYD_SERVER_ENTRY_FILENAME)
+  const entry = joinRemotePath(slotDir, QUIRKYD_LAUNCHER_FILENAME)
+  const bundle = joinRemotePath(slotDir, QUIRKYD_SERVER_ENTRY_FILENAME)
   // The confirmation clears only the record the user approved, never one written since.
   const confirm = request.yes
     ? ` ${QUIRKYD_STALE_LOCK_EXPECT_NONCE_FLAG} ${quotePosixShell(request.expectNonce)} --yes`

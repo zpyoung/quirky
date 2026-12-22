@@ -115,7 +115,7 @@ export async function listIssueWorkItemPage(args: {
     request.args.splice(1, 2)
   }
   const { stdout } = await ghExecFileAsync(request.args, options)
-  noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1, options)
+  noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1)
   return z
     .array(z.record(z.string(), z.unknown()))
     .parse(JSON.parse(stdout))

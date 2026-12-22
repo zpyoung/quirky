@@ -79,12 +79,6 @@ describe('EntryActionRow', () => {
     expect(text).not.toContain('foo//')
   })
 
-  it('keeps Windows separators intact', () => {
-    const text = renderRow(makeFileOption('C:\\repo\\src\\SecondaryNav.tsx')).textContent ?? ''
-
-    expect(text.indexOf('SecondaryNav.tsx')).toBeLessThan(text.indexOf('C:\\repo\\src\\'))
-  })
-
   it('renders a bare filename without a directory fragment', () => {
     expect(renderRow(makeFileOption('README.md')).textContent).toContain('README.md')
     expect(container.textContent).not.toContain('/')

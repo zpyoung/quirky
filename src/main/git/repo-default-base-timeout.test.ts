@@ -26,21 +26,4 @@ describe('getBaseRefDefault async subprocess bounds', () => {
       expect(options).toEqual({ cwd: '/repo', timeout: 15_000 })
     }
   })
-
-  it('preserves the same timeout when routing probes through WSL', async () => {
-    gitExecFileAsyncMock.mockRejectedValue(new Error('git timed out.'))
-
-    await expect(
-      getBaseRefDefault('\\\\wsl.localhost\\Ubuntu\\repo', { wslDistro: 'Ubuntu' })
-    ).resolves.toBeNull()
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalled()
-    for (const [, options] of gitExecFileAsyncMock.mock.calls) {
-      expect(options).toEqual({
-        cwd: '\\\\wsl.localhost\\Ubuntu\\repo',
-        timeout: 15_000,
-        wslDistro: 'Ubuntu'
-      })
-    }
-  })
 })

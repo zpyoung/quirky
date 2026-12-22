@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   deriveMarkdownPreviewSourceRoot,
-  getMarkdownPreviewSourceRelativePath,
   findMarkdownPreviewOpenedEditFileId,
   findMarkdownPreviewSourceOpenFile,
   resolveMarkdownPreviewSourceWorktree
@@ -65,24 +64,6 @@ describe('MarkdownPreview source link routing', () => {
     ).toBe(repoWorktree)
   })
 
-  it('matches Windows worktree ownership case-insensitively for floating previews', () => {
-    const repoWorktree = makeWorktree('wt-repo', 'C:\\Repo')
-
-    expect(
-      resolveMarkdownPreviewSourceWorktree(
-        { repo: [repoWorktree] },
-        FLOATING_TERMINAL_WORKTREE_ID,
-        'c:\\repo\\docs\\note.md'
-      )
-    ).toBe(repoWorktree)
-  })
-
-  it('derives Windows preview source relative paths case-insensitively', () => {
-    expect(getMarkdownPreviewSourceRelativePath('c:\\repo\\docs\\note.md', 'C:\\Repo')).toBe(
-      'docs/note.md'
-    )
-  })
-
   it('derives a source root from floating file relative path', () => {
     expect(deriveMarkdownPreviewSourceRoot('/tmp/quirky/docs/note.md', 'docs/note.md')).toBe(
       '/tmp/quirky'
@@ -92,12 +73,6 @@ describe('MarkdownPreview source link routing', () => {
   it('falls back to the source file directory when no relative path is available', () => {
     expect(deriveMarkdownPreviewSourceRoot('/tmp/quirky/docs/note.md', null)).toBe(
       '/tmp/quirky/docs'
-    )
-  })
-
-  it('derives Windows source roots without dropping the drive separator', () => {
-    expect(deriveMarkdownPreviewSourceRoot('C:\\quirky\\docs\\note.md', 'docs\\note.md')).toBe(
-      'C:/quirky'
     )
   })
 

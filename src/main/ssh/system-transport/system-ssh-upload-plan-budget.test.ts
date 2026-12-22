@@ -7,7 +7,6 @@ vi.mock('node:fs/promises', async (load) => ({
   lstat: stats
 }))
 import { collectLocalUploadPlan } from './system-ssh-file-transfer'
-import { getRemoteHostPlatform } from '../ssh-remote-platform'
 
 it('stops the upload producer at its retained-plan ceiling before any transfer starts', async () => {
   let visited = 0
@@ -29,9 +28,9 @@ it('stops the upload producer at its retained-plan ceiling before any transfer s
       }
     })()
   )
-  await expect(
-    collectLocalUploadPlan('/local', 'C:/remote', getRemoteHostPlatform('win32-x64'), undefined)
-  ).rejects.toThrow('transfer plan is too large')
+  await expect(collectLocalUploadPlan('/local', '/remote', undefined)).rejects.toThrow(
+    'transfer plan is too large'
+  )
   expect(visited).toBeLessThanOrEqual(100_000)
   expect(closed).toBe(true)
 })
@@ -49,13 +48,8 @@ it('closes an in-progress upload directory when canceled', async () => {
       }
     })()
   )
-  await expect(
-    collectLocalUploadPlan(
-      '/local',
-      'C:/remote',
-      getRemoteHostPlatform('win32-x64'),
-      controller.signal
-    )
-  ).rejects.toThrow('cancelled')
+  await expect(collectLocalUploadPlan('/local', '/remote', controller.signal)).rejects.toThrow(
+    'cancelled'
+  )
   expect(closed).toBe(true)
 })

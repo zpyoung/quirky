@@ -9,7 +9,6 @@ type TestWatchTarget = {
   worktreePath: string
   connectionId: string | undefined
   runtimeEnvironmentId: string | null
-  allowLocalWindowsWslAliases?: true
 }
 
 const subscriptionState = vi.hoisted(() => ({
@@ -50,7 +49,7 @@ vi.mock('./editor-external-watch-targets', () => ({
       target.worktreePath,
       target.connectionId ?? 'local',
       target.runtimeEnvironmentId ?? 'client',
-      target.allowLocalWindowsWslAliases ? 'wsl-aliases' : 'literal'
+      'literal'
     ].join('::')
 }))
 vi.mock('./editor-external-watch-event-reconciliation', () => ({

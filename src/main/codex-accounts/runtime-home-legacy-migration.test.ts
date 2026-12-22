@@ -61,11 +61,7 @@ describe('CodexRuntimeHomeService', () => {
     const legacyActiveHomePath = getLegacyActiveHostCodexHomePath()
     mkdirSync(legacyLaunchHomePath, { recursive: true })
     mkdirSync(join(legacyActiveHomePath, '..'), { recursive: true })
-    symlinkSync(
-      legacyLaunchHomePath,
-      legacyActiveHomePath,
-      process.platform === 'win32' ? 'junction' : undefined
-    )
+    symlinkSync(legacyLaunchHomePath, legacyActiveHomePath, undefined)
     writeFileSync(getSystemCodexAuthPath(), '{"account":"system"}\n', 'utf-8')
     const store = createStore(createSettings())
 
@@ -97,11 +93,7 @@ describe('CodexRuntimeHomeService', () => {
       const legacyActiveHomePath = getLegacyActiveHostCodexHomePath()
       mkdirSync(legacyLaunchHomePath, { recursive: true })
       mkdirSync(join(legacyActiveHomePath, '..'), { recursive: true })
-      symlinkSync(
-        legacyLaunchHomePath,
-        legacyActiveHomePath,
-        process.platform === 'win32' ? 'junction' : undefined
-      )
+      symlinkSync(legacyLaunchHomePath, legacyActiveHomePath, undefined)
       writeFileSync(getSystemCodexAuthPath(), '{"account":"system"}\n', 'utf-8')
       const store = createStore(createSettings())
 

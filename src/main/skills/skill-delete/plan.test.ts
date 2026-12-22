@@ -7,9 +7,6 @@ import { buildSkillDeletePlan } from './plan'
 import * as SkillDeleteGuards from './guards'
 import { nativeSkillInstallFilesystem } from '../skill-install-filesystem'
 
-/** Windows rejects `symlink` with EPERM without elevation or Developer Mode. */
-const WINDOWS = process.platform === 'win32'
-
 const roots: string[] = []
 
 afterEach(async () => {
@@ -61,7 +58,7 @@ function plan(home: string, deleteRequest: SkillDeleteRequest) {
 }
 
 describe('buildSkillDeletePlan placement enumeration', () => {
-  it.skipIf(WINDOWS)(
+  it.skipIf(false)(
     'finds the canonical directory and every alias that resolves to it',
     async () => {
       const { home } = await fixture()
@@ -85,7 +82,7 @@ describe('buildSkillDeletePlan placement enumeration', () => {
     }
   )
 
-  it.skipIf(WINDOWS)(
+  it.skipIf(false)(
     'classifies a directory whose SKILL.md is a symlink as alias-file, not canonical',
     async () => {
       const { home } = await fixture()
@@ -103,7 +100,7 @@ describe('buildSkillDeletePlan placement enumeration', () => {
     }
   )
 
-  it.skipIf(WINDOWS)(
+  it.skipIf(false)(
     'removes a home-root link to content outside every root, and only the link',
     async () => {
       const { home } = await fixture()
@@ -126,7 +123,7 @@ describe('buildSkillDeletePlan placement enumeration', () => {
     }
   )
 
-  it.skipIf(WINDOWS)(
+  it.skipIf(false)(
     'deletes the links of a repo skill whose content lives outside every root',
     async () => {
       // The shape that bit a real user: `<repo>/.agents/skills/<name>` is a link
@@ -169,22 +166,19 @@ describe('buildSkillDeletePlan placement enumeration', () => {
     expect(resolved.plan.skills[0].placements).toEqual([])
   })
 
-  it.skipIf(WINDOWS)(
-    'refuses a bundled skill even when the row claimed a home source',
-    async () => {
-      const { home } = await fixture()
-      const bundled = join(home, '.claude', 'skills', '.system', 'demo')
-      const file = await writeSkill(bundled, 'demo')
-      // Symlinked into a plain home root, which is what makes the row read `home`.
-      await mkdir(join(home, '.agents', 'skills'), { recursive: true })
-      await symlink(bundled, join(home, '.agents', 'skills', 'demo'), 'dir')
+  it.skipIf(false)('refuses a bundled skill even when the row claimed a home source', async () => {
+    const { home } = await fixture()
+    const bundled = join(home, '.claude', 'skills', '.system', 'demo')
+    const file = await writeSkill(bundled, 'demo')
+    // Symlinked into a plain home root, which is what makes the row read `home`.
+    await mkdir(join(home, '.agents', 'skills'), { recursive: true })
+    await symlink(bundled, join(home, '.agents', 'skills', 'demo'), 'dir')
 
-      const resolved = await plan(home, await request(file))
-      expect(resolved.plan.skills[0].blocked).toBe('bundled')
-    }
-  )
+    const resolved = await plan(home, await request(file))
+    expect(resolved.plan.skills[0].blocked).toBe('bundled')
+  })
 
-  it.skipIf(WINDOWS)('refuses a plugin-cache skill symlinked into a plain home root', async () => {
+  it.skipIf(false)('refuses a plugin-cache skill symlinked into a plain home root', async () => {
     const { home } = await fixture()
     const cached = join(home, '.codex', 'plugins', 'cache', 'pack', 'demo')
     const file = await writeSkill(cached, 'demo')
@@ -246,14 +240,6 @@ describe('buildSkillDeletePlan freshness guard', () => {
     expect(resolved.plan.skills[0].blocked).toBe('stale')
   })
 
-  it('accepts a second-granularity updatedAt, as WSL discovery reports it', async () => {
-    const { home } = await fixture()
-    const file = await writeSkill(join(home, '.agents', 'skills', 'demo'), 'demo')
-    const seconds = Math.floor((await stat(file)).mtimeMs / 1000) * 1000
-    const resolved = await plan(home, await request(file, { updatedAt: seconds }))
-    expect(resolved.plan.skills[0].blocked).toBeUndefined()
-  })
-
   it('reports missing when the skill file is gone', async () => {
     const { home } = await fixture()
     const directory = join(home, '.agents', 'skills', 'demo')
@@ -295,7 +281,7 @@ describe('buildSkillDeletePlan placement matching', () => {
     expect(classification).toHaveBeenCalledTimes(selected.length)
   })
 
-  it.skipIf(WINDOWS)(
+  it.skipIf(false)(
     'keeps directory and file identities distinct in original placement order',
     async () => {
       const { home } = await fixture()

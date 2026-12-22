@@ -962,7 +962,7 @@ export class SshConnection {
     this.client = null
     this.killProxy()
 
-    // Why: this probe runs before remote platform detection; a raw echo works under POSIX shells, cmd.exe, and PowerShell, but `/bin/sh` wrapping does not.
+    // Why: this probe runs before remote platform detection; a raw echo answers under any login shell, while `/bin/sh` wrapping would not.
     const channel = this.spawnTrackedSystemSshCommand('echo QUIRKY-SYSTEM-SSH-OK', {
       wrapCommand: false,
       closeStdin: true

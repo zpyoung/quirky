@@ -159,31 +159,6 @@ describe('repo-worktrees', () => {
     ])
   })
 
-  it('delegates strict local listing with the signal and WSL options', async () => {
-    listWorktreesStrictMock.mockResolvedValue([
-      { path: '/workspace/repo', head: 'abc', branch: '', isBare: false, isMainWorktree: true }
-    ])
-    const signal = new AbortController().signal
-
-    const result = await listLocalRepoWorktreesStrict(
-      {
-        id: 'repo-1',
-        path: '/workspace/repo',
-        displayName: 'repo',
-        badgeColor: '#000',
-        addedAt: 0,
-        kind: 'git'
-      },
-      { signal, wslDistro: 'Ubuntu' }
-    )
-
-    expect(listWorktreesStrictMock).toHaveBeenCalledWith('/workspace/repo', {
-      signal,
-      wslDistro: 'Ubuntu'
-    })
-    expect(result).toHaveLength(1)
-  })
-
   it('rejects strict listing for remote repos', async () => {
     await expect(
       listLocalRepoWorktreesStrict({
@@ -259,37 +234,22 @@ describe('repo-worktrees', () => {
       expect(listWorktreeGraphMock).not.toHaveBeenCalled()
     })
   })
-
-  it('treats Windows repo root casing differences as the same local root', () => {
-    const repos = [
-      {
-        id: 'repo-1',
-        path: String.raw`C:\Repo`,
-        displayName: 'repo',
-        badgeColor: '#000',
-        addedAt: 0,
-        kind: 'git' as const
-      }
-    ]
-
-    expect(isRepoRoot(repos, String.raw`c:\repo`)).toBe(true)
-  })
 })
 
 it('keeps an upgraded linked folder locator in every local listing, including restart hydration', async () => {
   const repo = {
     id: 'folder',
-    path: 'C:\\projects\\draft',
+    path: '/projects/draft',
     displayName: 'draft',
     badgeColor: 'blue',
     addedAt: 0,
     kind: 'git' as const,
-    folderUpgradeGitRootPath: 'C:/projects/draft'
+    folderUpgradeGitRootPath: '/projects/draft/'
   }
   const raw = [
-    { path: 'C:/projects/main', head: 'abc', branch: 'main', isBare: false, isMainWorktree: true },
+    { path: '/projects/main', head: 'abc', branch: 'main', isBare: false, isMainWorktree: true },
     {
-      path: 'C:/projects/draft',
+      path: '/projects/draft/',
       head: 'def',
       branch: 'draft',
       isBare: false,
@@ -307,5 +267,5 @@ it('keeps an upgraded linked folder locator in every local listing, including re
   ]) {
     expect(await list(repo)).toEqual([raw[0], { ...raw[1], path: repo.path }])
   }
-  expect(raw[1].path).toBe('C:/projects/draft')
+  expect(raw[1].path).toBe('/projects/draft/')
 })

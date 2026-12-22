@@ -9,7 +9,7 @@ export async function resolveWorktreeBranchReuse(
   repoPath: string,
   branch: string | undefined,
   remote: RemoteTrackingBase | null | undefined,
-  options: LocalGitExecOptions
+  options: LocalGitExecOptions = {}
 ): Promise<{ branch: string; checkoutExisting: boolean }> {
   const ref = `refs/heads/${branch ?? ''}`
   if (!branch || branch.startsWith('-') || !isSafeGitRefName(ref)) {

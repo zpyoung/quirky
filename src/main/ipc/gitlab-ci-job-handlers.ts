@@ -24,7 +24,7 @@ export function registerGitLabCiJobHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
       return args.logExcerpt ? toGitLabJobLogExcerptResult(result) : result
     }
@@ -43,7 +43,7 @@ export function registerGitLabCiJobHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )

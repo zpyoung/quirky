@@ -5,48 +5,6 @@ import { isWebClientLocation } from '@/lib/web-client-location'
 import type { SettingsSearchEntry } from './settings-search'
 import { translateSearchKeyword } from './settings-search-keywords'
 
-const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate(
-      'auto.components.settings.appearance.search.9a115966d3',
-      'Minimize to Tray on Close'
-    ),
-    description: translate(
-      'auto.components.settings.appearance.search.4d5b9427b5',
-      'When enabled, closing the window keeps Quirky running in the system tray instead of quitting.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.tray.system',
-        'system tray',
-        { englishOnly: true }
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.tray.minimize',
-        'minimize',
-        { englishOnly: true }
-      ),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.close', 'close', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.e5bc35d59e', 'window'),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.tray.notification',
-        'notification area',
-        { englishOnly: true }
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.tray.background',
-        'background',
-        { englishOnly: true }
-      )
-    ]
-  }
-])
-
 const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('settings.appearance.menuBarIcon.title', 'Show Menu Bar Icon'),
@@ -81,17 +39,6 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
 
 type SystemPresenceSearchOptions = {
   showMenuBarIcon?: boolean
-  showSystemTray?: boolean
-}
-
-export function getSystemTrayEntries(
-  options: SystemPresenceSearchOptions = {}
-): SettingsSearchEntry[] {
-  const show =
-    options.showSystemTray ??
-    // Why: a Windows web client can report win32, but it has no local tray.
-    (getRendererAppPlatform() === 'win32' && !isWebClientLocation())
-  return show ? getSystemTrayEntryCatalog() : []
 }
 
 export function getMenuBarIconEntries(

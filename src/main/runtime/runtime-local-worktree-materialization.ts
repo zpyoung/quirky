@@ -1,4 +1,3 @@
-import type { LocalGitExecOptions } from '../git/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
 import { getRepoExecutionHostId } from '../../shared/execution-host'
 import { getProjectHostSetupWorktreeMeta } from '../../shared/project-host-setup-lookup'
@@ -45,7 +44,6 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   displayNameKind: CreateWorktreeArgs['displayNameKind']
   effectiveSanitizedName: string
   effectiveCreatedWithAgent?: TuiAgent
-  localWorktreeGitOptions: LocalGitExecOptions
   onMetadataPersisted: (worktree: Worktree) => T
   timing: WorktreeCreateTimingRecorder
 }): Promise<{
@@ -71,7 +69,6 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     displayNameKind,
     effectiveSanitizedName,
     effectiveCreatedWithAgent,
-    localWorktreeGitOptions,
     timing
   } = args
   const worktreeId = `${repo.id}::${created.path}`
@@ -160,12 +157,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   // These discoveries are read-only; overlap them, but keep the shared-path
   // mutation ahead of include copies below.
   const [sharedDirectories, worktreeIncludePaths] = await Promise.all([
-    timing.time('resolve_shared_directories', () =>
-      resolveWorktreeSharedDirectories(repo.path, localWorktreeGitOptions)
-    ),
-    timing.time('resolve_worktreeinclude', () =>
-      resolveWorktreeIncludePaths(repo.path, localWorktreeGitOptions)
-    )
+    timing.time('resolve_shared_directories', () => resolveWorktreeSharedDirectories(repo.path)),
+    timing.time('resolve_worktreeinclude', () => resolveWorktreeIncludePaths(repo.path))
   ])
   if (sharedDirectories.length > 0) {
     await timing.time('create_shared_directories', () =>

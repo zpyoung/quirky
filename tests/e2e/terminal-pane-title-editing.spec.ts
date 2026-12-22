@@ -19,9 +19,7 @@ import {
 import { registerTerminalPaneMountReadiness } from './helpers/terminal-pane-mount-readiness'
 
 async function openPaneTitleContextMenu(page: Page, title: string): Promise<void> {
-  const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] = (await page.evaluate(() =>
-    navigator.userAgent.includes('Windows')
-  ))
+  const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] = (await page.evaluate(() => false))
     ? ['Control']
     : []
   const isMac = await page.evaluate(() => navigator.userAgent.includes('Mac'))

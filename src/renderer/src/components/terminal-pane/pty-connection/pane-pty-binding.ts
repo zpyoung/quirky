@@ -22,7 +22,6 @@ export type PanePtyBinding = IDisposable & {
   /** Pane focus or tab activity changed; remote panes retune the host's output cadence. */
   syncOutputCadence: () => void
   /** Reconfirm after direct shortcut input, which bypasses PTY onData. */
-  requestWindowsShiftEnterReconfirmation: () => void
   /** Refresh interactive redraw scheduling after captured shortcut input. */
   markShortcutTerminalInputSent: () => void
   reconcileIfSessionMissing: (hasPty: HasPty, livenessRequestedAt?: number) => void

@@ -370,7 +370,7 @@ describe('registerWorktreeHandlers', () => {
   it('uses path equivalence to mark the reconstructed SSH main worktree', async () => {
     const repo = {
       id: 'repo-ssh',
-      path: 'C:\\Remote\\Repo',
+      path: '/remote/repo/',
       displayName: 'SSH Repo',
       badgeColor: '#000',
       addedAt: 0,
@@ -378,7 +378,7 @@ describe('registerWorktreeHandlers', () => {
     }
     store.getRepo.mockReturnValue(repo)
     store.getAllWorktreeMeta.mockReturnValue({
-      'repo-ssh::c:/remote/repo': makeWorktreeMeta()
+      'repo-ssh::/remote/repo': makeWorktreeMeta()
     })
 
     const listed = (await handlers['worktrees:list'](null, { repoId: 'repo-ssh' })) as {

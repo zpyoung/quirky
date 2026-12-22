@@ -7,18 +7,15 @@ import { getKiroManagedCommandMatcher } from './hook-settings'
 import { KIRO_STANDALONE_HOOK_TRIGGERS } from './standalone-hook-settings'
 import { installKiroStandaloneHooks, removeKiroStandaloneHooks } from './standalone-hooks'
 
-// os.homedir() reads HOME on POSIX and USERPROFILE on Windows; set both to isolate real homes.
 let home: string
 const originalEnv = {
   HOME: process.env.HOME,
-  USERPROFILE: process.env.USERPROFILE,
   KIRO_HOME: process.env.KIRO_HOME
 }
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'quirky-kiro-standalone-'))
   process.env.HOME = home
-  process.env.USERPROFILE = home
   delete process.env.KIRO_HOME
 })
 

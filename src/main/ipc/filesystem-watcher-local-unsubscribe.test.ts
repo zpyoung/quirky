@@ -27,10 +27,6 @@ vi.mock('@parcel/watcher', () => ({
   subscribe: vi.fn()
 }))
 
-vi.mock('./filesystem-watcher-wsl', () => ({
-  createWslWatcher: vi.fn()
-}))
-
 vi.mock('./parcel-watcher-process', async (importOriginal) => {
   const actual = await importOriginal<typeof ParcelWatcherProcess>()
   return {
@@ -275,53 +271,6 @@ describe('local filesystem watcher unsubscribe cleanup', () => {
     await closeLocalWatcherForWorktreePath('/tmp/repo')
 
     expect(unsubscribeMock).toHaveBeenCalledTimes(1)
-  })
-
-  it.each([
-    ['C:\\Repo', 'c:/repo'],
-    ['\\\\Server\\Share\\Repo', '//server/share/repo']
-  ])('matches Windows watcher cleanup across path casing for %s', async (watchPath, closePath) => {
-    vi.mocked(stat).mockResolvedValue({ isDirectory: () => true } as never)
-    const unsubscribeMock = vi.fn()
-    vi.mocked(subscribeParcelWatcher).mockResolvedValue({ unsubscribe: unsubscribeMock } as never)
-    const sender = createWatcherSender(1)
-
-    await handlers['fs:watchWorktree']({ sender }, { worktreePath: watchPath })
-    await closeLocalWatcherForWorktreePath(closePath)
-
-    expect(unsubscribeMock).toHaveBeenCalledTimes(1)
-  })
-
-  it.each([
-    ['C:\\Repo', 'c:/repo'],
-    ['\\\\Server\\Share\\Repo', '//server/share/repo']
-  ])('keeps the physical Windows root in event payloads for %s', async (watchPath, closePath) => {
-    vi.useFakeTimers()
-    try {
-      vi.mocked(stat).mockResolvedValue({ isDirectory: () => true } as never)
-      let watcherCallback: (
-        error: Error | null,
-        events: { type: 'update'; path: string }[]
-      ) => void = () => undefined
-      const unsubscribeMock = vi.fn()
-      vi.mocked(subscribeParcelWatcher).mockImplementation(async (_path, callback) => {
-        watcherCallback = callback as typeof watcherCallback
-        return { unsubscribe: unsubscribeMock } as never
-      })
-      const sender = createWatcherSender(1)
-
-      await handlers['fs:watchWorktree']({ sender }, { worktreePath: watchPath })
-      watcherCallback(null, [{ type: 'update', path: `${watchPath}\\file.txt` }])
-      await vi.advanceTimersByTimeAsync(150)
-
-      expect(sender.send).toHaveBeenCalledWith(
-        'fs:changed',
-        expect.objectContaining({ worktreePath: watchPath })
-      )
-      await closeLocalWatcherForWorktreePath(closePath)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('propagates watcher termination failure to worktree deletion', async () => {

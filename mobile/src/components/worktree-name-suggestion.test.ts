@@ -17,12 +17,6 @@ describe('getSuggestedCreatureName (mobile)', () => {
     )
   })
 
-  it('handles Windows separators and trailing separators like the desktop does', () => {
-    expect(getSuggestedCreatureName(['C:\\worktrees\\Nautilus\\\\'], pickFirst)).not.toBe(
-      'nautilus'
-    )
-  })
-
   it('never reissues a retired name whose workspace is already deleted', () => {
     // Parity with desktop: the deleted workspace's directory may still hold agent
     // conversation state keyed by cwd, so the name must not come back.

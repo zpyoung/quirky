@@ -2,18 +2,12 @@ export type GpuAccelerationAboutPanelOptions = {
   appName: string
   appVersion: string
   platform: NodeJS.Platform
-  gpuFallbackActive: boolean
   gpuFeatureStatus: Pick<Electron.GPUFeatureStatus, 'gpu_compositing'> | null
 }
 
 export function describeGpuAcceleration(
-  gpuFeatureStatus: Pick<Electron.GPUFeatureStatus, 'gpu_compositing'> | null,
-  gpuFallbackActive: boolean
+  gpuFeatureStatus: Pick<Electron.GPUFeatureStatus, 'gpu_compositing'> | null
 ): string {
-  if (gpuFallbackActive) {
-    return 'Disabled (Safe Graphics Mode)'
-  }
-
   const compositing = gpuFeatureStatus?.gpu_compositing.trim().toLowerCase()
   if (!compositing || compositing === 'undefined') {
     return 'Status unavailable'
@@ -37,10 +31,9 @@ export function createGpuAccelerationAboutPanelOptions({
   appName,
   appVersion,
   platform,
-  gpuFallbackActive,
   gpuFeatureStatus
 }: GpuAccelerationAboutPanelOptions): Electron.AboutPanelOptionsOptions {
-  const status = `GPU acceleration: ${describeGpuAcceleration(gpuFeatureStatus, gpuFallbackActive)}`
+  const status = `GPU acceleration: ${describeGpuAcceleration(gpuFeatureStatus)}`
   return {
     applicationName: appName,
     applicationVersion: appVersion,

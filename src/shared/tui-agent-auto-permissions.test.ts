@@ -9,12 +9,12 @@ import {
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 
 describe('automatic terminal permissions', () => {
-  it.each(['posix', 'powershell', 'cmd'] as const)(
+  it.each(['posix'] as const)(
     'sends the automatic mode through a fresh launch and resume on %s',
     (shell) => {
-      const platform = shell === 'posix' ? 'linux' : 'win32'
+      const platform = 'linux'
       const mutation = AgentLaunchSettingsMutation.parse({ type: 'permissions', mode: 'auto' })
-      const settings = agentLaunchSettingsMutationUpdates({}, mutation, platform)
+      const settings = agentLaunchSettingsMutationUpdates({}, mutation)
 
       for (const agent of ['claude', 'claude-agent-teams', 'codex'] as const) {
         const agentArgs = resolveTuiAgentLaunchArgs(agent, settings.agentDefaultArgs)
@@ -30,13 +30,13 @@ describe('automatic terminal permissions', () => {
         })
         expect(startup).not.toBeNull()
         expect(startup?.launchConfig.agentArgs).toBe(agentArgs)
-        expect(tokenizeStartupCommand(startup?.launchCommand ?? '', shell)).toMatchObject({
+        expect(tokenizeStartupCommand(startup?.launchCommand ?? '')).toMatchObject({
           ok: true,
           tokens: expect.arrayContaining(
             agent === 'codex' ? ['--approve-for-me'] : ['--permission-mode', 'auto']
           )
         })
-        expect(tuiAgentArgsBypassPermissions(agent, agentArgs, shell)).toBe(false)
+        expect(tuiAgentArgsBypassPermissions(agent, agentArgs)).toBe(false)
 
         if (agent === 'claude-agent-teams') {
           continue
@@ -51,7 +51,7 @@ describe('automatic terminal permissions', () => {
           isRemote: true
         })
         expect(resumed?.launchConfig.agentArgs).toBe(agentArgs)
-        expect(tokenizeStartupCommand(resumed?.launchCommand ?? '', shell)).toMatchObject({
+        expect(tokenizeStartupCommand(resumed?.launchCommand ?? '')).toMatchObject({
           ok: true,
           tokens: expect.arrayContaining(
             agent === 'codex' ? ['--approve-for-me'] : ['--permission-mode', 'auto']

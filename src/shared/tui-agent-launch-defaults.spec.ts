@@ -38,56 +38,25 @@ describe('tuiAgentArgsBypassPermissions', () => {
     ['devin', '--permission-mode bypass --respect-workspace-trust false', true],
     ['devin', '--permission-mode bypass', false]
   ] as const)('reads %s args %s as %s', (agent, args, expected) => {
-    expect(tuiAgentArgsBypassPermissions(agent, args, 'posix')).toBe(expected)
+    expect(tuiAgentArgsBypassPermissions(agent, args)).toBe(expected)
   })
 
   it('reads no bypass out of an absent or non-string value', () => {
-    expect(tuiAgentArgsBypassPermissions('claude', null, 'posix')).toBe(false)
-    expect(tuiAgentArgsBypassPermissions('claude', undefined, 'posix')).toBe(false)
+    expect(tuiAgentArgsBypassPermissions('claude', null)).toBe(false)
+    expect(tuiAgentArgsBypassPermissions('claude', undefined)).toBe(false)
   })
 
-  it('uses the configured local Windows shell family', () => {
+  it.each(['posix'] as const)('does not authorize quoted text or operands after -- on %s', () => {
     expect(
-      resolvedTuiAgentArgsBypassPermissions(
-        'claude',
-        {
-          agentDefaultArgs: { claude: '`--dangerously-skip-permissions' },
-          terminalWindowsShell: 'powershell.exe'
-        },
-        'win32'
-      )
-    ).toBe(true)
-    expect(
-      resolvedTuiAgentArgsBypassPermissions(
+      tuiAgentArgsBypassPermissions(
         'codex',
-        {
-          agentDefaultArgs: { codex: '^--dangerously-bypass-approvals-and-sandbox' },
-          terminalWindowsShell: 'cmd.exe'
-        },
-        'win32'
+        '--config "note=--dangerously-bypass-approvals-and-sandbox only as text"'
       )
-    ).toBe(true)
+    ).toBe(false)
+    expect(
+      tuiAgentArgsBypassPermissions('codex', '-- --dangerously-bypass-approvals-and-sandbox')
+    ).toBe(false)
   })
-
-  it.each(['posix', 'powershell', 'cmd'] as const)(
-    'does not authorize quoted text or operands after -- on %s',
-    (shell) => {
-      expect(
-        tuiAgentArgsBypassPermissions(
-          'codex',
-          '--config "note=--dangerously-bypass-approvals-and-sandbox only as text"',
-          shell
-        )
-      ).toBe(false)
-      expect(
-        tuiAgentArgsBypassPermissions(
-          'codex',
-          '-- --dangerously-bypass-approvals-and-sandbox',
-          shell
-        )
-      ).toBe(false)
-    }
-  )
 })
 
 describe('resolvedTuiAgentArgsBypassPermissions', () => {
@@ -95,22 +64,18 @@ describe('resolvedTuiAgentArgsBypassPermissions', () => {
   it.each(Object.keys(YOLO_TUI_AGENT_ARGS).filter(isTuiAgent))(
     "reads the toggle's own Yolo and Manual writes for %s",
     (agent) => {
-      for (const platform of ['darwin', 'win32'] as const) {
-        const yolo = applyAgentPermissionMode({ mode: 'yolo' })
-        expect(resolvedTuiAgentArgsBypassPermissions(agent, yolo, platform)).toBe(true)
-        const manual = applyAgentPermissionMode({ mode: 'manual' })
-        expect(resolvedTuiAgentArgsBypassPermissions(agent, manual, platform)).toBe(false)
-      }
+      const yolo = applyAgentPermissionMode({ mode: 'yolo' })
+      expect(resolvedTuiAgentArgsBypassPermissions(agent, yolo)).toBe(true)
+      const manual = applyAgentPermissionMode({ mode: 'manual' })
+      expect(resolvedTuiAgentArgsBypassPermissions(agent, manual)).toBe(false)
     }
   )
 
   it('fails closed when the configured arguments cannot be tokenized', () => {
     expect(
-      resolvedTuiAgentArgsBypassPermissions(
-        'codex',
-        { agentDefaultArgs: { codex: '"--dangerously-bypass-approvals-and-sandbox' } },
-        'linux'
-      )
+      resolvedTuiAgentArgsBypassPermissions('codex', {
+        agentDefaultArgs: { codex: '"--dangerously-bypass-approvals-and-sandbox' }
+      })
     ).toBe(false)
   })
 })

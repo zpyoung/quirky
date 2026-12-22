@@ -27,10 +27,6 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { anySleepKeyNames } from '../terminal/stop/worktree-terminal-sleep-key'
 import { resolveAgentWorkspaceExecutionHostId } from '../../agent-hooks/restored-status-dead-terminal-sweep'
 import { WORKTREE_METADATA_DOMAINS } from '../../persistence/loading-store/worktree-identity-metadata'
-import {
-  isWslMoveProjectBlocked,
-  wslMoveProjectRefForWorkspace
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 /**
  * Feeds main's sleeping retention, and owns the host's sort stamps: clients sort by those, so main
@@ -57,8 +53,6 @@ export abstract class QuirkyRuntimeWithSidebarTemporal extends QuirkyRuntimeWith
   )
   readonly sortStamps = new SortStampsProducer({
     store: () => this.store,
-    isWriteFenced: (worktreeId) =>
-      isWslMoveProjectBlocked(this.store ?? undefined, wslMoveProjectRefForWorkspace(worktreeId)),
     onClientEvent: (listener, options) => this.onClientEvent(listener, options),
     isViewing: (worktreeId, paneKey) => this.workspaceViewers.isViewing(worktreeId, paneKey),
     onStampsWritten: (worktreeId) => {
@@ -80,9 +74,7 @@ export abstract class QuirkyRuntimeWithSidebarTemporal extends QuirkyRuntimeWith
         worktreeId: pty.worktreeId,
         sshHostId: hostId === LOCAL_EXECUTION_HOST_ID ? null : hostId
       }
-    },
-    isWriteFenced: (worktreeId) =>
-      isWslMoveProjectBlocked(this.store ?? undefined, wslMoveProjectRefForWorkspace(worktreeId))
+    }
   })
 
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithWorkspaceReviewFacts>) {

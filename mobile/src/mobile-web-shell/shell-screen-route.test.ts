@@ -32,7 +32,7 @@ describe('the route a switch hands the shell', () => {
   })
 
   it('is nothing when a file path is longer than a param may be', () => {
-    // Not hypothetical: this is the shape a Windows long path arrives in, and the first assertion
+    // Not hypothetical: this is the shape a deeply nested path arrives in, and the first assertion
     // is what says the schema really refuses it. Without the guard the screen hands it over,
     // bridge-host drops the route to null, and the page paints "Update Quirky to open this
     // workspace" over a native screen that works.

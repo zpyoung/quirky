@@ -172,7 +172,7 @@ export function useFileExplorerNodeCommands({
       if (!activeWorktreeId || !node.isDirectory) {
         return
       }
-      createNewTerminalTab(activeWorktreeId, undefined, { startupCwd: node.path })
+      createNewTerminalTab(activeWorktreeId, { startupCwd: node.path })
     },
     [activeWorktreeId]
   )

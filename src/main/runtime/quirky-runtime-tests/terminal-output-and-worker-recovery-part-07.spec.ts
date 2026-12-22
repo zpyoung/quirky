@@ -9,9 +9,7 @@ import {
   TEST_WORKTREE_ID,
   TEST_WORKTREE_PATH,
   makeRuntimeStoreWithWorkspaceSession,
-  makeWorkspaceSessionWithHeadlessTerminal,
-  store,
-  withPlatform
+  makeWorkspaceSessionWithHeadlessTerminal
 } from '../quirky-runtime-test-fixtures.spec'
 
 describe('QuirkyRuntimeService', () => {
@@ -45,8 +43,7 @@ describe('QuirkyRuntimeService', () => {
                   terminalHandle: 'term_current',
                   title: 'Current shell',
                   cwd: TEST_WORKTREE_PATH,
-                  worktreeId: TEST_WORKTREE_ID,
-                  wslDistro: null
+                  worktreeId: TEST_WORKTREE_ID
                 }
               ]
             : []
@@ -123,8 +120,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_cas',
           title: 'shell',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })
@@ -175,8 +171,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_closed',
           title: 'shell',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })
@@ -221,8 +216,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_orphan',
           title: 'shell',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     } as never)
@@ -241,174 +235,6 @@ describe('QuirkyRuntimeService', () => {
       accepted: true
     })
     expect(writes).toEqual([['pty-orphan', 'hi']])
-  })
-
-  it('rejects connection mismatch and reused handles while allowing a WSL-owned orphan', async () => {
-    const makeRuntime = (): QuirkyRuntimeService => {
-      const { runtimeStore } = makeRuntimeStoreWithWorkspaceSession({
-        ...getDefaultWorkspaceSession(),
-        tabsByWorktree: { [TEST_WORKTREE_ID]: [] }
-      })
-      return new QuirkyRuntimeService(
-        withDurableRuntimeStore({ ...runtimeStore, flushOrThrow: vi.fn() })
-      )
-    }
-    const ownerMismatch = makeRuntime()
-    ownerMismatch.registerPty('pty-wrong-owner', TEST_WORKTREE_ID, 'ssh-other-host')
-    ownerMismatch.onPtySpawned('pty-wrong-owner', 'inc-owner', { awaitsRegistration: false })
-    ownerMismatch.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null,
-      listProcesses: async () => [
-        {
-          id: 'pty-wrong-owner',
-          incarnationId: 'inc-owner',
-          terminalHandle: 'term_wrong_owner',
-          title: 'shell',
-          cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
-        }
-      ]
-    })
-    await expect(
-      ownerMismatch.adoptTerminalOrphans({
-        worktree: `id:${TEST_WORKTREE_ID}`,
-        expectedTopologyRevision: 0,
-        claims: [
-          {
-            terminal: 'term_wrong_owner',
-            ptyId: 'pty-wrong-owner',
-            incarnationId: 'inc-owner',
-            tabId: 'tab-owner',
-            leafId: HEADLESS_LEAF_ID
-          }
-        ]
-      })
-    ).rejects.toThrow('terminal_orphan_owner_mismatch')
-
-    const reusedHandle = makeRuntime()
-    for (const [ptyId, incarnationId] of [
-      ['pty-first', 'inc-first'],
-      ['pty-second', 'inc-second']
-    ] as const) {
-      reusedHandle.registerPty(ptyId, TEST_WORKTREE_ID)
-      reusedHandle.onPtySpawned(ptyId, incarnationId, { awaitsRegistration: false })
-    }
-    reusedHandle.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null,
-      listProcesses: async () => [
-        {
-          id: 'pty-first',
-          incarnationId: 'inc-first',
-          terminalHandle: 'term_reused',
-          title: 'shell',
-          cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
-        },
-        {
-          id: 'pty-second',
-          incarnationId: 'inc-second',
-          terminalHandle: 'term_reused',
-          title: 'shell',
-          cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
-        }
-      ]
-    })
-    await expect(
-      reusedHandle.adoptTerminalOrphans({
-        worktree: `id:${TEST_WORKTREE_ID}`,
-        expectedTopologyRevision: 0,
-        claims: [
-          {
-            terminal: 'term_reused',
-            ptyId: 'pty-second',
-            incarnationId: 'inc-second',
-            tabId: 'tab-second',
-            leafId: HEADLESS_LEAF_ID
-          }
-        ]
-      })
-    ).rejects.toThrow('terminal_orphan_stale')
-
-    await withPlatform('win32', async () => {
-      const makeWslRuntime = (reportedWslDistro?: string | null): QuirkyRuntimeService => {
-        const { runtimeStore } = makeRuntimeStoreWithWorkspaceSession({
-          ...getDefaultWorkspaceSession(),
-          tabsByWorktree: { [TEST_WORKTREE_ID]: [] }
-        })
-        const wsl = new QuirkyRuntimeService(
-          withDurableRuntimeStore({
-            ...runtimeStore,
-            flushOrThrow: vi.fn(),
-            getProjects: () => [
-              {
-                id: 'project-wsl',
-                displayName: 'WSL',
-                badgeColor: 'blue',
-                sourceRepoIds: [TEST_REPO_ID],
-                localWindowsRuntimePreference: { kind: 'wsl' as const, distro: 'Ubuntu' },
-                createdAt: 1,
-                updatedAt: 1
-              }
-            ],
-            getSettings: () => ({
-              ...store.getSettings(),
-              localWindowsRuntimeDefault: { kind: 'windows-host' as const }
-            })
-          })
-        )
-        wsl.registerPty('pty-wsl', TEST_WORKTREE_ID, null, undefined, true)
-        wsl.onPtySpawned('pty-wsl', 'inc-wsl', { awaitsRegistration: false })
-        wsl.setPtyController({
-          write: () => true,
-          kill: () => true,
-          getForegroundProcess: async () => null,
-          listProcesses: async () => [
-            {
-              id: 'pty-wsl',
-              incarnationId: 'inc-wsl',
-              terminalHandle: 'term_wsl',
-              title: 'shell',
-              cwd: TEST_WORKTREE_PATH,
-              worktreeId: TEST_WORKTREE_ID,
-              ...(reportedWslDistro !== undefined ? { wslDistro: reportedWslDistro } : {})
-            }
-          ]
-        })
-        return wsl
-      }
-      const request = {
-        worktree: `id:${TEST_WORKTREE_ID}`,
-        expectedTopologyRevision: 0,
-        claims: [
-          {
-            terminal: 'term_wsl',
-            ptyId: 'pty-wsl',
-            incarnationId: 'inc-wsl',
-            tabId: 'tab-wsl',
-            leafId: HEADLESS_LEAF_ID
-          }
-        ]
-      }
-
-      await expect(makeWslRuntime('Ubuntu').adoptTerminalOrphans(request)).resolves.toMatchObject({
-        adopted: true,
-        topologyRevision: 1
-      })
-      await expect(makeWslRuntime('Debian').adoptTerminalOrphans(request)).rejects.toThrow(
-        'terminal_orphan_owner_mismatch'
-      )
-      await expect(makeWslRuntime().adoptTerminalOrphans(request)).rejects.toThrow(
-        'terminal_orphan_owner_mismatch'
-      )
-    })
   })
 
   it('preserves legacy pane and group topology without changing host focus', async () => {
@@ -438,8 +264,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle,
           title: id,
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }))
     })
 

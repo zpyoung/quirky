@@ -15,7 +15,6 @@ import { useAppStore } from '@/store'
 import type { MacOptionAsAlt } from '@/components/terminal-pane/terminal-shortcut-policy'
 import { subscribeToTerminalUserInput } from '@/components/terminal-pane/terminal-user-input-signal'
 import { installTerminalNativeCopyGutterTrim } from '@/components/terminal-pane/terminal-native-copy-gutter'
-import { isWindowsUserAgent } from '@/components/terminal-pane/pane-helpers'
 import { installPreviewTerminalCompatibility } from '../dashboard-popout/preview-terminal-compatibility'
 import { createPreviewClipboardPaster } from '../dashboard-popout/preview-terminal-paste'
 import { installPreviewImeBridge } from '../dashboard-popout/preview-terminal-ime-bridge'
@@ -121,9 +120,7 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
   const disposeRightClickPaste = installPreviewTerminalRightClickPaste({
     container,
     getTerminal: () => (disposed ? null : terminal),
-    // Same default as the pane: Windows users expect terminal-style right-click.
-    isRightClickToPasteEnabled: () =>
-      args.getSettings()?.terminalRightClickToPaste ?? isWindowsUserAgent(),
+    isRightClickToPasteEnabled: () => args.getSettings()?.terminalRightClickToPaste ?? false,
     pasteClipboardText: (activeElement, source) => void pasteClipboardText(activeElement, source)
   })
 

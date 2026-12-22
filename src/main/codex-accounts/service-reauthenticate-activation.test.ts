@@ -120,7 +120,7 @@ describe('CodexAccountService reauthenticate activation intent', () => {
       activeCodexManagedAccountId: 'account-2',
       activeCodexManagedAccountIdsByRuntime: { host: 'account-2', wsl: {} }
     })
-    expect(runtimeHome.syncForCurrentSelection).toHaveBeenCalledWith({ runtime: 'host' })
+    expect(runtimeHome.syncForCurrentSelection).toHaveBeenCalledWith()
   })
 
   it('keeps the previously selected account even when the selection is cleared during OAuth', async () => {

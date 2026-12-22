@@ -7,7 +7,7 @@ import type { AppState } from '../store/types'
 /**
  * The host that owns a workspace's own row; null while that row is unknown. Unlike
  * `getKnownExecutionHostIdForWorktree`, never falls back to the focused runtime, so local work is
- * never read as a WSL host's and cannot boot its distro.
+ * never read as another host's.
  */
 export function workspaceOwnerHostId(
   state: Pick<AppState, 'folderWorkspaces' | 'projectGroups' | 'repos'>,

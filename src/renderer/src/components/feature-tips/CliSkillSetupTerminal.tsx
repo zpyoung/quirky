@@ -3,29 +3,11 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { OnboardingInlineCommandTerminal } from '@/components/onboarding/OnboardingInlineCommandTerminal'
-import {
-  buildSkillCommandForRuntime,
-  buildSkillSetupTerminalCommand
-} from '@/components/settings/CliSkillRuntimeSetup'
 import { QUIRKY_CLI_ORCHESTRATION_SKILL_INSTALL_COMMAND } from '@/lib/agent-feature-install-commands'
-import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
 import { translate } from '@/i18n/i18n'
 
 export function CliSkillSetupTerminal(): React.JSX.Element {
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
-  // Why: a repair-required runtime resolves to a WSL distro that is missing, so
-  // drop back to the host runtime. This terminal auto-pastes with no install
-  // gate, and repair-required only happens on Windows, so it still needs the
-  // npx preflight.
-  const skillCommand = buildSkillCommandForRuntime(
-    QUIRKY_CLI_ORCHESTRATION_SKILL_INSTALL_COMMAND,
-    activeSkillRuntime.installDisabledReason ? undefined : activeSkillRuntime.agentRuntime
-  )
-  const terminalRuntime = activeSkillRuntime.installDisabledReason
-    ? undefined
-    : activeSkillRuntime.agentRuntime
-  const prepareCommandForShell = (command: string, effectiveShell: string | undefined): string =>
-    buildSkillSetupTerminalCommand(command, effectiveShell, terminalRuntime)
+  const skillCommand = QUIRKY_CLI_ORCHESTRATION_SKILL_INSTALL_COMMAND
   const handleCopySkillCommand = async (): Promise<void> => {
     try {
       await window.api.ui.writeClipboardText(skillCommand)
@@ -78,7 +60,6 @@ export function CliSkillSetupTerminal(): React.JSX.Element {
       </div>
       <OnboardingInlineCommandTerminal
         command={skillCommand}
-        prepareCommandForShell={prepareCommandForShell}
         title={translate(
           'auto.components.feature.tips.CliSkillSetupTerminal.84e9576dac',
           'Skill setup'
@@ -96,8 +77,6 @@ export function CliSkillSetupTerminal(): React.JSX.Element {
         descriptionPaddingClassName="px-4 py-2"
         autoScrollIntoView={false}
         worktreeId="feature-tip-cli-skills-terminal"
-        shellOverride={activeSkillRuntime.terminalShellOverride}
-        forceHostRuntime={Boolean(activeSkillRuntime.installDisabledReason)}
       />
     </div>
   )

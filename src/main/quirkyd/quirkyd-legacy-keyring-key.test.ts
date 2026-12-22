@@ -14,8 +14,7 @@ function result(partial: Partial<ProcessResult>): ProcessResult {
 }
 
 describe('resolveQuirkydLegacyKeyringReader', () => {
-  it('reads no keyring on Windows, or on Linux without a session bus', () => {
-    expect(resolveQuirkydLegacyKeyringReader('win32', {})).toBeNull()
+  it('reads no keyring on Linux without a session bus', () => {
     expect(resolveQuirkydLegacyKeyringReader('linux', {})).toBeNull()
     expect(
       resolveQuirkydLegacyKeyringReader('linux', {

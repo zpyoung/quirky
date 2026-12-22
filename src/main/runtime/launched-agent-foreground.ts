@@ -39,17 +39,13 @@ function isLaunchedAgent(processName: string, agent: TuiAgent): boolean {
  * On an SSH host, the relay's process-group observation when it names the launched agent in the
  * foreground group (a wrapper that did not `exec` it leads the group), then the relay's own name,
  * which it reads from the terminal when asked. The observation never proves a shell.
- *
- * Windows has no foreground process group, and its scan names the pane's shell for an agent it
- * cannot recognize, while Git Bash and WSL keep other processes in the shell's job, so nothing
- * there proves the agent. A Windows host can still prove its shell alone (`confirmShellForeground`).
  */
 export async function readLaunchedAgentForeground(
   controller: Pick<
     RuntimePtyController,
-    'getForegroundProcess' | 'confirmShellForeground' | 'inspectProcess' | 'listProcesses'
+    'getForegroundProcess' | 'inspectProcess' | 'listProcesses'
   > | null,
-  host: { remote: boolean; windows: boolean },
+  remote: boolean,
   ptyId: string,
   agent: TuiAgent
 ): Promise<LaunchedAgentForeground> {
@@ -57,11 +53,7 @@ export async function readLaunchedAgentForeground(
     return 'unknown'
   }
   try {
-    if (host.windows) {
-      // An SSH pane has no such check, so on a Windows relay nothing proves a shell.
-      return (await controller.confirmShellForeground?.(ptyId)) ? 'shell' : 'unknown'
-    }
-    if (!host.remote) {
+    if (!remote) {
       const rootPid = (await controller.listProcesses?.(LOCAL_EXECUTION_HOST_ID))?.find(
         (pane) => pane.id === ptyId
       )?.rootProcessId

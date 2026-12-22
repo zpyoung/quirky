@@ -26,10 +26,6 @@ import { addLockedWorktreePreparation } from './worktree-preparation-add'
 import { clearGitCapabilityStateForTests, getLocalGitCapabilityCache } from './git-capability-state'
 import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lock'
 import { WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS } from './worktree-operation-options'
-import {
-  resetWslLinkedWorktreeGitRoutingForTests,
-  seedWslLinkedWorktreeGitRoutingForTests
-} from './wsl-linked-worktree-git-routing'
 
 const reason = 'quirky-create-preparation:v1:123:atomic'
 const unsupported = Object.assign(new Error("error: unknown option 'reason'"), { code: 129 })
@@ -38,7 +34,6 @@ const prepare = (path = '/prepared', options = {}) =>
 
 beforeEach(() => {
   clearGitCapabilityStateForTests()
-  resetWslLinkedWorktreeGitRoutingForTests()
   mocks.git.mockReset().mockResolvedValue({ stdout: '', stderr: '' })
   mocks.lstat.mockReset().mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
   mocks.lock.mockReset().mockResolvedValue('/fallback-lock')
@@ -94,11 +89,10 @@ it.each([
   const options = {
     signal: controller.signal,
     timeout: 180_000,
-    wslDistro: 'Ubuntu',
     admissionTier: 'background' as const
   }
   if (fallback === 'cached') {
-    getLocalGitCapabilityCache(options).rememberUnsupported('worktree-add-lock-reason')
+    getLocalGitCapabilityCache().rememberUnsupported('worktree-add-lock-reason')
   } else {
     mocks.git.mockRejectedValueOnce(unsupported)
   }
@@ -225,52 +219,6 @@ it('runs each concurrent supported add rather than sharing the first checkout re
   ])
   expect(mocks.git.mock.calls.every(([args]) => args.includes('--reason'))).toBe(true)
   expect(mocks.git).toHaveBeenCalledTimes(2)
-})
-
-it('isolates native rejection from individual WSL distros', async () => {
-  mocks.git.mockRejectedValueOnce(unsupported)
-  await prepare()
-  await prepare('/ubuntu', { wslDistro: 'Ubuntu' })
-  await prepare('/debian', { wslDistro: 'Debian' })
-  await prepare('/native-again')
-  expect(mocks.git.mock.calls.map(([args]) => args.includes('--reason'))).toEqual([
-    true,
-    false,
-    true,
-    true,
-    false
-  ])
-})
-
-it('uses native cached rejection when WSL routing executes the host Git binary', async () => {
-  getLocalGitCapabilityCache().rememberUnsupported('worktree-add-lock-reason')
-  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  try {
-    const repoPath = String.raw`C:\repo\linked`
-    seedWslLinkedWorktreeGitRoutingForTests(repoPath)
-    await addLockedWorktreePreparation(repoPath, String.raw`C:\prepared`, 'main', reason, {
-      wslDistro: 'Ubuntu'
-    })
-    expect(mocks.git).toHaveBeenCalledTimes(1)
-    expect(mocks.git.mock.calls[0][0]).not.toContain('--reason')
-    expect(
-      getLocalGitCapabilityCache({ wslDistro: 'Ubuntu' }).shouldTry('worktree-add-lock-reason')
-    ).toBe(true)
-  } finally {
-    platform.mockRestore()
-  }
-})
-
-it('checks a guest directory through its execution distro rather than the Windows root', async () => {
-  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  try {
-    await prepare('/home/prepared', { wslDistro: 'Ubuntu' })
-    expect(mocks.lstat).toHaveBeenCalledExactlyOnceWith(
-      String.raw`\\wsl.localhost\Ubuntu\home\prepared`
-    )
-  } finally {
-    platform.mockRestore()
-  }
 })
 
 it('fails closed when the pre-existing target cannot be inspected', async () => {

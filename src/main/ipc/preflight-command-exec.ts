@@ -9,7 +9,6 @@ import {
   isCommandOnLocalPath,
   listLocalCommandPaths
 } from './command-path-resolver'
-import { buildLocalPreflightEnv } from './preflight-local-env'
 import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 
 const execFileAsync = promisify(execFile)
@@ -47,8 +46,7 @@ async function withPreflightTimeout<T>(
 
 /** Rejects on non-zero exit, spawn failure, or timeout — it never reports
  *  "absent" as a value. A caller that collapses that rejection into `false`
- *  makes "not installed" and "could not run it" the same answer; see
- *  docs/reference/wsl-probe-failure-semantics.md before doing so. */
+ *  makes "not installed" and "could not run it" the same answer. */
 export async function execLocalPreflightCommandOrThrow(
   command: string,
   args: string[],
@@ -61,27 +59,19 @@ export async function execLocalPreflightCommandOrThrow(
     configuredProxy?: boolean
   } = {}
 ): Promise<PreflightCommandResult> {
-  const defaultEnv = options.env ?? buildLocalPreflightEnv()
   const baseEnv = options.extraEnv
-    ? { ...(defaultEnv ?? process.env), ...options.extraEnv }
-    : defaultEnv
+    ? { ...(options.env ?? process.env), ...options.extraEnv }
+    : options.env
   const env = options.configuredProxy ? withConfiguredProxyEnv(baseEnv) : baseEnv
   const timeoutMs = options.timeoutMs ?? PREFLIGHT_COMMAND_TIMEOUT_MS
-  // Node cannot execFile a batch shim; the shared runner handles its argv safely.
-  if (
-    options.terminationBarrier ||
-    (process.platform === 'win32' && /\.(cmd|bat)$/i.test(command))
-  ) {
-    const pending = runProcess({
+  if (options.terminationBarrier) {
+    const result = await runProcess({
       program: command,
       args,
       env,
       timeoutMs,
-      ...(options.terminationBarrier ? { terminationBarrier: true } : {})
+      terminationBarrier: true
     })
-    const result = options.terminationBarrier
-      ? await pending
-      : await withPreflightTimeout(command, pending, timeoutMs)
     if (result.timedOut || result.outputTruncated || result.code !== 0) {
       throw Object.assign(new Error(`Failed running ${command}`), {
         ...result,
@@ -93,9 +83,6 @@ export async function execLocalPreflightCommandOrThrow(
   const commandPromise = execFileAsync(command, args, {
     encoding: 'utf-8',
     timeout: timeoutMs,
-    // Preflight probes console-subsystem binaries (git, gh, node); without this
-    // each one flashes a console and steals foreground on Windows (#10488).
-    windowsHide: true,
     ...(env ? { env } : {})
   })
 
@@ -118,26 +105,19 @@ function probeTimedOut(error: unknown): boolean {
   )
 }
 
-async function localProbeCandidates(
-  command: string,
-  env: NodeJS.ProcessEnv | undefined
-): Promise<string[]> {
-  const isWin = process.platform === 'win32'
-  const probeEnv = env ?? process.env
+async function localProbeCandidates(command: string): Promise<string[]> {
   // Keep relative PATH entries in their original position, as execFile does.
-  const absoluteEnv = isWin
-    ? probeEnv
-    : {
-        ...probeEnv,
-        PATH: (probeEnv.PATH ?? '')
-          .split(path.delimiter)
-          .map((dir) => path.resolve(dir))
-          .join(path.delimiter)
-      }
+  const absoluteEnv = {
+    ...process.env,
+    PATH: (process.env.PATH ?? '')
+      .split(path.delimiter)
+      .map((dir) => path.resolve(dir))
+      .join(path.delimiter)
+  }
   const maxResults = PREFLIGHT_LOCAL_PROBE_LIMIT + 1
   const paths = await listLocalCommandPaths(command, { env: absoluteEnv, maxResults })
   const installPaths =
-    isWin || paths.length >= maxResults
+    paths.length >= maxResults
       ? []
       : await listLocalCommandPaths(command, {
           env: {
@@ -157,10 +137,9 @@ export async function findRunnableLocalCommand(command: string): Promise<LocalCo
 }
 
 async function probeRunnableLocalCommand(command: string): Promise<LocalCommandProbe> {
-  const env = buildLocalPreflightEnv()
-  const explicit = command.includes('/') || (process.platform === 'win32' && command.includes('\\'))
+  const explicit = command.includes('/')
   // An explicit path is the user's selection, even when it cannot run.
-  const candidates = explicit ? [] : await localProbeCandidates(command, env)
+  const candidates = explicit ? [] : await localProbeCandidates(command)
   const probes = candidates.length ? candidates.slice(0, PREFLIGHT_LOCAL_PROBE_LIMIT) : [command]
   const deadline = Date.now() + PREFLIGHT_COMMAND_TIMEOUT_MS
   let recoveryDeadline: number | undefined
@@ -176,7 +155,6 @@ async function probeRunnableLocalCommand(command: string): Promise<LocalCommandP
       : remainingMs
     try {
       await execLocalPreflightCommandOrThrow(binary, ['--version'], {
-        env,
         timeoutMs,
         ...(probes.length > 1 ? { terminationBarrier: true } : {})
       })
@@ -193,7 +171,7 @@ async function probeRunnableLocalCommand(command: string): Promise<LocalCommandP
         error !== null &&
         'code' in error &&
         error.code === 'ENOENT' &&
-        !(await isCommandOnLocalPath(explicit ? path.resolve(command) : command, { env }))
+        !(await isCommandOnLocalPath(explicit ? path.resolve(command) : command))
       ) {
         return { status: 'absent' }
       }
@@ -211,8 +189,6 @@ async function probeRunnableLocalCommand(command: string): Promise<LocalCommandP
 export async function isCommandOnPath(command: string): Promise<boolean> {
   // Why (#9297): resolve against PATH with fs instead of spawning one
   // where/which subprocess per probe — privilege-management software gates
-  // each spawn and stalls startup. buildLocalPreflightEnv() supplies the same
-  // registry-merged PATH the child process previously saw (undefined = posix
-  // process.env), so the found/not-found result is identical.
-  return isCommandOnLocalPath(command, { env: buildLocalPreflightEnv() })
+  // each spawn and stalls startup.
+  return isCommandOnLocalPath(command)
 }

@@ -4,12 +4,10 @@ import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion
 } from '../../shared/worktree/base-ref-drift-types'
-import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
 import { withRepoRefMaintenancePaused } from './local-repo-ref-maintenance'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from './runner'
 import { runWithGitReadCacheInvalidation } from './status'
-import { invalidateWslLinkedWorktreeGitRouting } from './wsl-linked-worktree-git-routing'
 import {
   getLocalBaseRefUpdateSuggestionForWorktreeCreate,
   parseRemoteTrackingLocalBaseRef,
@@ -241,8 +239,7 @@ async function performAddWorktree(
   assertNoPendingWorktreeRemovalConflict(repoPath, { worktreePath, branch })
   let pendingLocalBaseRefRefresh: Promise<LocalBaseRefRefreshResult | undefined> | undefined
   let localBaseRefUpdateSuggestion: LocalBaseRefUpdateSuggestion | undefined
-  // Why: enable long paths for this Windows checkout without changing user Git config.
-  const args = [...windowsLongPathGitArgs(repoPath), 'worktree', 'add']
+  const args = ['worktree', 'add']
   let effectiveBase: string | undefined
   // Overlaps base resolution; never rejects.
   const checkoutWorkersArgs = noCheckout ? [] : checkoutWorkersGitArgs(repoPath, options)
@@ -301,9 +298,6 @@ async function performAddWorktree(
     throw error
   } finally {
     checkoutProgress?.close()
-    // Git may have written the target's `.git` marker even when it reports a late
-    // failure, so drop any pre-create route before the follow-up commands route.
-    invalidateWslLinkedWorktreeGitRouting(worktreePath)
   }
 
   if (options.checkoutExistingBranch) {

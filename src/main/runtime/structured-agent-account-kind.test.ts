@@ -41,13 +41,4 @@ describe('Codex sign-in instructions follow the probed home', () => {
       ).toBe(kind)
     }
   )
-  it('does not infer a managed account from a custom or WSL home', () => {
-    expect(resolveStructuredCodexAccountKind('/custom/home', SETTINGS)).toBeUndefined()
-    expect(
-      resolveStructuredCodexAccountKind(ACCOUNT.managedHomePath, {
-        ...SETTINGS,
-        codexManagedAccounts: [{ ...ACCOUNT, managedHomeRuntime: 'wsl' }]
-      })
-    ).toBeUndefined()
-  })
 })

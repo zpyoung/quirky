@@ -260,7 +260,7 @@ describe('QuirkyRuntimeRpcServer', () => {
     writeMetadataSpy.mockRestore()
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'never sweeps inside a relocated socket dir that is not private to this user',
     async () => {
       const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-runtime-rpc-'))

@@ -162,20 +162,16 @@ export function getGitHubRepoConnectionId(repo: Repo): string | null {
   return repo.connectionId ?? null
 }
 
-export function getGitHubLocalGitOptionArgs(
-  store: Store,
-  repo: Repo
-): [] | [LocalProjectGhExecOptions] {
-  const localGitOptions = getLocalProjectGhExecOptions(store, repo)
+export function getGitHubLocalGitOptionArgs(repo: Repo): [] | [LocalProjectGhExecOptions] {
+  const localGitOptions = getLocalProjectGhExecOptions(repo)
   return Object.keys(localGitOptions).length > 0 ? [localGitOptions] : []
 }
 
 export function applyRegisteredRepoToPRRefreshCandidate(
-  store: Store,
   repo: Repo,
   candidate: GitHubPRRefreshCandidate
 ): GitHubPRRefreshCandidate {
-  const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
+  const localGitOptions = getGitHubLocalGitOptionArgs(repo)[0]
   const appliedCandidate = { ...candidate }
   delete appliedCandidate.localGitOptions
   delete appliedCandidate.connectionId
@@ -210,6 +206,6 @@ export function validateAutomaticPRRefreshCandidate(
   }
   return {
     kind: 'ok',
-    candidate: applyRegisteredRepoToPRRefreshCandidate(store, result.repo, candidate)
+    candidate: applyRegisteredRepoToPRRefreshCandidate(result.repo, candidate)
   }
 }

@@ -14,7 +14,7 @@ function pendingOperation(): {
   let resolve = (_value: string): void => {}
   let reject = (_reason: unknown): void => {}
   let calls = 0
-  const operation = createAuthFilesystemOperation('auth-retention-fixture', () => {
+  const operation = createAuthFilesystemOperation(() => {
     calls += 1
     return new Promise<string>((resolveRaw, rejectRaw) => {
       resolve = resolveRaw

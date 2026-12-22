@@ -228,7 +228,7 @@ describe('client-placed browser.upload routing', () => {
     const { executor, retireRendererPage, releaseRouteSession, releaseNetworkRoute } =
       createHarness({
         fileChannel: transport,
-        // Why: Chromium still holding a staged file open is EBUSY on Windows, and the partition is
+        // Why: Chromium still holding a staged file open can fail removal, and the partition is
         // only reclaimed once the guest and its route session are gone.
         uploadStaging: new BrowserClientUploadStaging(stagingRoot, {
           mkdir: async () => {},

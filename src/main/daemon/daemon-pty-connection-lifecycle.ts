@@ -137,15 +137,13 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
   protected observeAuditFailure(
     trigger: Exclude<DaemonAuditTrigger, 'inventory_answered'>,
     exactIncarnation = this.exactDaemonIncarnation,
-    additionalEvidenceSources: readonly DaemonEvidenceSource[] = [],
-    endpointGoneProof?: 'windows_named_pipe_missing'
+    additionalEvidenceSources: readonly DaemonEvidenceSource[] = []
   ): void {
     void this.resolveExactDaemonIncarnation(exactIncarnation)
       .then((resolvedIncarnation) => {
         this.cacheExactDaemonIncarnation(resolvedIncarnation)
         return classifyDaemonAuditFailure(this.auditContext, trigger, resolvedIncarnation, {
-          additionalEvidenceSources,
-          endpointGoneProof
+          additionalEvidenceSources
         })
       })
       .then((observation) => this.publishAuditObservation(observation))

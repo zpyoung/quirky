@@ -23,15 +23,7 @@ import {
 } from './terminal-link-handlers-test-harness'
 
 const doubles = createTerminalLinkTestDoubles()
-const {
-  storeState,
-  openUrlMock,
-  openFileMock,
-  openFilePathMock,
-  createBrowserTabMock,
-  setPendingEditorRevealMock,
-  statMock
-} = doubles
+const { storeState, openUrlMock, openFileMock, openFilePathMock, createBrowserTabMock } = doubles
 
 vi.mock('@/store', () => ({
   useAppStore: {
@@ -82,51 +74,6 @@ describe('createFilePathLinkProvider range bounds', () => {
       { forceContentReload: true }
     )
     expect(openFilePathMock).not.toHaveBeenCalled()
-  })
-
-  it('maps POSIX file paths for a WSL direct-click fallback before opening them', async () => {
-    setPlatform('Windows')
-
-    const opened = openFilePathLinkAtBufferPosition(
-      makeBuffer([makeBufferLine('/root/workspace/myrepo/README.md:5:3')]),
-      { x: 10, y: 1 },
-      80,
-      {
-        startupCwd: '/root/workspace/myrepo',
-        worktreeId: 'wt-1',
-        worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\repo',
-        runtimeEnvironmentId: null,
-        wslDistro: 'Ubuntu',
-        pathExistsCache: makeExistsCache([
-          ['active\0\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md', true]
-        ])
-      }
-    )
-    await flushAsyncWork()
-    await flushDoubleRaf()
-
-    expect(opened).toBe(true)
-    expect(statMock).toHaveBeenCalledWith({
-      filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md',
-      connectionId: undefined,
-      access: { kind: 'user-file' }
-    })
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md'
-      }),
-      { forceContentReload: true }
-    )
-    expect(setPendingEditorRevealMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md',
-        fileId: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md',
-        line: 5,
-        column: 3,
-        matchLength: 0
-      })
-    )
   })
 
   it('opens a single-row file path with the system default from shift modifier fallback', async () => {

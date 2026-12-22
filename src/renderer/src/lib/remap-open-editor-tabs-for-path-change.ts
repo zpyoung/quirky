@@ -9,92 +9,40 @@ import {
   type OpenFilePathRekey,
   type RekeyOpenFilesResult
 } from '@/store/slices/editor'
-import {
-  isPathInsideOrEqual,
-  isWindowsAbsolutePathLike,
-  normalizeRuntimePathSeparators,
-  relativePathInsideRoot
-} from '../../../shared/cross-platform-path'
+import { isPathInsideOrEqual, relativePathInsideRoot } from '../../../shared/cross-platform-path'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 
-// Re-export the shared, flavor-aware containment check: move selection must fold
-// case + separators (Windows/UNC/WSL) so a same-file tab differing only in case
-// isn't missed and left stranded on the vanished source path after the rename.
 export { isPathInsideOrEqual }
 
-function isAbsolutePathLike(path: string): boolean {
-  return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
-}
-
 function stripTrailingSeparators(path: string): string {
-  if (path === '/' || /^[A-Za-z]:[\\/]?$/.test(path)) {
-    return normalizeRuntimePathSeparators(path)
-  }
-  // Only fold backslashes to `/` for Windows/UNC paths; on POSIX a backslash is
-  // legal filename data and must not be treated as a separator.
-  return isWindowsAbsolutePathLike(path)
-    ? normalizeRuntimePathSeparators(path).replace(/\/+$/, '')
-    : path.replace(/\/+$/, '')
-}
-
-// Fold `\`→`/` only when the associated absolute path (flavorSource) is Windows
-// drive/UNC syntax; on POSIX a backslash is legal filename data, not a separator.
-function foldSeparatorsForFlavor(fragment: string, flavorSource: string): string {
-  return isWindowsAbsolutePathLike(flavorSource)
-    ? normalizeRuntimePathSeparators(fragment)
-    : fragment
+  // Why: a backslash is legal filename data, so only `/` counts as a separator.
+  return path === '/' ? path : path.replace(/\/+$/, '')
 }
 
 function deriveRelativeRootFromOpenFile(filePath: string, relativePath: string): string {
   const normalizedFilePath = stripTrailingSeparators(filePath)
-  const normalizedRelativePath = foldSeparatorsForFlavor(relativePath, filePath).replace(/^\/+/, '')
-  if (!normalizedRelativePath || isAbsolutePathLike(relativePath)) {
-    const separatorIndex = normalizedFilePath.lastIndexOf('/')
-    return separatorIndex <= 0 ? '/' : normalizedFilePath.slice(0, separatorIndex)
-  }
+  const normalizedRelativePath = relativePath.replace(/^\/+/, '')
   const suffix = `/${normalizedRelativePath}`
-  if (normalizedFilePath.endsWith(suffix)) {
+  if (
+    normalizedRelativePath &&
+    !relativePath.startsWith('/') &&
+    normalizedFilePath.endsWith(suffix)
+  ) {
     return stripTrailingSeparators(normalizedFilePath.slice(0, -suffix.length) || '/')
-  }
-  const base = basename(normalizedFilePath)
-  if (base && normalizedRelativePath === base) {
-    const separatorIndex = normalizedFilePath.lastIndexOf('/')
-    return separatorIndex <= 0 ? '/' : normalizedFilePath.slice(0, separatorIndex)
   }
   const separatorIndex = normalizedFilePath.lastIndexOf('/')
   return separatorIndex <= 0 ? '/' : normalizedFilePath.slice(0, separatorIndex)
 }
 
 function splitAbsolutePath(path: string): { prefix: string; segments: string[] } {
-  const normalized = stripTrailingSeparators(path)
-  const driveMatch = /^([A-Za-z]:)(?:\/(.*))?$/.exec(normalized)
-  if (driveMatch) {
-    return {
-      prefix: driveMatch[1].toLowerCase(),
-      segments: (driveMatch[2] ?? '').split('/').filter(Boolean)
-    }
+  return {
+    prefix: path.startsWith('/') ? '/' : '',
+    segments: path.split('/').filter(Boolean)
   }
-  if (normalized.startsWith('//')) {
-    const segments = normalized.slice(2).split('/').filter(Boolean)
-    const server = (segments[0] ?? '').toLowerCase()
-    // Canonicalize the two WSL UNC aliases to one identity (matches the shared
-    // normalizer) so `\\wsl$\Distro` and `\\wsl.localhost\Distro` compare equal.
-    const prefix =
-      server === 'wsl.localhost' || server === 'wsl$'
-        ? `//wsl/${(segments[1] ?? '').toLowerCase()}`
-        : `//${segments.slice(0, 2).join('/').toLowerCase()}`
-    return { prefix, segments: segments.slice(2) }
-  }
-  if (normalized.startsWith('/')) {
-    return { prefix: '/', segments: normalized.slice(1).split('/').filter(Boolean) }
-  }
-  return { prefix: '', segments: normalized.split('/').filter(Boolean) }
 }
 
-// Rebuild via suffix, not `slice(fromPath.length)`: containment matches paths of
-// differing raw length (wsl$ vs wsl.localhost, duplicate separators), so a raw
-// splice would fabricate a path. relativePathInsideRoot gives the original-case
-// `/`-separated suffix (POSIX backslashes preserved) to re-emit in dest flavor.
+// Rebuild via suffix, not `slice(fromPath.length)`: containment matches paths of differing
+// raw length (duplicate separators), so a raw splice would fabricate a path.
 function computeMovedPath(fromPath: string, toPath: string, filePath: string): string {
   const suffix = relativePathInsideRoot(fromPath, filePath)
   if (suffix === null) {
@@ -104,13 +52,7 @@ function computeMovedPath(fromPath: string, toPath: string, filePath: string): s
   if (suffix === '') {
     return toPath
   }
-  // Flavor by SYNTAX (drive/UNC), never by "contains a backslash": a POSIX/SSH
-  // path may hold a legal backslash, so it must keep `/`, never gain one, and
-  // never have a trailing backslash stripped as if it were a separator.
-  if (isWindowsAbsolutePathLike(toPath)) {
-    const separator = toPath.includes('\\') ? '\\' : '/'
-    return `${toPath.replace(/[\\/]+$/, '')}${separator}${suffix.split('/').join(separator)}`
-  }
+
   return `${toPath.replace(/\/+$/, '')}/${suffix}`
 }
 
@@ -123,23 +65,14 @@ function getRelativePathFromRoot(rootPath: string, candidatePath: string): strin
   const root = splitAbsolutePath(rootPath)
   const candidate = splitAbsolutePath(candidatePath)
   if (root.prefix !== candidate.prefix) {
-    return foldSeparatorsForFlavor(candidatePath, candidatePath)
+    return candidatePath
   }
-
-  // Windows drive/UNC segments are case-insensitive, so a case-only difference
-  // is the SAME directory and must not emit a spurious `..`. The WSL Linux suffix
-  // (canonical prefix //wsl/<distro>) stays case-sensitive, as do POSIX roots.
-  const foldCase =
-    /^[a-z]:$/i.test(root.prefix) ||
-    (root.prefix.startsWith('//') && !root.prefix.startsWith('//wsl/'))
-  const sameSegment = (a: string, b: string): boolean =>
-    foldCase ? a.toLowerCase() === b.toLowerCase() : a === b
 
   let commonSegmentCount = 0
   while (
     commonSegmentCount < root.segments.length &&
     commonSegmentCount < candidate.segments.length &&
-    sameSegment(root.segments[commonSegmentCount], candidate.segments[commonSegmentCount])
+    root.segments[commonSegmentCount] === candidate.segments[commonSegmentCount]
   ) {
     commonSegmentCount += 1
   }
@@ -170,16 +103,13 @@ function getUpdatedRelativePath({
     return updatedPath
   }
   const worktreeRelative = relativePathInsideRoot(initiatingWorktreePath, filePath)
-  // Both sides fold on the same flavor (the file's own absolute path) so the
-  // comparison stays consistent and a legal POSIX backslash isn't mistaken for a
-  // separator.
-  const normalizedRelativePath = foldSeparatorsForFlavor(relativePath, filePath).replace(/^\/+/, '')
+  const normalizedRelativePath = relativePath.replace(/^\/+/, '')
   const usesInitiatingWorktreeRoot =
     initiatingWorktreeId !== undefined
       ? worktreeId === initiatingWorktreeId
       : worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
         worktreeRelative !== null &&
-        foldSeparatorsForFlavor(worktreeRelative, filePath) === normalizedRelativePath
+        worktreeRelative === normalizedRelativePath
   const relativeRoot = usesInitiatingWorktreeRoot
     ? initiatingWorktreePath
     : deriveRelativeRootFromOpenFile(filePath, relativePath)

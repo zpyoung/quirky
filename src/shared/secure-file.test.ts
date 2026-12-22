@@ -9,30 +9,16 @@ import {
   isUnreadableError,
   writeSecureFile
 } from './secure-file'
-import {
-  setWindowsSecurityForTests,
-  resetWindowsSecurityLoadForTests
-} from './windows-security-addon'
-import { createFakeWindowsSecurity } from './windows-security-addon.test-fixture'
-
-const posixModeIt = process.platform === 'win32' ? it.skip : it
 
 describe('POSIX secure files', () => {
-  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
   const tempDirs: string[] = []
 
   beforeEach(() => {
-    resetWindowsSecurityLoadForTests()
     __resetSecureFileHardenedPathsForTests()
   })
 
   afterEach(() => {
-    resetWindowsSecurityLoadForTests()
     __resetSecureFileHardenedPathsForTests()
-    setWindowsSecurityForTests(null)
-    if (originalPlatform) {
-      Object.defineProperty(process, 'platform', originalPlatform)
-    }
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -44,20 +30,7 @@ describe('POSIX secure files', () => {
     return dir
   }
 
-  it('never touches the Windows ACL addon off win32', () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
-    const fake = createFakeWindowsSecurity()
-    setWindowsSecurityForTests(fake)
-    const targetPath = join(tempDir(), 'secret.json')
-
-    writeSecureFile(targetPath, 'contents')
-    hardenExistingSecureFile(targetPath)
-
-    expect(fake.calls).toEqual([])
-  })
-
-  posixModeIt('restricts the published file and its directory by mode', () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+  it('restricts the published file and its directory by mode', () => {
     const userDataPath = tempDir()
     const targetPath = join(userDataPath, 'secret.json')
 
@@ -67,8 +40,7 @@ describe('POSIX secure files', () => {
     expect(statMode(userDataPath)).toBe(0o700)
   })
 
-  posixModeIt('re-hardens a POSIX directory when its metadata changes after caching', () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+  it('re-hardens a POSIX directory when its metadata changes after caching', () => {
     const userDataPath = tempDir()
     const targetPath = join(userDataPath, 'secret.json')
     writeFileSync(targetPath, '{}')
@@ -82,8 +54,7 @@ describe('POSIX secure files', () => {
     expect(statMode(userDataPath)).toBe(0o700)
   })
 
-  posixModeIt('LRU-bounds POSIX hardening entries while keeping recent paths cached', () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+  it('LRU-bounds POSIX hardening entries while keeping recent paths cached', () => {
     __resetSecureFileHardenedPathsForTests({
       maxEntries: 2,
       maxKeyBytes: 4096,
@@ -117,16 +88,14 @@ function statMode(path: string): number {
 describe('isUnreadableError', () => {
   const withCode = (code: string): NodeJS.ErrnoException => Object.assign(new Error(code), { code })
 
-  // The hardened-DACL case this predicate was written for.
   it('reports a denied read', () => {
     expect(isUnreadableError(withCode('EPERM'))).toBe(true)
     expect(isUnreadableError(withCode('EACCES'))).toBe(true)
   })
 
   /**
-   * The likelier half on Windows: antivirus holding a credential open during startup yields
-   * EBUSY, and fd exhaustion yields EMFILE. Neither says the bytes were read, so neither may
-   * license a regenerate-and-overwrite.
+   * A busy file yields EBUSY and fd exhaustion yields EMFILE. Neither says the bytes were read,
+   * so neither may license a regenerate-and-overwrite.
    */
   it('reports a read that never reached the contents for any other reason', () => {
     expect(isUnreadableError(withCode('EBUSY'))).toBe(true)

@@ -42,7 +42,7 @@ afterEach(async () => {
 })
 
 describe('bounded regular metadata reads', () => {
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'rejects a regular path replaced by a FIFO between stat and open',
     async () => {
       const file = await filePath()

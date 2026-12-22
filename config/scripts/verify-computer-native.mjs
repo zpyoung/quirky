@@ -62,10 +62,6 @@ if (failed) {
 }
 
 function hasCommand(command) {
-  if (process.platform === 'win32') {
-    const result = spawnSync('where.exe', [command], { stdio: 'ignore' })
-    return result.status === 0
-  }
   if (existsSync(command)) {
     return true
   }

@@ -248,11 +248,6 @@ describe('detectAgentStatusFromTitle path-separator rejection', () => {
     expect(detectAgentStatusFromTitle('~/codex/running')).not.toBe('working')
   })
 
-  test('rejects working keywords adjacent to Windows path separators', () => {
-    expect(detectAgentStatusFromTitle('C:\\codex\\working')).not.toBe('working')
-    expect(detectAgentStatusFromTitle('C:\\aider\\thinking')).not.toBe('working')
-  })
-
   test('rejects working keywords adjacent to `.` separators', () => {
     expect(detectAgentStatusFromTitle('codex.working')).not.toBe('working')
     expect(detectAgentStatusFromTitle('aider.thinking')).not.toBe('working')
@@ -469,8 +464,8 @@ describe('getAgentLabel', () => {
 
   it('still labels real agent titles that contain the name as a token', () => {
     expect(getAgentLabel('OpenCode ready')).toBe('OpenCode')
-    expect(getAgentLabel('claude.exe')).toBe('Claude Code')
-    expect(getAgentLabel('openclaude.cmd')).toBe('OpenClaude')
+    expect(getAgentLabel('claude ready')).toBe('Claude Code')
+    expect(getAgentLabel('openclaude ready')).toBe('OpenClaude')
     expect(getAgentLabel('⠋ Codex')).toBe('Codex')
     expect(getAgentLabel('Aider idle')).toBe('Aider')
     expect(getAgentLabel('Devin working')).toBe('Devin')

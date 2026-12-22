@@ -33,13 +33,4 @@ describe('Explorer watcher filename identity', () => {
       expect(parentDirForWatchPath(`${root}/a\\/b.txt`)).toBe(`${root}/a\\`)
     }
   )
-
-  it.each(['C:\\repo', '\\\\server\\share\\repo'])(
-    'retains Windows watcher separator semantics under %s',
-    (root) => {
-      expect(normalizeExplorerAbsolutePath(`${root}\\`)).toBe(root)
-      expect(getExternalFileChangeRelativePath(root, `${root}\\a\\b.txt`, false)).toBe('a/b.txt')
-      expect(parentDirForWatchPath(`${root}\\a\\b.txt`)).toBe(`${root}\\a`)
-    }
-  )
 })

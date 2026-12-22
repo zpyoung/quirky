@@ -581,7 +581,6 @@ test.describe('Codex skill preview terminal artifact repro @headful', () => {
     quirkyPage
   }, testInfo) => {
     test.setTimeout(240_000)
-    test.skip(process.platform === 'win32', 'Codex skill preview repro uses POSIX shell commands')
 
     await setStableFullscreenWindow(electronApp, quirkyPage)
     await waitForSessionReady(quirkyPage)

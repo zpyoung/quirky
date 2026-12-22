@@ -8,26 +8,22 @@ import {
 describe('getQuirkyElectronLaunchArgs', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it.each(['darwin', 'linux', 'win32'])(
-    'isolates packaged and source test keychains on %s',
-    (platform) => {
-      vi.stubGlobal('process', { ...process, platform })
-      const args = getElectronIsolatedKeychainArgs()
-      expect(args).toEqual(
-        platform === 'darwin' ? ['--password-store=basic', '--use-mock-keychain'] : []
-      )
-      expect(getQuirkyElectronLaunchArgs(join('quirky', 'out', 'main', 'index.js'), false)).toEqual(
-        expect.arrayContaining(args)
-      )
-    }
-  )
+  it.each(['darwin', 'linux'])('isolates packaged and source test keychains on %s', (platform) => {
+    vi.stubGlobal('process', { ...process, platform })
+    const args = getElectronIsolatedKeychainArgs()
+    expect(args).toEqual(
+      platform === 'darwin' ? ['--password-store=basic', '--use-mock-keychain'] : []
+    )
+    expect(getQuirkyElectronLaunchArgs(join('quirky', 'out', 'main', 'index.js'), false)).toEqual(
+      expect.arrayContaining(args)
+    )
+  })
 
   it.each([
     ['linux', 'true', true, true],
     ['linux', undefined, true, false],
     ['linux', 'true', false, false],
-    ['darwin', 'true', true, false],
-    ['win32', 'true', true, false]
+    ['darwin', 'true', true, false]
   ] as const)(
     'scopes software WebGL to Linux CI headful launches: %s/%s/%s',
     (platform, ci, headful, enabled) => {

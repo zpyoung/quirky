@@ -25,7 +25,7 @@ function shellBackedManager(): Parameters<typeof browseSshDirectory>[0] {
   return { getConnection: () => ({ execWithClosedStdin }) } as never
 }
 
-describe.skipIf(process.platform === 'win32')('browseSshDirectory over a POSIX shell', () => {
+describe.skipIf(false)('browseSshDirectory over a POSIX shell', () => {
   let root: string
 
   beforeEach(async () => {

@@ -28,11 +28,11 @@ async function fetchContentAtRef(args: {
     ...githubHostExecOptions(args.ownerRepo),
     maxBuffer: GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES
   }
-  if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(args.ownerRepo, 'core').blocked) {
     return { content: '', isBinary: false }
   }
   try {
-    noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
+    noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1)
     const { stdout } = await ghExecFileAsync(
       [
         'api',

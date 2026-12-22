@@ -1,11 +1,10 @@
-import { isAntigravityReferenceSession } from '../../../../shared/antigravity-session-origin'
 // Whether an Agent Session History row can be resumed into a structured native chat, and where.
 //
 // Separate from `ai-vault-session-resume.ts` because the answer is not the same question: the
 // terminal resume asks whether a workspace can host a PTY, this asks whether a provider will still
 // find the conversation from the workspace we would run it in.
 
-import { isWslStoredAiVaultSessionFile } from '@/lib/ai-vault-resume-target'
+import { isAntigravityReferenceSession } from '../../../../shared/antigravity-session-origin'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
@@ -94,7 +93,7 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
   targetWorkspacePath: string | null
   /** Whether the same (workspace, agent) pair can host a structured chat; the Chat UI switch does
    *  not apply. Reused rather than re-derived: it already encodes host capability, platform refusals
-   *  and the WSL/repair refusal, and a second copy of those conditions would drift from it. */
+   *  and the repair refusal, and a second copy of those conditions would drift from it. */
   structuredRouteAvailable: boolean
 }): AiVaultResumeInChatEligibility {
   const { session } = args
@@ -107,7 +106,7 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
     return { available: false, reason: 'already-structured' }
   }
   const host = parseRoutableExecutionHostId(session.executionHostId)
-  if (!host || host.kind === 'ssh' || isWslStoredAiVaultSessionFile(session.filePath)) {
+  if (!host || host.kind === 'ssh') {
     return { available: false, reason: 'remote' }
   }
   if (!isAiVaultSessionResumableContent(session)) {

@@ -5,7 +5,7 @@ export function isFreshAntigravityAutoSwitchCommand(command: string | undefined)
   if (!command || /[\r\n$`*?]/.test(command)) {
     return false
   }
-  const parsed = tokenizeStartupCommand(command, 'posix')
+  const parsed = tokenizeStartupCommand(command)
   if (!parsed.ok || parsed.spans.some((span) => span.divergesFromShell)) {
     return false
   }

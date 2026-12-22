@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -31,8 +31,7 @@ export async function runBrowserRouteEgressElectron(
   const child = spawn(executable, args, {
     detached: true,
     env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true
+    stdio: ['ignore', 'pipe', 'pipe']
   })
   const exit = waitForExit(child)
   let timedOut = false
@@ -76,14 +75,6 @@ function waitForExit(child: ChildProcess): Promise<{ code: number | null; output
 
 async function terminateProcessTree(child: ChildProcess): Promise<void> {
   if (!child.pid) {
-    return
-  }
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    await waitForTermination(child, 5_000)
     return
   }
   try {

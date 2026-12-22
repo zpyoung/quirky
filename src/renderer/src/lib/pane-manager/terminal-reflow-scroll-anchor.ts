@@ -29,7 +29,7 @@ export function captureLogicalLineAnchor(
   viewportY: number
 ): { cellOffset: number; lineY: number } | undefined {
   const buf = terminal.buffer.active
-  if (typeof buf.getLine !== 'function' || shouldKeepPhysicalResizeAnchor(terminal)) {
+  if (typeof buf.getLine !== 'function' || shouldKeepPhysicalResizeAnchor()) {
     return undefined
   }
   const lines = createReflowLineReader(terminal)
@@ -48,14 +48,8 @@ export function captureLogicalLineAnchor(
   return { cellOffset, lineY }
 }
 
-function shouldKeepPhysicalResizeAnchor(terminal: Terminal): boolean {
-  const windowsPty = terminal.options?.windowsPty
-  if (!windowsPty?.buildNumber) {
-    return false
-  }
-  // Why: xterm disables reflow only when an explicit legacy build is present;
-  // Quirky's backend-only fallback for an unknown Windows build still reflows.
-  return windowsPty.backend !== 'conpty' || windowsPty.buildNumber < 21376
+function shouldKeepPhysicalResizeAnchor(): boolean {
+  return false
 }
 
 function lineContainsLine(

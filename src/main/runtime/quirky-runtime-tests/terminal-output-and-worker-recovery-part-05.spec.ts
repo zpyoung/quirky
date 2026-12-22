@@ -225,8 +225,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle: 'term_folder',
         title: 'Folder worker',
         cwd: folderPath,
-        worktreeId: TEST_FOLDER_WORKSPACE_KEY,
-        wslDistro: null
+        worktreeId: TEST_FOLDER_WORKSPACE_KEY
       }
     ])
     runtime.setPtyController({
@@ -353,8 +352,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle: 'term_ssh_folder',
         title: 'SSH folder worker',
         cwd: folderPath,
-        worktreeId: TEST_FOLDER_WORKSPACE_KEY,
-        wslDistro: null
+        worktreeId: TEST_FOLDER_WORKSPACE_KEY
       }
     ])
     runtime.setPtyController({

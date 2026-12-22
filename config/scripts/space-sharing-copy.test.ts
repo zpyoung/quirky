@@ -105,9 +105,6 @@ describe('shareTree', () => {
     const { root, source } = makeTree()
     expect(shareTree(source, path.join(root, 'a'), { platform: 'darwin', ...stubs })).toBe('clone')
     expect(shareTree(source, path.join(root, 'b'), { platform: 'linux', ...stubs })).toBe('reflink')
-    expect(shareTree(source, path.join(root, 'c'), { platform: 'win32', ...stubs })).toBe(
-      'hardlink'
-    )
   })
 
   it('keeps relative symlinks unresolved on whatever this host supports', () => {
@@ -129,11 +126,6 @@ describe('shareTree', () => {
     expect(statSync(path.join(destination, 'nested', 'file')).ino).toBe(
       statSync(path.join(source, 'nested', 'file')).ino
     )
-  })
-
-  it('hardlinks on Windows, the only mechanism NTFS offers', () => {
-    const { root, source } = makeTree()
-    expect(shareTree(source, path.join(root, 'shared'), { platform: 'win32' })).toBe('hardlink')
   })
 
   it('clears a part-way tree before trying the next mechanism', () => {
@@ -201,7 +193,7 @@ describe('makeTreeReadOnly', () => {
     expect(readFileSync(path.join(source, 'nested', 'file'), 'utf8')).toBe('contents')
   })
 
-  it.runIf(process.platform !== 'win32')('preserves setuid, which chrome-sandbox needs', () => {
+  it.runIf(true)('preserves setuid, which chrome-sandbox needs', () => {
     const { source } = makeTree()
     const sandbox = path.join(source, 'chrome-sandbox')
     writeFileSync(sandbox, 'binary')
@@ -211,22 +203,19 @@ describe('makeTreeReadOnly', () => {
     expect(statSync(sandbox).mode & 0o222).toBe(0)
   })
 
-  it.runIf(process.platform !== 'win32')(
-    'keeps the executable bit, which Electron needs to launch',
-    () => {
-      const { source } = makeTree()
-      const executable = path.join(source, 'electron')
-      writeFileSync(executable, 'binary', { mode: 0o755 })
-      makeTreeReadOnly(source)
-      // Verified on real ext4: 0o555. Windows has no execute bit -- the read-only attribute does
-      // not gate execution there, confirmed by running a read-only hardlinked .exe on NTFS.
-      expect(statSync(executable).mode & 0o111).toBe(0o111)
-    }
-  )
+  it.runIf(true)('keeps the executable bit, which Electron needs to launch', () => {
+    const { source } = makeTree()
+    const executable = path.join(source, 'electron')
+    writeFileSync(executable, 'binary', { mode: 0o755 })
+    makeTreeReadOnly(source)
+    // Verified on real ext4: 0o555. Windows has no execute bit -- the read-only attribute does
+    // not gate execution there, confirmed by running a read-only hardlinked .exe on NTFS.
+    expect(statSync(executable).mode & 0o111).toBe(0o111)
+  })
 })
 
 describe('makeTreeWritable', () => {
-  it.runIf(process.platform !== 'win32')('undoes makeTreeReadOnly for the owner', () => {
+  it.runIf(true)('undoes makeTreeReadOnly for the owner', () => {
     const { source } = makeTree()
     makeTreeReadOnly(source)
     makeTreeWritable(source)
@@ -235,7 +224,7 @@ describe('makeTreeWritable', () => {
     expect(() => writeFileSync(file, 'mutated')).not.toThrow()
   })
 
-  it.runIf(process.platform !== 'win32')('adds no write permission beyond the owner', () => {
+  it.runIf(true)('adds no write permission beyond the owner', () => {
     const { source } = makeTree()
     const executable = path.join(source, 'electron')
     writeFileSync(executable, 'binary')
@@ -246,7 +235,7 @@ describe('makeTreeWritable', () => {
 })
 
 describe('copyPrivateTree', () => {
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'hands back a tree the caller can patch, even from a write-protected source',
     () => {
       const { root, source } = makeTree()
@@ -276,7 +265,7 @@ describe('copyPrivateTree', () => {
     const { root, source } = makeTree()
     const destination = path.join(root, 'private')
     const hardlink = vi.fn()
-    expect(copyPrivateTree(source, destination, { platform: 'win32', hardlink })).toEqual({
+    expect(copyPrivateTree(source, destination, { platform: 'freebsd', hardlink })).toEqual({
       mechanism: null,
       copyError: null
     })

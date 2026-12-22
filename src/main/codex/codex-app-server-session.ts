@@ -18,7 +18,7 @@ import { oversizedLineError } from './codex-app-server-frame-size-error'
 // Why: `codex app-server` is Quirky's sanctioned RPC surface into Codex-owned
 // state (hook trust hashes, the sqlite thread index). This module owns the
 // stdio JSONL transport — spawn, handshake, framing, deadline, reap — so every
-// RPC consumer (trust grant, session index heal) shares one hardened lifecycle.
+// RPC consumer (hook trust lookup, session index heal) shares one hardened lifecycle.
 
 export type CodexAppServerInvocation = {
   command: string
@@ -30,9 +30,8 @@ export type CodexAppServerInvocation = {
    * under whatever node leads PATH and dies on a NODE_MODULE_VERSION mismatch
    * (stablyai/orca#10932).
    *
-   * Required, and `null` only for a guest-side launcher (wsl.exe) where the host
-   * path means nothing. Optional would let a native builder omit it and silently
-   * skip the pairing with no type error.
+   * Required: optional would let a builder omit it and silently skip the pairing
+   * with no type error. `null` opts out.
    */
   cliPath: string | null
   /** Overlay applied on top of the inherited environment (e.g. CODEX_HOME). */
@@ -135,7 +134,6 @@ export async function runCodexAppServerSession<T>(
           cwd: spec.cwd,
           // The managed spec's slots, so the supervisor's group-report channel survives.
           stdio: spec.stdio ?? ['pipe', 'pipe', 'pipe'],
-          windowsHide: true,
           ...(spec.detached ? { detached: true } : {})
         }) as ChildProcessWithoutNullStreams
     }

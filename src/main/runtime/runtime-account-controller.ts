@@ -146,7 +146,7 @@ export class RuntimeAccountController {
     return hostAccountLaunchEnvFor(this.hostLaunchEnv, agent)
   }
 
-  /** Null where the desktop that owns this host's accounts polls usage instead (a WSL host). */
+  /** Null on a host with no usage poller of its own. */
   usageRateLimits(): RateLimitService | null {
     return this.services?.rateLimits ?? null
   }
@@ -285,7 +285,7 @@ export class RuntimeAccountController {
 
   addCodexFromHome(
     sourceHome: string,
-    target?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null }
+    target?: { runtime?: 'host' | 'wsl' }
   ): Promise<CodexRateLimitAccountsState> {
     return this.requireServices().codexAccounts.addAccountFromHome(sourceHome, target)
   }
@@ -315,7 +315,7 @@ export class RuntimeAccountController {
     if (!this.services) {
       throw new Error(
         this.hostLaunchEnv
-          ? hostAccountsManagedByDesktopMessage(this.hostLaunchEnv.wslDistro)
+          ? hostAccountsManagedByDesktopMessage()
           : 'Account services are not configured on this runtime'
       )
     }

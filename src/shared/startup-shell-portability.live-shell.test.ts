@@ -115,152 +115,148 @@ afterAll(() => {
 
 // Why skipIf: on Windows discoverShells() finds nothing, so the suite would
 // fail for want of a POSIX shell rather than for any defect it tests.
-describe.skipIf(process.platform === 'win32')(
-  'one POSIX startup dialect is correct in every Unix shell',
-  () => {
-    // Always runs, so a CI lane cannot report green with the shell cases skipped.
-    it('has the fish this suite needs when CI requires one', () => {
-      expect(fishRequirementViolation(FISH)).toBeNull()
+describe.skipIf(false)('one POSIX startup dialect is correct in every Unix shell', () => {
+  // Always runs, so a CI lane cannot report green with the shell cases skipped.
+  it('has the fish this suite needs when CI requires one', () => {
+    expect(fishRequirementViolation(FISH)).toBeNull()
+  })
+
+  it('found shells to test against', () => {
+    expect(SHELLS.map((shell) => shell.name)).toContain('sh')
+  })
+
+  describe.each(SHELLS)('$name', (shell) => {
+    it.each(QUOTING_CASES)('quotes %j so the shell yields it back verbatim', (value) => {
+      expect(runInShell(shell, `printf '%s' ${quoteStartupArg(value)}`)).toBe(value)
     })
 
-    it('found shells to test against', () => {
-      expect(SHELLS.map((shell) => shell.name)).toContain('sh')
+    it('quotes a whole argv so every argument survives independently', () => {
+      const argv = QUOTING_CASES.filter((value) => value !== '')
+      const quoted = argv.map((value) => quoteStartupArg(value)).join(' ')
+      // Why NUL: it is the one byte no case above can contain, so it cannot be
+      // forged by a value that was mis-split into two arguments.
+      const output = runInShell(shell, `printf '%s\\0' ${quoted}`)
+      expect(output.split('\0').slice(0, -1)).toEqual(argv)
     })
 
-    describe.each(SHELLS)('$name', (shell) => {
-      it.each(QUOTING_CASES)('quotes %j so the shell yields it back verbatim', (value) => {
-        expect(runInShell(shell, `printf '%s' ${quoteStartupArg(value, 'posix')}`)).toBe(value)
+    // Why `set -u` gets its own case: the copied resume command puts the clear
+    // BEFORE the agent, so an aborted line takes the launch down with it. That
+    // is the regression that reverted #14863 (#14975).
+    it('runs the agent under set -u, with the vars removed', () => {
+      // The child must read its own environment, the way the agent binary does;
+      // expanding it in the caller would just echo the caller's value back.
+      const launch = withoutEnvCommand(
+        ['CODEX_HOME', 'QUIRKY_CODEX_HOME'],
+        `sh -c 'printf "LAUNCHED:%s" "\${CODEX_HOME-unset}"'`
+      )
+      const probe =
+        shell.name === 'fish'
+          ? `set -gx CODEX_HOME /bad; ${launch}`
+          : `set -u; CODEX_HOME=/bad; export CODEX_HOME; ${launch}`
+
+      expect(runInShell(shell, probe)).toContain('LAUNCHED:unset')
+    })
+
+    it('clears an exported variable with no wrapper installed', () => {
+      const clear = clearEnvCommand('QUIRKY_PI_PREFILL')
+      const probe =
+        shell.name === 'fish'
+          ? `set -gx QUIRKY_PI_PREFILL draft; ${clear}; set -q QUIRKY_PI_PREFILL; and echo STILL; or echo CLEARED`
+          : `QUIRKY_PI_PREFILL=draft; export QUIRKY_PI_PREFILL; ${clear}; echo "\${QUIRKY_PI_PREFILL:+STILL}\${QUIRKY_PI_PREFILL:-CLEARED}"`
+      expect(runInShell(shell, probe).trim()).toBe('CLEARED')
+    })
+
+    it('clears several variables in one statement', () => {
+      const clear = clearEnvCommand(['QUIRKY_A', 'QUIRKY_B'])
+      const probe =
+        shell.name === 'fish'
+          ? `set -gx QUIRKY_A 1; set -gx QUIRKY_B 2; ${clear}; set -q QUIRKY_A; or set -q QUIRKY_B; and echo STILL; or echo CLEARED`
+          : `QUIRKY_A=1 QUIRKY_B=2; export QUIRKY_A QUIRKY_B; ${clear}; echo "\${QUIRKY_A:+STILL}\${QUIRKY_B:+STILL}\${QUIRKY_A:-CLEARED}"`
+      expect(runInShell(shell, probe).trim()).toBe('CLEARED')
+    })
+
+    // Why this case: fish's `set -e` returns non-zero for a variable that is
+    // already unset. An `A && B || C` spelling would fall through to the sh
+    // branch and print `Unknown command: unset` — the exact bug being fixed.
+    it.each([
+      ['already set', true],
+      ['already unset', false]
+    ])('exits 0 and writes nothing to stderr when the variable is %s', (_label, preset) => {
+      const clear = clearEnvCommand('QUIRKY_PI_PREFILL')
+      const setUp = preset
+        ? shell.name === 'fish'
+          ? 'set -gx QUIRKY_PI_PREFILL draft; '
+          : 'QUIRKY_PI_PREFILL=draft; export QUIRKY_PI_PREFILL; '
+        : ''
+      const stderr = execFileSync(shell.path, ['-c', `${setUp}${clear} 2>&1 1>/dev/null`], {
+        encoding: 'utf8',
+        timeout: 20_000,
+        env: sandboxEnv()
       })
+      expect(stderr).toBe('')
+    })
 
-      it('quotes a whole argv so every argument survives independently', () => {
-        const argv = QUOTING_CASES.filter((value) => value !== '')
-        const quoted = argv.map((value) => quoteStartupArg(value, 'posix')).join(' ')
-        // Why NUL: it is the one byte no case above can contain, so it cannot be
-        // forged by a value that was mis-split into two arguments.
-        const output = runInShell(shell, `printf '%s\\0' ${quoted}`)
-        expect(output.split('\0').slice(0, -1)).toEqual(argv)
-      })
-
-      // Why `set -u` gets its own case: the copied resume command puts the clear
-      // BEFORE the agent, so an aborted line takes the launch down with it. That
-      // is the regression that reverted #14863 (#14975).
-      it('runs the agent under set -u, with the vars removed', () => {
-        // The child must read its own environment, the way the agent binary does;
-        // expanding it in the caller would just echo the caller's value back.
-        const launch = withoutEnvCommand(
-          ['CODEX_HOME', 'QUIRKY_CODEX_HOME'],
-          `sh -c 'printf "LAUNCHED:%s" "\${CODEX_HOME-unset}"'`,
-          'posix'
-        )
-        const probe =
-          shell.name === 'fish'
-            ? `set -gx CODEX_HOME /bad; ${launch}`
-            : `set -u; CODEX_HOME=/bad; export CODEX_HOME; ${launch}`
-
-        expect(runInShell(shell, probe)).toContain('LAUNCHED:unset')
-      })
-
-      it('clears an exported variable with no wrapper installed', () => {
-        const clear = clearEnvCommand('QUIRKY_PI_PREFILL', 'posix')
-        const probe =
-          shell.name === 'fish'
-            ? `set -gx QUIRKY_PI_PREFILL draft; ${clear}; set -q QUIRKY_PI_PREFILL; and echo STILL; or echo CLEARED`
-            : `QUIRKY_PI_PREFILL=draft; export QUIRKY_PI_PREFILL; ${clear}; echo "\${QUIRKY_PI_PREFILL:+STILL}\${QUIRKY_PI_PREFILL:-CLEARED}"`
-        expect(runInShell(shell, probe).trim()).toBe('CLEARED')
-      })
-
-      it('clears several variables in one statement', () => {
-        const clear = clearEnvCommand(['QUIRKY_A', 'QUIRKY_B'], 'posix')
-        const probe =
-          shell.name === 'fish'
-            ? `set -gx QUIRKY_A 1; set -gx QUIRKY_B 2; ${clear}; set -q QUIRKY_A; or set -q QUIRKY_B; and echo STILL; or echo CLEARED`
-            : `QUIRKY_A=1 QUIRKY_B=2; export QUIRKY_A QUIRKY_B; ${clear}; echo "\${QUIRKY_A:+STILL}\${QUIRKY_B:+STILL}\${QUIRKY_A:-CLEARED}"`
-        expect(runInShell(shell, probe).trim()).toBe('CLEARED')
-      })
-
-      // Why this case: fish's `set -e` returns non-zero for a variable that is
-      // already unset. An `A && B || C` spelling would fall through to the sh
-      // branch and print `Unknown command: unset` — the exact bug being fixed.
-      it.each([
-        ['already set', true],
-        ['already unset', false]
-      ])('exits 0 and writes nothing to stderr when the variable is %s', (_label, preset) => {
-        const clear = clearEnvCommand('QUIRKY_PI_PREFILL', 'posix')
-        const setUp = preset
-          ? shell.name === 'fish'
-            ? 'set -gx QUIRKY_PI_PREFILL draft; '
-            : 'QUIRKY_PI_PREFILL=draft; export QUIRKY_PI_PREFILL; '
-          : ''
-        const stderr = execFileSync(shell.path, ['-c', `${setUp}${clear} 2>&1 1>/dev/null`], {
+    // Why INTERACTIVE (-i, script on stdin): aliases are only expanded by an
+    // interactive shell, which is the mode Quirky types into — a `-c` run cannot
+    // see this class of bug at all. A user with `alias test=…` would otherwise
+    // silently skip both branches and keep the prefill exported.
+    it.runIf(['bash', 'zsh'].includes(shell.name))(
+      'clears even when `test` is aliased away in an interactive shell',
+      () => {
+        const clear = clearEnvCommand('QUIRKY_PI_PREFILL')
+        const script = [
+          'alias test=false',
+          'QUIRKY_PI_PREFILL=draft; export QUIRKY_PI_PREFILL',
+          clear,
+          'echo "RESULT=${QUIRKY_PI_PREFILL:+STILL}${QUIRKY_PI_PREFILL:-CLEARED}"'
+        ].join('\n')
+        const out = execFileSync(shell.path, ['-i'], {
+          input: `${script}\n`,
           encoding: 'utf8',
           timeout: 20_000,
-          env: sandboxEnv()
+          env: sandboxEnv(),
+          stdio: ['pipe', 'pipe', 'ignore']
         })
-        expect(stderr).toBe('')
-      })
+        expect(out).toContain('RESULT=CLEARED')
+      }
+    )
 
-      // Why INTERACTIVE (-i, script on stdin): aliases are only expanded by an
-      // interactive shell, which is the mode Quirky types into — a `-c` run cannot
-      // see this class of bug at all. A user with `alias test=…` would otherwise
-      // silently skip both branches and keep the prefill exported.
-      it.runIf(['bash', 'zsh'].includes(shell.name))(
-        'clears even when `test` is aliased away in an interactive shell',
-        () => {
-          const clear = clearEnvCommand('QUIRKY_PI_PREFILL', 'posix')
-          const script = [
-            'alias test=false',
-            'QUIRKY_PI_PREFILL=draft; export QUIRKY_PI_PREFILL',
-            clear,
-            'echo "RESULT=${QUIRKY_PI_PREFILL:+STILL}${QUIRKY_PI_PREFILL:-CLEARED}"'
-          ].join('\n')
-          const out = execFileSync(shell.path, ['-i'], {
-            input: `${script}\n`,
-            encoding: 'utf8',
-            timeout: 20_000,
-            env: sandboxEnv(),
-            stdio: ['pipe', 'pipe', 'ignore']
-          })
-          expect(out).toContain('RESULT=CLEARED')
-        }
-      )
-
-      // Why: `$fish_pid` is a heuristic — any non-empty value takes the fish
-      // branch. `set -e NAME` there would enable errexit, silently changing the
-      // semantics of every command after it for the rest of the session.
-      // `set --erase` cannot: `--` ends option parsing, so the worst a misfire
-      // costs is a usage message and the positional parameters (which an
-      // interactive shell does not meaningfully use).
-      // Scoped to bash/zsh because `set` is a POSIX special builtin: in sh, dash
-      // and ksh a misfire aborts a NON-interactive shell before anything can be
-      // observed. Interactively — the mode Quirky types into — they survive without
-      // errexit too, but that is not scriptable here. bash and zsh report `$-`
-      // either way, and both DID silently enable errexit under the old `set -e`.
-      // Why `-g` is not optional: without it, a name that exists ONLY as a
-      // universal — `set -Ux CODEX_HOME …`, a normal thing for a fish user to
-      // have — is permanently deleted from every future session. Reachable from
-      // the clipboard command, which may run with no injected value at all.
-      it.runIf(shell.name === 'fish')('never deletes a lone universal variable', () => {
-        const clear = clearEnvCommand('QUIRKY_PI_PREFILL', 'posix')
-        const probe = `set -Ux QUIRKY_PI_PREFILL persisted; ${clear}; set -q QUIRKY_PI_PREFILL; and echo "RESULT=$QUIRKY_PI_PREFILL"; or echo RESULT=DESTROYED; set -Ue QUIRKY_PI_PREFILL`
-        expect(runInShell(shell, probe)).toContain('RESULT=persisted')
-      })
-
-      // A universal shadowed by the injected global: the global goes, theirs
-      // comes back. That is the wanted outcome, not a missed erase.
-      it.runIf(shell.name === 'fish')('reveals a shadowed universal instead of deleting it', () => {
-        const clear = clearEnvCommand('QUIRKY_PI_PREFILL', 'posix')
-        const probe = `set -Ux QUIRKY_PI_PREFILL mine; set -gx QUIRKY_PI_PREFILL injected; ${clear}; echo "RESULT=$QUIRKY_PI_PREFILL"; set -Ue QUIRKY_PI_PREFILL`
-        expect(runInShell(shell, probe)).toContain('RESULT=mine')
-      })
-
-      it.runIf(['bash', 'zsh'].includes(shell.name))(
-        'never enables errexit when $fish_pid misfires',
-        () => {
-          const clear = clearEnvCommand('QUIRKY_PI_PREFILL', 'posix')
-          const probe = `fish_pid=1; export fish_pid; ${clear} 2>/dev/null; printf '%s' "$-"`
-          expect(runInShell(shell, probe).trim()).not.toContain('e')
-        }
-      )
+    // Why: `$fish_pid` is a heuristic — any non-empty value takes the fish
+    // branch. `set -e NAME` there would enable errexit, silently changing the
+    // semantics of every command after it for the rest of the session.
+    // `set --erase` cannot: `--` ends option parsing, so the worst a misfire
+    // costs is a usage message and the positional parameters (which an
+    // interactive shell does not meaningfully use).
+    // Scoped to bash/zsh because `set` is a POSIX special builtin: in sh, dash
+    // and ksh a misfire aborts a NON-interactive shell before anything can be
+    // observed. Interactively — the mode Quirky types into — they survive without
+    // errexit too, but that is not scriptable here. bash and zsh report `$-`
+    // either way, and both DID silently enable errexit under the old `set -e`.
+    // Why `-g` is not optional: without it, a name that exists ONLY as a
+    // universal — `set -Ux CODEX_HOME …`, a normal thing for a fish user to
+    // have — is permanently deleted from every future session. Reachable from
+    // the clipboard command, which may run with no injected value at all.
+    it.runIf(shell.name === 'fish')('never deletes a lone universal variable', () => {
+      const clear = clearEnvCommand('QUIRKY_PI_PREFILL')
+      const probe = `set -Ux QUIRKY_PI_PREFILL persisted; ${clear}; set -q QUIRKY_PI_PREFILL; and echo "RESULT=$QUIRKY_PI_PREFILL"; or echo RESULT=DESTROYED; set -Ue QUIRKY_PI_PREFILL`
+      expect(runInShell(shell, probe)).toContain('RESULT=persisted')
     })
-  }
-)
+
+    // A universal shadowed by the injected global: the global goes, theirs
+    // comes back. That is the wanted outcome, not a missed erase.
+    it.runIf(shell.name === 'fish')('reveals a shadowed universal instead of deleting it', () => {
+      const clear = clearEnvCommand('QUIRKY_PI_PREFILL')
+      const probe = `set -Ux QUIRKY_PI_PREFILL mine; set -gx QUIRKY_PI_PREFILL injected; ${clear}; echo "RESULT=$QUIRKY_PI_PREFILL"; set -Ue QUIRKY_PI_PREFILL`
+      expect(runInShell(shell, probe)).toContain('RESULT=mine')
+    })
+
+    it.runIf(['bash', 'zsh'].includes(shell.name))(
+      'never enables errexit when $fish_pid misfires',
+      () => {
+        const clear = clearEnvCommand('QUIRKY_PI_PREFILL')
+        const probe = `fish_pid=1; export fish_pid; ${clear} 2>/dev/null; printf '%s' "$-"`
+        expect(runInShell(shell, probe).trim()).not.toContain('e')
+      }
+    )
+  })
+})

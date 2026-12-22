@@ -1,5 +1,4 @@
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
+import { posix } from 'node:path'
 import { RepoRefMaintenance } from '../../shared/repo-ref-maintenance'
 import {
   PACK_REFS_ARGS,
@@ -9,7 +8,6 @@ import {
   type RepoRefMaintenanceOptions,
   type RepoRefMaintenanceTarget
 } from '../../shared/repo-ref-maintenance-policy'
-import { isWslUncPath, toWindowsWslPath } from '../../shared/wsl-paths'
 import { withSpan } from '../observability/tracer'
 import { PackRefsLockOwnership } from './pack-refs-lock-ownership'
 import {
@@ -22,7 +20,7 @@ import { readRepoCommonDirFromGit } from './worktree-list-reader'
 
 /**
  * Main-process wiring for idle loose-ref packing on the local execution host
- * (native and WSL).
+ *.
  *
  * SSH-hosted repos are deliberately out of scope: the execution host owns
  * anything that touches execution, so maintaining them means running host-side
@@ -99,8 +97,7 @@ export function getLocalRepoRefMaintenance(): RepoRefMaintenance {
  *
  * Deliberately does not kill the child. A pack orphaned by the app quitting
  * finishes on its own; a pack signalled mid-prune strands a ref lock about one
- * time in five, and on Windows a force-kill inside the rewrite strands
- * `packed-refs.lock` every time -- which blocks every later ref deletion.
+ * time in five -- which blocks every later ref deletion.
  */
 export function disposeLocalRepoRefMaintenance(): Promise<void> {
   const settling = shared?.awaitPackedRefsLockRelease() ?? Promise.resolve()
@@ -165,20 +162,6 @@ export function _resetLocalRepoRefMaintenanceForTests(
 }
 
 /**
- * Git reports the common dir in its own execution space, so a WSL repo answers
- * with a Linux path the Windows main process cannot open. Translate it back to
- * the UNC spelling for the dirent walk; the walk reads directories, not files,
- * so the handful of round trips stays cheap even over the share.
- */
-function refsDirectoryForMainProcess(commonDir: string, wslDistro: string | undefined): string {
-  if (wslDistro && !isWslUncPath(commonDir) && !isWindowsAbsolutePathLike(commonDir)) {
-    return win32.join(toWindowsWslPath(commonDir, wslDistro), 'refs')
-  }
-  // Decided by path syntax, not by platform: `win32.isAbsolute` accepts POSIX paths too.
-  return (isWindowsAbsolutePathLike(commonDir) ? win32 : posix).join(commonDir, 'refs')
-}
-
-/**
  * `maintenance.auto=false` and `gc.auto=0` are the two knobs a user reaches for
  * to tell Git to stop maintaining a repository on its own. Quirky sets both on its
  * own fetches, but only as per-invocation `-c` flags, so this probe sees the
@@ -194,23 +177,10 @@ export function isGitAutoMaintenanceDisabled(configOutput: string): boolean {
     )
 }
 
-/**
- * The common dir in the spelling the main process can open.
- *
- * Derived from the converted refs path, not the raw one: a WSL answer arrives as
- * a Linux path but converts to a UNC path with no `/` in it, so choosing the
- * path flavour before conversion collapses the whole thing to `.`.
- */
-function gitCommonDirForMainProcess(commonDir: string, wslDistro: string | undefined): string {
-  const refs = refsDirectoryForMainProcess(commonDir, wslDistro)
-  return (isWindowsAbsolutePathLike(refs) ? win32 : posix).dirname(refs)
-}
-
 export type LocalRepoRefMaintenanceTargetArgs = {
   /** `${runtimeKey}::${gitCommonDir}` -- already scoped to the execution host. */
   readonly key: string
   readonly repoPath: string
-  readonly wslDistro?: string
 }
 
 /**
@@ -228,7 +198,7 @@ export function armLocalRepoRefMaintenance(args: LocalRepoRefMaintenanceTargetAr
 export function createLocalRepoRefMaintenanceTarget(
   args: LocalRepoRefMaintenanceTargetArgs
 ): RepoRefMaintenanceTarget {
-  const gitOptions = args.wslDistro ? { wslDistro: args.wslDistro } : {}
+  const gitOptions = {}
   // The engine always probes before it packs, so the pack reuses this answer
   // rather than spending a second rev-parse on the same repository.
   let commonDir: string | undefined
@@ -244,7 +214,7 @@ export function createLocalRepoRefMaintenanceTarget(
     isBusy: () => repoBusyProbes.get(args.key)?.() ?? false,
     async resolveRefsDirectory(signal: AbortSignal) {
       const resolved = await resolveCommonDir(signal)
-      return resolved ? refsDirectoryForMainProcess(resolved, args.wslDistro) : undefined
+      return resolved ? posix.join(resolved, 'refs') : undefined
     },
     async isOptedOut(signal: AbortSignal) {
       try {
@@ -266,7 +236,7 @@ export function createLocalRepoRefMaintenanceTarget(
       if (resolved) {
         return maintainRepoPackIndex({
           repoPath: args.repoPath,
-          commonDir: gitCommonDirForMainProcess(resolved, args.wslDistro),
+          commonDir: resolved,
           ...gitOptions,
           signal,
           span,
@@ -281,9 +251,7 @@ export function createLocalRepoRefMaintenanceTarget(
       canStart?: () => boolean
     ) {
       const resolved = await resolveCommonDir()
-      const owner = resolved
-        ? new PackRefsLockOwnership(gitCommonDirForMainProcess(resolved, args.wslDistro))
-        : null
+      const owner = resolved ? new PackRefsLockOwnership(resolved) : null
       const claim = owner ? await owner.claim() : { ok: true as const }
       if (!claim.ok) {
         throw new RefMaintenanceRepoLocked(claim.reason)

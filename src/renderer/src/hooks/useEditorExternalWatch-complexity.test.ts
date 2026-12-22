@@ -3,11 +3,7 @@ import type * as EditorAutosaveModule from '@/components/editor/editor-autosave'
 import type * as CrossPlatformPathModule from '../../../shared/cross-platform-path'
 import type { FsChangedPayload } from '../../../shared/filesystem-entry-types'
 
-const pathOperationCounts = vi.hoisted(() => ({
-  aliasComparisons: 0,
-  normalizations: 0,
-  identities: 0
-}))
+const pathOperationCounts = vi.hoisted(() => ({ normalizations: 0 }))
 
 vi.mock('@/store', () => ({ useAppStore: { getState: vi.fn() } }))
 vi.mock('@/components/editor/editor-autosave', async (importOriginal) => {
@@ -15,28 +11,13 @@ vi.mock('@/components/editor/editor-autosave', async (importOriginal) => {
   return { ...actual, notifyEditorExternalFileChange: vi.fn() }
 })
 vi.mock('../../../shared/cross-platform-path', async (importOriginal) => {
-  type PathModuleWithIdentity = typeof CrossPlatformPathModule & {
-    getLocalWindowsWslPathIdentity?: (value: string) => unknown
-  }
-  const actual = await importOriginal<PathModuleWithIdentity>()
+  const actual = await importOriginal<typeof CrossPlatformPathModule>()
   return {
     ...actual,
     normalizeRuntimePathForComparison: (value: string) => {
       pathOperationCounts.normalizations++
       return actual.normalizeRuntimePathForComparison(value)
-    },
-    areLocalWindowsWslPathAliases: (left: string, right: string) => {
-      pathOperationCounts.aliasComparisons++
-      return actual.areLocalWindowsWslPathAliases(left, right)
-    },
-    ...(actual.getLocalWindowsWslPathIdentity
-      ? {
-          getLocalWindowsWslPathIdentity: (value: string) => {
-            pathOperationCounts.identities++
-            return actual.getLocalWindowsWslPathIdentity!(value)
-          }
-        }
-      : {})
+    }
   }
 })
 
@@ -49,17 +30,14 @@ import { buildEditorExternalWatchEventHandler as createExternalWatchEventHandler
 
 const EVENT_COUNT = 5_000
 const OPEN_FILE_COUNT = 100
-const payloadWorktreePath = '\\\\wsl.localhost\\Ubuntu\\workspace\\repo'
+const payloadWorktreePath = '/workspace/repo'
 
 describe('external watcher path matching complexity', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.clearAllMocks()
-    pathOperationCounts.aliasComparisons = 0
     pathOperationCounts.normalizations = 0
-    pathOperationCounts.identities = 0
     vi.stubGlobal('window', { dispatchEvent: vi.fn() })
-    vi.stubGlobal('navigator', { userAgent: 'Windows' })
   })
 
   afterEach(() => {
@@ -67,12 +45,12 @@ describe('external watcher path matching complexity', () => {
     vi.unstubAllGlobals()
   })
 
-  it('bounds a maximum-sized opposite-alias batch by events plus open files', () => {
+  it('bounds a maximum-sized batch by events plus open files', () => {
     const openFiles = Array.from({ length: OPEN_FILE_COUNT }, (_, index) => ({
-      id: `//wsl.localhost/Ubuntu/workspace/repo/file-${index}.ts`,
-      filePath: `//wsl.localhost/Ubuntu/workspace/repo/file-${index}.ts`,
+      id: `/workspace/repo/file-${index}.ts`,
+      filePath: `/workspace/repo/file-${index}.ts`,
       relativePath: `file-${index}.ts`,
-      worktreeId: 'wt-wsl',
+      worktreeId: 'wt-1',
       mode: 'edit' as const,
       isDirty: false
     }))
@@ -82,7 +60,7 @@ describe('external watcher path matching complexity', () => {
         id: 'combined-diff',
         filePath: payloadWorktreePath,
         relativePath: '',
-        worktreeId: 'wt-wsl',
+        worktreeId: 'wt-1',
         mode: 'diff' as const,
         diffSource: 'combined-uncommitted' as const,
         isDirty: false
@@ -96,15 +74,14 @@ describe('external watcher path matching complexity', () => {
       worktreePath: payloadWorktreePath,
       events: Array.from({ length: EVENT_COUNT }, (_, index) => ({
         kind: 'update' as const,
-        absolutePath: `\\\\wsl.localhost\\Ubuntu\\workspace\\repo\\file-${index}.ts`
+        absolutePath: `/workspace/repo/file-${index}.ts`
       }))
     }
     const { handleFsChanged, dispose } = createExternalWatchEventHandler(() => ({
-      worktreeId: 'wt-wsl',
+      worktreeId: 'wt-1',
       worktreePath: payload.worktreePath,
       connectionId: undefined,
-      runtimeEnvironmentId: null,
-      allowLocalWindowsWslAliases: true
+      runtimeEnvironmentId: null
     }))
 
     const startedAt = process.hrtime.bigint()
@@ -117,12 +94,9 @@ describe('external watcher path matching complexity', () => {
     for (const [notification] of vi.mocked(notifyEditorExternalFileChange).mock.calls) {
       getOpenFilesForExternalFileChange(currentOpenFiles as never, notification)
     }
-    const pathOperations =
-      pathOperationCounts.aliasComparisons +
-      pathOperationCounts.normalizations +
-      pathOperationCounts.identities
+    const pathOperations = pathOperationCounts.normalizations
 
-    console.info('STA-3942 watcher oracle', { ...pathOperationCounts, pathOperations, elapsedMs })
+    console.info('STA-3942 watcher oracle', { pathOperations, elapsedMs })
     expect(pathOperations).toBeLessThanOrEqual(3 * (EVENT_COUNT + initialOpenFiles.length))
     dispose()
   })

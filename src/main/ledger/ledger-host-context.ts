@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { parseLedgerImportSources } from './ledger-import-parser'
 import { normalizeLedgerLocation } from '../../shared/ledger-locations'
 import type {
@@ -35,8 +35,8 @@ type HostLocationContext = {
 
 const optionalSourceNames = ['BUGS.md', 'DEFERRED.md', 'TEST_BACKLOG.md', 'proposals.md']
 
-function pathApi(platform: LedgerHostWorkspace['platform']): typeof posix {
-  return platform === 'win32' ? (win32 as unknown as typeof posix) : posix
+function pathApi(): typeof posix {
+  return posix
 }
 
 function isMissing(error: unknown): boolean {
@@ -55,7 +55,7 @@ function sourceBase(workspace: LedgerHostWorkspace) {
 }
 
 function sourcePath(workspace: LedgerHostWorkspace, relative: string): string {
-  return pathApi(workspace.platform).join(workspace.rootPath, ...relative.split('/'))
+  return pathApi().join(workspace.rootPath, ...relative.split('/'))
 }
 
 /** Read the documented checkout sources; host callbacks own all actual IO. */

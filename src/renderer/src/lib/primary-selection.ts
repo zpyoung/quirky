@@ -15,7 +15,7 @@ type SelectionClipboardApi = {
 }
 
 function isLinuxUserAgent(userAgent: string): boolean {
-  return !userAgent.includes('Mac') && !userAgent.includes('Windows') && userAgent.includes('Linux')
+  return !userAgent.includes('Mac') && userAgent.includes('Linux')
 }
 
 function getUserAgent(): string {

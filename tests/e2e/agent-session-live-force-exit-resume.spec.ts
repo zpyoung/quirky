@@ -2,7 +2,6 @@ import {
   readPersistedProfileState,
   mutateStoppedProfileState
 } from './helpers/persisted-profile-state'
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ChildProcess } from 'node:child_process'
@@ -86,11 +85,7 @@ async function forceKillElectronApp(app: ElectronApplication): Promise<void> {
     return
   }
   try {
-    if (process.platform === 'win32') {
-      execFileSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' })
-    } else {
-      process.kill(proc.pid, 'SIGKILL')
-    }
+    process.kill(proc.pid, 'SIGKILL')
   } catch {
     // Already gone.
   }
@@ -99,10 +94,6 @@ async function forceKillElectronApp(app: ElectronApplication): Promise<void> {
 
 function killPid(pid: number): void {
   try {
-    if (process.platform === 'win32') {
-      execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-      return
-    }
     process.kill(pid, 'SIGKILL')
   } catch {
     // Already gone.

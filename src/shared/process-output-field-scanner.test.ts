@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  getProcessOutputFields,
-  iterateProcessOutputLines,
-  PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS
-} from './process-output-field-scanner'
+import { getProcessOutputFields, iterateProcessOutputLines } from './process-output-field-scanner'
+
+const SCAN_MAX_CHARS = 4096
 
 describe('iterateProcessOutputLines', () => {
   it('walks LF, CRLF, and CR lines without returning a trailing synthetic line', () => {
@@ -24,13 +22,13 @@ describe('getProcessOutputFields', () => {
   })
 
   it('caps scan work for oversized rows', () => {
-    const fields = getProcessOutputFields('x'.repeat(PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS + 100), 2)
+    const fields = getProcessOutputFields('x'.repeat(SCAN_MAX_CHARS + 100), 2)
 
-    expect(fields).toEqual(['x'.repeat(PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS)])
+    expect(fields).toEqual(['x'.repeat(SCAN_MAX_CHARS)])
   })
 
   it('keeps a field that ends exactly at the scan boundary', () => {
-    const boundaryField = 'x'.repeat(PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS)
+    const boundaryField = 'x'.repeat(SCAN_MAX_CHARS)
 
     expect(getProcessOutputFields(boundaryField, 1)).toEqual([boundaryField])
   })

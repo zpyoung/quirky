@@ -2,11 +2,9 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
-import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import {
   BUNDLED_RIPGREP_PACKAGE_BIN_DIR,
   BUNDLED_RIPGREP_RESOURCE_DIR,
-  bundledRipgrepBinaryName,
   toBundledRipgrepPlatform,
   type BundledRipgrepPlatform
 } from '../../shared/bundled-ripgrep'
@@ -23,16 +21,15 @@ function isPackagedApp(): boolean {
 
 /** `platform` is a `<os>-<arch>` label; an unbundled one still names where rg would live. */
 function candidatePaths(platform: string): string[] {
-  const binaryName = bundledRipgrepBinaryName(platform)
   const candidates: string[] = []
   if (process.resourcesPath) {
-    candidates.push(join(process.resourcesPath, BUNDLED_RIPGREP_RESOURCE_DIR, platform, binaryName))
+    candidates.push(join(process.resourcesPath, BUNDLED_RIPGREP_RESOURCE_DIR, platform, 'rg'))
   }
   // Why nothing else: a packaged app must never run a binary from whatever checkout it was launched in.
   if (isPackagedApp()) {
     // Why: plain-Node quirkyd has no resourcesPath; its build copies rg into its own install root.
     candidates.push(
-      join(getAppEnvironment().getAppPath(), BUNDLED_RIPGREP_RESOURCE_DIR, platform, binaryName)
+      join(getAppEnvironment().getAppPath(), BUNDLED_RIPGREP_RESOURCE_DIR, platform, 'rg')
     )
     return candidates
   }
@@ -40,7 +37,7 @@ function candidatePaths(platform: string): string[] {
   const roots = [hasAppEnvironment() ? getAppEnvironment().getAppPath() : null, process.cwd()]
   for (const root of roots) {
     if (root) {
-      candidates.push(join(root, BUNDLED_RIPGREP_PACKAGE_BIN_DIR, platform, binaryName))
+      candidates.push(join(root, BUNDLED_RIPGREP_PACKAGE_BIN_DIR, platform, 'rg'))
     }
   }
   return candidates
@@ -77,12 +74,11 @@ export function resolveBundledRipgrepPath(platform: BundledRipgrepPlatform): str
 }
 
 /**
- * The rg command for a local spawn: this host's bundled binary, or its Linux build when the
- * spawn is routed into WSL. Falls back to PATH `rg` only in unpackaged dev/test hosts.
+ * The rg command for a local spawn: this host's bundled binary. Falls back to PATH `rg` only in
+ * unpackaged dev/test hosts.
  */
-export function bundledRipgrepCommand(options: { wsl?: boolean } = {}): string {
-  const os = options.wsl ? 'linux' : process.platform
-  const platform = toBundledRipgrepPlatform(os, process.arch)
+export function bundledRipgrepCommand(): string {
+  const platform = toBundledRipgrepPlatform(process.platform, process.arch)
   const resolved = platform ? resolveBundledRipgrepPath(platform) : null
   if (resolved) {
     return resolved
@@ -90,26 +86,12 @@ export function bundledRipgrepCommand(options: { wsl?: boolean } = {}): string {
   if (!isPackagedApp()) {
     return PATH_RIPGREP_COMMAND
   }
-  // Why the expected path, not bare 'rg': Windows resolves a bare name in the spawn cwd (the repo)
-  // first, so a damaged packaged install must fail with ENOENT instead of running a planted rg.exe.
-  // Why this covers an arch we do not bundle too: it has no candidate of its own, but naming where
-  // rg would have lived keeps a packaged app from ever handing a bare name to spawn.
-  return candidatePaths(platform ?? `${os}-${process.arch}`)[0] ?? PATH_RIPGREP_COMMAND
-}
-
-/**
- * Spawn options for a WSL-routed rg: inside the distro, pick the Linux build matching its own
- * architecture (Windows-on-ARM runs x64 Quirky beside arm64 distros) from the Windows install via
- * wslpath (custom automount roots). An inaccessible install fails through the missing-tool path.
- */
-export function bundledRipgrepWslSpawnOptions(command: string): { wslShellCommand?: string } {
-  const ripgrepRoot = command.replace(/[\\/][^\\/]+[\\/][^\\/]+$/, '')
-  if (command === PATH_RIPGREP_COMMAND || ripgrepRoot === command) {
-    return {}
-  }
-  return {
-    wslShellCommand: `"$(d=$(wslpath -u ${quotePosixShell(ripgrepRoot)} 2>/dev/null); case "$(uname -m)" in aarch64|arm64) a=linux-arm64;; *) a=linux-x64;; esac; if [ -n "$d" ]; then printf %s "$d/$a/rg"; else printf /dev/null/quirky-ripgrep-unavailable; fi)"`
-  }
+  // Why the expected path, not bare 'rg': a damaged packaged install must fail with ENOENT instead
+  // of running whatever a bare name resolves to. This covers an arch we do not bundle too: it has
+  // no candidate of its own, but naming where rg would have lived keeps a bare name from spawn.
+  return (
+    candidatePaths(platform ?? `${process.platform}-${process.arch}`)[0] ?? PATH_RIPGREP_COMMAND
+  )
 }
 
 /**

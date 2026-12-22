@@ -7,7 +7,6 @@ import { createAgentHookMemorySftp } from '../agent-hooks/agent-hook-memory-sftp
 import { wrapRuntimeHomePosixHookCommand } from '../agent-hooks/runtime-home-hook-command'
 import { ClaudeHookService } from './hook-service'
 import {
-  CLAUDE_HOOK_SETTINGS,
   getManagedEventHook,
   getManagedLifecycleHook,
   getRemoteManagedCommand,
@@ -37,21 +36,10 @@ describe('PostCompact managed hook command', () => {
 
   it('leaves every other event on the full wrapper', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-    expect(getManagedEventHook('Stop', SCRIPT_PATH)).toEqual(
-      getManagedLifecycleHook(SCRIPT_PATH, CLAUDE_HOOK_SETTINGS)
-    )
+    expect(getManagedEventHook('Stop', SCRIPT_PATH)).toEqual(getManagedLifecycleHook(SCRIPT_PATH))
   })
 
-  it('keeps the Windows launcher on win32, whose bare script path is already short', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const windowsPath = 'C:\\Users\\alice\\.quirky\\agent-hooks\\claude-hook.cmd'
-    expect(getManagedEventHook('PostCompact', windowsPath)).toEqual(
-      getManagedLifecycleHook(windowsPath, CLAUDE_HOOK_SETTINGS)
-    )
-  })
-
-  // Why every client platform: a remote host is POSIX even when Quirky runs on Windows.
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'uses the short POSIX form only for remote PostCompact from %s',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -65,7 +53,7 @@ describe('PostCompact managed hook command', () => {
   )
 })
 
-describe.skipIf(process.platform === 'win32')('PostCompact command execution', () => {
+describe('PostCompact command execution', () => {
   let home: string
 
   beforeEach(() => {
@@ -132,7 +120,7 @@ describe.skipIf(process.platform === 'win32')('PostCompact command execution', (
   })
 })
 
-describe.skipIf(process.platform === 'win32')('ClaudeHookService PostCompact install', () => {
+describe('ClaudeHookService PostCompact install', () => {
   it('writes the short form, reports installed, and replaces an old full-wrapper entry', () => {
     const home = mkdtempSync(join(tmpdir(), 'quirky-post-compact-install-'))
     vi.stubEnv('HOME', home)

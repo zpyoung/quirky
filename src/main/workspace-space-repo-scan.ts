@@ -1,5 +1,4 @@
 import type { Store } from './persistence'
-import { platform } from 'node:process'
 import { isFolderRepo } from '../shared/repo-kind'
 import type { Repo } from '../shared/repo-types'
 import type { GitWorktreeInfo, Worktree } from '../shared/worktree/types'
@@ -19,7 +18,6 @@ import {
 } from './providers/execution-host-provider-dispatch'
 import { createFolderWorktree, listRepoWorktrees } from './repo-worktrees'
 import { mergeWorktree } from './ipc/worktree-metadata-merge'
-import { getLocalProjectWorktreeGitOptions } from './project-runtime-git-options'
 import {
   WorkspaceSpaceScanCancelledError,
   classifyWorkspaceSpaceError,
@@ -78,7 +76,6 @@ export function summarizeWorkspaceSpaceRows(
 }
 
 async function listWorktreesForSpaceScan(
-  store: Store,
   repo: Repo,
   signal?: AbortSignal
 ): Promise<WorktreeListResult> {
@@ -105,7 +102,6 @@ async function listWorktreesForSpaceScan(
       }
     }
     const worktrees = await listRepoWorktrees(repo, {
-      ...getLocalProjectWorktreeGitOptions(store, repo),
       signal
     })
     throwIfWorkspaceSpaceScanAborted(signal)
@@ -162,7 +158,7 @@ export async function scanWorkspaceSpaceRepo(args: {
     { currentRepoDisplayName: repo.displayName, currentWorktreeDisplayName: null },
     options.onProgress
   )
-  const listed = await listWorktreesForSpaceScan(store, repo, options.signal)
+  const listed = await listWorktreesForSpaceScan(repo, options.signal)
   if (!listed.ok) {
     reportProgress(
       progress,
@@ -218,12 +214,10 @@ export async function scanWorkspaceSpaceRepo(args: {
           )
         : await limiters.localWorktree(async () => {
             let duOutput: string | null = null
-            if (platform !== 'win32') {
-              try {
-                duOutput = await args.readLocalDuDepthOne(worktree.path, options.signal)
-              } catch {
-                throwIfWorkspaceSpaceScanAborted(options.signal)
-              }
+            try {
+              duOutput = await args.readLocalDuDepthOne(worktree.path, options.signal)
+            } catch {
+              throwIfWorkspaceSpaceScanAborted(options.signal)
             }
             try {
               return await scanLocalWorkspaceSpaceWorktreeViaWorker(

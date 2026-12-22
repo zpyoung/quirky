@@ -4,15 +4,11 @@ import type { Repo } from '../../shared/repo-types'
 import type { Store } from '../persistence'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 
-const { materializeLocalMock, getLocalProjectWorktreeGitOptionsMock } = vi.hoisted(() => ({
-  materializeLocalMock: vi.fn(),
-  getLocalProjectWorktreeGitOptionsMock: vi.fn()
+const { materializeLocalMock } = vi.hoisted(() => ({
+  materializeLocalMock: vi.fn()
 }))
 vi.mock('../ipc/worktree-remote', () => ({
   materializeWorktreePushTargetRemote: materializeLocalMock
-}))
-vi.mock('../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: getLocalProjectWorktreeGitOptionsMock
 }))
 
 import { triggerTerminalSpawnPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
@@ -41,7 +37,6 @@ describe('triggerTerminalSpawnPushTargetMaterialization', () => {
 
   beforeEach(() => {
     materializeLocalMock.mockReset().mockResolvedValue(undefined)
-    getLocalProjectWorktreeGitOptionsMock.mockReset().mockReturnValue({})
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
@@ -74,36 +69,12 @@ describe('triggerTerminalSpawnPushTargetMaterialization', () => {
     expect(materializeLocalMock).not.toHaveBeenCalled()
   })
 
-  it('materializes over the local transport with resolved WSL git options, repoId and worktreeId, fire-and-forget', () => {
-    getLocalProjectWorktreeGitOptionsMock.mockReturnValue({ wslDistro: 'Ubuntu' })
-    const target = forkTarget()
-    const result = triggerTerminalSpawnPushTargetMaterialization(
-      WORKTREE_PATH,
-      target,
-      LOCAL_REPO,
-      STORE,
-      REPO_ID,
-      'worktree-1'
-    )
-    expect(result).toBeUndefined()
-    expect(getLocalProjectWorktreeGitOptionsMock).toHaveBeenCalledWith(STORE, LOCAL_REPO)
-    expect(materializeLocalMock).toHaveBeenCalledWith(
-      WORKTREE_PATH,
-      target,
-      STORE,
-      REPO_ID,
-      { wslDistro: 'Ubuntu' },
-      hostWorktreeTarget({ id: 'worktree-1', hostId: 'local' })
-    )
-  })
-
   it('is a no-op for an SSH repo, never materializing on this machine', () => {
     triggerTerminalSpawnPushTargetMaterialization(WORKTREE_PATH, forkTarget(), SSH_REPO, STORE)
     // A row stamped with a remote host but no connection id is just as remote.
     const stampedOnly: Repo = { ...LOCAL_REPO, executionHostId: 'ssh:box' }
     triggerTerminalSpawnPushTargetMaterialization(WORKTREE_PATH, forkTarget(), stampedOnly, STORE)
     expect(materializeLocalMock).not.toHaveBeenCalled()
-    expect(getLocalProjectWorktreeGitOptionsMock).not.toHaveBeenCalled()
   })
 
   it("records on a server's own runtime-stamped row, whose git runs here", () => {
@@ -116,27 +87,8 @@ describe('triggerTerminalSpawnPushTargetMaterialization', () => {
       REPO_ID,
       'worktree-1'
     )
-    expect(materializeLocalMock.mock.calls[0]?.[5]).toEqual(
+    expect(materializeLocalMock.mock.calls[0]?.[4]).toEqual(
       hostWorktreeTarget({ id: 'worktree-1', hostId: 'runtime:env-1' })
-    )
-  })
-
-  it('falls back to default git options when WSL project runtime resolution throws', () => {
-    getLocalProjectWorktreeGitOptionsMock.mockImplementation(() => {
-      throw new Error('repair-required')
-    })
-    triggerTerminalSpawnPushTargetMaterialization(WORKTREE_PATH, forkTarget(), LOCAL_REPO, STORE)
-    expect(materializeLocalMock).toHaveBeenCalledWith(
-      WORKTREE_PATH,
-      forkTarget(),
-      STORE,
-      undefined,
-      {},
-      undefined
-    )
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('failed to resolve local git options'),
-      expect.any(Error)
     )
   })
 

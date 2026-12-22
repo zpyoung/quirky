@@ -64,12 +64,12 @@ export function registerPtyExitAgentStatusReconciliationTests(): void {
     })
 
     it('reconciles a provider-observed -1 on a pane bound to a transport, where the SSH surface is preserved', () => {
-      // A WSL pane carries a `wsl:*` connectionId, so a negative exit keeps the abnormal-SSH surface
+      // A transport-bound pane carries a connectionId, so a negative exit keeps the abnormal-SSH surface
       // (liveness unverifiable, launch authority not retired) — but the daemon provider's own exit
       // callback still witnessed the process die. The two decisions are deliberately independent;
       // without this the connectionId arm of the certificate is never exercised.
       const reconcile = vi.fn()
-      runtimeWithBoundPane(reconcile, { connectionId: 'wsl:Ubuntu' }).onPtyExit(
+      runtimeWithBoundPane(reconcile, { connectionId: 'ssh-conn-1' }).onPtyExit(
         PTY,
         -1,
         undefined,

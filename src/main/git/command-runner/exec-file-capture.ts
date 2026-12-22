@@ -195,16 +195,13 @@ export function execFileCapture(
 
     try {
       const spawnStartedAt = performance.now()
-      // Why: our abort listener owns tree cleanup; Node's signal handler could kill wsl.exe before taskkill sees its children.
+      // Why: our abort listener owns tree cleanup; Node's signal handler could kill the parent before the tree kill sees its children.
       child = execFile(
         command,
         args,
         {
           cwd: options.cwd,
-          // Why: git.exe is console-subsystem and Quirky's main process owns no
-          // console, so every spawn without this flashes a conhost that takes
-          // foreground. Git runs on nearly every interaction (#14543).
-          windowsHide: true,
+
           encoding: options.encoding,
           maxBuffer: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
           env: options.env

@@ -35,7 +35,7 @@ export async function installCodexHooksRemote(
     options?.codexHomeDir?.replace(/\/$/, '') ?? `${remoteHome.replace(/\/$/, '')}/.codex`
   const remoteConfigPath = `${codexHomeBase}/hooks.json`
   const remoteTomlPath = `${codexHomeBase}/config.toml`
-  // Redirected WSL homes must use the same script location and command shape
+  // Redirected homes must use the same script location and command shape
   // as the runtime installer; two representations of one hooks.json race
   // into stale trust keys. Plain SSH keeps its guest-home script contract.
   const redirectedCodexHome = options?.codexHomeDir?.replace(/\/$/, '')
@@ -96,8 +96,7 @@ export async function installCodexHooksRemote(
 
     config.hooks = nextHooks
     // Why: write script/settings before trust TOML; a partial trust write leaves Codex asking approval instead of running a missing script.
-    // Why: SSH remotes use POSIX `.sh` paths even when Quirky runs on Windows; never derive remote script syntax from local OS.
-    await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+    await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
     // Why: SSH edits the user's remote ~/.codex/hooks.json directly, so preserve non-Quirky top-level metadata while replacing the hooks tree.
     await writeHooksJsonRemote(sftp, remoteConfigPath, { ...config, hooks: nextHooks })
     try {

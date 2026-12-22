@@ -384,37 +384,31 @@ describe('interrupted managed account removal recovery', () => {
     expect(existsSync(invalid)).toBe(true)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects a marker symlink without touching its target',
-    async () => {
-      const fixture = interruptedRemoval()
-      const target = join(root, 'outside-backup')
-      const backup = readFileSync(fixture.rollbackPath)
-      writeFileSync(target, backup)
-      rmSync(fixture.rollbackPath)
-      symlinkSync(target, fixture.rollbackPath)
-      const restarted = new ManagedDataAccountService(storage)
-      await finishStartup(restarted)
-      expect(readFileSync(fixture.credentialsPath, 'utf8')).toBe('private-test-only-credential')
-      await expect(restarted.remove('devin', fixture.id)).rejects.toThrow()
-      expect(readFileSync(target)).toEqual(backup)
-      expect(readFileSync(fixture.credentialsPath, 'utf8')).toBe('private-test-only-credential')
-    }
-  )
+  it.skipIf(false)('rejects a marker symlink without touching its target', async () => {
+    const fixture = interruptedRemoval()
+    const target = join(root, 'outside-backup')
+    const backup = readFileSync(fixture.rollbackPath)
+    writeFileSync(target, backup)
+    rmSync(fixture.rollbackPath)
+    symlinkSync(target, fixture.rollbackPath)
+    const restarted = new ManagedDataAccountService(storage)
+    await finishStartup(restarted)
+    expect(readFileSync(fixture.credentialsPath, 'utf8')).toBe('private-test-only-credential')
+    await expect(restarted.remove('devin', fixture.id)).rejects.toThrow()
+    expect(readFileSync(target)).toEqual(backup)
+    expect(readFileSync(fixture.credentialsPath, 'utf8')).toBe('private-test-only-credential')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects a profile symlink without touching its target',
-    async () => {
-      const fixture = interruptedRemoval()
-      const target = join(root, 'outside-profile')
-      mkdirSync(target)
-      writeFileSync(join(target, 'private-data'), 'outside-private-test-data')
-      rmSync(fixture.directory, { recursive: true })
-      symlinkSync(target, fixture.directory)
-      const restarted = new ManagedDataAccountService(storage)
-      await finishStartup(restarted)
-      expect(readFileSync(join(target, 'private-data'), 'utf8')).toBe('outside-private-test-data')
-      expect(existsSync(fixture.rollbackPath)).toBe(true)
-    }
-  )
+  it.skipIf(false)('rejects a profile symlink without touching its target', async () => {
+    const fixture = interruptedRemoval()
+    const target = join(root, 'outside-profile')
+    mkdirSync(target)
+    writeFileSync(join(target, 'private-data'), 'outside-private-test-data')
+    rmSync(fixture.directory, { recursive: true })
+    symlinkSync(target, fixture.directory)
+    const restarted = new ManagedDataAccountService(storage)
+    await finishStartup(restarted)
+    expect(readFileSync(join(target, 'private-data'), 'utf8')).toBe('outside-private-test-data')
+    expect(existsSync(fixture.rollbackPath)).toBe(true)
+  })
 })

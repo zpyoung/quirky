@@ -7,37 +7,11 @@ const { gitExecFileAsyncMock } = vi.hoisted(() => ({
 vi.mock('./runner', () => ({ gitExecFileAsync: gitExecFileAsyncMock }))
 
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
-import {
-  assertRemoteUrlReadable,
-  isTransientGitProbeError,
-  readRemoteUrl,
-  REMOTE_URL_PROBE_TIMEOUT_MS
-} from './remote-url-probe'
+import { assertRemoteUrlReadable, isTransientGitProbeError } from './remote-url-probe'
 
 describe('remote URL probe', () => {
   beforeEach(() => {
     gitExecFileAsyncMock.mockReset()
-  })
-
-  it('bounds local and WSL remote reads with the shared timeout', async () => {
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: 'git@github.com:acme/quirky.git\n' })
-
-    await expect(
-      readRemoteUrl({ repoPath: '/repo', wslDistro: 'Ubuntu' }, 'upstream')
-    ).resolves.toContain('github.com')
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['remote', 'get-url', 'upstream'], {
-      cwd: '/repo',
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-      wslDistro: 'Ubuntu'
-    })
-
-    await expect(readRemoteUrl({ repoPath: '/repo' }, 'origin')).resolves.toContain('github.com')
-
-    expect(gitExecFileAsyncMock).toHaveBeenLastCalledWith(['remote', 'get-url', 'origin'], {
-      cwd: '/repo',
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS
-    })
   })
 
   it('reports a probe cut off by its deadline as unavailable, not as an answer', async () => {

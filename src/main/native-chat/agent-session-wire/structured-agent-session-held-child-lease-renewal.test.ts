@@ -116,7 +116,7 @@ function renewerFor(
   return { renewer, log }
 }
 
-describe.each(['darwin', 'win32'] as const)('lease renewal of a held child on %s', (platform) => {
+describe.each(['darwin', 'linux'] as const)('lease renewal of a held child on %s', (platform) => {
   it('keeps renewing a held child with no start time, without a PID probe', async () => {
     const { store, fence } = await liveStoreWithoutStartTime()
     const { holdsLiveChild } = hostWith({ generation: 'gen-1', fence, phase: 'ready' })

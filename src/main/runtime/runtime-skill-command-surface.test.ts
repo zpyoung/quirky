@@ -8,8 +8,8 @@ describe('RuntimeSkillCommands', () => {
       getClaudeConfigDirectory: () => '/accounts/claude/managed'
     })
 
-    await expect(
-      commands.resolveSkillDiscoveryProviderRoots({ kind: 'native-host' })
-    ).resolves.toMatchObject({ claude: join('/accounts/claude/managed', 'skills') })
+    await expect(commands.resolveSkillDiscoveryProviderRoots()).resolves.toMatchObject({
+      claude: join('/accounts/claude/managed', 'skills')
+    })
   })
 })

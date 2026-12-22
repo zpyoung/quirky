@@ -47,14 +47,12 @@ function agentBrowserSuccess(data: unknown) {
 beforeEach(async () => {
   harnessRoot = await mkdtemp(join(tmpdir(), 'quirkyd-provider-selection-'))
   controlPath = join(harnessRoot, 'control.json')
-  chromiumExecutable = join(harnessRoot, process.platform === 'win32' ? 'chromium.exe' : 'chromium')
+  chromiumExecutable = join(harnessRoot, 'chromium')
   sidecarMode = undefined
   provider = null
   await writeFile(controlPath, '{}')
   await writeFile(chromiumExecutable, '')
-  if (process.platform !== 'win32') {
-    await chmod(chromiumExecutable, 0o755)
-  }
+  await chmod(chromiumExecutable, 0o755)
 
   const actual = await vi.importActual<typeof RunProcessModule>('@quirky/process-host')
   spawnProcessMock.mockReset()

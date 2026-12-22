@@ -5,7 +5,6 @@
  * that past the kernel cap, and the bind then fails or "succeeds" with no directory entry, so the
  * daemon never comes up and terminals stop surviving restarts (#17840). Only then does the socket
  * move to a fixed-length per-uid base; the token, pid record and history stay under userData.
- * Windows binds named pipes, which have no such limit.
  */
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync } from 'node:fs'

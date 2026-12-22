@@ -192,10 +192,7 @@ describe('resolveMaxHostTerminals', () => {
 
 describe('defaultHostTerminalLedgerDir', () => {
   it('uses the per-user machine-local base beside relocated daemon sockets', () => {
-    expect(defaultHostTerminalLedgerDir('linux', 1000)).toBe('/tmp/.quirky-daemon-1000/terminals')
-    expect(defaultHostTerminalLedgerDir('darwin', 501)).toBe('/tmp/.quirky-daemon-501/terminals')
-    expect(defaultHostTerminalLedgerDir('win32', undefined)).toBe(
-      join(tmpdir(), 'quirky-daemon-host-terminals')
-    )
+    expect(defaultHostTerminalLedgerDir(1000)).toBe('/tmp/.quirky-daemon-1000/terminals')
+    expect(defaultHostTerminalLedgerDir(501)).toBe('/tmp/.quirky-daemon-501/terminals')
   })
 })

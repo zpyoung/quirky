@@ -27,7 +27,6 @@ import {
 } from '../ipc/preflight-remote-windows-terminal-capabilities'
 import {
   getTuiAgentDetectionProbeCommands,
-  isDetectionUnsupportedInRuntime,
   KNOWN_TUI_AGENT_DETECTION_COMMANDS,
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
@@ -136,17 +135,14 @@ function overrideProbeCommands(
   if (!overrides) {
     return probes
   }
-  const supported = commands.filter(
-    (command) => !isDetectionUnsupportedInRuntime(command, process.platform)
-  )
-  for (const id of new Set(supported.map((command) => command.id))) {
+  for (const id of new Set(commands.map((command) => command.id))) {
     const token = overrideExecutableToken(overrides[id])
     if (!token) {
       continue
     }
     // The terminal shell expands `~`; the probe stats the literal path.
     const command = token.startsWith('~/') ? path.join(homedir(), token.slice(2)) : token
-    const own = supported.filter((entry) => entry.id === id)
+    const own = commands.filter((entry) => entry.id === id)
     const ownCommands = new Set(own.map((entry) => entry.cmd))
     // The override replaces the agent's own binary, not a separate CLI it depends on.
     const requiredCommands = own
@@ -166,12 +162,12 @@ export async function detectInstalledAgents(
   const overrides = overrideProbeCommands(commands, options?.agentCmdOverrides)
   const probeCommands = [
     ...new Set([
-      ...getTuiAgentDetectionProbeCommands(commands, process.platform),
+      ...getTuiAgentDetectionProbeCommands(commands),
       ...[...overrides.values()].map((probe) => probe.command)
     ])
   ]
   const found = await detectAgentCommandsOnHost(probeCommands, { context })
-  const detected = resolveDetectedTuiAgentIds(commands, found, process.platform)
+  const detected = resolveDetectedTuiAgentIds(commands, found)
   for (const [id, probe] of overrides) {
     if (
       !detected.includes(id) &&

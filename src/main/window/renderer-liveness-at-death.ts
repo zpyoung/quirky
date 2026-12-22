@@ -4,7 +4,7 @@ import { recordCoalescedDurableCrashBreadcrumb } from '../crash-reporting/durabl
 /**
  * What the main window looked like to the user when its renderer died.
  *
- * Why: Windows `killed`/exit 1 reports are identical whether Task Manager, an EDR or
+ * Why: `killed` reports are identical whether the OS, an outside tool or
  * Quirky held the knife. A renderer that had been hung for minutes, or a document
  * that never loaded (the post-update blank frame), turns "outside kill" into "the
  * user ended a frozen Quirky" — and that is an Quirky bug to chase, not noise.

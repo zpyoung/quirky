@@ -205,11 +205,7 @@ describe('listCodexSessionFiles', () => {
     mkdirSync(externalSessionsDir, { recursive: true })
     writeFileSync(join(externalHome, '.quirky-managed-home'), 'acct-redirected\n', 'utf-8')
     writeFileSync(join(externalSessionsDir, 'unrelated.jsonl'), '{}\n', 'utf-8')
-    symlinkSync(
-      externalHome,
-      join(accountDir, 'home'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    symlinkSync(externalHome, join(accountDir, 'home'), 'dir')
 
     expect(getCodexSessionDirectories()).not.toContain(join(accountDir, 'home', 'sessions'))
     expect(await listCodexSessionFiles()).toEqual([])
@@ -222,11 +218,7 @@ describe('listCodexSessionFiles', () => {
     mkdirSync(externalSessionsDir, { recursive: true })
     writeFileSync(join(accountHome, '.quirky-managed-home'), 'acct-redirected-sessions\n', 'utf-8')
     writeFileSync(join(externalSessionsDir, 'unrelated.jsonl'), '{}\n', 'utf-8')
-    symlinkSync(
-      externalSessionsDir,
-      join(accountHome, 'sessions'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    symlinkSync(externalSessionsDir, join(accountHome, 'sessions'), 'dir')
 
     expect(getCodexSessionDirectories()).not.toContain(join(accountHome, 'sessions'))
     expect(await listCodexSessionFiles()).toEqual([])

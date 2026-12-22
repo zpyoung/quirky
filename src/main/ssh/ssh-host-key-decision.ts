@@ -50,7 +50,7 @@ export type HostKeyDecisionInput = {
    */
   siteConfigSuppressed: boolean
   /**
-   * A known_hosts file exists and would not open — a Windows OneDrive placeholder while offline,
+   * A known_hosts file exists and would not open — a cloud-synced placeholder while offline,
    * EACCES on a hardened image, an NFS blip. The entry that would have said "this key changed" may
    * be in it.
    *

@@ -4,7 +4,7 @@
 // INVARIANT: /shared is a leaf — this module must NOT import from src/renderer.
 import {
   normalizeRuntimePathForComparison,
-  normalizeRuntimePathSeparators
+  collapseRuntimePathSlashes
 } from './cross-platform-path'
 import { isClipboardTextByteLengthOverLimit } from './clipboard-text'
 import { splitAiVaultSearchQuery } from './ai-vault-search-query-operators'
@@ -151,9 +151,7 @@ export function folderLabel(pathValue: string | null): string {
   }
   // NFC so one folder renders the same header whichever spelling (macOS NFD vs
   // agent-recorded NFC) reaches the group first.
-  const parts = normalizeRuntimePathSeparators(pathValue.normalize('NFC'))
-    .split('/')
-    .filter(Boolean)
+  const parts = collapseRuntimePathSlashes(pathValue.normalize('NFC')).split('/').filter(Boolean)
   if (parts.length >= 2) {
     return parts.slice(-2).join('/')
   }

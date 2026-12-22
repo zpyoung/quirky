@@ -24,12 +24,7 @@ import {
   type QuirkydFence
 } from '../activation/quirkyd-activation-fence-scope'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
-import type { QuirkydWindowsHostStateOp } from './quirkyd-windows-host-state-ops'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 import { pruneQuirkydSnapshotsScript } from './quirkyd-state-snapshot-space'
 import {
   QUIRKYD_SNAPSHOT_FAILURE,
@@ -40,7 +35,6 @@ import {
   QUIRKYD_STATE_MUTATION_LOCK_DIRNAME,
   QUIRKYD_STATE_RESTORE_STAGE_DIRNAME
 } from './quirkyd-state-snapshot-members'
-import { quirkydWindowsHostOpCommand } from '../install/quirkyd-remote-windows-node'
 import {
   posixStateMutationGroupRecord,
   posixStateMutationPidRecord
@@ -59,19 +53,6 @@ function plainMemberWords(): string {
     }
   }
   return QUIRKYD_SNAPSHOT_MEMBERS.join(' ')
-}
-
-/** The Windows host-script op, or null on POSIX; `baseDir` is `~/.quirky-remote`. */
-function windowsStateCommand(
-  host: RemoteHostPlatform,
-  baseDir: string,
-  op: QuirkydWindowsHostStateOp,
-  args: string[]
-): string | null {
-  if (!isWindowsRemoteHost(host)) {
-    return null
-  }
-  return quirkydWindowsHostOpCommand(host, baseDir, op, args)
 }
 
 /** Past this the host kills a capture, restore or clear; the client waits a minute longer. */
@@ -164,16 +145,11 @@ export function quirkydRollbackRescueDirName(fullVersion: string, takenAtMs: num
  * and removes its partial archive, which would otherwise fill the disk a retry needs (#30491).
  */
 export function captureQuirkydStateSnapshotCommand(
-  host: RemoteHostPlatform,
   userDataDir: string,
   snapshotDir: string,
   baseDir: string,
   prune?: { snapshotsRoot: string; keep: readonly string[] }
 ): string {
-  const windows = windowsStateCommand(host, baseDir, 'snapshot-capture', [userDataDir, snapshotDir])
-  if (windows) {
-    return windows
-  }
   return serializedStateMutationCommand(
     baseDir,
     [
@@ -219,16 +195,8 @@ export function parseQuirkydSnapshotCapture(output: string): QuirkydSnapshotCapt
   return value === 'EMPTY' ? 'empty' : 'failed'
 }
 
-export function probeQuirkydStateSnapshotCommand(
-  host: RemoteHostPlatform,
-  snapshotDir: string,
-  baseDir: string
-): string {
-  const windows = windowsStateCommand(host, baseDir, 'snapshot-probe', [snapshotDir])
-  if (windows) {
-    return windows
-  }
-  const archive = quotePosixShell(joinRemotePath(host, snapshotDir, 'state.tar'))
+export function probeQuirkydStateSnapshotCommand(snapshotDir: string): string {
+  const archive = quotePosixShell(joinRemotePath(snapshotDir, 'state.tar'))
   return `test -f ${archive} && echo PRESENT || echo ABSENT`
 }
 
@@ -256,21 +224,16 @@ export function parseQuirkydSnapshotPresence(output: string): QuirkydSnapshotPre
  * so `quirkyd-remote-deploy.ts` owns that ordering.
  */
 export function restoreQuirkydStateSnapshotCommand(
-  host: RemoteHostPlatform,
   userDataDir: string,
   snapshotDir: string,
   baseDir: string
 ): string {
-  const windows = windowsStateCommand(host, baseDir, 'snapshot-restore', [userDataDir, snapshotDir])
-  if (windows) {
-    return windows
-  }
   const members = plainMemberWords()
   return serializedStateMutationCommand(
     baseDir,
     [
       `root=${quotePosixShell(userDataDir)};`,
-      `archive=${quotePosixShell(joinRemotePath(host, snapshotDir, 'state.tar'))};`,
+      `archive=${quotePosixShell(joinRemotePath(snapshotDir, 'state.tar'))};`,
       `stage="$root"/${QUIRKYD_STATE_RESTORE_STAGE_DIRNAME};`,
       'test -f "$archive" || { echo MISSING; exit 0; };',
       'umask 077;',
@@ -291,14 +254,9 @@ export function restoreQuirkydStateSnapshotCommand(
 
 /** Restore an originally empty state root after a candidate populated it. */
 export function clearQuirkydStateSnapshotMembersCommand(
-  host: RemoteHostPlatform,
   userDataDir: string,
   baseDir: string
 ): string {
-  const windows = windowsStateCommand(host, baseDir, 'snapshot-clear', [userDataDir])
-  if (windows) {
-    return windows
-  }
   return serializedStateMutationCommand(
     baseDir,
     [
@@ -326,15 +284,9 @@ export function parseQuirkydSnapshotRestore(output: string): QuirkydSnapshotRest
 
 /** Compare after stopping the candidate; a changed root cannot be handed to an older build. */
 export function compareQuirkydStateSnapshotCommand(
-  host: RemoteHostPlatform,
   userDataDir: string,
-  snapshotDir: string,
-  baseDir: string
+  snapshotDir: string
 ): string {
-  const windows = windowsStateCommand(host, baseDir, 'snapshot-compare', [userDataDir, snapshotDir])
-  if (windows) {
-    return windows
-  }
   const unknown = '{ echo UNKNOWN; exit 0; };'
   return [
     `root=${quotePosixShell(userDataDir)}; dir=${quotePosixShell(snapshotDir)};`,

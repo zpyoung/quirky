@@ -9,11 +9,7 @@ type ResolveCommandOptions = {
   homePath?: string
 }
 
-function getExecutableNames(platform: NodeJS.Platform, commandName: string): string[] {
-  if (platform === 'win32') {
-    return [`${commandName}.cmd`, `${commandName}.exe`, `${commandName}.bat`, commandName]
-  }
-
+function getExecutableNames(commandName: string): string[] {
   return [commandName]
 }
 
@@ -62,15 +58,11 @@ function compareVersionDesc(left: string, right: string): number {
   return right.localeCompare(left)
 }
 
-function findFirstExecutable(
-  platform: NodeJS.Platform,
-  directories: string[],
-  executableNames: string[]
-): string | null {
+function findFirstExecutable(directories: string[], executableNames: string[]): string | null {
   for (const directory of directories) {
     for (const executableName of executableNames) {
       const candidate = join(directory, executableName)
-      if (isRunnableCommand(platform, candidate)) {
+      if (isRunnableCommand(candidate)) {
         return candidate
       }
     }
@@ -79,14 +71,11 @@ function findFirstExecutable(
   return null
 }
 
-function isRunnableCommand(platform: NodeJS.Platform, candidate: string): boolean {
+function isRunnableCommand(candidate: string): boolean {
   try {
     const stats = statSync(candidate)
     if (!stats.isFile()) {
       return false
-    }
-    if (platform === 'win32') {
-      return true
     }
     // Why: GUI fallback probing should skip placeholders/directories so spawn
     // can continue to a runnable CLI instead of failing later with EACCES/EISDIR.
@@ -107,24 +96,15 @@ function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: s
     join(homePath, '.local', 'share', 'mise', 'shims')
   ]
 
-  if (platform === 'win32') {
-    // Why: Anthropic's native Windows installer places claude.exe here, and
-    // GUI-launched Quirky may not inherit the user's PATH entry for it.
-    directories.push(join(homePath, '.local', 'bin'))
-    directories.push(join(homePath, 'AppData', 'Roaming', 'npm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'pnpm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'Yarn', 'bin'))
+  directories.push(join(homePath, '.local', 'bin'))
+  // Why: pnpm uses platform-specific global bin directories that differ from
+  // npm's ~/.local/bin.
+  if (platform === 'darwin') {
+    directories.push(join(homePath, 'Library', 'pnpm'))
   } else {
-    directories.push(join(homePath, '.local', 'bin'))
-    // Why: pnpm uses platform-specific global bin directories that differ from
-    // npm's ~/.local/bin.
-    if (platform === 'darwin') {
-      directories.push(join(homePath, 'Library', 'pnpm'))
-    } else {
-      directories.push(join(homePath, '.local', 'share', 'pnpm'))
-    }
-    directories.push(join(homePath, '.yarn', 'bin'))
+    directories.push(join(homePath, '.local', 'share', 'pnpm'))
   }
+  directories.push(join(homePath, '.yarn', 'bin'))
 
   directories.push(join(homePath, '.bun', 'bin'))
   return directories
@@ -243,11 +223,7 @@ function getVersionManagerDirectories(
   executableNames: string[]
 ): string[] {
   const directories = getBaseVersionManagerDirectories(platform, homePath)
-  const firstNvmMatch = findFirstExecutable(
-    platform,
-    getNvmVersionDirectories(homePath),
-    executableNames
-  )
+  const firstNvmMatch = findFirstExecutable(getNvmVersionDirectories(homePath), executableNames)
   if (firstNvmMatch) {
     directories.unshift(dirname(firstNvmMatch))
   }
@@ -270,16 +246,15 @@ export function resolveCliCommand(
   options: ResolveCommandOptions = {}
 ): string {
   const platform = options.platform ?? process.platform
-  const executableNames = getExecutableNames(platform, commandName)
+  const executableNames = getExecutableNames(commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
-  const pathCandidate = findFirstExecutable(platform, splitPath(pathEnv), executableNames)
+  const pathCandidate = findFirstExecutable(splitPath(pathEnv), executableNames)
   if (pathCandidate) {
     return pathCandidate
   }
 
   const homePath = options.homePath ?? homedir()
   const installCandidate = findFirstExecutable(
-    platform,
     getCliInstallDirectories(platform, homePath),
     executableNames
   )
@@ -291,20 +266,19 @@ export function resolveExecutableCommand(
   command: string,
   options: ResolveCommandOptions = {}
 ): string | null {
-  const platform = options.platform ?? process.platform
   const expanded =
     command.startsWith('~/') || command.startsWith('~\\')
       ? join(options.homePath ?? homedir(), command.slice(2))
       : command
   if (isAbsolute(expanded)) {
-    return isRunnableCommand(platform, expanded) ? expanded : null
+    return isRunnableCommand(expanded) ? expanded : null
   }
   // Relative paths depend on the workspace, which a session-less catalog cannot name.
   if (expanded.includes('/') || expanded.includes('\\')) {
     return null
   }
   const resolved = resolveCliCommand(expanded, options)
-  return isAbsolute(resolved) && isRunnableCommand(platform, resolved) ? resolved : null
+  return isAbsolute(resolved) && isRunnableCommand(resolved) ? resolved : null
 }
 
 export function resolveCliCommands(
@@ -319,10 +293,10 @@ export function resolveCliCommands(
   const resolved = new Map<string, string>()
 
   for (const commandName of new Set(commandNames)) {
-    const executableNames = getExecutableNames(platform, commandName)
-    const pathCandidate = findFirstExecutable(platform, pathDirectories, executableNames)
+    const executableNames = getExecutableNames(commandName)
+    const pathCandidate = findFirstExecutable(pathDirectories, executableNames)
     const installCandidate =
-      pathCandidate ?? findFirstExecutable(platform, installDirectories, executableNames)
+      pathCandidate ?? findFirstExecutable(installDirectories, executableNames)
     resolved.set(commandName, installCandidate ?? commandName)
   }
 
@@ -335,21 +309,6 @@ export function resolveCodexCommand(options: ResolveCommandOptions = {}): string
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
   return resolveCliCommand('claude', options)
-}
-
-// Why: Win32 resolves env names case-insensitively and object order preserves
-// the block order, so the entry the child will actually read is the FIRST
-// case-insensitive match — not necessarily `Path` or `PATH`. Reading a narrower
-// set than the dedupe below deletes would destroy a third spelling unread.
-// Mirrors resolvePathEnvKey in src/main/pty/windows-path-segment-merge.ts, which
-// src/shared must not import.
-function firstWindowsPathEnvKey(env: NodeJS.ProcessEnv): string {
-  for (const key of Object.keys(env)) {
-    if (key.toLowerCase() === 'path' && env[key] !== undefined) {
-      return key
-    }
-  }
-  return 'Path'
 }
 
 /**
@@ -366,21 +325,16 @@ function firstWindowsPathEnvKey(env: NodeJS.ProcessEnv): string {
  * Only prepends when the sibling `node` really exists, so a CLI resolved from a
  * directory that ships no node is left alone.
  */
-export function withCliRuntimeOnPath<T extends NodeJS.ProcessEnv>(
-  commandPath: string,
-  env: T,
-  options: Pick<ResolveCommandOptions, 'platform'> = {}
-): T {
-  const platform = options.platform ?? process.platform
+export function withCliRuntimeOnPath<T extends NodeJS.ProcessEnv>(commandPath: string, env: T): T {
   if (!isAbsolute(commandPath)) {
     return env
   }
   const commandDirectory = dirname(commandPath)
-  if (!findFirstExecutable(platform, [commandDirectory], getExecutableNames(platform, 'node'))) {
+  if (!findFirstExecutable([commandDirectory], getExecutableNames('node'))) {
     return env
   }
-  const pathKey = platform === 'win32' ? firstWindowsPathEnvKey(env) : 'PATH'
-  const pathDelimiter = platform === 'win32' ? ';' : delimiter
+  const pathKey = 'PATH'
+  const pathDelimiter = delimiter
   const segments = splitPath(env[pathKey], pathDelimiter)
   if (segments[0] === commandDirectory) {
     return env
@@ -389,15 +343,6 @@ export function withCliRuntimeOnPath<T extends NodeJS.ProcessEnv>(
     pathDelimiter
   )
   const paired = { ...env, [pathKey]: next }
-  if (platform === 'win32') {
-    // Why: the spread is case-sensitive while Windows env lookup is not, so a
-    // differently-cased twin would keep shadowing the value we just wrote.
-    for (const name of Object.keys(paired)) {
-      if (name !== pathKey && name.toLowerCase() === pathKey.toLowerCase()) {
-        delete (paired as NodeJS.ProcessEnv)[name]
-      }
-    }
-  }
   return paired as T
 }
 
@@ -405,6 +350,6 @@ export function withCliRuntimeOnPath<T extends NodeJS.ProcessEnv>(
 export function getVersionManagerBinPaths(options: ResolveCommandOptions = {}): string[] {
   const platform = options.platform ?? process.platform
   const homePath = options.homePath ?? homedir()
-  const nodeNames = getExecutableNames(platform, 'node')
+  const nodeNames = getExecutableNames('node')
   return getVersionManagerDirectories(platform, homePath, nodeNames)
 }

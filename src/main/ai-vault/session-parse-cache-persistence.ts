@@ -28,11 +28,6 @@ const WRITE_CHUNK_ROWS = 500
 const RECHECK_AFTER_MS = 30 * 24 * 60 * 60_000
 // Per helper start; it restarts often enough to work through a large backlog.
 const RECHECK_BATCH_ROWS = 1_000
-// WSL transcripts (`\\wsl.localhost\…`, `\\wsl$\…`) are never stat-checked here:
-// that could boot a stopped distro or hang on a stuck one outside the scanner's
-// running-distro filter. Their rows age out instead, after half a year unparsed.
-const WSL_PATH_GLOB = '[\\/][\\/][wW][sS][lL][.$]*'
-const WSL_EXPIRE_AFTER_MS = 180 * 24 * 60 * 60_000
 const SQLITE_SESSION_AGENTS = ['opencode', 'opencode2', 'zcode'] as const
 
 export type SessionParseCachePersistenceOptions = {
@@ -135,8 +130,8 @@ function openedDatabase(): SessionParseCacheDatabase | null {
 // A row for a transcript deleted outside Quirky is never looked up again, so the
 // file system, not a timer, decides when it ends.
 async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Promise<void> {
-  let dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB)
-  const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
+  let dropped = false
+  const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS)
   for (const path of stale) {
     if (await transcriptMissing(sessionParseCacheTranscriptPath(path))) {
       db.delete(path)

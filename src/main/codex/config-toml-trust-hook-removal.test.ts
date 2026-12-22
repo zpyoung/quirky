@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('removeHookTrustEntries', () => {
-  it.skipIf(process.platform === 'win32')('preserves restrictive config permissions', () => {
+  it('preserves restrictive config permissions', () => {
     const entry: CodexTrustEntry = {
       sourcePath: '/x/hooks.json',
       eventLabel: 'stop',
@@ -52,28 +52,25 @@ describe('removeHookTrustEntries', () => {
     expect(statSync(configPath).mode & 0o777).toBe(0o600)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'updates a symlink target without replacing config.toml',
-    () => {
-      const targetPath = join(tmpDir, 'dotfiles-config.toml')
-      const entry: CodexTrustEntry = {
-        sourcePath: '/x/hooks.json',
-        eventLabel: 'stop',
-        groupIndex: 0,
-        handlerIndex: 0,
-        command: 'echo trusted'
-      }
-      upsertHookTrustEntries(targetPath, [entry])
-      symlinkSync(targetPath, configPath)
-
-      removeHookTrustEntries(configPath, [computeTrustKey(entry)])
-
-      expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
-      expect(readHookTrustEntries(targetPath).has(computeTrustKey(entry))).toBe(false)
+  it('updates a symlink target without replacing config.toml', () => {
+    const targetPath = join(tmpDir, 'dotfiles-config.toml')
+    const entry: CodexTrustEntry = {
+      sourcePath: '/x/hooks.json',
+      eventLabel: 'stop',
+      groupIndex: 0,
+      handlerIndex: 0,
+      command: 'echo trusted'
     }
-  )
+    upsertHookTrustEntries(targetPath, [entry])
+    symlinkSync(targetPath, configPath)
 
-  it.skipIf(process.platform === 'win32')('does not replace a dangling config.toml symlink', () => {
+    removeHookTrustEntries(configPath, [computeTrustKey(entry)])
+
+    expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
+    expect(readHookTrustEntries(targetPath).has(computeTrustKey(entry))).toBe(false)
+  })
+
+  it('does not replace a dangling config.toml symlink', () => {
     const targetPath = join(tmpDir, 'missing-dotfiles-config.toml')
     symlinkSync(targetPath, configPath)
 

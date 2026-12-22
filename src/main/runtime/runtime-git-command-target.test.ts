@@ -7,7 +7,6 @@ import { ExecutionHostNotDispatchableError } from '../providers/execution-host-p
 import { createLocalGitProvider } from '../providers/local-git-provider'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import {
-  localGitOptionsForTarget,
   requireRuntimeGitProvider,
   runtimeGitRouteForTarget,
   type RuntimeGitTarget
@@ -34,12 +33,11 @@ describe('runtime Git target routing', () => {
       kind: 'local',
       createProvider: createLocalGitProvider
     })
-    const localTarget = target({ localGitOptions: { wslDistro: 'Ubuntu' } })
+    const localTarget = target({})
     expect(requireRuntimeGitProvider(localTarget)).not.toBe(requireRuntimeGitProvider(localTarget))
 
     await requireRuntimeGitProvider(localTarget).getStatus('/srv/app')
     expect(getStatus).toHaveBeenCalledWith('/srv/app', {
-      wslDistro: 'Ubuntu',
       admissionTier: 'status'
     })
   })
@@ -62,17 +60,5 @@ describe('runtime Git target routing', () => {
     expect(() => requireRuntimeGitProvider(target({ executionHostId: 'runtime:env-a' }))).toThrow(
       ExecutionHostNotDispatchableError
     )
-  })
-
-  it('keeps WSL routing on the local host and off every other one', () => {
-    const localGitOptions = { wslDistro: 'Ubuntu' }
-
-    expect(localGitOptionsForTarget(target({ localGitOptions }))).toEqual(localGitOptions)
-    expect(
-      localGitOptionsForTarget(target({ executionHostId: 'ssh:m4air', localGitOptions }))
-    ).toEqual({})
-    expect(
-      localGitOptionsForTarget(target({ executionHostId: 'runtime:env-a', localGitOptions }))
-    ).toEqual({})
   })
 })

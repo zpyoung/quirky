@@ -5,8 +5,7 @@ import {
   POSIX_SKILL_PATH_SEMANTICS,
   skillPathDepthBelow,
   skillPathInside,
-  skillPathsEqual,
-  WINDOWS_SKILL_PATH_SEMANTICS
+  skillPathsEqual
 } from './skill-path-containment'
 
 describe('skillPathInside', () => {
@@ -43,23 +42,11 @@ describe('skillPathInside', () => {
     ).toBe(true)
   })
 
-  it('keeps POSIX case-sensitive even when the process is win32', () => {
-    // A WSL runtime is POSIX whatever `process.platform` says.
+  it('keeps POSIX case-sensitive', () => {
     expect(
       skillPathInside('/home/u/Skills', '/home/u/skills/foo', POSIX_SKILL_PATH_SEMANTICS)
     ).toBe(false)
     expect(skillPathsEqual('/a/B', '/a/b', POSIX_SKILL_PATH_SEMANTICS)).toBe(false)
-  })
-
-  it('folds case for Windows semantics', () => {
-    expect(
-      skillPathInside(
-        'C:\\Users\\u\\.claude\\skills',
-        'c:\\users\\U\\.claude\\skills\\foo',
-        WINDOWS_SKILL_PATH_SEMANTICS
-      )
-    ).toBe(true)
-    expect(skillPathsEqual('C:\\A', 'c:\\a', WINDOWS_SKILL_PATH_SEMANTICS)).toBe(true)
   })
 
   it('does not treat a `..`-prefixed name as a traversal', () => {
@@ -76,10 +63,8 @@ describe('skillPathDepthBelow', () => {
 })
 
 describe('nativeSkillPathSemantics', () => {
-  it('reads the platform it is given rather than the process it runs in', () => {
-    expect(nativeSkillPathSemantics('win32')).toEqual(WINDOWS_SKILL_PATH_SEMANTICS)
-    expect(nativeSkillPathSemantics('linux')).toEqual(POSIX_SKILL_PATH_SEMANTICS)
-    expect(nativeSkillPathSemantics('darwin')).toEqual(POSIX_SKILL_PATH_SEMANTICS)
+  it('is POSIX', () => {
+    expect(nativeSkillPathSemantics()).toEqual(POSIX_SKILL_PATH_SEMANTICS)
   })
 })
 

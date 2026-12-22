@@ -2,7 +2,7 @@
 
 ## Git Binary Compatibility
 
-Quirky runs the user's Git binary on native, WSL, and SSH hosts, which may all have different versions. Treat Git 2.25 as the core-workflow baseline.
+Quirky runs the user's Git binary on native and SSH hosts, which may all have different versions. Treat Git 2.25 as the core-workflow baseline.
 
 ## Git Scan Safety
 
@@ -16,7 +16,7 @@ Source-control and review changes must consider GitLab and other supported git p
 
 ## GitHub CLI Usage
 
-Be mindful of the user's `gh` CLI API rate limit — batch requests where possible and avoid unnecessary calls. All code, commands, and scripts must be compatible with macOS, Linux, and Windows.
+Be mindful of the user's `gh` CLI API rate limit — batch requests where possible and avoid unnecessary calls. All code, commands, and scripts must be compatible with macOS and Linux.
 
 ## Merging Pull Requests
 

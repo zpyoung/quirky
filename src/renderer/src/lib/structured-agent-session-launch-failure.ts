@@ -22,20 +22,15 @@ export type StructuredLaunchFailure = AgentSessionWriteRefusal & {
 
 /** Why a host said it can't run a chat in this workspace, and what to do instead. */
 export function structuredChatUnavailableText(reason?: string): string {
-  return reason === 'wsl'
+  return reason === 'remote'
     ? translate(
-        'components.native-chat.explicitChatWsl',
-        'Chat is not available in WSL. Open the agent in a terminal instead.'
+        'components.native-chat.explicitChatSsh',
+        'Chat is not available over SSH. Open the agent in a terminal instead.'
       )
-    : reason === 'remote'
-      ? translate(
-          'components.native-chat.explicitChatSsh',
-          'Chat is not available over SSH. Open the agent in a terminal instead.'
-        )
-      : translate(
-          'components.native-chat.explicitChatUnavailable',
-          'This workspace cannot run the chat. Check the agent installation or open it in a terminal.'
-        )
+    : translate(
+        'components.native-chat.explicitChatUnavailable',
+        'This workspace cannot run the chat. Check the agent installation or open it in a terminal.'
+      )
 }
 
 /** The host's refusal behind a failed launch; undefined when the failure carried none. */

@@ -17,7 +17,7 @@ describe('shared E2E CLI capability', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32').each([
+  it.skipIf(false).each([
     [false, 0, 0],
     [true, 0, 0],
     [true, 7, 7]

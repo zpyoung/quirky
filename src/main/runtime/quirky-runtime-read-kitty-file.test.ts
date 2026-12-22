@@ -31,43 +31,19 @@ beforeEach(() => {
 })
 
 describe('Kitty file execution-host ownership', () => {
-  it('resolves folder workspace and passes the recorded WSL namespace', async () => {
-    const { runtime, handle } = fixture()
-    runtime.preparePtyExecutionContext(PTY, 'Ubuntu')
-    const request = { path: '/tmp/image', offset: 2, length: 3 }
-    const controller = new AbortController()
-    expect(await runtime.readKittyFile(handle, request, controller.signal)).toEqual({
+  it('reads floating-terminal temporary files', async () => {
+    const { runtime, handle } = fixture(PTY, null, FLOATING_TERMINAL_WORKTREE_ID)
+    runtime['resolveWorkspaceSelector'] = vi.fn().mockRejectedValue(new Error('selector_not_found'))
+    expect(await runtime.readKittyFile(handle, { path: '/tmp/image' })).toEqual({
       base64: 'aW1hZ2U='
     })
-    expect(runtime['resolveWorkspaceSelector']).toHaveBeenCalledWith(`id:${WORKSPACE}`)
+    expect(runtime['resolveWorkspaceSelector']).not.toHaveBeenCalled()
     expect(readFile).toHaveBeenCalledWith(
-      request,
-      { workspacePath: '/workspace', wslDistro: 'Ubuntu' },
-      controller.signal
+      { path: '/tmp/image' },
+      { workspacePath: null },
+      undefined
     )
   })
-
-  it.each([null, 'Ubuntu'])(
-    'reads floating-terminal temporary files in namespace %s',
-    async (distro) => {
-      const { runtime, handle } = fixture(PTY, null, FLOATING_TERMINAL_WORKTREE_ID)
-      runtime['resolveWorkspaceSelector'] = vi
-        .fn()
-        .mockRejectedValue(new Error('selector_not_found'))
-      if (distro) {
-        runtime.preparePtyExecutionContext(PTY, distro)
-      }
-      expect(await runtime.readKittyFile(handle, { path: '/tmp/image' })).toEqual({
-        base64: 'aW1hZ2U='
-      })
-      expect(runtime['resolveWorkspaceSelector']).not.toHaveBeenCalled()
-      expect(readFile).toHaveBeenCalledWith(
-        { path: '/tmp/image' },
-        { workspacePath: null, wslDistro: distro },
-        undefined
-      )
-    }
-  )
 
   it('does not treat an unresolved project as a floating terminal', async () => {
     const { runtime, handle } = fixture()

@@ -1,10 +1,8 @@
 // Test-only: host-lane parity cases whose caller already built the launch (row 8, run verbatim),
 // or sends a paired host its intent (row 7) or a model pick (row 4).
-import { POSIX_PATH, WIN_PATH } from '../../shared/launch-parity-window-cases.test-fixture'
+import { POSIX_PATH } from '../../shared/launch-parity-window-cases.test-fixture'
 import {
   AGENT_PHONE,
-  CMD,
-  CMD_EXE,
   HOST_LEAF_ID,
   HOST_TAB_ID,
   repo,
@@ -14,7 +12,7 @@ import {
   type HostProviderFacts
 } from './pty-launch-parity-host.test-cases'
 
-// A window-built codex startup quoted for a Windows cmd.exe client; the host must not re-quote it.
+// A window-built codex startup; the host must not re-quote it.
 const CLIENT_CODEX = 'codex "--dangerously-bypass-approvals-and-sandbox"'
 const CALLER_ENV = { CUSTOM_FLAG: '1' }
 const NEW_WORKSPACE = {
@@ -71,7 +69,6 @@ const PAIRED_TAB_CASES: [string, Record<string, unknown>, HostProviderFacts][] =
 // createAgentSession plans with the host planner. main today types every prompt on the line,
 // even one too long for that planner's carry rule, and starts a stdin-prompt agent clean.
 const LONG_PROMPT = 'review the change on this branch and list what breaks. '.repeat(10).trim()
-const POWERSHELL = { shellOverride: 'powershell.exe', terminalWindowsWslDistro: null }
 type PairedPlanCase = {
   name: string
   os: NodeJS.Platform
@@ -93,22 +90,12 @@ const PAIRED_PLAN_CASES: PairedPlanCase[] = [
     agent: 'aider',
     prompt: 'fix it',
     provider: { command: "aider '--yes-always'", ...ZSH }
-  },
-  {
-    name: 'claude prompt, Windows PowerShell',
-    os: 'win32',
-    agent: 'claude',
-    prompt: "Bob's fix",
-    provider: {
-      command: `claude '--dangerously-skip-permissions' '--' 'Bob''s fix'`,
-      ...POWERSHELL
-    }
   }
 ]
 
 export const CALLER_LAUNCH_CASES: HostLaunchCase[] = [
   ...PAIRED_PLAN_CASES.map((c): HostLaunchCase => {
-    const path = c.os === 'win32' ? WIN_PATH : PAIRED_TAB_PATH
+    const path = PAIRED_TAB_PATH
     return {
       name: `paired agent session: ${c.name}`,
       row: '7',
@@ -179,31 +166,24 @@ export const CALLER_LAUNCH_CASES: HostLaunchCase[] = [
     phone: { ...AGENT_PHONE, launchAgent: 'codex' }
   },
   // C2 keeps model validation on the host while moving the spawn to the pane; the command must survive.
-  ...(
-    [
-      ['macOS repo', 'darwin', POSIX_PATH, "opencode '--standalone'", ZSH],
-      ['Windows C: repo', 'win32', WIN_PATH, 'opencode "--standalone"', CMD_EXE]
-    ] as const
-  ).map(([where, os, path, command, shell]): HostLaunchCase => ({
-    name: `OpenCode model pick, ${where}`,
+  {
+    name: 'OpenCode model pick, macOS repo',
     row: '4',
-    os,
-    workspace: repo(path),
-    settings: CMD,
+    os: 'darwin',
+    workspace: repo(POSIX_PATH),
     // spawnIpcPty's terminal.createAgentSession for a seeded model-pick pane.
     call: rpc('terminal.createAgentSession', {
-      worktree: `id:repo-1::${path}`,
+      worktree: `id:repo-1::${POSIX_PATH}`,
       agent: 'opencode',
       launchPreferences: { model: OPENCODE_MODEL },
-      startupCwd: path,
+      startupCwd: POSIX_PATH,
       placement: { tabId: HOST_TAB_ID, leafId: HOST_LEAF_ID },
       presentation: 'background',
-      // A local Windows ConPTY pane withholds kitty.
-      ...(path === WIN_PATH ? {} : { terminalKittyKeyboardProtocol: true })
+      terminalKittyKeyboardProtocol: true
     }),
-    provider: { command, ...shell },
+    provider: { command: "opencode '--standalone'", ...ZSH },
     // main today: the pane's own launch_source never reaches the host.
     telemetry: { agent_kind: 'opencode', launch_source: 'unknown', request_kind: 'new' },
     phone: { title: 'Terminal', launchAgent: 'opencode', isActive: false }
-  }))
+  }
 ]

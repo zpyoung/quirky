@@ -33,7 +33,7 @@ describe('pinned Node runtime download', () => {
     const globalFetch = vi.spyOn(globalThis, 'fetch')
     setMainHttpClient({ fetch, proxySession: () => null })
 
-    // The deploy paths (SSH, WSL host, Windows host) all call it with only a signal.
+    // The deploy paths (SSH and local host) all call it with only a signal.
     const cached = await materializeNodeRuntimeArchive(TARGET, join(root, 'cache'), {})
 
     expect(cached.endsWith(originalAsset.archive)).toBe(true)

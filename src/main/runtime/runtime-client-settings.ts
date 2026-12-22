@@ -205,7 +205,7 @@ export class RuntimeClientSettingsController {
     const applySettings = store.updateSettings.bind(store)
     const committed = await store.runDurableMutation(() => {
       const before = store.getSettings()
-      const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
+      const updates = agentLaunchSettingsMutationUpdates(before, mutation)
       applySettings(updates, { notifyListeners: true })
       const applied = store.getSettings()
       return {

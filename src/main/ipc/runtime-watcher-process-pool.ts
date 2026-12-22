@@ -265,7 +265,7 @@ export class RuntimeWatcherProcessPool {
     slot.retired = true
     this.activeSlots.delete(slot)
     // Why: a replacement cannot safely reacquire a root while the failed child
-    // may still own its native watcher handle (notably on Windows).
+    // may still own its native watcher handle.
     this.predecessorBarriers.retain(slot.roots, error)
     for (const root of slot.roots) {
       if (this.assignments.get(root)?.slot === slot) {

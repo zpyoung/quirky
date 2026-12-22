@@ -1,6 +1,5 @@
+import { basename } from 'node:path'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
-import { sessionFileExecutionNamespace } from '../../shared/ai-vault-scope-cwd-match'
-export { sessionFileExecutionNamespace } from '../../shared/ai-vault-scope-cwd-match'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
 import { sessionSortTime } from './session-scanner-accumulator'
@@ -14,12 +13,6 @@ import { sessionSortTime } from './session-scanner-accumulator'
 // bridge and backfill preserve the name, but the name alone is not identity:
 // pre-parse dedup also requires a shared inode and post-parse requires the id.
 const CODEX_ROLLOUT_FILE_NAME_PATTERN = /^rollout-.+\.jsonl$/
-
-// Why: not node:path.basename — a posix host scans remote/WSL win32 paths, so
-// separators must be handled independently of the local platform.
-function lastPathSegment(filePath: string): string {
-  return filePath.split(/[\\/]/).at(-1) ?? ''
-}
 
 /** Returns a pre-parse alias key only when metadata proves a shared hardlink. */
 export function codexRolloutHardlinkIdentity(file: {
@@ -49,7 +42,7 @@ export function codexRolloutHardlinkIdentity(file: {
  * Host real home (null) is canonical: after the real-home flip the managed
  * home's auth.json is no longer refreshed, so resume must not stamp it. The
  * Quirky managed runtime home and each per-account self-contained home
- * (codex-accounts/<id>/home) beat other homes (WSL/remote real homes, custom
+ * (codex-accounts/<id>/home) beat other homes (remote real homes, custom
  * CODEX_HOMEs) because those are the roots codex actually refreshes for their
  * lane — the shared runtime home for the managed mirror, and the per-account
  * home once a managed account launches directly against it.
@@ -58,7 +51,7 @@ function codexSessionRootRank(codexHome: string | null): number {
   if (codexHome === null) {
     return 0
   }
-  const segments = codexHome.split(/[\\/]/).filter(Boolean)
+  const segments = codexHome.split('/').filter(Boolean)
   const isSharedRuntimeHome = segments.at(-2) === 'codex-runtime-home' && segments.at(-1) === 'home'
   const isPerAccountManagedHome = segments.at(-3) === 'codex-accounts' && segments.at(-1) === 'home'
   return isSharedRuntimeHome || isPerAccountManagedHome ? 1 : 2
@@ -84,7 +77,7 @@ export function dedupeCodexRolloutFileAliases<T>(
       continue
     }
     const filePath = accessors.getFilePath(candidate)
-    const fileName = lastPathSegment(filePath)
+    const fileName = basename(filePath)
     if (!CODEX_ROLLOUT_FILE_NAME_PATTERN.test(fileName)) {
       continue
     }
@@ -92,7 +85,7 @@ export function dedupeCodexRolloutFileAliases<T>(
     if (!hardlinkIdentity) {
       continue
     }
-    const aliasKey = `${sessionFileExecutionNamespace(filePath)}\0${fileName}\0${hardlinkIdentity}`
+    const aliasKey = `${fileName}\0${hardlinkIdentity}`
     const rank = codexSessionRootRank(accessors.getCodexHome(candidate))
     const best = bestByAlias.get(aliasKey)
     if (!best || rank < best.rank || (rank === best.rank && filePath < best.filePath)) {
@@ -103,14 +96,12 @@ export function dedupeCodexRolloutFileAliases<T>(
     if (!accessors.isCodex(candidate)) {
       return true
     }
-    const fileName = lastPathSegment(accessors.getFilePath(candidate))
+    const fileName = basename(accessors.getFilePath(candidate))
     const hardlinkIdentity = accessors.getHardlinkIdentity(candidate)
     if (!hardlinkIdentity) {
       return true
     }
-    const best = bestByAlias.get(
-      `${sessionFileExecutionNamespace(accessors.getFilePath(candidate))}\0${fileName}\0${hardlinkIdentity}`
-    )
+    const best = bestByAlias.get(`${fileName}\0${hardlinkIdentity}`)
     return !best || best.candidate === candidate
   })
 }
@@ -131,8 +122,7 @@ export async function dedupeCodexRolloutAliases<T>(
   return dedupeCodexRolloutCopyAliases(hardlinkDeduped, accessors, readSessionMetaId, signal)
 }
 
-// Matches the scan's own parse batch width. UNC candidates are additionally
-// serialized by the WSL transcript gate, so this only widens native reads.
+// Matches the scan's own parse batch width.
 const COPY_PROOF_READ_CONCURRENCY = 8
 
 /**
@@ -156,16 +146,15 @@ export async function dedupeCodexRolloutCopyAliases<T>(
       continue
     }
     const filePath = accessors.getFilePath(candidate)
-    const fileName = lastPathSegment(filePath)
+    const fileName = basename(filePath)
     if (!CODEX_ROLLOUT_FILE_NAME_PATTERN.test(fileName)) {
       continue
     }
-    const key = `${sessionFileExecutionNamespace(filePath)}\0${fileName}`
-    const group = groups.get(key)
+    const group = groups.get(fileName)
     if (group) {
       group.push(candidate)
     } else {
-      groups.set(key, [candidate])
+      groups.set(fileName, [candidate])
     }
   }
 
@@ -220,11 +209,11 @@ export function codexSessionAliasKey(session: AiVaultSession): string | null {
   if (session.agent !== 'codex') {
     return null
   }
-  const fileName = lastPathSegment(session.filePath)
+  const fileName = basename(session.filePath)
   if (!CODEX_ROLLOUT_FILE_NAME_PATTERN.test(fileName)) {
     return null
   }
-  return `${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}\0${fileName}`
+  return `${session.executionHostId}\0${session.sessionId}\0${fileName}`
 }
 
 export function codexSessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boolean {

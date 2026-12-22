@@ -64,9 +64,9 @@ describe('dispatchWorkItem', () => {
       { repoPath: '/r', number: 42, type: 'pr' },
       { path: '/r', connectionId: null, issueSourcePreference: 'origin' },
       fn,
-      { wslDistro: 'Ubuntu' }
+      {}
     )
-    expect(fn).toHaveBeenCalledWith('/r', 42, 'pr', null, { wslDistro: 'Ubuntu' }, 'origin')
+    expect(fn).toHaveBeenCalledWith('/r', 42, 'pr', null, {}, 'origin')
   })
 
   it('leaves upstream and auto preferences on the multi-candidate probe', async () => {

@@ -1,6 +1,5 @@
 /**
- * How long a transient wedge takes to drain — the Windows update-relaunch AV/disk-pressure shape
- * #8697 measured. The grace exists to adopt that daemon *with* its live sessions instead of
+ * How long a transient disk-pressure wedge takes to drain, as #8697 measured. The grace exists to adopt that daemon *with* its live sessions instead of
  * killing them, so the recovery budget has to outlast this.
  *
  * Note this is the drain estimate, not the grace #8697 shipped: its merged second commit

@@ -12,25 +12,14 @@ export function TerminalProcessExitOverlay({
   onRestart: () => void
   onClose: () => void
 }): React.JSX.Element {
-  const capacityError = processExit.reason === 'git-bash-console-capacity'
-  const title = capacityError
-    ? translate(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityTitle',
-        'Git Bash console limit reached'
-      )
-    : translate(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.failedTitle',
-        'Terminal exited'
-      )
-  const detail = capacityError
-    ? translate(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityDetail',
-        'Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.'
-      )
-    : translate(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.failedDetail',
-        'The shell process ended with exit code {{code}}. Its output is preserved.'
-      ).replace('{{code}}', String(processExit.exitCode))
+  const title = translate(
+    'auto.components.terminal.pane.TerminalProcessExitOverlay.failedTitle',
+    'Terminal exited'
+  )
+  const detail = translate(
+    'auto.components.terminal.pane.TerminalProcessExitOverlay.failedDetail',
+    'The shell process ended with exit code {{code}}. Its output is preserved.'
+  ).replace('{{code}}', String(processExit.exitCode))
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center p-4">

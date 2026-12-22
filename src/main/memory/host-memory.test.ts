@@ -96,18 +96,6 @@ describe('host memory', () => {
       memoryUsagePercent: 50
     })
   })
-
-  it('uses the bounded Node value on Windows', async () => {
-    vi.spyOn(os, 'platform').mockReturnValue('win32')
-    const { collectHostMemory } = await loadHostMemory()
-
-    const host = await collectHostMemory()
-
-    expect(host.availableMemory).toBe(100)
-    expect(host.availableMemorySource).toBe('free-memory')
-    expect(runProcessMock).not.toHaveBeenCalled()
-    expect(readFileMock).not.toHaveBeenCalled()
-  })
 })
 
 describe('host availability parsers', () => {

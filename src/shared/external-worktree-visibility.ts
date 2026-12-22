@@ -1,4 +1,4 @@
-import { normalizeRuntimePathSeparators } from './cross-platform-path'
+import { collapseRuntimePathSlashes } from './cross-platform-path'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
@@ -10,7 +10,7 @@ export const EXTERNAL_WORKTREE_VISIBILITY_ROLLOUT_AT = Date.UTC(2026, 4, 23)
 export const UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH = 'Unknown location'
 
 function trimRuntimePathTrailingSlash(value: string): string {
-  if (value === '/' || /^[A-Za-z]:\/$/.test(value)) {
+  if (value === '/') {
     return value
   }
   return value.replace(/\/+$/, '')
@@ -20,19 +20,9 @@ export function getExternalWorktreeParentPath(worktreePath: string | undefined):
   if (!worktreePath) {
     return UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH
   }
-  const normalized = trimRuntimePathTrailingSlash(normalizeRuntimePathSeparators(worktreePath))
+  const normalized = trimRuntimePathTrailingSlash(collapseRuntimePathSlashes(worktreePath))
   if (!normalized) {
     return UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH
-  }
-  if (normalized.startsWith('//')) {
-    const parts = normalized.slice(2).split('/').filter(Boolean)
-    if (parts.length < 2) {
-      return UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH
-    }
-    if (parts.length === 2) {
-      return `//${parts[0]}/${parts[1]}`
-    }
-    return `//${parts.slice(0, -1).join('/')}`
   }
   const lastSeparatorIndex = normalized.lastIndexOf('/')
   if (lastSeparatorIndex === -1) {
@@ -40,12 +30,6 @@ export function getExternalWorktreeParentPath(worktreePath: string | undefined):
   }
   if (lastSeparatorIndex === 0) {
     return '/'
-  }
-  if (/^[A-Za-z]:\/$/.test(normalized)) {
-    return normalized
-  }
-  if (/^[A-Za-z]:\/[^/]+$/.test(normalized)) {
-    return `${normalized.slice(0, 2)}/`
   }
   return normalized.slice(0, lastSeparatorIndex)
 }

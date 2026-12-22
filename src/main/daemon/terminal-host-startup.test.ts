@@ -34,12 +34,11 @@ describe('TerminalHost startup command terminator', () => {
   })
 
   it.each([
-    ['win32', 'claude', 'claude\r'],
     ['darwin', 'claude', 'claude\r'],
     ['linux', 'claude', 'claude\r'],
-    ['win32', 'claude\r', 'claude\r'],
+    ['linux', 'claude\r', 'claude\r'],
     ['darwin', 'claude\n', 'claude\r'],
-    ['win32', 'claude\r\n', 'claude\r']
+    ['linux', 'claude\r\n', 'claude\r']
   ])('submits startup with correct terminator on %s', async (platform, cmd, sent) => {
     Object.defineProperty(process, 'platform', { value: platform })
     await host.createOrAttach({

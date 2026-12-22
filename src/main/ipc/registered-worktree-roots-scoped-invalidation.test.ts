@@ -14,10 +14,6 @@ vi.mock('./worktree-logic', () => ({
   computeWorkspaceRoot: vi.fn(),
   getWorktreePathSettings: vi.fn()
 }))
-vi.mock('../project-runtime-git-options', () => ({
-  getWorktreeMirrorDistroForRuntime: vi.fn(),
-  resolveLocalProjectRuntimesForRepos: vi.fn()
-}))
 import {
   invalidateAuthorizedRootsCache,
   rebuildAuthorizedRootsCache

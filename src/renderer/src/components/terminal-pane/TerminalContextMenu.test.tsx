@@ -132,16 +132,13 @@ describe('TerminalContextMenu', () => {
   })
 
   // Why: revealing a terminal file link lives in its click popover, not the right-click menu.
-  it.each(['Macintosh', 'Windows NT 10.0', 'Linux'])(
-    'offers no file-manager reveal item on %s',
-    (userAgent) => {
-      vi.stubGlobal('navigator', { userAgent })
-      renderMenu()
-      const labels = items.list.map((item) => childrenText(item.children))
-      expect(labels.length).toBeGreaterThan(0)
-      expect(labels.some((label) => /Reveal in|Open Containing Folder/.test(label))).toBe(false)
-    }
-  )
+  it.each(['Macintosh', 'Linux'])('offers no file-manager reveal item on %s', (userAgent) => {
+    vi.stubGlobal('navigator', { userAgent })
+    renderMenu()
+    const labels = items.list.map((item) => childrenText(item.children))
+    expect(labels.length).toBeGreaterThan(0)
+    expect(labels.some((label) => /Reveal in|Open Containing Folder/.test(label))).toBe(false)
+  })
 
   it('renders a "Copy Context" item that triggers onCopyAgentSessionContext (issue #5020)', () => {
     const onCopyAgentSessionContext = vi.fn()
@@ -213,27 +210,6 @@ describe('TerminalContextMenu', () => {
     expect(
       items.list.some((candidate) => childrenText(candidate.children) === 'Copy Session ID')
     ).toBe(false)
-  })
-
-  it('shows one shortcut per terminal menu action on Windows', () => {
-    vi.stubGlobal('navigator', {
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-    })
-    const keybindings = {
-      'terminal.copySelection': ['Ctrl+Shift+C', 'Ctrl+Insert', 'Ctrl+C'],
-      'terminal.selectAll': ['Ctrl+Shift+A'],
-      'terminal.splitRight': ['Mod+Shift+D', 'Alt+Shift+Right'],
-      'terminal.splitDown': ['Alt+Shift+D', 'Mod+Shift+Minus']
-    } satisfies KeybindingOverrides
-
-    renderMenu({ keybindings })
-
-    expect(shortcuts.list).toContain('Ctrl+Shift+C')
-    expect(shortcuts.list).toContain('Ctrl+Shift+A')
-    expect(shortcuts.list).toContain('Ctrl+V')
-    expect(shortcuts.list).toContain('Ctrl+Shift+D')
-    expect(shortcuts.list).toContain('Alt+Shift+D')
-    expect(shortcuts.list.some((shortcut) => shortcut.includes(','))).toBe(false)
   })
 
   it('labels commands and add actions by their owning host', () => {

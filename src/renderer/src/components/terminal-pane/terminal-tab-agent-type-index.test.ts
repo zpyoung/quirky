@@ -91,10 +91,5 @@ describe('createTerminalTabAgentTypeSelector', () => {
         'tab-1:leaf-a': { ...foreground['tab-1:leaf-a'], shellForeground: true }
       })
     ).toEqual({})
-    expect(
-      select({}, 'tab-1', {
-        'tab-1:leaf-a': { ...foreground['tab-1:leaf-a'], routingRevoked: true }
-      })
-    ).toEqual({})
   })
 })

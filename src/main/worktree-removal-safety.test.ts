@@ -165,21 +165,6 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
     ).resolves.toBe(true)
   })
 
-  it('preserves forward-slash UNC roots when probing linked worktree .git files', async () => {
-    await expect(
-      canSafelyRemoveOrphanedWorktreeDirectory(
-        '//Server/Share/orphan',
-        '//Server/Repo',
-        CLIENT_REMOVAL_HOME,
-        makeStatPath(['\\\\Server\\Share\\orphan\\.git'], ['\\\\Server\\Repo\\.git']),
-        makeReadPath([
-          ['\\\\Server\\Share\\orphan\\.git', 'gitdir: //Server/Repo/.git/worktrees/orphan\n'],
-          ['\\\\Server\\Repo\\.git\\worktrees\\orphan\\gitdir', '//Server/Share/orphan/.git\n']
-        ])
-      )
-    ).resolves.toBe(true)
-  })
-
   it('rejects a plain .git directory for unregistered cleanup', async () => {
     const readPath = vi.fn()
 
@@ -229,7 +214,7 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
   })
 
   it('rejects POSIX admin backlinks that differ only by case', async () => {
-    await withProcessPlatform('win32', async () => {
+    await withProcessPlatform('linux', async () => {
       await expect(
         canSafelyRemoveOrphanedWorktreeDirectory(
           '/workspaces/reused',
@@ -350,16 +335,12 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
 
 describe('isDangerousWorktreeRemovalPath on an execution host', () => {
   // #18275: these verdicts are about the machine that runs the delete. The
-  // client home is `homedir()` here — a macOS/Linux path that recognises none
-  // of the Windows rows, and must not be what decides them either way.
+  // client home is `homedir()` here, and must not be what decides them either way.
   it.each([
     ['/Users', '/opt/src', true],
     ['/Users/alice', '/opt/src', true],
     ['/home/alice', '/opt/src', true],
-    ['/home/alice/wt/foo', '/opt/src', false],
-    ['C:\\Users\\bob', 'C:\\src\\repo', true],
-    ['C:\\Users', 'C:\\src\\repo', true],
-    ['C:\\Users\\bob\\wt\\foo', 'C:\\src\\repo', false]
+    ['/home/alice/wt/foo', '/opt/src', false]
   ])('%s under %s -> dangerous=%s', (worktreePath, repoPath, expected) => {
     // `/var/empty` is a resolved host home that matches no row, so each verdict comes from the
     // path rules alone — the same verdicts the client authority reaches.
@@ -417,9 +398,7 @@ describe('isDangerousWorktreeRemovalPath on an execution host', () => {
     ).toBe(true)
   })
 
-  it('recognises a POSIX home when the repo path drags the pair into win32 path ops', () => {
-    // `getPathOps` reads both paths, so a `//`-rooted repo path put `/home/alice` under
-    // Windows-only shape rules and the last guard on a recursive delete stopped matching.
+  it('recognises a home directory when the repo path is `//`-rooted', () => {
     expect(
       isDangerousWorktreeRemovalPath(
         '/home/alice',
@@ -448,31 +427,19 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory on an execution host', () => 
   // A proven-orphan .git file is exactly the state that unlocks the recursive
   // delete, so the home guard is the only thing left standing in front of it.
   const provenOrphan = {
-    statPath: makeStatPath(['C:\\Users\\bob\\.git'], ['C:\\src\\repo\\.git']),
+    statPath: makeStatPath(['/srv/homes/bob/.git'], ['/opt/src/repo/.git']),
     readPath: makeReadPath([
-      ['C:\\Users\\bob\\.git', 'gitdir: C:\\src\\repo\\.git\\worktrees\\bob\n'],
-      ['C:\\src\\repo\\.git\\worktrees\\bob\\gitdir', 'C:\\Users\\bob\\.git\n']
+      ['/srv/homes/bob/.git', 'gitdir: /opt/src/repo/.git/worktrees/bob\n'],
+      ['/opt/src/repo/.git/worktrees/bob/gitdir', '/srv/homes/bob/.git\n']
     ])
   }
 
-  it("refuses the Windows host's home directory from a POSIX client", async () => {
+  it("refuses the execution host's own home directory", async () => {
     await expect(
       canSafelyRemoveOrphanedWorktreeDirectory(
-        'C:\\Users\\bob',
-        'C:\\src\\repo',
-        executionHostRemovalHome('C:\\Users\\bob'),
-        provenOrphan.statPath,
-        provenOrphan.readPath
-      )
-    ).resolves.toBe(false)
-  })
-
-  it("refuses the Windows host's home directory even when the host reported nothing", async () => {
-    await expect(
-      canSafelyRemoveOrphanedWorktreeDirectory(
-        'C:\\Users\\bob',
-        'C:\\src\\repo',
-        executionHostRemovalHome(null),
+        '/srv/homes/bob',
+        '/opt/src/repo',
+        executionHostRemovalHome('/srv/homes/bob'),
         provenOrphan.statPath,
         provenOrphan.readPath
       )
@@ -482,16 +449,13 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory on an execution host', () => 
   it('still removes a proven orphan under that same host home', async () => {
     await expect(
       canSafelyRemoveOrphanedWorktreeDirectory(
-        'C:\\Users\\bob\\wt\\feature',
-        'C:\\src\\repo',
-        executionHostRemovalHome('C:\\Users\\bob'),
-        makeStatPath(['C:\\Users\\bob\\wt\\feature\\.git'], ['C:\\src\\repo\\.git']),
+        '/srv/homes/bob/wt/feature',
+        '/opt/src/repo',
+        executionHostRemovalHome('/srv/homes/bob'),
+        makeStatPath(['/srv/homes/bob/wt/feature/.git'], ['/opt/src/repo/.git']),
         makeReadPath([
-          [
-            'C:\\Users\\bob\\wt\\feature\\.git',
-            'gitdir: C:\\src\\repo\\.git\\worktrees\\feature\n'
-          ],
-          ['C:\\src\\repo\\.git\\worktrees\\feature\\gitdir', 'C:\\Users\\bob\\wt\\feature\\.git\n']
+          ['/srv/homes/bob/wt/feature/.git', 'gitdir: /opt/src/repo/.git/worktrees/feature\n'],
+          ['/opt/src/repo/.git/worktrees/feature/gitdir', '/srv/homes/bob/wt/feature/.git\n']
         ])
       )
     ).resolves.toBe(true)

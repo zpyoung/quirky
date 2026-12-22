@@ -1,7 +1,7 @@
+import { removeTreeSync } from '../../src/shared/tree-removal'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { removeTreeSync } from '../../src/shared/windows-transient-lock-removal.ts'
 
 import {
   mkTempProject,
@@ -167,13 +167,13 @@ describe('rebuild-native-deps Electron install fallback', () => {
     const projectDir = mkTempProject()
 
     try {
-      writeFakeUsableElectronPackage(projectDir, { platform: 'linux' })
+      writeFakeUsableElectronPackage(projectDir)
       writeFakeElectronGet(projectDir, { logTargetBeforeInstall: true })
       writeFakeElectronRebuild(projectDir)
 
       const result = runRebuildScript(
         projectDir,
-        { ELECTRON_INSTALL_PLATFORM: 'win32', ELECTRON_INSTALL_ARCH: 'arm64' },
+        { ELECTRON_INSTALL_PLATFORM: 'darwin', ELECTRON_INSTALL_ARCH: 'arm64' },
         ['--platform=linux', '--arch=x64', '--force']
       )
 
@@ -194,16 +194,16 @@ describe('rebuild-native-deps Electron install fallback', () => {
       writeFakeElectronRebuild(projectDir)
 
       const result = runRebuildScript(projectDir, {
-        ELECTRON_INSTALL_PLATFORM: 'win32',
+        ELECTRON_INSTALL_PLATFORM: 'linux',
         ELECTRON_INSTALL_ARCH: 'arm64'
       })
 
       expect(result.status, result.stderr).toBe(0)
       expect(readFileSync(join(projectDir, 'electron-get.log'), 'utf8')).toContain(
-        'platform=win32 arch=arm64'
+        'platform=linux arch=arm64'
       )
       expect(readFileSync(join(projectDir, 'node_modules/electron/path.txt'), 'utf8')).toBe(
-        'electron.exe'
+        'electron'
       )
     } finally {
       removeTreeSync(projectDir)

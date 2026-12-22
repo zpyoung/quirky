@@ -95,7 +95,7 @@ export function createBotPRServices(
       const registered = store.getRepos().find((entry) => entry.id === repo.id)
       if (registered !== undefined) {
         enqueuePRRefresh(
-          applyRegisteredRepoToPRRefreshCandidate(store, registered, candidate),
+          applyRegisteredRepoToPRRefreshCandidate(registered, candidate),
           'watched',
           20
         )

@@ -146,17 +146,6 @@ describe('restored status dead-terminal sweep', () => {
     }
   )
 
-  it('retires a WSL pane, whose PTY lives in the local provider', async () => {
-    const server = await restartWith([{ connectionId: 'wsl:Ubuntu' }])
-    try {
-      expect(await sweepWith(server)).toBe(1)
-
-      expect(paneState(server)).toBe('missing')
-    } finally {
-      server.stop()
-    }
-  })
-
   it('retires a Claude pane held open by restored subagents so a later turn there settles', async () => {
     const server = await restartWith([{ subagents: [WORKING_CHILD] }])
     try {

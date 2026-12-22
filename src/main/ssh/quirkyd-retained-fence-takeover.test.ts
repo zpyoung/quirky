@@ -26,7 +26,7 @@ async function sh(command: string): Promise<string> {
 
 // BUG-17: a recovery that took a fence over, failed and retained it left a fresh lock behind, so
 // every later recovery read "still fresh" and the host could never be recovered.
-describe.skipIf(process.platform === 'win32')('a retained activation fence', () => {
+describe.skipIf(false)('a retained activation fence', () => {
   it('stays fresh to stale takeover until its holder marks it ownerless', async () => {
     const root = mkdtempSync(join(tmpdir(), 'quirkyd-fence-'))
     roots.push(root)
@@ -35,7 +35,7 @@ describe.skipIf(process.platform === 'win32')('a retained activation fence', () 
     const steal = tryStealInstallLockCommand(host, lockDir, INSTALL_LOCK_STALE_SECONDS)
 
     expect(await sh(steal)).toBe('BUSY')
-    await sh(orphanInstallLockCommand(host, lockDir))
+    await sh(orphanInstallLockCommand(lockDir))
     expect(await sh(steal)).toMatch(/OK$/u)
   })
 })

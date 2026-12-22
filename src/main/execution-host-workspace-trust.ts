@@ -22,7 +22,7 @@ import { agentTrustPlanService } from './local-modules/services/agent-trust-plan
 
 /**
  * What the host that runs the agent knows about where that agent reads trust. Relay-safe:
- * main describes this machine or a WSL guest, the SSH relay describes its own host.
+ * main describes this machine, the SSH relay describes its own host.
  */
 export type WorkspaceTrustHost = {
   /** Homes the agent may read trust under; with none known, an agent that inherits trust writes nothing. */
@@ -42,7 +42,7 @@ export type WorkspaceTrustHost = {
 export function launchedAgentHome(
   launchEnv: Record<string, string | undefined> | undefined
 ): string {
-  return (process.platform === 'win32' ? launchEnv?.USERPROFILE : launchEnv?.HOME) || homedir()
+  return launchEnv?.HOME || homedir()
 }
 
 /**

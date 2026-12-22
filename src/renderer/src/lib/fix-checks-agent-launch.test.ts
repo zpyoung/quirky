@@ -264,7 +264,7 @@ describe('startFixChecksAgent', () => {
     )
   })
 
-  it("plans a Linux server's launch for that server from a Windows client (#27971)", async () => {
+  it("plans a Linux server's launch for that server from a desktop client (#27971)", async () => {
     mocks.resolveRepoWorktreeLaunchPlatform.mockReturnValue('linux')
     const { startFixChecksAgent } = await import('./fix-checks-agent-launch')
 

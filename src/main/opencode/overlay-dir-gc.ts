@@ -35,7 +35,7 @@ export type OpenCodeDirGcResult = {
 
 function normalized(path: string): string {
   const absolute = resolve(path)
-  return process.platform === 'win32' ? absolute.toLowerCase() : absolute
+  return absolute
 }
 
 function isReferenced(directory: string, references: ReadonlySet<string>): boolean {

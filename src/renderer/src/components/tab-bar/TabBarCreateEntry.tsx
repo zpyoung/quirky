@@ -22,7 +22,6 @@ import { useTabEntryMenuReturnFocus } from './use-tab-entry-menu-return-focus'
 import { activateOpenTabSearchResult } from './open-tab-selection-routing'
 import { useTabCreateEntrySearchResults } from './use-tab-create-entry-search-results'
 import { DEFAULT_SEARCH_ENGINE } from '../../../../shared/browser-url'
-import { getRendererAppPlatform } from '@/lib/renderer-app-platform'
 import { useAppStore } from '@/store'
 import { isQuickOpenQueryTooLarge } from '../quick-open-search'
 import { parseForcedSearchQuery } from './tab-create-entry-forced-search'
@@ -90,12 +89,6 @@ function TabBarCreateEntrySession({
     [shouldResolveAbsolutePaths, worktreeId]
   )
   const allowAbsolutePaths = useAppStore(allowAbsolutePathsSelector)
-  // Why the worktree path: editor↔file dedupe folds case by the worktree's
-  // filesystem, which a Windows client's own platform does not describe.
-  const worktreePath = useAppStore((state) =>
-    menuOpen ? (state.getKnownWorktreeById(worktreeId)?.path ?? null) : null
-  )
-  const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
   const searchEngine = useAppStore(
     (state) => state.browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
   )
@@ -119,27 +112,16 @@ function TabBarCreateEntrySession({
     const entryOptions = dropFileEntriesCoveredByTabResults(
       getTabEntryOptions(query, fileList, 4, {
         allowAbsolutePaths,
-        localPlatform,
         searchEngine
       }),
-      tabResults,
-      worktreePath
+      tabResults
     )
     if (matchingMenuOptions.length === 0) {
       return entryOptions
     }
     // Why: a matched create-menu action should win over a generic new-file fallback.
     return entryOptions.filter((option) => option.classification.kind !== 'new-file')
-  }, [
-    allowAbsolutePaths,
-    fileList,
-    localPlatform,
-    matchingMenuOptions.length,
-    query,
-    searchEngine,
-    tabResults,
-    worktreePath
-  ])
+  }, [allowAbsolutePaths, fileList, matchingMenuOptions.length, query, searchEngine, tabResults])
   const historyRows = useOmniboxBrowserHistory({
     enabled: menuOpen && !terminalQueryMode,
     query,

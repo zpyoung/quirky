@@ -1,8 +1,7 @@
-import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
+import { resolve, relative, isAbsolute, posix, sep } from 'node:path'
 import type { GlobalSettings, QuirkyWorkspaceLayout } from '../../shared/global-settings-types'
 import type { Repo } from '../../shared/repo-types'
-import { isWindowsAbsolutePathLike, resolveRuntimePath } from '../../shared/cross-platform-path'
-import { resolveWslRepoWorktreeBasePath } from '../../shared/wsl-paths'
+import { resolveRuntimePath } from '../../shared/cross-platform-path'
 import { splitWorktreeId } from '../../shared/worktree/id'
 import {
   replaceKnownEmojiWithShortcodes,
@@ -13,12 +12,7 @@ import { foldLatinAccents } from '../../shared/latin-accent-folding'
 
 setEmojiShortcodeDatasetLoader(requireEmojiShortcodeDataset)
 
-type WorktreePathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'> & {
-  /** Distro to mirror the workspace root into when the repo itself sits on a
-   *  Windows drive but this project's git runs in WSL. Omitted = today's
-   *  placement, so any caller that cannot resolve the runtime is unaffected. */
-  wslMirrorDistro?: string
-}
+type WorktreePathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'> & {}
 type WorktreeBasePathRepo = Pick<Repo, 'path' | 'worktreeBasePath'>
 
 /**
@@ -91,13 +85,6 @@ export function ensurePathWithinWorkspace(targetPath: string, workspaceDir: stri
 
 /**
  * Compute the filesystem path where the worktree directory will be created.
- *
- * Why WSL special case: when the repo lives on a WSL filesystem, worktrees
- * must also live on the WSL filesystem. Creating them on the Windows side
- * (/mnt/c/...) would be extremely slow due to cross-filesystem I/O and
- * the terminal would open a Windows shell instead of WSL. We mirror the
- * Windows workspace layout inside ~/quirky/workspaces on the WSL filesystem
- * (e.g. \\wsl.localhost\Ubuntu\home\user\quirky\workspaces\repo\feature).
  */
 export function computeWorktreePath(
   sanitizedName: string,
@@ -121,12 +108,11 @@ function computeWorktreePathFromWorkspaceRoot(
   workspaceRoot: string,
   nestWorkspaces: boolean
 ): string {
-  const pathOps = getRuntimePathOps(repoPath, workspaceRoot)
   if (nestWorkspaces) {
-    const repoName = pathOps.basename(repoPath).replace(/\.git$/, '')
-    return pathOps.join(workspaceRoot, repoName, sanitizedName)
+    const repoName = posix.basename(repoPath).replace(/\.git$/, '')
+    return posix.join(workspaceRoot, repoName, sanitizedName)
   }
-  return pathOps.join(workspaceRoot, sanitizedName)
+  return posix.join(workspaceRoot, sanitizedName)
 }
 
 /** Async twin of computeWorktreePath; returns the same result. */
@@ -146,15 +132,12 @@ export async function computeWorktreePathAsync(
 /** Async twin of computeWorkspaceRoot; returns the same result. */
 export async function computeWorkspaceRootAsync(
   repoPath: string,
-  settings: { workspaceDir: string; wslMirrorDistro?: string }
+  settings: { workspaceDir: string }
 ): Promise<string> {
   return computeWorkspaceRoot(repoPath, settings)
 }
 
-export function computeWorkspaceRoot(
-  repoPath: string,
-  settings: { workspaceDir: string; wslMirrorDistro?: string }
-): string {
+export function computeWorkspaceRoot(repoPath: string, settings: { workspaceDir: string }): string {
   return resolveWorkspaceDirForRepo(repoPath, settings.workspaceDir)
 }
 
@@ -164,31 +147,22 @@ export function computeRemoteWorktreePath(
   settings: WorktreePathSettings,
   options: { useConfiguredAbsolutePath?: boolean } = {}
 ): string {
-  if (
-    options.useConfiguredAbsolutePath ||
-    isWorkspaceDirRelativeToRepo(repoPath, settings.workspaceDir)
-  ) {
+  if (options.useConfiguredAbsolutePath || isWorkspaceDirRelativeToRepo(settings.workspaceDir)) {
     return computeWorktreePath(sanitizedName, repoPath, settings)
   }
   // Why: absolute global workspaceDir values belong to the desktop machine.
   // SSH falls back to repo-qualified sibling paths so origin/main is not shared.
-  const pathOps = getRuntimePathOps(repoPath, repoPath)
-  const repoName = pathOps.basename(repoPath).replace(/\.git$/, '')
-  return pathOps.join(repoPath, '..', `${repoName}-${sanitizedName}`)
+  const repoName = posix.basename(repoPath).replace(/\.git$/, '')
+  return posix.join(repoPath, '..', `${repoName}-${sanitizedName}`)
 }
 
 export function getWorktreePathSettings(
   repo: WorktreeBasePathRepo,
-  settings: WorktreePathSettings,
-  wslMirrorDistro?: string
+  settings: WorktreePathSettings
 ): WorktreePathSettings {
   return {
     nestWorkspaces: settings.nestWorkspaces,
-    workspaceDir: getEffectiveWorktreeBasePath(repo, settings),
-    // Why pass it through rather than resolve here: placement has to agree
-    // across create, allowed-roots and watch-targets, so the distro is
-    // resolved once by the caller that owns the store and threaded down.
-    ...(wslMirrorDistro ? { wslMirrorDistro } : {})
+    workspaceDir: getEffectiveWorktreeBasePath(repo, settings)
   }
 }
 
@@ -206,24 +180,14 @@ export function hasRepoWorktreeBasePath(repo: Pick<Repo, 'worktreeBasePath'>): b
   return getRepoWorktreeBasePath(repo) !== undefined
 }
 
-function getRuntimePathOps(
-  repoPath: string,
-  workspaceDir: string
-): Pick<typeof posix, 'basename' | 'isAbsolute' | 'join' | 'normalize'> {
-  return isWindowsAbsolutePathLike(repoPath) || isWindowsAbsolutePathLike(workspaceDir)
-    ? win32
-    : posix
-}
-
 function resolveWorkspaceDirForRepo(repoPath: string, workspaceDir: string): string {
-  const pathOps = getRuntimePathOps(repoPath, workspaceDir)
-  return pathOps.isAbsolute(workspaceDir)
-    ? pathOps.normalize(workspaceDir)
+  return posix.isAbsolute(workspaceDir)
+    ? posix.normalize(workspaceDir)
     : resolveRuntimePath(repoPath, workspaceDir)
 }
 
-function isWorkspaceDirRelativeToRepo(repoPath: string, workspaceDir: string): boolean {
-  return !getRuntimePathOps(repoPath, workspaceDir).isAbsolute(workspaceDir)
+function isWorkspaceDirRelativeToRepo(workspaceDir: string): boolean {
+  return !posix.isAbsolute(workspaceDir)
 }
 
 function getEffectiveWorktreeBasePath(
@@ -234,7 +198,7 @@ function getEffectiveWorktreeBasePath(
   if (basePath === undefined) {
     return settings.workspaceDir
   }
-  return resolveWslRepoWorktreeBasePath(repo.path, basePath)
+  return basePath
 }
 
 function getRepoWorktreeBasePath(repo: Pick<Repo, 'worktreeBasePath'>): string | undefined {
@@ -269,23 +233,6 @@ export function isOrphanedWorktreeError(error: unknown): boolean {
   }
   const msg = (error as { stderr?: string }).stderr || error.message
   return /is not a working tree/.test(msg)
-}
-
-export function isWindowsLongPathWorktreeRemovalError(
-  error: unknown,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  if (platform !== 'win32' || typeof error !== 'object' || error === null) {
-    return false
-  }
-  const errorWithDetails = error as { message?: unknown; stderr?: unknown; stdout?: unknown }
-  const details = [errorWithDetails.stderr, errorWithDetails.stdout, errorWithDetails.message]
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-    .join('\n')
-
-  // Why: Git for Windows has reported this failure through both stderr and the
-  // thrown message, with wording that varies between "filename" and "path".
-  return /(?:file ?name|path).{0,40}too long|too long.{0,40}(?:file ?name|path)/i.test(details)
 }
 
 export function isOrphanCompatiblePreflightError(error: unknown): boolean {

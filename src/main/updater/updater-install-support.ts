@@ -1,8 +1,4 @@
 import { app } from 'electron'
-import {
-  isWindowsSignatureCheckUnavailableFailure,
-  isWindowsSignatureMismatchFailure
-} from '../../shared/updater-windows-signature-check'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { disarmUpdateInstallExitWatchdog } from '../update-install-exit-watchdog'
 import { resetMacInstallState } from '../updater-mac-install'
@@ -111,13 +107,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     if (!cause || cause === 'Unknown error') {
       return baseMessage
     }
-    // Why: UpdateCard picks the whole card off this string, so a signature verdict must not be prefixed by contradictory restart advice.
-    if (
-      isWindowsSignatureCheckUnavailableFailure(cause) ||
-      isWindowsSignatureMismatchFailure(cause)
-    ) {
-      return cause
-    }
+
     return `${baseMessage} (${cause})`
   }
 

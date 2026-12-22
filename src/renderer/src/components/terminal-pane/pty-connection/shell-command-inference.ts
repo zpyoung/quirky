@@ -16,16 +16,6 @@ import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 export function installShellCommandInference(session: ConnectPanePtySession): void {
   session.observeAcceptedShellCommandInput = (data: string): void => {
-    if (
-      data.includes('\r') ||
-      data.includes('\n') ||
-      data.includes('\x03') ||
-      data.includes('\x04')
-    ) {
-      // Why: shells without OSC 133 give no command/exit boundary. An accepted
-      // submit or interrupt revokes stale trusted Shift+Enter routing and confirms once.
-      session.requestKnownWindowsShiftEnterReconfirmation()
-    }
     if (session.commandInferredPaneAgent) {
       return
     }

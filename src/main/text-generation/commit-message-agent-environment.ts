@@ -1,7 +1,6 @@
 import type { ClaudeRuntimeAuthPreparation } from '../claude-accounts/runtime-auth-service'
 import { applyClaudeEnvPatch } from '../claude-accounts/environment'
 import { readShellStartupEnvVar } from '../pty/shell-startup-env'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 
 export type CommitMessageAgentEnvironmentResolvers = {
   prepareForCodexLaunch?: (
@@ -10,13 +9,12 @@ export type CommitMessageAgentEnvironmentResolvers = {
   prepareForClaudeLaunch?: (
     target?: CommitMessageAgentRuntimeTarget
   ) => Promise<ClaudeRuntimeAuthPreparation>
-  /** The login-shell base env chats start from; a host-only source, never used for WSL. */
+  /** The login-shell base env chats start from. */
   resolveBaseEnvironment?: () => Promise<Record<string, string>>
 }
 
 export type CommitMessageAgentRuntimeTarget = {
   runtime?: 'host' | 'wsl'
-  wslDistro?: string | null
 }
 
 function cloneProcessEnv(): Record<string, string> {
@@ -115,13 +113,11 @@ export async function prepareLocalCommitMessageAgentEnv(
   resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
   target?: CommitMessageAgentRuntimeTarget
 ): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | { ok: false; error: string }> {
-  // Why: a Dock-launched Quirky lacks the user's shell exports (proxy URLs, tokens); WSL
-  // resolves env in the guest, so it keeps Quirky's own env.
-  const hostBase = target?.runtime === 'wsl' ? undefined : await resolveHostBaseEnv(resolvers)
+  // Why: a Dock-launched Quirky lacks the user's shell exports (proxy URLs, tokens).
+  const hostBase = await resolveHostBaseEnv(resolvers)
   // Why: a non-null result short-circuits the resolvers below, so any agent added
   // to prepareShellConfigDirEnv must not also need a Codex/Claude-style resolver.
-  const shellConfigEnv =
-    target?.runtime === 'wsl' ? null : prepareShellConfigDirEnv(agentId, hostBase)
+  const shellConfigEnv = prepareShellConfigDirEnv(agentId, hostBase)
   if (shellConfigEnv) {
     return shellConfigEnv
   }
@@ -133,23 +129,6 @@ export async function prepareLocalCommitMessageAgentEnv(
   try {
     if (agentId === 'codex' && resolvers.prepareForCodexLaunch) {
       const codexHomePath = await resolvers.prepareForCodexLaunch(target)
-      const wslCodexHome = codexHomePath ? parseWslUncPath(codexHomePath) : null
-      if (target?.runtime === 'wsl') {
-        const codexHomeForTarget = wslCodexHome?.linuxPath ?? null
-        // Why: the fallback must still strip Quirky-owned overrides, or a
-        // system-default WSL run inherits the managed CODEX_HOME.
-        return {
-          ok: true,
-          env: codexHomeForTarget
-            ? { ...withoutQuirkyCodexHomeOverride(base), CODEX_HOME: codexHomeForTarget }
-            : withoutQuirkyCodexHomeOverride(base)
-        }
-      }
-      if (codexHomePath && wslCodexHome) {
-        // Why: this local generation path spawns the host Codex binary. A WSL
-        // managed home is only valid when the process is routed through wsl.exe.
-        return hostBase ? { ok: true, env: hostBase } : { ok: true }
-      }
       return {
         ok: true,
         env: codexHomePath

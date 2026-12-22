@@ -76,15 +76,4 @@ describe('verifyProvisionedRootCheckout', () => {
       'cannot adopt a sparse checkout'
     )
   })
-
-  it('compares Windows checkout roots using runtime path semantics', () => {
-    expect(
-      verifyProvisionedRootCheckout({
-        worktrees: [gitWorktree('c:/workspace/quirky/')],
-        sparseCheckoutEnabled: false,
-        projectRoot: 'C:\\Workspace\\Quirky',
-        request: { name: 'fix-sandbox' }
-      }).path
-    ).toBe('c:/workspace/quirky/')
-  })
 })

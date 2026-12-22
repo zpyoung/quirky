@@ -40,7 +40,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
         repo.issueSourcePreference,
         normalizeGitLabSearchQuery(args.query),
         repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -66,7 +66,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
-        localGitOptionArgs(store, repo)[0] ?? {},
+        localGitOptionArgs()[0] ?? {},
         { includeReviewDetails: args.includeReviewDetails }
       )
     }
@@ -95,7 +95,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
         args.iid,
         args.type,
         repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
       // Why: only persist a recent entry when the lookup actually
       // produced an item. A 404 / auth failure shouldn't pollute the

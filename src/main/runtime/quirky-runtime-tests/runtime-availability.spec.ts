@@ -30,18 +30,6 @@ describe('QuirkyRuntimeService', () => {
     expect(runtime.getRuntimeId()).toBeTruthy()
   })
 
-  it('reports the configured Windows terminal shell on status', () => {
-    const runtime = new QuirkyRuntimeService({
-      ...store,
-      getSettings: () => ({
-        ...store.getSettings(),
-        terminalWindowsShell: 'wsl.exe'
-      })
-    } as never)
-
-    expect(runtime.getStatus().terminalWindowsShell).toBe('wsl.exe')
-  })
-
   it('reports floating workspace availability from settings on status', () => {
     expect(createRuntime().getStatus().floatingWorkspaceEnabled).toBe(true)
 

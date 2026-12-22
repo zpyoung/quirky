@@ -32,7 +32,6 @@ function request(
 
 function deps(overrides: Record<string, unknown> = {}) {
   return {
-    wslHomeDirs: async () => [],
     rootOptions: { claudeProjectsDir },
     resolveSessionFile,
     paneTranscriptPaths: () => [],
@@ -119,7 +118,7 @@ describe('resolveHandoffTranscript', () => {
   })
 
   it('reports a refused host lookup as unverifiable, never as missing', async () => {
-    resolveSessionFile.mockRejectedValue(new Error('wsl distro stalled'))
+    resolveSessionFile.mockRejectedValue(new Error('filesystem stalled'))
     await expect(resolveHandoffTranscript(request(), deps())).resolves.toEqual({
       outcome: 'unverifiable',
       reason: 'resolve-failed'

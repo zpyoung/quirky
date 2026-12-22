@@ -107,7 +107,7 @@ export function* iterateAgentDraftPasteContentChunks(
   const safeMaxChunkBytes = Math.max(4, maxChunkBytes)
   yield BRACKETED_PASTE_START
   // Why: normalize the complete draft before chunking so a CRLF pair cannot
-  // straddle chunks and leak its LF half to a Windows ConPTY agent.
+  // straddle chunks and leak its LF half to the agent.
   const terminalContent = normalizeTerminalPasteLineEndings(content)
   let chunk = ''
   let chunkBytes = 0

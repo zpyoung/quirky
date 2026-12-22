@@ -16,7 +16,6 @@ vi.mock('../browser/browser-manager', async () =>
 
 import { createMainWindow } from './createMainWindow'
 import { ipcMain } from 'electron'
-import { resetExpectedTeardownStateForTest } from '../crash-reporting/expected-teardown-state'
 import { browserWindowMock, resetMainWindowMocks } from './createMainWindow-test-harness'
 
 const originalPlatform = process.platform
@@ -25,11 +24,10 @@ afterEach(() => Object.defineProperty(process, 'platform', { value: originalPlat
 describe('createMainWindow', () => {
   beforeEach(() => {
     resetMainWindowMocks()
-    resetExpectedTeardownStateForTest()
     vi.useRealTimers()
   })
 
-  it.each(['darwin', 'win32', 'linux'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'zooms with unshifted minus and preserves terminal shifted-minus on %s',
     (platform) => {
       Object.defineProperty(process, 'platform', { value: platform })

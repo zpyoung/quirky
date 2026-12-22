@@ -45,10 +45,12 @@ test('the same Claude turn writes while Quirky is closed and finishes after rest
     mkdirSync(dir)
     const command = join(dir, 'claude')
     const stub = join(process.cwd(), 'tests/e2e/fixtures/structured-claude-stub.cjs')
-    const wrapper = buildShellCommandFromArgv(
-      [process.execPath, stub, join(dir, 'launches.jsonl'), '--stub-paused-turn'],
-      'posix'
-    )
+    const wrapper = buildShellCommandFromArgv([
+      process.execPath,
+      stub,
+      join(dir, 'launches.jsonl'),
+      '--stub-paused-turn'
+    ])
     writeFileSync(command, `#!/bin/sh\nexec ${wrapper} "$@"\n`, { mode: 0o700 })
 
     const first = await restart.launch({ onStderr })

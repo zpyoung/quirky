@@ -11,10 +11,7 @@ import { useDetectedAgents } from '@/hooks/useDetectedAgents'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import { resolveWorkspaceCreationTarget } from '@/lib/project-host-workspace-target'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
-import { CLIENT_PLATFORM } from '@/lib/new-workspace'
-import { getLocalRepoProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
 import {
-  resolveExecutionHostAgentStartupShell,
   resolveRepoExecutionHostPlatform,
   type ExecutionHostPlatformFact
 } from '@/lib/execution-host-facts'
@@ -28,7 +25,6 @@ import { useEphemeralVmRecipeOptions } from '@/hooks/useEphemeralVmRecipeOptions
 export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSelectionInput) {
   const {
     actionableHostIds,
-    activeRepoId,
     eligibleRepos,
     hostOptions,
     initialEphemeralVmRecipeId,
@@ -43,8 +39,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     selectedProjectHostSetupOverrideHostId,
     settings,
     sshConnectionStates,
-    workspaceHostScope,
-    worktreesByRepo
+    workspaceHostScope
   } = input
 
   const isProjectGroupTarget = selectedProjectGroup !== null
@@ -161,40 +156,12 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     }
     return resolveRepoExecutionHostPlatform(
       { sshConnectionStates, sshStateByEnvironment, runtimeStatusByEnvironmentId },
-      selectedRepo,
-      () =>
-        getLocalRepoProjectExecutionRuntimeContext(
-          {
-            activeRepoId,
-            activeWorktreeId: null,
-            projects,
-            repos,
-            settings,
-            worktreesByRepo
-          },
-          selectedRepo.id,
-          CLIENT_PLATFORM
-        )
+      selectedRepo
     )
-  }, [
-    activeRepoId,
-    projects,
-    repos,
-    runtimeStatusByEnvironmentId,
-    selectedRepo,
-    settings,
-    sshConnectionStates,
-    sshStateByEnvironment,
-    worktreesByRepo
-  ])
+  }, [runtimeStatusByEnvironmentId, selectedRepo, sshConnectionStates, sshStateByEnvironment])
 
   // Why: SSH remotes deploy the CLI shim as plain `quirky`, so the Linux-only `quirky-ide` rename must not apply to remote launch commands.
   const selectedRepoIsRemote = selectedRepo ? repoIsRemote(selectedRepo) : false
-
-  const selectedRepoStartupShell = resolveExecutionHostAgentStartupShell(
-    selectedRepoAgentLaunchFact,
-    settings?.terminalWindowsShell
-  )
 
   const selectedRepoProjectId =
     selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.projectId : null
@@ -315,7 +282,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     selectedRepoHookContextKey,
     selectedRepoAgentLaunchFact,
     selectedRepoIsRemote,
-    selectedRepoStartupShell,
+    selectedRepoStartupShell: undefined,
     selectedRepoProjectId,
     selectedProjectId,
     selectedProjectHostSetupId,

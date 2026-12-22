@@ -38,7 +38,6 @@ type UseFileDeletionParams = {
   closeFile: (fileId: string) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
-  isWindows: boolean
 }
 
 type UseFileDeletionResult = {
@@ -52,8 +51,7 @@ export function useFileDeletion({
   openFiles,
   closeFile,
   refreshDir,
-  setSelectedPaths,
-  isWindows
+  setSelectedPaths
 }: UseFileDeletionParams): UseFileDeletionResult {
   const confirm = useConfirmationDialog()
   const deleteShortcutLabel = useShortcutLabel('fileExplorer.delete')
@@ -216,7 +214,7 @@ export function useFileDeletion({
 
         return true
       } catch (error) {
-        const action = isRemote ? 'delete' : isWindows ? 'move to Recycle Bin' : 'move to Trash'
+        const action = isRemote ? 'delete' : 'move to Trash'
         const errorMessage = getFileDeleteErrorMessage(error)
         toast.error(
           errorMessage
@@ -232,7 +230,7 @@ export function useFileDeletion({
         inFlightRef.current.delete(node.path)
       }
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, openFiles, refreshDir]
+    [activeWorktreeId, closeFile, confirm, openFiles, refreshDir]
   )
 
   const requestDelete = useCallback(
@@ -261,7 +259,7 @@ export function useFileDeletion({
       // but the selection can also include local roots that only go to the
       // Trash — so a mixed batch needs copy that keeps that distinction.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
-      const trashName = isWindows ? 'Recycle Bin' : 'Trash'
+      const trashName = 'Trash'
       // Why: selection is cleared once after the entire batch settles rather
       // than per-node, so no concurrent completion can restore a partial
       // stale set.
@@ -320,7 +318,7 @@ export function useFileDeletion({
         )
       })()
     },
-    [confirm, isWindows, runDelete, requestDelete, setSelectedPaths]
+    [confirm, runDelete, requestDelete, setSelectedPaths]
   )
 
   return useMemo(

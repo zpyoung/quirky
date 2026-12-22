@@ -5,7 +5,6 @@ import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { gitExecFileAsync } from './runner'
 
 export type RemoteNameListingGitOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
@@ -35,11 +34,8 @@ function parseRemoteNames(stdout: string): string[] {
     .filter(Boolean)
 }
 
-function remoteNameListingCacheKey(
-  repoPath: string,
-  localGitOptions: RemoteNameListingGitOptions = {}
-): string {
-  return `local:${localGitOptions.wslDistro ?? 'host'}\0${repoPath}`
+function remoteNameListingCacheKey(repoPath: string): string {
+  return `local:host\0${repoPath}`
 }
 
 function pruneRemoteNameListingCache(now: number): void {
@@ -57,14 +53,10 @@ function pruneRemoteNameListingCache(now: number): void {
   }
 }
 
-function listingGitConfigContext(
-  repoPath: string,
-  localGitOptions: RemoteNameListingGitOptions = {}
-): { repoPath: string; connectionId: null; wslDistro?: string } {
+function listingGitConfigContext(repoPath: string): { repoPath: string; connectionId: null } {
   return {
     repoPath,
-    connectionId: null,
-    ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
+    connectionId: null
   }
 }
 
@@ -82,15 +74,13 @@ export async function listCachedRemoteNames(
   if (connectionId) {
     return null
   }
-  const cacheKey = remoteNameListingCacheKey(repoPath, localGitOptions)
+  const cacheKey = remoteNameListingCacheKey(repoPath)
   const now = Date.now()
   pruneRemoteNameListingCache(now)
   const cached = remoteNameListingCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
     if (cached.configSignature !== undefined) {
-      const currentSignature = await readLocalGitConfigSignature(
-        listingGitConfigContext(repoPath, localGitOptions)
-      )
+      const currentSignature = await readLocalGitConfigSignature(listingGitConfigContext(repoPath))
       if (currentSignature === cached.configSignature) {
         return cached.remotes
       }
@@ -101,7 +91,7 @@ export async function listCachedRemoteNames(
   }
 
   return runCoalescedProbe(remoteNameListingInFlight, cacheKey, async (ownsKey) => {
-    const configContext = listingGitConfigContext(repoPath, localGitOptions)
+    const configContext = listingGitConfigContext(repoPath)
     const configSignatureBefore = await readLocalGitConfigSignature(configContext)
     const remotes = await listUncachedRemoteNames(repoPath, localGitOptions)
     if (remotes === null) {
@@ -136,7 +126,6 @@ async function listUncachedRemoteNames(
     const { stdout } = await gitExecFileAsync(['remote'], {
       cwd: repoPath,
       timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
     })
     return parseRemoteNames(stdout)
@@ -158,18 +147,17 @@ export async function shouldProbeGitRemote(
 
 /**
  * True only when this repo's fresh, config-signed listing lacks the remote. Reads no Git and spawns
- * nothing, so a cold or unsigned listing (WSL, unreadable config) or an SSH repo says false.
+ * nothing, so a cold or unsigned listing (unreadable config) or an SSH repo says false.
  */
 export async function isRemoteListedAbsent(
   repoPath: string,
   remoteName: string,
-  connectionId?: string | null,
-  localGitOptions: RemoteNameListingGitOptions = {}
+  connectionId?: string | null
 ): Promise<boolean> {
   if (connectionId) {
     return false
   }
-  const cached = remoteNameListingCache.get(remoteNameListingCacheKey(repoPath, localGitOptions))
+  const cached = remoteNameListingCache.get(remoteNameListingCacheKey(repoPath))
   if (
     cached?.configSignature === undefined ||
     cached.expiresAt <= Date.now() ||
@@ -177,8 +165,6 @@ export async function isRemoteListedAbsent(
   ) {
     return false
   }
-  const current = await readLocalGitConfigSignature(
-    listingGitConfigContext(repoPath, localGitOptions)
-  )
+  const current = await readLocalGitConfigSignature(listingGitConfigContext(repoPath))
   return current === cached.configSignature
 }

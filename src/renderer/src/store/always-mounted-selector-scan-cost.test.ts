@@ -44,7 +44,7 @@ function makeWorktreesByRepo(counter: ReadCounter): AppState['worktreesByRepo'] 
   for (let repoIndex = 0; repoIndex < REPO_COUNT; repoIndex += 1) {
     const repoId = `repo-${repoIndex}`
     worktreesByRepo[repoId] = Array.from({ length: WORKTREES_PER_REPO }, (_unused, index) => {
-      const path = String.raw`\\wsl.localhost\Ubuntu\home\alice\wt-${repoIndex}-${index}`
+      const path = `/tmp/wt-${repoIndex}-${index}`
       const id = `${repoId}${WORKTREE_ID_SEPARATOR}${path}`
       return {
         get id() {
@@ -88,9 +88,7 @@ describe('local preflight context worktree lookup', () => {
     repoReads.count = 0
 
     for (let write = 0; write < STORE_WRITES; write += 1) {
-      expect(getLocalPreflightContext(state, 'darwin')).toEqual({
-        wslDistro: 'Ubuntu'
-      })
+      expect(getLocalPreflightContext(state)).toBeUndefined()
     }
     return { worktreeReads: worktreeReads.count, repoReads: repoReads.count }
   }
@@ -116,33 +114,28 @@ describe('local preflight context worktree lookup', () => {
     const worktreesByRepo = makeWorktreesByRepo(counter)
     const repos = makeRepoRows({ count: 0 })
     const activeWorktreeId = lastWorktreeId(worktreesByRepo)
-    const before = getLocalPreflightContext(
-      {
-        activeRepoId: 'repo-0',
-        activeWorktreeId,
-        repos,
-        worktreesByRepo
-      } as unknown as AppState,
-      'darwin'
-    )
-    expect(before).toEqual({ wslDistro: 'Ubuntu' })
+    const before = getLocalPreflightContext({
+      activeRepoId: 'repo-0',
+      activeWorktreeId,
+      repos,
+      worktreesByRepo
+    } as unknown as AppState)
+    expect(before).toBeUndefined()
 
     const movedWorktree = {
       id: activeWorktreeId,
       repoId: `repo-${REPO_COUNT - 1}`,
-      path: String.raw`\\wsl.localhost\Debian\home\alice\moved`
-    } as Worktree
-    const after = getLocalPreflightContext(
-      {
-        activeRepoId: 'repo-0',
-        activeWorktreeId,
-        repos,
-        worktreesByRepo: { [`repo-${REPO_COUNT - 1}`]: [movedWorktree] }
-      } as unknown as AppState,
-      'darwin'
-    )
+      path: '/tmp/moved',
+      hostId: 'runtime:env-1'
+    } as unknown as Worktree
+    const after = getLocalPreflightContext({
+      activeRepoId: 'repo-0',
+      activeWorktreeId,
+      repos,
+      worktreesByRepo: { [`repo-${REPO_COUNT - 1}`]: [movedWorktree] }
+    } as unknown as AppState)
 
-    expect(after).toEqual({ wslDistro: 'Debian' })
+    expect(after?.runtimeContextKey).toMatch(/^runtime:env-1#\d+$/)
   })
 })
 

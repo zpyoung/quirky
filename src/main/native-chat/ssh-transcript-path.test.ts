@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { wslHookRelayConnectionId } from '../../shared/wsl-hook-relay-contract'
 import {
   nativeChatTranscriptPathOnExecutionHost,
   parseSshTranscriptPath,
@@ -28,17 +27,6 @@ describe('nativeChatTranscriptPathOnExecutionHost', () => {
         nativeChatTranscriptPathOnExecutionHost([row(CONNECTION_ID)], 'session-1', REMOTE_PATH)
       )
     ).toEqual({ connectionId: CONNECTION_ID, remotePath: REMOTE_PATH })
-  })
-
-  it('leaves local and WSL sessions on this machine', () => {
-    const wsl = wslHookRelayConnectionId('Ubuntu')
-
-    expect(nativeChatTranscriptPathOnExecutionHost([row(null)], 'session-1', REMOTE_PATH)).toBe(
-      REMOTE_PATH
-    )
-    expect(nativeChatTranscriptPathOnExecutionHost([row(wsl)], 'session-1', REMOTE_PATH)).toBe(
-      REMOTE_PATH
-    )
   })
 
   it('reads an SSH session on its host even when the client asks for another path', () => {

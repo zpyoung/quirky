@@ -60,14 +60,6 @@ describe('getDiscardEntryConfirmationCopy', () => {
       confirmLabel: 'Discard'
     })
   })
-
-  it('handles Windows-style paths', () => {
-    expect(
-      getDiscardEntryConfirmationCopy(
-        entry({ area: 'untracked', path: 'src\\windows-file.ts', status: 'untracked' })
-      ).title
-    ).toBe('Delete "windows-file.ts"?')
-  })
 })
 
 describe('getDiscardAreaConfirmationCopy', () => {

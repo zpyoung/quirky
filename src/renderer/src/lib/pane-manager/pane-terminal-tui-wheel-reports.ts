@@ -4,7 +4,7 @@ const DOM_DELTA_PAGE = 2
 const LEGACY_MOUSE_WHEEL_DELTA_MIN = 100
 const LEGACY_MOUSE_WHEEL_DELTA_UNIT = 120
 const CONTINUOUS_WHEEL_GESTURE_IDLE_MS = 300
-// Chromium's wheelDelta per CSS px for continuous devices: 3 on macOS, 1 on Windows/Linux.
+// Chromium's wheelDelta per CSS px for continuous devices: 3 on macOS, 1 on Linux.
 const CONTINUOUS_WHEEL_LEGACY_RATIOS = [3, 1]
 const CONTINUOUS_WHEEL_LEGACY_TOLERANCE = 3
 const DEFAULT_TERMINAL_CELL_HEIGHT = 16

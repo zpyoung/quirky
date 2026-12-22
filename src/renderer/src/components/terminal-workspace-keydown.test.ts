@@ -325,7 +325,7 @@ describe('tab.close uses the unified active tab', () => {
     return event
   }
 
-  it.each(['darwin', 'win32', 'linux'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'routes native chat close from its composer through the unified tab action on %s',
     async (platform) => {
       expect(close(platform).defaultPrevented).toBe(true)
@@ -522,7 +522,7 @@ describe('tab.closeAll confirmation', () => {
     return result
   }
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'waits for confirmation before closing files from the %s shortcut',
     async (platform) => {
       closeAll(platform)

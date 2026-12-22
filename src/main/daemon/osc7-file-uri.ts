@@ -1,4 +1,3 @@
-import { toWindowsWslPath } from '../../shared/wsl-paths'
 import { escapeLiteralPercent } from '../../shared/file-uri-path'
 import { hasNulCharacter } from '../../shared/osc7-path-text'
 
@@ -7,17 +6,8 @@ export type ParsedFileUriPath = {
   hostname: string
 }
 
-export type ParseFileUriPathOptions = {
-  pathFlavor?: 'posix' | 'win32'
-  remotePosixAuthority?: boolean
-  wslDistro?: string
-}
-
-export function parseFileUriPath(
-  uri: string,
-  options: ParseFileUriPathOptions = {}
-): string | null {
-  return parseFileUriPathParts(uri, options)?.path ?? null
+export function parseFileUriPath(uri: string): string | null {
+  return parseFileUriPathParts(uri)?.path ?? null
 }
 
 const FILE_URI_AUTHORITY = /^file:\/\/[^/]*/i
@@ -46,10 +36,7 @@ function encodeRawPathDelimiters(uri: string): string {
   return authority[0] + path
 }
 
-export function parseFileUriPathParts(
-  uri: string,
-  options: ParseFileUriPathOptions = {}
-): ParsedFileUriPath | null {
+export function parseFileUriPathParts(uri: string): ParsedFileUriPath | null {
   try {
     const url = new URL(encodeRawPathDelimiters(uri))
     if (url.protocol !== 'file:') {
@@ -61,22 +48,6 @@ export function parseFileUriPathParts(
       return null
     }
     const hostname = url.hostname.toLowerCase()
-    if (options.wslDistro) {
-      return { path: toWindowsWslPath(decodedPath, options.wslDistro), hostname }
-    }
-    const pathFlavor = options.pathFlavor ?? (process.platform === 'win32' ? 'win32' : 'posix')
-    if (pathFlavor !== 'win32') {
-      return { path: decodedPath, hostname }
-    }
-
-    if (/^\/[A-Za-z]:/.test(decodedPath)) {
-      return { path: decodedPath.slice(1), hostname }
-    }
-    // Why: localhost/empty-host OSC-7 URIs are POSIX paths even when parsed by
-    // a Windows app; only non-local hosts describe Windows UNC shares.
-    if (hostname && hostname !== 'localhost' && !options.remotePosixAuthority) {
-      return { path: `\\\\${url.hostname}${decodedPath.replace(/\//g, '\\')}`, hostname }
-    }
     return { path: decodedPath, hostname }
   } catch {
     return null

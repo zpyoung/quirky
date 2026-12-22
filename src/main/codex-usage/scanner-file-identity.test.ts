@@ -169,11 +169,7 @@ describe('Codex session physical file identity', () => {
 
   it.each(['zero inode', 'stat failure'])('deduplicates canonical paths after %s', async (mode) => {
     const original = writeSession('original')
-    symlinkSync(
-      join(fixture.root, 'runtime'),
-      join(fixture.root, 'system'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    symlinkSync(join(fixture.root, 'runtime'), join(fixture.root, 'system'), 'dir')
     const alias = join(fixture.root, 'system', 'sessions', 'original.jsonl')
     for (const path of [original, alias]) {
       if (mode === 'zero inode') {

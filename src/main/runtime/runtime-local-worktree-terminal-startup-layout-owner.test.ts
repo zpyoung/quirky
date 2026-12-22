@@ -87,12 +87,8 @@ describe('layout-owner build: a create whose agent failed to start', () => {
     )
   })
 
-  it('asks main to start the agent even when its launch failed or no terminal service runs', async () => {
-    const repair = new Error('agent runtime needs repair')
-    for (const [canSpawn, startupLaunchRuntime] of [
-      [true, repair],
-      [false, undefined]
-    ] as const) {
+  it('asks main to start the agent even when no terminal service runs', async () => {
+    for (const canSpawn of [true, false]) {
       const { ports, createTerminal } = createPorts()
       ports.canSpawn = canSpawn
       createTerminal.mockRejectedValueOnce(new Error('start failed'))
@@ -101,14 +97,10 @@ describe('layout-owner build: a create whose agent failed to start', () => {
         repo,
         worktree,
         startup: { command: 'codex' },
-        ...(startupLaunchRuntime ? { startupLaunchRuntime } : {}),
         ports
       })
       expect(createTerminal).toHaveBeenCalledTimes(1)
-      expect(createTerminal.mock.calls[0]![1]).toMatchObject({
-        keepPaneOnStartFailure: true,
-        ...(startupLaunchRuntime ? { startFailure: repair } : {})
-      })
+      expect(createTerminal.mock.calls[0]![1]).toMatchObject({ keepPaneOnStartFailure: true })
     }
   })
 })

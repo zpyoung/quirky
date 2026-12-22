@@ -5,8 +5,7 @@ import type { ProjectOrderBy } from './ui-chrome-types'
 import { toSshExecutionHostId } from './execution-host'
 import type { Project, ProjectHostSetup } from './project-types'
 import type { Repo } from './repo-types'
-import { parseWslUncPath } from './wsl-paths'
-import { isWindowsAbsolutePathLike, normalizeRuntimePathForComparison } from './cross-platform-path'
+import { normalizeRuntimePathForComparison } from './cross-platform-path'
 
 /** The project fields grouping reads. */
 export type ProjectSectionProject = Pick<Project, 'id' | 'displayName'>
@@ -64,7 +63,7 @@ function isDistinctUserCheckout(setup: ProjectSectionSetup): boolean {
 
 // Why: execution target and filesystem namespace independently identify a surface.
 function getProjectSetupSurfaceKey(setup: ProjectSectionSetup): string {
-  return `${setup.projectId}::${setup.hostId}::${getExecutionSurface(setup)}::${getPathSurface(setup)}`
+  return `${setup.projectId}::${setup.hostId}::${getExecutionSurface(setup)}::${getPathSurface()}`
 }
 
 function getExecutionSurface(setup: ProjectSectionSetup): string {
@@ -80,14 +79,7 @@ function getCheckoutIdentity(setup: ProjectSectionSetup): string {
   return normalizeRuntimePathForComparison(setup.path.trim()) || setup.repoId || setup.id
 }
 
-function getPathSurface(setup: ProjectSectionSetup): string {
-  const wslPath = parseWslUncPath(setup.path)
-  if (wslPath) {
-    return `wsl:${wslPath.distro.toLowerCase()}`
-  }
-  if (isWindowsAbsolutePathLike(setup.path)) {
-    return 'windows-host'
-  }
+function getPathSurface(): string {
   return 'default'
 }
 

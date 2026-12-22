@@ -59,7 +59,7 @@ afterEach(() => {
 // Why: a user alias named omp used to expand into the wrapper's own `omp()`
 // header, and the shell abandons the rest of the startup file at that syntax
 // error — taking every hook Quirky defines below the wrapper with it.
-describe.skipIf(process.platform === 'win32')('omp wrapper under a user alias named omp', () => {
+describe.skipIf(false)('omp wrapper under a user alias named omp', () => {
   it.skipIf(!bashAvailable)('keeps a user alias named omp working in bash', () => {
     expectAliasedOmpNameSurvives('/bin/bash', 'shopt -s expand_aliases')
   })
@@ -69,7 +69,7 @@ describe.skipIf(process.platform === 'win32')('omp wrapper under a user alias na
   })
 })
 
-describe.skipIf(process.platform === 'win32' || !zshAvailable)('OMP wrapper global aliases', () => {
+describe.skipIf(!zshAvailable)('OMP wrapper global aliases', () => {
   it.each(['--help', '-v', 'models'])('parses with hostile global alias %s', (token) => {
     const root = mkdtempSync(join(tmpdir(), 'quirky-omp-global-alias-'))
     roots.push(root)

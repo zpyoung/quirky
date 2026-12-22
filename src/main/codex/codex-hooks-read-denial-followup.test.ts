@@ -126,7 +126,9 @@ describe('an unreadable legacy hooks.json must not clear managed trust or its le
       // The removal only fires when a real-home grant is on record — without
       // this the branch is inert and the test proves nothing either way.
       const ledger = await import('./codex-trust-grant-ledger')
-      ledger.writeCodexTrustGrantLedgerHome(
+      const { seedCodexTrustGrantLedgerHome } =
+        await import('./codex-trust-grant-ledger.test-fixture')
+      seedCodexTrustGrantLedgerHome(
         join(fakeHomeDir, '.codex'),
         { entries: { 'seed:1': { trustedHash: 'sha256:seed' } } } as never,
         ledger.getCodexTrustGrantLedgerPath()

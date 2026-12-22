@@ -4,9 +4,8 @@
  *
  * The reporter's decisive run had the command echo doubled while that same
  * command's output was clean, so the shell never received doubled bytes; and the
- * doubled text pasted doubled into Notepad, so it was really in the buffer. A
- * stream-level assertion (windows-conpty-wide-char-duplication.node-pty.test.ts)
- * cannot see that: every byte of a bad repaint is legitimate — cursor
+ * doubled text pasted doubled too, so it was really in the buffer. A
+ * stream-level assertion cannot see that: every byte of a bad repaint is legitimate — cursor
  * positioning plus text — and only the cells it lands on are wrong.
  *
  * So these assert BUFFER CONTENT after repaint-shaped sequences. The sharpest
@@ -14,8 +13,6 @@
  * the only place a wide character can be half-addressed, and where both
  * duplication and loss would come from. Every fixture carries a Latin control so
  * a failure proves script-selectivity rather than general corruption.
- *
- * Runs everywhere: no ConPTY needed, so this also guards macOS and Linux.
  */
 import { describe, expect, it } from 'vitest'
 import type { Terminal } from '@xterm/headless'
@@ -90,7 +87,7 @@ describe('repaint over wide characters (#15192)', () => {
   })
 
   it('leaves a full-row repaint indistinguishable from writing the row once', () => {
-    // ConPTY redraws by re-emitting whole rows; a row re-emitted over wide
+    // A repaint re-emits whole rows; a row re-emitted over wide
     // characters must not differ from the same row drawn from scratch.
     const mismatches: string[] = []
     for (let cols = 22; cols <= 60; cols += 1) {

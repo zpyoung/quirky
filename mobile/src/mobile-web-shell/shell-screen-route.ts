@@ -13,7 +13,7 @@ import { BridgeInitRouteSchema, type BridgeInitRoute } from './bridge/bridge-ini
  *
  * A file path is the reason the files routes needed it first. Paths are params, not segments, so
  * `/`, spaces and `..` are all fine; length is not bounded by anything the user cannot exceed,
- * and `BRIDGE_MAX_ROUTE_PARAM_CHARS` is 1024 while a Windows long path is not. The same call
+ * and `BRIDGE_MAX_ROUTE_PARAM_CHARS` is 1024 while a deep path is not. The same call
  * also catches a `worktreeId` the segment rule refuses, which is the C1.8 class, and a host id
  * that encoding does not save — a `.` or `..` — which is why every route file asks it now.
  *

@@ -197,40 +197,6 @@ describe('getWarpThemeDirectories', () => {
       withFileTypes: true
     })
   })
-
-  it('returns Windows app data channel directories with Windows separators', () => {
-    platformMock.mockReturnValue('win32')
-    homedirMock.mockReturnValue('C:\\Users\\alice')
-    vi.stubEnv('APPDATA', 'C:\\Users\\alice\\AppData\\Roaming')
-    expect(getWarpThemeDirectories()).toEqual([
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\Warp\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpPreview\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpOss\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpDev\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpLocal\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpIntegration\\data\\themes'
-    ])
-  })
-
-  it('adds dynamic Windows Warp app data directories', () => {
-    platformMock.mockReturnValue('win32')
-    vi.stubEnv('APPDATA', 'C:\\Users\\alice\\AppData\\Roaming')
-    readdirSyncMock.mockReturnValue([
-      directoryEntry('WarpFuture'),
-      directoryEntry('WarpPreview'),
-      fileEntry('WarpNote')
-    ])
-
-    expect(getWarpThemeDirectories()).toEqual([
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\Warp\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpPreview\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpOss\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpDev\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpLocal\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpIntegration\\data\\themes',
-      'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpFuture\\data\\themes'
-    ])
-  })
 })
 
 describe('warpThemeSourceLabelForDirectory', () => {
@@ -241,14 +207,6 @@ describe('warpThemeSourceLabelForDirectory', () => {
     expect(warpThemeSourceLabelForDirectory('/data/alice/warp-terminal-preview/themes')).toBe(
       'warp-terminal-preview'
     )
-  })
-
-  it('labels Windows theme directories by app folder instead of data', () => {
-    expect(
-      warpThemeSourceLabelForDirectory(
-        'C:\\Users\\alice\\AppData\\Roaming\\warp\\WarpPreview\\data\\themes'
-      )
-    ).toBe('WarpPreview')
   })
 
   it('falls back to the nearest non-empty parent for unfamiliar shapes', () => {

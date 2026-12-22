@@ -54,17 +54,17 @@ describe('createFileExplorerWatchRefreshScheduler', () => {
   it('dedupes dir refreshes that differ only in path spelling', async () => {
     const { refreshDir, scheduler } = setup()
 
-    // Spellings only the runtime-path normalizer folds: Windows separators and a
-    // trailing slash. Raw-string keying would issue three reads of one dir.
-    scheduler.requestDirRefresh('C:/repo/src/')
-    scheduler.requestDirRefresh('C:\\repo\\src')
-    scheduler.requestDirRefresh('C:/repo/src')
+    // Spellings only the runtime-path normalizer folds: a trailing slash and a doubled
+    // separator. Raw-string keying would issue three reads of one dir.
+    scheduler.requestDirRefresh('/repo/src/')
+    scheduler.requestDirRefresh('/repo//src')
+    scheduler.requestDirRefresh('/repo/src')
     scheduler.requestDirRefresh('/repo/docs/')
     scheduler.requestDirRefresh('/repo/docs')
     await vi.advanceTimersByTimeAsync(0)
 
     expect(refreshDir).toHaveBeenCalledTimes(2)
-    expect(refreshDir.mock.calls.map(([dirPath]) => dirPath)).toEqual(['C:/repo/src', '/repo/docs'])
+    expect(refreshDir.mock.calls.map(([dirPath]) => dirPath)).toEqual(['/repo/src', '/repo/docs'])
   })
 
   it('still refreshes a pending dir that a full refresh does not cover', async () => {

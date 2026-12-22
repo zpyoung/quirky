@@ -52,23 +52,15 @@ export function scanChromiumCookieRows(
     let value: string
     if (encBuf && encBuf.length > 0) {
       const version = cookieEncryptionVersion(encBuf)
-      const appBoundIneligible = version === 'v20'
-      const keyringIneligible =
-        version === 'v11' &&
-        sourceKey?.mode === 'aes-128-cbc' &&
-        sourceKey.keyringUnavailable === true
+      const keyringIneligible = version === 'v11' && sourceKey?.keyringUnavailable === true
       const raw =
-        sourceKey && !appBoundIneligible && !keyringIneligible
-          ? decryptCookieValueRaw(encBuf, sourceKey, domain)
-          : null
+        sourceKey && !keyringIneligible ? decryptCookieValueRaw(encBuf, sourceKey, domain) : null
       if (!raw) {
         // Why: once decrypt returns null every failure looks identical, so attribute the cause
         // here while the version prefix is still in hand. Without this an undecryptable profile
         // is indistinguishable from an empty one and reports success.
         context.decryptFailed++
-        if (appBoundIneligible) {
-          context.appBoundFailed++
-        } else if (keyringIneligible) {
+        if (keyringIneligible) {
           context.keyringUnavailableFailed++
         }
         context.skipped++
@@ -130,7 +122,6 @@ export function scanChromiumCookieRows(
   context.googleCookiesSkipped = context.integritySkipped + context.nonTransplantableSkipped
   context.undecryptableWarning = buildUndecryptableWarning({
     decryptFailed: context.decryptFailed,
-    appBoundFailed: context.appBoundFailed,
     keyringUnavailableFailed: context.keyringUnavailableFailed
   })
 

@@ -342,46 +342,16 @@ import type { TerminalLayoutSnapshot, TerminalTab } from '../../../../shared/ter
 
       store.getState().setPaneForegroundAgent('tab-1:leaf-1', {
         agent: 'aider',
-        routingRevoked: true,
-        routingConfirmationPending: true,
+        routingTrusted: true,
         shellForeground: false
       })
       expect(store.getState().paneForegroundAgentByPaneKey).not.toBe(first)
-      expect(store.getState().paneForegroundAgentByPaneKey['tab-1:leaf-1']?.routingRevoked).toBe(
+      expect(store.getState().paneForegroundAgentByPaneKey['tab-1:leaf-1']?.routingTrusted).toBe(
         true
       )
-      expect(
-        store.getState().paneForegroundAgentByPaneKey['tab-1:leaf-1']?.routingConfirmationPending
-      ).toBe(true)
 
       store.getState().clearPaneForegroundAgent('tab-1:leaf-1')
       expect(store.getState().paneForegroundAgentByPaneKey).toEqual({})
-    })
-
-    // Why: the settle publish drops routingConfirmationPending while every other
-    // compared field stays equal, so the equality short-circuit is the only thing
-    // standing between "confirmation ended" and a pane that keeps CSI-u forever.
-    it('lands the publish that clears a pending confirmation', () => {
-      const store = createTestStore()
-      store.getState().setPaneForegroundAgent('tab-1:leaf-1', {
-        agent: 'pi',
-        routingRevoked: true,
-        routingConfirmationPending: true,
-        shellForeground: false
-      })
-
-      // Exactly the entry the inconclusive-settle path republishes.
-      store.getState().setPaneForegroundAgent('tab-1:leaf-1', {
-        agent: 'pi',
-        routingRevoked: true,
-        shellForeground: false
-      })
-
-      expect(store.getState().paneForegroundAgentByPaneKey['tab-1:leaf-1']).toEqual({
-        agent: 'pi',
-        routingRevoked: true,
-        shellForeground: false
-      })
     })
 
     // Why: a reattach seeds the launch agent; the read confirming the same agent must still land,

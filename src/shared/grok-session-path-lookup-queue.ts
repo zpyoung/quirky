@@ -94,7 +94,7 @@ export class GrokSessionPathLookupQueue {
 
   private rootKey(sessionsDir: string): string {
     const root = resolve(sessionsDir)
-    return process.platform === 'win32' ? root.toLowerCase() : root
+    return root
   }
 
   private lookupKey(sessionsDir: string, sessionId: string): string {

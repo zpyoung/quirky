@@ -703,8 +703,7 @@ describe('orchestration timeout flag validation', () => {
         options: undefined,
         timeoutMs: 123,
         from: 'term_worker',
-        compatibilityCliCommand: expect.stringMatching(/^quirky(?:-ide)?$/),
-        compatibilityWindowsCommand: undefined
+        compatibilityCliCommand: expect.stringMatching(/^quirky(?:-ide)?$/)
       },
       { timeoutMs: 5_123, orchestrationCapability: undefined }
     )
@@ -757,8 +756,7 @@ describe('orchestration timeout flag validation', () => {
         options: undefined,
         timeoutMs: undefined,
         from: 'term_worker',
-        compatibilityCliCommand: expect.stringMatching(/^quirky(?:-ide)?$/),
-        compatibilityWindowsCommand: undefined
+        compatibilityCliCommand: expect.stringMatching(/^quirky(?:-ide)?$/)
       },
       { timeoutMs: 605_000, orchestrationCapability: undefined }
     )

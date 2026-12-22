@@ -30,8 +30,7 @@ describe('QuirkyRuntimeService', () => {
       terminalHandle: 'term_old',
       title: 'old',
       cwd: TEST_WORKTREE_PATH,
-      worktreeId: TEST_WORKTREE_ID,
-      wslDistro: null
+      worktreeId: TEST_WORKTREE_ID
     }
     runtime.setPtyController({
       write: () => true,
@@ -103,8 +102,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_orphan',
           title: 'orphan',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })
@@ -175,8 +173,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_duplicate',
           title: 'duplicate',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })

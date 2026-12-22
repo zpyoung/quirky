@@ -118,18 +118,6 @@ describe('RuntimeFileCommands', () => {
       expect(result.openTarget).toBeUndefined()
     })
 
-    // Why: this machine's home is the Windows user's, not the distro user's.
-    it('refuses tilde paths when the workspace runs in WSL', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const { commands } = createRuntimeFileCommands({
-        path: String.raw`\\wsl.localhost\Ubuntu\work\repo`
-      })
-
-      const result = await resolveTerminalArtifactPath(commands, '~/.bashrc')
-
-      expect(result).toMatchObject({ relativePath: null, absolutePath: null, exists: false })
-    })
-
     // Why: procfs reports size 0 for files with content, so the grant digest cannot trust stat size.
     it.runIf(process.platform === 'linux')('reads a procfs file that reports size 0', async () => {
       const { commands } = createRuntimeFileCommands({ path: '/repo' })
@@ -149,7 +137,7 @@ describe('RuntimeFileCommands', () => {
     })
 
     // Why: opening a FIFO or device blocking would stall a host threadpool thread.
-    it.skipIf(process.platform === 'win32')('refuses a device instead of granting it', async () => {
+    it.skipIf(false)('refuses a device instead of granting it', async () => {
       const { commands } = createRuntimeFileCommands({ path: '/repo' })
 
       await expect(

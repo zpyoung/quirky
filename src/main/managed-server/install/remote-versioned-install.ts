@@ -19,8 +19,7 @@ import {
   assertSafeRemotePathSegment,
   getRemoteHostPlatform,
   joinRemotePath,
-  type RemoteHostPlatform,
-  type RemotePathFlavor
+  type RemoteHostPlatform
 } from '../../ssh/ssh-remote-platform'
 import { isSshSessionLimitError } from '../../ssh/ssh-session-limit-error'
 
@@ -59,18 +58,9 @@ export function readLocalFullVersion(localRelayDir: string): string {
 export function computeRemoteInstallDir(
   model: RemoteInstallModel,
   remoteHome: string,
-  fullVersion: string,
-  pathFlavor: RemotePathFlavor = 'posix'
+  fullVersion: string
 ): string {
-  const host =
-    pathFlavor === 'windows'
-      ? getRemoteHostPlatform('win32-x64')
-      : getRemoteHostPlatform('linux-x64')
-  return joinRemotePath(
-    host,
-    remoteHome,
-    ...remoteInstallDirSegments(model, fullVersion, pathFlavor)
-  )
+  return joinRemotePath(remoteHome, ...remoteInstallDirSegments(model, fullVersion))
 }
 
 /** Every artifact the model ships plus its completion sentinel; anything missing forces a re-deploy. */
@@ -84,8 +74,7 @@ export async function isRemoteInstallComplete(
   try {
     const probe = await execHostCommand(
       conn,
-      host,
-      probeRemoteInstallCompleteCommand(host, remoteInstallDir, [
+      probeRemoteInstallCompleteCommand(remoteInstallDir, [
         ...model.requiredArtifacts(host),
         model.installCompleteFilename
       ]),
@@ -112,16 +101,15 @@ export async function isRemoteInstallComplete(
 export async function finalizeInstall(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
   options?: { signal?: AbortSignal; releaseLock?: boolean }
 ): Promise<void> {
-  const sentinel = joinRemotePath(host, remoteRelayDir, INSTALL_COMPLETE_NAME)
-  const lock = joinRemotePath(host, remoteRelayDir, RELAY_INSTALL_LOCK_NAME)
-  await execHostCommand(conn, host, writeRemoteEmptyFileCommand(host, sentinel), {
+  const sentinel = joinRemotePath(remoteRelayDir, INSTALL_COMPLETE_NAME)
+  const lock = joinRemotePath(remoteRelayDir, RELAY_INSTALL_LOCK_NAME)
+  await execHostCommand(conn, writeRemoteEmptyFileCommand(sentinel), {
     signal: options?.signal
   })
   if (options?.releaseLock !== false) {
-    await execHostCommand(conn, host, removeRemoteTreeCommand(host, lock), {
+    await execHostCommand(conn, removeRemoteTreeCommand(lock), {
       signal: options?.signal
     }).catch((error) => {
       if (isUnconfirmedSshCommandTermination(error)) {
@@ -138,11 +126,10 @@ export async function finalizeInstall(
  */
 export async function abandonInstall(
   conn: RemoteInstallTransport,
-  remoteRelayDir: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST
+  remoteRelayDir: string
 ): Promise<boolean> {
-  const lock = joinRemotePath(host, remoteRelayDir, RELAY_INSTALL_LOCK_NAME)
-  return execHostCommand(conn, host, removeRemoteTreeCommand(host, lock)).then(
+  const lock = joinRemotePath(remoteRelayDir, RELAY_INSTALL_LOCK_NAME)
+  return execHostCommand(conn, removeRemoteTreeCommand(lock)).then(
     () => true,
     (error) => {
       if (isUnconfirmedSshCommandTermination(error)) {
@@ -155,14 +142,10 @@ export async function abandonInstall(
 }
 
 /** Shell and SFTP-relative builders both go through here so their namespaces cannot drift. */
-function remoteInstallDirSegments(
-  model: RemoteInstallModel,
-  fullVersion: string,
-  pathFlavor: RemotePathFlavor
-): string[] {
+function remoteInstallDirSegments(model: RemoteInstallModel, fullVersion: string): string[] {
   const segments = [RELAY_REMOTE_DIR, remoteInstallDirName(model, fullVersion)]
   for (const segment of segments) {
-    assertSafeRemotePathSegment(segment, pathFlavor)
+    assertSafeRemotePathSegment(segment)
     // Why: the version reaches logs and diagnostics, where an embedded CR/LF can forge lines.
     if (segment.includes('\r') || segment.includes('\n')) {
       throw new Error(`Unsafe remote path segment: ${JSON.stringify(segment)}`)

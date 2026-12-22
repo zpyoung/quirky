@@ -3,7 +3,6 @@ import { CLIENT_PLATFORM } from '@/lib/new-workspace'
 import { isTuiAgentEnabled } from '../../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { translate } from '@/i18n/i18n'
-import { resolveLocalWindowsAgentStartupShell } from '../../../shared/windows-terminal-shell'
 
 /**
  * What the source-control dialog checks before it starts an agent: what the user can fix here (the
@@ -20,7 +19,6 @@ export function checkSourceControlAgentActionLaunch(args: {
   cmdOverrides?: Partial<Record<TuiAgent, string>>
   agentArgs?: string | null
   platform?: NodeJS.Platform
-  terminalWindowsShell?: string | null
   /** Why: SSH remotes deploy the CLI shim as plain `quirky`, so the Linux-only
    * `quirky-ide` rename must not be applied for remote launches. */
   isRemote?: boolean
@@ -66,13 +64,7 @@ export function checkSourceControlAgentActionLaunch(args: {
 
   const platform = args.platform ?? CLIENT_PLATFORM
   const isRemote = args.isRemote ?? false
-  const shell =
-    resolveLocalWindowsAgentStartupShell({
-      platform,
-      isRemote,
-      terminalWindowsShell: args.terminalWindowsShell
-    }) ?? (platform === 'win32' ? 'powershell' : 'posix')
-  const plannedArgs = planAgentCliArgsSuffix(args.agentArgs, shell)
+  const plannedArgs = planAgentCliArgsSuffix(args.agentArgs)
   if (!plannedArgs.ok) {
     return { ok: false, error: plannedArgs.error }
   }
@@ -82,7 +74,7 @@ export function checkSourceControlAgentActionLaunch(args: {
     prompt: '',
     cmdOverrides: args.cmdOverrides ?? {},
     platform,
-    shell,
+    shell: 'posix',
     isRemote,
     agentArgs: args.agentArgs,
     allowEmptyPromptLaunch: true

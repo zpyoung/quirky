@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@quirky/process-host/process-spec'
 import { createFakePipedChild } from '../../shared/__fixtures__/fake-spawned-child'
 import { spawnManagedProviderProcess } from './managed-provider-process'
-import { ROOT_ONLY_GRACEFUL_EXIT_MS } from './provider-process-close'
+import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from './provider-process-supervisor'
 import type { ProviderProcessTeardownVerdict } from './provider-process-teardown'
 
 const teardown = vi.hoisted(() => ({
@@ -36,7 +36,7 @@ function fakeChild(pid: number | null = 9_999_999) {
 function rootOnly(fixture: ReturnType<typeof fakeChild>) {
   return spawnManagedProviderProcess(
     { command: 'fixture-provider', args: [] },
-    { spawnImpl: fixture.spawn, platform: 'win32', site: 'fixture-provider-teardown' }
+    { spawnImpl: fixture.spawn, platform: 'linux', site: 'fixture-provider-teardown' }
   )
 }
 
@@ -60,7 +60,7 @@ describe('root-only managed provider close', () => {
       const fixture = fakeChild()
       const managed = rootOnly(fixture)
       const closing = managed.close()
-      await vi.advanceTimersByTimeAsync(ROOT_ONLY_GRACEFUL_EXIT_MS)
+      await vi.advanceTimersByTimeAsync(PROVIDER_SUPERVISOR_MAX_STOP_MS)
       await expect(closing).resolves.toEqual({ root: 'exited', tree })
       // The root is gone, so the close is done: a repeat answers from the memo, not a second teardown.
       await expect(managed.close()).resolves.toEqual({ root: 'exited', tree })
@@ -69,12 +69,12 @@ describe('root-only managed provider close', () => {
     }
   )
 
-  it('waits the default root-only grace before forcing', async () => {
+  it('waits out the supervisor stop before forcing', async () => {
     vi.useFakeTimers()
     const fixture = fakeChild()
     const managed = rootOnly(fixture)
     void managed.close()
-    await vi.advanceTimersByTimeAsync(ROOT_ONLY_GRACEFUL_EXIT_MS - 1)
+    await vi.advanceTimersByTimeAsync(PROVIDER_SUPERVISOR_MAX_STOP_MS - 1)
     expect(teardown.terminate).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(teardown.terminate).toHaveBeenCalledOnce()

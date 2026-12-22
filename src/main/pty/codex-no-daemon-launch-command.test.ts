@@ -6,9 +6,8 @@ import { planCodexNoDaemonLaunch, type LocalCodexLaunch } from './codex-no-daemo
 
 const HELP_WITH_FLAG = 'Usage: codex [OPTIONS] [PROMPT]\n      --no-daemon  Run in-process\n'
 const HELP_WITHOUT_FLAG = 'Usage: codex [OPTIONS] [PROMPT]\n      --no-alt-screen\n'
-const hostPlatform = process.platform
 
-describe.skipIf(hostPlatform === 'win32')('planCodexNoDaemonLaunch', () => {
+describe('planCodexNoDaemonLaunch', () => {
   let dir: string
   let codex: string
 
@@ -18,7 +17,6 @@ describe.skipIf(hostPlatform === 'win32')('planCodexNoDaemonLaunch', () => {
   })
 
   afterEach(() => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: hostPlatform })
     vi.unstubAllEnvs()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -35,7 +33,6 @@ describe.skipIf(hostPlatform === 'win32')('planCodexNoDaemonLaunch', () => {
     return planCodexNoDaemonLaunch({
       command,
       executesOnThisHost: true,
-      shellOverride: undefined,
       env: {},
       cwd: dir,
       ...overrides
@@ -59,7 +56,7 @@ describe.skipIf(hostPlatform === 'win32')('planCodexNoDaemonLaunch', () => {
     expect(plan(`${codex} ${args}`)).toBeNull()
   })
 
-  it('leaves SSH and WSL launches to the codex function on that host', () => {
+  it('leaves SSH launches to the codex function on that host', () => {
     expect(plan(`${codex} --yolo`, { executesOnThisHost: false })).toBeNull()
   })
 
@@ -87,16 +84,4 @@ describe.skipIf(hostPlatform === 'win32')('planCodexNoDaemonLaunch', () => {
       expect(plan(command)).toBeNull()
     }
   )
-
-  it('probes a bare codex on PATH for cmd.exe, which has no codex function', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    writeCodex('codex.exe', HELP_WITH_FLAG)
-
-    await expect(
-      plan('codex --yolo', {
-        shellOverride: 'cmd.exe',
-        env: { PATH: dir, PATHEXT: '.exe' }
-      })
-    ).resolves.toBe('codex --no-daemon --yolo')
-  })
 })

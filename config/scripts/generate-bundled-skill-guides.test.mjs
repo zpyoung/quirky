@@ -16,7 +16,6 @@ import {
   normalizeMarkdown,
   parseFrontmatter,
   readSharedStubBlocks,
-  toPosixRelativePath,
   verifyArtifacts,
   writeArtifacts
 } from './generate-bundled-skill-guides.mjs'
@@ -40,8 +39,7 @@ const GUIDE_REFERENCES = {
     'docker-ssh.md',
     'failure-modes.md',
     'provider-vercel.md',
-    'ssh-host.md',
-    'windows-scripts.md'
+    'ssh-host.md'
   ]
 }
 const GUIDE_REFERENCE_PATHS = Object.entries(GUIDE_REFERENCES).flatMap(([guide, references]) =>
@@ -90,7 +88,7 @@ describe('bundled skill guide generator', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'resolves the documented cleanup path from custom, XDG, and home settings',
     async () => {
       const source = await readFile(
@@ -132,7 +130,7 @@ describe('bundled skill guide generator', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'keeps Vercel sandbox names valid while preserving the instance suffix',
     async () => {
       const source = await readFile(
@@ -305,20 +303,6 @@ describe('bundled skill guide generator', () => {
     await expect(verifyArtifacts(artifacts, root)).rejects.toThrow(
       'skills/quirky-computer-use/SKILL.md'
     )
-  })
-
-  // Why: the stale-artifact assertions above only hit the Windows separator when the host is
-  // Windows; injecting path.win32 makes the Linux/macOS shards catch the regression too.
-  it('formats contributor-facing paths with forward slashes on every platform', () => {
-    expect(
-      toPosixRelativePath('C:\\repo', 'C:\\repo\\src\\cli\\bundled-skill-guides.ts', path.win32)
-    ).toBe('src/cli/bundled-skill-guides.ts')
-    expect(
-      toPosixRelativePath('C:\\repo', 'C:\\repo\\skills\\quirky-computer-use\\SKILL.md', path.win32)
-    ).toBe('skills/quirky-computer-use/SKILL.md')
-    expect(
-      toPosixRelativePath('/repo', '/repo/skills/quirky-computer-use/SKILL.md', path.posix)
-    ).toBe('skills/quirky-computer-use/SKILL.md')
   })
 
   it('rejects mismatched source names and ambiguous aliases', async () => {

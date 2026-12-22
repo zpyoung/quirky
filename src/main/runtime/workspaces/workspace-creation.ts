@@ -23,7 +23,6 @@ import {
   type RuntimeWorkspaceCreateEvents
 } from '../../workspace-create-session'
 import { createdWorkspaceActivationCallbacks } from './workspace-create-activation'
-import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { resolveManagedWorktreeCreateStartup } from './managed-worktree-create-startup'
 import {
   WorkspaceCreationRegistry,
@@ -93,7 +92,6 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       creation?.named(worktreeId)
       args.onWorkspaceCreated?.(worktreeId)
     }
-    assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
     const {
       effectiveStartup,

@@ -50,8 +50,7 @@ export function createGitHubClientMocks(): GitHubClientMocks {
       context.connectionId
         ? {}
         : {
-            cwd: context.repoPath,
-            ...(context.wslDistro ? { wslDistro: context.wslDistro } : {})
+            cwd: context.repoPath
           }
     ),
     githubRepoContextMock: vi.fn<typeof githubRepoContext>(

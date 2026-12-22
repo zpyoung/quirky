@@ -32,10 +32,6 @@ vi.mock('../agent-hooks/server', () =>
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
 )
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
-)
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
 )
@@ -141,7 +137,7 @@ describe('a pane that starts its own agent launch', () => {
   })
 
   // The command was quoted for the plan's runtime, so the PTY must run that runtime's shell. The tab's
-  // shell is inferred, not asked for, and would make the planner refuse a WSL-share repo.
+  // shell is inferred, not asked for, so the planner must not see it.
   it("runs the plan's runtime shell, not the tab's, as a host launch does", async () => {
     const providerSpawn = vi.fn(async (_options: { shellOverride?: string }) => ({
       id: 'pty-agent'
@@ -150,11 +146,11 @@ describe('a pane that starts its own agent launch', () => {
       command: 'claude',
       launchRuntime: {
         platform: process.platform,
-        pty: { shellOverride: '/bin/planned-shell', terminalWindowsWslDistro: null }
+        pty: { shellOverride: '/bin/planned-shell' }
       }
     }))
 
-    await spawnPane(AI_BUTTON, { shellOverride: 'cmd.exe' })
+    await spawnPane(AI_BUTTON, { shellOverride: '/bin/tab-shell' })
 
     expect(runtime.planAgentPaneLaunch).toHaveBeenCalledWith(
       worktreeId,

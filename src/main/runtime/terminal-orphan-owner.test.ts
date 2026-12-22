@@ -4,36 +4,19 @@ import { terminalOrphanExecutionOwnersEqual } from './terminal-orphan-owner'
 describe('terminal orphan execution owner', () => {
   it('requires exact SSH host ownership', () => {
     expect(
-      terminalOrphanExecutionOwnersEqual(
-        { connectionId: 'ssh-a', wslDistro: null },
-        { connectionId: 'ssh-b', wslDistro: null }
-      )
+      terminalOrphanExecutionOwnersEqual({ connectionId: 'ssh-a' }, { connectionId: 'ssh-b' })
     ).toBe(false)
     expect(
-      terminalOrphanExecutionOwnersEqual(
-        { connectionId: 'ssh-a', wslDistro: null },
-        { connectionId: 'ssh-a' }
-      )
+      terminalOrphanExecutionOwnersEqual({ connectionId: 'ssh-a' }, { connectionId: 'ssh-a' })
     ).toBe(true)
   })
 
-  it('matches WSL distro case-insensitively but never crosses native or another distro', () => {
-    const expected = { connectionId: null, wslDistro: 'Ubuntu' }
+  it('matches two local owners', () => {
+    expect(terminalOrphanExecutionOwnersEqual({ connectionId: null }, { connectionId: null })).toBe(
+      true
+    )
     expect(
-      terminalOrphanExecutionOwnersEqual(expected, {
-        connectionId: null,
-        wslDistro: 'ubuntu'
-      })
-    ).toBe(true)
-    expect(
-      terminalOrphanExecutionOwnersEqual(expected, { connectionId: null, wslDistro: null })
+      terminalOrphanExecutionOwnersEqual({ connectionId: null }, { connectionId: 'ssh-a' })
     ).toBe(false)
-    expect(
-      terminalOrphanExecutionOwnersEqual(expected, {
-        connectionId: null,
-        wslDistro: 'Debian'
-      })
-    ).toBe(false)
-    expect(terminalOrphanExecutionOwnersEqual(expected, { connectionId: null })).toBe(false)
   })
 })

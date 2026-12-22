@@ -207,7 +207,7 @@ async function writeHiddenSideEffectBurst(
 ): Promise<void> {
   const payload = `\x07\x1b]0;${title}\x07${marker}\n`
   const script = `process.stdout.write(${JSON.stringify(payload)}); setTimeout(() => process.exit(0), 30000)`
-  // Why: delivered via a temp file — `node -e` quoting is not PowerShell-safe (#8521).
+  // Why: delivered via a temp file, which sidesteps `node -e` shell quoting.
   await runNodeScriptInTerminal(page, ptyId, script, { prefix: 'quirky-hidden-side-effect' })
 }
 

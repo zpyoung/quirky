@@ -11,12 +11,8 @@ import type { AntigravityCredentialBackend } from './native-account-service'
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 
-export function isAntigravityFileStorageHost(env: NodeJS.ProcessEnv, kernelRelease = ''): boolean {
-  return (
-    ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION', 'WSL_DISTRO_NAME', 'WSL_INTEROP'].some((name) =>
-      Boolean(env[name])
-    ) || /microsoft|wsl/i.test(kernelRelease)
-  )
+export function isAntigravityFileStorageHost(env: NodeJS.ProcessEnv): boolean {
+  return ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION'].some((name) => Boolean(env[name]))
 }
 
 export function antigravityCredentialFilePath(home: string): string {
@@ -28,7 +24,7 @@ export function usesAntigravityHostCredentialAuthority(
   hostHome: string
 ): boolean {
   return (
-    resolve(env.HOME ?? env.USERPROFILE ?? hostHome) === resolve(hostHome) &&
+    resolve(env.HOME ?? hostHome) === resolve(hostHome) &&
     isAntigravityFileStorageHost(env) === isAntigravityFileStorageHost(process.env) &&
     !env.GEMINI_API_KEY &&
     !env.GOOGLE_API_KEY &&
@@ -45,11 +41,7 @@ export function createAntigravityFileCredentialBackend(path: string): Antigravit
     }
     try {
       const stat = lstatSync(path)
-      if (
-        !stat.isFile() ||
-        stat.size > 64 * 1024 ||
-        (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)
-      ) {
+      if (!stat.isFile() || stat.size > 64 * 1024 || (stat.mode & 0o077) !== 0) {
         throw new Error('unsafe credential file')
       }
       return parseAntigravityNativeCredential(readFileSync(path, 'utf8'))
@@ -75,27 +67,14 @@ export function createAntigravityFileCredentialBackend(path: string): Antigravit
 }
 
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
-  if (process.platform === 'win32') {
-    throw new Error(
-      'Native Antigravity account switching is not supported on this host yet. Windows credential storage and private file permissions need a verified adapter.'
-    )
-  }
   const root = join(home, '.gemini', 'antigravity-cli')
   const file = createAntigravityFileCredentialBackend(antigravityCredentialFilePath(home))
-  let kernelRelease = ''
-  if (process.platform === 'linux') {
-    try {
-      kernelRelease = readFileSync('/proc/sys/kernel/osrelease', 'utf8')
-    } catch {
-      /* Environment detectors remain authoritative. */
-    }
-  }
-  if (isAntigravityFileStorageHost(process.env, kernelRelease)) {
+  if (isAntigravityFileStorageHost(process.env)) {
     return file
   }
   if (process.platform !== 'darwin') {
     throw new Error(
-      'Native Antigravity account switching is not supported on this host yet. Windows Credential Manager and Linux Secret Service need a verified adapter.'
+      'Native Antigravity account switching is not supported on this host yet. Linux Secret Service needs a verified adapter.'
     )
   }
   const marker = join(root, 'cache', 'antigravity-keyring-unavailable')

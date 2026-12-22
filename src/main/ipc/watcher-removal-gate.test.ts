@@ -10,8 +10,8 @@ import { isWorktreeRemovalFenceError } from '../../shared/worktree/removal-fence
 
 describe('watcher removal gate', () => {
   it('waits for an existing install and rejects later equivalent-path installs', async () => {
-    const finishInstall = beginWatcherInstall('C:\\Repo')
-    const removal = acquireWatcherRemovalGate('c:/repo/')
+    const finishInstall = beginWatcherInstall('/repo')
+    const removal = acquireWatcherRemovalGate('/repo/')
     let ready = false
     void removal.ready.then(() => {
       ready = true
@@ -19,13 +19,13 @@ describe('watcher removal gate', () => {
 
     await Promise.resolve()
     expect(ready).toBe(false)
-    expect(() => beginWatcherInstall('C:/REPO')).toThrow(WatcherRemovalInProgressError)
+    expect(() => beginWatcherInstall('/repo//')).toThrow(WatcherRemovalInProgressError)
 
     finishInstall()
     await removal.ready
     removal.release()
 
-    const finishLaterInstall = beginWatcherInstall('C:/repo')
+    const finishLaterInstall = beginWatcherInstall('/repo')
     finishLaterInstall()
   })
 

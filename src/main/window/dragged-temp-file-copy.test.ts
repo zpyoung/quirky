@@ -51,7 +51,7 @@ import {
 } from './dragged-temp-file-copy'
 
 const SCREENSHOT_NAME = 'Screenshot 2026-09-28 at 4.03.11 PM.png'
-const canChangePermissions = process.platform !== 'win32' && process.getuid?.() !== 0
+const canChangePermissions = process.getuid?.() !== 0
 
 let root: string
 let env: DragTempCopyEnvironment
@@ -104,17 +104,14 @@ describe('materializeDragTempPaths', () => {
     expect(await readFile(dest, 'utf8')).toBe('png-bytes')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'creates a 0600 copy in a 0700 directory for a 0644 source',
-    async () => {
-      const source = await dragTempFile('shot.png', 'x')
+  it.skipIf(false)('creates a 0600 copy in a 0700 directory for a 0644 source', async () => {
+    const source = await dragTempFile('shot.png', 'x')
 
-      const dest = importedPath((await materializeDragTempPaths([source], env))[0])
+    const dest = importedPath((await materializeDragTempPaths([source], env))[0])
 
-      expect((await stat(dest)).mode & 0o777).toBe(0o600)
-      expect((await stat(dirname(dest))).mode & 0o777).toBe(0o700)
-    }
-  )
+    expect((await stat(dest)).mode & 0o777).toBe(0o600)
+    expect((await stat(dirname(dest))).mode & 0o777).toBe(0o700)
+  })
 
   it.skipIf(process.platform !== 'darwin')(
     'carries none of the source or provider directory xattrs',
@@ -178,43 +175,37 @@ describe('materializeDragTempPaths', () => {
     ])
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'passes symlinks and directories through unchanged',
-    async () => {
-      const target = join(root, 'outside.png')
-      await writeFile(target, 'x')
-      const link = join(providerDir, 'link.png')
-      await symlink(target, link)
-      const nested = join(providerDir, 'folder')
-      await mkdir(nested)
+  it.skipIf(false)('passes symlinks and directories through unchanged', async () => {
+    const target = join(root, 'outside.png')
+    await writeFile(target, 'x')
+    const link = join(providerDir, 'link.png')
+    await symlink(target, link)
+    const nested = join(providerDir, 'folder')
+    await mkdir(nested)
 
-      const results = await materializeDragTempPaths([link, nested], env)
+    const results = await materializeDragTempPaths([link, nested], env)
 
-      expect(results.map((result) => importedPath(result))).toEqual([link, nested])
-      expect(await copyDirs()).toEqual([])
-    }
-  )
+    expect(results.map((result) => importedPath(result))).toEqual([link, nested])
+    expect(await copyDirs()).toEqual([])
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'treats a symlinked temp root and its real path as the same root',
-    async () => {
-      const source = await dragTempFile('shot.png', 'x')
-      const linkedRoot = join(root, 'var-link')
-      await symlink(env.sourceTempRoot, linkedRoot)
-      const viaLink = join(linkedRoot, 'TemporaryItems', basename(providerDir), 'shot.png')
+  it.skipIf(false)('treats a symlinked temp root and its real path as the same root', async () => {
+    const source = await dragTempFile('shot.png', 'x')
+    const linkedRoot = join(root, 'var-link')
+    await symlink(env.sourceTempRoot, linkedRoot)
+    const viaLink = join(linkedRoot, 'TemporaryItems', basename(providerDir), 'shot.png')
 
-      const [throughLinkedSource] = await materializeDragTempPaths([viaLink], env)
-      const [throughLinkedRoot] = await materializeDragTempPaths([source], {
-        ...env,
-        sourceTempRoot: linkedRoot
-      })
+    const [throughLinkedSource] = await materializeDragTempPaths([viaLink], env)
+    const [throughLinkedRoot] = await materializeDragTempPaths([source], {
+      ...env,
+      sourceTempRoot: linkedRoot
+    })
 
-      expect(importedPath(throughLinkedSource)).not.toBe(viaLink)
-      expect(importedPath(throughLinkedRoot)).not.toBe(source)
-    }
-  )
+    expect(importedPath(throughLinkedSource)).not.toBe(viaLink)
+    expect(importedPath(throughLinkedRoot)).not.toBe(source)
+  })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'does not copy prefix siblings, nested lookalikes, or symlink escapes',
     async () => {
       const sibling = join(`${env.sourceTempRoot}-sibling`, 'TemporaryItems', 'NSIRD_x', 'a.png')

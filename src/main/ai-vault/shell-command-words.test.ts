@@ -34,7 +34,7 @@ describe('shellCommands', () => {
   })
 
   it('continues a line after a continuation mark', () => {
-    expect(commands('a \\\n -r 1\r\nb x`\r\ny')).toEqual([
+    expect(commands('a \\\n -r 1\r\nb x\\\r\ny')).toEqual([
       ['a', '-r', '1'],
       ['b', 'x', 'y']
     ])
@@ -57,7 +57,6 @@ describe('commandProgramIndex', () => {
     [['pnpm', 'dlx', 'claude'], 2],
     [['nohup', 'claude'], 1],
     [['time', 'codex', 'resume', 'x'], 1],
-    [['wsl.exe', '--', 'claude'], 2],
     [['/usr/bin/env', 'claude'], 1],
     [['A=1'], -1]
   ])('finds the program of %j at %i', (words, index) => {

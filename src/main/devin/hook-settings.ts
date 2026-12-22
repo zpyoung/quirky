@@ -9,7 +9,6 @@ import {
   type HookDefinition,
   type HooksConfig
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 
 const DEVIN_SCRIPT_BASE = 'devin-hook'
 
@@ -27,15 +26,11 @@ export const DEVIN_EVENTS = [
 ] as const
 
 export function getDevinConfigPath(): string {
-  if (process.platform === 'win32') {
-    const appData = process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming')
-    return join(appData, 'devin', 'config.json')
-  }
   return join(homedir(), '.config', 'devin', 'config.json')
 }
 
 export function getDevinManagedScriptFileName(): string {
-  return process.platform === 'win32' ? `${DEVIN_SCRIPT_BASE}.cmd` : `${DEVIN_SCRIPT_BASE}.sh`
+  return `${DEVIN_SCRIPT_BASE}.sh`
 }
 
 export function getDevinPosixManagedScriptFileName(): string {
@@ -51,9 +46,6 @@ export function getDevinRemoteConfigPath(remoteHome: string): string {
 }
 
 export function getDevinManagedCommand(scriptPath: string): string {
-  if (process.platform === 'win32') {
-    return wrapWindowsBatchHookCommand(scriptPath)
-  }
   return wrapPosixHookCommand(scriptPath)
 }
 

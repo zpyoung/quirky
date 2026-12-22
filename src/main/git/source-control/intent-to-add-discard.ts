@@ -1,7 +1,7 @@
 import type { GitRuntimeOptions } from '../git-runtime-options'
 import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
-import { bulkPathspecCommands, gitReportedPath } from './git-pathspec'
+import { bulkPathspecCommands } from './git-pathspec'
 
 // Intent-to-add entries record the empty blob (SHA-1 and SHA-256 repositories).
 const EMPTY_BLOB_OBJECT_NAMES = new Set([
@@ -46,12 +46,7 @@ export async function listTrackedIndexEntries(
   options: GitRuntimeOptions
 ): Promise<TrackedIndexEntries> {
   const entries: TrackedIndexEntries = { paths: [], emptyBlobModes: new Map() }
-  const commands = bulkPathspecCommands(
-    ['ls-files', '--stage', '-z', '--'],
-    filePaths,
-    worktreePath,
-    options
-  )
+  const commands = bulkPathspecCommands(['ls-files', '--stage', '-z', '--'], filePaths)
   for (const args of commands) {
     const { stdout } = await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     collectIndexEntries(stdout, entries)
@@ -76,14 +71,14 @@ export async function listIntentToAddPaths(
     '--diff-filter=A',
     '--'
   ]
-  const commands = bulkPathspecCommands(diffArgs, filePaths, worktreePath, options)
+  const commands = bulkPathspecCommands(diffArgs, filePaths)
   // Keep one subprocess per discard: past one argv chunk, diff the whole worktree instead.
   const { stdout } = await gitExecFileAsync(
     commands.length === 1 ? commands[0] : diffArgs,
     gitOptionsForWorktree(worktreePath, options)
   )
   const reported = new Set(stdout.split('\0'))
-  return new Set(filePaths.filter((filePath) => reported.has(gitReportedPath(filePath, options))))
+  return new Set(filePaths.filter((filePath) => reported.has(filePath)))
 }
 
 function quoteGitPatchPath(filePath: string): string {
@@ -181,7 +176,7 @@ export async function removeIntentToAddEntries(
   const repoPrefix = await getRepoRelativePrefix(worktreePath, options)
   const byRepoPath = new Map<string, EmptyIndexRemovalTarget>()
   for (const filePath of stillIntentToAdd) {
-    const reportedPath = gitReportedPath(filePath, options)
+    const reportedPath = filePath
     const repoRelativePath = `${repoPrefix}${reportedPath}`
     const existing = byRepoPath.get(repoRelativePath)
     if (existing) {

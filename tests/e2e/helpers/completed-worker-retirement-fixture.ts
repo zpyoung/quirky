@@ -24,7 +24,7 @@ const fakeCliDir = mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-retired-worker
 const recoveryConfigPath = path.join(fakeCliDir, 'recovery-config.json')
 const lifecycleLedgerPath = path.join(fakeCliDir, 'codex-lifecycle.jsonl')
 export const completedWorkerFakeCodexCommand = buildFakeAgentCommandOverride(
-  path.join(fakeCliDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
+  path.join(fakeCliDir, 'codex')
 )
 const fakeCodexSource = `
 const { appendFileSync, readFileSync } = require('node:fs')
@@ -84,17 +84,9 @@ setInterval(() => {}, 60_000)
 
 function installCompletedWorkerFakeCodex(): void {
   mkdirSync(fakeCliDir, { recursive: true })
-  if (process.platform === 'win32') {
-    writeFileSync(path.join(fakeCliDir, 'fake-codex.js'), fakeCodexSource)
-    writeFileSync(
-      path.join(fakeCliDir, 'codex.cmd'),
-      '@echo off\r\nnode "%~dp0\\fake-codex.js" %*\r\n'
-    )
-  } else {
-    const executable = path.join(fakeCliDir, 'codex')
-    writeFileSync(executable, `#!/usr/bin/env node\n${fakeCodexSource}`)
-    chmodSync(executable, 0o755)
-  }
+  const executable = path.join(fakeCliDir, 'codex')
+  writeFileSync(executable, `#!/usr/bin/env node\n${fakeCodexSource}`)
+  chmodSync(executable, 0o755)
 }
 
 installCompletedWorkerFakeCodex()

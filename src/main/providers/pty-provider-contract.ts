@@ -62,8 +62,6 @@ export type PtySpawnOptions = {
   cols: number
   rows: number
   cwd?: string
-  /** Exact per-spawn cwd already proven by main; providers validate any other resolved path. */
-  prevalidatedCwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
@@ -100,22 +98,12 @@ export type PtySpawnOptions = {
   expectedIncarnationId?: PtyIncarnationId
   /** True when runtime state makes the expected incarnation a hard attach fence. */
   expectedIncarnationIsAuthoritative?: boolean
-  /** Why: allows the renderer to request a specific shell for a single new
-   *  terminal tab (e.g. "open this tab in WSL" from the "+" submenu) without
-   *  changing the user's persistent default shell setting. Only consulted on
-   *  Windows; ignored on macOS/Linux where shell selection is not exposed. */
+  /** A specific shell for a single new terminal, without changing the user's
+   *  persistent default shell setting. */
   shellOverride?: string
   /** Optional Unix interactive profile args; ignored for command and agent launches. */
   terminalShellArgs?: string[]
-  /** Preferred WSL distro for generic `wsl.exe` launches. Worktree/session
-   *  distro still wins when the cwd already identifies a WSL distro. */
-  terminalWindowsWslDistro?: string | null
-  /** Why: PowerShell is the top-level shell family in product terms, but on
-   *  Windows we may need to choose between inbox Windows PowerShell 5.1 and
-   *  pwsh.exe at spawn time. Threading the persisted implementation choice
-   *  through spawn options keeps local PTY and daemon PTY semantics aligned
-   *  without promoting pwsh into a separate shell family. */
-  terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
+
   /** Fresh-spawn-only source authority installed before any PTY output is released. */
   startupIngress?: PtyStartupIngressIntent
   /** Why the caller is starting this terminal; presence lets the host defer an automatic restore. */

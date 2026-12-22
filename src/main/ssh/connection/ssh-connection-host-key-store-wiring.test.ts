@@ -173,7 +173,7 @@ describe('recording a first-contact host key', () => {
   // The load-bearing half of the unreadable-known_hosts decision. We connect as ssh does, but the
   // whole reason that is acceptable is that we write nothing: a first contact we could not check
   // must never become durable trust that a later connection then believes.
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'records nothing when a known_hosts file exists but cannot be read',
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'quirky-ssh-home-'))

@@ -42,14 +42,11 @@ vi.mock('./gl-utils', async () => {
 })
 
 import {
-  addMRComment,
-  getJobTrace,
   addMRInlineComment,
   closeMR,
   mergeMR,
   reopenMR,
   resolveMRDiscussion,
-  retryJob,
   updateMR,
   updateMRReviewers
 } from './client'
@@ -84,101 +81,6 @@ describe('gitlab client — MR operations', () => {
       releaseMock,
       gitExecFileAsyncMock
     })
-  })
-
-  it('routes local WSL MR review-management and job actions through project resolution and glab options', async () => {
-    const localGitOptions = { wslDistro: 'Ubuntu' }
-    glabExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: '{}' })
-      .mockResolvedValueOnce({ stdout: '{}' })
-      .mockResolvedValueOnce({ stdout: '{}' })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          id: 1,
-          author: { username: 'alice', avatar_url: '', state: 'active' },
-          body: 'Comment',
-          created_at: '2026-06-16T00:00:00.000Z'
-        })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          id: 'discussion-1',
-          notes: [
-            {
-              id: 2,
-              author: { username: 'alice', avatar_url: '', state: 'active' },
-              body: 'Inline',
-              created_at: '2026-06-16T00:00:00.000Z',
-              position: { new_path: 'src/app.ts', new_line: 12 }
-            }
-          ]
-        })
-      })
-      .mockResolvedValueOnce({ stdout: '{}' })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          reviewers: [{ id: 1, username: 'alice', name: 'Alice', avatar_url: '', state: 'active' }]
-        })
-      })
-      .mockResolvedValueOnce({ stdout: 'trace output' })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          id: 100,
-          pipeline: { id: 50 },
-          name: 'test',
-          stage: 'test',
-          status: 'pending',
-          web_url: 'https://gitlab.com/g/p/-/jobs/100',
-          duration: null
-        })
-      })
-      .mockResolvedValueOnce({ stdout: '{}' })
-
-    await closeMR('/repo', 12, undefined, null, undefined, localGitOptions)
-    await reopenMR('/repo', 12, undefined, null, undefined, localGitOptions)
-    await mergeMR('/repo', 12, 'squash', undefined, null, undefined, null, localGitOptions)
-    await addMRComment('/repo', 12, 'Comment', undefined, null, undefined, localGitOptions)
-    await addMRInlineComment(
-      '/repo',
-      12,
-      {
-        body: 'Inline',
-        path: 'src/app.ts',
-        line: 12,
-        baseSha: 'base',
-        startSha: 'start',
-        headSha: 'head'
-      },
-      undefined,
-      null,
-      undefined,
-      localGitOptions
-    )
-    await resolveMRDiscussion(
-      '/repo',
-      12,
-      'discussion-1',
-      true,
-      undefined,
-      null,
-      undefined,
-      localGitOptions
-    )
-    await updateMRReviewers('/repo', 12, [1], undefined, null, undefined, localGitOptions)
-    await getJobTrace('/repo', 99, undefined, null, undefined, localGitOptions)
-    await retryJob('/repo', 99, undefined, null, undefined, localGitOptions)
-    await updateMR('/repo', 12, { title: 'Renamed' }, undefined, null, undefined, localGitOptions)
-
-    expect(resolveIssueSourceMock).toHaveBeenCalledWith(
-      '/repo',
-      undefined,
-      ['gitlab.com'],
-      null,
-      localGitOptions
-    )
-    expect(glabExecFileAsyncMock.mock.calls.every((call) => call[1]?.wslDistro === 'Ubuntu')).toBe(
-      true
-    )
   })
 
   describe('updateMR', () => {

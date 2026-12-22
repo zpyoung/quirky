@@ -9,7 +9,7 @@ import { makeWorktreeMeta, store, syncSinglePty } from '../quirky-runtime-test-f
 
 describe('QuirkyRuntimeService', () => {
   it('keeps pinned and unread worktrees when active rows fill the mobile summary limit', async () => {
-    setPlatform('win32')
+    setPlatform('linux')
     const remoteRepo = {
       id: 'repo-pinned-limit',
       path: '/remote',

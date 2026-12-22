@@ -6,59 +6,12 @@ export type PosixCommandPathLookupTarget =
 
 const SHELL_VARIABLE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-export type PosixCommandPathLookupOptions = {
-  /**
-   * Skip PATH components that are Windows drives mounted into the guest.
-   *
-   * WSL appends the Windows PATH to the guest PATH, so a Windows `claude` can
-   * sit ahead of a real guest install. Rejecting the result AFTER the walk is
-   * not equivalent: the walk stops at the first hit, so discarding it reports
-   * "not installed" for a user who has both. Skipping the component keeps the
-   * walk going and finds the guest binary behind it.
-   *
-   * Matched by mount metadata, not by a `/mnt` name: the automount root is
-   * configurable, and `/mnt` is an ordinary directory name on a Linux box.
-   */
-  skipWindowsMountDirs?: boolean
-}
-
-export function buildPosixCommandPathLookupScript(
-  target: PosixCommandPathLookupTarget,
-  options: PosixCommandPathLookupOptions = {}
-): string {
+export function buildPosixCommandPathLookupScript(target: PosixCommandPathLookupTarget): string {
   const commandAssignment = buildCommandAssignment(target)
-  // `drvfs` is what WSL mounts a Windows drive as, wherever the automount root
-  // is; 9p/virtiofs cover the WSL2 shapes.
-  //
-  // `${x+set}` so the table is read once per SHELL, not once per lookup: the
-  // caller embeds this script inside `for cmd in <every agent>`, so an
-  // unconditional assignment forked awk once per probed CLI -- 36 of them
-  // against a 10s budget. The variable outlives the iteration, so the second
-  // pass finds it set. Deliberately not `[ -n ... ]`: a host with no Windows
-  // mounts yields the empty string, which must still count as read.
-  const mountPrelude = options.skipWindowsMountDirs
-    ? [
-        '[ "${_quirky_win_mounts+set}" = set ] || _quirky_win_mounts=$(awk \'$3 == "drvfs" || $3 == "9p" || $3 == "virtiofs" { print $2 }\' /proc/mounts 2>/dev/null)'
-      ]
-    : []
-  const skipMountComponent = options.skipWindowsMountDirs
-    ? [
-        '      for _quirky_win_mount in $_quirky_win_mounts; do',
-        '        case "$_quirky_lookup_component/" in',
-        '          "$_quirky_win_mount"/*) _quirky_lookup_component= ;;',
-        '        esac',
-        '      done',
-        '      if [ -z "$_quirky_lookup_component" ]; then',
-        '        [ -n "$_quirky_lookup_has_more" ] || break',
-        '        continue',
-        '      fi'
-      ]
-    : []
   // Shell command resolution can be masked by aliases, functions, and builtins, so inspect PATH.
   return [
     `_quirky_lookup_command=${commandAssignment}`,
     'resolved=',
-    ...mountPrelude,
     'case "$_quirky_lookup_command" in',
     '  */*)',
     '    case "$_quirky_lookup_command" in',
@@ -83,7 +36,6 @@ export function buildPosixCommandPathLookupScript(
     '          _quirky_lookup_has_more=',
     '          ;;',
     '      esac',
-    ...skipMountComponent,
     '      [ -n "$_quirky_lookup_component" ] || _quirky_lookup_component=.',
     '      case "$_quirky_lookup_component" in',
     '        /*) _quirky_lookup_candidate=$_quirky_lookup_component/$_quirky_lookup_command ;;',

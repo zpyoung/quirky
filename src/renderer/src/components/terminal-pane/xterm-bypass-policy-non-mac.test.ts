@@ -6,11 +6,11 @@ import {
 } from './xterm-bypass-policy'
 import { event } from './xterm-bypass-event-fixture'
 
-describe('shouldBypassXtermKeyboardEvent — Windows/Linux', () => {
+describe('shouldBypassXtermKeyboardEvent — Linux', () => {
   const withSel = { isMac: false, hasSelection: true }
   const noSel = { isMac: false, hasSelection: false }
 
-  it('bubbles Ctrl+Shift+C (standard terminal copy on Linux/Windows)', () => {
+  it('bubbles Ctrl+Shift+C (standard terminal copy on Linux)', () => {
     expect(
       shouldBypassXtermKeyboardEvent(
         event({ key: 'C', code: 'KeyC', ctrlKey: true, shiftKey: true }),
@@ -36,7 +36,7 @@ describe('shouldBypassXtermKeyboardEvent — Windows/Linux', () => {
 
   it('bubbles Ctrl+C only when there is a selection (otherwise SIGINT)', () => {
     // Why: bare Ctrl+C without a selection must reach the shell as SIGINT.
-    // With a selection, terminals like Windows Terminal copy instead.
+    // With a selection, many terminals copy instead.
     expect(
       shouldBypassXtermKeyboardEvent(event({ key: 'c', code: 'KeyC', ctrlKey: true }), withSel)
     ).toBe(true)
@@ -153,9 +153,9 @@ describe('shouldBypassXtermKeyboardEvent — Windows/Linux', () => {
   })
 })
 
-describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
-  const windowsIdle = {
-    isMac: false,
+describe('shouldSuppressTerminalImeKeyboardEvent', () => {
+  const macIdle = {
+    isMac: true,
     isLinux: false,
     compositionActive: false,
     candidateKeyGuardActive: false,
@@ -172,14 +172,14 @@ describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
   // Post-compositionend guard: the tracker is already inactive but the
   // committing key's trailing press/release must still be absorbed.
   const linuxPostCompositionGuard = { ...linuxIdle, candidateKeyGuardActive: true }
-  const windowsComposing = {
-    ...windowsIdle,
+  const macComposing = {
+    ...macIdle,
     compositionActive: true,
     candidateKeyGuardActive: true
   }
 
   it('suppresses keyboard events while Chromium reports active IME composition', () => {
-    for (const options of [windowsIdle, linuxIdle]) {
+    for (const options of [macIdle, linuxIdle]) {
       expect(
         shouldSuppressTerminalImeKeyboardEvent(
           event({ key: 'Backspace', code: 'Backspace', isComposing: true }),
@@ -187,17 +187,6 @@ describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
         )
       ).toBe(true)
     }
-  })
-
-  it('suppresses Windows IME Process keys', () => {
-    // Why: Windows preedit can hit the textarea before compositionstart;
-    // letting the 229 keydown through would flush it via xterm's textarea diff.
-    expect(
-      shouldSuppressTerminalImeKeyboardEvent(
-        event({ key: 'Process', code: 'KeyN', keyCode: 229 }),
-        windowsIdle
-      )
-    ).toBe(true)
   })
 
   it('lets standalone Linux 229 keydowns reach xterm so its CompositionHelper can diff text', () => {
@@ -221,7 +210,7 @@ describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
   })
 
   it('suppresses 229 / Process keyups so kitty release reporting cannot leak', () => {
-    for (const options of [windowsIdle, linuxIdle]) {
+    for (const options of [macIdle, linuxIdle]) {
       expect(
         shouldSuppressTerminalImeKeyboardEvent(
           event({ type: 'keyup', key: 'Process', code: 'KeyN', keyCode: 229 }),
@@ -232,7 +221,7 @@ describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
   })
 
   it('does not suppress ordinary Backspace outside IME composition', () => {
-    for (const options of [windowsIdle, linuxIdle]) {
+    for (const options of [macIdle, linuxIdle]) {
       expect(
         shouldSuppressTerminalImeKeyboardEvent(
           event({ key: 'Backspace', code: 'Backspace' }),
@@ -264,7 +253,7 @@ describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
   })
 
   it('does not suppress keypress events because they carry committed text', () => {
-    for (const options of [windowsIdle, linuxIdle]) {
+    for (const options of [macIdle, linuxIdle]) {
       expect(
         shouldSuppressTerminalImeKeyboardEvent(
           event({ type: 'keypress', key: '中', code: '', isComposing: true }),
@@ -347,14 +336,14 @@ describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
       ).toBe(false)
     })
 
-    it('does not apply the Linux/Sogou candidate guard to Windows', () => {
+    it('does not apply the Linux/Sogou candidate guard to macOS', () => {
       expect(
-        shouldSuppressTerminalImeKeyboardEvent(event({ key: ' ', code: 'Space' }), windowsComposing)
+        shouldSuppressTerminalImeKeyboardEvent(event({ key: ' ', code: 'Space' }), macComposing)
       ).toBe(false)
       expect(
         shouldSuppressTerminalImeKeyboardEvent(
           event({ type: 'keypress', key: '2', code: 'Digit2' }),
-          windowsComposing
+          macComposing
         )
       ).toBe(false)
     })
@@ -408,7 +397,7 @@ describe('shouldSuppressTerminalImeKeyboardEvent — Windows/Linux', () => {
       expect(
         shouldPreventDefaultTerminalImeCandidateKey(
           event({ key: ' ', code: 'Space' }),
-          windowsComposing
+          macComposing
         )
       ).toBe(false)
     })

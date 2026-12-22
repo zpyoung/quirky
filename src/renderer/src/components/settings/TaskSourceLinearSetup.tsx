@@ -136,12 +136,9 @@ export function TaskSourceLinearSetup({
                 'Linear skill install terminal'
               )}
               terminalWorktreeId="settings-tasks-linear-skill-terminal"
-              terminalShellOverride={skillSetup.terminalShellOverride}
-              terminalRuntime={skillSetup.terminalRuntime}
               installed={skillSetup.skillInstalled}
               loading={skillSetup.skillLoading}
               error={skillSetup.error}
-              installDisabled={skillSetup.installDisabled}
               onRecheck={skillSetup.refreshSkill}
               freshnessSkillName={skillSetup.freshnessSkillName}
             />

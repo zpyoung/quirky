@@ -24,7 +24,6 @@ import { writeOpenCodeSqliteDatabase } from '../ai-vault/session-scanner-opencod
 import { resolveAcpLaunchInvocation } from '../acp/acp-structured-launch-resolution'
 import { acpLaunchSpecFor } from '../acp/acp-launch-specs'
 import { resolveOpenCodeDatabasePath } from '../opencode/opencode-data-directory'
-import * as hostReadableTranscriptPath from './host-readable-transcript-path'
 
 // The OpenCode reader's worker, run in process.
 vi.mock('../ai-vault/session-scanner-opencode-sqlite-worker-spawn', async (importOriginal) => {
@@ -298,40 +297,21 @@ it('uses the configured OMP profile when the ambient profile names another sessi
   ).toBe(launchFile)
 })
 
-it.each(['win32', 'linux', 'darwin'] as const)(
-  'follows the child home precedence for a named OMP profile on %s',
-  async (platform) => {
-    root = await createAdoptionTestDirectory(join(tmpdir(), 'quirky-omp-adopt-home-'))
-    const home = join(root, 'home')
-    const userProfile = join(root, 'user-profile')
-    const profile = 'work'
-    const homeFile = await RECORDED.omp(join(home, '.omp', 'profiles', profile, 'agent'), 'HOME')
-    const userProfileFile = await RECORDED.omp(
-      join(userProfile, '.omp', 'profiles', profile, 'agent'),
-      'USERPROFILE'
-    )
-    const nativePlatform = process.platform
-    const needsWslResolution = hostReadableTranscriptPath.needsWslHostResolution
-    // Simulated home precedence still reads fixture paths native to the actual host.
-    vi.spyOn(hostReadableTranscriptPath, 'needsWslHostResolution').mockImplementation((path) =>
-      needsWslResolution(path, nativePlatform)
-    )
-    vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+it('follows the child HOME for a named OMP profile', async () => {
+  root = await createAdoptionTestDirectory(join(tmpdir(), 'quirky-omp-adopt-home-'))
+  const home = join(root, 'home')
+  const profile = 'work'
+  const homeFile = await RECORDED.omp(join(home, '.omp', 'profiles', profile, 'agent'), 'HOME')
 
-    const adoption = await adopt(
-      'omp',
-      { variable: 'PI_CODING_AGENT_DIR', path: join(root, 'account') },
-      SESSION_ID,
-      {
-        HOME: home,
-        USERPROFILE: userProfile,
-        OMP_PROFILE: profile
-      }
-    )
+  const adoption = await adopt(
+    'omp',
+    { variable: 'PI_CODING_AGENT_DIR', path: join(root, 'account') },
+    SESSION_ID,
+    { HOME: home, OMP_PROFILE: profile }
+  )
 
-    expect(adoption.transcriptPath).toBe(platform === 'win32' ? userProfileFile : homeFile)
-  }
-)
+  expect(adoption.transcriptPath).toBe(homeFile)
+})
 
 it('refuses OMP history from another workspace without creating a blank chat', async () => {
   root = await createAdoptionTestDirectory(join(tmpdir(), 'quirky-omp-adopt-other-cwd-'))
@@ -428,7 +408,6 @@ describe('adopting an OpenCode CLI conversation', () => {
 
   function openCodeData(home: string): string {
     vi.stubEnv('HOME', home)
-    vi.stubEnv('USERPROFILE', home)
     vi.stubEnv('XDG_DATA_HOME', join(home, 'data'))
     vi.stubEnv('OPENCODE_DB', '')
     return join(home, 'data', 'opencode', 'opencode.db')

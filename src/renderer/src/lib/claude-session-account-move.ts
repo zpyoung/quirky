@@ -24,7 +24,6 @@ import type {
 } from '../../../shared/managed-account-types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import { resolveAgentAccountRestartResumeStartup } from './agent-account-restart-startup'
-import { getRendererAppPlatform } from './renderer-app-platform'
 import {
   getCodexAccountSwitchLaneMatcher,
   isForeignMachineCodexPtyId,
@@ -71,7 +70,7 @@ export function isClaudePaneMidTurn(state: AppState, paneKey: string): boolean {
 
 function normalizeFolder(path: string): string {
   const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
-  return getRendererAppPlatform() === 'win32' ? slashed.toLowerCase() : slashed
+  return slashed
 }
 
 /**
@@ -90,7 +89,7 @@ export function resolveClaudeSessionAccountId(
   }
   const configDir = transcript.slice(0, projectsIndex)
   const account = accounts.find((candidate) =>
-    [candidate.managedAuthPath, candidate.wslLinuxAuthPath].some(
+    [candidate.managedAuthPath, undefined].some(
       (folder) => folder && normalizeFolder(folder) === configDir
     )
   )
@@ -121,10 +120,9 @@ type LocalClaudePane = {
 /** Local terminal panes with a terminal (not structured) Claude session in the switch's lane. */
 function* localClaudePanesInLane(
   state: AppState,
-  owner: RuntimeClientTarget,
-  target: CodexAccountSelectionTarget
+  owner: RuntimeClientTarget
 ): Generator<LocalClaudePane> {
-  const isLaneInScope = getCodexAccountSwitchLaneMatcher({ owner, target })
+  const isLaneInScope = getCodexAccountSwitchLaneMatcher({ owner })
   for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
     for (const tab of tabs) {
       const boundPtyIds = state.ptyIdsByTabId[tab.id] ?? []
@@ -142,7 +140,7 @@ function* localClaudePanesInLane(
         if (entry?.agentType !== 'claude' || entry.structuredHostOwned) {
           continue
         }
-        if (!isLaneInScope(resolveCodexPaneSelectionLane({ state, tab, ptyId }).laneKey)) {
+        if (!isLaneInScope(resolveCodexPaneSelectionLane({ ptyId }).laneKey)) {
           continue
         }
         const accountId = resolveClaudeSessionAccountId(
@@ -163,7 +161,7 @@ export function findQueuedClaudeRestartsOnAccount(args: {
 }): string[] {
   const state = useAppStore.getState()
   const ptyIds: string[] = []
-  for (const pane of localClaudePanesInLane(state, args.owner, args.target)) {
+  for (const pane of localClaudePanesInLane(state, args.owner)) {
     if (
       state.pendingPaneAccountRestarts[pane.ptyId] === 'claude' &&
       pane.accountId === args.accountId
@@ -188,15 +186,14 @@ export async function findMovableClaudeSessions(args: {
     return []
   }
   const candidates: ClaudeSessionMoveCandidate[] = []
-  for (const pane of localClaudePanesInLane(useAppStore.getState(), args.owner, args.target)) {
+  for (const pane of localClaudePanesInLane(useAppStore.getState(), args.owner)) {
     if (pane.accountId !== args.fromAccountId) {
       continue
     }
     const resumeStartup = resolveAgentAccountRestartResumeStartup('claude', {
       tabId: pane.tab.id,
       leafId: pane.leafId,
-      worktreeId: pane.worktreeId,
-      shellOverride: pane.tab.shellOverride
+      worktreeId: pane.worktreeId
     })
     if (resumeStartup) {
       candidates.push({

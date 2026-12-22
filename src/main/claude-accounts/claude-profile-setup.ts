@@ -3,7 +3,6 @@ import { shareClaudeProfileHistory } from './claude-profile-history'
 import { prepareClaudeProfileDirectory, type ClaudeProfileDescriptor } from './claude-profile-paths'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
 import {
-  ClaudeProfileSurfaceError,
   createClaudeProfileReport,
   runClaudeProfileSurface,
   warnClaudeProfile,
@@ -15,7 +14,7 @@ export type ClaudeProfileSetupReport = ClaudeProfileReport & { outcome: 'refused
 
 /**
  * The one entry for setting up a managed Claude profile. Runs on the execution host that owns the
- * profile; for WSL that is inside the guest, never across a UNC path.
+ * profile.
  */
 export async function provisionClaudeAccountProfile(args: {
   dataRoot: string
@@ -31,9 +30,6 @@ export async function provisionClaudeAccountProfile(args: {
   const report = createClaudeProfileReport()
   let markSetUp: () => void
   try {
-    if (args.profile.target.runtime === 'wsl' && platform === 'win32') {
-      throw new ClaudeProfileSurfaceError('invalid-profile', 'WSL profiles are set up in the guest')
-    }
     markSetUp = prepareClaudeProfileDirectory(
       args.dataRoot,
       args.profile,

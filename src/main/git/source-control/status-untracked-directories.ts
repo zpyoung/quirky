@@ -62,12 +62,7 @@ export async function listUntrackedDirectoryFiles(
   if (directories.some((dir) => dir.startsWith('./') || dir.startsWith('../'))) {
     return null
   }
-  const commands = bulkPathspecCommands(
-    LIST_OTHER_FILES_ARGS,
-    directories,
-    worktreePath,
-    options.wslDistro ? { wslDistro: options.wslDistro } : {}
-  )
+  const commands = bulkPathspecCommands(LIST_OTHER_FILES_ARGS, directories)
   // Each extra chunk rereads the index; that many directories favour one -uall scan.
   if (commands.length !== 1) {
     return null
@@ -85,9 +80,7 @@ export async function listUntrackedDirectoryFiles(
   let carry = ''
   const result = await gitStreamStdout(commands[0], {
     cwd: worktreePath,
-    wslDistro: options.wslDistro,
     admissionTier: options.admissionTier,
-    preferWslDirectGit: true,
     env: gitOptionalLocksDisabledEnv(),
     signal: options.signal,
     onStdout: (chunk) => {

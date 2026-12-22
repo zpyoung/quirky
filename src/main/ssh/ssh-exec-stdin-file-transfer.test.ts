@@ -23,7 +23,6 @@ import {
   uploadFileViaExecStdin,
   writeStringViaExecStdin
 } from './ssh-exec-stdin-file-transfer'
-import { getRemoteHostPlatform } from './ssh-remote-platform'
 import { makePosixWriteFileCommand } from './system-transport/system-ssh-file-binary-transfer'
 
 const directories: string[] = []
@@ -110,7 +109,7 @@ describe('exec-stdin write command construction', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('exec-stdin writer through a real shell', () => {
+describe.skipIf(false)('exec-stdin writer through a real shell', () => {
   it('streams a payload over 10 MB byte-for-byte', async () => {
     const dir = tempDir()
     const payload = randomBytes(12 * 1024 * 1024 + 7)
@@ -151,12 +150,7 @@ describe.skipIf(process.platform === 'win32')('exec-stdin writer through a real 
     await chmod(join(local, 'bin', 'spawn-helper'), 0o755)
     const remote = join(dir, 'remote')
 
-    await uploadDirectoryViaExecStdin(
-      localShellConnection(),
-      local,
-      remote,
-      getRemoteHostPlatform('linux-x64')
-    )
+    await uploadDirectoryViaExecStdin(localShellConnection(), local, remote)
     await writeStringViaExecStdin(localShellConnection(), join(remote, '.version'), '0.1.0+abc')
 
     expect(readFileSync(join(remote, 'relay.js'), 'utf8')).toBe('console.log(1)\n')

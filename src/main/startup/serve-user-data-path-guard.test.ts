@@ -18,14 +18,6 @@ describe('checkServeUserDataPath', () => {
         env: { QUIRKY_SERVE_USER_DATA_PATH: '/isolated/./profile/' }
       })
     ).toBeNull()
-    expect(
-      checkServeUserDataPath({
-        isServeMode: true,
-        userDataPath: 'C:\\Users\\Me\\Quirky',
-        env: { QUIRKY_SERVE_USER_DATA_PATH: 'c:\\users\\me\\quirky' },
-        platform: 'win32'
-      })
-    ).toBeNull()
   })
 
   it('leaves launches without a CLI choice, or outside serve, alone', () => {

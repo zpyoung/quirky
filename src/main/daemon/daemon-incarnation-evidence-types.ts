@@ -10,11 +10,8 @@ import type {
 // Oracle contract validated 2026-07-29; omitted proofs remain unknown.
 export const DAEMON_GONE_PROOFS = {
   linux: ['pid_missing', 'linux_boot_changed', 'linux_start_ticks_mismatch', 'linux_zombie'],
-  darwin: ['pid_missing'],
-  win32: ['windows_process_missing', 'windows_creation_time_mismatch', 'windows_named_pipe_missing']
-} as const satisfies Readonly<
-  Record<'linux' | 'darwin' | 'win32', readonly DaemonAuditGoneReason[]>
->
+  darwin: ['pid_missing']
+} as const satisfies Readonly<Record<'linux' | 'darwin', readonly DaemonAuditGoneReason[]>>
 
 export type {
   DaemonAuditGoneReason,

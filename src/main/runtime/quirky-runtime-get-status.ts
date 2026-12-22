@@ -17,8 +17,6 @@ import {
 import { isBrowserIdentityModeStoreInitialized } from '../browser/browser-identity-mode-store'
 import { browserSidecarIdentityRecordOverride } from '../browser/browser-identity-mode-record'
 import { BROWSER_SIDECAR_IDENTITY_CAPABILITY } from '../../shared/browser-sidecar-lifetime'
-import { servesLocalWslMigrationSource } from '../quirkyd/quirkyd-migration-wsl-destination'
-import { QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
 import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { RuntimeCapability } from '../../shared/protocol-version'
 import { isRemoteServerUpdaterConfigured } from './remote-server-updater'
@@ -176,10 +174,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (hasLocalIdentity && browserSidecarIdentityRecordOverride()) {
       capabilities.push(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
     }
-    // Why not static: only the quirkyd inside a distro can receive that distro's projects.
-    if (servesLocalWslMigrationSource()) {
-      capabilities.push(QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY)
-    }
+
     // Why not static: a blob kind is advertised only once this build installs it, since an
     // unadvertised kind is refused by the sender rather than staged and silently never applied.
     capabilities.push(...advertisedQuirkydMigrationBlobCapabilities())
@@ -249,7 +244,6 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_RESULT_TTL_MS },
       hostPlatform: process.platform,
       machineName: this.readMachineName(),
-      terminalWindowsShell: this.store?.getSettings?.().terminalWindowsShell ?? null,
       floatingWorkspaceEnabled: this.store?.getSettings?.().floatingTerminalEnabled !== false,
       protocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION

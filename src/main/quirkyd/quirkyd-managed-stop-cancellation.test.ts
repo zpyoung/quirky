@@ -3,7 +3,6 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type * as WindowsAcl from '../../shared/secure-path-windows-acl'
 import {
   QUIRKYD_CANCEL_MANAGED_STOP_FLAG,
   QuirkydManagedStopCancellationSchema,
@@ -20,26 +19,8 @@ import { completeQuirkydManagedStop } from './quirkyd-managed-stop-completion'
 import { runQuirkydManagedStopCancelCommand } from './quirkyd-managed-stop-command'
 import { installQuirkydStopRequestListeners } from './quirkyd-stop-request-listener'
 
-const hardening = vi.hoisted(() => ({ pending: new Set<Promise<void>>() }))
-
-vi.mock('../../shared/secure-path-windows-acl', async (importOriginal) => {
-  const acl = await importOriginal<typeof WindowsAcl>()
-  return {
-    ...acl,
-    restrictWindowsDirectory: (dirPath: string): Promise<boolean> => {
-      const restricted = acl.restrictWindowsDirectory(dirPath)
-      const pending = restricted.then(() => undefined)
-      hardening.pending.add(pending)
-      void pending.then(() => hardening.pending.delete(pending))
-      return restricted
-    }
-  }
-})
-
 const roots: string[] = []
 afterEach(async () => {
-  // ACL updates must finish before their temporary directories disappear.
-  await Promise.all(hardening.pending)
   vi.restoreAllMocks()
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 })

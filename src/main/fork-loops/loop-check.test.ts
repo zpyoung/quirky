@@ -5,7 +5,6 @@ import {
   LOOP_CHECK_MAX_TIMEOUT_SECONDS,
   LOOP_CHECK_OUTPUT_TAIL_CHARS,
   runLoopCheck,
-  validateLoopCheckHost,
   type LoopCheckTarget
 } from './loop-check'
 
@@ -128,18 +127,6 @@ describe('runLoopCheck', () => {
     expect(outcome.error).toBeDefined()
     expect(runPrecheck).not.toHaveBeenCalled()
   })
-
-  it('refuses to run on a Windows SSH host', async () => {
-    const runPrecheck = vi.fn()
-    const outcome = await runLoopCheck(
-      loopWithCheck(check),
-      { type: 'ssh', cwd: 'C:\\work', connectionId: 'c1', remotePlatform: 'win32' },
-      { runPrecheck }
-    )
-    expect(outcome).toMatchObject({ ran: false, pass: false })
-    expect(outcome.error).toContain('Windows')
-    expect(runPrecheck).not.toHaveBeenCalled()
-  })
 })
 
 describe('runLoopCheck abort', () => {
@@ -197,20 +184,5 @@ describe('runLoopCheck abort', () => {
     )
 
     expect(outcome).toMatchObject({ ran: true, pass: true })
-  })
-})
-
-describe('validateLoopCheckHost', () => {
-  it('rejects a Windows SSH host with loop_check_unsupported_host', () => {
-    expect(
-      validateLoopCheckHost({ type: 'ssh', cwd: '/x', connectionId: 'c', remotePlatform: 'win32' })
-    ).toMatchObject({ ok: false, code: 'loop_check_unsupported_host' })
-  })
-
-  it('accepts local and POSIX SSH hosts', () => {
-    expect(validateLoopCheckHost(LOCAL)).toEqual({ ok: true })
-    expect(
-      validateLoopCheckHost({ type: 'ssh', cwd: '/x', connectionId: 'c', remotePlatform: 'linux' })
-    ).toEqual({ ok: true })
   })
 })

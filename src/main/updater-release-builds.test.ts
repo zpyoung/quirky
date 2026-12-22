@@ -46,8 +46,6 @@ function requestHeaders(call = 0): Record<string, string> {
 const allPlatformAssets = [
   { name: 'latest-mac.yml' },
   { name: 'quirky-macos-arm64.dmg' },
-  { name: 'latest.yml' },
-  { name: 'quirky-windows-setup.exe' },
   { name: 'latest-linux.yml' },
   { name: 'quirky-linux.AppImage' }
 ]
@@ -153,7 +151,7 @@ describe('listReleaseBuilds', () => {
     ])
   })
 
-  // Why: the mac and Windows legs publish into one release independently, and
+  // Why: the mac and Linux legs publish into one release independently, and
   // either can fail. Offering a row the running platform has no artifact for
   // sends the user into a download that 404s after they commit to it.
   it('hides builds that published no artifact for this platform', async () => {
@@ -167,21 +165,20 @@ describe('listReleaseBuilds', () => {
     )
 
     await expect(
-      listReleaseBuilds('rc', 'win32').then((builds) => builds.map((build) => build.version))
+      listReleaseBuilds('rc', 'linux').then((builds) => builds.map((build) => build.version))
     ).resolves.toEqual(['1.4.163-rc.2'])
   })
 
-  // The mac-only releases published before Windows builds
-  // existed must simply not appear on Windows, rather than erroring.
+  // Mac-only releases must simply not appear on Linux, rather than erroring.
   it('returns an empty list when no build has this platform artifact', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse([release('v1.4.163-rc.2', { assets: [{ name: 'latest-mac.yml' }] })])
     )
 
-    await expect(listReleaseBuilds('rc', 'win32')).resolves.toEqual([])
+    await expect(listReleaseBuilds('rc', 'linux')).resolves.toEqual([])
   })
 
-  it('keeps mac builds visible on macOS regardless of the Windows leg', async () => {
+  it('keeps mac builds visible on macOS regardless of the Linux leg', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse([release('v1.4.163-rc.2', { assets: [{ name: 'latest-mac.yml' }] })])
     )
@@ -199,7 +196,7 @@ describe('listReleaseBuilds', () => {
       ])
     )
 
-    await expect(listReleaseBuilds('rc', 'win32')).resolves.toEqual([])
+    await expect(listReleaseBuilds('rc', 'linux')).resolves.toEqual([])
   })
 
   // Why: unauthenticated requests draw from a 60/hour bucket shared by every
@@ -301,7 +298,7 @@ describe('listReleaseBuilds', () => {
     expect(recordRateLimitMock).not.toHaveBeenCalled()
   })
 
-  it.each(['native:github.com', 'wsl:ubuntu:github.com'])(
+  it.each(['native:github.com', 'ssh:box-a:github.com'])(
     'records a primary limit in the token scope %s',
     async (scope) => {
       tokenScope = scope
@@ -316,16 +313,16 @@ describe('listReleaseBuilds', () => {
         )
         .mockResolvedValueOnce(jsonResponse([release('v1.4.159')]))
 
-      await listReleaseBuilds('stable', 'win32')
+      await listReleaseBuilds('stable', 'linux')
 
       expect(recordRateLimitMock).toHaveBeenCalledExactlyOnceWith('core', 1_800_000_600_000, scope)
     }
   )
 
   it.each([
-    ['native:github.com', 'wsl:ubuntu:github.com'],
-    ['wsl:ubuntu:github.com', 'native:github.com'],
-    ['wsl:ubuntu:github.com', 'wsl:debian:github.com']
+    ['native:github.com', 'ssh:box-a:github.com'],
+    ['ssh:box-a:github.com', 'native:github.com'],
+    ['ssh:box-a:github.com', 'ssh:box-b:github.com']
   ])('keeps %s authenticated when only %s is blocked', async (scope, blockedScope) => {
     tokenScope = scope
     tokenMock.mockResolvedValue('gho_abc')
@@ -334,13 +331,13 @@ describe('listReleaseBuilds', () => {
     )
     fetchMock.mockResolvedValue(jsonResponse([release('v1.4.159')]))
 
-    await listReleaseBuilds('stable', 'win32')
+    await listReleaseBuilds('stable', 'linux')
 
     expect(blockedUntilMock).toHaveBeenCalledWith('core', expect.any(Number), scope)
     expect(requestHeaders().Authorization).toBe('Bearer gho_abc')
   })
 
-  it.each(['native:github.com', 'wsl:ubuntu:github.com'])(
+  it.each(['native:github.com', 'ssh:box-a:github.com'])(
     'skips the token while its scope %s is blocked',
     async (scope) => {
       tokenScope = scope
