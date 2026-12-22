@@ -22,6 +22,8 @@ const supportBridges = new Set([
   'src/renderer/src/runtime/web-runtime-browser-creation-placement-test-rig.ts',
   // Web runtime session suites' module mocks; it installs the harness's stub environments.
   'src/renderer/src/runtime/web-runtime-session-module-mocks-fixture.ts',
+  // Graph sync suites' window and store graph builders over the graph harness.
+  'src/renderer/src/runtime/sync-runtime-graph-window-graph-fixture.ts',
   'src/renderer/src/components/editor/editor-model-lifetime-fixture.ts',
   // Autosave suites' store rig; it takes the editor harness's tab-layout maps.
   'src/renderer/src/components/editor/editor-autosave-controller-test-fixture.ts',
