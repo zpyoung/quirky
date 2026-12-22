@@ -25,7 +25,7 @@ afterEach(() => {
   drain.mockReset()
 })
 
-function fixture(_mode: 'main') {
+function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'hook-startup-'))
   directories.push(directory)
   const server = new AgentHookServer()
@@ -49,8 +49,8 @@ function pauseReplay() {
   return () => release?.()
 }
 
-it.each(['main'] as const)('shares one %s startup while replay is pending', async (mode) => {
-  const server = fixture(mode)
+it('shares one main startup while replay is pending', async () => {
+  const server = fixture()
   const release = pauseReplay()
   const first = server.start()
   const second = server.start()
@@ -64,22 +64,19 @@ it.each(['main'] as const)('shares one %s startup while replay is pending', asyn
   expect((await fetch(`http://127.0.0.1:${server.port()}`)).status).toBe(404)
 })
 
-it.each(['main'] as const)(
-  'does not bind a %s listener after stop interrupts replay',
-  async (mode) => {
-    const server = fixture(mode)
-    const release = pauseReplay()
-    const starting = server.start()
-    server.stop()
-    release()
-    await starting
-    expect(server.port()).toBe(0)
-    expect(existsSync(server.endpoint)).toBe(false)
-  }
-)
+it('does not bind a main listener after stop interrupts replay', async () => {
+  const server = fixture()
+  const release = pauseReplay()
+  const starting = server.start()
+  server.stop()
+  release()
+  await starting
+  expect(server.port()).toBe(0)
+  expect(existsSync(server.endpoint)).toBe(false)
+})
 
-it.each(['main'] as const)('restarts %s after an interrupted startup settles', async (mode) => {
-  const server = fixture(mode)
+it('restarts main after an interrupted startup settles', async () => {
+  const server = fixture()
   const release = pauseReplay()
   const first = server.start()
   server.stop()
@@ -94,7 +91,7 @@ it.each(['main'] as const)('restarts %s after an interrupted startup settles', a
 })
 
 it('allows a fresh main startup after replay admission rejects', async () => {
-  const server = fixture('main')
+  const server = fixture()
   drain.mockRejectedValueOnce(new Error('admission unavailable'))
   await expect(server.start()).rejects.toThrow('admission unavailable')
   expect(server.port()).toBe(0)
@@ -104,19 +101,16 @@ it('allows a fresh main startup after replay admission rejects', async () => {
   expect(existsSync(server.endpoint)).toBe(true)
 })
 
-it.each(['main'] as const)(
-  'cancels a queued %s restart when stopped again before replay settles',
-  async (mode) => {
-    const server = fixture(mode)
-    const release = pauseReplay()
-    const first = server.start()
-    server.stop()
-    const restarted = server.start()
-    server.stop()
-    release()
-    await Promise.all([first, restarted])
-    expect(drain).toHaveBeenCalledTimes(1)
-    expect(server.port()).toBe(0)
-    expect(existsSync(server.endpoint)).toBe(false)
-  }
-)
+it('cancels a queued main restart when stopped again before replay settles', async () => {
+  const server = fixture()
+  const release = pauseReplay()
+  const first = server.start()
+  server.stop()
+  const restarted = server.start()
+  server.stop()
+  release()
+  await Promise.all([first, restarted])
+  expect(drain).toHaveBeenCalledTimes(1)
+  expect(server.port()).toBe(0)
+  expect(existsSync(server.endpoint)).toBe(false)
+})
