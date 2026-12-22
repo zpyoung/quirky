@@ -4,9 +4,9 @@ import type { SshManagedServerStatus } from '../../shared/ssh-types'
 const statuses = new Map<string, SshManagedServerStatus>()
 let servedListener: ((targetId: string) => void) | null = null
 
-/** A settled decision that keeps the SSH session up: a managed server, or the legacy relay bridge. */
+/** A settled decision that keeps the SSH session up. */
 export function isSshHostServed(status: SshManagedServerStatus | undefined): boolean {
-  return status?.kind === 'managed' || isSshHostKeptForBridgedTerminals(status)
+  return status?.kind === 'managed'
 }
 
 /**
@@ -30,11 +30,4 @@ export function getSshHostServerStatus(targetId: string): SshManagedServerStatus
 
 export function clearSshHostServerStatus(targetId: string): void {
   statuses.delete(targetId)
-}
-
-/** Connected but unmoved only while the legacy relay bridge serves relay terminals. */
-export function isSshHostKeptForBridgedTerminals(
-  status: SshManagedServerStatus | undefined
-): boolean {
-  return status?.kind === 'relay' && status.bridged === true
 }

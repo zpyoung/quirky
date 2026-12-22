@@ -1,30 +1,15 @@
-import { createElement, type RefObject } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import type { RefObject } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type {
   TerminalLiveInputFocusTarget,
   TerminalLiveInputFocusTimerRef
 } from './terminal-live-input'
 import { useTerminalLiveInputFocus } from './use-terminal-live-input-focus'
 
-type HarnessProps = {
-  readonly activeHandleRef: RefObject<string | null>
-  readonly canSend: boolean
-  readonly inputRef: RefObject<TerminalLiveInputFocusTarget | null>
-  readonly keyboardHeight?: number
-  readonly lifecycleIdentity: object | null
-  readonly lifecycleKey: string
-  readonly liveInputEnabled: boolean
-  readonly reopenFocusedInputWhenKeyboardHidden: boolean
-  readonly timerRef: TerminalLiveInputFocusTimerRef
-}
+type FocusOptions = Parameters<typeof useTerminalLiveInputFocus>[0]
 
-type FocusHandlers = ReturnType<typeof useTerminalLiveInputFocus>
-
-function createFocusTarget(initiallyFocused = false): TerminalLiveInputFocusTarget & {
-  readonly blur: ReturnType<typeof vi.fn>
-  readonly focus: ReturnType<typeof vi.fn>
-} {
+function createFocusTarget(initiallyFocused = false) {
   let focused = initiallyFocused
   return {
     blur: vi.fn(() => {
@@ -37,64 +22,32 @@ function createFocusTarget(initiallyFocused = false): TerminalLiveInputFocusTarg
   }
 }
 
-function createTimerRef(): TerminalLiveInputFocusTimerRef {
-  return { current: null }
-}
-
-function createHarness(initialProps: HarnessProps): {
-  readonly handlers: () => FocusHandlers
-  readonly render: (props: HarnessProps) => void
-  readonly unmount: () => void
-} {
-  let handlers: FocusHandlers | null = null
-  let renderer: ReactTestRenderer | null = null
-
-  function Harness(props: HarnessProps): null {
-    handlers = useTerminalLiveInputFocus({
-      ...props,
-      keyboardHeight: props.keyboardHeight ?? 0
-    })
-    return null
-  }
-
-  act(() => {
-    renderer = create(createElement(Harness, initialProps))
-  })
-  if (!handlers || !renderer) {
-    throw new Error('terminal live input focus harness did not render')
-  }
-
-  return {
-    handlers: () => {
-      if (!handlers) {
-        throw new Error('terminal live input focus harness is not mounted')
-      }
-      return handlers
-    },
-    render: (props) => {
-      act(() => renderer?.update(createElement(Harness, props)))
-    },
-    unmount: () => {
-      act(() => renderer?.unmount())
-      handlers = null
-    }
-  }
-}
-
-function connectedProps(
-  inputRef: RefObject<TerminalLiveInputFocusTarget | null>,
-  timerRef = createTimerRef(),
-  activeHandleRef: RefObject<string | null> = { current: 'terminal-a' }
-): HarnessProps {
-  return {
+/** The hook over one input, connected to `terminal-a` unless a case says otherwise. */
+function mountFocus(input = createFocusTarget(), overrides: Partial<FocusOptions> = {}) {
+  const inputRef: RefObject<TerminalLiveInputFocusTarget | null> = { current: input }
+  const timerRef: TerminalLiveInputFocusTimerRef = { current: null }
+  const activeHandleRef: RefObject<string | null> = { current: 'terminal-a' }
+  const props: FocusOptions = {
     activeHandleRef,
     canSend: true,
     inputRef,
+    keyboardHeight: 0,
     lifecycleIdentity: null,
     lifecycleKey: 'host-a:worktree-a:connected',
     liveInputEnabled: true,
     reopenFocusedInputWhenKeyboardHidden: true,
-    timerRef
+    timerRef,
+    ...overrides
+  }
+  const hook = mountHook(useTerminalLiveInputFocus, props)
+  return {
+    input,
+    inputRef,
+    timerRef,
+    activeHandleRef,
+    handlers: () => hook.current,
+    tap: (handle = 'terminal-a') => hook.current.handleTerminalTap(handle),
+    render: (next: Partial<FocusOptions> = {}) => hook.rerender({ ...props, ...next })
   }
 }
 
@@ -105,80 +58,62 @@ describe('terminal live input focus hook', () => {
 
   it('defers initial terminal surface focus until the WebView touch has completed', () => {
     vi.useFakeTimers()
-    const input = createFocusTarget()
-    const harness = createHarness(connectedProps({ current: input }))
+    const { input, tap } = mountFocus()
 
-    harness.handlers().handleTerminalTap('terminal-a')
+    tap()
     expect(input.focus).not.toHaveBeenCalled()
 
     vi.runOnlyPendingTimers()
     expect(input.focus).toHaveBeenCalledTimes(1)
-    harness.unmount()
   })
 
   it('reacquires focus for mouse-aware and non-mouse terminal tap notifications', () => {
     vi.useFakeTimers()
-    const input = createFocusTarget()
-    const harness = createHarness(connectedProps({ current: input }))
+    const { input, tap } = mountFocus()
 
-    harness.handlers().handleTerminalTap('terminal-a')
+    tap()
     vi.runOnlyPendingTimers()
-    harness.handlers().handleTerminalTap('terminal-a')
+    tap()
     vi.runAllTimers()
 
     expect(input.blur).toHaveBeenCalledTimes(1)
     expect(input.focus).toHaveBeenCalledTimes(2)
-    harness.unmount()
   })
+
   it('preserves the focused iPad responder when a hardware keyboard keeps keyboard height at zero', () => {
     vi.useFakeTimers()
-    const input = createFocusTarget(true)
-    const inputRef = { current: input }
-    const harness = createHarness({
-      ...connectedProps(inputRef),
+    const { input, tap } = mountFocus(createFocusTarget(true), {
       reopenFocusedInputWhenKeyboardHidden: false
     })
 
-    harness.handlers().handleTerminalTap('terminal-a')
+    tap()
     vi.runAllTimers()
 
     expect(input.blur).not.toHaveBeenCalled()
     expect(input.focus).toHaveBeenCalledTimes(1)
-    harness.unmount()
   })
 
   it('cancels focus when navigation reuses the mounted route', () => {
     vi.useFakeTimers()
-    const oldInput = createFocusTarget()
-    const inputRef: RefObject<TerminalLiveInputFocusTarget | null> = { current: oldInput }
-    const timerRef = createTimerRef()
-    const harness = createHarness(connectedProps(inputRef, timerRef))
-    harness.handlers().handleTerminalTap('terminal-a')
+    const { input: oldInput, inputRef, tap, render } = mountFocus()
+    tap()
     const newInput = createFocusTarget()
     inputRef.current = newInput
-    harness.render({
-      ...connectedProps(inputRef, timerRef),
-      lifecycleKey: 'host-a:worktree-b:connected'
-    })
+    render({ lifecycleKey: 'host-a:worktree-b:connected' })
     vi.runOnlyPendingTimers()
     expect(oldInput.focus).not.toHaveBeenCalled()
     expect(newInput.focus).not.toHaveBeenCalled()
 
-    harness.handlers().handleTerminalTap('terminal-a')
+    tap()
     vi.runOnlyPendingTimers()
     expect(newInput.focus).toHaveBeenCalledTimes(1)
-    harness.unmount()
   })
 
   it('drops pending focus when reconnect reuses the mounted route', () => {
     vi.useFakeTimers()
-    const oldInput = createFocusTarget()
-    const oldInputRef = { current: oldInput }
-    const timerRef = createTimerRef()
-    const harness = createHarness(connectedProps(oldInputRef, timerRef))
-    harness.handlers().handleTerminalTap('terminal-a')
-    harness.render({
-      ...connectedProps(oldInputRef, timerRef),
+    const { input: oldInput, inputRef, tap, render } = mountFocus()
+    tap()
+    render({
       canSend: false,
       lifecycleIdentity: {},
       lifecycleKey: 'host-a:worktree-a:disconnected'
@@ -187,64 +122,49 @@ describe('terminal live input focus hook', () => {
     expect(oldInput.focus).not.toHaveBeenCalled()
 
     const replacementInput = createFocusTarget()
-    oldInputRef.current = replacementInput
-    harness.render({
-      ...connectedProps(oldInputRef, timerRef),
-      lifecycleIdentity: {},
-      lifecycleKey: 'host-a:worktree-a:connected'
-    })
-    harness.handlers().handleTerminalTap('terminal-a')
+    inputRef.current = replacementInput
+    render({ lifecycleIdentity: {}, lifecycleKey: 'host-a:worktree-a:connected' })
+    tap()
     vi.runOnlyPendingTimers()
     expect(replacementInput.focus).toHaveBeenCalledTimes(1)
-    harness.unmount()
   })
 
   it('cancels focus when a retained screen blurs', () => {
     vi.useFakeTimers()
-    const input = createFocusTarget()
-    const timerRef = createTimerRef()
-    const harness = createHarness(connectedProps({ current: input }, timerRef))
+    const { input, timerRef, tap, handlers } = mountFocus()
 
-    harness.handlers().handleTerminalTap('terminal-a')
-    harness.handlers().resetLiveInputFocus()
+    tap()
+    handlers().resetLiveInputFocus()
     vi.runOnlyPendingTimers()
 
     expect(timerRef.current).toBeNull()
     expect(input.blur).toHaveBeenCalledTimes(1)
     expect(input.focus).not.toHaveBeenCalled()
-    harness.unmount()
   })
 
   it('does not let stale handle state focus a replacement terminal', () => {
     vi.useFakeTimers()
-    const firstInput = createFocusTarget()
-    const inputRef: RefObject<TerminalLiveInputFocusTarget | null> = { current: firstInput }
-    const timerRef = createTimerRef()
-    const activeHandleRef = { current: 'terminal-a' as string | null }
-    const harness = createHarness(connectedProps(inputRef, timerRef, activeHandleRef))
-    harness.handlers().handleTerminalTap('terminal-a')
+    const { input: firstInput, inputRef, activeHandleRef, tap, render } = mountFocus()
+    tap()
 
     const replacementInput = createFocusTarget()
     inputRef.current = replacementInput
     activeHandleRef.current = 'terminal-b'
-    harness.render(connectedProps(inputRef, timerRef, activeHandleRef))
+    render()
     vi.runOnlyPendingTimers()
 
     expect(firstInput.focus).not.toHaveBeenCalled()
     expect(replacementInput.focus).not.toHaveBeenCalled()
-    harness.handlers().handleTerminalTap('terminal-b')
+    tap('terminal-b')
     vi.runOnlyPendingTimers()
     expect(replacementInput.focus).toHaveBeenCalledTimes(1)
-    harness.unmount()
   })
 
   it('keeps the native focus target immediate outside the WebView tap path', () => {
-    const input = createFocusTarget()
-    const harness = createHarness(connectedProps({ current: input }))
+    const { input, handlers } = mountFocus()
 
-    harness.handlers().focusLiveInput()
+    handlers().focusLiveInput()
 
     expect(input.focus).toHaveBeenCalledTimes(1)
-    harness.unmount()
   })
 })

@@ -1,30 +1,22 @@
-import { sha256 } from '@noble/hashes/sha256'
 import { describe, expect, it, vi } from 'vitest'
-import { computeMobileWebBundleId } from '../../../src/shared/mobile-web-bundle/manifest-contract'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
+import {
+  bundleWindow,
+  bytesOf,
+  encodeBase64,
+  publishedBundle,
+  refusalOf
+} from './mobile-web-bundle-host.test-fixture'
 import { readMobileWebBundleErrorCode } from './mobile-web-bundle-operations'
-import type { RpcClient } from './rpc-client'
 import type { RpcResponse } from './types'
 
-// Hashed before it resolves, as the native module's synchronous digest is.
-vi.mock('expo-crypto', async () => {
-  const { sha256: hash } = await import('@noble/hashes/sha256')
-  return {
-    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
-    digest: async (_algorithm: string, data: Uint8Array) => hash(data).buffer
-  }
-})
+vi.mock('expo-crypto', async () =>
+  (await import('./mobile-web-bundle-host.test-fixture')).expoCryptoDigestStub()
+)
 
 const CHUNK_BYTES = 4
-
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function bytesOf(text: string): Uint8Array {
-  return new TextEncoder().encode(text)
-}
 
 type ChunkRequest = { path: string; offset: number }
 type Reply = { error: string } | { result: unknown }
@@ -42,26 +34,10 @@ type WaveHostOptions = {
  * waves is the number of round trips on the critical path, with no clock involved.
  */
 function waveHost(files: Record<string, string>, options: WaveHostOptions = {}) {
-  const contents = new Map(Object.entries(files).map(([path, text]) => [path, bytesOf(text)]))
-  const assets = [...contents.entries()]
-    .map(([path, content]) => ({
-      path,
-      sha256: toHex(sha256(content)),
-      byteLength: content.byteLength,
-      contentType: 'text/plain'
-    }))
-    .sort((left, right) => (left.path < right.path ? -1 : 1))
-  const buildId = computeMobileWebBundleId(assets)
-  const manifest = {
-    schemaVersion: 1,
-    buildId,
-    desktopVersion: '1.4.200',
-    minCompatibleRuntimeProtocolVersion: 2,
-    runtimeProtocolVersion: 2,
-    entrypoint: assets[0]!.path,
-    totalBytes: assets.reduce((total, entry) => total + entry.byteLength, 0),
-    assets
-  }
+  const contents = Object.fromEntries(
+    Object.entries(files).map(([path, text]) => [path, bytesOf(text)])
+  )
+  const manifest = publishedBundle(contents)
   const requests: ChunkRequest[] = []
   const peaks: number[] = []
   let refusals = 0
@@ -69,61 +45,33 @@ function waveHost(files: Record<string, string>, options: WaveHostOptions = {}) 
   let waiting: (() => void)[] = []
 
   const answer = (request: ChunkRequest): Reply => {
-    const content = contents.get(request.path)!
-    const slice = content.subarray(request.offset, request.offset + CHUNK_BYTES)
-    return {
-      result: {
-        buildId,
-        path: request.path,
-        offset: request.offset,
-        assetByteLength: content.byteLength,
-        sha256: toHex(sha256(content)),
-        dataBase64: btoa(String.fromCharCode(...slice)),
-        eof: request.offset + slice.byteLength >= content.byteLength
-      }
-    }
+    const { header, slice } = bundleWindow(manifest.buildId, contents, request, CHUNK_BYTES)
+    return { result: { ...header, dataBase64: encodeBase64(slice) } }
   }
 
   const respond = (reply: Reply): RpcResponse =>
-    'error' in reply
-      ? {
-          id: 'rpc-1',
-          ok: false,
-          error: { code: 'invalid_argument', message: reply.error },
-          _meta: { runtimeId: 'runtime-1' }
-        }
-      : { id: 'rpc-1', ok: true, result: reply.result, _meta: { runtimeId: 'runtime-1' } }
+    'error' in reply ? rpcFail(reply.error, 'invalid_argument') : rpcOk(reply.result)
 
-  const client: RpcClient = {
-    sendRequest: vi.fn(async (method: string, params?: unknown): Promise<RpcResponse> => {
-      if (method === 'mobileWeb.bundle.manifest') {
-        return respond({ result: { manifest, chunkBytes: CHUNK_BYTES } })
-      }
-      const boxed: Record<string, unknown> = Object(params)
-      const request = { path: String(boxed.path), offset: Number(boxed.offset) }
-      requests.push(request)
-      inFlight += 1
-      peaks.push(inFlight)
-      const refused = inFlight > (options.readSlots ?? 4)
-      if (refused) {
-        refusals += 1
-      }
-      await new Promise<void>((resolve) => waiting.push(resolve))
-      inFlight -= 1
-      if (refused) {
-        return respond({ error: 'mobile_web_bundle_read_limited' })
-      }
-      return respond(options.intercept?.(request) ?? answer(request))
-    }),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
+  const client = rpcTestClient(async (method, params) => {
+    if (method === 'mobileWeb.bundle.manifest') {
+      return respond({ result: { manifest, chunkBytes: CHUNK_BYTES } })
+    }
+    const boxed: Record<string, unknown> = Object(params)
+    const request = { path: String(boxed.path), offset: Number(boxed.offset) }
+    requests.push(request)
+    inFlight += 1
+    peaks.push(inFlight)
+    const refused = inFlight > (options.readSlots ?? 4)
+    if (refused) {
+      refusals += 1
+    }
+    await new Promise<void>((resolve) => waiting.push(resolve))
+    inFlight -= 1
+    if (refused) {
+      return respond({ error: 'mobile_web_bundle_read_limited' })
+    }
+    return respond(options.intercept?.(request) ?? answer(request))
+  })
 
   const settleMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -139,20 +87,20 @@ function waveHost(files: Record<string, string>, options: WaveHostOptions = {}) 
       () => (settled = true)
     )
     let waves = 0
-    await settleMicrotasks()
-    while (!settled && waiting.length > 0) {
+    const releaseWave = async () => {
       const wave = waiting
       waiting = []
-      waves += 1
-      beforeWave?.(waves)
       wave.forEach((release) => release())
       await settleMicrotasks()
     }
+    await settleMicrotasks()
+    while (!settled && waiting.length > 0) {
+      waves += 1
+      beforeWave?.(waves)
+      await releaseWave()
+    }
     while (waiting.length > 0) {
-      const wave = waiting
-      waiting = []
-      wave.forEach((release) => release())
-      await settleMicrotasks()
+      await releaseWave()
     }
     return waves
   }
@@ -227,8 +175,7 @@ describe('fetchMobileWebBundle chunk pipeline', () => {
     // Every read is already sent by the last wave, so no later dispatch can notice the abort.
     expect(waves).toBe(19)
     expect(host.requests).toHaveLength(76)
-    const error = await fetched.catch((thrown: unknown) => thrown)
-    expect(error instanceof MobileWebBundleFetchError ? error.refusal : null).toBe('fetch-stopped')
+    expect(await refusalOf(fetched)).toBe('fetch-stopped')
   })
 
   it('reports received bytes before the first asset completes', async () => {
@@ -295,6 +242,6 @@ describe('fetchMobileWebBundle chunk pipeline', () => {
     const error = await fetched.catch((thrown: unknown) => thrown)
 
     expect(error).toBeInstanceOf(MobileWebBundleFetchError)
-    expect(error instanceof MobileWebBundleFetchError ? error.refusal : null).toBe('asset-short')
+    expect(await refusalOf(fetched)).toBe('asset-short')
   })
 })

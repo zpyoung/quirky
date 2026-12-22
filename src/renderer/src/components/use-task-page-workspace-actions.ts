@@ -5,10 +5,7 @@ import type { GitLabWorkItem } from '../../../shared/gitlab-types'
 import type { LinkedWorkItemSummary } from '@/lib/new-workspace'
 import { useAppStore } from '@/store'
 import { getWorkItemRepo } from '@/lib/work-item-repo-row'
-import { findGithubWorkItemWorkspaceAttachment } from '@/lib/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/worktree-activation'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { openGitHubWorkItemWorkspaceOrStart } from '@/components/github/work-item-detail/use-attached-workspace'
 import {
   getGitHubWorkItemWorkspaceSeed,
   getGitLabWorkItemWorkspaceSeed,
@@ -50,35 +47,12 @@ export function useTaskPageWorkspaceActions(model: TaskPageSearchActionsModel) {
   )
   const handleOpenOrUseGitHubWorkItem = useCallback(
     (item: GitHubWorkItem): void => {
-      const currentAttached = findGithubWorkItemWorkspaceAttachment(
-        useAppStore.getState().allWorktrees(),
-        item.repoId,
-        item.type,
-        item.number,
-        item.url
-      )
-      if (!currentAttached) {
+      const outcome = openGitHubWorkItemWorkspaceOrStart(item, item.repoId, () =>
         handleUseWorkItem(item)
-        return
+      )
+      if (outcome === 'opened') {
+        useAppStore.getState().recordFeatureInteraction('github-tasks')
       }
-      const result = activateAndRevealWorktree(currentAttached.id, {
-        navigationIntent: 'user-open'
-      })
-      if (result === false) {
-        toast.error(
-          item.type === 'pr'
-            ? translate(
-                'auto.components.TaskPage.534a9c6017',
-                'Unable to open the workspace attached to this pull request.'
-              )
-            : translate(
-                'auto.components.TaskPage.585dba2989',
-                'Unable to open the workspace attached to this issue.'
-              )
-        )
-        return
-      }
-      useAppStore.getState().recordFeatureInteraction('github-tasks')
     },
     [handleUseWorkItem]
   )

@@ -30,30 +30,16 @@ export function TerminalAgentSessionForkDialog({
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
 
-  const handleCopyContext = async (): Promise<void> => {
+  const closeAfter = async (
+    act: (fork: PreparedAgentSessionFork) => Promise<boolean>
+  ): Promise<void> => {
     if (!fork || busyRef.current) {
       return
     }
     busyRef.current = true
     setBusy(true)
     try {
-      if (await copyAgentSessionForkContext(fork)) {
-        onOpenChange(false)
-      }
-    } finally {
-      busyRef.current = false
-      setBusy(false)
-    }
-  }
-
-  const handleStartFork = async (): Promise<void> => {
-    if (!fork || busyRef.current) {
-      return
-    }
-    busyRef.current = true
-    setBusy(true)
-    try {
-      if (await startAgentSessionFork(fork)) {
+      if (await act(fork)) {
         onOpenChange(false)
       }
     } finally {
@@ -106,14 +92,18 @@ export function TerminalAgentSessionForkDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={() => void handleCopyContext()}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => void closeAfter(copyAgentSessionForkContext)}
+          >
             <Copy className="size-4" />
             {translate(
               'auto.components.terminal.pane.TerminalAgentSessionForkDialog.17fc841e59',
               'Copy context'
             )}
           </Button>
-          <Button disabled={busy} onClick={() => void handleStartFork()}>
+          <Button disabled={busy} onClick={() => void closeAfter(startAgentSessionFork)}>
             <GitFork className="size-4" />
             {busy
               ? translate(

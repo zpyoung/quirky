@@ -7,7 +7,6 @@ import {
 } from './mobile-tasks-dependencies'
 import {
   type DetailComment,
-  type GitHubAssignableUser,
   type TaskItem,
   splitReviewerList
 } from './mobile-tasks-legacy-foundation'
@@ -20,6 +19,7 @@ import {
   githubPullRequestChecksRead,
   githubReviewerRequest
 } from './mobile-task-item-state-operations'
+import { withRequestedReviewers } from './mobile-tasks-item-edits'
 
 export function useMobileTasksHostedCommentReviewActions(model: HostedMetadataActionsModel) {
   // The seam, not `expo-clipboard`: inside the shell the page's own clipboard needs a secure
@@ -174,28 +174,12 @@ export function useMobileTasksHostedCommentReviewActions(model: HostedMetadataAc
         if (result.ok === false) {
           throw new Error(result.error ?? 'Failed to request reviewers')
         }
-        const nextReviewRequests = (() => {
-          const byLogin = new Map<string, GitHubAssignableUser>()
-          for (const reviewer of detailPayload?.provider === 'github'
+        const nextReviewRequests = withRequestedReviewers(
+          detailPayload?.provider === 'github'
             ? detailPayload.reviewRequests
-            : (item.source.reviewRequests ?? [])) {
-            const login = reviewer.login.trim()
-            if (login) {
-              byLogin.set(login.toLowerCase(), reviewer)
-            }
-          }
-          for (const login of reviewers) {
-            const normalized = login.trim().replace(/^@/, '')
-            if (normalized && !byLogin.has(normalized.toLowerCase())) {
-              byLogin.set(normalized.toLowerCase(), {
-                login: normalized,
-                name: null,
-                avatarUrl: null
-              })
-            }
-          }
-          return Array.from(byLogin.values())
-        })()
+            : (item.source.reviewRequests ?? []),
+          reviewers
+        )
         setActionItem((current) =>
           current?.provider === 'github' && current.source.id === item.source.id
             ? {

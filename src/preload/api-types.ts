@@ -80,7 +80,6 @@ import type { ShellApi } from './api/shell-api'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh-api'
 import type { PlainSshTerminalApi } from './api/plain-ssh-terminal-bridge'
-import type { LegacyRelayBridgeApi } from './api/legacy-relay-bridge-api'
 import type { MemoryApi, StatsApi } from './api/stats-memory-api'
 import type { UiCommandEventApi } from './api/ui-command-event-api'
 import type { UiWindowApi } from './api/ui-window-api'
@@ -191,8 +190,6 @@ export type PreloadApi = {
   ssh: SshApi
   /** Desktop only: an unmanaged ssh login to a host whose move is blocked. */
   plainSsh?: PlainSshTerminalApi
-  /** COMPAT(legacy-relay-bridge): desktop-only, revisit 2027-01-15. */
-  legacyRelayBridge?: LegacyRelayBridgeApi
   automations: AutomationsApi
   plugins: PluginsApi
   agentStatus: AgentStatusApi

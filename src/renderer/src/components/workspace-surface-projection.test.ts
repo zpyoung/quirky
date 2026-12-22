@@ -18,7 +18,7 @@ const SHARED_WORKTREE_ID = 'repo-shared::/work/quirky-feature'
 
 // A production collision differs only by host: `worktreeId` is `repoId::path`,
 // so both rows necessarily carry the same repoId and path (see STA-4343's
-// sidebar/worktree-list-groups-host-collision.test.ts).
+// sidebar/worktree-list-groups-multi-host.test.ts).
 const localWorktree: Worktree = {
   id: SHARED_WORKTREE_ID,
   repoId: 'repo-shared',

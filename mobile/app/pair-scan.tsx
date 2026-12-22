@@ -12,27 +12,14 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useRouter } from 'expo-router'
 import { ChevronLeft, Clipboard as ClipboardIcon, QrCode } from 'lucide-react-native'
 import { decodePairingUrl, parsePairingCode } from '../src/transport/pairing'
-import {
-  pairingFailureMessage,
-  startPreProfilePairing,
-  type PreProfilePairingAttempt
-} from '../src/transport/pre-profile-pairing-coordinator'
-import type { ConnectionLogEntry, PairingOffer } from '../src/transport/types'
-import { useRefreshHostClient } from '../src/transport/host-client-hooks'
+import type { PairingOffer } from '../src/transport/types'
 import { colors, spacing } from '../src/theme/mobile-theme'
 import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { TextInputModal } from '../src/components/TextInputModal'
 import { ConnectionLog } from '../src/components/ConnectionLog'
-import {
-  loadMobileOnboardingSteps,
-  mobileOnboardingDestination
-} from '../src/onboarding/mobile-onboarding-plan'
+import { usePreProfilePairing } from '../src/onboarding/use-pre-profile-pairing'
 import { pairScanStyles as styles } from '../src/pair-scan-styles'
 
-// Why: see pair-confirm.tsx — cap initial-pair "Connecting…" so a broken
-// route surfaces as a real error with the log visible instead of a
-// silent infinite spinner.
-const PAIRING_OVERALL_TIMEOUT_MS = 25_000
 const SCAN_RETICLE_SCALE = 0.62
 const SCAN_RETICLE_MAX_SIZE = 360
 
@@ -51,18 +38,14 @@ function Step({ number, text }: { number: number; text: string }) {
 export default function PairScanScreen() {
   useMobileColorScheme()
   const router = useRouter()
-  const refreshHostClient = useRefreshHostClient()
   const insets = useSafeAreaInsets()
   const [permission, requestPermission] = useCameraPermissions()
   const [status, setStatus] = useState<'scanning' | 'connecting' | 'error'>('scanning')
   const [errorMessage, setErrorMessage] = useState('')
   const [pasteVisible, setPasteVisible] = useState(false)
   const [cameraBounds, setCameraBounds] = useState({ width: 0, height: 0 })
-  const [logs, setLogs] = useState<ConnectionLogEntry[]>([])
-  const logsRef = useRef<ConnectionLogEntry[]>([])
+  const { logs, setRootRef, clearLogs, pair } = usePreProfilePairing('pair')
   const processingRef = useRef(false)
-  const mountedRef = useRef(true)
-  const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
   const requestedCameraRef = useRef(false)
 
   useEffect(() => {
@@ -71,18 +54,6 @@ export default function PairScanScreen() {
       void requestPermission().catch(() => {})
     }
   }, [permission, requestPermission])
-
-  const setPairScanRootRef = useCallback((node: View | null): void => {
-    if (node !== null) {
-      mountedRef.current = true
-      return
-    }
-    // Why: pairing attempts can outlive the visible route; dispose them when
-    // the scan screen detaches without a passive cleanup-only Effect.
-    mountedRef.current = false
-    activePairingAttemptRef.current?.dispose()
-    activePairingAttemptRef.current = null
-  }, [])
 
   const handleBarCodeScanned = useCallback(
     ({ data }: { data: string }) => {
@@ -137,66 +108,17 @@ export default function PairScanScreen() {
 
   async function testAndSave(offer: PairingOffer) {
     setStatus('connecting')
-    logsRef.current = []
-    setLogs([])
-    activePairingAttemptRef.current?.dispose()
-
-    const attempt = startPreProfilePairing({
-      offer,
-      timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
-      connectOptions: {
-        onLog: (entry) => {
-          if (!mountedRef.current || activePairingAttemptRef.current !== attempt) {
-            return
-          }
-          logsRef.current = [...logsRef.current, entry]
-          setLogs(logsRef.current)
-        }
-      }
-    })
-    activePairingAttemptRef.current = attempt
-    try {
-      const { hostId } = await attempt.result
-      const attemptIsCurrent = activePairingAttemptRef.current === attempt
-      attempt.dispose()
-      if (activePairingAttemptRef.current === attempt) {
-        activePairingAttemptRef.current = null
-      }
-      if (!mountedRef.current || !attemptIsCurrent) {
-        return
-      }
-      // Why: re-pairing the same desktop now reuses its existing host id
-      // (STA-1840 dedup), so a client cached under that id from an earlier
-      // pairing would keep the stale endpoint. Close it so the
-      // Refresh any cached client from the newly persisted pairing profile.
-      refreshHostClient(hostId)
-      const onboardingSteps = await loadMobileOnboardingSteps()
-      if (!mountedRef.current) {
-        return
-      }
-      router.replace(mobileOnboardingDestination(onboardingSteps, hostId))
-    } catch (err) {
-      const timedOut = attempt.timedOut
-      const attemptIsCurrent = activePairingAttemptRef.current === attempt
-      attempt.dispose()
-      if (activePairingAttemptRef.current === attempt) {
-        activePairingAttemptRef.current = null
-      }
-      if (!mountedRef.current || !attemptIsCurrent) {
-        return
-      }
-      console.warn('[pair] connect failed', err)
+    await pair(offer, (message) => {
       setStatus('error')
-      setErrorMessage(pairingFailureMessage(err, timedOut, PAIRING_OVERALL_TIMEOUT_MS))
+      setErrorMessage(message)
       processingRef.current = false
-    }
+    })
   }
 
   function retry() {
     setStatus('scanning')
     setErrorMessage('')
-    logsRef.current = []
-    setLogs([])
+    clearLogs()
     processingRef.current = false
   }
 
@@ -216,7 +138,7 @@ export default function PairScanScreen() {
 
   if (!permission) {
     return (
-      <View ref={setPairScanRootRef} style={[styles.container, containerPadding]}>
+      <View ref={setRootRef} style={[styles.container, containerPadding]}>
         <ActivityIndicator color={colors.textSecondary} />
       </View>
     )
@@ -225,7 +147,7 @@ export default function PairScanScreen() {
   if (!permission.granted) {
     const canAskAgain = permission.canAskAgain !== false
     return (
-      <View ref={setPairScanRootRef} style={[styles.container, containerPadding]}>
+      <View ref={setRootRef} style={[styles.container, containerPadding]}>
         <Pressable
           style={styles.backButton}
           onPress={() => router.back()}
@@ -274,7 +196,7 @@ export default function PairScanScreen() {
   }
 
   return (
-    <View ref={setPairScanRootRef} style={[styles.container, containerPadding]}>
+    <View ref={setRootRef} style={[styles.container, containerPadding]}>
       <Pressable
         style={styles.backButton}
         onPress={() => router.back()}

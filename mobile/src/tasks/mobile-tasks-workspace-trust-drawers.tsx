@@ -107,8 +107,33 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresenta
   )
 }
 
+type CreateWorkspace = ConnectionPresentationModel['createWorkspace']
+type PromptedCreate = NonNullable<ConnectionPresentationModel['setupPrompt']>
+
+/** Resumes the create a trust or setup prompt interrupted, with the choices it was holding. */
+function createFromSetupPrompt(createWorkspace: CreateWorkspace) {
+  return (
+    prompt: Omit<PromptedCreate, 'repoName' | 'command' | 'source'>,
+    setup: 'run' | 'skip',
+    ...approvedContentHash: [contentHash?: string]
+  ) =>
+    createWorkspace(
+      prompt.item,
+      prompt.repoIdOverride,
+      setup,
+      prompt.agentOverride,
+      prompt.workspaceNameOverride,
+      prompt.noteOverride,
+      prompt.baseBranchOverride,
+      prompt.branchNameOverride,
+      prompt.sparseCheckoutOverride,
+      ...approvedContentHash
+    )
+}
+
 export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationModel) {
   const { createWorkspace, creatingKey, setSetupPrompt, setupPrompt, taskUiReady } = model
+  const createFromPrompt = createFromSetupPrompt(createWorkspace)
   return (
     <BottomDrawer
       visible={taskUiReady && setupPrompt != null}
@@ -135,19 +160,7 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
             <Pressable
               style={styles.actionRow}
               disabled={creatingKey === setupPrompt.item.key}
-              onPress={() =>
-                void createWorkspace(
-                  setupPrompt.item,
-                  setupPrompt.repoIdOverride,
-                  'run',
-                  setupPrompt.agentOverride,
-                  setupPrompt.workspaceNameOverride,
-                  setupPrompt.noteOverride,
-                  setupPrompt.baseBranchOverride,
-                  setupPrompt.branchNameOverride,
-                  setupPrompt.sparseCheckoutOverride
-                )
-              }
+              onPress={() => void createFromPrompt(setupPrompt, 'run')}
             >
               <Check size={16} color={colors.textPrimary} />
               <Text style={styles.actionText}>
@@ -158,19 +171,7 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
             <Pressable
               style={styles.actionRow}
               disabled={creatingKey === setupPrompt.item.key}
-              onPress={() =>
-                void createWorkspace(
-                  setupPrompt.item,
-                  setupPrompt.repoIdOverride,
-                  'skip',
-                  setupPrompt.agentOverride,
-                  setupPrompt.workspaceNameOverride,
-                  setupPrompt.noteOverride,
-                  setupPrompt.baseBranchOverride,
-                  setupPrompt.branchNameOverride,
-                  setupPrompt.sparseCheckoutOverride
-                )
-              }
+              onPress={() => void createFromPrompt(setupPrompt, 'skip')}
             >
               <X size={16} color={colors.textPrimary} />
               <Text style={styles.actionText}>Skip setup and create</Text>
@@ -192,6 +193,19 @@ export function renderMobileTasksQuirkyYamlTrustDrawer(model: ConnectionPresenta
     setQuirkyYamlTrustPrompt,
     taskUiReady
   } = model
+  const createFromPrompt = createFromSetupPrompt(createWorkspace)
+  const trustAndRun = async (
+    prompt: NonNullable<typeof quirkyYamlTrustPrompt>,
+    always: boolean
+  ): Promise<void> => {
+    try {
+      await persistSetupHookTrust(prompt.repoId, prompt.contentHash, always)
+      setQuirkyYamlTrustPrompt(null)
+      await createFromPrompt(prompt, 'run', prompt.contentHash)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to trust setup script.')
+    }
+  }
   return (
     <BottomDrawer
       visible={taskUiReady && quirkyYamlTrustPrompt != null}
@@ -225,32 +239,7 @@ export function renderMobileTasksQuirkyYamlTrustDrawer(model: ConnectionPresenta
             <Pressable
               style={styles.actionRow}
               disabled={creatingKey === quirkyYamlTrustPrompt.item.key}
-              onPress={() =>
-                void (async () => {
-                  try {
-                    await persistSetupHookTrust(
-                      quirkyYamlTrustPrompt.repoId,
-                      quirkyYamlTrustPrompt.contentHash,
-                      false
-                    )
-                    setQuirkyYamlTrustPrompt(null)
-                    await createWorkspace(
-                      quirkyYamlTrustPrompt.item,
-                      quirkyYamlTrustPrompt.repoIdOverride,
-                      'run',
-                      quirkyYamlTrustPrompt.agentOverride,
-                      quirkyYamlTrustPrompt.workspaceNameOverride,
-                      quirkyYamlTrustPrompt.noteOverride,
-                      quirkyYamlTrustPrompt.baseBranchOverride,
-                      quirkyYamlTrustPrompt.branchNameOverride,
-                      quirkyYamlTrustPrompt.sparseCheckoutOverride,
-                      quirkyYamlTrustPrompt.contentHash
-                    )
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Failed to trust setup script.')
-                  }
-                })()
-              }
+              onPress={() => void trustAndRun(quirkyYamlTrustPrompt, false)}
             >
               <Check size={16} color={colors.textPrimary} />
               <Text style={styles.actionText}>Run hooks</Text>
@@ -259,32 +248,7 @@ export function renderMobileTasksQuirkyYamlTrustDrawer(model: ConnectionPresenta
             <Pressable
               style={styles.actionRow}
               disabled={creatingKey === quirkyYamlTrustPrompt.item.key}
-              onPress={() =>
-                void (async () => {
-                  try {
-                    await persistSetupHookTrust(
-                      quirkyYamlTrustPrompt.repoId,
-                      quirkyYamlTrustPrompt.contentHash,
-                      true
-                    )
-                    setQuirkyYamlTrustPrompt(null)
-                    await createWorkspace(
-                      quirkyYamlTrustPrompt.item,
-                      quirkyYamlTrustPrompt.repoIdOverride,
-                      'run',
-                      quirkyYamlTrustPrompt.agentOverride,
-                      quirkyYamlTrustPrompt.workspaceNameOverride,
-                      quirkyYamlTrustPrompt.noteOverride,
-                      quirkyYamlTrustPrompt.baseBranchOverride,
-                      quirkyYamlTrustPrompt.branchNameOverride,
-                      quirkyYamlTrustPrompt.sparseCheckoutOverride,
-                      quirkyYamlTrustPrompt.contentHash
-                    )
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Failed to trust setup script.')
-                  }
-                })()
-              }
+              onPress={() => void trustAndRun(quirkyYamlTrustPrompt, true)}
             >
               <Check size={16} color={colors.textPrimary} />
               <Text style={styles.actionText}>Always trust and run</Text>
@@ -296,17 +260,7 @@ export function renderMobileTasksQuirkyYamlTrustDrawer(model: ConnectionPresenta
               onPress={() => {
                 const prompt = quirkyYamlTrustPrompt
                 setQuirkyYamlTrustPrompt(null)
-                void createWorkspace(
-                  prompt.item,
-                  prompt.repoIdOverride,
-                  'skip',
-                  prompt.agentOverride,
-                  prompt.workspaceNameOverride,
-                  prompt.noteOverride,
-                  prompt.baseBranchOverride,
-                  prompt.branchNameOverride,
-                  prompt.sparseCheckoutOverride
-                )
+                void createFromPrompt(prompt, 'skip')
               }}
             >
               <X size={16} color={colors.textPrimary} />

@@ -36,6 +36,26 @@ type UseEditorPanelContentStateResult = {
   reloadContent: (file: OpenFile) => void
 }
 
+/**
+ * Why: keep the last-known content rendered and swap it when the lazy reload lands; dropping it
+ * flashes a loading state on every reveal.
+ */
+function markStale<T extends { isStale?: boolean }>(
+  contents: Record<string, T>,
+  fileIds: ReadonlySet<string>
+): Record<string, T> {
+  const next = { ...contents }
+  let changed = false
+  for (const fileId of fileIds) {
+    const existing = next[fileId]
+    if (existing && existing.isStale !== true) {
+      next[fileId] = { ...existing, isStale: true }
+      changed = true
+    }
+  }
+  return changed ? next : contents
+}
+
 export function useEditorPanelContentState({
   activeFile,
   isVisible = true,
@@ -86,20 +106,7 @@ export function useEditorPanelContentState({
       fileReadGenerationRef.current[fileId] = ++fileReadGenerationCounterRef.current
       delete fileLoadRetryAttemptsRef.current[fileId]
     }
-    setFileContents((prev) => {
-      const next = { ...prev }
-      let changed = false
-      for (const fileId of uniqueIds) {
-        const existing = next[fileId]
-        // Why: keep the last-known bytes rendered and swap them when the lazy
-        // reload lands — dropping them flashes "Loading…" on every reveal.
-        if (existing && existing.isStale !== true) {
-          next[fileId] = { ...existing, isStale: true }
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
+    setFileContents((prev) => markStale(prev, uniqueIds))
   }, [])
 
   const invalidateDiffContent = useCallback((fileIds: string[]): void => {
@@ -107,20 +114,7 @@ export function useEditorPanelContentState({
     for (const fileId of uniqueIds) {
       diffReadGenerationRef.current[fileId] = ++diffReadGenerationCounterRef.current
     }
-    setDiffContents((prev) => {
-      const next = { ...prev }
-      let changed = false
-      for (const fileId of uniqueIds) {
-        const existing = next[fileId]
-        // Why: keep the last-known diff rendered and swap it when the lazy
-        // reload lands — dropping it flashes "Loading diff…" on every reveal.
-        if (existing && existing.isStale !== true) {
-          next[fileId] = { ...existing, isStale: true }
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
+    setDiffContents((prev) => markStale(prev, uniqueIds))
   }, [])
 
   const invalidateContent = useCallback(

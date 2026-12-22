@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { SourceControlGroupOrder } from '../../../../shared/ui-chrome-types'
 import type { SourceControlAiSettingsPatch } from '../../../../shared/source-control-ai-types'
-import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control-group-order'
-import {
-  REVIEW_REFRESH_FLOORS,
-  normalizeReviewRefreshFloor,
-  type ReviewRefreshFloorMinutes
-} from '../../../../shared/review-refresh-policy'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Switch } from '../ui/switch'
@@ -19,15 +12,11 @@ import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import { matchesSettingsSearch } from './settings-search'
 import { AutoRenameBranchFromWorkSetting } from './AutoRenameBranchFromWorkSetting'
 import {
-  JIRA_ISSUE_KEY_CASING_KEYWORDS,
-  JiraIssueKeyCasingSetting,
-  getJiraIssueKeyCasingDescription,
-  getJiraIssueKeyCasingTitle
-} from './JiraIssueKeyCasingSetting'
-import {
-  CompareAgainstUpstreamSetting,
-  compareAgainstUpstreamMatchesSearch
-} from './CompareAgainstUpstreamSetting'
+  CompareAgainstUpstreamRow,
+  JiraIssueKeyCasingRow,
+  ReviewRefreshCadenceRow,
+  SourceControlGroupOrderRow
+} from './git-setting-rows'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID,
@@ -35,7 +24,6 @@ import {
 } from './keep-local-main-up-to-date-setting'
 import { Trans } from 'react-i18next'
 import { i18n, translate } from '@/i18n/i18n'
-import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
 import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { useHostOwnedSettings } from './use-host-owned-settings'
@@ -59,44 +47,6 @@ const KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS = [
   'safely',
   'worktree'
 ]
-const SOURCE_CONTROL_GROUP_ORDER_KEYWORDS = [
-  'group order',
-  'changes first',
-  'staged first',
-  'untracked first',
-  'source control',
-  'git changes'
-]
-
-const reviewRefreshTitle = 'Pull request refresh cadence'
-const reviewRefreshDescription =
-  'Set the minimum time between automatic review and checks updates. Manual refresh is unchanged.'
-
-function ReviewRefreshCadenceSetting({
-  settings,
-  updateSettings
-}: Pick<GitPaneProps, 'settings' | 'updateSettings'>) {
-  return (
-    <SearchableSetting title={reviewRefreshTitle} description={reviewRefreshDescription}>
-      <SettingsRow
-        label={reviewRefreshTitle}
-        description={reviewRefreshDescription}
-        control={
-          <SettingsSegmentedControl<ReviewRefreshFloorMinutes>
-            ariaLabel={reviewRefreshTitle}
-            value={normalizeReviewRefreshFloor(settings.reviewRefreshFloorMinutes)}
-            onChange={(value) => void updateSettings({ reviewRefreshFloorMinutes: value })}
-            options={REVIEW_REFRESH_FLOORS.map((value) => ({
-              value,
-              label: value ? `${value} min` : 'Adaptive'
-            }))}
-            size="sm"
-          />
-        }
-      />
-    </SearchableSetting>
-  )
-}
 
 export function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
@@ -117,61 +67,6 @@ type GitPaneProps = {
   onBranchPromptDirtyChange?: (dirty: boolean) => void
   branchPromptDiscardSignal?: number
   settingsSearchQuery?: string
-}
-
-export function SourceControlGroupOrderSetting({
-  settings,
-  updateSettings
-}: {
-  settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
-}): React.JSX.Element {
-  const value = normalizeSourceControlGroupOrder(settings.sourceControlGroupOrder)
-  const title = translate(
-    'auto.components.settings.GitPane.sourceControlGroupOrderTitle',
-    'Source Control Group Order'
-  )
-  const description = translate(
-    'auto.components.settings.GitPane.sourceControlGroupOrderDescription',
-    'Choose whether Staged Changes or Changes appear first in Source Control.'
-  )
-
-  return (
-    <SearchableSetting
-      title={title}
-      description={description}
-      keywords={SOURCE_CONTROL_GROUP_ORDER_KEYWORDS}
-      className="max-w-none"
-    >
-      <SettingsRow
-        label={title}
-        description={description}
-        alignTop
-        control={
-          <SettingsSegmentedControl<SourceControlGroupOrder>
-            value={value}
-            onChange={(nextValue) => {
-              if (nextValue !== value) {
-                void updateSettings({ sourceControlGroupOrder: nextValue })
-              }
-            }}
-            ariaLabel={title}
-            size="sm"
-            options={[
-              {
-                value: 'changes-first',
-                label: translate('auto.components.settings.GitPane.changesFirst', 'Changes first')
-              },
-              {
-                value: 'staged-first',
-                label: translate('auto.components.settings.GitPane.stagedFirst', 'Staged first')
-              }
-            ]}
-          />
-        }
-      />
-    </SearchableSetting>
-  )
 }
 
 export function GitPane({
@@ -321,12 +216,8 @@ export function GitPane({
         )}
       </SearchableSetting>
     ) : null,
-    matchesSettingsSearch(searchQuery, {
-      title: getJiraIssueKeyCasingTitle(),
-      description: getJiraIssueKeyCasingDescription(),
-      keywords: JIRA_ISSUE_KEY_CASING_KEYWORDS
-    }) ? (
-      <JiraIssueKeyCasingSetting
+    matchesSettingsSearch(searchQuery, JiraIssueKeyCasingRow.copy()) ? (
+      <JiraIssueKeyCasingRow
         key="jira-issue-key-casing"
         settings={settings}
         updateSettings={updateSettings}
@@ -380,28 +271,15 @@ export function GitPane({
         )}
       </SearchableSetting>
     ) : null,
-    matchesSettingsSearch(searchQuery, {
-      title: translate(
-        'auto.components.settings.GitPane.sourceControlGroupOrderTitle',
-        'Source Control Group Order'
-      ),
-      description: translate(
-        'auto.components.settings.GitPane.sourceControlGroupOrderDescription',
-        'Choose whether Staged Changes or Changes appear first in Source Control.'
-      ),
-      keywords: SOURCE_CONTROL_GROUP_ORDER_KEYWORDS
-    }) ? (
-      <SourceControlGroupOrderSetting
+    matchesSettingsSearch(searchQuery, SourceControlGroupOrderRow.copy()) ? (
+      <SourceControlGroupOrderRow
         key="source-control-group-order"
         settings={settings}
         updateSettings={updateSettings}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, {
-      title: reviewRefreshTitle,
-      description: reviewRefreshDescription
-    }) ? (
-      <ReviewRefreshCadenceSetting
+    matchesSettingsSearch(searchQuery, ReviewRefreshCadenceRow.copy()) ? (
+      <ReviewRefreshCadenceRow
         key="review-refresh-cadence"
         settings={settings}
         updateSettings={updateSettings}
@@ -415,8 +293,8 @@ export function GitPane({
         hostName={hostName}
       />
     ) : null,
-    compareAgainstUpstreamMatchesSearch(searchQuery) ? (
-      <CompareAgainstUpstreamSetting
+    matchesSettingsSearch(searchQuery, CompareAgainstUpstreamRow.copy()) ? (
+      <CompareAgainstUpstreamRow
         key="compare-against-upstream"
         settings={settings}
         updateSettings={updateSettings}

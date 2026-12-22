@@ -10,15 +10,7 @@ const RECORDER_HOST_CLIENT_CONTEXT = 'recorderHostClientContext'
 
 const HOST_CLIENT_CONTEXT_MODULE = 'mobile/src/transport/client-context.tsx'
 
-/**
- * Every screen that reaches the shared client through `useAllHostClients` reads it off a context
- * `client-context.tsx` keeps module-private, so mounting one means exposing that local by name.
- *
- * One constant rather than the same string in five adapter modules. The name it reaches for is not
- * an import, so no type checker sees it and a rename of the local surfaces as a `ReferenceError`
- * mid-recording; five hand-copied spellings are five independent ways to arrive there, and
- * `adapter-seam.test.ts` both pins the local against the product source and refuses a sixth copy.
- */
+/** The module-private context of `client-context.tsx`, exposed by name. */
 export const hostClientContextExposure: OperationExposure = [
   'client-context.tsx',
   `\nexports.${RECORDER_HOST_CLIENT_CONTEXT} = ${HOST_CLIENT_CONTEXT_LOCAL};`

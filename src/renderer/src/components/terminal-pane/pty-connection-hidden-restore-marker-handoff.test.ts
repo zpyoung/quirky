@@ -1,22 +1,15 @@
-import type * as React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDeferred, flushAsyncTicks } from './pty-connection-test-async'
 import {
-  createMockTransport,
-  createPane,
-  createManager,
-  type ConnectCallbacks,
-  type MockPane,
-  type MockTransport
-} from './pty-connection-test-pane-fixtures'
-import { buildPaneConnectionDeps, type PaneConnectionDeps } from './pty-connection-test-deps'
-import { createInitialStoreState } from './pty-connection-test-store-fixtures'
-import type { StoreState } from './pty-connection-test-store-state'
-import {
-  installTerminalTestGlobals,
-  restoreTerminalTestGlobals
-} from './pty-connection-test-environment'
-import { connectMockPanePty } from './pty-connection-test-connect-mock-pane'
+  connectDrive,
+  installHiddenRestoreSuite,
+  modelSnapshot,
+  observeDisclosure,
+  PTY_ID,
+  enableMainHiddenGate,
+  type MainSnapshot,
+  type PaneDrive
+} from './pty-connection-test-hidden-restore-flood'
 
 // STA-4869 route R6 — the renderer channel has no latch of its own:
 // dispatchPtyModelRestoreNeeded (pty-model-restore-channel.ts) drops a marker
@@ -33,115 +26,9 @@ import { connectMockPanePty } from './pty-connection-test-connect-mock-pane'
 // rules are pinned against the real module in
 // src/main/ipc/pty-hidden-delivery-gate.test.ts.
 
-const {
-  resetAndRefreshAllTerminalWebglAtlases,
-  scheduleTerminalWebglAtlasRecovery,
-  scheduleRuntimeGraphSync,
-  shouldSeedCacheTimerOnInitialTitle,
-  toastInfo,
-  notifyCodexPaneBoundForStaleSweep
-} = vi.hoisted(() => ({
-  resetAndRefreshAllTerminalWebglAtlases: vi.fn(),
-  scheduleTerminalWebglAtlasRecovery: vi.fn(),
-  scheduleRuntimeGraphSync: vi.fn(),
-  shouldSeedCacheTimerOnInitialTitle: vi.fn(() => false),
-  toastInfo: vi.fn(),
-  notifyCodexPaneBoundForStaleSweep: vi.fn()
-}))
-
-let mockStoreState: StoreState
-let transportFactoryQueue: MockTransport[] = []
-let createdTransportOptions: Record<string, unknown>[] = []
-let storeSubscribers: ((state: StoreState) => void)[] = []
-
-vi.mock('@/runtime/sync-runtime-graph', () => ({ scheduleRuntimeGraphSync }))
-
-vi.mock('@/lib/pane-manager/pane-manager-registry', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  resetAndRefreshAllTerminalWebglAtlases
-}))
-
-vi.mock('./terminal-webgl-atlas-recovery', () => ({
-  scheduleTerminalWebglAtlasRecovery
-}))
-
-vi.mock('@/store', () => ({
-  useAppStore: {
-    getState: () => mockStoreState,
-    subscribe: (listener: (state: StoreState) => void) => {
-      storeSubscribers.push(listener)
-      return () => {
-        storeSubscribers = storeSubscribers.filter((candidate) => candidate !== listener)
-      }
-    }
-  }
-}))
-
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const { buildAgentStatusModuleMock } = await import('./pty-connection-test-environment')
-  return buildAgentStatusModuleMock(await importOriginal<Record<string, unknown>>())
-})
-
-vi.mock('./cache-timer-seeding', () => ({
-  shouldSeedCacheTimerOnInitialTitle
-}))
-
-vi.mock('sonner', () => ({ toast: { info: toastInfo } }))
-
-vi.mock('@/lib/codex-stale-pane-sweep', () => ({
-  notifyCodexPaneBoundForStaleSweep
-}))
-
-vi.mock('react', async (importOriginal) => {
-  const actual = await importOriginal<typeof React>()
-  return {
-    ...actual,
-    useCallback: <T extends (...args: unknown[]) => unknown>(fn: T): T => fn
-  }
-})
-
-vi.mock('./pty-transport', () => ({
-  createIpcPtyTransport: vi.fn((options: Record<string, unknown>) => {
-    createdTransportOptions.push(options)
-    const nextTransport = transportFactoryQueue.shift()
-    if (!nextTransport) {
-      throw new Error('No mock transport queued')
-    }
-    return nextTransport
-  })
-}))
-
-vi.mock('./remote-runtime-pty-transport', () => ({
-  createRemoteRuntimePtyTransport: vi.fn(
-    (_environmentId: string, options: Record<string, unknown>) => {
-      createdTransportOptions.push(options)
-      const nextTransport = transportFactoryQueue.shift()
-      if (!nextTransport) {
-        throw new Error('No mock transport queued')
-      }
-      return nextTransport
-    }
-  )
-}))
-
-vi.mock('./pty-dispatcher', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  getEagerPtyBufferHandle: vi.fn(() => undefined)
-}))
-
-const PTY_ID = 'pty-id'
-const BANNER_FRAGMENT = 'main recovery was unavailable'
 const R6_MARKER = 'R6-LOST-c5e2'
 const HIDDEN_CHUNK = 'hidden-agent-output\r\n'
-
-type PaneDrive = {
-  pane: MockPane
-  deps: PaneConnectionDeps
-  binding: { syncProcessTracking: () => void; dispose: () => void }
-  deliver: (data: string, seq: number) => void
-  setVisible: (visible: boolean) => void
-  writtenChunks: () => string[]
-}
+const SNAPSHOT = modelSnapshot(R6_MARKER, 4096)
 
 /** Main's droppedSinceHiddenPtys latch (pty-hidden-delivery-gate.ts): the first
  *  gated drop arms it, neither re-marking hidden nor unmarking clears it, and
@@ -225,74 +112,45 @@ async function dropHiddenBytesInMain(): Promise<void> {
   await flushAsyncTicks(6)
 }
 
-async function connectPane(visible: boolean): Promise<PaneDrive> {
-  const transport = createMockTransport(PTY_ID)
-  const captured: {
-    current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-  } = { current: null }
-  transport.connect.mockImplementation(async ({ callbacks }: { callbacks?: ConnectCallbacks }) => {
-    captured.current = callbacks?.onData ?? null
-    return PTY_ID
-  })
-  transportFactoryQueue.push(transport)
-  const pane = createPane(1)
-  const deps = buildPaneConnectionDeps(() => mockStoreState, {
-    isVisibleRef: { current: visible }
-  })
-  const binding = await connectMockPanePty(pane, createManager(1), deps)
-  await flushAsyncTicks(6)
-  expect(captured.current).not.toBeNull()
-  return {
-    pane,
-    deps,
-    binding,
-    deliver: (data, seq) => captured.current?.(data, { seq, rawLength: data.length }),
-    setVisible: (nextVisible) => {
-      deps.isVisibleRef.current = nextVisible
-    },
-    writtenChunks: () => pane.terminal.write.mock.calls.map(([data]) => String(data))
-  }
+function connectPane(visible: boolean): Promise<PaneDrive> {
+  return connectDrive({ deps: { isVisibleRef: { current: visible } } })
 }
 
-function observeDisclosure(drive: PaneDrive): {
-  bannerWrites: number
-  markerWrites: number
-  disclosedOrRecovered: boolean
-} {
-  const written = drive.writtenChunks()
-  const bannerWrites = written.filter((data) => data.includes(BANNER_FRAGMENT)).length
-  const markerWrites = written.join('').split(R6_MARKER).length - 1
-  return {
-    bannerWrites,
-    markerWrites,
-    disclosedOrRecovered: bannerWrites > 0 || markerWrites === 1
-  }
+/** A retiring hidden pane whose hidden bytes main has already dropped. */
+async function connectDroppedHiddenPane(): Promise<PaneDrive> {
+  const drive = await connectPane(false)
+  drive.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
+  await dropHiddenBytesInMain()
+  return drive
+}
+
+async function revealAndSync(drive: PaneDrive, ticks = 20): Promise<void> {
+  drive.setVisible(true)
+  drive.disposable.syncProcessTracking()
+  await flushAsyncTicks(ticks)
+}
+
+/** The first snapshot request stays in flight until the case resolves it. */
+function holdFirstSnapshot() {
+  const served = createDeferred<MainSnapshot | null>()
+  const fetch = vi.mocked(window.api.pty.getMainBufferSnapshot)
+  let calls = 0
+  fetch.mockImplementation(async () => {
+    calls += 1
+    return calls === 1 ? await served.promise : SNAPSHOT
+  })
+  return { served, fetch }
 }
 
 describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
-  beforeEach(async () => {
-    vi.resetModules()
-    vi.clearAllMocks()
-    transportFactoryQueue = []
-    createdTransportOptions = []
-    storeSubscribers = []
+  installHiddenRestoreSuite(enableMainHiddenGate)
+
+  beforeEach(() => {
     mainDropLatch.reset()
-    mockStoreState = createInitialStoreState(() => mockStoreState)
-    mockStoreState.settings = {
-      ...mockStoreState.settings,
-      terminalMainSideEffectAuthority: true
-    }
-    await installTerminalTestGlobals()
-    vi.mocked(window.api.pty.getMainBufferSnapshot).mockResolvedValue({
-      data: `${R6_MARKER}\r\n`,
-      cols: 120,
-      rows: 40,
-      seq: 4096
-    })
+    vi.mocked(window.api.pty.getMainBufferSnapshot).mockResolvedValue(SNAPSHOT)
   })
 
   afterEach(async () => {
-    await restoreTerminalTestGlobals()
     const { _resetPtyRendererDeliveryClaimsForTest } =
       await import('./pty-renderer-delivery-claims')
     _resetPtyRendererDeliveryClaimsForTest()
@@ -321,41 +179,33 @@ describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
 
   it('[control] a revealed pane consumes the unhide marker and repaints from the model', async () => {
     const gate = await wireMainGateToRendererChannel()
-    const drive = await connectPane(false)
-    drive.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
-    await dropHiddenBytesInMain()
-
-    drive.setVisible(true)
-    drive.binding.syncProcessTracking()
-    await flushAsyncTicks(20)
+    const drive = await connectDroppedHiddenPane()
+    await revealAndSync(drive)
 
     expect(gate.markersDelivered()).toBe(1)
-    expect(observeDisclosure(drive)).toMatchObject({ markerWrites: 1 })
-    drive.binding.dispose()
+    expect(observeDisclosure(drive, R6_MARKER)).toMatchObject({ markerWrites: 1 })
+    drive.disposable.dispose()
   })
 
   it('[invariant] a hidden pane that retires must not spend the drop latch on a marker nobody receives', async () => {
     const gate = await wireMainGateToRendererChannel()
-    const retiring = await connectPane(false)
-    retiring.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
-    await dropHiddenBytesInMain()
+    const retiring = await connectDroppedHiddenPane()
     expect(vi.mocked(window.api.pty.setHiddenRendererPty)).toHaveBeenCalledWith(PTY_ID, true, true)
 
     // The pane retires (tab remount / recovery): releasing the last hidden claim
     // unhides the PTY in main, which answers with the one restore marker.
-    retiring.binding.dispose()
+    retiring.disposable.dispose()
     await flushAsyncTicks(20)
     expect(gate.markersDelivered()).toBe(1)
 
     // The replacement pane binds the same PTY while visible.
     const replacement = await connectPane(true)
-    replacement.binding.syncProcessTracking()
-    await flushAsyncTicks(20)
+    await revealAndSync(replacement)
 
     // Main still holds the dropped bytes and answers any snapshot request with
     // them, so the replacement pane owes the user either those bytes or a banner.
     const disclosure = {
-      ...observeDisclosure(replacement),
+      ...observeDisclosure(replacement, R6_MARKER),
       modelSnapshotRequests: vi.mocked(window.api.pty.getMainBufferSnapshot).mock.calls.length
     }
     expect(disclosure.markerWrites).toBeLessThanOrEqual(1)
@@ -363,58 +213,45 @@ describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
       disclosure.disclosedOrRecovered,
       `hidden output was neither reconciled nor disclosed after remount: ${JSON.stringify(disclosure)}`
     ).toBe(true)
-    replacement.binding.dispose()
+    replacement.disposable.dispose()
   })
 
   it('[fix] the remount re-emits the unhide marker and the applied ack retires the latch', async () => {
     const gate = await wireMainGateToRendererChannel()
-    const retiring = await connectPane(false)
-    retiring.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
-    await dropHiddenBytesInMain()
-    retiring.binding.dispose()
+    const retiring = await connectDroppedHiddenPane()
+    retiring.disposable.dispose()
     await flushAsyncTicks(20)
     expect(gate.markersDelivered()).toBe(1)
 
     const replacement = await connectPane(true)
-    replacement.binding.syncProcessTracking()
-    await flushAsyncTicks(20)
+    await revealAndSync(replacement)
 
     // The latch outlived the marker nobody received, so the remount's own unhide
     // re-emits it; the paint that heals the gap is what finally spends it.
     expect(gate.markersDelivered()).toBe(2)
     expect(window.api.pty.ackHiddenOutputRestoreApplied).toHaveBeenCalledWith(PTY_ID, 1)
-    expect(observeDisclosure(replacement)).toMatchObject({ markerWrites: 1 })
+    expect(observeDisclosure(replacement, R6_MARKER)).toMatchObject({ markerWrites: 1 })
     expect(mainDropLatch.dropped).toBe(false)
 
     // No marker storm: hide/reveal cycles after consumption ask for nothing.
     const snapshotRequests = vi.mocked(window.api.pty.getMainBufferSnapshot).mock.calls.length
     replacement.setVisible(false)
-    replacement.binding.syncProcessTracking()
+    replacement.disposable.syncProcessTracking()
     replacement.setVisible(true)
-    replacement.binding.syncProcessTracking()
+    replacement.disposable.syncProcessTracking()
     await flushAsyncTicks(20)
 
     expect(gate.markersDelivered()).toBe(2)
     expect(vi.mocked(window.api.pty.getMainBufferSnapshot).mock.calls.length).toBe(snapshotRequests)
-    replacement.binding.dispose()
+    replacement.disposable.dispose()
   })
 
   it('[fix] acks only the drop episode its snapshot was requested for', async () => {
-    const snapshot = { data: `${R6_MARKER}\r\n`, cols: 120, rows: 40, seq: 4096 }
-    const served = createDeferred<typeof snapshot | null>()
-    let servedCalls = 0
-    vi.mocked(window.api.pty.getMainBufferSnapshot).mockImplementation(async () => {
-      servedCalls += 1
-      return servedCalls === 1 ? await served.promise : snapshot
-    })
+    const { served, fetch } = holdFirstSnapshot()
     await wireMainGateToRendererChannel()
-    const drive = await connectPane(false)
-    drive.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
-    await dropHiddenBytesInMain()
-    drive.setVisible(true)
-    drive.binding.syncProcessTracking()
-    await flushAsyncTicks(10)
-    expect(servedCalls).toBe(1)
+    const drive = await connectDroppedHiddenPane()
+    await revealAndSync(drive, 10)
+    expect(fetch).toHaveBeenCalledTimes(1)
 
     // A newer episode is reported while the first snapshot is still in flight.
     const { _dispatchPtyModelRestoreNeededForTest } = await import('./pty-model-restore-channel')
@@ -424,42 +261,27 @@ describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
       markerSeq: 8192,
       hiddenDropEpisode: 2
     })
-    served.resolve(snapshot)
+    served.resolve(SNAPSHOT)
     await flushAsyncTicks(30)
 
     // The older snapshot may predate episode 2's bytes, so it can only retire episode 1.
     const acks = vi.mocked(window.api.pty.ackHiddenOutputRestoreApplied).mock.calls
     expect(acks[0]).toEqual([PTY_ID, 1])
     expect(acks.slice(1).every(([, episode]) => episode === 2)).toBe(true)
-    drive.binding.dispose()
+    drive.disposable.dispose()
   })
 
   it('[fix] a snapshot served into a disposing pane leaves the latch armed for the remount', async () => {
     // Main serializes multi-MB buffers across an IPC round trip; a tab/split
     // switch or renderer reload inside that window disposes the pane that asked.
-    const snapshot = {
-      data: `${R6_MARKER}\r\n`,
-      cols: 120,
-      rows: 40,
-      seq: 4096
-    }
-    const served = createDeferred<typeof snapshot | null>()
-    let servedCalls = 0
-    vi.mocked(window.api.pty.getMainBufferSnapshot).mockImplementation(async () => {
-      servedCalls += 1
-      return servedCalls === 1 ? await served.promise : snapshot
-    })
+    const { served, fetch } = holdFirstSnapshot()
     const gate = await wireMainGateToRendererChannel()
-    const retiring = await connectPane(false)
-    retiring.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
-    await dropHiddenBytesInMain()
-    retiring.setVisible(true)
-    retiring.binding.syncProcessTracking()
-    await flushAsyncTicks(10)
-    expect(servedCalls).toBe(1)
+    const retiring = await connectDroppedHiddenPane()
+    await revealAndSync(retiring, 10)
+    expect(fetch).toHaveBeenCalledTimes(1)
 
-    retiring.binding.dispose()
-    served.resolve(snapshot)
+    retiring.disposable.dispose()
+    served.resolve(SNAPSHOT)
     await flushAsyncTicks(20)
 
     // Nobody painted those bytes, so main still owes the next view a marker.
@@ -467,16 +289,15 @@ describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
     expect(mainDropLatch.dropped).toBe(true)
 
     const replacement = await connectPane(true)
-    replacement.binding.syncProcessTracking()
-    await flushAsyncTicks(20)
+    await revealAndSync(replacement)
 
     expect(gate.markersDelivered()).toBeGreaterThanOrEqual(2)
-    expect(observeDisclosure(replacement)).toMatchObject({
+    expect(observeDisclosure(replacement, R6_MARKER)).toMatchObject({
       bannerWrites: 0,
       markerWrites: 1
     })
     expect(mainDropLatch.dropped).toBe(false)
-    replacement.binding.dispose()
+    replacement.disposable.dispose()
   })
 
   it('[fix] a permanently refused source discloses the gap once across repeated reveals', async () => {
@@ -484,17 +305,15 @@ describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
     // dedupe each reveal re-banners and re-fetches the same historical gap.
     vi.mocked(window.api.pty.getMainBufferSnapshot).mockResolvedValue(null)
     const gate = await wireMainGateToRendererChannel()
-    const drive = await connectPane(false)
-    drive.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
-    await dropHiddenBytesInMain()
+    const drive = await connectDroppedHiddenPane()
 
     vi.useFakeTimers()
     try {
       drive.setVisible(true)
-      drive.binding.syncProcessTracking()
+      drive.disposable.syncProcessTracking()
       await vi.advanceTimersByTimeAsync(5_000)
       await flushAsyncTicks(20)
-      expect(observeDisclosure(drive)).toMatchObject({ bannerWrites: 1 })
+      expect(observeDisclosure(drive, R6_MARKER)).toMatchObject({ bannerWrites: 1 })
       const snapshotsAtDisclosure = vi.mocked(window.api.pty.getMainBufferSnapshot).mock.calls
         .length
 
@@ -502,24 +321,24 @@ describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
         // Ordinary visible output between reveals is not a new hidden drop.
         drive.deliver(`visible-${cycle}\r\n`, 8192 + cycle)
         drive.setVisible(false)
-        drive.binding.syncProcessTracking()
+        drive.disposable.syncProcessTracking()
         await vi.advanceTimersByTimeAsync(1_000)
         await flushAsyncTicks(20)
         drive.setVisible(true)
-        drive.binding.syncProcessTracking()
+        drive.disposable.syncProcessTracking()
         await vi.advanceTimersByTimeAsync(5_000)
         await flushAsyncTicks(20)
       }
 
       // Every reveal re-emits main's marker; none of them re-open the same gap.
       expect(gate.markersDelivered()).toBeGreaterThan(1)
-      expect(observeDisclosure(drive)).toMatchObject({ bannerWrites: 1 })
+      expect(observeDisclosure(drive, R6_MARKER)).toMatchObject({ bannerWrites: 1 })
       expect(vi.mocked(window.api.pty.getMainBufferSnapshot).mock.calls.length).toBe(
         snapshotsAtDisclosure
       )
     } finally {
       vi.useRealTimers()
     }
-    drive.binding.dispose()
+    drive.disposable.dispose()
   })
 })

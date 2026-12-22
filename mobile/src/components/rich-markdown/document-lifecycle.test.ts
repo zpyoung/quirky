@@ -12,14 +12,7 @@ import { RICH_MARKDOWN_EDITOR_MARKUP } from './document-markup'
 import type { MobileRichMarkdownEditorMessage } from '../mobile-rich-markdown-editor-contract'
 import type { RichMarkdownEditorDocument } from './document-host-seams'
 
-/**
- * What a `stop` owes, and what a second call gets.
- *
- * The WebView never stops its document — there the page is the document's whole life — so every
- * case here is about the host that does: a page mounts the editor, unmounts it and mounts it
- * again, and the same modules answer. A listener or an observer the first mount left behind would
- * make the second one report twice and hold the markup the first one read (rulings 20, 21).
- */
+// The page, unlike the WebView, unmounts and remounts the editor over the same modules.
 const started: RichMarkdownEditorDocument[] = []
 
 function plantMarkup() {
@@ -128,10 +121,7 @@ describe('an editor document that is stopped', () => {
   })
 
   it('cancels a change still waiting on a timer, which no listener removal can reach', () => {
-    // A listener comes off with the element it was on; a scheduled callback holds the scope and
-    // would fire into a document the host has already unmounted. Nothing schedules the handle
-    // today, so the pending change is planted here — the seam and the field exist for the day
-    // something does, and the cancel has to already be in `stop` when it arrives.
+    // Nothing schedules this handle yet, so the pending change is planted here.
     const posted: MobileRichMarkdownEditorMessage[] = []
     plantMarkup()
     vi.useFakeTimers()
@@ -163,10 +153,7 @@ describe('an editor document that is stopped', () => {
   })
 
   it('drops a command whose dialog answered after the host moved on', async () => {
-    // `promptForUrl` is a modal on the page, so it is a task boundary: between the toolbar press
-    // and the URL coming back, the host can replace the content, make the editor read-only or
-    // unmount it. Inside the WebView it is `window.prompt`, which answers within a microtask —
-    // which is why nothing here can happen on native, and everything here can happen on the page.
+    // On the page `promptForUrl` is a modal, so content can change before the URL comes back.
     const commands: string[] = []
     const answer: ((url: string) => void)[] = []
     plantMarkup()

@@ -22,6 +22,7 @@ import {
 } from './mobile-tasks-legacy-foundation'
 import { styles } from './mobile-tasks-legacy-styles'
 import { normalizeJiraFilter } from './mobile-jira-issue-filters'
+import { IssueSourceSegment } from './mobile-tasks-issue-source-segment'
 
 export function renderMobileTasksProviderPicker(model: ConnectionPresentationModel) {
   const {
@@ -202,38 +203,12 @@ export function renderMobileTasksGitHubIssueSourcePicker(model: ConnectionPresen
                       )}
                     </Text>
                   </View>
-                  <View style={styles.issueSourceSegment}>
-                    {(['upstream', 'origin'] as const).map((preference) => {
-                      const selected = selectedPreference === preference
-                      const slug =
-                        preference === 'upstream'
-                          ? issueSourceSlug(sources.upstreamCandidate)
-                          : issueSourceSlug(sources.prs)
-                      return (
-                        <Pressable
-                          key={preference}
-                          style={[
-                            styles.issueSourceSegmentButton,
-                            selected && styles.issueSourceSegmentButtonActive
-                          ]}
-                          accessibilityState={{ selected }}
-                          onPress={() => void setGitHubIssueSourcePreference(repo, preference)}
-                        >
-                          <Text
-                            style={[
-                              styles.issueSourceSegmentText,
-                              selected && styles.issueSourceSegmentTextActive
-                            ]}
-                          >
-                            {preference === 'upstream' ? 'Upstream' : 'Origin'}
-                          </Text>
-                          <Text style={styles.issueSourceSlug} numberOfLines={1}>
-                            {slug}
-                          </Text>
-                        </Pressable>
-                      )
-                    })}
-                  </View>
+                  <IssueSourceSegment
+                    selected={selectedPreference}
+                    upstream={sources.upstreamCandidate}
+                    origin={sources.prs}
+                    onSelect={(preference) => void setGitHubIssueSourcePreference(repo, preference)}
+                  />
                 </View>
               </View>
             )

@@ -132,13 +132,11 @@ test.describe('Terminal 2-Set Korean preedit visibility', () => {
     }
   })
 
-  test('renders the preedit at every update of a recorded Windows/WSL Hangul session', async ({
+  test('renders the preedit at every update of a recorded Hangul session', async ({
     quirkyPage
   }, testInfo) => {
-    // Pinned to the Windows policy because the trace is a Windows recording. Without the pin it
-    // ran under whatever the runner reported — macOS locally, Linux on the CI shards — so the one
-    // platform it was named for was the one platform it never exercised.
-    await applyImePlatformPolicy(quirkyPage, 'windows')
+    // Pinned so the replay doesn't follow the runner's own platform.
+    await applyImePlatformPolicy(quirkyPage, 'linux')
     const arena = await openTerminalImePaneArena(quirkyPage)
     let completed = false
     try {

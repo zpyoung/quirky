@@ -13,7 +13,7 @@ import { operationModuleLoader } from './operation-module-loader'
 import { describe, expect, it } from 'vitest'
 import { captureArguments, captureError, captureValue } from './recording-values'
 import { RECORDING_DRIVERS } from './recording-drivers'
-import { ScriptedRpcTransport } from './scripted-rpc-transport'
+import { ScriptedRpcTransport, withScriptedTransport } from './scripted-rpc-transport'
 import { vitestRecordingScheduler } from './vitest-recording-scheduler'
 import {
   compareGolden,
@@ -32,7 +32,7 @@ import {
 } from './reply-matrix-normal-result'
 import { runRecording } from './run-recording'
 import { valueHash, type InternedObservation } from './golden-value-pool'
-import type { Observation, RecordingScenario } from './recording-scenario'
+import { syntheticScenario, type Observation, type RecordingScenario } from './recording-scenario'
 import type { RecordedValue } from './recording-values'
 
 describe('recording boundaries', () => {
@@ -45,10 +45,7 @@ describe('recording boundaries', () => {
   })
 
   it('runs the actual stable-client projection and physical serialization', async () => {
-    const clock = vitestRecordingScheduler()
-    await clock.start()
-    const transport = new ScriptedRpcTransport(clock.elapsed)
-    try {
+    await withScriptedTransport(async (transport, clock) => {
       const result = transport.client.sendRequest(
         'worktree.ps',
         { omitted: undefined, nullable: null },
@@ -70,18 +67,11 @@ describe('recording boundaries', () => {
         { ok: true, result: null }
       )
       await result
-    } finally {
-      transport.dispose()
-      await clock.flush()
-      clock.stop()
-    }
+    })
   })
 
   it('requires logical bindings plus matching params for concurrent same-method calls', async () => {
-    const clock = vitestRecordingScheduler()
-    await clock.start()
-    const transport = new ScriptedRpcTransport(clock.elapsed)
-    try {
+    await withScriptedTransport(async (transport, clock) => {
       const left = transport.client.sendRequest('files.list', { worktree: 'A' })
       const right = transport.client.sendRequest('files.list', { worktree: 'B' })
       await clock.flush()
@@ -96,18 +86,11 @@ describe('recording boundaries', () => {
       transport.complete('right', { worktree: 'B' }, { ok: true, result: [] })
       transport.complete('left', { worktree: 'A' }, { ok: true, result: [] })
       await Promise.all([left, right])
-    } finally {
-      transport.dispose()
-      await clock.flush()
-      clock.stop()
-    }
+    })
   })
 
   it('records actual deadline ambiguity and leaves peers pending before their deadlines', async () => {
-    const clock = vitestRecordingScheduler()
-    await clock.start()
-    const transport = new ScriptedRpcTransport(clock.elapsed)
-    try {
+    await withScriptedTransport(async (transport, clock) => {
       void transport.client.sendRequest('short', {}, { timeoutMs: 5 }).catch(() => {})
       void transport.client.sendRequest('long', {}, { timeoutMs: 50 }).catch(() => {})
       await clock.advance(5)
@@ -123,17 +106,12 @@ describe('recording boundaries', () => {
         }
       })
       expect(transport.requests[1].settlement).toEqual({ status: 'pending', startedAt: 0 })
-    } finally {
-      transport.dispose()
-      await clock.flush()
-      clock.stop()
-    }
+    })
   })
 
   it('writes only in record mode and names the command for a missing or stale golden', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'rpc-recording-'))
     const golden = sampleGolden('test')
-    try {
+    await withGoldenDirectory(async (directory) => {
       await expect(writeGolden(directory, golden, 'candidate')).rejects.toThrow('require')
       await writeGolden(directory, golden, '--record')
       expect(readGolden(directory, 'test')).toEqual(golden)
@@ -151,16 +129,13 @@ describe('recording boundaries', () => {
       expect(() => readGolden(directory, 'stale')).toThrow(
         `format version 5; this reader requires ${GOLDEN_FORMAT_VERSION}`
       )
-    } finally {
-      rmSync(directory, { recursive: true })
-    }
+    })
   })
 
   it('replays only a file that is exactly what rpc:record writes for the run', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'rpc-recording-'))
     const golden = sampleGolden('exact')
-    const path = join(directory, 'exact.json')
-    try {
+    await withGoldenDirectory(async (directory) => {
+      const path = join(directory, 'exact.json')
       await writeGolden(directory, golden, '--record')
       const written = readFileSync(path, 'utf8')
       await expectGoldenFile(directory, 'exact', golden)
@@ -202,12 +177,10 @@ describe('recording boundaries', () => {
       await expect(expectGoldenFile(directory, 'absent', sampleGolden('absent'))).rejects.toThrow(
         'No golden recorded for absent'
       )
-    } finally {
-      rmSync(directory, { recursive: true })
-    }
+    })
   })
 
-  it('stores a growing history once per entry and still resolves every checkpoint', () => {
+  it('stores a growing history once per entry and still resolves every checkpoint', async () => {
     const golden = sampleGolden('pooled')
     golden.recording.checkpoints = [
       { id: 'first', observation: history(['a']) },
@@ -223,22 +196,18 @@ describe('recording boundaries', () => {
       ['a', 'b', 'c'].map(entryHash)
     ])
     // Whichever checkpoint an entry was first seen in, every later reference resolves to it.
-    const directory = mkdtempSync(join(tmpdir(), 'rpc-recording-'))
-    try {
+    await withGoldenDirectory(async (directory) => {
       writeFileSync(join(directory, 'pooled.json'), goldenBytes(golden))
       expect(readGolden(directory, 'pooled')).toEqual(golden)
-    } finally {
-      rmSync(directory, { recursive: true })
-    }
+    })
   })
 
-  it('refuses a pooled entry edited in place, and one no checkpoint reads', () => {
+  it('refuses a pooled entry edited in place, and one no checkpoint reads', async () => {
     const golden = sampleGolden('tampered')
     golden.recording.checkpoints = [{ id: 'first', observation: history(['a']) }]
     const file = goldenFile(golden)
     const hash = entryHash('a')
-    const directory = mkdtempSync(join(tmpdir(), 'rpc-recording-'))
-    try {
+    await withGoldenDirectory(async (directory) => {
       writeFileSync(
         join(directory, 'tampered.json'),
         JSON.stringify({
@@ -259,9 +228,7 @@ describe('recording boundaries', () => {
       expect(() => readGolden(directory, 'orphaned')).toThrow(
         `Golden pool holds unreferenced values: ${valueHash('unread')}`
       )
-    } finally {
-      rmSync(directory, { recursive: true })
-    }
+    })
   })
 
   it('interns a field by its declared container, not by the value it happens to hold', () => {
@@ -317,19 +284,12 @@ describe('recording boundaries', () => {
   })
 
   it('records a shared prefix once and refuses a variant that already diverged', () => {
-    const base: RecordingScenario = {
-      id: 'family',
-      operation: 'op',
-      family: 'op',
-      sites: [],
-      schedules: [],
-      steps: [
-        { action: 'mount', id: 'mount' },
-        { checkpoint: 'pending' },
-        { complete: 'a#1', params: {}, reply: { ok: true } },
-        { checkpoint: 'settled' }
-      ]
-    }
+    const base: RecordingScenario = syntheticScenario('family', [
+      { action: 'mount', id: 'mount' },
+      { checkpoint: 'pending' },
+      { complete: 'a#1', params: {}, reply: { ok: true } },
+      { checkpoint: 'settled' }
+    ])
     const variant = (id: string, reply: unknown): RecordingScenario => ({
       ...base,
       id,
@@ -357,17 +317,12 @@ describe('recording boundaries', () => {
     ).toThrow('diverges from the base')
   })
 
-  // A matrix that cannot drive a family has to fail. The prefix list it replaced returned no site
-  // and the loop skipped, which is how ten families lost their matrix without a red test.
+  // A matrix that cannot drive a family must fail, not skip it.
   it('refuses a family it cannot matrix instead of skipping it', () => {
-    const base: RecordingScenario = {
-      id: 'family',
-      operation: 'op',
-      family: 'op',
-      sites: [],
-      schedules: [],
-      steps: [{ action: 'mount', id: 'mount' }, { checkpoint: 'settled' }]
-    }
+    const base: RecordingScenario = syntheticScenario('family', [
+      { action: 'mount', id: 'mount' },
+      { checkpoint: 'settled' }
+    ])
     expect(() => replyMatrixSites(base)).toThrow('No scripted reply to drive a matrix over')
     expect(() =>
       replyMatrixSites({
@@ -385,14 +340,11 @@ describe('recording boundaries', () => {
   })
 
   it('refuses a matrix site with no recorded success, and a redundant inventory entry', () => {
-    const scenario = (reply: unknown): RecordingScenario => ({
-      id: 'family',
-      operation: 'op',
-      family: 'op',
-      sites: [],
-      schedules: [],
-      steps: [{ complete: 'a#1', params: {}, reply }, { checkpoint: 'settled' }]
-    })
+    const scenario = (reply: unknown): RecordingScenario =>
+      syntheticScenario('family', [
+        { complete: 'a#1', params: {}, reply },
+        { checkpoint: 'settled' }
+      ])
     // Absent and null are partitions of their own, so neither can stand in as the success control.
     for (const reply of [{ ok: true }, { ok: true, result: null }, { ok: false }]) {
       expect(() => replyMatrixNormalResult('op', [scenario(reply)], 'a#1')).toThrow(
@@ -426,14 +378,7 @@ describe('recording boundaries', () => {
     const scheduler = vitestRecordingScheduler()
     await expect(
       runRecording(
-        {
-          id: 'drift',
-          operation: 'op',
-          family: 'op',
-          sites: [],
-          schedules: [],
-          steps: [{ advance: 10 }, { checkpoint: 'settled' }]
-        },
+        syntheticScenario('drift', [{ advance: 10 }, { checkpoint: 'settled' }]),
         () => ({ action: () => {}, state: () => ({}), dispose: () => {} }),
         { ...scheduler, elapsed: () => scheduler.elapsed() + 1 }
       )
@@ -476,9 +421,8 @@ describe('recording boundaries', () => {
       void client.sendRequest('worktree.show', {}).catch(() => {})
       client.subscribe(CLIENT_EVENTS, null, () => {})
     })
-    // The published order is identical either way, because a subscribe publishes synchronously
-    // while a request first waits for connected. Without the ordinal the swap moves no recorded
-    // byte; the send takes its ordinal at the logical call, before the payload it publishes later.
+    // A subscribe publishes synchronously and a request does not, so only the ordinal sees the
+    // swap.
     expect(sendFirst.map((payload) => payload.name)).toEqual(
       subscribeFirst.map((payload) => payload.name)
     )
@@ -491,14 +435,10 @@ describe('recording boundaries', () => {
     // independent lists had nothing ordering them against each other.
     const drive = async (subscribeFirst: boolean): Promise<RecordedValue> => {
       const recording = await runRecording(
-        {
-          id: 'request-free',
-          operation: 'op',
-          family: 'op',
-          sites: [],
-          schedules: [],
-          steps: [{ action: 'mount', id: 'mount' }, { checkpoint: 'settled' }]
-        },
+        syntheticScenario('request-free', [
+          { action: 'mount', id: 'mount' },
+          { checkpoint: 'settled' }
+        ]),
         ({ client, effect }) => ({
           action: () => {
             if (subscribeFirst) {
@@ -530,8 +470,7 @@ describe('recording boundaries', () => {
         join(root, 'mod/settings-read-operations.ts'),
         `const raw = {} as { settings?: unknown }\nconst settings = raw.settings\nexport function first() {\n  ${anchor}\n  return overrides\n}\nexport function second() {\n  ${anchor}\n  return overrides\n}\n`
       )
-      // Its own spec, not one borrowed from the mutant table: the guard is the loader's, and the
-      // table is not an input to anything the loader does while recording.
+      // Its own spec, because the loader's guard must not depend on the mutant table.
       const loader = operationModuleLoader(root, {
         name: 'repeated-anchor',
         file: 'settings-read-operations.ts',
@@ -549,21 +488,24 @@ describe('recording boundaries', () => {
 
 const CLIENT_EVENTS = 'runtime.clientEvents.subscribe'
 
-/** The payloads one scripted client publishes, with the transport torn down either way. */
-async function payloadsFrom(
+/** The payloads one scripted client publishes. */
+function payloadsFrom(
   drive: (client: ScriptedRpcTransport['client']) => void
 ): Promise<ScriptedRpcTransport['payloads']> {
-  const clock = vitestRecordingScheduler()
-  await clock.start()
-  const transport = new ScriptedRpcTransport(clock.elapsed)
-  try {
+  return withScriptedTransport(async (transport, clock) => {
     drive(transport.client)
     await clock.flush()
     return [...transport.payloads]
+  })
+}
+
+/** Runs `drive` against a scratch golden directory and removes it afterwards. */
+async function withGoldenDirectory(drive: (directory: string) => unknown): Promise<void> {
+  const directory = mkdtempSync(join(tmpdir(), 'rpc-recording-'))
+  try {
+    await drive(directory)
   } finally {
-    transport.dispose()
-    await clock.flush()
-    clock.stop()
+    rmSync(directory, { recursive: true })
   }
 }
 

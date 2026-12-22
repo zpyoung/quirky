@@ -33,12 +33,6 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:stopQuirkyd',
   'runtimeEnvironments:cancelQuirkydStop',
   'runtimeEnvironments:forgetQuirkyd',
-  'runtimeEnvironments:convertSshHostToManagedQuirkyd',
-  'runtimeEnvironments:listPendingQuirkydMigrations',
-  'runtimeEnvironments:previewQuirkydDeltaMove',
-  'runtimeEnvironments:moveQuirkydDelta',
-  'runtimeEnvironments:keepQuirkydServerVersion',
-  'runtimeEnvironments:allowQuirkydMoveLeavingBehind',
   'runtimeEnvironments:createQuirkydSshHost',
   'runtimeEnvironments:resumeQuirkydSshHost',
   'runtimeEnvironments:listPendingQuirkydSshProvisioning'

@@ -1,280 +1,151 @@
 import { describe, expect, it } from 'vitest'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { AgentHookServer } from './server'
+import { baselineOf, inferInterrupt, relayStatus, statusRow } from './hook-status-row-fixture'
 
 const PANE_KEY = makePaneKey('tab-question', '11111111-1111-4111-8111-111111111111')
 
-function ingestClaudeStatus(
-  server: AgentHookServer,
-  event: {
-    state: 'working' | 'waiting'
-    hookEventName: 'PermissionRequest' | 'PreToolUse'
-    toolName: string
-    toolUseId: string
-    interactivePrompt?: string
-  }
-): void {
-  server.ingestRemote(
-    {
-      paneKey: PANE_KEY,
-      tabId: 'tab-question',
-      worktreeId: 'worktree-question',
-      hookEventName: event.hookEventName,
-      toolUseId: event.toolUseId,
-      payload: {
-        state: event.state,
+type ClaudeStatus = [
+  state: 'working' | 'waiting',
+  hookEventName: 'PermissionRequest' | 'PreToolUse',
+  toolName: string,
+  toolUseId: string,
+  interactivePrompt?: string
+]
+
+function claudeServer(...statuses: ClaudeStatus[]): AgentHookServer {
+  const server = new AgentHookServer()
+  for (const [state, hookEventName, toolName, toolUseId, interactivePrompt] of statuses) {
+    relayStatus(
+      server,
+      {
+        state,
         agentType: 'claude',
-        toolName: event.toolName,
-        ...(event.interactivePrompt ? { interactivePrompt: event.interactivePrompt } : {})
-      }
-    },
-    'connection-1'
-  )
+        toolName,
+        ...(interactivePrompt ? { interactivePrompt } : {})
+      },
+      {
+        paneKey: PANE_KEY,
+        tabId: 'tab-question',
+        worktreeId: 'worktree-question',
+        hookEventName,
+        toolUseId
+      },
+      'connection-1'
+    )
+  }
+  return server
+}
+
+// The renderer echoes the entry's prompt verbatim; these ingests carry none, and the server must
+// strict-match that.
+const answer = (server: AgentHookServer, overrides: { baselineUpdatedAt?: number } = {}) =>
+  server.inferQuestionAnswered({ ...baselineOf(statusRow(server)), ...overrides })
+
+const row = (state: 'working' | 'waiting', toolName: string) => [
+  expect.objectContaining({ paneKey: PANE_KEY, state, agentType: 'claude', toolName })
+]
+
+function expectQuestionCleared(server: AgentHookServer): void {
+  expect(server.getStatusSnapshot()).toHaveLength(1)
+  const [entry] = server.getStatusSnapshot()
+  expect(entry).toMatchObject({ paneKey: PANE_KEY, state: 'working', agentType: 'claude' })
+  expect(entry.toolName).toBeUndefined()
+  expect(entry.interactivePrompt).toBeUndefined()
 }
 
 describe('Claude interactive-question status transitions', () => {
-  it('clears an AskUserQuestion wait when later tool work starts', () => {
-    const server = new AgentHookServer()
+  // Why: newer Claude reports the AskUserQuestion wait as PermissionRequest; the question must not
+  // inherit real-permission stickiness from that shape.
+  it.each([
+    ['an AskUserQuestion wait', 'PreToolUse'],
+    ['a PermissionRequest-shaped AskUserQuestion wait', 'PermissionRequest']
+  ] as const)('clears %s when later tool work starts', (_shape, hookEventName) => {
+    const server = claudeServer(
+      ['waiting', hookEventName, 'AskUserQuestion', 'tool-question'],
+      ['working', 'PreToolUse', 'Read', 'tool-after-answer']
+    )
 
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PreToolUse',
-      toolName: 'AskUserQuestion',
-      toolUseId: 'tool-question'
-    })
-    ingestClaudeStatus(server, {
-      state: 'working',
-      hookEventName: 'PreToolUse',
-      toolName: 'Read',
-      toolUseId: 'tool-after-answer'
-    })
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({
-        paneKey: PANE_KEY,
-        state: 'working',
-        agentType: 'claude',
-        toolName: 'Read'
-      })
-    ])
-  })
-
-  it('clears a PermissionRequest-shaped AskUserQuestion wait when later tool work starts', () => {
-    // Why: newer Claude reports the AskUserQuestion wait as PermissionRequest;
-    // the question must not inherit real-permission stickiness from that shape.
-    const server = new AgentHookServer()
-
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PermissionRequest',
-      toolName: 'AskUserQuestion',
-      toolUseId: 'tool-question'
-    })
-    ingestClaudeStatus(server, {
-      state: 'working',
-      hookEventName: 'PreToolUse',
-      toolName: 'Read',
-      toolUseId: 'tool-after-answer'
-    })
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({
-        paneKey: PANE_KEY,
-        state: 'working',
-        agentType: 'claude',
-        toolName: 'Read'
-      })
-    ])
+    expect(server.getStatusSnapshot()).toEqual(row('working', 'Read'))
   })
 
   it('keeps an actual permission request sticky during unrelated tool work', () => {
-    const server = new AgentHookServer()
+    const server = claudeServer(
+      ['waiting', 'PermissionRequest', 'Bash', 'tool-needs-permission'],
+      ['working', 'PreToolUse', 'Read', 'tool-unrelated']
+    )
 
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PermissionRequest',
-      toolName: 'Bash',
-      toolUseId: 'tool-needs-permission'
-    })
-    ingestClaudeStatus(server, {
-      state: 'working',
-      hookEventName: 'PreToolUse',
-      toolName: 'Read',
-      toolUseId: 'tool-unrelated'
-    })
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({
-        paneKey: PANE_KEY,
-        state: 'waiting',
-        agentType: 'claude',
-        toolName: 'Bash'
-      })
-    ])
+    expect(server.getStatusSnapshot()).toEqual(row('waiting', 'Bash'))
   })
 })
-
-function answeredRequestFromSnapshot(
-  server: AgentHookServer
-): Parameters<AgentHookServer['inferQuestionAnswered']>[0] {
-  const [entry] = server.getStatusSnapshot()
-  return {
-    paneKey: entry.paneKey,
-    baselineUpdatedAt: entry.receivedAt,
-    baselineStateStartedAt: entry.stateStartedAt,
-    // Why: mirror the renderer, which echoes the entry's prompt verbatim —
-    // these ingests carry none, and the server must strict-match that.
-    baselinePrompt: entry.prompt as string,
-    baselineAgentType: entry.agentType
-  }
-}
-
-function escapeRequestFromSnapshot(
-  server: AgentHookServer
-): Parameters<AgentHookServer['inferInterrupt']>[0] {
-  return {
-    ...answeredRequestFromSnapshot(server),
-    intent: 'plain-escape'
-  }
-}
 
 describe('inferInterrupt for Claude interactive questions', () => {
   it.each(['PreToolUse', 'PermissionRequest'] as const)(
     'clears a %s AskUserQuestion wait after Escape',
     (hookEventName) => {
-      const server = new AgentHookServer()
-      ingestClaudeStatus(server, {
-        state: 'waiting',
+      const server = claudeServer([
+        'waiting',
         hookEventName,
-        toolName: 'AskUserQuestion',
-        toolUseId: 'tool-question',
-        interactivePrompt: '{"questions":[{"question":"Pick one"}]}'
-      })
+        'AskUserQuestion',
+        'tool-question',
+        '{"questions":[{"question":"Pick one"}]}'
+      ])
 
-      expect(server.inferInterrupt(escapeRequestFromSnapshot(server))).toBe(true)
-      const [entry] = server.getStatusSnapshot()
-      expect(entry).toMatchObject({ paneKey: PANE_KEY, state: 'working', agentType: 'claude' })
-      expect(entry.toolName).toBeUndefined()
-      expect(entry.interactivePrompt).toBeUndefined()
-      expect(entry.interrupted).toBeUndefined()
+      expect(inferInterrupt(server, 'plain-escape')).toBe(true)
+      expectQuestionCleared(server)
+      expect(statusRow(server).interrupted).toBeUndefined()
     }
   )
 
   it('rejects Escape when the question baseline is stale', () => {
-    const server = new AgentHookServer()
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PreToolUse',
-      toolName: 'AskUserQuestion',
-      toolUseId: 'tool-question'
-    })
-    const request = { ...escapeRequestFromSnapshot(server), baselineUpdatedAt: 1 }
+    const server = claudeServer(['waiting', 'PreToolUse', 'AskUserQuestion', 'tool-question'])
 
-    expect(server.inferInterrupt(request)).toBe(false)
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ state: 'waiting', toolName: 'AskUserQuestion' })
-    ])
+    expect(inferInterrupt(server, 'plain-escape', { baselineUpdatedAt: 1 })).toBe(false)
+    expect(server.getStatusSnapshot()).toEqual(row('waiting', 'AskUserQuestion'))
   })
 
   it.each([
     ['plain-escape', 'Bash'],
     ['ctrl-c', 'AskUserQuestion']
   ] as const)('does not clear a Claude wait from %s on %s', (intent, toolName) => {
-    const server = new AgentHookServer()
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PermissionRequest',
-      toolName,
-      toolUseId: 'tool-wait'
-    })
+    const server = claudeServer(['waiting', 'PermissionRequest', toolName, 'tool-wait'])
 
-    expect(server.inferInterrupt({ ...escapeRequestFromSnapshot(server), intent })).toBe(false)
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ state: 'waiting', toolName })
-    ])
+    expect(inferInterrupt(server, intent)).toBe(false)
+    expect(server.getStatusSnapshot()).toEqual(row('waiting', toolName))
   })
 })
 
 describe('inferQuestionAnswered', () => {
-  it('clears an AskUserQuestion wait when the submit keystroke is reported', () => {
-    const server = new AgentHookServer()
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PreToolUse',
-      toolName: 'AskUserQuestion',
-      toolUseId: 'tool-question'
-    })
+  // Why: the answered question must also drop the tool identity so the question card cannot linger
+  // on the working row.
+  it.each([
+    ['an AskUserQuestion wait when the submit keystroke is reported', 'PreToolUse'],
+    ['a PermissionRequest-shaped AskUserQuestion wait (newer Claude)', 'PermissionRequest']
+  ] as const)('clears %s', (_shape, hookEventName) => {
+    const server = claudeServer(['waiting', hookEventName, 'AskUserQuestion', 'tool-question'])
 
-    expect(server.inferQuestionAnswered(answeredRequestFromSnapshot(server))).toBe(true)
-    // Why: the answered question must also drop the tool identity so the
-    // question card cannot linger on the working row.
-    const [entry] = server.getStatusSnapshot()
-    expect(entry).toMatchObject({ paneKey: PANE_KEY, state: 'working', agentType: 'claude' })
-    expect(entry.toolName).toBeUndefined()
-    expect(entry.interactivePrompt).toBeUndefined()
-  })
-
-  it('clears a PermissionRequest-shaped AskUserQuestion wait (newer Claude)', () => {
-    const server = new AgentHookServer()
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PermissionRequest',
-      toolName: 'AskUserQuestion',
-      toolUseId: 'tool-question'
-    })
-
-    expect(server.inferQuestionAnswered(answeredRequestFromSnapshot(server))).toBe(true)
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ paneKey: PANE_KEY, state: 'working', agentType: 'claude' })
-    ])
+    expect(answer(server)).toBe(true)
+    expectQuestionCleared(server)
   })
 
   it('refuses when the cached status changed since the baseline was captured', () => {
-    const server = new AgentHookServer()
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PreToolUse',
-      toolName: 'AskUserQuestion',
-      toolUseId: 'tool-question'
-    })
-    const staleRequest = {
-      ...answeredRequestFromSnapshot(server),
-      baselineUpdatedAt: 1
-    }
+    const server = claudeServer(['waiting', 'PreToolUse', 'AskUserQuestion', 'tool-question'])
 
-    expect(server.inferQuestionAnswered(staleRequest)).toBe(false)
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ state: 'waiting', toolName: 'AskUserQuestion' })
-    ])
+    expect(answer(server, { baselineUpdatedAt: 1 })).toBe(false)
+    expect(server.getStatusSnapshot()).toEqual(row('waiting', 'AskUserQuestion'))
   })
 
   it('never clears a real permission request', () => {
-    const server = new AgentHookServer()
-    ingestClaudeStatus(server, {
-      state: 'waiting',
-      hookEventName: 'PermissionRequest',
-      toolName: 'Bash',
-      toolUseId: 'tool-needs-permission'
-    })
+    const server = claudeServer(['waiting', 'PermissionRequest', 'Bash', 'tool-needs-permission'])
 
-    expect(server.inferQuestionAnswered(answeredRequestFromSnapshot(server))).toBe(false)
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ state: 'waiting', toolName: 'Bash' })
-    ])
+    expect(answer(server)).toBe(false)
+    expect(server.getStatusSnapshot()).toEqual(row('waiting', 'Bash'))
   })
 
   it('ignores panes that are not waiting on a question', () => {
-    const server = new AgentHookServer()
-    ingestClaudeStatus(server, {
-      state: 'working',
-      hookEventName: 'PreToolUse',
-      toolName: 'Read',
-      toolUseId: 'tool-working'
-    })
+    const server = claudeServer(['working', 'PreToolUse', 'Read', 'tool-working'])
 
-    expect(server.inferQuestionAnswered(answeredRequestFromSnapshot(server))).toBe(false)
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ state: 'working', toolName: 'Read' })
-    ])
+    expect(answer(server)).toBe(false)
+    expect(server.getStatusSnapshot()).toEqual(row('working', 'Read'))
   })
 })

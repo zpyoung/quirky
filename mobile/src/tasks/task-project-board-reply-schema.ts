@@ -8,6 +8,13 @@ import {
   detailFileListSchema,
   reviewSummaryListSchema
 } from './task-provider-entity-reply-schema'
+import {
+  salvagedFlag,
+  salvagedNullableText,
+  salvagedNumber,
+  salvagedText,
+  salvagedTextList
+} from '../transport/salvaged-reply-fields'
 
 // The sixteen `github.project.*` replies the Projects board reads. Every one of them is an
 // accepted result carrying its own `{ ok, error }` envelope, published by
@@ -49,12 +56,9 @@ export const PROJECT_OWNER_TYPE = hostUnionArms<GitHubProjectOwnerType>({
   user: true
 })
 
-const projectMessage = (name: string) => salvagedOptional(name, z.string())
-const projectCount = (name: string) => salvagedOptional(name, z.number())
-
 /** The refusal arm's message, read unguarded as `result.error.message`. */
 const requiredProjectError = z
-  .looseObject({ message: projectMessage('message') })
+  .looseObject({ message: salvagedText('message') })
   .transform((error) => ({
     ...error,
     message: error.message ?? ''
@@ -63,11 +67,11 @@ const requiredProjectError = z
 /** The refusal arm's message where the consumer already spells `?? 'Failed to …'`. */
 const optionalProjectError = salvagedOptional(
   'error',
-  z.looseObject({ message: projectMessage('message') })
+  z.looseObject({ message: salvagedText('message') })
 )
 
 /** `ok` where the consumer tests it rather than switching on it: absent still reads as refused. */
-const optionalOk = salvagedOptional('ok', z.boolean())
+const optionalOk = salvagedFlag('ok')
 
 /**
  * One accessible project.
@@ -90,7 +94,7 @@ const projectSummary = z.looseObject({
   ownerType: z.enum(PROJECT_OWNER_TYPE),
   number: z.number(),
   title: z.string(),
-  host: projectMessage('host')
+  host: salvagedText('host')
 })
 
 /**
@@ -107,7 +111,7 @@ export const taskProjectAccessibleListSchema = z.union([
     partialFailures: salvagedOptional(
       'partialFailures',
       salvagingArray(
-        z.looseObject({ owner: projectMessage('owner'), message: projectMessage('message') })
+        z.looseObject({ owner: salvagedText('owner'), message: salvagedText('message') })
       )
     )
   }),
@@ -132,9 +136,9 @@ export const taskProjectViewListSchema = z.union([
     views: salvagingArray(
       z.looseObject({
         id: z.string(),
-        number: projectCount('number'),
-        name: projectMessage('name'),
-        layout: projectMessage('layout')
+        number: salvagedNumber('number'),
+        name: salvagedText('name'),
+        layout: salvagedText('layout')
       })
     )
   }),
@@ -160,11 +164,11 @@ export const taskProjectViewTableSchema = z.union([
     data: z.looseObject({
       project: z.looseObject({ id: z.string() }),
       selectedView: z.looseObject({
-        id: projectMessage('id'),
-        number: projectCount('number'),
-        name: projectMessage('name'),
-        layout: projectMessage('layout'),
-        filter: projectMessage('filter')
+        id: salvagedText('id'),
+        number: salvagedNumber('number'),
+        name: salvagedText('name'),
+        layout: salvagedText('layout'),
+        filter: salvagedText('filter')
       }),
       rows: salvagedOptional('rows', salvagingArray(z.looseObject({ id: z.string() })))
     })
@@ -172,7 +176,7 @@ export const taskProjectViewTableSchema = z.union([
   z.looseObject({
     ok: z.literal(false),
     error: requiredProjectError,
-    totalCount: projectCount('totalCount')
+    totalCount: salvagedNumber('totalCount')
   })
 ])
 
@@ -197,9 +201,9 @@ export const taskProjectRefSchema = z.union([
     owner: z.string(),
     ownerType: z.enum(PROJECT_OWNER_TYPE),
     number: z.number(),
-    title: projectMessage('title'),
-    host: projectMessage('host'),
-    viewNumber: projectCount('viewNumber')
+    title: salvagedText('title'),
+    host: salvagedText('host'),
+    viewNumber: salvagedNumber('viewNumber')
   }),
   z.looseObject({ ok: z.literal(false), error: requiredProjectError })
 ])
@@ -220,21 +224,21 @@ export const taskProjectRowDetailSchema = z.union([
   z.looseObject({
     ok: z.literal(true),
     details: z.looseObject({
-      body: projectMessage('body'),
+      body: salvagedText('body'),
       comments: salvagedOptional('comments', detailCommentListSchema),
       item: salvagedOptional(
         'item',
         z.looseObject({
-          labels: salvagedOptional('labels', salvagingArray(z.string())),
-          reviewDecision: salvagedOptional('reviewDecision', z.string().nullable()),
+          labels: salvagedTextList('labels'),
+          reviewDecision: salvagedNullableText('reviewDecision'),
           reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
           latestReviews: salvagedOptional('latestReviews', reviewSummaryListSchema)
         })
       ),
-      assignees: salvagedOptional('assignees', salvagingArray(z.string())),
-      headSha: projectMessage('headSha'),
-      baseSha: projectMessage('baseSha'),
-      pullRequestId: projectMessage('pullRequestId'),
+      assignees: salvagedTextList('assignees'),
+      headSha: salvagedText('headSha'),
+      baseSha: salvagedText('baseSha'),
+      pullRequestId: salvagedText('pullRequestId'),
       checks: salvagedOptional('checks', detailCheckListSchema),
       files: salvagedOptional('files', detailFileListSchema)
     })
@@ -253,7 +257,7 @@ export const taskProjectRowDetailSchema = z.union([
  */
 export const taskProjectLabelListSchema = z.looseObject({
   ok: optionalOk,
-  labels: salvagedOptional('labels', salvagingArray(z.string())),
+  labels: salvagedTextList('labels'),
   error: optionalProjectError
 })
 
@@ -272,7 +276,7 @@ export const taskProjectIssueTypeListSchema = z.looseObject({
   ok: optionalOk,
   types: salvagedOptional(
     'types',
-    salvagingArray(z.looseObject({ id: z.string(), name: projectMessage('name') }))
+    salvagingArray(z.looseObject({ id: z.string(), name: salvagedText('name') }))
   ),
   error: optionalProjectError
 })
@@ -307,9 +311,9 @@ export const taskProjectCommentWriteSchema = z.looseObject({
     'comment',
     z.looseObject({
       id: z.union([z.string(), z.number()]),
-      body: projectMessage('body'),
-      author: projectMessage('author'),
-      createdAt: projectMessage('createdAt')
+      body: salvagedText('body'),
+      author: salvagedText('author'),
+      createdAt: salvagedText('createdAt')
     })
   ),
   error: optionalProjectError
@@ -328,6 +332,6 @@ export const taskProjectCommentMutationSchema = z.looseObject({
   ok: optionalOk,
   error: salvagedOptional(
     'error',
-    z.union([z.string(), z.looseObject({ message: projectMessage('message') })])
+    z.union([z.string(), z.looseObject({ message: salvagedText('message') })])
   )
 })

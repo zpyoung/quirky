@@ -121,8 +121,6 @@ describe('plain SSH terminal', () => {
     expect(screen.queryByRole('button', { name: 'Open plain SSH terminal' })).toBeNull()
     rerender(<Harness status={{ kind: 'managed', environmentId: 'e' }} />)
     expect(screen.queryByRole('button', { name: 'Open plain SSH terminal' })).toBeNull()
-    rerender(<Harness status={{ ...blocked, bridged: true }} />)
-    expect(screen.queryByRole('button', { name: 'Open plain SSH terminal' })).toBeNull()
     rerender(
       <OpenPlainSshTerminalButton
         targetId="lambda"

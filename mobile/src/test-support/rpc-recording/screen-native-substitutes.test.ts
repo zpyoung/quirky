@@ -23,11 +23,7 @@ const INERT_ELEMENTS: readonly (readonly [string, string])[] = [
 ]
 
 describe('the inert screen substitutes', () => {
-  /**
-   * The whole contract in one place: an inert element renders its children and keeps its props
-   * where a projection can read them, and does nothing else — the callbacks it is handed are never
-   * invoked, including a render callback passed as its children.
-   */
+  /** Inert: renders children, keeps props, never invokes a callback. */
   it.each(INERT_ELEMENTS)('renders %s.%s inertly', (module, name) => {
     let invoked = 0
     const element = member(module, name)

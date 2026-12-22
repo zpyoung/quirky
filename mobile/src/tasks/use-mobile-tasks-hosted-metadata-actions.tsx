@@ -6,6 +6,7 @@ import {
   gitlabIssueUpdate,
   gitlabMergeRequestUpdate
 } from './mobile-task-item-state-operations'
+import { editedNameList, withSavedTitleAndLabels } from './mobile-tasks-item-edits'
 
 export function useMobileTasksHostedMetadataActions(model: GitlabGithubStatusActionsModel) {
   const {
@@ -145,55 +146,25 @@ export function useMobileTasksHostedMetadataActions(model: GitlabGithubStatusAct
         if (updated.ok === false) {
           throw new Error(updated.error ?? 'Failed to update GitLab item')
         }
-        const nextLabels = [
-          ...new Set([
-            ...(detailPayload?.provider === 'gitlab'
-              ? detailPayload.labels.filter(
-                  (label) => !(updates.removeLabels ?? []).includes(label)
-                )
-              : item.source.labels.filter(
-                  (label) => !(updates.removeLabels ?? []).includes(label)
-                )),
-            ...(updates.addLabels ?? [])
-          ])
-        ]
+        const nextLabels = editedNameList(
+          detailPayload?.provider === 'gitlab' ? detailPayload.labels : item.source.labels,
+          updates.removeLabels,
+          updates.addLabels
+        )
         const nextAssignees =
           detailPayload?.provider === 'gitlab'
-            ? [
-                ...new Set([
-                  ...detailPayload.assignees.filter(
-                    (login) => !(updates.removeAssignees ?? []).includes(login)
-                  ),
-                  ...(updates.addAssignees ?? [])
-                ])
-              ]
+            ? editedNameList(detailPayload.assignees, updates.removeAssignees, updates.addAssignees)
             : undefined
         const nextTitle = updates.title?.trim()
         setActionItem((current) =>
           current?.provider === 'gitlab' && current.source.id === item.source.id
-            ? {
-                ...current,
-                ...(nextTitle ? { title: nextTitle } : {}),
-                source: {
-                  ...current.source,
-                  ...(nextTitle ? { title: nextTitle } : {}),
-                  labels: nextLabels
-                }
-              }
+            ? withSavedTitleAndLabels(current, nextTitle, nextLabels)
             : current
         )
         setItems((current) =>
           current.map((candidate) =>
             candidate.provider === 'gitlab' && candidate.source.id === item.source.id
-              ? {
-                  ...candidate,
-                  ...(nextTitle ? { title: nextTitle } : {}),
-                  source: {
-                    ...candidate.source,
-                    ...(nextTitle ? { title: nextTitle } : {}),
-                    labels: nextLabels
-                  }
-                }
+              ? withSavedTitleAndLabels(candidate, nextTitle, nextLabels)
               : candidate
           )
         )

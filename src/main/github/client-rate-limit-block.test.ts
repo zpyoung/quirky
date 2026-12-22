@@ -1,29 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GithubApiRepositoryModule from './github-api-repository'
-import type * as GitHubEnterpriseRepositoryModule from './github-enterprise-repository'
-
-const { clientMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./client-test-mocks')
-  return { clientMocks: moduleMocks.createGitHubClientMocks(), moduleMocks }
-})
-
-vi.mock('./gh-utils', () => moduleMocks.ghUtilsModuleMock(clientMocks))
-vi.mock('../git/runner', () => moduleMocks.gitRunnerModuleMock(clientMocks))
-vi.mock('./local-git-config-signature', () =>
-  moduleMocks.localGitConfigSignatureModuleMock(clientMocks)
-)
-vi.mock('./github-enterprise-repository', async (importOriginal) =>
-  moduleMocks.githubEnterpriseRepositoryModuleMock(
-    await importOriginal<typeof GitHubEnterpriseRepositoryModule>()
-  )
-)
-vi.mock('./rate-limit', () => moduleMocks.rateLimitModuleMock(clientMocks))
-vi.mock('./github-api-repository', async (importOriginal) =>
-  moduleMocks.githubApiRepositoryModuleMock(
-    clientMocks,
-    await importOriginal<typeof GithubApiRepositoryModule>()
-  )
-)
+import { beforeEach, describe, expect, it } from 'vitest'
+import { githubMocks, ACME } from './github-client-fixture'
 
 import { getGitHubPRLookupRateLimitBlock } from './client/lookup/pr-lookup-rate-limit'
 import { _resetOwnerRepoCache } from './gh-utils'
@@ -39,7 +15,7 @@ const {
   getRateLimitMock,
   rateLimitGuardMock,
   noteRateLimitSpendMock
-} = clientMocks
+} = githubMocks
 
 describe('getGitHubPRLookupRateLimitBlock', () => {
   beforeEach(() => {
@@ -47,7 +23,7 @@ describe('getGitHubPRLookupRateLimitBlock', () => {
     execFileAsyncMock.mockReset()
     ghExecFileAsyncMock.mockReset()
     getOwnerRepoMock.mockReset()
-    getOwnerRepoMock.mockResolvedValue({ owner: 'acme', repo: 'widgets' })
+    getOwnerRepoMock.mockResolvedValue(ACME)
     getRemoteUrlForRepoMock.mockReset()
     gitExecFileAsyncMock.mockReset()
     getRateLimitMock.mockReset()

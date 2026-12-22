@@ -1,57 +1,30 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { useMobileNativeChatCancelAsk } from './use-mobile-native-chat-cancel-ask'
 
-let renderer: ReactTestRenderer | undefined
-afterEach(() => act(() => renderer?.unmount()))
-
 function fixture() {
-  const sendRequest = vi.fn<RpcClient['sendRequest']>().mockResolvedValue({
-    id: 'send',
-    ok: true,
-    result: { send: { accepted: true } }
-  })
-  const client: RpcClient = {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
+  const client = rpcTestClient(() => rpcOk({ send: { accepted: true } }))
   const cancelPending = vi.fn()
   const onSendError = vi.fn()
-  let cancelAsk: (() => Promise<boolean>) | undefined
-  function Probe(): null {
-    cancelAsk = useMobileNativeChatCancelAsk({
-      client,
-      enabled: true,
-      handleRef: { current: 'terminal' },
-      deviceTokenRef: { current: 'device' },
-      cancelPending,
-      onSendError
-    })
-    return null
-  }
-  act(() => {
-    renderer = create(createElement(Probe))
-  })
+  const hook = mountHook<void, () => Promise<boolean>>(
+    () =>
+      useMobileNativeChatCancelAsk({
+        client,
+        enabled: true,
+        handleRef: { current: 'terminal' },
+        deviceTokenRef: { current: 'device' },
+        cancelPending,
+        onSendError
+      }),
+    undefined
+  )
   return {
-    sendRequest,
+    sendRequest: client.sendRequest,
     cancelPending,
     onSendError,
-    cancel: () => {
-      if (!cancelAsk) {
-        throw new Error('Cancel hook did not mount')
-      }
-      return cancelAsk()
-    }
+    cancel: () => hook.current()
   }
 }
 

@@ -1,29 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import { buildMobileSessionTabSnapshots } from './sync-runtime-graph/mobile-session-snapshots'
-import { makeState } from './sync-runtime-graph-test-harness'
-import type { AppState } from '../store/types'
+import {
+  browserPage,
+  browserWorkspace,
+  makeGraphState,
+  openFile,
+  tabGroup
+} from './sync-runtime-graph-test-harness'
+
+const terminalIn = (worktreeId: string) => ({
+  [worktreeId]: [{ id: 'term-1', title: 'Terminal 1' }]
+})
 
 describe('buildMobileSessionTabSnapshots', () => {
   it('does not publish state for a removed folder workspace', () => {
-    const staleFolderKey = 'folder:removed-folder'
-    const state = makeState({
+    const state = makeGraphState({
       folderWorkspaces: [],
-      tabsByWorktree: {
-        [staleFolderKey]: [{ id: 'term-1', title: 'Terminal 1' }]
-      } as unknown as AppState['tabsByWorktree']
+      tabsByWorktree: terminalIn('folder:removed-folder')
     })
 
     expect(buildMobileSessionTabSnapshots(state)).toEqual([])
   })
 
   it('publishes state for a live folder workspace', () => {
-    const folderWorkspaceId = 'live-folder'
-    const folderKey = `folder:${folderWorkspaceId}`
-    const state = makeState({
-      folderWorkspaces: [{ id: folderWorkspaceId } as AppState['folderWorkspaces'][number]],
-      tabsByWorktree: {
-        [folderKey]: [{ id: 'term-1', title: 'Terminal 1' }]
-      } as unknown as AppState['tabsByWorktree']
+    const folderKey = 'folder:live-folder'
+    const state = makeGraphState({
+      folderWorkspaces: [{ id: 'live-folder' }],
+      tabsByWorktree: terminalIn(folderKey)
     })
 
     expect(buildMobileSessionTabSnapshots(state)).toEqual([
@@ -32,15 +35,11 @@ describe('buildMobileSessionTabSnapshots', () => {
   })
 
   it('evicts a removed folder workspace from the snapshot cache', () => {
-    const folderWorkspaceId = 'cache-eviction-folder'
-    const folderKey = `folder:${folderWorkspaceId}`
-    const liveState = makeState({
-      folderWorkspaces: [{ id: folderWorkspaceId } as AppState['folderWorkspaces'][number]],
-      tabsByWorktree: {
-        [folderKey]: [{ id: 'term-1', title: 'Terminal 1' }]
-      } as unknown as AppState['tabsByWorktree']
+    const liveState = makeGraphState({
+      folderWorkspaces: [{ id: 'cache-eviction-folder' }],
+      tabsByWorktree: terminalIn('folder:cache-eviction-folder')
     })
-    const removedState = makeState({
+    const removedState = makeGraphState({
       folderWorkspaces: [],
       tabsByWorktree: liveState.tabsByWorktree
     })
@@ -58,19 +57,15 @@ describe('buildMobileSessionTabSnapshots', () => {
       instanceId: 'old-instance',
       repoId: 'repo-1'
     }
-    const base = makeState({
-      worktreesByRepo: { 'repo-1': [worktree] } as unknown as AppState['worktreesByRepo'],
-      tabsByWorktree: {
-        'wt-1': [{ id: 'term-1', title: 'Terminal 1' }]
-      } as unknown as AppState['tabsByWorktree']
+    const base = makeGraphState({
+      worktreesByRepo: { 'repo-1': [worktree] },
+      tabsByWorktree: terminalIn('wt-1')
     })
     const initial = buildMobileSessionTabSnapshots(base)[0]!
-    const recreated = {
+    const recreated = makeGraphState({
       ...base,
-      worktreesByRepo: {
-        'repo-1': [{ ...worktree, instanceId: 'new-instance' }]
-      } as unknown as AppState['worktreesByRepo']
-    }
+      worktreesByRepo: { 'repo-1': [{ ...worktree, instanceId: 'new-instance' }] }
+    })
 
     const next = buildMobileSessionTabSnapshots(recreated)[0]!
 
@@ -80,21 +75,17 @@ describe('buildMobileSessionTabSnapshots', () => {
   })
 
   it('publishes a cross-host id collision without an instance identity', () => {
-    const state = makeState({
+    const duplicate = (hostId: string, instanceId: string) => ({
+      id: 'wt-duplicate',
+      repoId: 'repo-1',
+      hostId,
+      instanceId
+    })
+    const state = makeGraphState({
       worktreesByRepo: {
-        'repo-1': [
-          { id: 'wt-duplicate', repoId: 'repo-1', hostId: 'local', instanceId: 'local-instance' },
-          {
-            id: 'wt-duplicate',
-            repoId: 'repo-1',
-            hostId: 'ssh:ssh-1',
-            instanceId: 'ssh-instance'
-          }
-        ]
-      } as unknown as AppState['worktreesByRepo'],
-      tabsByWorktree: {
-        'wt-duplicate': [{ id: 'term-1', title: 'Terminal 1' }]
-      } as unknown as AppState['tabsByWorktree']
+        'repo-1': [duplicate('local', 'local-instance'), duplicate('ssh:ssh-1', 'ssh-instance')]
+      },
+      tabsByWorktree: terminalIn('wt-duplicate')
     })
 
     const snapshots = buildMobileSessionTabSnapshots(state)
@@ -104,98 +95,42 @@ describe('buildMobileSessionTabSnapshots', () => {
   })
 
   it('publishes browser and editor color + pin state from unified tabs', () => {
-    const fileId = '/repo/README.md'
-    const state = makeState({
+    const readme = openFile('README.md', { language: 'markdown' })
+    const tab = (id: string, contentType: string, entityId: string, color: string) => ({
+      id,
+      entityId,
+      groupId: 'group-1',
+      worktreeId: 'wt-1',
+      contentType,
+      label: contentType,
+      customLabel: null,
+      color,
+      sortOrder: 0,
+      createdAt: 1,
+      isPreview: false,
+      isPinned: false
+    })
+    const url = 'https://example.com/'
+    const state = makeGraphState({
       activeGroupIdByWorktree: { 'wt-1': 'group-1' },
       groupsByWorktree: {
         'wt-1': [
-          {
-            id: 'group-1',
-            worktreeId: 'wt-1',
-            activeTabId: 'browser-tab-1',
-            tabOrder: ['browser-tab-1', 'editor-tab-1'],
-            recentTabIds: ['browser-tab-1']
-          }
+          tabGroup('group-1', 'browser-tab-1', ['browser-tab-1', 'editor-tab-1'], ['browser-tab-1'])
         ]
       },
       unifiedTabsByWorktree: {
         'wt-1': [
-          {
-            id: 'browser-tab-1',
-            entityId: 'browser-workspace-1',
-            groupId: 'group-1',
-            worktreeId: 'wt-1',
-            contentType: 'browser',
-            label: 'Browser',
-            customLabel: null,
-            color: '#3b82f6',
-            sortOrder: 0,
-            createdAt: 1,
-            isPreview: false,
-            isPinned: false
-          },
-          {
-            id: 'editor-tab-1',
-            entityId: fileId,
-            groupId: 'group-1',
-            worktreeId: 'wt-1',
-            contentType: 'editor',
-            label: 'README.md',
-            customLabel: null,
-            color: '#16a34a',
-            sortOrder: 1,
-            createdAt: 2,
-            isPreview: false,
-            isPinned: false
-          }
+          tab('browser-tab-1', 'browser', 'browser-workspace-1', '#3b82f6'),
+          tab('editor-tab-1', 'editor', readme.id, '#16a34a')
         ]
       },
       browserTabsByWorktree: {
-        'wt-1': [
-          {
-            id: 'browser-workspace-1',
-            worktreeId: 'wt-1',
-            activePageId: 'browser-page-1',
-            pageIds: ['browser-page-1'],
-            url: 'https://example.com/',
-            title: 'Example Domain',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1
-          }
-        ]
+        'wt-1': [browserWorkspace('browser-workspace-1', url, 'Example Domain')]
       },
       browserPagesByWorkspace: {
-        'browser-workspace-1': [
-          {
-            id: 'browser-page-1',
-            workspaceId: 'browser-workspace-1',
-            worktreeId: 'wt-1',
-            url: 'https://example.com/',
-            title: 'Example Domain',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1
-          }
-        ]
+        'browser-workspace-1': [browserPage('browser-workspace-1', url, 'Example Domain')]
       },
-      openFiles: [
-        {
-          id: fileId,
-          filePath: fileId,
-          relativePath: 'README.md',
-          worktreeId: 'wt-1',
-          language: 'markdown',
-          mode: 'edit',
-          isDirty: false
-        }
-      ]
+      openFiles: [readme]
     })
 
     const snapshot = buildMobileSessionTabSnapshots(state)[0]

@@ -1,48 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
-
-const {
+import { describe, expect, it } from 'vitest'
+import {
   callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
-  listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
-
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
-})
-
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
-
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { main } from './index'
-import { buildWorktree, okFixture, queueFixtures } from './test-fixtures'
-import { useWorktreeAwarenessEnvironment } from './index-test-harness'
+  expectUsageError,
+  reply,
+  run,
+  stdout,
+  useCli,
+  worktree
+} from './cli-main-fixture'
 
 const LINK_FLAGS = [
   { flag: 'pr', field: 'linkedPR', value: '42', number: 42 },
@@ -50,56 +15,42 @@ const LINK_FLAGS = [
   { flag: 'gitlab-mr', field: 'linkedGitLabMR', value: '!77', number: 77 }
 ] as const
 
-function targetArgs(command: 'create' | 'set'): string[] {
+const ISSUE_URL = 'https://gitlab.example.com:8443/group/sub/project/-/work_items/53'
+const CHILD = 'id:repo::/tmp/repo/child'
+const linkedWorktree = () => worktree('/tmp/repo/child', 'linked-task', 'repo')
+const answer = () => ({ worktree: linkedWorktree(), lineage: null, warnings: [] })
+const otherFields = (field: string) =>
+  LINK_FLAGS.map((entry) => entry.field).filter((other) => other !== field)
+
+function targetArgs(command: 'create' | 'set'): string {
   return command === 'create'
-    ? ['--repo', 'id:repo', '--name', 'linked-task', '--no-parent']
-    : ['--worktree', 'id:repo::/tmp/repo/child']
+    ? '--repo id:repo --name linked-task --no-parent'
+    : `--worktree ${CHILD}`
 }
 
 describe('worktree issue and review metadata flags', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
+  useCli()
 
   for (const command of ['create', 'set'] as const) {
     it.each(LINK_FLAGS)(`${command} sends --$flag to its own metadata field`, async (link) => {
-      queueFixtures(
-        callMock,
-        okFixture('req_link', {
-          worktree: buildWorktree('/tmp/repo/child', 'linked-task'),
-          lineage: null,
-          warnings: []
-        })
-      )
-      vi.spyOn(console, 'log').mockImplementation(() => {})
-      vi.spyOn(console, 'error').mockImplementation(() => {})
+      reply(answer())
 
-      await main(
-        ['worktree', command, ...targetArgs(command), `--${link.flag}`, link.value, '--json'],
-        '/tmp/repo'
-      )
+      await run(`worktree ${command} ${targetArgs(command)} --${link.flag} ${link.value} --json`)
 
       expect(callMock).toHaveBeenCalledTimes(1)
       const [method, payload] = callMock.mock.calls[0]
       expect(method).toBe(`worktree.${command}`)
       expect(payload).toHaveProperty(link.field, link.number)
-      for (const other of LINK_FLAGS.filter((entry) => entry.field !== link.field)) {
-        expect(payload).not.toHaveProperty(other.field)
+      for (const other of otherFields(link.field)) {
+        expect(payload).not.toHaveProperty(other)
       }
     })
 
     it(`${command} omits all link keys when their flags are absent`, async () => {
-      queueFixtures(
-        callMock,
-        okFixture('req_unrelated', { worktree: buildWorktree('/tmp/repo/child', 'linked-task') })
-      )
-      vi.spyOn(console, 'log').mockImplementation(() => {})
-      await main(['worktree', command, ...targetArgs(command), '--json'], '/tmp/repo')
+      reply(answer())
+
+      await run(`worktree ${command} ${targetArgs(command)} --json`)
+
       expect(callMock).toHaveBeenCalledTimes(1)
       for (const link of LINK_FLAGS) {
         expect(callMock.mock.calls[0][1]).not.toHaveProperty(link.field)
@@ -108,34 +59,23 @@ describe('worktree issue and review metadata flags', () => {
   }
 
   it.each(LINK_FLAGS)('set --$flag null clears only its own link', async (link) => {
-    queueFixtures(
-      callMock,
-      okFixture('req_clear', { worktree: buildWorktree('/tmp/repo/child', 'linked-task') })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    reply(answer())
 
-    await main(
-      ['worktree', 'set', ...targetArgs('set'), `--${link.flag}`, 'null', '--json'],
-      '/tmp/repo'
-    )
+    await run(`worktree set ${targetArgs('set')} --${link.flag} null --json`)
 
     expect(callMock).toHaveBeenCalledTimes(1)
     expect(callMock.mock.calls[0][1]).toHaveProperty(link.field, null)
-    for (const other of LINK_FLAGS.filter((entry) => entry.field !== link.field)) {
-      expect(callMock.mock.calls[0][1]).not.toHaveProperty(other.field)
+    for (const other of otherFields(link.field)) {
+      expect(callMock.mock.calls[0][1]).not.toHaveProperty(other)
     }
   })
 
   it.each(LINK_FLAGS)('create refuses --$flag null before resolving a selector', async (link) => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    await main(
-      ['worktree', 'create', '--name', 'linked-task', `--${link.flag}`, 'null', '--json'],
+    await expectUsageError(
+      `worktree create --name linked-task --${link.flag} null --json`,
+      `Omit --${link.flag} on create`,
       '/tmp/not-managed'
     )
-    expect(callMock).not.toHaveBeenCalled()
-    expect(logSpy.mock.calls.flat().join('\n')).toContain(`Omit --${link.flag} on create`)
-    expect(process.exitCode).toBe(2)
   })
 
   it.each([
@@ -157,33 +97,24 @@ describe('worktree issue and review metadata flags', () => {
     ['gitlab-mr', ''],
     ['gitlab-issue', '   ']
   ])('refuses --%s %s before resolving active or making RPC', async (flag, value) => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    await main(
+    await expectUsageError(
       ['worktree', 'set', '--worktree', 'active', `--${flag}`, value, '--json'],
-      '/tmp/repo'
+      'invalid_argument'
     )
-    expect(callMock).not.toHaveBeenCalled()
-    expect(logSpy.mock.calls.flat().join('\n')).toContain('invalid_argument')
-    expect(process.exitCode).toBe(2)
   })
 
   it.each(LINK_FLAGS)('refuses a missing --$flag value before RPC', async (link) => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    await main(['worktree', 'set', '--worktree', 'active', `--${link.flag}`, '--json'], '/tmp/repo')
+    await run(`worktree set --worktree active --${link.flag} --json`)
+
     expect(callMock).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(2)
   })
 
   it.each(LINK_FLAGS)('accepts the greatest safe integer for --$flag', async (link) => {
-    queueFixtures(
-      callMock,
-      okFixture('req_safe', { worktree: buildWorktree('/tmp/repo/child', 'linked-task') })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    await main(
-      ['worktree', 'set', ...targetArgs('set'), `--${link.flag}`, '9007199254740991', '--json'],
-      '/tmp/repo'
-    )
+    reply(answer())
+
+    await run(`worktree set ${targetArgs('set')} --${link.flag} 9007199254740991 --json`)
+
     expect(callMock).toHaveBeenCalledTimes(1)
     expect(callMock.mock.calls[0][1]).toHaveProperty(link.field, Number.MAX_SAFE_INTEGER)
   })
@@ -191,16 +122,110 @@ describe('worktree issue and review metadata flags', () => {
   it.each(['create', 'set'])(
     '%s help describes the new flags and set-only clears',
     async (command) => {
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-      await main(['worktree', command, '--help'])
-      const output = logSpy.mock.calls.flat().join('\n')
-      expect(output).toContain(command === 'create' ? '--pr <number>' : '--pr <number|null>')
+      await run(`worktree ${command} --help`)
+
+      const clear = command === 'create' ? '' : '|null'
+      expect(stdout()).toContain(`--pr <number${clear}>`)
       for (const flag of ['gitlab-issue', 'gitlab-mr']) {
-        expect(output).toContain(
-          command === 'create' ? `--${flag} <number|url>` : `--${flag} <number|url|null>`
-        )
+        expect(stdout()).toContain(`--${flag} <number|url${clear}>`)
       }
       expect(callMock).not.toHaveBeenCalled()
     }
   )
+})
+
+describe('GitLab flag project identity', () => {
+  useCli()
+
+  it.each([
+    { source: 'https://gitlab.example.com:8443/group/sub/project', allowed: true },
+    { source: 'https://gitlab.example.com:8443/group/foreign', allowed: false },
+    { source: 'https://gitlab.example.com:8080/group/sub/project', allowed: false }
+  ])('checks the stored source project $source on set', async ({ source, allowed }) => {
+    reply(
+      {
+        worktree: {
+          ...linkedWorktree(),
+          linkedTaskSourceContext: {
+            kind: 'task-source',
+            provider: 'gitlab',
+            projectId: 'project',
+            hostId: 'local',
+            providerIdentity: { provider: 'gitlab', webUrl: source }
+          }
+        }
+      },
+      answer()
+    )
+
+    await run(`worktree set --worktree ${CHILD} --gitlab-issue ${ISSUE_URL} --json`)
+
+    expect(callMock).toHaveBeenNthCalledWith(1, 'worktree.show', { worktree: CHILD })
+    if (allowed) {
+      expect(callMock).toHaveBeenNthCalledWith(
+        2,
+        'worktree.set',
+        expect.objectContaining({ linkedGitLabIssue: 53 })
+      )
+      expect(callMock.mock.calls[1][1]).not.toHaveProperty('linkedWorkItem')
+      expect(callMock.mock.calls[1][1]).not.toHaveProperty('linkedTaskSourceContext')
+    } else {
+      expect(callMock).toHaveBeenCalledTimes(1)
+      expect(stdout()).toContain('must match the workspace source project')
+      expect(process.exitCode).toBe(2)
+    }
+  })
+
+  for (const command of ['create', 'set'] as const) {
+    it.each([
+      { remote: 'ssh://git@gitlab.example.com:2222/group/sub/project.git', allowed: false },
+      { remote: 'https://gitlab.example.com:8443/group/sub/project.git', allowed: true },
+      { remote: 'https://gitlab.example.com:8443/group/foreign.git', allowed: false },
+      { remote: undefined, allowed: false }
+    ])(`${command} checks the stored remote $remote`, async ({ remote, allowed }) => {
+      if (command === 'set') {
+        reply({ worktree: linkedWorktree() })
+      }
+      const identity = remote
+        ? {
+            gitRemoteIdentity: { remoteUrl: remote, canonicalKey: 'unused', remoteName: 'origin' }
+          }
+        : {}
+      reply({ repo: { id: 'repo', kind: remote ? 'git' : 'folder', ...identity } }, answer())
+
+      await run(`worktree ${command} ${targetArgs(command)} --gitlab-issue ${ISSUE_URL} --json`)
+
+      const readCount = command === 'create' ? 1 : 2
+      expect(callMock).toHaveBeenNthCalledWith(readCount, 'repo.show', { repo: 'id:repo' })
+      if (allowed) {
+        expect(callMock).toHaveBeenNthCalledWith(
+          readCount + 1,
+          `worktree.${command}`,
+          expect.objectContaining({ linkedGitLabIssue: 53 })
+        )
+      } else {
+        expect(callMock).toHaveBeenCalledTimes(readCount)
+        expect(process.exitCode).toBe(2)
+      }
+    })
+  }
+
+  it('accepts an scp remote without guessing a web port', async () => {
+    reply(
+      {
+        repo: { id: 'repo', gitRemoteIdentity: { remoteUrl: 'git@gitlab.com:group/project.git' } }
+      },
+      answer()
+    )
+
+    await run(
+      `worktree create ${targetArgs('create')} --gitlab-mr https://gitlab.com/group/project/-/merge_requests/77/diffs --json`
+    )
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      2,
+      'worktree.create',
+      expect.objectContaining({ linkedGitLabMR: 77 })
+    )
+  })
 })

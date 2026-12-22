@@ -1,9 +1,6 @@
 import type { PublicKnownRuntimeEnvironment } from './runtime-environments'
 import type { QuirkydTerminalCensus } from './quirkyd-terminal-census'
-import type { QuirkydMigrationBlocker } from './quirkyd-migration/quirkyd-migration-preflight'
-import type { QuirkydMigrationSourceCutoverPhase } from './quirkyd-migration/quirkyd-migration-source-cutover'
 import type { QuirkydDaemonRetirementVerdict } from './quirkyd-stop-request'
-import type { SshManagedServerLinkedProject } from './ssh-types'
 import type { QuirkydStaleLockEvidence } from './quirkyd-stale-lock-reclaim'
 
 export const QUIRKYD_MANAGED_REMOTE_PORT = 6_768
@@ -14,8 +11,6 @@ export type QuirkydManagedRefusal = {
   verdict: 'live' | 'unverifiable'
   code: string
   reason: string
-  /** Only saved state blocks, which a confirmed "Move anyway" leaves on this desktop. */
-  canLeaveBehind?: true
 }
 
 export type QuirkydManagedDeferral = {
@@ -178,57 +173,12 @@ export type QuirkydManagedRuntimeStatus = {
     | null
   /** Terminals the daemon runs; `null` counts are unverifiable and block updates and stops. */
   terminals: QuirkydTerminalCensus
-  /** An unfinished dormant migration into this server; a rollback is refused while it runs. */
-  migration: {
-    migrationId: string
-    phase: QuirkydMigrationSourceCutoverPhase
-    startedAt: string
-  } | null
   /** The last update this client deferred for this server, cleared once one goes through. */
   deferredUpdate: (QuirkydManagedDeferral & { deferredAt: string }) | null
   /** The Quirky release that activated `activeVersion`; absent when unknown or from older desktops. */
   activeAppVersion?: string | null
   /** This desktop's bundled build when Update would move the host to it; absent from older desktops. */
   availableUpdate?: string | null
+  /** An earlier build's move into this server never finished: no update, and Forget is offered. */
+  unfinishedMove?: true
 }
-
-export type QuirkydManagedConversionResult =
-  | {
-      /** Committed on the server and retired from the SSH host. */
-      outcome: 'converted'
-      environment: PublicKnownRuntimeEnvironment
-      migrationId: string
-      /** Projects the server already held, so this desktop's own state for them did not move. */
-      linkedProjects?: SshManagedServerLinkedProject[]
-    }
-  | QuirkydManagedDeferral
-  | QuirkydManagedRefusal
-
-export type QuirkydManagedPendingMigrationRow = {
-  migrationId: string
-  environmentId: string
-  name: string
-  sshTargetId: string
-  phase: QuirkydMigrationSourceCutoverPhase
-  startedAt: string
-}
-
-export type QuirkydDeltaMoveRow = {
-  kind: 'repository' | 'folder-workspace' | 'project-group'
-  id: string
-  label: string
-}
-
-/** What moving a host's newer projects would add, and what the server will keep as it is. */
-export type QuirkydDeltaMovePreview = {
-  sshTargetId: string
-  environmentId: string
-  added: QuirkydDeltaMoveRow[]
-  /** Projects an older build changed or removed; the server keeps its own copy of these. */
-  notReflected: { edited: QuirkydDeltaMoveRow[]; removed: QuirkydDeltaMoveRow[] }
-  blockers: QuirkydMigrationBlocker[]
-}
-
-export type QuirkydDeltaMoveResult =
-  | { outcome: 'moved'; migrationId: string }
-  | { outcome: 'refused'; code: string; reason: string; blockers?: QuirkydMigrationBlocker[] }

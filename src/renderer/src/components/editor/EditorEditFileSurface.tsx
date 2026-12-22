@@ -24,6 +24,7 @@ import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
 import type { MarkdownRenderState } from './markdown-render-mode'
 import { useAppStore } from '@/store'
 import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
+import { matchesPendingEditorReveal } from './pending-editor-reveal-match'
 
 const noopEditorContentChange = (_content: string): void => {}
 const noopEditorSave = async (_content: string): Promise<boolean> => false
@@ -353,15 +354,4 @@ export function EditorEditFileSurface({
       <div className="min-h-0 flex-1 relative">{editorSurface}</div>
     </div>
   )
-}
-
-function matchesPendingEditorReveal(
-  reveal: PendingEditorReveal | null,
-  file: Pick<OpenFile, 'id' | 'filePath'>,
-  viewStateId: string
-): reveal is PendingEditorReveal {
-  if (!reveal || (reveal.viewStateId && reveal.viewStateId !== viewStateId)) {
-    return false
-  }
-  return reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath
 }

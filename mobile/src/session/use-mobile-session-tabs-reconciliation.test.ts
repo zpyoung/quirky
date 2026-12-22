@@ -1,7 +1,7 @@
-import { createElement, useEffect } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { ConnectionState } from '../transport/types'
 import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-health'
 import { useMobileSessionTabsReconciliation } from './use-mobile-session-tabs-reconciliation'
@@ -44,72 +44,53 @@ const fetchTerminals = vi.fn(async (options?: MobileTerminalInventoryRefreshOpti
   options?.onPhysicalRequestStarted?.(Date.now())
   return true
 })
-const applySessionTabs = vi.fn((value: TestResult): SessionTabsApplyOutcome<string> => ({
-  accepted: true,
-  effectiveTabs: value.tabs
-}))
-const consumeAcceptedSessionTabs = vi.fn()
+const unsubscribe = vi.fn()
 let recoveryNeeded = false
 let clearRecoveryAt = Number.POSITIVE_INFINITY
-const hasRecoveryNeed = () => recoveryNeeded
-const subscribe = vi.fn()
-const unsubscribe = vi.fn()
 let streamListener: ((payload: unknown) => void) | null = null
-let requestTerminalInventoryRecovery: (() => void) | null = null
 let connectionState: ConnectionState = 'connected'
 let clientConnectionState: ConnectionState = 'connected'
-let listSequence = 0
-const sendRequest = vi.fn(async () => ({
-  id: `list-${++listSequence}`,
-  ok: true as const,
-  result: {
-    snapshotVersion: listSequence,
-    tabs: [`tab-${listSequence}`]
-  },
-  _meta: { runtimeId: 'runtime-1' }
-}))
-const client = {
-  sendRequest,
-  subscribe,
-  getState: () => clientConnectionState
-} as unknown as RpcClient
-const replacementClient = {
-  sendRequest,
-  subscribe,
-  getState: () => clientConnectionState
-} as unknown as RpcClient
-let currentClient: RpcClient = client
+let client: ReturnType<typeof rpcTestClient>
+let currentClient: ReturnType<typeof rpcTestClient>
 let currentWorktreeId = 'repo::worktree'
-let currentTerminalInventoryRecoveryScopeKey = 'host::repo::worktree'
+let currentScopeKey = 'host::repo::worktree'
+let hook: MountedHook<undefined, ReturnType<typeof useReconciliation>>
 
-function applyWithRecovery(value: TestResult): SessionTabsApplyOutcome<string> {
-  const outcome = applySessionTabs(value)
-  if (outcome.accepted && Date.now() >= clearRecoveryAt) {
-    recoveryNeeded = false
-  }
-  return outcome
+function listingClient() {
+  let listSequence = 0
+  const listing = rpcTestClient(() => {
+    listSequence += 1
+    return rpcOk({ snapshotVersion: listSequence, tabs: [`tab-${listSequence}`] })
+  })
+  listing.getState.mockImplementation(() => clientConnectionState)
+  listing.subscribe.mockImplementation((_method, _params, listener) => {
+    streamListener = listener
+    return unsubscribe
+  })
+  return listing
 }
 
-function Harness(): null {
-  const actions = useMobileSessionTabsReconciliation<TestResult, string>({
+function applyWithRecovery(value: TestResult): SessionTabsApplyOutcome<string> {
+  if (Date.now() >= clearRecoveryAt) {
+    recoveryNeeded = false
+  }
+  return { accepted: true, effectiveTabs: value.tabs }
+}
+
+const consumeAcceptedSessionTabs = vi.fn()
+const hasRecoveryNeed = () => recoveryNeeded
+
+function useReconciliation() {
+  return useMobileSessionTabsReconciliation<TestResult, string>({
     client: currentClient,
     connState: connectionState,
     worktreeId: currentWorktreeId,
     applySessionTabs: applyWithRecovery,
     consumeAcceptedSessionTabs,
     fetchTerminals,
-    terminalInventoryRecoveryScopeKey: currentTerminalInventoryRecoveryScopeKey,
+    terminalInventoryRecoveryScopeKey: currentScopeKey,
     hasRecoveryNeed
   })
-  useEffect(() => {
-    requestTerminalInventoryRecovery = actions.requestTerminalInventoryRecovery
-    return () => {
-      if (requestTerminalInventoryRecovery === actions.requestTerminalInventoryRecovery) {
-        requestTerminalInventoryRecovery = null
-      }
-    }
-  }, [actions.requestTerminalInventoryRecovery])
-  return null
 }
 
 async function flush(): Promise<void> {
@@ -117,20 +98,29 @@ async function flush(): Promise<void> {
   await Promise.resolve()
 }
 
-async function emitStream(payload: TestResult): Promise<void> {
+async function settle(run: () => void): Promise<void> {
   await act(async () => {
-    streamListener?.(payload)
+    run()
     await flush()
+  })
+}
+
+const rerender = () => settle(() => hook.rerender(undefined))
+const requestRecovery = () => settle(() => hook.current.requestTerminalInventoryRecovery())
+const emitStream = (payload: TestResult) => settle(() => streamListener?.(payload))
+
+async function advance(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
   })
 }
 
 async function setAppState(state: string): Promise<void> {
   lifecycle.appState = state
-  await act(async () => {
+  await settle(() => {
     for (const listener of lifecycle.listeners) {
       listener(state)
     }
-    await flush()
   })
 }
 
@@ -142,12 +132,23 @@ function expectedRecoveryInventoryOptions() {
 }
 
 describe('useMobileSessionTabsReconciliation', () => {
-  let renderer: ReactTestRenderer | null = null
   async function mount(): Promise<void> {
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await flush()
-    })
+    hook = await mountHookAsync(useReconciliation, undefined)
+    await act(flush)
+  }
+
+  /** Mounts with a certified stream and forgets the startup traffic. */
+  async function mountCertified(): Promise<void> {
+    await mount()
+    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
+    client.sendRequest.mockClear()
+    fetchTerminals.mockClear()
+  }
+
+  async function mountWithPendingConfirmation(): Promise<void> {
+    await mountCertified()
+    await requestRecovery()
+    expect(fetchTerminals).toHaveBeenCalledTimes(1)
   }
 
   beforeEach(() => {
@@ -158,107 +159,71 @@ describe('useMobileSessionTabsReconciliation', () => {
     lifecycle.listeners.clear()
     connectionState = 'connected'
     clientConnectionState = 'connected'
+    client = listingClient()
     currentClient = client
     currentWorktreeId = 'repo::worktree'
-    currentTerminalInventoryRecoveryScopeKey = 'host::repo::worktree'
+    currentScopeKey = 'host::repo::worktree'
     recoveryNeeded = false
     clearRecoveryAt = Number.POSITIVE_INFINITY
-    listSequence = 0
     fetchTerminals.mockReset()
     fetchTerminals.mockImplementation(async (options?: MobileTerminalInventoryRefreshOptions) => {
       options?.onPhysicalRequestStarted?.(Date.now())
       return true
     })
-    applySessionTabs.mockClear()
-    consumeAcceptedSessionTabs.mockClear()
     unsubscribe.mockClear()
-    sendRequest.mockClear()
-    subscribe
-      .mockReset()
-      .mockImplementation(
-        (_method: string, _params: unknown, listener: (payload: unknown) => void) => {
-          streamListener = listener
-          return unsubscribe
-        }
-      )
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     streamListener = null
-    requestTerminalInventoryRecovery = null
     vi.useRealTimers()
   })
 
   it('runs one terminal health sweep and zero tab lists in a certified warm minute', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    sendRequest.mockClear()
-    fetchTerminals.mockClear()
+    await mountCertified()
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
+    await advance(60_000)
 
-    expect(sendRequest).not.toHaveBeenCalled()
+    expect(client.sendRequest).not.toHaveBeenCalled()
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
   })
 
   it('backs off a failed certified terminal sweep for another minute', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    fetchTerminals.mockClear()
+    await mountCertified()
     fetchTerminals.mockResolvedValue(false)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
+    await advance(60_000)
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(58_000)
-    })
+    await advance(58_000)
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000)
-    })
+    await advance(2_000)
     expect(fetchTerminals).toHaveBeenCalledTimes(2)
   })
 
   it('coalesces terminal teardown into two separated inventory passes', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    fetchTerminals.mockClear()
+    await mountCertified()
 
-    await act(async () => {
-      requestTerminalInventoryRecovery?.()
-      requestTerminalInventoryRecovery?.()
-      requestTerminalInventoryRecovery?.()
-      await flush()
+    await settle(() => {
+      hook.current.requestTerminalInventoryRecovery()
+      hook.current.requestTerminalInventoryRecovery()
+      hook.current.requestTerminalInventoryRecovery()
     })
 
     expect(fetchTerminals).toHaveBeenCalledExactlyOnceWith(expectedRecoveryInventoryOptions())
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(749)
-    })
+    await advance(749)
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1)
-    })
+    await advance(1)
     expect(fetchTerminals).toHaveBeenCalledTimes(2)
     expect(fetchTerminals).toHaveBeenLastCalledWith(expectedRecoveryInventoryOptions())
   })
 
   it('moves the certified sweep deadline after teardown recovery', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    fetchTerminals.mockClear()
+    await mountCertified()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(59_000)
-      requestTerminalInventoryRecovery?.()
+      hook.current.requestTerminalInventoryRecovery()
       await flush()
       await vi.advanceTimersByTimeAsync(1_000)
     })
@@ -271,20 +236,15 @@ describe('useMobileSessionTabsReconciliation', () => {
   it.each(['failure', 'rejection'] as const)(
     'does not confirm terminal absence after an unverifiable first-pass %s',
     async (outcome) => {
-      await mount()
-      await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-      fetchTerminals.mockClear()
+      await mountCertified()
       if (outcome === 'failure') {
         fetchTerminals.mockResolvedValueOnce(false)
       } else {
         fetchTerminals.mockRejectedValueOnce(new Error('transport lost'))
       }
 
-      await act(async () => {
-        requestTerminalInventoryRecovery?.()
-        await flush()
-        await vi.advanceTimersByTimeAsync(750)
-      })
+      await requestRecovery()
+      await advance(750)
 
       expect(fetchTerminals).toHaveBeenCalledExactlyOnceWith(expectedRecoveryInventoryOptions())
     }
@@ -293,66 +253,36 @@ describe('useMobileSessionTabsReconciliation', () => {
   it.each(['background', 'blur', 'disconnect', 'socket-loss', 'unmount'] as const)(
     'cancels terminal inventory confirmation on %s',
     async (lifecycleChange) => {
-      await mount()
-      await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-      fetchTerminals.mockClear()
-      await act(async () => {
-        requestTerminalInventoryRecovery?.()
-        await flush()
-      })
-      expect(fetchTerminals).toHaveBeenCalledTimes(1)
+      await mountWithPendingConfirmation()
 
       if (lifecycleChange === 'background') {
         await setAppState('background')
       } else if (lifecycleChange === 'blur') {
         lifecycle.focused = false
-        await act(async () => {
-          renderer?.update(createElement(Harness))
-          await flush()
-        })
+        await rerender()
       } else if (lifecycleChange === 'disconnect') {
         connectionState = 'disconnected'
-        await act(async () => {
-          renderer?.update(createElement(Harness))
-          await flush()
-        })
+        await rerender()
       } else if (lifecycleChange === 'socket-loss') {
         clientConnectionState = 'disconnected'
       } else {
-        await act(async () => {
-          renderer?.unmount()
-          await flush()
-        })
-        renderer = null
+        await settle(() => hook.unmount())
       }
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(750)
-      })
+      await advance(750)
       expect(fetchTerminals).toHaveBeenCalledTimes(1)
     }
   )
 
   it('resumes a pending terminal confirmation after returning to the foreground', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    fetchTerminals.mockClear()
-    await act(async () => {
-      requestTerminalInventoryRecovery?.()
-      await flush()
-    })
-    expect(fetchTerminals).toHaveBeenCalledTimes(1)
+    await mountWithPendingConfirmation()
 
     await setAppState('background')
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(750)
-    })
+    await advance(750)
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
 
     await setAppState('active')
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(750)
-    })
+    await advance(750)
 
     expect(fetchTerminals).toHaveBeenCalledTimes(4)
     expect(fetchTerminals).toHaveBeenNthCalledWith(3, expectedRecoveryInventoryOptions())
@@ -360,19 +290,10 @@ describe('useMobileSessionTabsReconciliation', () => {
   })
 
   it('resumes pending terminal recovery after a silent socket reconnect', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    fetchTerminals.mockClear()
-    await act(async () => {
-      requestTerminalInventoryRecovery?.()
-      await flush()
-    })
-    expect(fetchTerminals).toHaveBeenCalledTimes(1)
+    await mountWithPendingConfirmation()
 
     clientConnectionState = 'disconnected'
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(750)
-    })
+    await advance(750)
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
 
     clientConnectionState = 'connected'
@@ -387,48 +308,25 @@ describe('useMobileSessionTabsReconciliation', () => {
   })
 
   it('resumes a pending terminal confirmation after controller replacement', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    fetchTerminals.mockClear()
-    await act(async () => {
-      requestTerminalInventoryRecovery?.()
-      await flush()
-    })
-    expect(fetchTerminals).toHaveBeenCalledTimes(1)
+    await mountWithPendingConfirmation()
 
-    currentClient = replacementClient
-    await act(async () => {
-      renderer?.update(createElement(Harness))
-      await flush()
-    })
+    // A spread is a distinct client identity over the same request and stream spies.
+    currentClient = { ...client }
+    await rerender()
     expect(fetchTerminals).toHaveBeenCalledTimes(3)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(750)
-    })
+    await advance(750)
     expect(fetchTerminals).toHaveBeenCalledTimes(4)
     expect(fetchTerminals).toHaveBeenLastCalledWith(expectedRecoveryInventoryOptions())
   })
 
   it('drops pending terminal confirmation when the route identity changes', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    fetchTerminals.mockClear()
-    await act(async () => {
-      requestTerminalInventoryRecovery?.()
-      await flush()
-    })
-    expect(fetchTerminals).toHaveBeenCalledTimes(1)
+    await mountWithPendingConfirmation()
 
     currentWorktreeId = 'repo::other-worktree'
-    currentTerminalInventoryRecoveryScopeKey = 'host::repo::other-worktree'
-    await act(async () => {
-      renderer?.update(createElement(Harness))
-      await flush()
-    })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(750)
-    })
+    currentScopeKey = 'host::repo::other-worktree'
+    await rerender()
+    await advance(750)
 
     expect(fetchTerminals).toHaveBeenCalledTimes(2)
     expect(fetchTerminals).toHaveBeenLastCalledWith(
@@ -437,10 +335,7 @@ describe('useMobileSessionTabsReconciliation', () => {
   })
 
   it('starts replacement-tab polling after confirmed terminal inventory absence', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    sendRequest.mockClear()
-    fetchTerminals.mockClear()
+    await mountCertified()
     clearRecoveryAt = 4_000
     let successfulEmptyInventories = 0
     let terminalPruned = false
@@ -453,49 +348,35 @@ describe('useMobileSessionTabsReconciliation', () => {
       return true
     })
 
-    await act(async () => {
-      requestTerminalInventoryRecovery?.()
-      await flush()
-    })
+    await requestRecovery()
     expect(terminalPruned).toBe(false)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(750)
-    })
+    await advance(750)
     expect(successfulEmptyInventories).toBe(2)
     expect(terminalPruned).toBe(true)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_250)
-    })
+    await advance(5_250)
 
-    expect(sendRequest).toHaveBeenCalledTimes(2)
+    expect(client.sendRequest).toHaveBeenCalledTimes(2)
     expect(recoveryNeeded).toBe(false)
   })
 
   it('runs an immediate list plus five fallback lists over ten probing seconds', async () => {
     await mount()
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000)
-    })
+    await advance(10_000)
 
-    expect(sendRequest).toHaveBeenCalledTimes(6)
+    expect(client.sendRequest).toHaveBeenCalledTimes(6)
     expect(fetchTerminals).toHaveBeenCalledTimes(6)
   })
 
   it('runs an immediate list plus five fallback lists after stream degradation', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    sendRequest.mockClear()
-    fetchTerminals.mockClear()
+    await mountCertified()
     await emitStream({ type: 'error', snapshotVersion: 1, tabs: [] })
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000)
-    })
+    await advance(10_000)
 
-    expect(sendRequest).toHaveBeenCalledTimes(6)
+    expect(client.sendRequest).toHaveBeenCalledTimes(6)
     expect(fetchTerminals).toHaveBeenCalledTimes(5)
   })
 
@@ -503,22 +384,15 @@ describe('useMobileSessionTabsReconciliation', () => {
     lifecycle.appState = 'background'
     await mount()
     await emitStream({ type: 'snapshot', snapshotVersion: 1, tabs: ['tab-1'] })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
-    expect(sendRequest).not.toHaveBeenCalled()
+    await advance(60_000)
+    expect(client.sendRequest).not.toHaveBeenCalled()
     expect(fetchTerminals).not.toHaveBeenCalled()
 
     lifecycle.appState = 'active'
     lifecycle.focused = false
-    await act(async () => {
-      renderer?.update(createElement(Harness))
-      await flush()
-    })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
-    expect(sendRequest).not.toHaveBeenCalled()
+    await rerender()
+    await advance(60_000)
+    expect(client.sendRequest).not.toHaveBeenCalled()
     expect(fetchTerminals).not.toHaveBeenCalled()
   })
 
@@ -526,14 +400,12 @@ describe('useMobileSessionTabsReconciliation', () => {
     await mount()
     await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
     await setAppState('background')
-    sendRequest.mockClear()
+    client.sendRequest.mockClear()
     fetchTerminals.mockClear()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
+    await advance(60_000)
     await setAppState('active')
 
-    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(client.sendRequest).toHaveBeenCalledTimes(1)
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
   })
 
@@ -541,36 +413,25 @@ describe('useMobileSessionTabsReconciliation', () => {
     await mount()
     await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
     lifecycle.focused = false
-    await act(async () => {
-      renderer?.update(createElement(Harness))
-      await flush()
-    })
-    sendRequest.mockClear()
+    await rerender()
+    client.sendRequest.mockClear()
     fetchTerminals.mockClear()
 
     lifecycle.focused = true
-    await act(async () => {
-      renderer?.update(createElement(Harness))
-      await flush()
-    })
+    await rerender()
 
-    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(client.sendRequest).toHaveBeenCalledTimes(1)
     expect(fetchTerminals).toHaveBeenCalledTimes(1)
   })
 
   it('polls five times through a ten-second close tombstone and then stops', async () => {
-    await mount()
-    await emitStream({ type: 'updated', snapshotVersion: 1, tabs: ['tab-1'] })
-    sendRequest.mockClear()
-    fetchTerminals.mockClear()
+    await mountCertified()
     recoveryNeeded = true
     clearRecoveryAt = 10_000
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(12_000)
-    })
+    await advance(12_000)
 
-    expect(sendRequest).toHaveBeenCalledTimes(5)
+    expect(client.sendRequest).toHaveBeenCalledTimes(5)
     expect(fetchTerminals).toHaveBeenCalledTimes(5)
     expect(recoveryNeeded).toBe(false)
   })
@@ -579,12 +440,9 @@ describe('useMobileSessionTabsReconciliation', () => {
     await mount()
     const initialListener = streamListener
 
-    await act(async () => {
-      renderer?.update(createElement(Harness))
-      await flush()
-    })
+    await rerender()
 
-    expect(subscribe).toHaveBeenCalledTimes(1)
+    expect(client.subscribe).toHaveBeenCalledTimes(1)
     expect(unsubscribe).not.toHaveBeenCalled()
     expect(streamListener).toBe(initialListener)
   })

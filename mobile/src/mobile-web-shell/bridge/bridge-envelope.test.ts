@@ -53,7 +53,6 @@ const BINARY_FRAME = {
 
 type BridgeBinaryEvent = Extract<BridgeHostMessage, { binary: unknown }>
 
-/** Compile-time pin: everything a decoded frame holds but its bytes crosses as a field. */
 function asDecodedFrameFields(
   binary: BridgeBinaryEvent['binary']
 ): Omit<BrowserScreencastFrame, 'image'> {
@@ -77,80 +76,92 @@ function client(fields: Record<string, unknown>): Record<string, unknown> {
   return { v: BRIDGE_PROTOCOL_VERSION, ...fields }
 }
 
+const notify = (name: string, fields: Record<string, unknown> = {}) => ({
+  type: 'notify',
+  name,
+  ...fields
+})
+const viewport = (cols: number, rows: number) =>
+  notify('terminalViewport', { terminal: 't1', cols, rows })
+const request = (fields: Record<string, unknown> = {}) => ({
+  type: 'request',
+  id: ID,
+  method: 'status.get',
+  ...fields
+})
+const binaryEvent = (binary: unknown) => ({ type: 'event', id: ID, seq: 1, binary })
+const init = (fields: Record<string, unknown> = {}) => ({
+  type: 'init',
+  sessionId: 's1',
+  buildId: 'b1',
+  connection: CONNECTION,
+  grants: GRANTS,
+  ...fields
+})
+const failure = (error: Record<string, unknown>) => ({ type: 'error', id: ID, error })
+const reply = (fields: Record<string, unknown>) => ({ type: 'reply', id: ID, ...fields })
+const end = (reason: string) => ({ type: 'end', id: ID, reason })
+const cancel = (target: string, id = ID) => ({ type: 'cancel', id, target })
+const ack = (seq: number) => ({ type: 'ack', id: ID, seq })
+const subscribe = (method: string, fields: Record<string, unknown>) => ({
+  type: 'subscribe',
+  id: ID,
+  method,
+  ...fields
+})
+
 describe('client messages', () => {
-  const accepted = [
+  it.each<[string, Record<string, unknown>]>([
     ['ready', { type: 'ready' }],
-    ['a page painted notify', { type: 'notify', name: BRIDGE_PAGE_PAINTED }],
-    ['a back claim', { type: 'notify', name: BRIDGE_BACK_CLAIM_NOTIFY, claimed: true }],
-    [
-      'a back claim being let go',
-      { type: 'notify', name: BRIDGE_BACK_CLAIM_NOTIFY, claimed: false }
-    ],
-    ['request without params', { type: 'request', id: ID, method: 'status.get' }],
-    ['request with params', { type: 'request', id: ID, method: 'status.get', params: { a: 1 } }],
+    ['a page painted notify', notify(BRIDGE_PAGE_PAINTED)],
+    ['a back claim', notify(BRIDGE_BACK_CLAIM_NOTIFY, { claimed: true })],
+    ['a back claim being let go', notify(BRIDGE_BACK_CLAIM_NOTIFY, { claimed: false })],
+    ['request without params', request()],
+    ['request with params', request({ params: { a: 1 } })],
     [
       'request with options',
-      {
-        type: 'request',
-        id: ID,
-        method: 'status.get',
+      request({
         options: { timeoutMs: 5000, budgetSpansConnect: true, failWhenDisconnected: false }
-      }
+      })
     ],
-    ['subscribe', { type: 'subscribe', id: ID, method: 'terminal.subscribe', params: { t: 'x' } }],
+    ['subscribe', subscribe('terminal.subscribe', { params: { t: 'x' } })],
     [
       'subscribe wanting binary',
-      { type: 'subscribe', id: ID, method: 'browser.screencast', params: {}, wantsBinary: true }
+      subscribe('browser.screencast', { params: {}, wantsBinary: true })
     ],
-    ['cancel of a request', { type: 'cancel', id: ID, target: 'request' }],
-    ['cancel of a subscription', { type: 'cancel', id: ID, target: 'subscription' }],
-    ['ack', { type: 'ack', id: ID, seq: 0 }],
-    ['foreground notify', { type: 'notify', name: 'foreground' }],
-    ['foreground notify with a reason', { type: 'notify', name: 'foreground', reason: 'focus' }],
-    [
-      'terminal viewport notify',
-      { type: 'notify', name: 'terminalViewport', terminal: 't1', cols: 80, rows: 24 }
-    ],
+    ['cancel of a request', cancel('request')],
+    ['cancel of a subscription', cancel('subscription')],
+    ['ack', ack(0)],
+    ['foreground notify', notify('foreground')],
+    ['foreground notify with a reason', notify('foreground', { reason: 'focus' })],
+    ['terminal viewport notify', viewport(80, 24)],
     [
       'a terminal viewport notify of exactly the bounds',
-      {
-        type: 'notify',
-        name: 'terminalViewport',
-        terminal: 't1',
-        cols: BRIDGE_MAX_VIEWPORT_COLS,
-        rows: BRIDGE_MAX_VIEWPORT_ROWS
-      }
+      viewport(BRIDGE_MAX_VIEWPORT_COLS, BRIDGE_MAX_VIEWPORT_ROWS)
     ],
     [
       'a page fault notify',
-      {
-        type: 'notify',
-        name: BRIDGE_FAULT_GRANT,
+      notify(BRIDGE_FAULT_GRANT, {
         error: { category: 'Error', message: 'the route threw', isRpcDeliveryUnknown: false }
-      }
+      })
     ],
-    ['a navigate-back notify', { type: 'notify', name: BRIDGE_NAVIGATE_BACK_NOTIFY }],
-    // One per kind, spread from the list itself: a kind added to the tuple and left out of the
-    // schema's enum would otherwise be accepted here by a case nobody wrote.
+    ['a navigate-back notify', notify(BRIDGE_NAVIGATE_BACK_NOTIFY)],
+    // spread from the list, so a kind missing from the schema's enum fails here
     ...BRIDGE_HAPTICS_KINDS.map(
       (kind) =>
-        [`a ${kind} haptics notify`, { type: 'notify', name: BRIDGE_HAPTICS_NOTIFY, kind }] as const
+        [`a ${kind} haptics notify`, notify(BRIDGE_HAPTICS_NOTIFY, { kind })] satisfies [
+          string,
+          Record<string, unknown>
+        ]
     ),
+    ['a method of exactly the cap', request({ method: 'm'.repeat(BRIDGE_MAX_METHOD_CHARS) })],
     ['close', { type: 'close' }]
-  ] as const
-
-  for (const [name, fields] of accepted) {
-    it(`accepts ${name}`, () => {
-      expect(readClient(client(fields)).ok).toBe(true)
-    })
-  }
+  ])('accepts %s', (_name, fields) => {
+    expect(readClient(client(fields)).ok).toBe(true)
+  })
 
   it('drops a target a page attached to a navigate-back, rather than carrying it to the shell', () => {
-    // Additive fields are dropped and never refused, which is what keeps a newer desktop's bundle
-    // working against an older shell — so the absence has to be read off the parsed frame.
-    const read = readClient(
-      client({ type: 'notify', name: BRIDGE_NAVIGATE_BACK_NOTIFY, href: '/h/host-a' })
-    )
+    const read = readClient(client(notify(BRIDGE_NAVIGATE_BACK_NOTIFY, { href: '/h/host-a' })))
     expect(read).toEqual({
       ok: true,
       message: {
@@ -161,68 +172,35 @@ describe('client messages', () => {
     })
   })
 
-  const refused = [
+  it.each([
     ['a version this shell does not speak', { ...client({ type: 'ready' }), v: 2 }],
     ['a missing version', { type: 'ready' }],
     ['an unknown type', client({ type: 'hello' })],
-    ['an id of the wrong length', client({ type: 'cancel', id: 'short', target: 'request' })],
-    [
-      'a method over the cap',
-      client({ type: 'request', id: ID, method: 'm'.repeat(BRIDGE_MAX_METHOD_CHARS + 1) })
-    ],
-    ['an empty method', client({ type: 'request', id: ID, method: '' })],
-    ['an unknown cancel target', client({ type: 'cancel', id: ID, target: 'stream' })],
-    ['a negative ack sequence', client({ type: 'ack', id: ID, seq: -1 })],
-    ['a fractional ack sequence', client({ type: 'ack', id: ID, seq: 1.5 })],
-    ['an unknown notify name', client({ type: 'notify', name: 'battery' })],
-    ['an unknown foreground reason', client({ type: 'notify', name: 'foreground', reason: 'tap' })],
-    [
-      'a viewport of zero columns',
-      client({ type: 'notify', name: 'terminalViewport', terminal: 't1', cols: 0, rows: 24 })
-    ],
-    [
-      'a viewport one column over the bound',
-      client({
-        type: 'notify',
-        name: 'terminalViewport',
-        terminal: 't1',
-        cols: BRIDGE_MAX_VIEWPORT_COLS + 1,
-        rows: 24
-      })
-    ],
-    [
-      'a viewport one row over the bound',
-      client({
-        type: 'notify',
-        name: 'terminalViewport',
-        terminal: 't1',
-        cols: 80,
-        rows: BRIDGE_MAX_VIEWPORT_ROWS + 1
-      })
-    ],
-    ['a page fault carrying no error', client({ type: 'notify', name: BRIDGE_FAULT_GRANT })],
+    ['an id of the wrong length', client(cancel('request', 'short'))],
+    ['a method over the cap', client(request({ method: 'm'.repeat(BRIDGE_MAX_METHOD_CHARS + 1) }))],
+    ['an empty method', client(request({ method: '' }))],
+    ['an unknown cancel target', client(cancel('stream'))],
+    ['a negative ack sequence', client(ack(-1))],
+    ['a fractional ack sequence', client(ack(1.5))],
+    ['an unknown notify name', client(notify('battery'))],
+    ['an unknown foreground reason', client(notify('foreground', { reason: 'tap' }))],
+    ['a viewport of zero columns', client(viewport(0, 24))],
+    ['a viewport one column over the bound', client(viewport(BRIDGE_MAX_VIEWPORT_COLS + 1, 24))],
+    ['a viewport one row over the bound', client(viewport(80, BRIDGE_MAX_VIEWPORT_ROWS + 1))],
+    ['a page fault carrying no error', client(notify(BRIDGE_FAULT_GRANT))],
     [
       'a page fault whose error is not a capture',
-      client({ type: 'notify', name: BRIDGE_FAULT_GRANT, error: 'the route threw' })
+      client(notify(BRIDGE_FAULT_GRANT, { error: 'the route threw' }))
     ],
     [
       'a haptic this app has no function for',
-      client({ type: 'notify', name: BRIDGE_HAPTICS_NOTIFY, kind: 'heavyImpact' })
+      client(notify(BRIDGE_HAPTICS_NOTIFY, { kind: 'heavyImpact' }))
     ],
-    ['a haptics notify naming no kind', client({ type: 'notify', name: BRIDGE_HAPTICS_NOTIFY })],
+    ['a haptics notify naming no kind', client(notify(BRIDGE_HAPTICS_NOTIFY))],
     ['a bare array', []],
     ['a bare string', 'ready']
-  ] as const
-
-  for (const [name, message] of refused) {
-    it(`refuses ${name}`, () => {
-      expect(readClient(message)).toEqual({ ok: false, refusal: 'unrecognised-message' })
-    })
-  }
-
-  it('accepts a method of exactly the cap', () => {
-    const method = 'm'.repeat(BRIDGE_MAX_METHOD_CHARS)
-    expect(readClient(client({ type: 'request', id: ID, method })).ok).toBe(true)
+  ])('refuses %s', (_name, message) => {
+    expect(readClient(message)).toEqual({ ok: false, refusal: 'unrecognised-message' })
   })
 
   it('keeps an absent params absent, so the host replays the arity the page used', () => {
@@ -247,106 +225,56 @@ describe('client messages', () => {
 
 describe('host messages', () => {
   /** An otherwise valid `init`, so a refusal below is the route's and not the frame's. */
-  function initRoute(route: unknown): Record<string, unknown> {
-    return client({
-      type: 'init',
-      sessionId: 's1',
-      buildId: 'b1',
-      connection: CONNECTION,
-      grants: GRANTS,
-      route
-    })
-  }
+  const initRoute = (route: unknown) => client(init({ route }))
+  const route = (pathname: string, params?: unknown) =>
+    initRoute(params === undefined ? { pathname } : { pathname, params })
 
-  const accepted = [
-    [
-      'init',
-      { type: 'init', sessionId: 's1', buildId: 'b1', connection: CONNECTION, grants: GRANTS }
-    ],
+  it.each([
+    ['init', init()],
     [
       'an init naming the screen the page should open',
-      {
-        type: 'init',
-        sessionId: 's1',
-        buildId: 'b1',
-        connection: CONNECTION,
-        grants: GRANTS,
-        route: { pathname: '/h/host-a/session/wt-1', params: { name: 'a branch' } }
-      }
+      init({ route: { pathname: '/h/host-a/session/wt-1', params: { name: 'a branch' } } })
     ],
     [
       'an init whose segments merely contain dots, which are names and not navigation',
-      {
-        type: 'init',
-        sessionId: 's1',
-        buildId: 'b1',
-        connection: CONNECTION,
-        grants: GRANTS,
-        // Without this the refusals above would also pass a rule that banned the character.
-        route: { pathname: '/h/a..b/...' }
-      }
+      init({ route: { pathname: '/h/a..b/...' } })
     ],
     [
       'an init whose segments merely carry percent escapes, which are text and not navigation',
-      {
-        type: 'init',
-        sessionId: 's1',
-        buildId: 'b1',
-        connection: CONNECTION,
-        grants: GRANTS,
-        // An encoded space, a segment that starts with an encoded dot, and an encoded slash, which
-        // the router reads as one segment's text. Without these the refusals above would pass a
-        // rule that banned the escape rather than the dot segment it spells.
-        route: { pathname: '/h/a%20b/%2ex/a%2fb' }
-      }
+      init({ route: { pathname: '/h/a%20b/%2ex/a%2fb' } })
     ],
     ['state', { type: 'state', connection: CONNECTION }],
     ['a back press handed to the page', { type: 'back' }],
-    ['a whole reply', { type: 'reply', id: ID, payload: SUCCESS_PAYLOAD }],
+    ['a whole reply', reply({ payload: SUCCESS_PAYLOAD })],
     [
       'a failure reply, which is data and not a rejection',
-      {
-        type: 'reply',
-        id: ID,
+      reply({
         payload: {
           id: 'r1',
           ok: false,
           error: { code: 'forbidden', message: 'no', data: { scope: 'mobile' } },
           _meta: { runtimeId: 'runtime-a' }
         }
-      }
+      })
     ],
-    ['a reply part', { type: 'reply', id: ID, part: { i: 0, of: 2 }, chunk: '{"id"' }],
+    ['a reply part', reply({ part: { i: 0, of: 2 }, chunk: '{"id"' })],
+    [
+      'a part index of exactly one below the part cap',
+      reply({ part: { i: BRIDGE_MAX_REPLY_PARTS - 1, of: BRIDGE_MAX_REPLY_PARTS }, chunk: 'x' })
+    ],
     ['an event', { type: 'event', id: ID, seq: 0, payload: { type: 'data' } }],
-    ['a binary event', { type: 'event', id: ID, seq: 1, binary: BINARY_FRAME }],
-    ['an unsubscribed end', { type: 'end', id: ID, reason: 'unsubscribed' }],
-    ['a closed end', { type: 'end', id: ID, reason: 'closed' }],
-    ['an overflow end', { type: 'end', id: ID, reason: 'overflow' }],
+    ['a binary event', binaryEvent(BINARY_FRAME)],
+    ['an unsubscribed end', end('unsubscribed')],
+    ['a closed end', end('closed')],
+    ['an overflow end', end('overflow')],
+    ['an error', failure({ category: 'Error', message: 'x', isRpcDeliveryUnknown: true })],
     [
-      'an error',
-      {
-        type: 'error',
-        id: ID,
-        error: { category: 'Error', message: 'x', isRpcDeliveryUnknown: true }
-      }
-    ],
-    [
-      // The recorder records every code it finds, whatever its shape, so refusing one here would
-      // move a golden.
       'an error whose code is an object',
-      {
-        type: 'error',
-        id: ID,
-        error: { category: 'Error', message: 'x', isRpcDeliveryUnknown: false, code: { n: 1 } }
-      }
+      failure({ category: 'Error', message: 'x', isRpcDeliveryUnknown: false, code: { n: 1 } })
     ]
-  ] as const
-
-  for (const [name, fields] of accepted) {
-    it(`accepts ${name}`, () => {
-      expect(readHost(client(fields)).ok).toBe(true)
-    })
-  }
+  ])('accepts %s', (_name, fields) => {
+    expect(readHost(client(fields)).ok).toBe(true)
+  })
 
   it("keeps the host's stored name identity, which the page's title rule reads", () => {
     const host = {
@@ -357,37 +285,25 @@ describe('host messages', () => {
       endpoint: 'ws://host-a',
       lastConnected: 0
     }
-    const read = readHost(
-      client({
-        type: 'init',
-        sessionId: 's1',
-        buildId: 'b1',
-        connection: CONNECTION,
-        grants: GRANTS,
-        host
-      })
-    )
+    const read = readHost(client(init({ host })))
     expect(read.ok && read.message.type === 'init' ? read.message.host : null).toEqual(host)
   })
 
   it('drops a name-identity value this page cannot read instead of refusing the init', () => {
     const read = readHost(
-      client({
-        type: 'init',
-        sessionId: 's1',
-        buildId: 'b1',
-        connection: CONNECTION,
-        grants: GRANTS,
-        host: {
-          id: 'host-a',
-          name: 'Studio',
-          personalName: '',
-          lastKnownMachineName: 'Studio',
-          lastKnownHostPlatform: 'plan9',
-          endpoint: 'ws://host-a',
-          lastConnected: 0
-        }
-      })
+      client(
+        init({
+          host: {
+            id: 'host-a',
+            name: 'Studio',
+            personalName: '',
+            lastKnownMachineName: 'Studio',
+            lastKnownHostPlatform: 'plan9',
+            endpoint: 'ws://host-a',
+            lastConnected: 0
+          }
+        })
+      )
     )
     const host = read.ok && read.message.type === 'init' ? read.message.host : null
     expect(host).toMatchObject({ id: 'host-a', name: 'Studio', lastKnownMachineName: 'Studio' })
@@ -395,11 +311,8 @@ describe('host messages', () => {
     expect(host?.lastKnownHostPlatform).toBeUndefined()
   })
 
-  const refused = [
-    [
-      'an init without a build id',
-      client({ type: 'init', sessionId: 's1', buildId: '', connection: CONNECTION, grants: GRANTS })
-    ],
+  it.each([
+    ['an init without a build id', client(init({ buildId: '' }))],
     [
       'a connection state the transport does not have',
       client({ type: 'state', connection: { ...CONNECTION, state: 'idle' } })
@@ -416,115 +329,67 @@ describe('host messages', () => {
         }
       })
     ],
-    [
-      'a reply whose payload is not an envelope',
-      client({ type: 'reply', id: ID, payload: { ok: true } })
-    ],
+    ['a reply whose payload is not an envelope', client(reply({ payload: { ok: true } }))],
     [
       'a part index past the part cap',
-      client({
-        type: 'reply',
-        id: ID,
-        part: { i: BRIDGE_MAX_REPLY_PARTS, of: BRIDGE_MAX_REPLY_PARTS },
-        chunk: 'x'
-      })
+      client(reply({ part: { i: BRIDGE_MAX_REPLY_PARTS, of: BRIDGE_MAX_REPLY_PARTS }, chunk: 'x' }))
     ],
-    ['a part count of zero', client({ type: 'reply', id: ID, part: { i: 0, of: 0 }, chunk: 'x' })],
-    [
-      'a binary event carrying only its bytes',
-      client({ type: 'event', id: ID, seq: 1, binary: { b64: 'AAAA' } })
-    ],
+    ['a part count of zero', client(reply({ part: { i: 0, of: 0 }, chunk: 'x' }))],
+    ['a binary event carrying only its bytes', client(binaryEvent({ b64: 'AAAA' }))],
     [
       'a binary event without the screencast frame seq',
-      client({
-        type: 'event',
-        id: ID,
-        seq: 1,
-        binary: { b64: 'AAAA', format: 'jpeg', metadata: {} }
-      })
+      client(binaryEvent({ b64: 'AAAA', format: 'jpeg', metadata: {} }))
     ],
     [
       'a binary event in a format the screencast cannot produce',
-      client({ type: 'event', id: ID, seq: 1, binary: { ...BINARY_FRAME, format: 'webp' } })
+      client(binaryEvent({ ...BINARY_FRAME, format: 'webp' }))
     ],
     [
       'a binary event whose metadata is not an object',
-      client({ type: 'event', id: ID, seq: 1, binary: { ...BINARY_FRAME, metadata: 7 } })
+      client(binaryEvent({ ...BINARY_FRAME, metadata: 7 }))
     ],
-
-    [
-      'an end for a reason that is not one of the three',
-      client({ type: 'end', id: ID, reason: 'done' })
-    ],
-    // Every one of these reaches `history.replaceState`. A protocol-relative path makes it throw a
-    // cross-origin SecurityError and takes the mount down; the other three are a URL the page
-    // would have to parse to separate again, which is what `params` exists to avoid.
-    ['an init route that is not rooted', initRoute({ pathname: 'h/host-a' })],
-    ['an init route that is protocol-relative', initRoute({ pathname: '//evil.example/h' })],
-    ['an init route that is backslash-relative', initRoute({ pathname: '/\\evil.example/h' })],
-    ['an init route carrying its own query', initRoute({ pathname: '/h/a?name=b' })],
-    ['an init route carrying a fragment', initRoute({ pathname: '/h/a#top' })],
-    // `replaceState` normalises each of these and the page then renders whatever came out:
-    // `/../../etc` resolves to `/etc`, `/h/a/../x` to `/h/x`, and `/h/a\\b` to `/h/a/b`. All three
-    // leave the `/h/<host>` prefix the page's tree starts at, which is the whole point of refusing
-    // shape rather than trusting the router to be handed one.
-    ['an init route that climbs out of its prefix', initRoute({ pathname: '/../../etc' })],
-    [
-      'an init route with an interior dot segment',
-      initRoute({ pathname: '/h/a/../render-check-host' })
-    ],
-    ['an init route ending in a dot segment', initRoute({ pathname: '/h/a/..' })],
-    ['an init route with a single dot segment', initRoute({ pathname: '/h/./a' })],
-    ['an init route with an interior backslash', initRoute({ pathname: '/h/a\\b' })],
-    // The same climb, spelled the way a URL parser still reads as a dot segment: it percent-decodes
-    // the path before it resolves it, so `%2e%2e` escapes the prefix exactly as `..` does.
-    [
-      'an init route that climbs out of its prefix percent-encoded',
-      initRoute({ pathname: '/h/%2e%2e/render-check-host' })
-    ],
-    [
-      'an init route that climbs out of its prefix in capitals',
-      initRoute({ pathname: '/h/%2E%2E/render-check-host' })
-    ],
-    ['an init route with a half-encoded dot segment', initRoute({ pathname: '/h/.%2e/a' })],
-    ['an init route with a single encoded dot segment', initRoute({ pathname: '/h/%2e/a' })],
-    ['an init route with an empty interior segment', initRoute({ pathname: '/h//a' })],
-    ['an init route with an empty pathname', initRoute({ pathname: '' })],
+    ['an end for a reason that is not one of the three', client(end('done'))],
+    // these reach `history.replaceState`, which normalises or throws on them
+    ['an init route that is not rooted', route('h/host-a')],
+    ['an init route that is protocol-relative', route('//evil.example/h')],
+    ['an init route that is backslash-relative', route('/\\evil.example/h')],
+    ['an init route carrying its own query', route('/h/a?name=b')],
+    ['an init route carrying a fragment', route('/h/a#top')],
+    ['an init route that climbs out of its prefix', route('/../../etc')],
+    ['an init route with an interior dot segment', route('/h/a/../render-check-host')],
+    ['an init route ending in a dot segment', route('/h/a/..')],
+    ['an init route with a single dot segment', route('/h/./a')],
+    ['an init route with an interior backslash', route('/h/a\\b')],
+    // a URL parser percent-decodes before it resolves, so these climb exactly as `..` does
+    ['an init route that climbs out of its prefix percent-encoded', route('/h/%2e%2e/x')],
+    ['an init route that climbs out of its prefix in capitals', route('/h/%2E%2E/x')],
+    ['an init route with a half-encoded dot segment', route('/h/.%2e/a')],
+    ['an init route with a single encoded dot segment', route('/h/%2e/a')],
+    ['an init route with an empty interior segment', route('/h//a')],
+    ['an init route with an empty pathname', route('')],
     [
       'an init route over the pathname cap',
-      initRoute({ pathname: `/${'h'.repeat(BRIDGE_MAX_ROUTE_PATHNAME_CHARS)}` })
+      route(`/${'h'.repeat(BRIDGE_MAX_ROUTE_PATHNAME_CHARS)}`)
     ],
     [
       'an init route with more params than the cap',
-      initRoute({
-        pathname: '/h/a',
-        params: Object.fromEntries(
+      route(
+        '/h/a',
+        Object.fromEntries(
           Array.from({ length: BRIDGE_MAX_ROUTE_PARAMS + 1 }, (_value, index) => [
             `k${String(index)}`,
             'v'
           ])
         )
-      })
+      )
     ],
     [
       'an init route with a param value over the cap',
-      initRoute({
-        pathname: '/h/a',
-        params: { name: 'v'.repeat(BRIDGE_MAX_ROUTE_PARAM_CHARS + 1) }
-      })
+      route('/h/a', { name: 'v'.repeat(BRIDGE_MAX_ROUTE_PARAM_CHARS + 1) })
     ],
-    ['an init route whose param is not a string', initRoute({ pathname: '/h/a', params: { n: 1 } })]
-  ] as const
-
-  for (const [name, message] of refused) {
-    it(`refuses ${name}`, () => {
-      expect(readHost(message)).toEqual({ ok: false, refusal: 'unrecognised-message' })
-    })
-  }
-
-  it('accepts a part index of exactly one below the part cap', () => {
-    const part = { i: BRIDGE_MAX_REPLY_PARTS - 1, of: BRIDGE_MAX_REPLY_PARTS }
-    expect(readHost(client({ type: 'reply', id: ID, part, chunk: 'x' })).ok).toBe(true)
+    ['an init route whose param is not a string', route('/h/a', { n: 1 })]
+  ])('refuses %s', (_name, message) => {
+    expect(readHost(message)).toEqual({ ok: false, refusal: 'unrecognised-message' })
   })
 
   it('passes a reply payload through verbatim, including fields it does not know', () => {
@@ -534,7 +399,7 @@ describe('host messages', () => {
       _meta: { runtimeId: 'runtime-a', hostVersion: '9.9.9' },
       hint: 'from a newer host'
     }
-    const read = readHost(client({ type: 'reply', id: ID, payload }))
+    const read = readHost(client(reply({ payload })))
     expect(
       read.ok && read.message.type === 'reply' && 'payload' in read.message && read.message.payload
     ).toEqual(payload)
@@ -542,13 +407,8 @@ describe('host messages', () => {
 })
 
 describe('the reply reader is the native acceptance predicate', () => {
-  /**
-   * Agreement, not a second table of accepted shapes. The page stands in for the wire the native
-   * client reads, so anything `isRpcResponse` takes off that wire has to cross the bridge, and
-   * anything it drops has to be refused here too — including `{ ok: true }` with no `result` key,
-   * which no real frame boundary carries.
-   */
-  const payloads: [string, unknown][] = [
+  // parity with the native client's reader, which the page stands in for
+  it.each([
     ['a success the runtime stamped', { id: 'r1', ok: true, result: 1, _meta: { runtimeId: 'a' } }],
     ['a success with no `_meta` at all', { id: 'r1', ok: true, result: 1 }],
     ['a success whose result is null', { id: 'r1', ok: true, result: null }],
@@ -566,17 +426,13 @@ describe('the reply reader is the native acceptance predicate', () => {
     ],
     ['a reply with no id', { ok: true, result: 1 }],
     ['a reply whose id is a number', { id: 1, ok: true, result: 1 }]
-  ]
-
-  for (const [name, payload] of payloads) {
-    it(`agrees with the native predicate on ${name}`, () => {
-      expect(readHost(client({ type: 'reply', id: ID, payload })).ok).toBe(isRpcResponse(payload))
-    })
-  }
+  ])('agrees with the native predicate on %s', (_name, payload) => {
+    expect(readHost(client(reply({ payload }))).ok).toBe(isRpcResponse(payload))
+  })
 
   it('hands a reply with no `_meta` back verbatim', () => {
     const payload = { id: 'r1', ok: true, result: { rows: 2 }, hint: 'from a newer host' }
-    const read = readHost(client({ type: 'reply', id: ID, payload }))
+    const read = readHost(client(reply({ payload })))
     expect(
       read.ok && read.message.type === 'reply' && 'payload' in read.message && read.message.payload
     ).toEqual(payload)
@@ -598,15 +454,12 @@ describe('the screencast frame reader', () => {
     ]
     for (const key of keys) {
       const binary = { ...BINARY_FRAME, metadata: { [key]: '390' } }
-      expect([key, readHost(client({ type: 'event', id: ID, seq: 1, binary })).ok]).toEqual([
-        key,
-        false
-      ])
+      expect([key, readHost(client(binaryEvent(binary))).ok]).toEqual([key, false])
     }
   })
 
   it('carries a decoded screencast frame whole, minus its bytes', () => {
-    const read = readHost(client({ type: 'event', id: ID, seq: 1, binary: BINARY_FRAME }))
+    const read = readHost(client(binaryEvent(BINARY_FRAME)))
     const binary =
       read.ok && read.message.type === 'event' && 'binary' in read.message
         ? read.message.binary
@@ -663,12 +516,6 @@ describe('the readers bound their two directions differently', () => {
   })
 })
 
-/**
- * One rule, two patterns.
- *
- * The screen the shell names and the screen a page asks for are the same vocabulary, and a spelling
- * one refuses while the other takes is a hole with a `notify` already pointed at it.
- */
 describe('the segment rule both route patterns are built from', () => {
   it('refuses a dot segment in either position, however it is spelled', () => {
     for (const spelling of ['/h/../a', '/h/%2e%2e/a', '/h/%2E%2E/a', '/h/.%2e/a', '/h/%2e/a']) {
@@ -678,9 +525,6 @@ describe('the segment rule both route patterns are built from', () => {
   })
 
   it('refuses a trailing dot segment the query is what ends, not a slash', () => {
-    // The `notify` sink is `router.push`, which does not resolve these: it matches segments
-    // literally, so `..` becomes the `[hostId]` a screen is opened for. A different wrong screen
-    // from the spellings above, and the same reason one rule covers both patterns.
     for (const spelling of ['/h/..?x', '/h/%2e%2e?x', '/h/.?x', '/h/a/..?x', '/h/..?']) {
       expect(BRIDGE_ROUTE_HREF_PATTERN.test(spelling), spelling).toBe(false)
     }

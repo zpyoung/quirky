@@ -7,32 +7,28 @@ function event(message: string, detail?: string): ConnectionLogEntry {
 }
 
 describe('diagnoseConnection', () => {
-  it('reports the current healthy path instead of a historical failure', () => {
+  it.each([
+    [
+      'reports the current healthy path instead of a historical failure',
+      'connected',
+      'Connection is healthy via Tailscale/direct.',
+      'No action needed.'
+    ],
+    [
+      'identifies a Tailscale endpoint timeout',
+      'reconnecting',
+      'The saved Tailscale endpoint did not answer before the connection timeout.',
+      'Check the local/VPN network and confirm the desktop is awake.'
+    ]
+  ] as const)('%s', (_name, state, likelyCause, nextStep) => {
     expect(
       diagnoseConnection({
         endpoint: 'ws://100.88.90.25:6768',
-        state: 'connected',
+        state,
         activePath: 'tailscale',
         entries: [event('WebSocket connect timeout')]
       })
-    ).toEqual({
-      likelyCause: 'Connection is healthy via Tailscale/direct.',
-      nextStep: 'No action needed.'
-    })
-  })
-
-  it('identifies a Tailscale endpoint timeout', () => {
-    expect(
-      diagnoseConnection({
-        endpoint: 'ws://100.88.90.25:6768',
-        state: 'reconnecting',
-        activePath: 'tailscale',
-        entries: [event('WebSocket connect timeout')]
-      })
-    ).toEqual({
-      likelyCause: 'The saved Tailscale endpoint did not answer before the connection timeout.',
-      nextStep: 'Check the local/VPN network and confirm the desktop is awake.'
-    })
+    ).toEqual({ likelyCause, nextStep })
   })
 
   it('classifies the newest failure instead of an older persisted one', () => {

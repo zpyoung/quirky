@@ -1,67 +1,45 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildAgentTuiClearInputForText } from '../../../src/shared/agent-tui-input-clear'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse, RpcSuccess } from '../transport/types'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { resetMobileNativeChatStaleInputForTests } from './mobile-native-chat-stale-input'
 import { resetMobileNativeChatTerminalWritesForTests } from './mobile-native-chat-terminal-write-lock'
 import { useMobileNativeChatImageAttachments } from './use-mobile-native-chat-image-attachments'
 
-// Stubbed at the seam the hook now holds, which keeps the real expo/react-native chain out of the
-// vitest transform (react-native ships Flow syntax rolldown cannot parse) and pins the call site:
-// a hook that went back to importing the picker module directly would load that chain and fail.
+// Stubbed at the seam the hook holds; importing the picker module would load Flow syntax vite cannot parse.
 const pick = vi.hoisted(() => vi.fn())
 vi.mock('../platform/media-picker', () => ({ useMediaPicker: () => ({ pickImages: pick }) }))
 
-function ok(id: string, result: unknown): RpcSuccess {
-  return { id, ok: true, result, _meta: { runtimeId: 'r' } }
-}
-function methodNotFound(id: string): RpcResponse {
-  return {
-    id,
-    ok: false,
-    error: { code: 'method_not_found', message: 'no' },
-    _meta: { runtimeId: 'r' }
-  }
-}
-function sendResult(accepted: boolean): RpcSuccess {
-  return { id: 'send', ok: true, result: { send: { accepted } }, _meta: { runtimeId: 'r' } }
-}
-
-function makeClient(responses: (RpcResponse | Promise<RpcResponse>)[]): Pick<
-  RpcClient,
-  'sendRequest'
-> & {
-  calls: { method: string; params: Record<string, unknown> }[]
-} {
-  const calls: { method: string; params: Record<string, unknown> }[] = []
-  return {
-    calls,
-    sendRequest: vi.fn(async (method: string, params?: unknown) => {
-      calls.push({ method, params: params as Record<string, unknown> })
-      const response = responses.shift()
-      if (!response) {
-        throw new Error(`unexpected request: ${method}`)
-      }
-      return response
-    })
-  }
-}
-
 type HookArgs = Parameters<typeof useMobileNativeChatImageAttachments>[0]
-type Hook = ReturnType<typeof useMobileNativeChatImageAttachments>
+
+const METHOD_NOT_FOUND = rpcFail('no', 'method_not_found')
+const SENT = rpcOk({ send: { accepted: true } })
+const SEND_REJECTED = rpcOk({ send: { accepted: false } })
+/** The replies one attach consumes: no chunked upload on this host, then the whole-image save. */
+const upload = (path = '/tmp/a.png') => [METHOD_NOT_FOUND, rpcOk(path)]
+const IMAGE_A = { base64: 'AAAA', uri: 'file:///a.jpg' }
+const IMAGE_B = { base64: 'BBBB', uri: 'file:///b.jpg' }
+const SCOPE_A = 'h\0w\0tab-a'
+const SCOPE_B = 'h\0w\0tab-b'
+const CTRL_U = { text: '\x15', enter: false }
 
 /** A terminal chat's text send: its words, preview URIs, the action's budget, no attachments, and
  *  when Send was pressed. */
 const textSend = (text: string, previews?: string[]) =>
   [text, previews, expect.any(Number), undefined, expect.any(Number)] as const
 
-const SCOPE_A = 'h\0w\0tab-a'
-const SCOPE_B = 'h\0w\0tab-b'
+const outcomes = (...list: Awaited<ReturnType<HookArgs['baseSend']>>[]) =>
+  list.reduce((send, outcome) => send.mockResolvedValueOnce(outcome), vi.fn<HookArgs['baseSend']>())
 
-function baseArgs(overrides: Partial<HookArgs> & Pick<HookArgs, 'client'>): HookArgs {
-  return {
+function mount(replies: readonly RpcResponse[] = [], overrides: Partial<HookArgs> = {}) {
+  const client = rpcTestClient(replies)
+  const baseSend = vi.fn<HookArgs['baseSend']>().mockResolvedValue('accepted')
+  const onSendError = vi.fn()
+  const args: HookArgs = {
+    client,
     agent: 'claude',
     activeHandleRef: { current: 'term-1' },
     deviceTokenRef: { current: null },
@@ -69,211 +47,151 @@ function baseArgs(overrides: Partial<HookArgs> & Pick<HookArgs, 'client'>): Hook
     connState: 'connected',
     scopeKey: SCOPE_A,
     enabled: true,
+    structuredNativeChat: false,
     showToast: vi.fn(),
-    onSendError: vi.fn(),
-    baseSend: vi.fn().mockResolvedValue('accepted'),
+    onSendError,
+    baseSend,
     readSeededLaunchDraft: () => null,
     sleep: async () => {},
     ...overrides
   }
+  const hook = mountHook(useMobileNativeChatImageAttachments, args)
+  return {
+    client,
+    args,
+    hook,
+    baseSend: args.baseSend,
+    onSendError,
+    attach: () =>
+      act(async () => {
+        await hook.current.attachImage('library')
+      }),
+    send: async (text: string) => {
+      let accepted: boolean | undefined
+      await act(async () => {
+        accepted = await hook.current.sendNativeChat(text)
+      })
+      return accepted
+    },
+    remove: (id: string) => act(async () => hook.current.removeAttachment(id)),
+    /** Params of every terminal write, in order. */
+    writes: () =>
+      client.sendRequest.mock.calls
+        .filter(([method]) => method === 'terminal.send')
+        .map(([, params]) => params as Record<string, unknown>)
+  }
+}
+
+/** Starts `run` and drains microtasks until it parks on the awaited seam. */
+async function startUntilParked<T>(
+  run: () => Promise<T>,
+  parked: () => boolean
+): Promise<{ result: Promise<T> }> {
+  let result!: Promise<T>
+  await act(async () => {
+    result = run()
+    for (let i = 0; i < 50 && !parked(); i++) {
+      await Promise.resolve()
+    }
+  })
+  expect(parked()).toBe(true)
+  return { result }
 }
 
 describe('useMobileNativeChatImageAttachments', () => {
-  let renderer: ReactTestRenderer | null = null
-  let hook: Hook | null = null
-
-  function Harness({ args }: { args: HookArgs }): null {
-    hook = useMobileNativeChatImageAttachments(args)
-    return null
-  }
-
   beforeEach(() => {
     pick.mockReset()
-    // Stale markers and write locks live at module scope (they outlive the
-    // screen), so they also outlive a test.
+    pick.mockResolvedValue([IMAGE_A])
+    // Stale markers and write locks live at module scope, so they outlive a test.
     resetMobileNativeChatStaleInputForTests()
     resetMobileNativeChatTerminalWritesForTests()
   })
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    hook = null
-  })
-
-  function mount(args: HookArgs): void {
-    act(() => {
-      renderer = create(createElement(Harness, { args }))
-    })
-  }
-
-  function update(args: HookArgs): void {
-    act(() => {
-      renderer!.update(createElement(Harness, { args }))
-    })
-  }
 
   it('adds an uploaded image as a chip without pasting to the terminal', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([methodNotFound('start'), ok('save', '/tmp/a.png')])
-    mount(
-      baseArgs({
-        client: client as unknown as RpcClient,
-        deviceTokenRef: { current: 'device-1' },
-        getActiveWorktreeConnectionId: async () => 'conn-1'
-      })
-    )
-
-    await act(async () => {
-      await hook!.attachImage('library')
+    const chat = mount(upload(), {
+      deviceTokenRef: { current: 'device-1' },
+      getActiveWorktreeConnectionId: async () => 'conn-1'
     })
+    await chat.attach()
 
-    expect(hook!.attachments).toEqual([
-      {
-        id: 'img-1',
-        path: '/tmp/a.png',
-        previewUri: 'file:///a.jpg'
-      }
+    expect(chat.hook.current.attachments).toEqual([
+      { id: 'img-1', path: '/tmp/a.png', previewUri: 'file:///a.jpg' }
     ])
-    expect(client.calls.some((c) => c.method === 'terminal.send')).toBe(false)
+    expect(chat.writes()).toEqual([])
   })
 
   it.each(['claude', 'omp'])('rides %s images along before the text', async (agent) => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(true) // the image paste (enter:false)
-    ])
     const order: string[] = []
-    const sleep = vi.fn(async () => {
-      order.push('settle')
-    })
-    const baseSend = vi.fn(async (t: string) => {
-      order.push(`text:${t}`)
-      return 'accepted' as const
-    })
-    // Record each terminal write so the paste-before-settle order is asserted,
-    // not just implied by the call counts.
-    const trackedClient: Pick<RpcClient, 'sendRequest'> = {
-      sendRequest: (method, params) => {
-        if (method === 'terminal.send') {
-          order.push((params as { text?: string }).text === '\x15' ? 'clear' : 'paste')
-        }
-        return client.sendRequest(method, params)
+    const chat = mount([...upload(), SENT, SENT], {
+      agent,
+      deviceTokenRef: { current: 'device-1' },
+      baseSend: vi.fn(async (text: string) => {
+        order.push(`text:${text}`)
+        return 'accepted' as const
+      }),
+      sleep: async () => {
+        order.push('settle')
       }
-    }
-    mount(
-      baseArgs({
-        client: trackedClient as RpcClient,
-        agent,
-        deviceTokenRef: { current: 'device-1' },
-        baseSend,
-        sleep
-      })
-    )
-
-    await act(async () => {
-      await hook!.attachImage('library')
     })
-
-    let accepted = false
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('look at this')
+    const reply = chat.client.sendRequest.getMockImplementation()!
+    chat.client.sendRequest.mockImplementation((method, params) => {
+      if (method === 'terminal.send') {
+        order.push((params as { text?: string }).text === '\x15' ? 'clear' : 'paste')
+      }
+      return reply(method, params)
     })
+    await chat.attach()
 
-    expect(accepted).toBe(true)
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    // Ctrl+U clear, then the bracketed image paste.
-    expect(sendCalls).toHaveLength(2)
-    expect(sendCalls[0]?.params).toMatchObject({ text: '\x15', enter: false })
-    expect(sendCalls[1]?.params).toMatchObject({
-      text: `\x1b[200~${agent === 'omp' ? '@' : ''}/tmp/a.png\x1b[201~ `,
-      enter: false
-    })
-    const combined = String(sendCalls[1]?.params.text ?? '') + 'look at this'
-    expect(combined).toContain('.png\x1b[201~ look')
-    expect(combined).not.toContain('.png\x1b[201~look')
-    // Clear, then paste, then settle, then the text send — in that order.
+    await expect(chat.send('look at this')).resolves.toBe(true)
+    const paste = `\x1b[200~${agent === 'omp' ? '@' : ''}/tmp/a.png\x1b[201~ `
+    expect(chat.writes()).toEqual([
+      expect.objectContaining(CTRL_U),
+      expect.objectContaining({ text: paste, enter: false })
+    ])
     expect(order).toEqual(['clear', 'paste', 'settle', 'text:look at this'])
     // The local preview URI rides along so the sent bubble shows the photo.
-    expect(baseSend).toHaveBeenCalledWith(...textSend('look at this', ['file:///a.jpg']))
-    // Chips clear once the send is accepted.
-    expect(hook!.attachments).toEqual([])
+    expect(chat.baseSend).toHaveBeenCalledWith(...textSend('look at this', ['file:///a.jpg']))
+    expect(chat.hook.current.attachments).toEqual([])
   })
 
   it('leads the image paste with a clear sized to a parked multi-line launch draft', async () => {
-    // A single Ctrl+U kills only the last line, so the draft's earlier lines
-    // would survive the clear and ride along with the image as prompt body.
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true),
-      sendResult(true)
-    ])
+    // A single Ctrl+U kills only the last line, leaving the draft's earlier lines in the prompt.
     const draft = 'Linked Linear issue: ABC-123\nhttps://linear.app/x/issue/ABC-123'
-    mount(
-      baseArgs({
-        client: client as unknown as RpcClient,
-        deviceTokenRef: { current: 'device-1' },
-        readSeededLaunchDraft: () => draft
-      })
-    )
-
-    await act(async () => {
-      await hook!.attachImage('library')
+    const chat = mount([...upload(), SENT, SENT], {
+      deviceTokenRef: { current: 'device-1' },
+      readSeededLaunchDraft: () => draft
     })
-    await act(async () => {
-      await hook!.sendNativeChat('look at this')
-    })
+    await chat.attach()
+    await chat.send('look at this')
 
-    const firstSend = client.calls.find((c) => c.method === 'terminal.send')
-    expect(firstSend?.params).toMatchObject({
+    expect(chat.writes()[0]).toMatchObject({
       text: buildAgentTuiClearInputForText(draft),
       enter: false
     })
-    expect(firstSend?.params.text).not.toBe('\x15')
+    expect(chat.writes()[0]?.text).not.toBe('\x15')
   })
 
   it('spends one budget and one press time across the image paste and the text body', async () => {
     vi.useFakeTimers()
     try {
-      pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-      const client = makeClient([
-        methodNotFound('start'),
-        ok('save', '/tmp/a.png'),
-        sendResult(true), // Ctrl+U clear
-        sendResult(true) // image paste
-      ])
-      const slowClient: Pick<RpcClient, 'sendRequest'> = {
-        sendRequest: async (method, params) => {
-          if (method === 'terminal.send') {
-            // A slow relay: each write burns 5s of the action's budget.
-            vi.setSystemTime(Date.now() + 5_000)
-          }
-          return client.sendRequest(method, params)
+      const chat = mount([...upload(), SENT, SENT])
+      const reply = chat.client.sendRequest.getMockImplementation()!
+      chat.client.sendRequest.mockImplementation((method, params) => {
+        if (method === 'terminal.send') {
+          // A slow relay: each write burns 5s of the action's budget.
+          vi.setSystemTime(Date.now() + 5_000)
         }
-      }
-      const baseSend = vi.fn().mockResolvedValue('accepted')
-      mount(baseArgs({ client: slowClient as RpcClient, baseSend }))
-
-      await act(async () => {
-        await hook!.attachImage('library')
+        return reply(method, params)
       })
+      await chat.attach()
       const pressedAt = Date.now()
-      await act(async () => {
-        await hook!.sendNativeChat('look at this')
-      })
+      await chat.send('look at this')
 
-      // The paste spent 10s of the 15s ceiling, so the text body inherits what is
-      // left (plus the credited settle). Opening a fresh budget here — which the
-      // caller used to do by omitting `deadline` — would hand it a full 15s and let
-      // one user action hold the composer `sending` for ~30s.
-      const deadline = baseSend.mock.calls[0]?.[2] as number
-      expect(deadline - Date.now()).toBeLessThanOrEqual(5_300)
+      // The paste spent 10s of 15s; a fresh budget here would hold `sending` for ~30s.
+      const sent = vi.mocked(chat.baseSend).mock.calls[0]
+      expect((sent?.[2] as number) - Date.now()).toBeLessThanOrEqual(5_300)
       // The message is timed at the press, as desktop times it, not 10s later.
-      expect(baseSend.mock.calls[0]?.[4]).toBe(pressedAt)
+      expect(sent?.[4]).toBe(pressedAt)
     } finally {
       vi.useRealTimers()
     }
@@ -283,638 +201,310 @@ describe('useMobileNativeChatImageAttachments', () => {
     ['empty', ''],
     ['whitespace-only', '   ']
   ])('routes an attachments-only send through baseSend with %s text', async (_label, text) => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(true) // image paste
-    ])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
+    const chat = mount([...upload(), SENT, SENT])
+    await chat.attach()
 
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    let accepted = false
-    await act(async () => {
-      accepted = await hook!.sendNativeChat(text)
-    })
-
-    expect(accepted).toBe(true)
-    // Attachment-only text still goes through baseSend (which submits Enter) so the
-    // optimistic echo carries the preview URI.
-    expect(baseSend).toHaveBeenCalledWith(...textSend(text, ['file:///a.jpg']))
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    // Only the clear + image paste hit the wire here; baseSend owns the submit.
-    expect(sendCalls).toHaveLength(2)
-    expect(sendCalls[1]?.params.text).toBe('\x1b[200~/tmp/a.png\x1b[201~')
-    expect(hook!.attachments).toEqual([])
+    await expect(chat.send(text)).resolves.toBe(true)
+    // baseSend submits Enter, so the optimistic echo carries the preview URI.
+    expect(chat.baseSend).toHaveBeenCalledWith(...textSend(text, ['file:///a.jpg']))
+    expect(chat.writes()).toHaveLength(2)
+    expect(chat.writes()[1]?.text).toBe('\x1b[200~/tmp/a.png\x1b[201~')
+    expect(chat.hook.current.attachments).toEqual([])
   })
 
   it('delegates straight to baseSend when there are no attachments', async () => {
-    const client = makeClient([])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
+    const chat = mount()
+    await chat.send('just text')
 
-    await act(async () => {
-      await hook!.sendNativeChat('just text')
-    })
-    expect(baseSend).toHaveBeenCalledWith(...textSend('just text'))
-    expect(client.calls).toHaveLength(0)
+    expect(chat.baseSend).toHaveBeenCalledWith(...textSend('just text'))
+    expect(chat.client.sendRequest).not.toHaveBeenCalled()
   })
 
-  it('keeps the chips and does not submit when the image paste is rejected', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(false) // image paste rejected
-    ])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    const onSendError = vi.fn()
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend, onSendError }))
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    let accepted = true
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi')
-    })
-    expect(accepted).toBe(false)
-    expect(baseSend).not.toHaveBeenCalled()
-    expect(onSendError).toHaveBeenCalledWith('Message not sent')
-    expect(hook!.attachments).toHaveLength(1)
-  })
+  it.each<[string, RpcResponse[], Partial<HookArgs>, string]>([
+    [
+      'keeps the chips and does not submit when the image paste is rejected',
+      [...upload(), SENT, SEND_REJECTED],
+      {},
+      'Message not sent'
+    ],
+    [
+      'keeps the chips and reports failure when the paste transport throws',
+      // No terminal.send reply queued: the clear write throws.
+      upload(),
+      {},
+      'Message not sent'
+    ],
+    [
+      'surfaces an error instead of a silent no-op when the input lease gate is closed',
+      // Attaching is allowed without the lease; only the send is gated on it.
+      upload(),
+      { enabled: false },
+      'Message not sent (disconnected)'
+    ]
+  ])('%s', async (_name, replies, overrides, message) => {
+    const chat = mount(replies, overrides)
+    await chat.attach()
 
-  it('keeps the chips and reports failure when the paste transport throws', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    // No terminal.send responses queued: the clear write throws (dropped transport).
-    const client = makeClient([methodNotFound('start'), ok('save', '/tmp/a.png')])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    const onSendError = vi.fn()
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend, onSendError }))
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    let accepted = true
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi')
-    })
-    expect(accepted).toBe(false)
-    expect(baseSend).not.toHaveBeenCalled()
-    expect(onSendError).toHaveBeenCalledWith('Message not sent')
-    expect(hook!.attachments).toHaveLength(1)
-  })
-
-  it('surfaces an error instead of a silent no-op when the input lease gate is closed', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([methodNotFound('start'), ok('save', '/tmp/a.png')])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    const onSendError = vi.fn()
-    // Attaching is allowed without the lease; only the send is gated on it.
-    mount(
-      baseArgs({ client: client as unknown as RpcClient, enabled: false, baseSend, onSendError })
-    )
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    let accepted = true
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi')
-    })
-    expect(accepted).toBe(false)
-    expect(baseSend).not.toHaveBeenCalled()
-    expect(onSendError).toHaveBeenCalledWith('Message not sent (disconnected)')
-    expect(hook!.attachments).toHaveLength(1)
+    await expect(chat.send('hi')).resolves.toBe(false)
+    expect(chat.baseSend).not.toHaveBeenCalled()
+    expect(chat.onSendError).toHaveBeenCalledWith(message)
+    expect(chat.hook.current.attachments).toHaveLength(1)
   })
 
   it('scopes chips to the tab that attached them', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([methodNotFound('start'), ok('save', '/tmp/a.png')])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    const args = baseArgs({ client: client as unknown as RpcClient, baseSend })
-    mount(args)
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    expect(hook!.attachments).toHaveLength(1)
+    const chat = mount(upload())
+    await chat.attach()
+    expect(chat.hook.current.attachments).toHaveLength(1)
 
-    // Another tab sees no chip, and a send there is plain text — no image paste.
-    update({ ...args, scopeKey: 'h\0w\0tab-b' })
-    expect(hook!.attachments).toEqual([])
-    await act(async () => {
-      await hook!.sendNativeChat('hi')
-    })
-    expect(baseSend).toHaveBeenCalledWith(...textSend('hi'))
-    expect(client.calls.some((c) => c.method === 'terminal.send')).toBe(false)
+    // Another tab sees no chip, and a send there is plain text.
+    chat.hook.rerender({ ...chat.args, scopeKey: SCOPE_B })
+    expect(chat.hook.current.attachments).toEqual([])
+    await chat.send('hi')
+    expect(chat.baseSend).toHaveBeenCalledWith(...textSend('hi'))
+    expect(chat.writes()).toEqual([])
 
-    // Back on the original tab the chip is still pending.
-    update(args)
-    expect(hook!.attachments).toHaveLength(1)
+    chat.hook.rerender(chat.args)
+    expect(chat.hook.current.attachments).toHaveLength(1)
   })
 
   it('keeps isAttaching true when a cancelled pick overlaps a genuine in-flight upload', async () => {
-    // Park a real upload right after onUploadStart (count -> 1, isAttaching true)
-    // by holding its getConnectionId, then fire a cancelled pick. The cancelled
-    // call never incremented, so its finally must not drop the shared counter.
-    let releaseConnection: ((id: string | null) => void) | null = null
-    const client = makeClient([methodNotFound('start'), ok('save', '/tmp/a.png')])
-    const args = baseArgs({
-      client: client as unknown as RpcClient,
-      getActiveWorktreeConnectionId: () =>
-        new Promise<string | null>((resolve) => {
-          releaseConnection = resolve
-        })
-    })
-    mount(args)
+    const connection = deferredPromise<string | null>()
+    const getConnectionId = vi.fn(() => connection.promise)
+    const chat = mount(upload(), { getActiveWorktreeConnectionId: getConnectionId })
 
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    let firstAttach: Promise<void> | null = null
-    await act(async () => {
-      firstAttach = hook!.attachImage('library')
-      for (let i = 0; i < 50 && !releaseConnection; i++) {
-        await Promise.resolve()
-      }
-    })
-    expect(releaseConnection).not.toBeNull()
-    expect(hook!.isAttaching).toBe(true)
+    const upload1 = await startUntilParked(
+      () => chat.hook.current.attachImage('library'),
+      () => getConnectionId.mock.calls.length > 0
+    )
+    expect(chat.hook.current.isAttaching).toBe(true)
 
-    // A concurrent cancelled pick — its finally must leave the counter alone.
+    // The cancelled pick never incremented the counter, so it must not decrement it.
     pick.mockResolvedValue([])
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    expect(hook!.isAttaching).toBe(true)
+    await chat.attach()
+    expect(chat.hook.current.isAttaching).toBe(true)
 
-    // The real upload finishes and clears the flag on its own.
     await act(async () => {
-      releaseConnection!('conn-1')
-      await firstAttach
+      connection.resolve('conn-1')
+      await upload1.result
     })
-    expect(hook!.isAttaching).toBe(false)
-    expect(hook!.attachments).toHaveLength(1)
+    expect(chat.hook.current.isAttaching).toBe(false)
+    expect(chat.hook.current.attachments).toHaveLength(1)
   })
 
   it('clears only the chips that were sent, keeping one attached mid-send', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'), // first attach
-      sendResult(true), // Ctrl+U clear
-      sendResult(true), // first image paste
-      methodNotFound('start'),
-      ok('save', '/tmp/b.png') // second attach, while the send is parked on settle
-    ])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    let releaseSettle: (() => void) | null = null
-    const args = baseArgs({
-      client: client as unknown as RpcClient,
-      baseSend,
-      sleep: () =>
-        new Promise<void>((resolve) => {
-          releaseSettle = resolve
-        })
-    })
-    mount(args)
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
+    const settle = deferredPromise<void>()
+    const sleep = vi.fn(() => settle.promise)
+    const chat = mount([...upload(), SENT, SENT, ...upload('/tmp/b.png')], { sleep })
+    await chat.attach()
+    const first = await startUntilParked(
+      () => chat.hook.current.sendNativeChat('hi'),
+      () => sleep.mock.calls.length > 0
+    )
 
-    let sendPromise: Promise<boolean> | null = null
-    await act(async () => {
-      sendPromise = hook!.sendNativeChat('hi')
-      // Drain microtasks until the send parks on the settle sleep.
-      for (let i = 0; i < 50 && !releaseSettle; i++) {
-        await Promise.resolve()
-      }
-    })
-    expect(releaseSettle).not.toBeNull()
-
-    pick.mockResolvedValue([{ base64: 'BBBB', uri: 'file:///b.jpg' }])
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    let overlappingAccepted = true
-    await act(async () => {
-      overlappingAccepted = await hook!.sendNativeChat('too soon')
-    })
-    expect(overlappingAccepted).toBe(false)
-    expect(baseSend).not.toHaveBeenCalled()
-    expect(client.calls.filter((call) => call.method === 'terminal.send')).toHaveLength(2)
+    pick.mockResolvedValue([IMAGE_B])
+    await chat.attach()
+    await expect(chat.send('too soon')).resolves.toBe(false)
+    expect(chat.baseSend).not.toHaveBeenCalled()
+    expect(chat.writes()).toHaveLength(2)
 
     await act(async () => {
-      releaseSettle!()
-      await sendPromise
+      settle.resolve()
+      await first.result
     })
-
-    // Only the first (sent) image rode along; the mid-send chip survives.
-    expect(baseSend).toHaveBeenCalledWith(...textSend('hi', ['file:///a.jpg']))
-    expect(hook!.attachments.map((a) => a.previewUri)).toEqual(['file:///b.jpg'])
+    expect(chat.baseSend).toHaveBeenCalledWith(...textSend('hi', ['file:///a.jpg']))
+    expect(chat.hook.current.attachments.map((a) => a.previewUri)).toEqual(['file:///b.jpg'])
   })
 
   it('aborts the send when the active terminal changes during the settle window', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(true) // image paste — into term-1
-    ])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    const onSendError = vi.fn()
+    const settle = deferredPromise<void>()
+    const sleep = vi.fn(() => settle.promise)
     const activeHandleRef = { current: 'term-1' }
-    let releaseSettle: (() => void) | null = null
-    const args = baseArgs({
-      client: client as unknown as RpcClient,
-      activeHandleRef,
-      baseSend,
-      onSendError,
-      sleep: () =>
-        new Promise<void>((resolve) => {
-          releaseSettle = resolve
-        })
-    })
-    mount(args)
+    const chat = mount([...upload(), SENT, SENT], { activeHandleRef, sleep })
+    await chat.attach()
+    const first = await startUntilParked(
+      () => chat.hook.current.sendNativeChat('hi'),
+      () => sleep.mock.calls.length > 0
+    )
+    // The images went to term-1, so the text + Enter must not land in term-2.
+    activeHandleRef.current = 'term-2'
     await act(async () => {
-      await hook!.attachImage('library')
+      settle.resolve()
+      await expect(first.result).resolves.toBe(false)
     })
 
-    let sendPromise: Promise<boolean> | null = null
-    await act(async () => {
-      sendPromise = hook!.sendNativeChat('hi')
-      for (let i = 0; i < 50 && !releaseSettle; i++) {
-        await Promise.resolve()
-      }
-    })
-    expect(releaseSettle).not.toBeNull()
-    // The user switches tabs while the paste settles: the text + Enter must not
-    // land in term-2 when the images went to term-1.
-    activeHandleRef.current = 'term-2'
-    let accepted = true
-    await act(async () => {
-      releaseSettle!()
-      accepted = await sendPromise!
-    })
-    expect(accepted).toBe(false)
-    expect(baseSend).not.toHaveBeenCalled()
-    expect(onSendError).toHaveBeenCalledWith('Message not sent')
-    expect(hook!.attachments).toHaveLength(1)
+    expect(chat.baseSend).not.toHaveBeenCalled()
+    expect(chat.onSendError).toHaveBeenCalledWith('Message not sent')
+    expect(chat.hook.current.attachments).toHaveLength(1)
   })
 
   it('leads the next text-only send with Ctrl+U after a failed paste, even with the chip removed', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(false), // image paste rejected — stale input left in term-1
-      sendResult(true) // healing Ctrl+U before the text-only send
-    ])
-    const baseSend = vi.fn().mockResolvedValue('accepted')
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    await act(async () => {
-      await hook!.sendNativeChat('hi')
-    })
-    expect(baseSend).not.toHaveBeenCalled()
+    // Clear, rejected paste (stale input left in term-1), then the healing Ctrl+U.
+    const chat = mount([...upload(), SENT, SEND_REJECTED, SENT])
+    await chat.attach()
+    await chat.send('hi')
+    expect(chat.baseSend).not.toHaveBeenCalled()
 
-    // The user gives up on the image and removes its chip, then sends plain text.
-    await act(async () => {
-      hook!.removeAttachment('img-1')
-    })
-    expect(hook!.attachments).toEqual([])
-    let accepted = false
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi again')
-    })
-    expect(accepted).toBe(true)
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    // Failed attempt's clear + rejected paste, then the healing clear.
-    expect(sendCalls).toHaveLength(3)
-    expect(sendCalls[2]?.params).toMatchObject({ text: '\x15', enter: false })
-    expect(baseSend).toHaveBeenCalledWith(...textSend('hi again'))
+    await chat.remove('img-1')
+    expect(chat.hook.current.attachments).toEqual([])
+    await expect(chat.send('hi again')).resolves.toBe(true)
+    expect(chat.writes()).toHaveLength(3)
+    expect(chat.writes()[2]).toMatchObject(CTRL_U)
+    expect(chat.baseSend).toHaveBeenCalledWith(...textSend('hi again'))
   })
 
-  it('heals before the next text-only send when an image submit delivery is unknown (#10228)', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(true), // image paste accepted — path now sits on term-1's input
-      sendResult(true) // healing Ctrl+U before the follow-up text send
-    ])
-    const baseSend = vi.fn().mockResolvedValueOnce('unknown').mockResolvedValueOnce('accepted')
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
+  // The orphaned paste sits on the HOST's input line, so a fresh hook must still clear it.
+  it.each([
+    {
+      name: 'heals before the next text-only send when an image submit delivery is unknown (#10228)',
+      remount: false
+    },
+    { name: 'still heals after the session screen unmounts and remounts (#10228)', remount: true }
+  ])('$name', async ({ remount }) => {
+    const baseSend = outcomes('unknown', 'accepted')
+    let chat = mount([...upload(), SENT, SENT, SENT], { baseSend })
+    await chat.attach()
+    // 'unknown' usually was delivered: no failure surfaced, no chip left to double-send.
+    await expect(chat.send('pic')).resolves.toBe(true)
+    expect(chat.hook.current.attachments).toEqual([])
 
-    // Ambiguous delivery: the paste landed but the text+Enter may not have.
-    let accepted = false
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('pic')
-    })
-    // Mirrors the text path: 'unknown' usually WAS delivered, so the send is not
-    // surfaced as a failure and the chip does not linger for a double-send retry.
-    expect(accepted).toBe(true)
-    expect(hook!.attachments).toEqual([])
+    const writesSoFar = chat.writes()
+    let writes = () => chat.writes()
+    if (remount) {
+      chat.hook.unmount()
+      chat = mount([SENT], { baseSend })
+      expect(chat.hook.current.attachments).toEqual([])
+      writes = () => [...writesSoFar, ...chat.writes()]
+    }
 
-    // The next plain-text send must Ctrl+U first — if the Enter was lost, the
-    // orphaned image path would otherwise glue onto this later message.
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('later message')
-    })
-    expect(accepted).toBe(true)
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    expect(sendCalls).toHaveLength(3)
-    expect(sendCalls[2]?.params).toMatchObject({ text: '\x15', enter: false })
+    await expect(chat.send('later message')).resolves.toBe(true)
+    expect(writes()).toHaveLength(3)
+    expect(writes()[2]).toMatchObject({ terminal: 'term-1', ...CTRL_U })
     expect(baseSend).toHaveBeenNthCalledWith(1, ...textSend('pic', ['file:///a.jpg']))
     expect(baseSend).toHaveBeenNthCalledWith(2, ...textSend('later message'))
   })
 
-  it('still heals after the session screen unmounts and remounts (#10228)', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(true), // image paste accepted — path now sits on term-1's input
-      sendResult(true) // healing Ctrl+U on the remounted screen
-    ])
-    const baseSend = vi.fn().mockResolvedValueOnce('unknown').mockResolvedValueOnce('accepted')
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    await act(async () => {
-      await hook!.sendNativeChat('pic')
-    })
-
-    // Back out of the session screen and return. The orphaned paste sits on the
-    // HOST's input line, so a fresh hook must still know to clear it.
-    act(() => renderer!.unmount())
-    renderer = null
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
-    expect(hook!.attachments).toEqual([])
-
-    let accepted = false
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('later message')
-    })
-    expect(accepted).toBe(true)
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    expect(sendCalls).toHaveLength(3)
-    expect(sendCalls[2]?.params).toMatchObject({ terminal: 'term-1', text: '\x15', enter: false })
-    expect(baseSend).toHaveBeenNthCalledWith(2, ...textSend('later message'))
-  })
-
   it('does not heal after an unknown text-only send (nothing was pasted first)', async () => {
-    const client = makeClient([])
-    const baseSend = vi.fn().mockResolvedValueOnce('unknown').mockResolvedValueOnce('accepted')
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
+    const chat = mount([], { baseSend: outcomes('unknown', 'accepted') })
 
-    let accepted = false
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('first')
-    })
-    expect(accepted).toBe(true)
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('second')
-    })
-    expect(accepted).toBe(true)
-    // No paste preceded the ambiguous send, so no healing Ctrl+U hits the wire.
-    expect(client.calls).toHaveLength(0)
+    await expect(chat.send('first')).resolves.toBe(true)
+    await expect(chat.send('second')).resolves.toBe(true)
+    expect(chat.client.sendRequest).not.toHaveBeenCalled()
   })
 
   it('retains the stale marker when a rejected healing clear blocks text-only send', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(true), // image paste accepted
-      sendResult(false), // first healing Ctrl+U rejected
-      sendResult(true) // retry healing Ctrl+U accepted
-    ])
-    const baseSend = vi.fn().mockResolvedValueOnce('rejected').mockResolvedValueOnce('accepted')
-    mount(baseArgs({ client: client as unknown as RpcClient, baseSend }))
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    await act(async () => {
-      await hook!.sendNativeChat('hi')
-    })
-    expect(hook!.attachments).toHaveLength(1)
+    const baseSend = outcomes('rejected', 'accepted')
+    const chat = mount([...upload(), SENT, SENT, SEND_REJECTED, SENT], { baseSend })
+    await chat.attach()
+    await chat.send('hi')
+    expect(chat.hook.current.attachments).toHaveLength(1)
+    await chat.remove('img-1')
 
-    await act(async () => {
-      hook!.removeAttachment('img-1')
-    })
-    let accepted = true
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi again')
-    })
-    expect(accepted).toBe(false)
+    await expect(chat.send('hi again')).resolves.toBe(false)
     expect(baseSend).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi again')
-    })
-    expect(accepted).toBe(true)
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    expect(sendCalls).toHaveLength(4)
-    expect(sendCalls[2]?.params).toMatchObject({ text: '\x15', enter: false })
-    expect(sendCalls[3]?.params).toMatchObject({ text: '\x15', enter: false })
+    await expect(chat.send('hi again')).resolves.toBe(true)
+    expect(chat.writes()).toHaveLength(4)
+    expect(chat.writes().slice(2)).toMatchObject([CTRL_U, CTRL_U])
     expect(baseSend).toHaveBeenNthCalledWith(1, ...textSend('hi', ['file:///a.jpg']))
     expect(baseSend).toHaveBeenNthCalledWith(2, ...textSend('hi again'))
   })
 
   it('does not reroute text when the active terminal changes during a healing clear', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    let releaseClear: ((response: RpcResponse) => void) | null = null
-    const deferredClear = new Promise<RpcResponse>((resolve) => {
-      releaseClear = resolve
-    })
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true),
-      sendResult(true),
-      deferredClear
-    ])
-    const baseSend = vi.fn().mockResolvedValueOnce('rejected')
+    const heldClear = deferredPromise<RpcResponse>()
     const activeHandleRef = { current: 'term-1' }
-    mount(baseArgs({ client: client as unknown as RpcClient, activeHandleRef, baseSend }))
-    await act(async () => {
-      await hook!.attachImage('library')
+    const chat = mount([...upload(), SENT, SENT], {
+      activeHandleRef,
+      baseSend: outcomes('rejected')
     })
-    await act(async () => {
-      await hook!.sendNativeChat('hi')
-    })
-    await act(async () => {
-      hook!.removeAttachment('img-1')
-    })
+    await chat.attach()
+    await chat.send('hi')
+    await chat.remove('img-1')
+    chat.client.sendRequest.mockImplementationOnce(() => heldClear.promise)
 
-    let retry: Promise<boolean> | null = null
-    await act(async () => {
-      retry = hook!.sendNativeChat('hi again')
-      await Promise.resolve()
-    })
+    const retry = await startUntilParked(
+      () => chat.hook.current.sendNativeChat('hi again'),
+      () => chat.writes().length === 3
+    )
     activeHandleRef.current = 'term-2'
-    let accepted = true
     await act(async () => {
-      releaseClear!(sendResult(true))
-      accepted = await retry!
+      heldClear.resolve(SENT)
+      await expect(retry.result).resolves.toBe(false)
     })
 
-    expect(accepted).toBe(false)
-    expect(baseSend).toHaveBeenCalledTimes(1)
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    expect(sendCalls[2]?.params).toMatchObject({ terminal: 'term-1', text: '\x15', enter: false })
+    expect(chat.baseSend).toHaveBeenCalledTimes(1)
+    expect(chat.writes()[2]).toMatchObject({ terminal: 'term-1', ...CTRL_U })
   })
 
   it('defers the heal instead of burning a rejected clear while the lease is closed', async () => {
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    const client = makeClient([
-      methodNotFound('start'),
-      ok('save', '/tmp/a.png'),
-      sendResult(true), // Ctrl+U clear
-      sendResult(true), // image paste accepted
-      sendResult(true) // the heal, once the lease is back
-    ])
-    const baseSend = vi.fn().mockResolvedValueOnce('rejected').mockResolvedValueOnce('accepted')
-    const onSendError = vi.fn()
-    const args = baseArgs({ client: client as unknown as RpcClient, baseSend, onSendError })
-    mount(args)
-    await act(async () => {
-      await hook!.attachImage('library')
+    const chat = mount([...upload(), SENT, SENT, SENT], {
+      baseSend: outcomes('rejected', 'accepted')
     })
-    await act(async () => {
-      await hook!.sendNativeChat('hi')
-    })
-    await act(async () => {
-      hook!.removeAttachment('img-1')
-    })
+    await chat.attach()
+    await chat.send('hi')
+    await chat.remove('img-1')
 
-    // Lease lost: the heal is a terminal.send too, so it must not be attempted.
-    update({ ...args, enabled: false })
-    let accepted = true
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi again')
-    })
-    expect(accepted).toBe(false)
-    expect(onSendError).toHaveBeenLastCalledWith('Message not sent (disconnected)')
-    expect(client.calls.filter((c) => c.method === 'terminal.send')).toHaveLength(2)
+    // The heal is a terminal.send too, so it must not be attempted without the lease.
+    chat.hook.rerender({ ...chat.args, enabled: false })
+    await expect(chat.send('hi again')).resolves.toBe(false)
+    expect(chat.onSendError).toHaveBeenLastCalledWith('Message not sent (disconnected)')
+    expect(chat.writes()).toHaveLength(2)
 
-    update({ ...args, enabled: true })
-    await act(async () => {
-      accepted = await hook!.sendNativeChat('hi again')
-    })
-    expect(accepted).toBe(true)
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    expect(sendCalls).toHaveLength(3)
-    expect(sendCalls[2]?.params).toMatchObject({ text: '\x15', enter: false })
+    chat.hook.rerender({ ...chat.args, enabled: true })
+    await expect(chat.send('hi again')).resolves.toBe(true)
+    expect(chat.writes()).toHaveLength(3)
+    expect(chat.writes()[2]).toMatchObject(CTRL_U)
   })
 
   it('heals rejected image submits independently across terminals', async () => {
-    pick
-      .mockResolvedValueOnce([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-      .mockResolvedValueOnce([{ base64: 'BBBB', uri: 'file:///b.jpg' }])
-    const client = makeClient([
-      methodNotFound('start-a'),
-      ok('save-a', '/tmp/a.png'),
-      sendResult(true),
-      sendResult(true),
-      methodNotFound('start-b'),
-      ok('save-b', '/tmp/b.png'),
-      sendResult(true),
-      sendResult(true),
-      sendResult(true),
-      sendResult(true)
-    ])
-    const baseSend = vi
-      .fn()
-      .mockResolvedValueOnce('rejected')
-      .mockResolvedValueOnce('rejected')
-      .mockResolvedValueOnce('accepted')
-      .mockResolvedValueOnce('accepted')
+    pick.mockResolvedValueOnce([IMAGE_A]).mockResolvedValueOnce([IMAGE_B])
     const activeHandleRef = { current: 'term-1' }
-    const args = baseArgs({ client: client as unknown as RpcClient, activeHandleRef, baseSend })
-    mount(args)
-    await act(async () => {
-      await hook!.attachImage('library')
+    const baseSend = outcomes('rejected', 'rejected', 'accepted', 'accepted')
+    const chat = mount([...upload(), SENT, SENT, ...upload('/tmp/b.png'), SENT, SENT, SENT, SENT], {
+      activeHandleRef,
+      baseSend
     })
-    await act(async () => {
-      await hook!.sendNativeChat('first')
-    })
+    const showSecondTab = () => {
+      activeHandleRef.current = 'term-2'
+      chat.hook.rerender({ ...chat.args, scopeKey: SCOPE_B })
+    }
+    const showFirstTab = () => {
+      activeHandleRef.current = 'term-1'
+      chat.hook.rerender(chat.args)
+    }
+    await chat.attach()
+    await chat.send('first')
+    showSecondTab()
+    await chat.attach()
+    await chat.send('second')
+    await chat.remove('img-2')
 
-    activeHandleRef.current = 'term-2'
-    update({ ...args, scopeKey: SCOPE_B })
-    await act(async () => {
-      await hook!.attachImage('library')
-    })
-    await act(async () => {
-      await hook!.sendNativeChat('second')
-    })
-    await act(async () => {
-      hook!.removeAttachment('img-2')
-    })
+    showFirstTab()
+    await chat.remove('img-1')
+    await expect(chat.send('retry first')).resolves.toBe(true)
+    showSecondTab()
+    await expect(chat.send('retry second')).resolves.toBe(true)
 
-    activeHandleRef.current = 'term-1'
-    update(args)
-    await act(async () => {
-      hook!.removeAttachment('img-1')
-    })
-    await act(async () => {
-      expect(await hook!.sendNativeChat('retry first')).toBe(true)
-    })
-
-    activeHandleRef.current = 'term-2'
-    update({ ...args, scopeKey: SCOPE_B })
-    await act(async () => {
-      expect(await hook!.sendNativeChat('retry second')).toBe(true)
-    })
-
-    const sendCalls = client.calls.filter((c) => c.method === 'terminal.send')
-    expect(sendCalls.slice(4).map((call) => call.params)).toMatchObject([
-      { terminal: 'term-1', text: '\x15', enter: false },
-      { terminal: 'term-2', text: '\x15', enter: false }
+    expect(chat.writes().slice(4)).toMatchObject([
+      { terminal: 'term-1', ...CTRL_U },
+      { terminal: 'term-2', ...CTRL_U }
     ])
     expect(baseSend).toHaveBeenCalledTimes(4)
   })
 
   it('reports a disconnected attach failure via the live connection state', async () => {
-    const client = makeClient([])
+    const connection = deferredPromise<string | null>()
+    const getConnectionId = vi.fn(() => connection.promise)
     const showToast = vi.fn()
-    let failUpload: ((error: Error) => void) | null = null
-    const args = baseArgs({
-      client: client as unknown as RpcClient,
-      showToast,
-      getActiveWorktreeConnectionId: () =>
-        new Promise<string | null>((_resolve, reject) => {
-          failUpload = reject
-        })
-    })
-    mount(args)
-    pick.mockResolvedValue([{ base64: 'AAAA', uri: 'file:///a.jpg' }])
-    let attach: Promise<void> | null = null
+    const chat = mount([], { showToast, getActiveWorktreeConnectionId: getConnectionId })
+    const attach = await startUntilParked(
+      () => chat.hook.current.attachImage('library'),
+      () => getConnectionId.mock.calls.length > 0
+    )
+    // The closure captured 'connected' at call time; only a live read can toast accurately.
+    chat.hook.rerender({ ...chat.args, connState: 'connecting' })
     await act(async () => {
-      attach = hook!.attachImage('library')
-      for (let i = 0; i < 50 && !failUpload; i++) {
-        await Promise.resolve()
-      }
-    })
-    expect(failUpload).not.toBeNull()
-    // The connection drops mid-upload, then the in-flight RPC fails. The closure
-    // captured 'connected' at call time — only a live read can toast accurately.
-    update({ ...args, connState: 'connecting' })
-    await act(async () => {
-      failUpload!(new Error('socket closed'))
-      await attach
+      connection.reject(new Error('socket closed'))
+      await attach.result
     })
     expect(showToast).toHaveBeenCalledWith('Attach failed (disconnected)', 1500)
   })

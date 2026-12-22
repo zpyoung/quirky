@@ -3,7 +3,7 @@ import { getDefaultWorkspaceSession } from '../../../shared/constants'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { collectDependentStateBlockers } from './ssh-target-quirkyd-dependents'
 import { emptyDependentStateStore } from './ssh-target-quirkyd-dependents-fixture'
-import { quirkydTargetBlockerMessage } from './ssh-target-quirkyd-claims'
+import { quirkydTargetBlockerMessage } from './ssh-target-quirkyd-blockers'
 
 const HOST: ExecutionHostId = 'ssh:ssh-1'
 
@@ -65,7 +65,6 @@ describe('client state that still references an SSH target', () => {
     expect(blockers).toEqual([
       {
         code: 'quirkyd_migration_dependent_state',
-        category: 'client-owned-state',
         dependencies: [
           {
             kind: 'workspace-session',
@@ -147,7 +146,6 @@ describe('client state that still references an SSH target', () => {
     expect(blockers).toEqual([
       {
         code: 'quirkyd_migration_dependency_unverifiable',
-        category: 'live-or-unverifiable',
         sources: ['automation', 'worktree-metadata']
       }
     ])

@@ -1,5 +1,14 @@
+import {
+  calledMethods,
+  queuedReplies,
+  rpcError,
+  rpcOk,
+  sessionRequest,
+  sessionMocks as mocks,
+  snapshotReply,
+  type RuntimeCallMock
+} from './web-runtime-session-module-mocks-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as TrackingDecisions from './web-session-tabs-sync/tracking-decisions'
 import type * as RuntimeRpcClient from './runtime-rpc-client'
 import {
   activateWebRuntimeSessionTab,
@@ -33,86 +42,30 @@ import {
   SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY
 } from '../../../shared/session-tabs-runtime-capabilities'
 
-const mocks = vi.hoisted(() => ({
-  getState: vi.fn(),
-  setState: vi.fn(),
-  subscribe: vi.fn(),
-  setActiveWorktree: vi.fn(),
-  createBrowserTab: vi.fn(),
-  closeEmptyGroup: vi.fn(),
-  moveUnifiedTabToGroup: vi.fn(),
-  setRemoteBrowserPageHandle: vi.fn(),
-  focusBrowserTabInWorktree: vi.fn(),
-  applyWebSessionTabsSnapshot: vi.fn(),
-  decideWebSessionTabsSnapshot: vi.fn(() => ({ apply: true, settlesHostMirror: true })),
-  getWebSessionTabsTrackingGeneration: vi.fn(() => 0),
-  acceptReplayedWebSessionTabsSnapshot: vi.fn(),
-  resolveHostSessionTabIdForWebSessionTab: vi.fn(),
-  trackTerminalPaneSplit: vi.fn(),
-  deliverLaunchPromptToAgentTab: vi.fn(),
-  seedNativeChatLaunchDraftForAgentTab: vi.fn(),
-  hasMaterializedWebRuntimeBrowserPage: vi.fn(),
-  supportsCapability: vi.fn()
-}))
-
-vi.mock('../store', () => ({
-  useAppStore: {
-    getState: mocks.getState,
-    setState: mocks.setState,
-    subscribe: mocks.subscribe
-  }
-}))
+const supportsCapability = vi.hoisted(() => vi.fn())
 
 vi.mock('./runtime-rpc-client', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcClient>()),
-  runtimeEnvironmentSupportsCapability: mocks.supportsCapability
+  runtimeEnvironmentSupportsCapability: supportsCapability
 }))
 
-vi.mock('./web-session-tabs-sync/tracking-lifecycle', () => ({
-  acceptReplayedWebSessionTabsSnapshot: mocks.acceptReplayedWebSessionTabsSnapshot,
-  getWebSessionTabsTrackingGeneration: mocks.getWebSessionTabsTrackingGeneration
-}))
-vi.mock('./web-session-tabs-sync/snapshot-api', () => ({
-  applyWebSessionTabsSnapshot: mocks.applyWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/tracking-decisions', async (importOriginal) => ({
-  ...(await importOriginal<typeof TrackingDecisions>()),
-  decideWebSessionTabsSnapshot: mocks.decideWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/store-patch', () => ({
-  applyWebSessionTabsStorePatch: (buildPatch: (state: unknown) => unknown) => {
-    mocks.setState(buildPatch)
-    // The production caller invokes the returned settle receipt.
-    return () => {}
-  }
-}))
-vi.mock('./web-session-tabs-sync/tracking-mappings', () => ({
-  resolveHostSessionTabIdForWebSessionTab: mocks.resolveHostSessionTabIdForWebSessionTab
-}))
+const OWNER = { environmentId: ENVIRONMENT_ID }
+const WORKTREE = `id:${WORKTREE_ID}`
+const HOST_TAB = 'host-browser-unified'
+const LIFECYCLE = {
+  reason: 'pty-exit' as const,
+  publicationEpoch: 'epoch-1',
+  terminalHandle: 'term-1'
+}
 
-vi.mock('@/lib/agent-launch-prompt-delivery', () => ({
-  deliverLaunchPromptToAgentTab: mocks.deliverLaunchPromptToAgentTab,
-  seedNativeChatLaunchDraftForAgentTab: mocks.seedNativeChatLaunchDraftForAgentTab
-}))
-
-vi.mock('./web-runtime-browser-materialization', () => ({
-  hasMaterializedWebRuntimeBrowserPage: mocks.hasMaterializedWebRuntimeBrowserPage
-}))
-
-afterEach(() => {
-  resetWebSessionCloseIntentForTests()
-  resetWebSessionCloseReplaysForTests()
-})
-
-describe('web runtime session tab actions', () => {
+function useSessionTabStore(): void {
   beforeEach(() => {
+    vi.resetAllMocks()
     vi.stubGlobal('__QUIRKY_WEB_CLIENT__', true)
-    mocks.supportsCapability.mockReset().mockResolvedValue(false)
+    supportsCapability.mockResolvedValue(false)
     const intents = createPairedTerminalTabCloseIntentTestStore()
     mocks.getState.mockImplementation(() => ({
-      settings: {
-        activeRuntimeEnvironmentId: ENVIRONMENT_ID
-      },
+      settings: { activeRuntimeEnvironmentId: ENVIRONMENT_ID },
       tabsByWorktree: {},
       terminalLayoutsByTabId: {},
       activeTabIdByWorktree: {},
@@ -122,96 +75,98 @@ describe('web runtime session tab actions', () => {
     }))
     mocks.resolveHostSessionTabIdForWebSessionTab.mockImplementation(
       (_state, args: { tabId: string }) =>
-        args.tabId === 'local-browser-unified' ? 'host-browser-unified' : null
+        args.tabId === 'local-browser-unified' ? HOST_TAB : null
     )
     // Store patches must run their updater so snapshot reconciliation is observable.
     mocks.setState.mockImplementation((updater: (state: unknown) => unknown) => {
-      updater({
-        state: 'before',
-        activeWorktreeId: WORKTREE_ID
-      })
+      updater({ state: 'before', activeWorktreeId: WORKTREE_ID })
     })
     mocks.applyWebSessionTabsSnapshot.mockReturnValue({ state: 'after' })
   })
 
   afterEach(() => {
     resetWebSessionFocusIntentForTests()
+    resetWebSessionCloseIntentForTests()
+    resetWebSessionCloseReplaysForTests()
     vi.unstubAllGlobals()
-    vi.clearAllMocks()
   })
+}
+
+function bridge(call: RuntimeCallMock): RuntimeCallMock {
+  stubRuntimeEnvironmentBridge({ call })
+  return call
+}
+
+/** The host answers the close with `reply`, then lists an empty session. */
+function closeAnswered(reply: unknown): RuntimeCallMock {
+  return bridge(queuedReplies(reply, snapshotReply()))
+}
+
+function closeTab(
+  overrides: Partial<Parameters<typeof closeWebRuntimeSessionTab>[0]> = {}
+): ReturnType<typeof closeWebRuntimeSessionTab> {
+  return closeWebRuntimeSessionTab({
+    worktreeId: WORKTREE_ID,
+    tabId: 'local-browser-unified',
+    reason: 'user',
+    ...overrides
+  })
+}
+
+function isHidden(hostTabId = HOST_TAB, at = Date.now()): boolean {
+  return isWebSessionCloseIntentPending(OWNER, WORKTREE_ID, hostTabId, at)
+}
+
+function takeDueReplays() {
+  return takeDueWebSessionCloseReplays(INTENTS, ENVIRONMENT_ID, WORKTREE_ID, new Set([HOST_TAB]))
+}
+
+function expectAuthorityRestored(): void {
+  expect(mocks.acceptReplayedWebSessionTabsSnapshot).toHaveBeenCalledWith(
+    ENVIRONMENT_ID,
+    WORKTREE_ID
+  )
+}
+
+function focusIntent() {
+  return peekWebSessionFocusIntent(OWNER, WORKTREE_ID)
+}
+
+describe('web runtime session tab actions', () => {
+  useSessionTabStore()
 
   it('maps mirrored local browser unified ids for activate and close', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'activate',
-        ok: true,
-        result: {}
-      })
-      .mockResolvedValueOnce({
-        id: 'close',
-        ok: true,
-        result: {}
-      })
-      .mockResolvedValueOnce({
-        id: 'list',
-        ok: true,
-        result: makeSnapshot()
-      })
-
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    const runtimeCall = bridge(queuedReplies(rpcOk(), rpcOk(), snapshotReply()))
 
     await expect(
-      activateWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified'
-      })
+      activateWebRuntimeSessionTab({ worktreeId: WORKTREE_ID, tabId: 'local-browser-unified' })
     ).resolves.toBe(true)
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'user'
-      })
-    ).resolves.toBe('applied')
+    await expect(closeTab()).resolves.toBe('applied')
 
-    expect(runtimeCall).toHaveBeenNthCalledWith(1, {
-      selector: ENVIRONMENT_ID,
-      method: 'session.tabs.activate',
-      params: {
-        worktree: `id:${WORKTREE_ID}`,
-        tabId: 'host-browser-unified',
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      1,
+      sessionRequest('session.tabs.activate', {
+        worktree: WORKTREE,
+        tabId: HOST_TAB,
         notifyClients: false,
         navigation: 'caller',
         intent: 'user'
-      },
-      timeoutMs: 15_000
-    })
-    expect(runtimeCall).toHaveBeenNthCalledWith(2, {
-      selector: ENVIRONMENT_ID,
-      method: 'session.tabs.close',
-      params: {
-        worktree: `id:${WORKTREE_ID}`,
-        tabId: 'host-browser-unified',
-        reason: 'user'
-      },
-      timeoutMs: 15_000
-    })
-    expect(runtimeCall).toHaveBeenNthCalledWith(3, {
-      selector: ENVIRONMENT_ID,
-      method: 'session.tabs.list',
-      params: {
-        worktree: `id:${WORKTREE_ID}`
-      },
-      timeoutMs: 15_000
-    })
+      })
+    )
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      2,
+      sessionRequest('session.tabs.close', { worktree: WORKTREE, tabId: HOST_TAB, reason: 'user' })
+    )
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      3,
+      sessionRequest('session.tabs.list', { worktree: WORKTREE })
+    )
     expect(mocks.applyWebSessionTabsSnapshot).toHaveBeenCalled()
   })
 
   it('carries the picked split pane and the visible tab guard to the owner and focus intent', async () => {
     mocks.resolveHostSessionTabIdForWebSessionTab.mockReturnValue('host-terminal')
-    const runtimeCall = vi.fn().mockResolvedValue({ id: 'activate', ok: true, result: {} })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    const runtimeCall = bridge(vi.fn().mockResolvedValue(rpcOk()))
 
     await activateWebRuntimeSessionTab({
       worktreeId: WORKTREE_ID,
@@ -226,7 +181,7 @@ describe('web runtime session tab actions', () => {
         params: expect.objectContaining({ tabId: 'host-terminal', leafId: 'leaf-b' })
       })
     )
-    expect(peekWebSessionFocusIntent({ environmentId: ENVIRONMENT_ID }, WORKTREE_ID)).toEqual({
+    expect(focusIntent()).toEqual({
       hostTabId: 'host-terminal',
       leafId: 'leaf-b',
       expectedCurrentLocalTabId: 'unified-local-terminal'
@@ -236,10 +191,9 @@ describe('web runtime session tab actions', () => {
   it('supersedes browser focus intent when a terminal is activated next', async () => {
     mocks.resolveHostSessionTabIdForWebSessionTab.mockImplementation(
       (_state, args: { tabId: string }) =>
-        args.tabId === 'local-browser-unified' ? 'host-browser-unified' : 'host-terminal'
+        args.tabId === 'local-browser-unified' ? HOST_TAB : 'host-terminal'
     )
-    const runtimeCall = vi.fn().mockResolvedValue({ id: 'activate', ok: true, result: {} })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    bridge(vi.fn().mockResolvedValue(rpcOk()))
 
     await activateWebRuntimeSessionTab({
       worktreeId: WORKTREE_ID,
@@ -247,85 +201,38 @@ describe('web runtime session tab actions', () => {
     })
     await activateWebRuntimeSessionTab({ worktreeId: WORKTREE_ID, tabId: 'local-terminal' })
 
-    expect(peekWebSessionFocusIntent({ environmentId: ENVIRONMENT_ID }, WORKTREE_ID)).toEqual({
-      hostTabId: 'host-terminal'
-    })
+    expect(focusIntent()).toEqual({ hostTabId: 'host-terminal' })
   })
 
   it('sends lifecycle and explicit user close reasons on the wire', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({ id: 'close-1', ok: true, result: {} })
-      .mockResolvedValueOnce({ id: 'list-1', ok: true, result: makeSnapshot() })
-      .mockResolvedValueOnce({ id: 'close-2', ok: true, result: {} })
-      .mockResolvedValueOnce({ id: 'list-2', ok: true, result: makeSnapshot() })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    const runtimeCall = bridge(queuedReplies(rpcOk(), snapshotReply(), rpcOk(), snapshotReply()))
 
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'pty-exit',
-        publicationEpoch: 'epoch-1',
-        terminalHandle: 'term-1'
-      })
-    ).resolves.toBe('applied')
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'user'
-      })
-    ).resolves.toBe('applied')
+    await expect(closeTab(LIFECYCLE)).resolves.toBe('applied')
+    await expect(closeTab()).resolves.toBe('applied')
 
-    expect(runtimeCall).toHaveBeenNthCalledWith(1, {
-      selector: ENVIRONMENT_ID,
-      method: 'session.tabs.closeLifecycle',
-      params: {
-        worktree: `id:${WORKTREE_ID}`,
-        tabId: 'host-browser-unified',
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      1,
+      sessionRequest('session.tabs.closeLifecycle', {
+        worktree: WORKTREE,
+        tabId: HOST_TAB,
         reason: 'pty-exit',
         publicationEpoch: 'epoch-1',
         terminal: 'term-1'
-      },
-      timeoutMs: 15_000
-    })
-    expect(runtimeCall).toHaveBeenNthCalledWith(3, {
-      selector: ENVIRONMENT_ID,
-      method: 'session.tabs.close',
-      params: {
-        worktree: `id:${WORKTREE_ID}`,
-        tabId: 'host-browser-unified',
-        reason: 'user'
-      },
-      timeoutMs: 15_000
-    })
+      })
+    )
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      3,
+      sessionRequest('session.tabs.close', { worktree: WORKTREE, tabId: HOST_TAB, reason: 'user' })
+    )
   })
 
   it('suppresses lifecycle closes when terminal-incarnation evidence is missing', async () => {
-    const runtimeCall = vi.fn().mockResolvedValueOnce({
-      id: 'list',
-      ok: true,
-      result: makeSnapshot()
-    })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    const runtimeCall = bridge(queuedReplies(snapshotReply()))
 
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'pty-exit'
-      })
-    ).resolves.toBe('failed')
+    await expect(closeTab({ reason: 'pty-exit' })).resolves.toBe('failed')
 
-    expect(runtimeCall).toHaveBeenCalledTimes(1)
-    expect(runtimeCall).toHaveBeenCalledWith(
-      expect.objectContaining({ method: 'session.tabs.list' })
-    )
-    expect(mocks.acceptReplayedWebSessionTabsSnapshot).toHaveBeenCalledWith(
-      ENVIRONMENT_ID,
-      WORKTREE_ID
-    )
+    expect(calledMethods(runtimeCall)).toEqual(['session.tabs.list'])
+    expectAuthorityRestored()
   })
 
   // Why this distinction is load-bearing: a close that reports 'unknown-tab' lets the client
@@ -333,59 +240,25 @@ describe('web runtime session tab actions', () => {
   // tabs a reachable host still holds.
   // Note: 'selector_not_found' is a transient scan cache miss during worktree discovery, not
   // definitive absence proof, so it classifies as 'failed' and must not drop TTL eviction.
-  it.each([
-    ['tab_not_found', 'unknown-tab'],
-    ['selector_not_found', 'failed'],
-    ['terminal_tab_not_found', 'unknown-tab'],
-    ['runtime_rpc_timeout', 'failed']
-  ])('classifies a %s close refusal as %s', async (code, outcome) => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({ id: 'close', ok: false, error: { code, message: code } })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
-
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'user'
-      })
-    ).resolves.toBe(outcome)
-  })
-
   // #9194: a host can answer tab_not_found and still keep republishing the surface. The close
   // intent is what hides the mirror, so letting it age out handed the user back a phantom pane
   // whose handle is already gone -- and closing it again just restarted the same TTL loop.
-  // 'selector_not_found' is transient, so it does not become durable and its suppression expires.
   it.each([
-    ['tab_not_found', true],
-    ['selector_not_found', false],
-    ['terminal_tab_not_found', true],
-    ['runtime_rpc_timeout', false]
-  ])('keeps a %s close suppressed past the close-intent TTL: %s', async (code, stillPending) => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({ id: 'close', ok: false, error: { code, message: code } })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    ['tab_not_found', 'unknown-tab', true],
+    ['selector_not_found', 'failed', false],
+    ['terminal_tab_not_found', 'unknown-tab', true],
+    ['runtime_rpc_timeout', 'failed', false]
+  ])(
+    'classifies a %s close refusal as %s, suppressed past the close-intent TTL: %s',
+    async (code, outcome, stillPending) => {
+      closeAnswered(rpcError(code))
 
-    await closeWebRuntimeSessionTab({
-      worktreeId: WORKTREE_ID,
-      tabId: 'local-browser-unified',
-      reason: 'user'
-    })
+      await expect(closeTab()).resolves.toBe(outcome)
 
-    const hostTabId = toHostSessionTabId('local-browser-unified')
-    expect(
-      isWebSessionCloseIntentPending(
-        { environmentId: ENVIRONMENT_ID },
-        WORKTREE_ID,
-        hostTabId,
-        Date.now() + 60_000
-      )
-    ).toBe(stillPending)
-  })
+      const hostTabId = toHostSessionTabId('local-browser-unified')
+      expect(isHidden(hostTabId, Date.now() + 60_000)).toBe(stillPending)
+    }
+  )
 
   // #9194, slow host: the close RPC can answer `tab_not_found` at any point up to its own timeout,
   // and a host that still republishes the surface keeps querying the intent in the meantime. That
@@ -395,149 +268,74 @@ describe('web runtime session tab actions', () => {
     const startedAt = 1_700_000_000_000
     let clock = startedAt
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock)
-    const owner = { environmentId: ENVIRONMENT_ID }
-    const hostTabIds = [toHostSessionTabId('local-browser-unified'), 'host-browser-unified']
+    const hostTabIds = [toHostSessionTabId('local-browser-unified'), HOST_TAB]
     let pendingWhileHostRepublished: boolean[] = []
     try {
-      const runtimeCall = vi
-        .fn()
-        .mockImplementationOnce(() => {
-          clock = startedAt + WEB_SESSION_TAB_RPC_TIMEOUT_MS - 1
-          pendingWhileHostRepublished = hostTabIds.map((hostTabId) =>
-            isWebSessionCloseIntentPending(owner, WORKTREE_ID, hostTabId, clock)
-          )
-          return Promise.resolve({
-            id: 'close',
-            ok: false,
-            error: { code: 'tab_not_found', message: 'tab_not_found' }
+      bridge(
+        queuedReplies()
+          .mockImplementationOnce(() => {
+            clock = startedAt + WEB_SESSION_TAB_RPC_TIMEOUT_MS - 1
+            pendingWhileHostRepublished = hostTabIds.map((hostTabId) => isHidden(hostTabId, clock))
+            return Promise.resolve(rpcError('tab_not_found'))
           })
-        })
-        .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-      stubRuntimeEnvironmentBridge({ call: runtimeCall })
+          .mockResolvedValueOnce(snapshotReply())
+      )
 
-      await expect(
-        closeWebRuntimeSessionTab({
-          worktreeId: WORKTREE_ID,
-          tabId: 'local-browser-unified',
-          reason: 'user'
-        })
-      ).resolves.toBe('unknown-tab')
+      await expect(closeTab()).resolves.toBe('unknown-tab')
 
       expect(pendingWhileHostRepublished).toEqual([true, true])
-      expect(
-        hostTabIds.map((hostTabId) =>
-          isWebSessionCloseIntentPending(owner, WORKTREE_ID, hostTabId, clock + 60_000)
-        )
-      ).toEqual([true, true])
+      expect(hostTabIds.map((hostTabId) => isHidden(hostTabId, clock + 60_000))).toEqual([
+        true,
+        true
+      ])
     } finally {
       nowSpy.mockRestore()
     }
   })
 
   it('fails closed when reconnect routes a lifecycle close to an older host', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'close',
-        ok: false,
-        error: {
-          code: 'method_not_found',
-          message: 'Unknown method: session.tabs.closeLifecycle'
-        }
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    const runtimeCall = closeAnswered(
+      rpcError('method_not_found', 'Unknown method: session.tabs.closeLifecycle')
+    )
 
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'pty-exit',
-        publicationEpoch: 'epoch-1',
-        terminalHandle: 'term-1'
-      })
-    ).resolves.toBe('failed')
+    await expect(closeTab(LIFECYCLE)).resolves.toBe('failed')
 
     expect(runtimeCall).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({ method: 'session.tabs.closeLifecycle' })
     )
-    expect(runtimeCall).not.toHaveBeenCalledWith(
-      expect.objectContaining({ method: 'session.tabs.close' })
-    )
-    expect(mocks.acceptReplayedWebSessionTabsSnapshot).toHaveBeenCalledWith(
-      ENVIRONMENT_ID,
-      WORKTREE_ID
-    )
-    expect(
-      isWebSessionCloseIntentPending(
-        { environmentId: ENVIRONMENT_ID },
-        WORKTREE_ID,
-        'host-browser-unified',
-        Date.now()
-      )
-    ).toBe(false)
+    expect(calledMethods(runtimeCall)).not.toContain('session.tabs.close')
+    expectAuthorityRestored()
+    expect(isHidden()).toBe(false)
   })
 
   it('restores reconciliation authority when the host refuses a lifecycle close', async () => {
     const authoritative = makeSnapshot()
     authoritative.snapshotVersion = 6
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'close',
-        ok: true,
-        result: { closed: true, refused: true, snapshotRepublished: true }
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: authoritative })
-
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
-
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'pty-exit',
-        publicationEpoch: 'epoch-1',
-        terminalHandle: 'term-1'
-      })
-    ).resolves.toBe('applied')
-
-    expect(
-      isWebSessionCloseIntentPending(
-        { environmentId: ENVIRONMENT_ID },
-        WORKTREE_ID,
-        'host-browser-unified',
-        Date.now()
+    bridge(
+      queuedReplies(
+        rpcOk({ closed: true, refused: true, snapshotRepublished: true }),
+        rpcOk(authoritative)
       )
-    ).toBe(false)
-    expect(mocks.acceptReplayedWebSessionTabsSnapshot).toHaveBeenCalledWith(
-      ENVIRONMENT_ID,
-      WORKTREE_ID
     )
+
+    await expect(closeTab(LIFECYCLE)).resolves.toBe('applied')
+
+    expect(isHidden()).toBe(false)
+    expectAuthorityRestored()
     expect(mocks.acceptReplayedWebSessionTabsSnapshot.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.applyWebSessionTabsSnapshot.mock.invocationCallOrder[0]!
     )
   })
 
   it('reports a republished stale-terminal refusal to the caller exactly like a real close', async () => {
-    const callFor = (result: unknown) => {
-      const runtimeCall = vi
-        .fn()
-        .mockResolvedValueOnce({ id: 'close', ok: true, result })
-        .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-      stubRuntimeEnvironmentBridge({ call: runtimeCall })
-      return closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'pty-exit',
-        publicationEpoch: 'epoch-1',
-        terminalHandle: 'term-1'
-      })
+    const closeWith = (result: unknown) => {
+      closeAnswered(rpcOk(result))
+      return closeTab(LIFECYCLE)
     }
 
-    const committed = await callFor({ closed: true })
-    const refused = await callFor({
+    const committed = await closeWith({ closed: true })
+    const refused = await closeWith({
       closed: true,
       refused: true,
       refusalReason: 'stale-terminal',
@@ -552,265 +350,97 @@ describe('web runtime session tab actions', () => {
     expect(refused).toBe(committed)
 
     // The un-hide that makes the tab come back.
-    expect(mocks.acceptReplayedWebSessionTabsSnapshot).toHaveBeenCalledWith(
-      ENVIRONMENT_ID,
-      WORKTREE_ID
-    )
-    expect(
-      isWebSessionCloseIntentPending(
-        { environmentId: ENVIRONMENT_ID },
-        WORKTREE_ID,
-        'host-browser-unified',
-        Date.now()
-      )
-    ).toBe(false)
+    expectAuthorityRestored()
+    expect(isHidden()).toBe(false)
   })
 
   it('keeps the close intent when a refused lifecycle close was not republished', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'close',
-        ok: true,
-        result: { closed: true, refused: true }
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
+    closeAnswered(rpcOk({ closed: true, refused: true }))
+    recordWebSessionCloseIntent(OWNER, WORKTREE_ID, 'other-host-tab', Date.now())
 
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    await expect(closeTab(LIFECYCLE)).resolves.toBe('applied')
 
-    recordWebSessionCloseIntent(
-      { environmentId: ENVIRONMENT_ID },
-      WORKTREE_ID,
-      'other-host-tab',
-      Date.now()
-    )
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'pty-exit',
-        publicationEpoch: 'epoch-1',
-        terminalHandle: 'term-1'
-      })
-    ).resolves.toBe('applied')
-
-    expect(
-      isWebSessionCloseIntentPending(
-        { environmentId: ENVIRONMENT_ID },
-        WORKTREE_ID,
-        'host-browser-unified',
-        Date.now()
-      )
-    ).toBe(true)
-    expect(
-      isWebSessionCloseIntentPending(
-        { environmentId: ENVIRONMENT_ID },
-        WORKTREE_ID,
-        'other-host-tab',
-        Date.now()
-      )
-    ).toBe(true)
+    expect(isHidden()).toBe(true)
+    expect(isHidden('other-host-tab')).toBe(true)
     expect(mocks.acceptReplayedWebSessionTabsSnapshot).not.toHaveBeenCalled()
   })
 
   // STA-6224: clearing on a dropped connection let the host's next snapshot re-add the tab.
   it('holds a user close the host never received and sends it again once reachable', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('socket hang up'))
-      .mockResolvedValueOnce({ id: 'close', ok: true, result: { closed: true } })
-      .mockResolvedValue({ id: 'list', ok: true, result: makeSnapshot() })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
-    const owner = { environmentId: ENVIRONMENT_ID }
+    const runtimeCall = bridge(
+      vi
+        .fn()
+        .mockRejectedValueOnce(new Error('socket hang up'))
+        .mockResolvedValueOnce(rpcOk({ closed: true }))
+        .mockResolvedValue(snapshotReply())
+    )
 
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'user'
-      })
-    ).resolves.toBe('failed')
+    await expect(closeTab()).resolves.toBe('failed')
 
     // Durable: a reconnect long after the RPC timeout must still not re-show it.
-    expect(
-      isWebSessionCloseIntentPending(
-        owner,
-        WORKTREE_ID,
-        'host-browser-unified',
-        Date.now() + 60_000
-      )
-    ).toBe(true)
-    const due = takeDueWebSessionCloseReplays(
-      INTENTS,
-      ENVIRONMENT_ID,
-      WORKTREE_ID,
-      new Set(['host-browser-unified'])
-    )
-    expect(due.map((replay) => replay.hostTabIds[0])).toEqual(['host-browser-unified'])
+    expect(isHidden(HOST_TAB, Date.now() + 60_000)).toBe(true)
+    const due = takeDueReplays()
+    expect(due.map((replay) => replay.hostTabIds[0])).toEqual([HOST_TAB])
 
     await replayWebSessionTabCloses(ENVIRONMENT_ID, due)
 
     const closeCalls = runtimeCall.mock.calls.filter(
-      ([request]: unknown[]) =>
-        typeof request === 'object' &&
-        request !== null &&
-        'method' in request &&
-        request.method === 'session.tabs.close'
+      ([request]) => request.method === 'session.tabs.close'
     )
     expect(closeCalls).toHaveLength(2)
-    expect(closeCalls[1]?.[0]).toMatchObject({
-      params: { tabId: 'host-browser-unified', reason: 'user' }
-    })
-    expect(
-      takeDueWebSessionCloseReplays(
-        INTENTS,
-        ENVIRONMENT_ID,
-        WORKTREE_ID,
-        new Set(['host-browser-unified'])
-      )
-    ).toEqual([])
+    expect(closeCalls[1]?.[0]).toMatchObject({ params: { tabId: HOST_TAB, reason: 'user' } })
+    expect(takeDueReplays()).toEqual([])
   })
 
-  // #30130 made a host's Disconnect answer calls locally; a tab closed then came back on reconnect.
-  it('holds a user close made while the host is disconnected', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'runtime.manualDisconnect',
-        ok: false,
-        error: {
-          code: 'runtime_manually_disconnected',
-          message: 'Runtime environment is manually disconnected.'
-        }
-      })
-      .mockResolvedValue({ id: 'close', ok: true, result: { closed: true } })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
-    const owner = { environmentId: ENVIRONMENT_ID }
-
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'user'
-      })
-    ).resolves.toBe('failed')
-
-    expect(
-      isWebSessionCloseIntentPending(
-        owner,
-        WORKTREE_ID,
-        'host-browser-unified',
-        Date.now() + 60_000
-      )
-    ).toBe(true)
-    expect(
-      takeDueWebSessionCloseReplays(
-        INTENTS,
-        ENVIRONMENT_ID,
-        WORKTREE_ID,
-        new Set(['host-browser-unified'])
-      ).map((replay) => replay.hostTabIds[0])
-    ).toEqual(['host-browser-unified'])
-  })
-
-  it('re-lists the worktree after holding a close so an idle host still gets the first replay', async () => {
-    vi.useFakeTimers()
-    try {
-      const runtimeCall = vi.fn().mockRejectedValue(new Error('socket hang up'))
-      stubRuntimeEnvironmentBridge({ call: runtimeCall })
-
-      await closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'user'
-      })
-      const callsAfterClose = runtimeCall.mock.calls.length
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      expect(
-        runtimeCall.mock.calls
-          .slice(callsAfterClose)
-          .some(
-            ([request]: unknown[]) =>
-              typeof request === 'object' &&
-              request !== null &&
-              'method' in request &&
-              request.method === 'session.tabs.list'
-          )
-      ).toBe(true)
-    } finally {
-      vi.useRealTimers()
+  it.each([
+    {
+      name: 'holding a close so an idle host still gets the first replay',
+      attempt: async (): Promise<unknown> => closeTab()
+    },
+    {
+      name: 'a failed replay so an idle host still gets the next attempt',
+      attempt: async (): Promise<unknown> => {
+        holdWebSessionCloseForReplay(INTENTS, OWNER, WORKTREE_ID, [HOST_TAB])
+        return replayWebSessionTabCloses(ENVIRONMENT_ID, takeDueReplays())
+      }
     }
-  })
-
-  it('re-lists the worktree after a failed replay so an idle host still gets the next attempt', async () => {
+  ])('re-lists the worktree after $name', async ({ attempt }) => {
     vi.useFakeTimers()
     try {
-      const runtimeCall = vi.fn().mockRejectedValue(new Error('socket hang up'))
-      stubRuntimeEnvironmentBridge({ call: runtimeCall })
-      const owner = { environmentId: ENVIRONMENT_ID }
-      holdWebSessionCloseForReplay(INTENTS, owner, WORKTREE_ID, ['host-browser-unified'])
+      const runtimeCall = bridge(vi.fn().mockRejectedValue(new Error('socket hang up')))
 
-      await replayWebSessionTabCloses(
-        ENVIRONMENT_ID,
-        takeDueWebSessionCloseReplays(
-          INTENTS,
-          ENVIRONMENT_ID,
-          WORKTREE_ID,
-          new Set(['host-browser-unified'])
-        )
-      )
-      const callsAfterReplay = runtimeCall.mock.calls.length
+      await attempt()
+      const callsBefore = runtimeCall.mock.calls.length
       await vi.advanceTimersByTimeAsync(5_000)
 
-      const relisted = runtimeCall.mock.calls
-        .slice(callsAfterReplay)
-        .some(
-          ([request]: unknown[]) =>
-            typeof request === 'object' &&
-            request !== null &&
-            'method' in request &&
-            request.method === 'session.tabs.list'
-        )
-      expect(relisted).toBe(true)
+      expect(calledMethods(runtimeCall).slice(callsBefore)).toContain('session.tabs.list')
     } finally {
       vi.useRealTimers()
     }
   })
 
   it.each([true, false])('replays pinned consent only to capable hosts (%s)', async (supported) => {
-    mocks.supportsCapability.mockImplementation(
+    supportsCapability.mockImplementation(
       async (_environmentId, capability) =>
         supported &&
         (capability === SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY ||
           capability === SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY)
     )
-    const runtimeCall = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('connection dropped before close'))
-      .mockResolvedValueOnce({ id: 'close', ok: true, result: { closed: true } })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
-    await closeWebRuntimeSessionTab({
-      worktreeId: WORKTREE_ID,
-      tabId: 'local-browser-unified',
-      reason: 'user',
-      force: true
-    })
-    const due = takeDueWebSessionCloseReplays(
-      INTENTS,
-      ENVIRONMENT_ID,
-      WORKTREE_ID,
-      new Set(['host-browser-unified'])
+    const runtimeCall = bridge(
+      queuedReplies()
+        .mockRejectedValueOnce(new Error('connection dropped before close'))
+        .mockResolvedValueOnce(rpcOk({ closed: true }))
+        .mockResolvedValueOnce(snapshotReply())
     )
-    await replayWebSessionTabCloses(ENVIRONMENT_ID, due)
+    await closeTab({ force: true })
+    await replayWebSessionTabCloses(ENVIRONMENT_ID, takeDueReplays())
     expect(runtimeCall).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
         method: 'session.tabs.close',
         params: {
           worktree: toRuntimeWorktreeSelector(WORKTREE_ID),
-          tabId: 'host-browser-unified',
+          tabId: HOST_TAB,
           ...(supported ? { reason: 'replay', force: true } : { reason: 'user' })
         }
       })
@@ -818,17 +448,11 @@ describe('web runtime session tab actions', () => {
   })
 
   it('never replays a held close to an environment re-paired since', async () => {
-    const runtimeCall = vi.fn()
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    const runtimeCall = bridge(vi.fn())
     replaceRuntimeEnvironmentRevisions([{ id: ENVIRONMENT_ID, createdAt: 0, pairingRevision: 1 }])
     const owner = { environmentId: ENVIRONMENT_ID, pairingRevision: 1 }
-    holdWebSessionCloseForReplay(INTENTS, owner, WORKTREE_ID, ['host-browser-unified'])
-    const due = takeDueWebSessionCloseReplays(
-      INTENTS,
-      ENVIRONMENT_ID,
-      WORKTREE_ID,
-      new Set(['host-browser-unified'])
-    )
+    holdWebSessionCloseForReplay(INTENTS, owner, WORKTREE_ID, [HOST_TAB])
+    const due = takeDueReplays()
     // Re-paired between the snapshot that made it due and the send.
     replaceRuntimeEnvironmentRevisions([{ id: ENVIRONMENT_ID, createdAt: 0, pairingRevision: 2 }])
 
@@ -844,49 +468,55 @@ describe('web runtime session tab actions', () => {
   })
 
   it('does not hold a lifecycle close the host never received', async () => {
-    stubRuntimeEnvironmentBridge({ call: vi.fn().mockRejectedValue(new Error('socket hang up')) })
+    bridge(vi.fn().mockRejectedValue(new Error('socket hang up')))
 
-    await closeWebRuntimeSessionTab({
-      worktreeId: WORKTREE_ID,
-      tabId: 'local-browser-unified',
-      reason: 'cleanup',
-      publicationEpoch: 'epoch-1',
-      terminalHandle: 'term-1'
-    })
+    await closeTab({ ...LIFECYCLE, reason: 'cleanup' })
 
-    expect(
-      takeDueWebSessionCloseReplays(
-        INTENTS,
-        ENVIRONMENT_ID,
-        WORKTREE_ID,
-        new Set(['host-browser-unified'])
-      )
-    ).toEqual([])
+    expect(takeDueReplays()).toEqual([])
   })
 
   it('clears an optimistic close intent when pairing CAS rejects the host call', async () => {
-    const runtimeCall = vi.fn().mockResolvedValue({
-      id: 'close-rejected',
-      ok: false,
-      error: { code: 'conflict', message: 'runtime_environment_replaced' }
-    })
-    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    bridge(vi.fn().mockResolvedValue(rpcError('conflict', 'runtime_environment_replaced')))
 
-    await expect(
-      closeWebRuntimeSessionTab({
-        worktreeId: WORKTREE_ID,
-        tabId: 'local-browser-unified',
-        reason: 'user'
-      })
-    ).resolves.toBe('failed')
+    await expect(closeTab()).resolves.toBe('failed')
 
-    expect(
-      isWebSessionCloseIntentPending(
-        { environmentId: ENVIRONMENT_ID },
-        WORKTREE_ID,
-        'host-browser-unified',
-        Date.now()
-      )
-    ).toBe(false)
+    expect(isHidden()).toBe(false)
   })
+})
+
+// Pins which close failures keep the user's close for replay (round-2 S5), so a dropped code is deliberate.
+describe('user close: which failures keep the intent', () => {
+  useSessionTabStore()
+
+  async function expectCloseHeld(runtimeCall: RuntimeCallMock, held: boolean): Promise<void> {
+    runtimeCall.mockResolvedValue(rpcOk({ closed: true }))
+    bridge(runtimeCall)
+    await expect(closeTab()).resolves.toBe('failed')
+    expect(isHidden(HOST_TAB, Date.now() + 60_000)).toBe(held)
+    expect(takeDueReplays().map((replay) => replay.hostTabIds[0])).toEqual(held ? [HOST_TAB] : [])
+  }
+
+  // #30130 made a host's Disconnect answer calls locally; a tab closed then came back on reconnect.
+  it.each([
+    ['runtime_manually_disconnected', true],
+    ['runtime_unavailable', true],
+    ['remote_runtime_unavailable', true],
+    ['runtime_timeout', true],
+    ['remote_runtime_timeout', true],
+    ['invalid_argument', false],
+    ['runtime_rpc_queue_overloaded', false],
+    ['ssh_user_disconnected', false],
+    ['conflict', false]
+  ])('holds the close after %s: %s', async (code, held) => {
+    await expectCloseHeld(queuedReplies(rpcError(code, 'failed')), held)
+  })
+
+  // #30146: the web client mints runtime_manually_disconnected as a bare Error; it must never drop
+  // the close.
+  it.each(['runtime_manually_disconnected', 'socket hang up'])(
+    'keeps the close when the call throws %s',
+    async (message) => {
+      await expectCloseHeld(queuedReplies().mockRejectedValueOnce(new Error(message)), true)
+    }
+  )
 })

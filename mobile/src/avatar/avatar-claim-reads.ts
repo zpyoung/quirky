@@ -7,29 +7,21 @@ import {
 } from '../../../src/shared/avatar/avatar-types'
 import { readHostMethodReply } from '../host-screen/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { AVATAR_REFRESH_MS } from './use-avatar'
 
-const avatarCheckRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.checkGet-or-skip',
-    method: 'avatar.checkGet',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-check', z.looseObject({ check: avatarCheckSchema.nullable() }))
-  })
-)
+const avatarCheckRead = rpcResultOrSkip({
+  name: 'avatar.checkGet-or-skip',
+  method: 'avatar.checkGet',
+  read: rpcResultVariant('avatar-check', z.looseObject({ check: avatarCheckSchema.nullable() }))
+})
 
-const avatarLogRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.log-or-skip',
-    method: 'avatar.log',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-log', z.looseObject({ entries: z.array(avatarLogEntrySchema) }))
-  })
-)
+const avatarLogRead = rpcResultOrSkip({
+  name: 'avatar.log-or-skip',
+  method: 'avatar.log',
+  read: rpcResultVariant('avatar-log', z.looseObject({ entries: z.array(avatarLogEntrySchema) }))
+})
 
 // a check never changes once written, so one read per id serves every chip that cites it
 const checkReads = new WeakMap<RpcClient, Map<string, Promise<AvatarCheck | null>>>()
@@ -80,10 +72,4 @@ export async function readAvatarLogEntry(
     logReads.set(client, cached)
   }
   return (await cached.entries).find((entry) => entry.id === id) ?? null
-}
-
-/** Drops cached reads; for tests. */
-export function resetAvatarClaimReads(client: RpcClient): void {
-  checkReads.delete(client)
-  logReads.delete(client)
 }

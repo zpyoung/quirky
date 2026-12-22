@@ -1,9 +1,7 @@
 import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 
-// The desktop's server-list feed loads react-native; its timer never runs without a subscriber.
-vi.mock('react-native', () => ({ AppState: {} }))
 vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 vi.mock('../cache/worktree-cache', () => ({
   getCachedWorktrees: () => null,
@@ -24,15 +22,13 @@ vi.mock('../transport/use-worktree-resync', () => ({
 
 import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import type { RpcClient } from '../transport/rpc-client'
+import { mountHookAsync, mountTreeAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk as reply } from '../test-support/rpc-test-client'
 import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { RpcResponse } from '../transport/types'
 import { useHostScreenIdentity } from './use-host-screen-identity'
 import { useHostViewSettings } from './use-host-view-settings'
 import { INITIAL_MOBILE_VIEW, type MobileViewState } from '../worktree/workspace-view-settings'
-
-function reply(result: unknown): RpcResponse {
-  return { id: 'reply', ok: true, result, _meta: { runtimeId: 'runtime' } }
-}
 
 const noop = () => {}
 
@@ -71,6 +67,25 @@ function screenState(clientRef: ClientRef, applied: boolean[]) {
 
 type Actions = ReturnType<typeof useHostViewSettings>
 
+function mountViewSettings(
+  client: FakeSession,
+  state: ReturnType<typeof screenState>,
+  hostCapabilities?: string[]
+) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the view sync reads only the refs and setters screenState provides.
+  const hostState = state as unknown as Parameters<typeof useHostViewSettings>[0]['state']
+  return mountHookAsync(
+    () =>
+      useHostViewSettings({
+        client,
+        connState: 'connected',
+        state: hostState,
+        hostCapabilities
+      }),
+    undefined
+  )
+}
+
 // One view sync: ui.get and settings.get go out together; `failing` rejects one of them.
 async function syncWith(
   settings: unknown,
@@ -81,7 +96,7 @@ async function syncWith(
 ): Promise<{ applied: boolean[]; view: MobileViewState; methods: string[] }> {
   const client = new FakeSession('connected')
   const clientRef: ClientRef = { current: client }
-  let actions: Actions | null = null
+  let hook: { readonly current: Actions } | null = null
   client.sendRequest.mockImplementation(async (method: string) => {
     if (method === options.failing) {
       throw new Error('transport closed')
@@ -89,22 +104,14 @@ async function syncWith(
     if (method === 'ui.set') {
       return reply(null)
     }
-    options.onSent?.(clientRef, actions!)
+    options.onSent?.(clientRef, hook!.current)
     return method === 'settings.get' ? reply({ settings }) : reply({ ui: { groupBy: 'none' } })
   })
   const applied: boolean[] = []
   const state = screenState(clientRef, applied)
-  function Probe(): null {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the view sync reads only the refs and setters screenState provides.
-    const hostState = state as unknown as Parameters<typeof useHostViewSettings>[0]['state']
-    actions = useHostViewSettings({ client, connState: 'connected', state: hostState })
-    return null
-  }
+  hook = await mountViewSettings(client, state)
   await act(async () => {
-    create(createElement(Probe))
-  })
-  await act(async () => {
-    await actions!.syncViewSettingsFromDesktop()
+    await hook!.current.syncViewSettingsFromDesktop()
   })
   return {
     applied,
@@ -178,8 +185,7 @@ describe('the host list mirrors the desktop list settings', () => {
       useHostScreenIdentity({ client: null, hostId, state: identityState })
       return null
     }
-    const renderer = create(createElement(Probe, { hostId: 'host-1' }))
-    await act(async () => {})
+    const renderer = await mountTreeAsync(createElement(Probe, { hostId: 'host-1' }))
     applied.length = 0
     await act(async () => {
       renderer.update(createElement(Probe, { hostId: 'host-2' }))
@@ -196,23 +202,9 @@ describe('Card layout from the phone', () => {
       method === 'settings.update' ? settingsReply : reply(null)
     )
     const state = screenState(clientRef, [])
-    let actions: Actions | null = null
-    function Probe(): null {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the refs and setters screenState provides.
-      const hostState = state as unknown as Parameters<typeof useHostViewSettings>[0]['state']
-      actions = useHostViewSettings({
-        client,
-        connState: 'connected',
-        state: hostState,
-        hostCapabilities
-      })
-      return null
-    }
+    const hook = await mountViewSettings(client, state, hostCapabilities)
     await act(async () => {
-      create(createElement(Probe))
-    })
-    await act(async () => {
-      actions!.setCardLayout('compact')
+      hook.current.setCardLayout('compact')
     })
     return {
       view: state.viewRef.current,
@@ -245,13 +237,7 @@ describe('Card layout from the phone', () => {
   })
 
   it('leaves the preset and the phone alone when the host refuses the setting', async () => {
-    const refused: RpcResponse = {
-      id: 'reply',
-      ok: false,
-      error: { code: 'runtime_error', message: 'refused' },
-      _meta: { runtimeId: 'runtime' }
-    }
-    const { view, calls } = await chooseCompact(refused)
+    const { view, calls } = await chooseCompact(rpcFail('refused', 'runtime_error'))
     expect(calls.map(({ method }) => method)).toEqual(['settings.update'])
     expect(view).toBe(INITIAL_MOBILE_VIEW)
   })

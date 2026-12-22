@@ -1,21 +1,15 @@
-import { hookMount, performHookAction } from '../hook-mount'
+import { hookMount, performHookAction, nextState } from '../hook-mount'
 import type { MobileSessionTab } from '../../../session/mobile-session-route-types'
 import type { TerminalRecord } from '../../../session/mobile-terminal-records'
 import { mountFixture } from '../recorder-fixture-shape'
 import type { MountAdapter } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const WORKSPACE = 'workspace-1'
 const HANDLE = 'terminal-1'
 
-/**
- * Adding and removing session tabs: the markdown note and browser tab a user creates, and the
- * rename/close writes the tab strip makes.
- *
- * Each of these keeps local tab state only on an accepted reply, so the state projection is the tab
- * list itself — a golden that showed the same list after a refusal would be recording the erasure
- * these call sites exist to avoid.
- */
+/** Adding, renaming and closing session tabs. Local tab state only changes on an accepted reply. */
 export function sessionScreenTabMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -40,14 +34,14 @@ export function sessionScreenTabMountAdapters(
             client,
             creatingBrowser,
             setCreatingBrowser: (value) => {
-              creatingBrowser = typeof value === 'function' ? value(creatingBrowser) : value
+              creatingBrowser = nextState(value, creatingBrowser)
             },
             creatingMarkdown,
             setCreatingMarkdown: (value) => {
-              creatingMarkdown = typeof value === 'function' ? value(creatingMarkdown) : value
+              creatingMarkdown = nextState(value, creatingMarkdown)
             },
             setCreateError: (value) => {
-              createError = typeof value === 'function' ? value(createError) : value
+              createError = nextState(value, createError)
             },
             pendingBrowserFocusPageIdRef,
             handleCreateBrowserRef: { current: () => Promise.resolve(false) },
@@ -124,16 +118,16 @@ export function sessionScreenTabMountAdapters(
             terminals,
             terminalsRef,
             setTerminals: (update) => {
-              terminals = typeof update === 'function' ? update(terminals) : update
+              terminals = nextState(update, terminals)
             },
             sessionTabsRef,
             setSessionTabs: (update) => {
-              sessionTabs = typeof update === 'function' ? update(sessionTabs) : update
+              sessionTabs = nextState(update, sessionTabs)
             },
             reconcileBufferedDraftsRef: { current: () => {} },
             closedTabTombstonesRef: { current: new Map() },
             setActiveHandle: (value) => {
-              activeHandle = typeof value === 'function' ? value(activeHandle) : value
+              activeHandle = nextState(value, activeHandle)
             },
             setActiveSessionTabId: () => {},
             activeSessionTabIdRef: { current: 'tab-1' },
@@ -164,22 +158,15 @@ export function sessionScreenTabMountAdapters(
       })
       hook.mount()
       return {
-        action(name, args) {
-          if (name === 'rename') {
-            return performHookAction(() =>
-              actions.handleRenameTerminal(String(args.title ?? 'renamed'))
-            )
-          }
-          if (name === 'close-terminal') {
-            return performHookAction(() =>
+        action: actionTable('tab close action', {
+          rename: (args) =>
+            performHookAction(() => actions.handleRenameTerminal(String(args.title ?? 'renamed'))),
+          'close-terminal': () =>
+            performHookAction(() =>
               actions.handleCloseTerminal({ handle: HANDLE, title: 'Terminal', isActive: true })
-            )
-          }
-          if (name === 'close-tab') {
-            return performHookAction(() => actions.handleCloseSessionTab(terminalTab))
-          }
-          throw new Error(`Unknown tab close action: ${name}`)
-        },
+            ),
+          'close-tab': () => performHookAction(() => actions.handleCloseSessionTab(terminalTab))
+        }),
         state: () => ({ terminals, sessionTabs, activeHandle }),
         dispose: () => {
           for (const timer of timers) {

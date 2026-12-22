@@ -51,9 +51,8 @@ test('converted editor has one file record per document', async (// oxlint-disab
     host.exec!(
       `printf '# ${marker}\n\nHost-owned Markdown.\n' > '${host.remoteRepoPath}/README.md'`
     )
-    const { page, seeded, environmentId } = await launchManagedWorkspace(fixture, {
-      onLaunch: (page, seeded) => reportEditorRecords(page, seeded.worktreeId)
-    })
+    const { page, seeded, environmentId } = await launchManagedWorkspace(fixture)
+    await reportEditorRecords(page, seeded.worktreeId)
     await expect(page.locator('.rich-markdown-editor')).toContainText(marker, { timeout: 30_000 })
     console.log(
       '[host-tabs]',

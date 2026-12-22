@@ -6,10 +6,7 @@ import { act, create } from 'react-test-renderer'
 import { afterAll, describe, expect, it } from 'vitest'
 import { operationModuleLoader } from './operation-module-loader'
 
-/**
- * A tree of source files instead of a product path, so these two properties are pinned by what the
- * loader does rather than by what one screen happens to import today.
- */
+/** A temporary source tree, so these pin the loader rather than one screen's imports. */
 const roots: string[] = []
 function sourceTree(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'rpc-loader-'))
@@ -117,10 +114,7 @@ describe('the mounted module loader', () => {
     )
   })
 
-  /**
-   * Product sources compile with the automatic runtime and never import React, so a classic
-   * `React.createElement` emit throws `React is not defined` on the first render of every screen.
-   */
+  /** Product sources never import React, so a classic JSX emit would throw on first render. */
   it('compiles JSX against the automatic runtime and the React the test renderer drives', () => {
     const modules = loaderOver({
       'screen.tsx': `
@@ -144,51 +138,32 @@ describe('the mounted module loader', () => {
     })
   })
 
-  /**
-   * Both interop helpers short-circuit on `__esModule`, so the trap binds as the module itself in
-   * all three import forms: the module loads, and the refusal lands on the member a recording
-   * actually wanted rather than on every module that merely mentions the package.
-   */
-  it('lets a default import of an unlisted package load, and refuses the member it uses', () => {
-    const modules = loaderOver({
-      'uses-default.ts': `
-        import Animated from 'react-native-not-substituted'
-        export const read = () => Animated.createAnimatedComponent
-      `
-    })
-    const { read } = modules.load<{ read: () => unknown }>('mobile/src/uses-default.ts')
-    expect(() => read()).toThrow(
-      'Unspecified native mounting dependency: react-native-not-substituted.default'
-    )
-  })
-
-  it('refuses a named import of an unlisted package on the read', () => {
-    const modules = loaderOver({
-      'uses-named.ts': `
-        import { thing } from 'expo-not-substituted'
-        export const read = () => thing
-      `
-    })
-    const { read } = modules.load<{ read: () => unknown }>('mobile/src/uses-named.ts')
-    expect(() => read()).toThrow(
-      'Unspecified native mounting dependency: expo-not-substituted.thing'
-    )
-  })
-
-  /**
-   * What lets a screen mount a module such as `platform/haptics.ts`, which imports a device package
-   * it only touches on a press: loading the importer is not itself a use.
-   */
-  it('lets a namespace import of an unlisted package load, and refuses the member it reads', () => {
-    const modules = loaderOver({
-      'uses-namespace.ts': `
-        import * as Haptics from 'expo-not-substituted'
-        export const read = () => Haptics.selectionAsync
-      `
-    })
-    const { read } = modules.load<{ read: () => unknown }>('mobile/src/uses-namespace.ts')
-    expect(() => read()).toThrow(
-      'Unspecified native mounting dependency: expo-not-substituted.selectionAsync'
-    )
+  // A module touching a device package only on a press must still load.
+  it.each([
+    {
+      title: 'lets a default import of an unlisted package load, and refuses the member it uses',
+      specifier: 'react-native-not-substituted',
+      source: `import Animated from 'react-native-not-substituted'
+        export const read = () => Animated.createAnimatedComponent`,
+      member: 'default'
+    },
+    {
+      title: 'refuses a named import of an unlisted package on the read',
+      specifier: 'expo-not-substituted',
+      source: `import { thing } from 'expo-not-substituted'
+        export const read = () => thing`,
+      member: 'thing'
+    },
+    {
+      title: 'lets a namespace import of an unlisted package load, and refuses the member it reads',
+      specifier: 'expo-not-substituted',
+      source: `import * as Haptics from 'expo-not-substituted'
+        export const read = () => Haptics.selectionAsync`,
+      member: 'selectionAsync'
+    }
+  ])('$title', ({ specifier, source, member }) => {
+    const modules = loaderOver({ 'uses.ts': source })
+    const { read } = modules.load<{ read: () => unknown }>('mobile/src/uses.ts')
+    expect(() => read()).toThrow(`Unspecified native mounting dependency: ${specifier}.${member}`)
   })
 })

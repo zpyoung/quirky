@@ -1,6 +1,6 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -8,21 +8,13 @@ import type {
 import type { AvatarCheck, InboxItem } from '../../../src/shared/avatar/avatar-types'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { MobileMarkdown } from '../components/MobileMarkdown'
+import { mountTree } from '../test-support/mounted-react'
 import type { RpcClient } from '../transport/rpc-client'
 import { avatarClaimTurnIds } from './avatar-claim-turns'
 import { AvatarClaimSourceContext, avatarClaimRender } from './AvatarClaim'
 
 const reads = vi.hoisted(() => ({ check: vi.fn(), logEntry: vi.fn() }))
 
-vi.mock('react-native', () => ({
-  Linking: { openURL: async () => {} },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
 vi.mock('../components/pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
 vi.mock('./avatar-claim-reads', () => ({
   readAvatarCheck: reads.check,
@@ -56,11 +48,9 @@ function reply(content: string, turnId: string | null, claims = true): void {
     ...(claims ? { renderClaim: avatarClaimRender(turnId) } : {})
   })
   const items = [{ ...item('itm_7'), ...relayedItem }]
-  act(() => {
-    tree = create(
-      createElement(AvatarClaimSourceContext.Provider, { value: { client, items } }, markdown)
-    )
-  })
+  tree = mountTree(
+    createElement(AvatarClaimSourceContext.Provider, { value: { client, items } }, markdown)
+  )
 }
 
 function item(id: string): InboxItem {
@@ -109,15 +99,15 @@ beforeEach(() => {
   reads.logEntry.mockReset().mockResolvedValue(null)
 })
 
-afterEach(() => {
-  act(() => tree?.unmount())
-  tree = null
-})
+/** Draws a reply and waits for its claim reads. */
+async function settledReply(content: string, turnId: string | null): Promise<void> {
+  reply(content, turnId)
+  await settleReads()
+}
 
 describe('avatar claim markers on the phone', () => {
   it('draws a checked chip in the check’s words, never the prose’s or the marker’s', async () => {
-    reply('PR #418 is red and blocked [[checked:chk_1]] for now.', 'turn-a')
-    await settleReads()
+    await settledReply('PR #418 is red and blocked [[checked:chk_1]] for now.', 'turn-a')
     expect(reads.check).toHaveBeenCalledWith(client, 'chk_1')
     expect(chip('checked')).not.toBeNull()
     expect(flatten(chip('checked')!)).toMatch(/PR #418 · green · checked \d{1,2}:\d{2}/)
@@ -125,42 +115,39 @@ describe('avatar claim markers on the phone', () => {
   })
 
   it('renders a check recorded in another turn as plain prose', async () => {
-    reply('Green [[checked:chk_1]] now.', 'turn-b')
-    await settleReads()
+    await settledReply('Green [[checked:chk_1]] now.', 'turn-b')
     expect(chip('checked')).toBeNull()
     expect(shown()).toBe('Green now.')
   })
 
   it('renders an unknown check, or a reply with no turn, as plain prose', async () => {
     reads.check.mockResolvedValue(null)
-    reply('Green [[checked:chk_9]]', 'turn-a')
-    await settleReads()
+    await settledReply('Green [[checked:chk_9]]', 'turn-a')
     expect(chip('checked')).toBeNull()
     expect(shown()).toBe('Green')
 
     reads.check.mockResolvedValue(check)
-    reply('Green [[checked:chk_1]]', null)
-    await settleReads()
+    await settledReply('Green [[checked:chk_1]]', null)
     expect(chip('checked')).toBeNull()
     expect(shown()).not.toContain('[[')
   })
 
   it('leaves no space before the period when a marker draws nothing', async () => {
     reads.check.mockResolvedValue(null)
-    reply('Staging looks fine [[checked:chk_9]].', 'turn-a')
-    await settleReads()
+    await settledReply('Staging looks fine [[checked:chk_9]].', 'turn-a')
     expect(shown()).toBe('Staging looks fine.')
   })
 
   it('draws the period after a chip right after it, with no space a line can break at', async () => {
-    reply('Staging looks fine [[checked:chk_1]].', 'turn-a')
-    await settleReads()
+    await settledReply('Staging looks fine [[checked:chk_1]].', 'turn-a')
     expect(shown()).toMatch(/^Staging looks fine \u2009✓ PR #418 .*\u202F\.$/)
   })
 
   it('draws a relayed marker from the inbox item it cites, and leaves out one it cannot place', async () => {
-    reply('tax-e2e says it is done [[relayed:itm_7]] and [[relayed:alog_9]].', 'turn-a')
-    await settleReads()
+    await settledReply(
+      'tax-e2e says it is done [[relayed:itm_7]] and [[relayed:alog_9]].',
+      'turn-a'
+    )
     expect(flatten(chip('relayed')!)).toMatch(/per tax-e2e · 25m ago/)
     expect(reads.logEntry).toHaveBeenCalledWith(client, 'alog_9')
     expect(shown()).not.toContain('[[')
@@ -170,8 +157,7 @@ describe('avatar claim markers on the phone', () => {
     reply('Green [[checked:chk_1]]', 'turn-a', false)
     expect(shown()).toBe('Green [[checked:chk_1]]')
 
-    reply('Run `[[checked:chk_1]]` here', 'turn-a')
-    await settleReads()
+    await settledReply('Run `[[checked:chk_1]]` here', 'turn-a')
     expect(reads.check).not.toHaveBeenCalled()
     expect(shown()).toContain('[[checked:chk_1]]')
   })

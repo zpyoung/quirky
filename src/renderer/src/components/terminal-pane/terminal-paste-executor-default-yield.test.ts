@@ -15,7 +15,7 @@ const { events, yieldToEventLoop } = vi.hoisted(() => {
 
 vi.mock('../../../../shared/event-loop-yield', () => ({ yieldToEventLoop }))
 
-import { planTerminalPaste } from './terminal-paste-coordinator'
+import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
 import type { TerminalPasteTarget } from './terminal-paste-model'
 import { executeTerminalPastePlan } from './terminal-paste-executor'
 
@@ -28,7 +28,7 @@ const target: TerminalPasteTarget = {
 }
 
 function chunkedPlan() {
-  return planTerminalPaste({
+  return planTerminalPasteWithYield({
     text: '0123456789abcdef',
     source: 'keyboard',
     target,
@@ -50,7 +50,7 @@ describe('terminal paste executor default yield', () => {
       events.push(`write:${chunk}`)
       return true
     })
-    const plan = chunkedPlan()
+    const plan = await chunkedPlan()
     expect(plan.mode).toBe('chunked')
 
     const result = await executeTerminalPastePlan(plan, {
@@ -87,7 +87,7 @@ describe('terminal paste executor default yield', () => {
       return true
     })
 
-    const result = await executeTerminalPastePlan(chunkedPlan(), {
+    const result = await executeTerminalPastePlan(await chunkedPlan(), {
       pasteText: vi.fn(),
       writePty,
       isTargetCurrent: () => current,

@@ -4,9 +4,7 @@ import {
   PTY_PRECONNECT_INPUT_MAX_CODE_UNITS,
   PTY_PRECONNECT_INPUT_MAX_ENTRIES
 } from './pty-preconnect-input-buffer'
-import type { PtyPreconnectInputEntry, PtyPreconnectInputKind } from './pty-preconnect-input-buffer'
-
-export type DeferredSplitPaneInputKind = PtyPreconnectInputKind
+import type { PtyPreconnectInputEntry } from './pty-preconnect-input-buffer'
 export type DeferredSplitPaneInput = PtyPreconnectInputEntry
 
 declare const deferredSplitPaneHandoffHandleBrand: unique symbol

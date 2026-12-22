@@ -118,10 +118,6 @@ describe('mobile launch retries through the host ledger', () => {
     })
 
     const outcome = await launch.result.catch((error: unknown) => error)
-    expect(
-      launch.runtime.createManagedWorktree.mock.calls.length +
-        launch.runtimeAfterRestart.createManagedWorktree.mock.calls.length
-    ).toBe(1)
     expect(outcome).toBeInstanceOf(LogicalClientCutoverError)
     expect(launch.runtime.createManagedWorktree).toHaveBeenCalledTimes(1)
     expect(launch.runtimeAfterRestart.createManagedWorktree).not.toHaveBeenCalled()
@@ -177,46 +173,55 @@ describe('mobile launch retries through the host ledger', () => {
   })
 })
 
+function hostLaunchClient(loseFirstReply: boolean) {
+  const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
+  const dispatcher = new RpcDispatcher({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the launch handler and dispatcher metadata dependencies.
+    runtime: runtime as unknown as QuirkyRuntimeService,
+    methods: AGENT_LAUNCH_METHODS
+  })
+  const attempts: unknown[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the replay loop reaches only these transport members; requests use the real host dispatcher.
+  const client = {
+    getState: () => 'connected',
+    sendRequest: async (method: string, params: unknown) => {
+      attempts.push(params)
+      const response = await dispatcher.dispatch({
+        id: `request-${attempts.length}`,
+        authToken: 'token',
+        method,
+        params
+      })
+      if (loseFirstReply && attempts.length === 1) {
+        throw markRpcDeliveryUnknown(new Error('Request timed out'))
+      }
+      return response
+    }
+  } as unknown as RpcClient
+  return { runtime, attempts, client }
+}
+
+function launchIntoWorkspace(client: RpcClient, agent: 'aider' | 'claude') {
+  const reservation = reserveMobileAgentLaunch(agent)
+  const launched = launchAgentInExistingWorkspace({
+    client,
+    hostCapabilities: [
+      AGENT_LAUNCH_RUNTIME_CAPABILITY,
+      AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY
+    ],
+    worktreeId: 'wt-7',
+    agent,
+    reservation
+  })
+  return { reservation, launched }
+}
+
 describe('a + menu launch into an open workspace', () => {
   it('reaches the host with the pane it reserved, once, across a lost reply', async () => {
-    const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
-    const dispatcher = new RpcDispatcher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the launch handler and dispatcher metadata dependencies.
-      runtime: runtime as unknown as QuirkyRuntimeService,
-      methods: AGENT_LAUNCH_METHODS
-    })
-    const attempts: unknown[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the replay loop reaches only these transport members; requests use the real host dispatcher.
-    const client = {
-      getState: () => 'connected',
-      sendRequest: async (method: string, params: unknown) => {
-        attempts.push(params)
-        const response = await dispatcher.dispatch({
-          id: `request-${attempts.length}`,
-          authToken: 'token',
-          method,
-          params
-        })
-        if (attempts.length === 1) {
-          throw markRpcDeliveryUnknown(new Error('Request timed out'))
-        }
-        return response
-      }
-    } as unknown as RpcClient
-    const reservation = reserveMobileAgentLaunch('aider')
+    const { runtime, attempts, client } = hostLaunchClient(true)
+    const { reservation, launched } = launchIntoWorkspace(client, 'aider')
 
-    const launched = await launchAgentInExistingWorkspace({
-      client,
-      hostCapabilities: [
-        AGENT_LAUNCH_RUNTIME_CAPABILITY,
-        AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY
-      ],
-      worktreeId: 'wt-7',
-      agent: 'aider',
-      reservation
-    })
-
-    expect(launched).toMatchObject({
+    await expect(launched).resolves.toMatchObject({
       kind: 'launched',
       result: { outcome: { kind: 'terminal', handle: 'term_1' } }
     })
@@ -232,32 +237,10 @@ describe('a + menu launch into an open workspace', () => {
   })
 
   it('reaches the host with a chat reservation its schema accepts', async () => {
-    const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
-    const dispatcher = new RpcDispatcher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the launch handler and dispatcher metadata dependencies.
-      runtime: runtime as unknown as QuirkyRuntimeService,
-      methods: AGENT_LAUNCH_METHODS
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reaches only these transport members; requests use the real host dispatcher.
-    const client = {
-      getState: () => 'connected',
-      sendRequest: async (method: string, params: unknown) =>
-        dispatcher.dispatch({ id: 'request-1', authToken: 'token', method, params })
-    } as unknown as RpcClient
-    const reservation = reserveMobileAgentLaunch('claude')
+    const { client } = hostLaunchClient(false)
+    const { reservation, launched } = launchIntoWorkspace(client, 'claude')
 
-    const launched = await launchAgentInExistingWorkspace({
-      client,
-      hostCapabilities: [
-        AGENT_LAUNCH_RUNTIME_CAPABILITY,
-        AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY
-      ],
-      worktreeId: 'wt-7',
-      agent: 'claude',
-      reservation
-    })
-
+    await expect(launched).resolves.toMatchObject({ kind: 'launched' })
     expect(reservation.sessionId).toMatch(/^claude_/)
-    expect(launched).toMatchObject({ kind: 'launched' })
   })
 })

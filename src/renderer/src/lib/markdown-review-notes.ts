@@ -1,5 +1,6 @@
 import type { DiffComment } from '../../../shared/diff-comment-types'
 import { getDiffCommentLineLabel } from './diff-comment-compat'
+import { isWhitespaceCode } from '../../../shared/whitespace-code'
 
 const MAX_EXCERPT_LINES = 8
 const MAX_CARD_QUOTE_LENGTH = 60
@@ -131,7 +132,7 @@ function formatBoundedMarkdownReviewCardQuote(text: string): string | undefined 
   let pendingWhitespace = false
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index)
-    if (isMarkdownReviewCardQuoteWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -145,22 +146,6 @@ function formatBoundedMarkdownReviewCardQuote(text: string): string | undefined 
     }
   }
   return normalized.length > 0 ? normalized : undefined
-}
-
-function isMarkdownReviewCardQuoteWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function getMarkdownReviewCardQuote(

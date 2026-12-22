@@ -3,7 +3,7 @@ import { Buffer } from 'buffer'
 import { getDiskBaselineSignature } from '../../../src/shared/disk-baseline-signature'
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../src/shared/remote-runtime-memory-limits'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   captureMobileFileMutationOwnership,
@@ -13,60 +13,36 @@ import { guardedFileWriteResult, stageWorkspaceFile } from './mobile-staged-work
 
 const written = rpcResultVariant('file-mutated', z.looseObject({ ok: z.literal(true) }))
 const mutationOptions = { failWhenDisconnected: true, timeoutMs: 30_000 }
-const createFile = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-create-file',
-    method: 'files.createFile',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
-const createFolder = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-create-folder',
-    method: 'files.createDirNoClobber',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
-const rename = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-rename',
-    method: 'files.rename',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
-const copy = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-copy',
-    method: 'files.copy',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
-const remove = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-delete',
-    method: 'files.delete',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
-const write = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-save',
-    method: 'files.writeIfUnchanged',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: guardedFileWriteResult
-  })
-)
+const createFile = rpcResultOrThrowMessage({
+  name: 'files.explorer-create-file',
+  method: 'files.createFile',
+  read: written
+})
+const createFolder = rpcResultOrThrowMessage({
+  name: 'files.explorer-create-folder',
+  method: 'files.createDirNoClobber',
+  read: written
+})
+const rename = rpcResultOrThrowMessage({
+  name: 'files.explorer-rename',
+  method: 'files.rename',
+  read: written
+})
+const copy = rpcResultOrThrowMessage({
+  name: 'files.explorer-copy',
+  method: 'files.copy',
+  read: written
+})
+const remove = rpcResultOrThrowMessage({
+  name: 'files.explorer-delete',
+  method: 'files.delete',
+  read: written
+})
+const write = rpcResultOrThrowMessage({
+  name: 'files.explorer-save',
+  method: 'files.writeIfUnchanged',
+  read: guardedFileWriteResult
+})
 
 export function childWorkspacePath(parent: string, name: string): string {
   if (

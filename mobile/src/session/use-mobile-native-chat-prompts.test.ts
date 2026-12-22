@@ -1,6 +1,5 @@
-import { createElement } from 'react'
-import TestRenderer from 'react-test-renderer'
 import { describe, expect, it } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type { AgentStatusEntry } from '../../../src/shared/agent-status-types'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { useMobileNativeChatPrompts } from './use-mobile-native-chat-prompts'
@@ -18,20 +17,16 @@ function promptsFor(
   messages: NativeChatMessage[] = [],
   transcriptLoading = false
 ): ReturnType<typeof useMobileNativeChatPrompts> {
-  let captured: ReturnType<typeof useMobileNativeChatPrompts> | undefined
-  function Probe(): null {
-    captured = useMobileNativeChatPrompts({
-      enabled: true,
-      status: status as AgentStatusEntry | null,
-      messages,
-      transcriptLoading
-    })
-    return null
-  }
-  TestRenderer.act(() => {
-    TestRenderer.create(createElement(Probe))
-  })
-  return captured!
+  return mountHook<void, ReturnType<typeof useMobileNativeChatPrompts>>(
+    () =>
+      useMobileNativeChatPrompts({
+        enabled: true,
+        status: status as AgentStatusEntry | null,
+        messages,
+        transcriptLoading
+      }),
+    undefined
+  ).current
 }
 
 function permissionFor(status: Partial<AgentStatusEntry> | null): unknown {
@@ -72,16 +67,18 @@ describe('useMobileNativeChatPrompts approval-envelope state gate', () => {
       expect(prompts.ask?.questions[0]?.question).toBe('Which path?')
     }
   )
-  it('renders no approval card while the agent is working', () => {
-    expect(permissionFor({ state: 'working', interactivePrompt: APPROVAL })).toBeNull()
-  })
-
-  it('renders no approval card after the turn is done', () => {
-    expect(permissionFor({ state: 'done', interactivePrompt: APPROVAL })).toBeNull()
-  })
-
-  it('renders no approval card without a status', () => {
-    expect(permissionFor(null)).toBeNull()
+  it.each<[string, Partial<AgentStatusEntry> | null]>([
+    [
+      'renders no approval card while the agent is working',
+      { state: 'working', interactivePrompt: APPROVAL }
+    ],
+    [
+      'renders no approval card after the turn is done',
+      { state: 'done', interactivePrompt: APPROVAL }
+    ],
+    ['renders no approval card without a status', null]
+  ])('%s', (_name, status) => {
+    expect(permissionFor(status)).toBeNull()
   })
 
   it('renders the approval card while the agent is waiting', () => {

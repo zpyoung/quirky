@@ -1,8 +1,7 @@
 import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
-import type { Repo } from '../../../src/shared/repo-types'
 import { toSshExecutionHostId } from '../../../src/shared/execution-host'
 import { expect } from './quirky-app'
-import { seedRelayEraTarget } from './quirkyd-upgrade-profile'
+import { seedDirectSshProject, seedSavedSshHost } from './saved-ssh-host-seed'
 import { attachRepoAndOpenTerminal, createRestartSession } from './quirky-restart'
 import { mutateStoppedProfileState } from './persisted-profile-state'
 import { waitForSessionReady, waitForStartupWorktreeRefresh } from './store'
@@ -19,11 +18,11 @@ export type SeededSshWorkspaces = {
  * An SSH host with one project and the workspaces main stores for it, seeded into a stopped profile.
  * Nothing listens on its port, so the next launch lists exactly these stored rows.
  */
-function seedUnreachableSshWorkspaces(
+export function seedUnreachableSshWorkspaces(
   userDataDir: string,
-  input: { label: string; workspaces: { name: string; displayName: string }[] }
+  input: { label: string; workspaces: { name: string; displayName: string; isPinned?: boolean }[] }
 ): SeededSshWorkspaces {
-  const targetId = seedRelayEraTarget(userDataDir, {
+  const targetId = seedSavedSshHost(userDataDir, {
     label: input.label,
     host: '127.0.0.1',
     port: 1,
@@ -31,25 +30,17 @@ function seedUnreachableSshWorkspaces(
   })
   const hostId = toSshExecutionHostId(targetId)
   const repoPath = '/srv/seeded-ssh-repo'
-  const repo: Repo = {
-    id: `repo-${targetId}`,
-    path: repoPath,
-    displayName: 'Remote project',
-    badgeColor: '#737373',
-    addedAt: Date.now(),
-    connectionId: targetId
-  }
+  const repo = seedDirectSshProject(userDataDir, targetId, repoPath)
   const worktreeIds = Object.fromEntries(
     input.workspaces.map(({ name }) => [name, `${repo.id}::${repoPath}/${name}`])
   )
   mutateStoppedProfileState(userDataDir, (state) => {
-    state.repos = [...(Array.isArray(state.repos) ? state.repos : []), repo]
     state.worktreeMeta = {
       ...(state.worktreeMeta && typeof state.worktreeMeta === 'object' ? state.worktreeMeta : {}),
       ...Object.fromEntries(
-        input.workspaces.map(({ name, displayName }) => [
+        input.workspaces.map(({ name, ...meta }) => [
           worktreeIds[name],
-          { hostId, instanceId: `${name}-instance`, displayName }
+          { hostId, instanceId: `${name}-instance`, ...meta }
         ])
       )
     }

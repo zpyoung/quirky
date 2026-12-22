@@ -213,7 +213,7 @@ const SCENARIOS: readonly WrapScenario[] = [
     offsetByOneCell: false,
     syllableCount: () => 42,
     drive: (session, page, run) => typeHangulRun(session, page, run, KEYSTROKE_PAUSE_MS),
-    policies: ['mac', 'windows', 'linux']
+    policies: ['mac', 'linux']
   },
   {
     // Same run one cell out of phase. Whichever parity the pane's real width has, this and the

@@ -12,6 +12,20 @@ import {
 
 const emptyReviewState: MobileDiffReviewState = { version: 1, files: {} }
 
+type QueueInput = Parameters<typeof buildMobileDiffReviewQueue>[0]
+
+const buildQueue = (input: Partial<QueueInput>) =>
+  buildMobileDiffReviewQueue({
+    worktreeId: 'wt-1',
+    statusEntries: [],
+    branchEntries: [],
+    comments: [],
+    reviewState: emptyReviewState,
+    ...input
+  })
+
+const HEADS = { branchHeadOid: 'head', branchMergeBase: 'base' }
+
 function statusEntry(overrides: Partial<MobileGitStatusEntry>): MobileGitStatusEntry {
   return {
     path: 'src/app.ts',
@@ -46,17 +60,13 @@ function comment(overrides: Partial<DiffComment> & Pick<DiffComment, 'id'>): Dif
 
 describe('mobile diff review queue', () => {
   it('builds unstaged, staged, and branch entries in review order', () => {
-    const queue = buildMobileDiffReviewQueue({
-      worktreeId: 'wt-1',
+    const queue = buildQueue({
       statusEntries: [
         statusEntry({ path: 'z.ts', area: 'staged' }),
         statusEntry({ path: 'a.ts', area: 'unstaged' })
       ],
       branchEntries: [branchEntry({ path: 'b.ts' })],
-      branchHeadOid: 'head',
-      branchMergeBase: 'base',
-      comments: [],
-      reviewState: emptyReviewState
+      ...HEADS
     })
 
     expect(queue.map((item) => `${item.scope}:${item.filePath}`)).toEqual([
@@ -67,19 +77,13 @@ describe('mobile diff review queue', () => {
   })
 
   it('leaves out a status entry whose staging area it does not know', () => {
-    // An unknown `area` degrades to absent, and every queue scope is a staging area — there is no
-    // section to file the row under, so it does not enter the queue.
-    const queue = buildMobileDiffReviewQueue({
-      worktreeId: 'wt-1',
+    // An unknown `area` degrades to absent, leaving no section to file the row under.
+    const queue = buildQueue({
       statusEntries: [
         statusEntry({ path: 'placed.ts', area: 'unstaged' }),
         statusEntry({ path: 'placeless.ts', area: undefined })
       ],
-      branchEntries: [],
-      branchHeadOid: 'head',
-      branchMergeBase: 'base',
-      comments: [],
-      reviewState: emptyReviewState
+      ...HEADS
     })
 
     expect(queue.map((item) => item.filePath)).toEqual(['placed.ts'])
@@ -92,23 +96,19 @@ describe('mobile diff review queue', () => {
   })
 
   it('counts unsent and stale notes for matching review items', () => {
-    const queue = buildMobileDiffReviewQueue({
-      worktreeId: 'wt-1',
+    const queue = buildQueue({
       statusEntries: [statusEntry({ path: 'src/app.ts', area: 'unstaged' })],
-      branchEntries: [],
       comments: [
         comment({ id: 'a', scope: 'unstaged', diffIdentity: 'stale' }),
         comment({ id: 'b', scope: 'unstaged', sentAt: 20 })
-      ],
-      reviewState: emptyReviewState
+      ]
     })
 
     expect(queue[0]).toMatchObject({ noteCount: 2, unsentNoteCount: 1, staleNoteCount: 1 })
   })
 
   it('keeps scope, rename, and source matching when notes share a path', () => {
-    const queue = buildMobileDiffReviewQueue({
-      worktreeId: 'wt-1',
+    const queue = buildQueue({
       statusEntries: [
         statusEntry({ area: 'unstaged', status: 'renamed', oldPath: 'old.ts' }),
         statusEntry({ area: 'staged' }),
@@ -124,47 +124,22 @@ describe('mobile diff review queue', () => {
         comment({ id: 'wrong-rename', oldPath: 'different.ts' }),
         comment({ id: 'markdown', source: 'markdown' }),
         comment({ id: 'unrelated', filePath: 'absent.ts' })
-      ],
-      reviewState: emptyReviewState
+      ]
     })
 
     expect(
-      queue.map(({ scope, filePath, noteCount, unsentNoteCount, staleNoteCount }) => ({
-        scope,
-        filePath,
-        noteCount,
-        unsentNoteCount,
-        staleNoteCount
-      }))
+      queue.map((item) => [
+        item.scope,
+        item.filePath,
+        item.noteCount,
+        item.unsentNoteCount,
+        item.staleNoteCount
+      ])
     ).toEqual([
-      {
-        scope: 'unstaged',
-        filePath: 'other.ts',
-        noteCount: 0,
-        unsentNoteCount: 0,
-        staleNoteCount: 0
-      },
-      {
-        scope: 'unstaged',
-        filePath: 'src/app.ts',
-        noteCount: 3,
-        unsentNoteCount: 2,
-        staleNoteCount: 1
-      },
-      {
-        scope: 'staged',
-        filePath: 'src/app.ts',
-        noteCount: 2,
-        unsentNoteCount: 1,
-        staleNoteCount: 0
-      },
-      {
-        scope: 'branch',
-        filePath: 'src/app.ts',
-        noteCount: 3,
-        unsentNoteCount: 2,
-        staleNoteCount: 1
-      }
+      ['unstaged', 'other.ts', 0, 0, 0],
+      ['unstaged', 'src/app.ts', 3, 2, 1],
+      ['staged', 'src/app.ts', 2, 1, 0],
+      ['branch', 'src/app.ts', 3, 2, 1]
     ])
   })
 
@@ -181,13 +156,11 @@ describe('mobile diff review queue', () => {
         }
       }
     }
-    const queue = buildMobileDiffReviewQueue({
-      worktreeId: 'wt-1',
+    const queue = buildQueue({
       statusEntries: [
         statusEntry({ path: 'a.ts', area: 'unstaged' }),
         statusEntry({ path: 'b.ts', area: 'unstaged' })
       ],
-      branchEntries: [],
       comments: [comment({ id: 'a', filePath: 'b.ts' })],
       reviewState
     })

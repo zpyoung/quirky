@@ -20,6 +20,26 @@ const docLinkDissolveKey = new PluginKey('docLinkDissolve')
 const docLinkAutoConvertKey = new PluginKey('docLinkAutoConvert')
 const docLinkInlinePreviewKey = new PluginKey('docLinkInlinePreview')
 
+/** Every `[[target]]` typed as plain text in one text node, at its document positions. */
+function* findDocLinkText(
+  text: string,
+  pos: number
+): Generator<{
+  link: NonNullable<ReturnType<typeof parseMarkdownDocLink>>
+  from: number
+  to: number
+}> {
+  for (const match of text.matchAll(DOC_LINK_PATTERN)) {
+    const link = isReservedRichMarkdownTransportBody(match[1])
+      ? null
+      : parseMarkdownDocLink(match[1])
+    if (link && match.index !== undefined) {
+      const from = pos + match.index
+      yield { link, from, to: from + match[0].length }
+    }
+  }
+}
+
 function buildPreviewDecorations(state: EditorState, storage: DocLinkStorage): DecorationSet {
   const decorations: Decoration[] = []
   const index = getDocIndex(storage)
@@ -38,15 +58,7 @@ function buildPreviewDecorations(state: EditorState, storage: DocLinkStorage): D
     if (!canHoldDocLink(node, parent)) {
       return
     }
-    for (const match of node.text.matchAll(DOC_LINK_PATTERN)) {
-      const link = isReservedRichMarkdownTransportBody(match[1])
-        ? null
-        : parseMarkdownDocLink(match[1])
-      if (!link || match.index === undefined) {
-        continue
-      }
-      const from = pos + match.index
-      const to = from + match[0].length
+    for (const { link, from, to } of findDocLinkText(node.text, pos)) {
       // Why: only decorate the match the cursor is currently editing. Other
       // `[[target]]` matches are auto-converted to atom nodes on the next
       // transaction, so decorating them here just causes a one-frame flicker.
@@ -261,17 +273,7 @@ export function createMarkdownDocLink(transport: RichMarkdownSourceTransport) {
                 return
               }
 
-              for (const match of node.text.matchAll(DOC_LINK_PATTERN)) {
-                const link = isReservedRichMarkdownTransportBody(match[1])
-                  ? null
-                  : parseMarkdownDocLink(match[1])
-                if (!link || match.index === undefined) {
-                  continue
-                }
-
-                const from = pos + match.index
-                const to = from + match[0].length
-
+              for (const { link, from, to } of findDocLinkText(node.text, pos)) {
                 // Why: skip when the cursor is anywhere from just inside [[
                 // through the closing ]]. The inline preview decoration gives
                 // real-time resolution feedback while the user is still editing.

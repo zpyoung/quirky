@@ -17,33 +17,20 @@ vi.mock('../notifications/mobile-notifications', () => ({
 }))
 
 describe('legacy notification opt-in destination', () => {
-  it('selects only notifications and preserves a scalar hostId', () => {
-    expect(legacyNotificationOptInDestination({ hostId: 'paired-host' })).toEqual({
-      pathname: '/mobile-onboarding',
-      params: { steps: 'notifications', hostId: 'paired-host' }
-    })
-  })
-
   it.each([
+    ['paired-host', 'paired-host'],
     [['first-host', 'second-host'], 'first-host'],
     [[], undefined],
     [undefined, undefined]
-  ] as const)('normalizes hostId %j to %s', (hostId, expectedHostId) => {
+  ])('selects only notifications, normalizing hostId %j to %s', (hostId, expectedHostId) => {
     expect(legacyNotificationOptInDestination({ hostId })).toEqual({
       pathname: '/mobile-onboarding',
-      params: {
-        steps: 'notifications',
-        ...(expectedHostId ? { hostId: expectedHostId } : {})
-      }
+      params: { steps: 'notifications', ...(expectedHostId ? { hostId: expectedHostId } : {}) }
     })
   })
 
   it('ignores unrelated legacy parameters', () => {
-    const legacyParams = {
-      hostId: 'paired-host',
-      steps: 'session-view',
-      returnTo: '/settings'
-    }
+    const legacyParams = { hostId: 'paired-host', steps: 'session-view', returnTo: '/settings' }
 
     expect(legacyNotificationOptInDestination(legacyParams)).toEqual({
       pathname: '/mobile-onboarding',

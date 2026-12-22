@@ -4,7 +4,6 @@ import type { SshTarget } from '../../../shared/ssh-types'
 const mocks = vi.hoisted(() => ({
   targets: new Map<string, SshTarget>(),
   savedIds: vi.fn<() => Set<string> | null>(),
-  pendingMigrations: vi.fn<() => { sshTargetId: string }[]>(() => []),
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test assigns remove before any handler runs.
   mutations: {} as { remove?: (id: string) => Promise<void> },
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers register themselves into this map at mock time.
@@ -47,9 +46,6 @@ vi.mock('./ssh-ipc-context', () => ({ getCurrentMainWindow: () => null, connecti
 vi.mock('../runtime-environments/runtime-environment-saved-ids', () => ({
   readSavedRuntimeEnvironmentIds: mocks.savedIds
 }))
-vi.mock('../../managed-server/lifecycle/quirkyd-managed-migration-status', () => ({
-  listPendingManagedQuirkydMigrations: mocks.pendingMigrations
-}))
 vi.mock('../../../shared/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => '/user-data' })
 }))
@@ -77,7 +73,6 @@ describe('removing an SSH host that a managed server claim names', () => {
   beforeEach(() => {
     mocks.targets.clear()
     mocks.savedIds.mockReset()
-    mocks.pendingMigrations.mockReset().mockReturnValue([])
     registerSshTargetCrudHandlers()
   })
 
@@ -96,23 +91,6 @@ describe('removing an SSH host that a managed server claim names', () => {
   ])('keeps the host when %s', async (_case, saved) => {
     seedClaimedTarget('gone-env')
     mocks.savedIds.mockReturnValue(saved)
-
-    await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
-    expect(mocks.targets.has('ssh-1')).toBe(true)
-  })
-
-  it.each([
-    ['a move to its server is pending', () => [{ sshTargetId: 'ssh-1' }]],
-    [
-      'the migration journal cannot be read',
-      () => {
-        throw new Error('unreadable journal')
-      }
-    ]
-  ])('keeps the host while %s', async (_case, pending) => {
-    seedClaimedTarget('gone-env')
-    mocks.savedIds.mockReturnValue(new Set())
-    mocks.pendingMigrations.mockImplementation(pending)
 
     await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
     expect(mocks.targets.has('ssh-1')).toBe(true)
@@ -154,7 +132,6 @@ describe('checking an SSH host removal without removing it', () => {
   beforeEach(() => {
     mocks.targets.clear()
     mocks.savedIds.mockReset()
-    mocks.pendingMigrations.mockReset().mockReturnValue([])
     registerSshTargetCrudHandlers()
   })
 

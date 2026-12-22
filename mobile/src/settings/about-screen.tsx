@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View, Text, StyleSheet, Pressable } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft } from 'lucide-react-native'
+import { SettingsScreenHeader } from './SettingsScreenHeader'
 import Svg, { Path } from 'react-native-svg'
 import { QuirkyLogo } from '../components/QuirkyLogo'
 import { colors, spacing, typography } from '../theme/mobile-theme'
@@ -36,17 +36,7 @@ export default function AboutScreen({
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <View style={styles.topRow}>
-        <Pressable
-          style={styles.backButton}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={styles.heading}>About</Text>
-      </View>
+      <SettingsScreenHeader title="About" onBack={onBack} spacing="flush" />
 
       <View style={styles.brand}>
         <QuirkyLogo size={28} />
@@ -81,24 +71,6 @@ const styles = themedStyleSheet(() => ({
     flex: 1,
     backgroundColor: colors.bgBase,
     padding: spacing.lg
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.xl
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm
-  },
-  heading: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary
   },
   brand: {
     alignItems: 'center',

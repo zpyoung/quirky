@@ -43,6 +43,25 @@ describe('agent status observation provenance', () => {
     vi.restoreAllMocks()
   })
 
+  /** Relays one event; every envelope field beyond the defaults is passed through verbatim. */
+  function relayed(
+    server: AgentHookServer,
+    event: Record<string, unknown>,
+    payload: { state?: 'working' | 'done'; prompt: string; agentType?: string }
+  ): void {
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        ...event,
+        payload: { state: 'working', agentType: 'claude', ...payload }
+      },
+      CONNECTION
+    )
+  }
+
   function newServer(): AgentHookServer {
     const server = new AgentHookServer()
     servers.push(server)
@@ -53,16 +72,7 @@ describe('agent status observation provenance', () => {
     const server = newServer()
     const seen = collectObservations(server)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        source: 'claude',
-        hookEventName: 'PostToolUse',
-        payload: { state: 'working', prompt: 'relayed', agentType: 'claude' }
-      },
-      CONNECTION
-    )
+    relayed(server, { hookEventName: 'PostToolUse' }, { prompt: 'relayed' })
 
     expect(lastObservation(seen)).toMatchObject({
       origin: 'hook',
@@ -90,17 +100,7 @@ describe('agent status observation provenance', () => {
     const server = newServer()
     const seen = collectObservations(server)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        source: 'claude',
-        hookEventName: 'UserPromptSubmit',
-        isReplay: true,
-        payload: { state: 'working', prompt: 'replayed', agentType: 'claude' }
-      },
-      CONNECTION
-    )
+    relayed(server, { isReplay: true }, { prompt: 'replayed' })
 
     expect(lastObservation(seen).kind).toBe('snapshot')
   })
@@ -109,10 +109,9 @@ describe('agent status observation provenance', () => {
     const server = newServer()
     const seen = collectObservations(server)
 
-    server.ingestRemote(
+    relayed(
+      server,
       {
-        paneKey: PANE,
-        tabId: 'tab-1',
         source: 'pi',
         hookEventName: 'before_agent_start',
         providerSessionOnly: true,
@@ -120,10 +119,9 @@ describe('agent status observation provenance', () => {
           key: 'session_id',
           id: 'pi-session-1',
           transcriptPath: '/tmp/pi-session-1.json'
-        },
-        payload: { state: 'done', prompt: '', agentType: 'pi' }
+        }
       },
-      CONNECTION
+      { state: 'done', prompt: '', agentType: 'pi' }
     )
 
     expect(lastObservation(seen).kind).toBe('identity-only')
@@ -145,16 +143,7 @@ describe('agent status observation provenance', () => {
       const server = newServer()
       const seen = collectObservations(server)
 
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          source,
-          hookEventName,
-          payload: { state: 'working', prompt: 'a new turn', agentType }
-        },
-        CONNECTION
-      )
+      relayed(server, { source, hookEventName }, { prompt: 'a new turn', agentType })
 
       expect(lastObservation(seen).boundary).toBe(true)
     }
@@ -164,15 +153,10 @@ describe('agent status observation provenance', () => {
     const server = newServer()
     const seen = collectObservations(server)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        source: 'gemini',
-        hookEventName: 'PostToolUse',
-        payload: { state: 'working', prompt: 'mid turn', agentType: 'gemini' }
-      },
-      CONNECTION
+    relayed(
+      server,
+      { source: 'gemini', hookEventName: 'PostToolUse' },
+      { prompt: 'mid turn', agentType: 'gemini' }
     )
 
     expect(lastObservation(seen).boundary).toBeUndefined()
@@ -182,44 +166,17 @@ describe('agent status observation provenance', () => {
     const server = newServer()
     const seen = collectObservations(server)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        source: 'claude',
-        hookEventName: 'UserPromptSubmit',
-        payload: { state: 'working', prompt: 'first turn', agentType: 'claude' }
-      },
-      CONNECTION
-    )
+    relayed(server, {}, { prompt: 'first turn' })
     const first = lastObservation(seen)
 
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        source: 'claude',
-        hookEventName: 'Stop',
-        payload: { state: 'done', prompt: 'first turn', agentType: 'claude' }
-      },
-      CONNECTION
-    )
+    relayed(server, { hookEventName: 'Stop' }, { state: 'done', prompt: 'first turn' })
     const second = lastObservation(seen)
 
     expect(second.revision).toBeGreaterThan(first.revision)
     expect(second.incarnation).toBe(first.incarnation)
 
     server.retirePaneAuthority(PANE)
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        source: 'claude',
-        hookEventName: 'UserPromptSubmit',
-        payload: { state: 'working', prompt: 'reused pane', agentType: 'claude' }
-      },
-      CONNECTION
-    )
+    relayed(server, {}, { prompt: 'reused pane' })
     const restarted = lastObservation(seen)
 
     expect(restarted.incarnation).toBeGreaterThan(second.incarnation)
@@ -231,17 +188,7 @@ describe('agent status observation provenance', () => {
     try {
       const server = newServer()
       await server.start({ env: 'production', userDataPath })
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          source: 'claude',
-          hookEventName: 'UserPromptSubmit',
-          payload: { state: 'working', prompt: 'persist me', agentType: 'claude' }
-        },
-        CONNECTION
-      )
+      relayed(server, { worktreeId: 'wt-1' }, { prompt: 'persist me' })
       server.flushStatusPersistSync()
 
       const path = join(userDataPath, 'agent-hooks', 'last-status.json')

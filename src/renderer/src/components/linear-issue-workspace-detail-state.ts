@@ -8,7 +8,7 @@ import {
   initLinearIssueEditState,
   type LinearEditState,
   type LinearLocalComment
-} from '@/components/LinearItemDrawer'
+} from '@/components/linear-item-drawer-types'
 import type { LinearComment, LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearProjectSummary } from '../../../shared/linear/project-types'
 

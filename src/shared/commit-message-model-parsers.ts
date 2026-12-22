@@ -2,6 +2,7 @@ import { assertJsonTextStructureWithinLimits } from './json-text-structure-limit
 import { parseClaudeModelList } from './claude-model-list-probe'
 import { labelFromModelId } from './model-id-label'
 import type { CommitMessageModel, ThinkingLevel } from './commit-message-agent-spec'
+import { isWhitespaceCode } from './whitespace-code'
 
 export const COMMIT_MESSAGE_MODEL_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 64 * 1024,
@@ -191,7 +192,7 @@ function getPiModelTableFields(line: string, maxFields: number): string[] {
 
   for (let index = 0; index <= line.length; index += 1) {
     const isEnd = index === line.length
-    if (!isEnd && !isPiModelTableWhitespace(line.charCodeAt(index))) {
+    if (!isEnd && !isWhitespaceCode(line.charCodeAt(index))) {
       if (tokenStart === -1) {
         tokenStart = index
       }
@@ -207,22 +208,6 @@ function getPiModelTableFields(line: string, maxFields: number): string[] {
   }
 
   return fields
-}
-
-function isPiModelTableWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function parseCursorModels(stdout: string): CommitMessageModel[] {

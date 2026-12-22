@@ -21,16 +21,6 @@ const runtimeMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/runtime/runtime-linear-issue-mutations', () => runtimeMocks)
-vi.mock('@/components/LinearItemDrawer', () => ({
-  initLinearIssueEditState: (selected: LinearIssue) => ({
-    state: selected.state,
-    priority: selected.priority,
-    estimate: selected.estimate,
-    assignee: selected.assignee,
-    labelIds: selected.labelIds,
-    labels: selected.labels
-  })
-}))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

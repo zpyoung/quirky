@@ -1,14 +1,12 @@
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import {
-  NumberField,
   SettingsRow,
   SettingsSegmentedControl,
-  SettingsSubsectionHeader,
-  SettingsSwitchRow
+  SettingsSubsectionHeader
 } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
-import { clampNumber } from '@/lib/terminal-theme'
 import { translate } from '@/i18n/i18n'
+import { TerminalCursorBlinkRow, TerminalCursorOpacityRow } from './terminal-setting-rows'
 
 type TerminalCursorAppearanceSectionProps = {
   settings: GlobalSettings
@@ -82,57 +80,9 @@ export function TerminalCursorAppearanceSection({
           />
         </SearchableSetting>
 
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-            'Blinking Cursor'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalAppearanceSection.2de6b5a699',
-            'Uses the blinking variant of the selected cursor shape.'
-          )}
-          keywords={['terminal', 'cursor', 'blink']}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-              'Blinking Cursor'
-            )}
-            checked={settings.terminalCursorBlink}
-            onChange={() => updateSettings({ terminalCursorBlink: !settings.terminalCursorBlink })}
-          />
-        </SearchableSetting>
+        <TerminalCursorBlinkRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalAppearanceSection.b9f1804422',
-            'Cursor Opacity'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalAppearanceSection.04cdf85dec',
-            'Opacity of the terminal cursor.'
-          )}
-          keywords={['terminal', 'cursor', 'opacity', 'transparency']}
-        >
-          <NumberField
-            label={translate(
-              'auto.components.settings.TerminalAppearanceSection.b9f1804422',
-              'Cursor Opacity'
-            )}
-            description=""
-            value={settings.terminalCursorOpacity ?? 1}
-            defaultValue={1}
-            min={0}
-            max={1}
-            step={0.05}
-            suffix="0-1"
-            onChange={(value) =>
-              updateSettings({
-                terminalCursorOpacity: clampNumber(value, 0, 1)
-              })
-            }
-          />
-        </SearchableSetting>
+        <TerminalCursorOpacityRow settings={settings} updateSettings={updateSettings} />
       </div>
     </section>
   )

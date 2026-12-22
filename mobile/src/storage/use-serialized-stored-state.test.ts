@@ -1,69 +1,50 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHook } from '../test-support/mounted-react'
 import { useSerializedStoredState } from './use-serialized-stored-state'
 
-type Hook = ReturnType<typeof useSerializedStoredState<string>>
-let latest: Hook | null = null
-let renderer: ReactTestRenderer | null = null
+const mount = (load: () => Promise<string>, save: (value: string) => Promise<void>) =>
+  mountHook(() => useSerializedStoredState('a', load, save), undefined)
 
-function mount(load: () => Promise<string>, save: (value: string) => Promise<void>): void {
-  function Harness(): null {
-    latest = useSerializedStoredState('a', load, save)
-    return null
-  }
-  act(() => {
-    renderer = create(createElement(Harness))
-  })
-}
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-  latest = null
-})
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('useSerializedStoredState', () => {
   it('shows the stored value again when a save is refused', async () => {
-    mount(
+    const hook = mount(
       async () => 'a',
       async () => {
         throw new Error('refused')
       }
     )
     await act(async () => {
-      latest?.setValue('b')
-      latest?.persist('b')
+      hook.current.setValue('b')
+      hook.current.persist('b')
     })
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTask()
     })
-    expect(latest?.value).toBe('a')
+    expect(hook.current.value).toBe('a')
   })
 
   it('leaves a later queued write in charge when an earlier save is refused', async () => {
     const load = vi.fn(async () => 'a')
-    let landLater: () => void = () => {}
-    const save = vi.fn((value: string) =>
-      value === 'b'
-        ? Promise.reject(new Error('refused'))
-        : new Promise<void>((resolve) => {
-            landLater = resolve
-          })
+    const later = deferredPromise<void>()
+    const hook = mount(load, (value) =>
+      value === 'b' ? Promise.reject(new Error('refused')) : later.promise
     )
-    mount(load, save)
     await act(async () => {
-      latest?.persist('b')
-      latest?.setValue('c')
-      latest?.persist('c')
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      hook.current.persist('b')
+      hook.current.setValue('c')
+      hook.current.persist('c')
+      await nextTask()
     })
     expect(load).not.toHaveBeenCalled()
     await act(async () => {
-      landLater()
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      later.resolve()
+      await nextTask()
     })
     expect(load).not.toHaveBeenCalled()
-    expect(latest?.value).toBe('c')
+    expect(hook.current.value).toBe('c')
   })
 })

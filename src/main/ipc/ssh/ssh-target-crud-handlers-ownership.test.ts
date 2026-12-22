@@ -33,9 +33,6 @@ vi.mock('./ssh-session-teardown', () => ({ removeRegisteredSshTarget: mocks.remo
 vi.mock('../runtime-environments/runtime-environment-saved-ids', () => ({
   readSavedRuntimeEnvironmentIds: () => new Set(['environment-1', 'request-1'])
 }))
-vi.mock('../../managed-server/lifecycle/quirkyd-managed-migration-status', () => ({
-  listPendingManagedQuirkydMigrations: () => []
-}))
 vi.mock('../../../shared/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => '/user-data' })
 }))
@@ -76,17 +73,6 @@ describe('SSH target CRUD against managed quirkyd targets', () => {
     expect(mocks.updateTarget).toHaveBeenCalledWith('ssh-1', { host: 'elsewhere' })
     await vi.waitFor(() => expect(mocks.disconnect).toHaveBeenCalledWith('ssh-1'))
     expect(mocks.closeTunnel).toHaveBeenCalledWith('environment-1')
-  })
-
-  it('leaves the relay session of a host an older build changed alone when its connection is edited', async () => {
-    mocks.state.target = {
-      ...target,
-      quirkydFence: { environmentId: 'environment-1', sourceChangedAt: '2026-10-01T00:00:00.000Z' }
-    }
-    mocks.updateTarget.mockReturnValue({ ...mocks.state.target, port: 2222 })
-    handler('ssh:updateTarget')(null, { id: 'ssh-1', updates: { port: 2222 } })
-    await vi.waitFor(() => expect(mocks.closeTunnel).toHaveBeenCalledWith('environment-1'))
-    expect(mocks.disconnect).not.toHaveBeenCalled()
   })
 
   it('keeps the SSH transport when only a label changes', async () => {

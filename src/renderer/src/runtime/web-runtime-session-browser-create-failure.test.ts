@@ -1,113 +1,61 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createWebRuntimeSessionBrowserTab } from './web-runtime-browser-creation'
-import { resetWebSessionCloseIntentForTests } from './web-session-close-intent'
+import {
+  advertiseCapabilities,
+  calledMethods,
+  closedReply,
+  createBrowser,
+  deferredReply,
+  pageReply,
+  queuedReplies,
+  repliesByMethod,
+  rpcError,
+  sessionRequest,
+  sessionMocks as mocks,
+  snapshotReply,
+  useBrowserCreateEnvironment
+} from './web-runtime-session-module-mocks-fixture'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+} from '../../../shared/protocol-version'
+import { isWebSessionBrowserPlacementGroupReserved } from './web-session-browser-placement'
+import { peekWebSessionFocusIntent } from './web-session-focus-intent'
 import {
   ENVIRONMENT_ID,
+  SECOND_ENVIRONMENT_ID,
   WORKTREE_ID,
-  makeSnapshot,
-  resetBrowserTabCreateEnvironment,
-  stagedBrowserWorkspaces,
-  stubBrowserTabCreateEnvironment
+  stagedBrowserWorkspaces
 } from './web-runtime-session-test-harness'
 import { stubBrowserCreateRuntimeEnvironmentBridge } from './runtime-environment-bridge-fixture'
 
-const mocks = vi.hoisted(() => ({
-  getState: vi.fn(),
-  setState: vi.fn(),
-  subscribe: vi.fn(),
-  setActiveWorktree: vi.fn(),
-  createBrowserTab: vi.fn(),
-  closeEmptyGroup: vi.fn(),
-  moveUnifiedTabToGroup: vi.fn(),
-  setRemoteBrowserPageHandle: vi.fn(),
-  focusBrowserTabInWorktree: vi.fn(),
-  applyWebSessionTabsSnapshot: vi.fn(),
-  decideWebSessionTabsSnapshot: vi.fn(() => ({ apply: true, settlesHostMirror: true })),
-  getWebSessionTabsTrackingGeneration: vi.fn(() => 0),
-  acceptReplayedWebSessionTabsSnapshot: vi.fn(),
-  resolveHostSessionTabIdForWebSessionTab: vi.fn(),
-  trackTerminalPaneSplit: vi.fn(),
-  deliverLaunchPromptToAgentTab: vi.fn(),
-  seedNativeChatLaunchDraftForAgentTab: vi.fn(),
-  hasMaterializedWebRuntimeBrowserPage: vi.fn()
-}))
+const GROUP = 'client-preview-group'
+const WORKTREE = `id:${WORKTREE_ID}`
 
-vi.mock('../store', () => ({
-  useAppStore: {
-    getState: mocks.getState,
-    setState: mocks.setState,
-    subscribe: mocks.subscribe
-  }
-}))
+function isGroupReserved(): boolean {
+  return isWebSessionBrowserPlacementGroupReserved({ worktreeId: WORKTREE_ID, groupId: GROUP })
+}
 
-vi.mock('./web-session-tabs-sync/tracking-lifecycle', () => ({
-  acceptReplayedWebSessionTabsSnapshot: mocks.acceptReplayedWebSessionTabsSnapshot,
-  getWebSessionTabsTrackingGeneration: mocks.getWebSessionTabsTrackingGeneration
-}))
-vi.mock('./web-session-tabs-sync/snapshot-api', () => ({
-  applyWebSessionTabsSnapshot: mocks.applyWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/tracking-decisions', () => ({
-  decideWebSessionTabsSnapshot: mocks.decideWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/store-patch', () => ({
-  applyWebSessionTabsStorePatch: (buildPatch: (state: unknown) => unknown) => {
-    mocks.setState(buildPatch)
-    // The production caller invokes the returned settle receipt.
-    return () => {}
-  }
-}))
-vi.mock('./web-session-tabs-sync/tracking-mappings', () => ({
-  resolveHostSessionTabIdForWebSessionTab: mocks.resolveHostSessionTabIdForWebSessionTab
-}))
-
-vi.mock('@/lib/agent-launch-prompt-delivery', () => ({
-  deliverLaunchPromptToAgentTab: mocks.deliverLaunchPromptToAgentTab,
-  seedNativeChatLaunchDraftForAgentTab: mocks.seedNativeChatLaunchDraftForAgentTab
-}))
-
-vi.mock('./web-runtime-browser-materialization', () => ({
-  hasMaterializedWebRuntimeBrowserPage: mocks.hasMaterializedWebRuntimeBrowserPage
-}))
-
-afterEach(() => resetWebSessionCloseIntentForTests())
+function bridge<Call>(call: Call): Call {
+  stubBrowserCreateRuntimeEnvironmentBridge(call)
+  return call
+}
 
 describe('createWebRuntimeSessionBrowserTab', () => {
-  beforeEach(() => {
-    stubBrowserTabCreateEnvironment(mocks)
-  })
-
-  afterEach(() => {
-    resetBrowserTabCreateEnvironment()
-  })
+  useBrowserCreateEnvironment()
 
   it('does not create a browser on the default server when the source has no owner', async () => {
-    const runtimeCall = vi.fn()
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    const runtimeCall = bridge(vi.fn())
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: null })
-    ).resolves.toBe(false)
+    await expect(createBrowser({ environmentId: null })).resolves.toBe(false)
     expect(runtimeCall).not.toHaveBeenCalled()
     expect(mocks.createBrowserTab).not.toHaveBeenCalled()
   })
 
   it('rejects before RPC when the selected runtime does not advertise screencast', async () => {
-    mocks.getState.mockReturnValue({
-      settings: { activeRuntimeEnvironmentId: ENVIRONMENT_ID },
-      runtimeStatusByEnvironmentId: new Map([
-        [ENVIRONMENT_ID, { status: { capabilities: [] }, checkedAt: 1 }]
-      ])
-    })
-    const runtimeCall = vi.fn()
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    advertiseCapabilities([])
+    const runtimeCall = bridge(vi.fn())
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
-      })
-    ).rejects.toThrow('does not support browser streaming')
+    await expect(createBrowser()).rejects.toThrow('does not support browser streaming')
 
     expect(runtimeCall).not.toHaveBeenCalled()
     expect(mocks.createBrowserTab).not.toHaveBeenCalled()
@@ -119,20 +67,11 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     'invalid_runtime_response',
     'runtime_error'
   ])('reports a browser-create %s as ambiguous without retrying', async (code) => {
-    const runtimeCall = vi.fn().mockResolvedValue({
-      id: 'create-lost',
-      ok: false,
-      error: { code, message: 'response lost' }
-    })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    const runtimeCall = bridge(vi.fn().mockResolvedValue(rpcError(code, 'response lost')))
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID,
-        url: 'https://example.com/'
-      })
-    ).rejects.toThrow('did not confirm whether the browser tab was created')
+    await expect(createBrowser({ url: 'https://example.com/' })).rejects.toThrow(
+      'did not confirm whether the browser tab was created'
+    )
 
     expect(runtimeCall).toHaveBeenCalledOnce()
     // The optimistic tab is staged on click, so an ambiguous failure has to unwind it.
@@ -141,96 +80,47 @@ describe('createWebRuntimeSessionBrowserTab', () => {
   })
 
   it('cleans up a known page identity when the create acknowledgement is lost', async () => {
-    mocks.getState.mockReturnValue({
-      ...mocks.getState(),
-      runtimeStatusByEnvironmentId: new Map([
-        [
-          ENVIRONMENT_ID,
-          {
-            status: {
-              capabilities: ['browser.screencast.v1', 'browser.tab-create-known-id.v1']
-            },
-            checkedAt: 1
-          }
-        ]
-      ])
-    })
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'create-lost',
-        ok: false,
-        error: { code: 'runtime_timeout', message: 'response lost' }
-      })
-      .mockResolvedValueOnce({
-        id: 'close-missing',
-        ok: false,
-        error: { code: 'browser_tab_not_found', message: 'page was not created' }
-      })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    advertiseCapabilities([
+      BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+      BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+    ])
+    const runtimeCall = bridge(
+      queuedReplies(
+        rpcError('runtime_timeout', 'response lost'),
+        rpcError('browser_tab_not_found', 'page was not created')
+      )
+    )
 
     await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID,
-        url: 'https://example.com/',
-        waitForRegistration: true
-      })
+      createBrowser({ url: 'https://example.com/', waitForRegistration: true })
     ).resolves.toBe(false)
 
     const createPage = runtimeCall.mock.calls[0]?.[0].params.page
     expect(createPage).toMatch(/^[0-9a-f-]{36}$/)
-    expect(runtimeCall).toHaveBeenNthCalledWith(2, {
-      selector: ENVIRONMENT_ID,
-      method: 'browser.tabClose',
-      params: { worktree: `id:${WORKTREE_ID}`, page: createPage },
-      timeoutMs: 15_000
-    })
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      2,
+      sessionRequest('browser.tabClose', { worktree: WORKTREE, page: createPage })
+    )
   })
 
   it('materializes an owner-pinned tab without waiting for its navigation', async () => {
-    mocks.getState.mockReturnValue({
-      ...mocks.getState(),
-      runtimeStatusByEnvironmentId: new Map([
-        [
-          ENVIRONMENT_ID,
-          {
-            status: {
-              capabilities: ['browser.screencast.v1', 'browser.tab-create-known-id.v1']
-            },
-            checkedAt: 1
-          }
-        ]
-      ])
-    })
-    let resolveNavigation!: (value: unknown) => void
-    const navigation = new Promise<unknown>((resolve) => {
-      resolveNavigation = resolve
-    })
-    const runtimeCall = vi.fn((request: { method: string; params: { page?: string } }) => {
-      if (request.method === 'browser.tabCreate') {
-        return Promise.resolve({
-          id: 'create',
-          ok: true,
-          result: { browserPageId: request.params.page }
-        })
-      }
-      if (request.method === 'browser.goto') {
-        return navigation
-      }
-      return Promise.resolve({ id: 'list', ok: true, result: makeSnapshot() })
-    })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    advertiseCapabilities([
+      BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+      BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+    ])
+    const navigation = deferredReply()
+    const runtimeCall = bridge(
+      repliesByMethod({
+        'browser.tabCreate': (request) => pageReply(request.params.page),
+        'browser.goto': () => navigation.promise
+      })
+    )
 
-    const created = createWebRuntimeSessionBrowserTab({
-      worktreeId: WORKTREE_ID,
-      environmentId: ENVIRONMENT_ID,
-      url: 'https://example.com/slow',
-      waitForRegistration: true
-    })
+    await expect(
+      createBrowser({ url: 'https://example.com/slow', waitForRegistration: true })
+    ).resolves.toBe(true)
 
-    await expect(created).resolves.toBe(true)
-    expect(runtimeCall.mock.calls.map(([request]) => request.method)).toEqual([
+    expect(calledMethods(runtimeCall)).toEqual([
       'browser.tabCreate',
       'browser.goto',
       'session.tabs.list'
@@ -243,26 +133,17 @@ describe('createWebRuntimeSessionBrowserTab', () => {
       page: runtimeCall.mock.calls[0]?.[0].params.page,
       url: 'https://example.com/slow'
     })
-    resolveNavigation({ id: 'goto', ok: true, result: { url: 'https://example.com/slow' } })
+    navigation.resolve({ id: 'goto', ok: true, result: { url: 'https://example.com/slow' } })
   })
 
   it.each(['browser_error', 'invalid_argument', 'method_not_found'])(
     'reports a definitive browser-create %s as a soft failure',
     async (code) => {
-      const runtimeCall = vi.fn().mockResolvedValue({
-        id: 'create-rejected',
-        ok: false,
-        error: { code, message: 'host rejected before creation' }
-      })
-      stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+      const runtimeCall = bridge(
+        vi.fn().mockResolvedValue(rpcError(code, 'host rejected before creation'))
+      )
 
-      await expect(
-        createWebRuntimeSessionBrowserTab({
-          worktreeId: WORKTREE_ID,
-          environmentId: ENVIRONMENT_ID,
-          url: 'https://example.com/'
-        })
-      ).resolves.toBe(false)
+      await expect(createBrowser({ url: 'https://example.com/' })).resolves.toBe(false)
 
       expect(runtimeCall).toHaveBeenCalledOnce()
       expect(stagedBrowserWorkspaces(mocks)).toEqual([])
@@ -270,23 +151,11 @@ describe('createWebRuntimeSessionBrowserTab', () => {
   )
 
   it('accepts subscription materialization when the eager reconciliation fails', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'create',
-        ok: true,
-        result: { browserPageId: 'remote-browser-page-1' }
-      })
-      .mockResolvedValueOnce({
-        id: 'list',
-        ok: false,
-        error: { code: 'remote_runtime_timeout', message: 'session tabs timed out' }
-      })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    const runtimeCall = bridge(
+      queuedReplies(pageReply(), rpcError('remote_runtime_timeout', 'session tabs timed out'))
+    )
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
-    ).resolves.toBe(true)
+    await expect(createBrowser()).resolves.toBe(true)
 
     expect(mocks.hasMaterializedWebRuntimeBrowserPage).toHaveBeenCalledWith(
       expect.anything(),
@@ -310,65 +179,34 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     mocks.hasMaterializedWebRuntimeBrowserPage.mockImplementation(
       (state: typeof currentState) => state.materialized
     )
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'create',
-        ok: true,
-        result: { browserPageId: 'remote-browser-page-1' }
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    const runtimeCall = bridge(queuedReplies(pageReply(), snapshotReply()))
 
-    const creation = createWebRuntimeSessionBrowserTab({
-      worktreeId: WORKTREE_ID,
-      environmentId: ENVIRONMENT_ID,
-      focusOnCreate: false
-    })
+    const creation = createBrowser({ focusOnCreate: false })
     await vi.waitFor(() => expect(publishStoreState).toBeTypeOf('function'))
     currentState = { ...currentState, materialized: true }
     publishStoreState?.(currentState)
 
     await expect(creation).resolves.toBe(true)
     expect(unsubscribe).toHaveBeenCalledOnce()
-    expect(runtimeCall.mock.calls.map(([request]) => request.method)).toEqual([
-      'browser.tabCreate',
-      'session.tabs.list'
-    ])
+    expect(calledMethods(runtimeCall)).toEqual(['browser.tabCreate', 'session.tabs.list'])
   })
 
   it('reports ambiguous failure when exact host cleanup is not confirmed', async () => {
     mocks.hasMaterializedWebRuntimeBrowserPage.mockReturnValue(false)
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'create',
-        ok: true,
-        result: { browserPageId: 'remote-browser-page-1' }
-      })
-      .mockResolvedValueOnce({
-        id: 'list',
-        ok: false,
-        error: { code: 'remote_runtime_timeout', message: 'session tabs timed out' }
-      })
-      .mockResolvedValueOnce({
-        id: 'close',
-        ok: false,
-        error: { code: 'remote_runtime_timeout', message: 'close timed out' }
-      })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    bridge(
+      queuedReplies(
+        pageReply(),
+        rpcError('remote_runtime_timeout', 'session tabs timed out'),
+        rpcError('remote_runtime_timeout', 'close timed out')
+      )
+    )
 
     await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID,
-        clientTargetGroupId: 'client-preview-group',
-        clientTargetGroupCreated: true
-      })
+      createBrowser({ clientTargetGroupId: GROUP, clientTargetGroupCreated: true })
     ).rejects.toThrow('could not recover the failed browser creation')
 
     expect(stagedBrowserWorkspaces(mocks)).toEqual([])
-    expect(mocks.closeEmptyGroup).toHaveBeenCalledWith(WORKTREE_ID, 'client-preview-group')
+    expect(mocks.closeEmptyGroup).toHaveBeenCalledWith(WORKTREE_ID, GROUP)
   })
 
   it('cleans up when applying the host snapshot fails before materialization', async () => {
@@ -376,23 +214,13 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     mocks.applyWebSessionTabsSnapshot.mockImplementationOnce(() => {
       throw new Error('store reconcile failed')
     })
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'create',
-        ok: true,
-        result: { browserPageId: 'remote-browser-page-1' }
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-      .mockResolvedValueOnce({ id: 'close', ok: true, result: { closed: true } })
-      .mockResolvedValueOnce({ id: 'list-after-close', ok: true, result: makeSnapshot() })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    const runtimeCall = bridge(
+      queuedReplies(pageReply(), snapshotReply(), closedReply(), snapshotReply())
+    )
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
-    ).resolves.toBe(false)
+    await expect(createBrowser()).resolves.toBe(false)
 
-    expect(runtimeCall.mock.calls.map(([request]) => request.method)).toEqual([
+    expect(calledMethods(runtimeCall)).toEqual([
       'browser.tabCreate',
       'session.tabs.list',
       'browser.tabClose',
@@ -401,20 +229,10 @@ describe('createWebRuntimeSessionBrowserTab', () => {
   })
 
   it('keeps client presentation fields out of the RPC shape', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'create',
-        ok: true,
-        result: { browserPageId: 'remote-browser-page-1' }
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    const runtimeCall = bridge(queuedReplies(pageReply(), snapshotReply()))
 
     await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID,
+      createBrowser({
         url: 'https://example.com/?q=private',
         selectWorktree: false,
         stagedTitle: 'Search Google',
@@ -434,14 +252,10 @@ describe('createWebRuntimeSessionBrowserTab', () => {
 
   it('can log remote browser failure without retaining downstream details', async () => {
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    stubBrowserCreateRuntimeEnvironmentBridge(
-      vi.fn().mockRejectedValue(new Error('failed https://example.com/?q=private'))
-    )
+    bridge(vi.fn().mockRejectedValue(new Error('failed https://example.com/?q=private')))
 
     await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID,
+      createBrowser({
         url: 'https://example.com/?q=private',
         failureLogMode: 'operation-only'
       })
@@ -451,5 +265,195 @@ describe('createWebRuntimeSessionBrowserTab', () => {
       '[web-runtime-session] failed to open browser tab at create (unknown)'
     )
     expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain('private')
+  })
+})
+
+describe('createWebRuntimeSessionBrowserTab split placement', () => {
+  useBrowserCreateEnvironment()
+
+  const unfocused = (environmentId: string, clientTargetGroupCreated: boolean) =>
+    createBrowser({
+      environmentId,
+      clientTargetGroupId: GROUP,
+      clientTargetGroupCreated,
+      focusOnCreate: false
+    })
+
+  function advertiseBothEnvironments(): void {
+    advertiseCapabilities(
+      [BROWSER_SCREENCAST_RUNTIME_CAPABILITY],
+      ENVIRONMENT_ID,
+      SECOND_ENVIRONMENT_ID
+    )
+  }
+
+  /** Numbers pages by create order; only the second one ever reaches the renderer store. */
+  function onlySecondPageMaterializes(list: (listCount: number) => unknown, close: () => unknown) {
+    const counts = { create: 0, list: 0 }
+    const call = bridge(
+      repliesByMethod({
+        'browser.tabCreate': () => pageReply(`remote-browser-page-${(counts.create += 1)}`),
+        'session.tabs.list': () => list((counts.list += 1)),
+        'browser.tabClose': close
+      })
+    )
+    mocks.hasMaterializedWebRuntimeBrowserPage.mockImplementation(
+      (_state, _environmentId, _worktreeId, remotePageId) =>
+        remotePageId === 'remote-browser-page-2'
+    )
+    return { call, counts }
+  }
+
+  it('creates an unfocused browser while preserving its requested split', async () => {
+    Object.assign(mocks.getState(), {
+      browserPagesByWorkspace: {
+        'host-browser-workspace': [
+          { id: 'host-browser-page', workspaceId: 'host-browser-workspace' }
+        ]
+      },
+      remoteBrowserPageHandlesByPageId: {
+        'host-browser-page': {
+          environmentId: ENVIRONMENT_ID,
+          remotePageId: 'remote-browser-page-1'
+        }
+      },
+      unifiedTabsByWorktree: { [WORKTREE_ID]: [] }
+    })
+    const runtimeCall = bridge(queuedReplies(pageReply(), snapshotReply()))
+
+    await expect(createBrowser({ clientTargetGroupId: GROUP, focusOnCreate: false })).resolves.toBe(
+      true
+    )
+
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      1,
+      sessionRequest('browser.tabCreate', {
+        worktree: WORKTREE,
+        url: undefined,
+        profileId: undefined,
+        activate: false,
+        navigation: 'caller',
+        waitForRegistration: false
+      })
+    )
+    expect(mocks.subscribe).not.toHaveBeenCalled()
+    expect(peekWebSessionFocusIntent({ environmentId: ENVIRONMENT_ID }, WORKTREE_ID)).toBeNull()
+    expect(mocks.acceptReplayedWebSessionTabsSnapshot).toHaveBeenCalledWith(
+      ENVIRONMENT_ID,
+      WORKTREE_ID
+    )
+    expect(isGroupReserved()).toBe(false)
+    // The optimistic tab is staged into the requested split, not the active group.
+    expect(mocks.createBrowserTab).toHaveBeenCalledWith(
+      WORKTREE_ID,
+      'about:blank',
+      expect.objectContaining({
+        activate: false,
+        browserRuntimeEnvironmentId: ENVIRONMENT_ID,
+        targetGroupId: GROUP
+      })
+    )
+    expect(mocks.closeEmptyGroup).not.toHaveBeenCalled()
+  })
+
+  it('releases and removes a newly-created split when host creation is ambiguous', async () => {
+    bridge(vi.fn().mockRejectedValue(new Error('offline')))
+
+    await expect(
+      createBrowser({ clientTargetGroupId: GROUP, clientTargetGroupCreated: true })
+    ).rejects.toThrow('did not confirm whether the browser tab was created')
+
+    expect(mocks.closeEmptyGroup).toHaveBeenCalledWith(WORKTREE_ID, GROUP)
+    expect(isGroupReserved()).toBe(false)
+  })
+
+  it('cleans up and reports failure when the created browser cannot reconcile', async () => {
+    mocks.hasMaterializedWebRuntimeBrowserPage.mockReturnValue(false)
+    const runtimeCall = bridge(
+      queuedReplies(
+        pageReply(),
+        rpcError('remote_runtime_timeout', 'session tabs timed out'),
+        closedReply(),
+        snapshotReply()
+      )
+    )
+
+    await expect(unfocused(ENVIRONMENT_ID, true)).resolves.toBe(false)
+
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      3,
+      sessionRequest('browser.tabClose', { worktree: WORKTREE, page: 'remote-browser-page-1' })
+    )
+    expect(stagedBrowserWorkspaces(mocks)).toEqual([])
+    expect(mocks.closeEmptyGroup).toHaveBeenCalledWith(WORKTREE_ID, GROUP)
+    expect(isGroupReserved()).toBe(false)
+  })
+
+  it('keeps a split reserved after ownership moves to an overlapping browser creation', async () => {
+    advertiseBothEnvironments()
+    const lists = [deferredReply(), deferredReply()]
+    const { counts } = onlySecondPageMaterializes(
+      (listCount) => lists[listCount - 1]?.promise ?? snapshotReply(),
+      closedReply
+    )
+
+    const first = unfocused(ENVIRONMENT_ID, true)
+    await vi.waitFor(() => expect(counts.list).toBe(1))
+    const second = unfocused(SECOND_ENVIRONMENT_ID, false)
+    await vi.waitFor(() => expect(counts.create).toBe(2))
+    expect(isGroupReserved()).toBe(true)
+
+    lists[0].resolve(rpcError('remote_runtime_timeout', 'first preview timed out'))
+    await vi.waitFor(() => expect(counts.list).toBeGreaterThanOrEqual(2))
+    lists[1].resolve(snapshotReply())
+    await expect(second).resolves.toBe(true)
+    await expect(first).resolves.toBe(false)
+    expect(mocks.closeEmptyGroup).not.toHaveBeenCalled()
+    expect(mocks.hasMaterializedWebRuntimeBrowserPage).toHaveBeenCalledWith(
+      expect.anything(),
+      SECOND_ENVIRONMENT_ID,
+      WORKTREE_ID,
+      'remote-browser-page-2',
+      GROUP
+    )
+  })
+
+  it('transfers empty-split cleanup when both overlapping creations fail', async () => {
+    advertiseBothEnvironments()
+    const creates = [deferredReply(), deferredReply()]
+    bridge(vi.fn().mockReturnValueOnce(creates[0].promise).mockReturnValueOnce(creates[1].promise))
+
+    const first = unfocused(ENVIRONMENT_ID, true)
+    const second = unfocused(SECOND_ENVIRONMENT_ID, false)
+    creates[0].reject(new Error('first host offline'))
+    await expect(first).rejects.toThrow('did not confirm whether the browser tab was created')
+    expect(mocks.closeEmptyGroup).not.toHaveBeenCalled()
+
+    creates[1].reject(new Error('second host offline'))
+    await expect(second).rejects.toThrow('did not confirm whether the browser tab was created')
+    expect(mocks.closeEmptyGroup).toHaveBeenCalledOnce()
+    expect(mocks.closeEmptyGroup).toHaveBeenCalledWith(WORKTREE_ID, GROUP)
+  })
+
+  it('rechecks split reservations after delayed host rollback', async () => {
+    advertiseBothEnvironments()
+    const close = deferredReply()
+    const { call, counts } = onlySecondPageMaterializes(
+      (listCount) =>
+        listCount === 1
+          ? rpcError('remote_runtime_timeout', 'first preview timed out')
+          : snapshotReply(),
+      () => close.promise
+    )
+
+    const first = unfocused(ENVIRONMENT_ID, true)
+    await vi.waitFor(() => expect(calledMethods(call)).toContain('browser.tabClose'))
+    const second = unfocused(SECOND_ENVIRONMENT_ID, false)
+    await vi.waitFor(() => expect(counts.create).toBe(2))
+
+    close.resolve(closedReply())
+    await expect(second).resolves.toBe(true)
+    await expect(first).resolves.toBe(false)
+    expect(mocks.closeEmptyGroup).not.toHaveBeenCalled()
   })
 })

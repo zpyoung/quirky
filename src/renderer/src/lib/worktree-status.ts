@@ -2,7 +2,6 @@ import { resolveAgentTypeFromTerminalTitle } from '@/components/sidebar/worktree
 import { classifyTitleActivity } from '@/lib/pane-agent-evidence'
 import { tabHasLivePty } from '../../../shared/tab-has-live-pty'
 import {
-  collectRuntimePaneLeafIds,
   isRuntimePaneTitleOrphan,
   resolveRuntimePaneTitleLeafIdFromRoot
 } from '../../../shared/runtime-pane-title-leaf-id'
@@ -16,6 +15,7 @@ import type {
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { LiveAgentWorktreeStatus } from './worktree-activity-state'
 import { rankWorktreeStatus, type WorktreeStatus } from '../../../shared/worktree-status-rollup'
+import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-pane-tree'
 
 export type { WorktreeStatus } from '../../../shared/worktree-status-rollup'
 
@@ -83,7 +83,7 @@ function tabHasStatus(
     const tabLayoutRoot =
       options.terminalLayoutRootsByTabId?.[tab.id] ?? options.terminalLayoutsByTabId?.[tab.id]?.root
     const paneTitleEntries = Object.entries(paneTitles)
-    const layoutLeafIds = tabLayoutRoot ? new Set(collectRuntimePaneLeafIds(tabLayoutRoot)) : null
+    const layoutLeafIds = tabLayoutRoot ? new Set(collectLayoutLeafIdsInOrder(tabLayoutRoot)) : null
     let hasCurrentPaneTitle = false
     for (const [runtimePaneId, title] of paneTitleEntries) {
       const agentStatusPaneIds =

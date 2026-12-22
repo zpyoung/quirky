@@ -50,11 +50,6 @@
       "types": "./dist/growing-byte-buffer.d.ts",
       "default": "./dist/growing-byte-buffer.js"
     },
-    "./posix-lsof-probe": {
-      "quirky-source": "./src/posix-lsof-probe.ts",
-      "types": "./dist/posix-lsof-probe.d.ts",
-      "default": "./dist/posix-lsof-probe.js"
-    },
     "./retryable-process-exit-proof": {
       "quirky-source": "./src/retryable-process-exit-proof.ts",
       "types": "./dist/retryable-process-exit-proof.d.ts",

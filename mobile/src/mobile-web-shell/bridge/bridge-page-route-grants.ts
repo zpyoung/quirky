@@ -29,5 +29,3 @@ export const BridgePageRouteGrantsSchema = z
       .strict()
   )
   .max(BRIDGE_MAX_PAGE_ROUTES)
-
-export type BridgePageRouteGrants = z.infer<typeof BridgePageRouteGrantsSchema>

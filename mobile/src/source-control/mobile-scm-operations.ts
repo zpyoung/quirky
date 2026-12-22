@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrow } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { reviewGitDiffSchema } from '../session/diff-review-reply-schema'
 import { gitStatusHostPayloadSchema } from './git-status-reply-schema'
@@ -46,30 +46,18 @@ const scmResult = z.discriminatedUnion('kind', [
 const done = z.object({ kind: z.literal('done') })
 
 export type MobileScmResult = z.output<typeof scmResult>
-export const mobileScmRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.scm-read',
-    method: 'git.scm',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('scm-result', scmResult)
-  })
-)
-export const mobileFolderScmWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.folder-scm-write',
-    method: 'git.folderScmMutate',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('scm-done', done)
-  })
-)
-export const mobileGraphCommitWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.graph-commit-write',
-    method: 'git.graphCommitAction',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('scm-done', done)
-  })
-)
+export const mobileScmRead = rpcResultOrThrow({
+  name: 'git.scm-read',
+  method: 'git.scm',
+  read: rpcResultVariant('scm-result', scmResult)
+})
+export const mobileFolderScmWrite = rpcResultOrThrow({
+  name: 'git.folder-scm-write',
+  method: 'git.folderScmMutate',
+  read: rpcResultVariant('scm-done', done)
+})
+export const mobileGraphCommitWrite = rpcResultOrThrow({
+  name: 'git.graph-commit-write',
+  method: 'git.graphCommitAction',
+  read: rpcResultVariant('scm-done', done)
+})

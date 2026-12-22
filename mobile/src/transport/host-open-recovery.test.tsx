@@ -1,11 +1,10 @@
 vi.mock('../notifications/push-registration', () => ({
   attachPushRegistration: () => () => {}
 }))
-import { createElement, type ReactElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { createElement, Fragment } from 'react'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from './rpc-client'
-import type { ConnectionState } from './types'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 
 const openHostLogicalClientMock = vi.fn()
 const loadHostsMock = vi.fn()
@@ -35,7 +34,6 @@ vi.mock('./connection-log-background-flush', () => ({
   subscribeConnectionLogBackgroundFlush: () => () => {}
 }))
 
-import { RpcClientProvider } from './client-context'
 import {
   useDisconnectHostClient,
   useForgetHostClient,
@@ -43,33 +41,22 @@ import {
   useHostClient,
   useRefreshHostClient
 } from './host-client-hooks'
+import {
+  deferred,
+  HOST,
+  mountProvidedHook,
+  mountProvider,
+  probe
+} from './rpc-client-provider.test-fixture'
 
-const HOST = {
-  id: 'host-1',
-  name: 'Host 1',
-  endpoint: 'ws://127.0.0.1:1',
-  deviceToken: 'token',
-  publicKeyB64: 'key',
-  lastConnected: 0
-}
+const fakeClient = () => rpcTestClient([])
 
-type MountedRenderer = {
-  unmount(): void
-  update(element: ReactElement): void
-}
+const mountHost = () => mountProvidedHook(() => useHostClient(HOST.id))
 
-function fakeClient(): RpcClient {
-  return {
-    sendRequest: vi.fn(),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
+async function advance(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
 }
 
 beforeEach(() => {
@@ -87,31 +74,15 @@ describe('wanted host open recovery', () => {
     loadHostsMock.mockRejectedValueOnce(new Error('catalog unavailable')).mockResolvedValue([HOST])
     openHostLogicalClientMock.mockReturnValue(client)
 
-    let observed: { client: RpcClient | null; state: ConnectionState } | null = null
-    let renderer: MountedRenderer | null = null
-    function Probe(): null {
-      observed = useHostClient(HOST.id)
-      return null
-    }
+    const host = await mountHost()
+    expect(host.latest()).toMatchObject({ client: null, state: 'disconnected' })
+    expect(loadHostsMock).toHaveBeenCalledOnce()
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      expect(observed).toMatchObject({ client: null, state: 'disconnected' })
-      expect(loadHostsMock).toHaveBeenCalledOnce()
+    await advance(1_000)
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-
-      expect(loadHostsMock).toHaveBeenCalledTimes(2)
-      expect(openHostLogicalClientMock).toHaveBeenCalledOnce()
-      expect(observed).toMatchObject({ client, state: 'connected' })
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(loadHostsMock).toHaveBeenCalledTimes(2)
+    expect(openHostLogicalClientMock).toHaveBeenCalledOnce()
+    expect(host.latest()).toMatchObject({ client, state: 'connected' })
   })
 
   it('recovers when a missing host appears in the catalog', async () => {
@@ -119,26 +90,11 @@ describe('wanted host open recovery', () => {
     loadHostsMock.mockResolvedValueOnce([]).mockResolvedValueOnce([HOST])
     openHostLogicalClientMock.mockReturnValue(client)
 
-    let observed: { client: RpcClient | null; state: ConnectionState } | null = null
-    let renderer: MountedRenderer | null = null
-    function Probe(): null {
-      observed = useHostClient(HOST.id)
-      return null
-    }
+    const host = await mountHost()
+    await advance(1_000)
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-      expect(loadHostsMock).toHaveBeenCalledTimes(2)
-      expect(observed).toMatchObject({ client, state: 'connected' })
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(loadHostsMock).toHaveBeenCalledTimes(2)
+    expect(host.latest()).toMatchObject({ client, state: 'connected' })
   })
 
   it('recovers after synchronous client construction fails', async () => {
@@ -149,136 +105,87 @@ describe('wanted host open recovery', () => {
     })
     openHostLogicalClientMock.mockReturnValueOnce(client)
 
-    let observed: { client: RpcClient | null; state: ConnectionState } | null = null
-    let renderer: MountedRenderer | null = null
-    function Probe(): null {
-      observed = useHostClient(HOST.id)
-      return null
-    }
+    const host = await mountHost()
+    await advance(1_000)
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-      expect(openHostLogicalClientMock).toHaveBeenCalledTimes(2)
-      expect(observed).toMatchObject({ client, state: 'connected' })
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(openHostLogicalClientMock).toHaveBeenCalledTimes(2)
+    expect(host.latest()).toMatchObject({ client, state: 'connected' })
   })
 
   it('expedites recovery without resetting the failure tier', async () => {
-    const client = fakeClient()
     loadHostsMock
       .mockRejectedValueOnce(new Error('first failure'))
       .mockRejectedValueOnce(new Error('second failure'))
       .mockResolvedValueOnce([HOST])
-    openHostLogicalClientMock.mockReturnValue(client)
+    openHostLogicalClientMock.mockReturnValue(fakeClient())
 
-    let renderer: MountedRenderer | null = null
-    function Probe(): null {
-      useHostClient(HOST.id)
-      return null
-    }
+    await mountHost()
+    act(() => revival.callback?.('focus'))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(loadHostsMock).toHaveBeenCalledTimes(2)
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      act(() => revival.callback?.('focus'))
-      await act(async () => {
-        await Promise.resolve()
-      })
-      expect(loadHostsMock).toHaveBeenCalledTimes(2)
-
-      await vi.advanceTimersByTimeAsync(1_999)
-      expect(loadHostsMock).toHaveBeenCalledTimes(2)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(loadHostsMock).toHaveBeenCalledTimes(3)
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(loadHostsMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(loadHostsMock).toHaveBeenCalledTimes(3)
   })
 
   it('forgets demand while a retry is waiting', async () => {
     loadHostsMock.mockRejectedValue(new Error('catalog unavailable'))
 
-    let forgetHostClient: ((hostId: string) => void) | null = null
-    let renderer: MountedRenderer | null = null
-    function Probe(): null {
+    let forgetHostClient!: (hostId: string) => void
+    await mountProvidedHook(() => {
       useHostClient(HOST.id)
       forgetHostClient = useForgetHostClient()
-      return null
-    }
+    })
+    act(() => forgetHostClient(HOST.id))
+    await vi.advanceTimersByTimeAsync(120_000)
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      act(() => forgetHostClient?.(HOST.id))
-      await vi.advanceTimersByTimeAsync(120_000)
-      expect(loadHostsMock).toHaveBeenCalledOnce()
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(loadHostsMock).toHaveBeenCalledOnce()
   })
 
   it('does not let a retired owner cancel a newer acquisition', async () => {
-    let resolveReplacement: ((hosts: (typeof HOST)[]) => void) | null = null
-    const replacementLookup = new Promise<(typeof HOST)[]>((resolve) => {
-      resolveReplacement = resolve
-    })
-    loadHostsMock.mockResolvedValueOnce([HOST]).mockReturnValueOnce(replacementLookup)
-    const firstClient = fakeClient()
+    const replacementLookup = deferred<(typeof HOST)[]>()
+    loadHostsMock.mockResolvedValueOnce([HOST]).mockReturnValueOnce(replacementLookup.promise)
     const replacementClient = fakeClient()
     openHostLogicalClientMock
-      .mockReturnValueOnce(firstClient)
+      .mockReturnValueOnce(fakeClient())
       .mockReturnValueOnce(replacementClient)
 
-    let disconnectHostClient: ((hostId: string) => void) | null = null
-    function RetiredOwner(): null {
-      useHostClient(HOST.id)
-      disconnectHostClient = useDisconnectHostClient()
-      return null
-    }
-    function NewOwner(): null {
-      useHostClient(HOST.id)
-      return null
-    }
-    function App({ oldVisible, newVisible }: { oldVisible: boolean; newVisible: boolean }) {
-      return createElement(
-        RpcClientProvider,
+    let disconnectHostClient!: (hostId: string) => void
+    let oldVisible = true
+    let newVisible = false
+    const mounted = await mountProvider(() =>
+      createElement(
+        Fragment,
         null,
-        oldVisible ? createElement(RetiredOwner) : null,
-        newVisible ? createElement(NewOwner) : null
+        oldVisible
+          ? probe(() => {
+              useHostClient(HOST.id)
+              disconnectHostClient = useDisconnectHostClient()
+            })
+          : null,
+        newVisible
+          ? probe(() => {
+              useHostClient(HOST.id)
+            })
+          : null
       )
-    }
+    )
+    act(() => disconnectHostClient(HOST.id))
+    newVisible = true
+    await mounted.rerender()
+    oldVisible = false
+    await mounted.rerender()
 
-    let renderer: MountedRenderer | null = null
-    try {
-      await act(async () => {
-        renderer = create(createElement(App, { oldVisible: true, newVisible: false }))
-        await Promise.resolve()
-      })
-      act(() => disconnectHostClient?.(HOST.id))
-      act(() => renderer?.update(createElement(App, { oldVisible: true, newVisible: true })))
-      act(() => renderer?.update(createElement(App, { oldVisible: false, newVisible: true })))
-
-      await act(async () => {
-        resolveReplacement?.([HOST])
-        await replacementLookup
-      })
-      expect(openHostLogicalClientMock).toHaveBeenCalledTimes(2)
-      expect(replacementClient.close).not.toHaveBeenCalled()
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    await act(async () => {
+      replacementLookup.resolve([HOST])
+      await replacementLookup.promise
+    })
+    expect(openHostLogicalClientMock).toHaveBeenCalledTimes(2)
+    expect(replacementClient.close).not.toHaveBeenCalled()
   })
 
   it('keeps explicit reconnect demand through a pre-client failure', async () => {
@@ -287,114 +194,78 @@ describe('wanted host open recovery', () => {
       .mockResolvedValueOnce([HOST])
     openHostLogicalClientMock.mockReturnValue(fakeClient())
 
-    let forceReconnect: ((hostId: string) => Promise<void>) | null = null
-    function Probe(): null {
+    let forceReconnect!: ReturnType<typeof useForceReconnect>
+    await mountProvidedHook(() => {
       forceReconnect = useForceReconnect()
-      return null
-    }
+    })
+    await act(async () => {
+      await forceReconnect?.(HOST.id)
+    })
+    await advance(1_000)
 
-    let renderer: MountedRenderer | null = null
-    try {
-      act(() => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-      })
-      await act(async () => {
-        await forceReconnect?.(HOST.id)
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-      expect(loadHostsMock).toHaveBeenCalledTimes(2)
-      expect(openHostLogicalClientMock).toHaveBeenCalledOnce()
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(loadHostsMock).toHaveBeenCalledTimes(2)
+    expect(openHostLogicalClientMock).toHaveBeenCalledOnce()
   })
 
   it('cancels an in-flight open after the final owner releases', async () => {
-    let resolveHosts: ((hosts: (typeof HOST)[]) => void) | null = null
-    const lookup = new Promise<(typeof HOST)[]>((resolve) => {
-      resolveHosts = resolve
-    })
-    loadHostsMock.mockReturnValue(lookup)
+    const lookup = deferred<(typeof HOST)[]>()
+    loadHostsMock.mockReturnValue(lookup.promise)
     openHostLogicalClientMock.mockReturnValue(fakeClient())
 
-    function Probe(): null {
-      useHostClient(HOST.id)
-      return null
-    }
-    function App({ visible }: { visible: boolean }) {
-      return createElement(RpcClientProvider, null, visible ? createElement(Probe) : null)
-    }
+    let visible = true
+    const mounted = await mountProvider(() =>
+      visible
+        ? probe(() => {
+            useHostClient(HOST.id)
+          })
+        : null
+    )
+    expect(loadHostsMock).toHaveBeenCalledOnce()
 
-    let renderer: MountedRenderer | null = null
-    try {
-      act(() => {
-        renderer = create(createElement(App, { visible: true }))
-      })
-      expect(loadHostsMock).toHaveBeenCalledOnce()
+    visible = false
+    await mounted.rerender()
+    await act(async () => {
+      lookup.resolve([HOST])
+      await lookup.promise
+    })
 
-      act(() => renderer?.update(createElement(App, { visible: false })))
-      await act(async () => {
-        resolveHosts?.([HOST])
-        await lookup
-      })
-
-      expect(openHostLogicalClientMock).not.toHaveBeenCalled()
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(openHostLogicalClientMock).not.toHaveBeenCalled()
   })
 
   it('ignores a canceled failure after a replacement client succeeds', async () => {
-    let rejectStale: ((error: Error) => void) | null = null
-    const staleLookup = new Promise<(typeof HOST)[]>((_, reject) => {
-      rejectStale = reject
-    })
-    loadHostsMock.mockReturnValueOnce(staleLookup).mockResolvedValueOnce([HOST])
+    const staleLookup = deferred<(typeof HOST)[]>()
+    loadHostsMock.mockReturnValueOnce(staleLookup.promise).mockResolvedValueOnce([HOST])
     const client = fakeClient()
     openHostLogicalClientMock.mockReturnValue(client)
 
-    let refreshHostClient: ((hostId: string) => void) | null = null
-    let replacement: { client: RpcClient | null; state: ConnectionState } | null = null
-    function Primary(): null {
-      useHostClient(HOST.id)
-      refreshHostClient = useRefreshHostClient()
-      return null
-    }
-    function Replacement(): null {
-      replacement = useHostClient(HOST.id)
-      return null
-    }
-    function App({ showReplacement }: { showReplacement: boolean }) {
-      return createElement(
-        RpcClientProvider,
+    let refreshHostClient!: (hostId: string) => void
+    let replacement: ReturnType<typeof useHostClient> | null = null
+    let showReplacement = false
+    const mounted = await mountProvider(() =>
+      createElement(
+        Fragment,
         null,
-        createElement(Primary),
-        showReplacement ? createElement(Replacement) : null
+        probe(() => {
+          useHostClient(HOST.id)
+          refreshHostClient = useRefreshHostClient()
+        }),
+        showReplacement
+          ? probe(() => {
+              replacement = useHostClient(HOST.id)
+            })
+          : null
       )
-    }
+    )
+    act(() => refreshHostClient(HOST.id))
+    showReplacement = true
+    await mounted.rerender()
+    expect(replacement).toMatchObject({ client, state: 'connected' })
 
-    let renderer: MountedRenderer | null = null
-    try {
-      act(() => {
-        renderer = create(createElement(App, { showReplacement: false }))
-      })
-      act(() => refreshHostClient?.(HOST.id))
-      await act(async () => {
-        renderer?.update(createElement(App, { showReplacement: true }))
-        await Promise.resolve()
-      })
-      expect(replacement).toMatchObject({ client, state: 'connected' })
+    await act(async () => {
+      staleLookup.reject(new Error('stale catalog failure'))
+      await Promise.resolve()
+    })
 
-      await act(async () => {
-        rejectStale?.(new Error('stale catalog failure'))
-        await Promise.resolve()
-      })
-
-      expect(replacement).toMatchObject({ client, state: 'connected' })
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(replacement).toMatchObject({ client, state: 'connected' })
   })
 })

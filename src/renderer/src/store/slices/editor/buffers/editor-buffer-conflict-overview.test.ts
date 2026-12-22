@@ -1,39 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import { makeWorktree } from '../../worktrees-slice-test-fixtures'
+import { editorTab } from '../../editor-tab-fixture'
 import type { OpenFile } from '../types/open-file'
 import { isDetachedEditorBufferId } from './editor-buffer-views'
+import { resetAppStoreWithWorktrees } from './editor-buffer-fixture'
 import { conflictOverviewView, conflictOverviewViewsKey } from './editor-buffer-conflict-overview'
 
 const PATH = '/repo/a.ts'
 
-function tab(id: string, worktreeId: string, patch: Partial<OpenFile> = {}): OpenFile {
-  return {
-    id,
-    filePath: PATH,
-    relativePath: 'a.ts',
-    worktreeId,
-    language: 'typescript',
-    isDirty: false,
-    mode: 'edit',
-    lastKnownDiskSignature: 'sig-base',
-    ...patch
-  }
-}
+const tab = (id: string, worktreeId: string, patch: Partial<OpenFile> = {}) =>
+  editorTab(id, { worktreeId, lastKnownDiskSignature: 'sig-base', ...patch })
 
 const state = () => useAppStore.getState()
 
-beforeEach(() => {
-  useAppStore.setState(useAppStore.getInitialState(), true)
-  useAppStore.setState({
-    worktreesByRepo: {
-      'repo-1': [
-        makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId: 'local' }),
-        makeWorktree({ id: 'wt-2', repoId: 'repo-1', path: '/repo', hostId: 'local' })
-      ]
-    }
-  })
-})
+beforeEach(() => resetAppStoreWithWorktrees('wt-1', 'wt-2'))
 
 describe('conflictOverviewView', () => {
   it("borrows another workspace's view when this one has none, else shows disk text", () => {

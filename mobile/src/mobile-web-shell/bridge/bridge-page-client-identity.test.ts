@@ -4,23 +4,19 @@ import {
   BridgePageClientIdentityUnavailableError,
   substituteBridgePageClientIdentity
 } from './bridge-page-client-identity'
-import { HARNESS_CLIENT_IDENTITY, harness, ID, OTHER } from '../bridge-host-test-harness'
+import {
+  HARNESS_CLIENT_IDENTITY,
+  harness,
+  ID,
+  OTHER,
+  type Harness
+} from '../bridge-host-test-harness'
 import { bridgeId, clientFrame } from '../bridge-host-test-fakes'
 import {
   createFakeBridgePortPair,
   PORT_PAIR_CLIENT_IDENTITY
 } from './bridge-port-pair-test-harness'
 
-/**
- * The swap, and the two doors it has to cover.
- *
- * A page's `client.id` is not an opaque key to the host: `terminal.send` refuses a query reply
- * whose id is not the credential the socket authenticated with, which the host's own
- * "rejects query replies that spoof a different authenticated mobile client" pins. So what leaves
- * the shell must be the device's identity, and the page must never hold it.
- */
-
-/** A `terminal.subscribe` exactly as the page posts one, placeholder included. */
 const identitySubscribe = (id: string) =>
   clientFrame({
     type: 'subscribe',
@@ -33,56 +29,51 @@ const identitySubscribe = (id: string) =>
     }
   })
 
+const PLACEHOLDER = { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' }
+const DEVICE = 'device-token-a'
+const UNAVAILABLE = 'bridge_client_identity_unavailable'
+
+function request(
+  bridge: Harness,
+  id: string,
+  method: string,
+  fields: Record<string, unknown> = {}
+): void {
+  bridge.host.receive(clientFrame({ type: 'request', id, method, ...fields }))
+}
+
 describe('the placeholder a page claims', () => {
   it('is a fixed string, so a resent message fingerprints the same caller after a remount', () => {
-    // The composer's send journal refuses a retained operation whose caller changed, and it has no
-    // expiry. A per-document identity would turn "send it again" into a permanent refusal.
     expect(BRIDGE_PAGE_CLIENT_ID).toBe('quirky-page-client')
   })
 
   it('becomes the device identity in both fields a page carries one in', () => {
+    const device = { id: DEVICE, type: 'mobile' }
     expect(
       substituteBridgePageClientIdentity(
-        {
-          terminal: 'pty-1',
-          client: { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' },
-          mobileClient: { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' }
-        },
-        'device-token-a'
+        { terminal: 'pty-1', client: PLACEHOLDER, mobileClient: PLACEHOLDER },
+        DEVICE
       )
-    ).toEqual({
-      terminal: 'pty-1',
-      client: { id: 'device-token-a', type: 'mobile' },
-      mobileClient: { id: 'device-token-a', type: 'mobile' }
-    })
+    ).toEqual({ terminal: 'pty-1', client: device, mobileClient: device })
   })
 
   it('leaves an id that is not the placeholder alone', () => {
-    // A native shell forwards what the caller sent. The host decides whether that id may speak for
-    // this socket, and a shell that rewrote every id would hide a real spoof from it.
     const params = { terminal: 'pty-1', client: { id: 'somebody-else', type: 'mobile' } }
-    expect(substituteBridgePageClientIdentity(params, 'device-token-a')).toBe(params)
+    expect(substituteBridgePageClientIdentity(params, DEVICE)).toBe(params)
   })
 
   it('replays params that claim nothing byte-exact, by identity', () => {
-    // Same object back, not an equal one: the golden recorder reads the arity and the value the
-    // client was called with, and a rebuilt object would move a recording that has not changed.
     const params = { terminal: 'pty-1', viewport: { cols: 80, rows: 24 } }
-    expect(substituteBridgePageClientIdentity(params, 'device-token-a')).toBe(params)
-    expect(substituteBridgePageClientIdentity(undefined, 'device-token-a')).toBe(undefined)
-    expect(substituteBridgePageClientIdentity(null, 'device-token-a')).toBe(null)
+    expect(substituteBridgePageClientIdentity(params, DEVICE)).toBe(params)
+    expect(substituteBridgePageClientIdentity(undefined, DEVICE)).toBe(undefined)
+    expect(substituteBridgePageClientIdentity(null, DEVICE)).toBe(null)
     const list = [{ client: { id: BRIDGE_PAGE_CLIENT_ID } }]
-    expect(substituteBridgePageClientIdentity(list, 'device-token-a')).toBe(list)
+    expect(substituteBridgePageClientIdentity(list, DEVICE)).toBe(list)
   })
 
   it('refuses a placeholder the shell cannot resolve rather than reshaping the call', () => {
-    // Stripping the field would forward a request the page did not make: the host reads a missing
-    // `client` as a different caller, so a shell-state bug would land as a silent degradation.
     expect(() =>
-      substituteBridgePageClientIdentity(
-        { terminal: 'pty-1', client: { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' } },
-        null
-      )
+      substituteBridgePageClientIdentity({ terminal: 'pty-1', client: PLACEHOLDER }, null)
     ).toThrow(BridgePageClientIdentityUnavailableError)
   })
 
@@ -95,25 +86,10 @@ describe('the placeholder a page claims', () => {
 describe('the shell substitutes on both doors to the client', () => {
   it('on a request, which is where terminal.send leaves', () => {
     const bridge = harness({ ready: true })
-    bridge.host.receive(
-      clientFrame({
-        type: 'request',
-        id: ID,
-        method: 'terminal.send',
-        params: {
-          terminal: 'pty-1',
-          text: '\u001b[3;4R',
-          inputKind: 'query-reply',
-          client: { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' }
-        }
-      })
-    )
-    // Equal to what the socket authenticated with, which is the whole point: this is the string the
-    // host compares `params.client.id` against before it accepts a query reply.
+    const params = { terminal: 'pty-1', text: '\u001b[3;4R', inputKind: 'query-reply' }
+    request(bridge, ID, 'terminal.send', { params: { ...params, client: PLACEHOLDER } })
     expect(bridge.client.requests[0]?.args[1]).toEqual({
-      terminal: 'pty-1',
-      text: '\u001b[3;4R',
-      inputKind: 'query-reply',
+      ...params,
       client: { id: HARNESS_CLIENT_IDENTITY, type: 'mobile' }
     })
   })
@@ -130,19 +106,10 @@ describe('the shell substitutes on both doors to the client', () => {
 
   it('forwards the arity the page used, unchanged, when nothing claims the placeholder', () => {
     const bridge = harness({ ready: true })
-    bridge.host.receive(clientFrame({ type: 'request', id: ID, method: 'status.get' }))
-    bridge.host.receive(
-      clientFrame({ type: 'request', id: OTHER, method: 'status.get', params: { a: 1 } })
-    )
-    bridge.host.receive(
-      clientFrame({
-        type: 'request',
-        id: bridgeId(3),
-        method: 'status.get',
-        options: { timeoutMs: 50 }
-      })
-    )
-    expect(bridge.client.requests.map((request) => request.args)).toEqual([
+    request(bridge, ID, 'status.get')
+    request(bridge, OTHER, 'status.get', { params: { a: 1 } })
+    request(bridge, bridgeId(3), 'status.get', { options: { timeoutMs: 50 } })
+    expect(bridge.client.requests.map((sent) => sent.args)).toEqual([
       ['status.get'],
       ['status.get', { a: 1 }],
       ['status.get', undefined, { timeoutMs: 50 }]
@@ -156,64 +123,42 @@ describe('the shell substitutes on both doors to the client', () => {
     expect(bridge.last()).toMatchObject({
       type: 'error',
       id: ID,
-      error: { code: 'bridge_client_identity_unavailable' }
+      error: { code: UNAVAILABLE }
     })
   })
 
   it('refuses a request when the shell has no identity, sending none', () => {
     const bridge = harness({ ready: true, clientIdentity: null })
-    bridge.host.receive(
-      clientFrame({
-        type: 'request',
-        id: ID,
-        method: 'terminal.send',
-        params: { terminal: 'pty-1', client: { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' } }
-      })
-    )
+    request(bridge, ID, 'terminal.send', {
+      params: { terminal: 'pty-1', client: PLACEHOLDER }
+    })
     expect(bridge.client.requests).toHaveLength(0)
-    // An ordinary error frame, which is what the page's client rejects its own call with: the
-    // caller sees a failed RPC and not a send that quietly went out under another identity.
     expect(bridge.last()).toMatchObject({
       type: 'error',
       id: ID,
-      error: {
-        category: 'BridgePageClientIdentityUnavailableError',
-        code: 'bridge_client_identity_unavailable'
-      }
+      error: { category: 'BridgePageClientIdentityUnavailableError', code: UNAVAILABLE }
     })
   })
 })
 
 describe('what the page hears when the shell has no identity', () => {
+  const send = { terminal: 'pty-1', text: 'ls', client: PLACEHOLDER }
+
   it("rejects the page's own call, as an ordinary RPC failure naming the reason", async () => {
     const pair = createFakeBridgePortPair({ clientIdentity: null })
     await pair.flush()
-
-    const call = pair.client.sendRequest('terminal.send', {
-      terminal: 'pty-1',
-      text: 'ls',
-      client: { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' }
-    })
-    const settled = call.then(
+    const settled = pair.client.sendRequest('terminal.send', send).then(
       () => null,
       (error: unknown) => error
     )
     await pair.flush()
-
-    // The caller's promise rejects and nothing reached the desktop, so a composer that sent this
-    // shows "not sent" rather than believing a send that went out under a different identity.
-    expect(await settled).toMatchObject({ code: 'bridge_client_identity_unavailable' })
+    expect(await settled).toMatchObject({ code: UNAVAILABLE })
     expect(pair.rpc.requests).toHaveLength(0)
 
-    // The precondition for that zero: the same call on a shell that has an identity does reach the
-    // desktop, so nothing above is passing because this pair forwards nothing at all.
+    // control: with an identity the same call does reach the desktop
     const served = createFakeBridgePortPair()
     await served.flush()
-    void served.client.sendRequest('terminal.send', {
-      terminal: 'pty-1',
-      text: 'ls',
-      client: { id: BRIDGE_PAGE_CLIENT_ID, type: 'mobile' }
-    })
+    void served.client.sendRequest('terminal.send', send)
     await served.flush()
     expect(served.rpc.requests).toHaveLength(1)
     expect(served.rpc.requests[0]?.args[1]).toMatchObject({

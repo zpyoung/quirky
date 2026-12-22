@@ -12,7 +12,7 @@ import {
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
 } from '../../../../shared/structured-agent-session-reducer'
-import { compareMessages } from './native-chat-session-assembler'
+import { compareMessages } from './native-chat-message-order'
 import { nativeChatSubagentSections } from './native-chat-subagent-sections'
 import { nativeChatSubagentLiveSections } from './native-chat-subagent-live-frontier'
 

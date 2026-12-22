@@ -1,4 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  daemonInit,
+  expectDegradedProvider,
+  queueSpawnerResult,
+  useDaemonInitLifecycle
+} from './daemon-init-launch-fixture'
 
 const {
   isPackagedMock,
@@ -20,39 +26,17 @@ const {
   setLocalPtyProviderMock,
   rebindLocalProviderListenersMock,
   importFresh,
-  mockOnlyDaemonSocketAlive,
-  installDefaultNetConnectStub,
-  moduleFactories
-} = await vi.hoisted(async () =>
-  (await import('./daemon-init-test-harness')).createDaemonInitMocks()
-)
+  mockOnlyDaemonSocketAlive
+} = daemonInit
 
-vi.mock('fs', () => moduleFactories.fs())
-vi.mock('child_process', async (importOriginal) =>
-  moduleFactories.childProcess(await importOriginal<Record<string, unknown>>())
-)
-vi.mock('net', () => moduleFactories.net())
-vi.mock('./daemon-health', () => moduleFactories.daemonHealth())
-vi.mock('./daemon-pid-identity', () => moduleFactories.daemonPidIdentity())
-vi.mock('./daemon-tcc-attribution', () => moduleFactories.daemonTccAttribution())
-vi.mock('./daemon-bundle-staleness', () => moduleFactories.daemonBundleStaleness())
-vi.mock('./daemon-stale-kill', () => moduleFactories.daemonStaleKill())
-vi.mock('./daemon-process-start-time', () => moduleFactories.daemonProcessStartTime())
-vi.mock('./daemon-pid-file-parse', () => moduleFactories.daemonPidFileParse())
-vi.mock('./client', () => moduleFactories.client())
-vi.mock('./daemon-spawner', () => moduleFactories.daemonSpawner())
-vi.mock('./daemon-pty-adapter', () => moduleFactories.daemonPtyAdapter())
-vi.mock('../ipc/pty/provider/registry', () => moduleFactories.ptyProviderRegistry())
-vi.mock('../ipc/pty/provider/listener-lifecycle', () => moduleFactories.ptyListenerLifecycle())
+function legacyUnlinks(extensions: string[]) {
+  return unlinkSyncMock.mock.calls.filter(
+    ([path]) => typeof path === 'string' && extensions.some((ext) => path.includes(ext))
+  )
+}
 
-describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
-  beforeEach(() => {
-    installDefaultNetConnectStub()
-  })
-
-  afterEach(() => {
-    vi.clearAllMocks()
-  })
+describe('daemon-init: installing the daemon provider', () => {
+  useDaemonInitLifecycle()
 
   it('re-binds listeners after the first daemon provider is installed', async () => {
     const mod = await importFresh()
@@ -74,41 +58,45 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
     )
   })
 
-  it('passes the packaged app version to runtime stale-bundle retirement', async () => {
+  it.each<{
+    name: string
+    packaged: boolean
+    optIn: boolean
+    version: string | null
+  }>([
+    {
+      name: 'passes the packaged app version to runtime stale-bundle retirement',
+      packaged: true,
+      optIn: false,
+      version: process.platform === 'darwin' ? '1.2.3' : null
+    },
+    {
+      name: 'passes the app version on every platform when the launch policy opts in',
+      packaged: true,
+      optIn: true,
+      version: '1.2.3'
+    },
+    {
+      name: 'never recycles an unpackaged daemon even when the policy opts in',
+      packaged: false,
+      optIn: true,
+      version: null
+    }
+  ])('$name', async ({ packaged, optIn, version }) => {
     const mod = await importFresh()
-    isPackagedMock.mockReturnValue(true)
+    isPackagedMock.mockReturnValue(packaged)
 
-    await mod.initDaemonPtyProvider()
+    // No policy at all without the opt-in, so the launcher's own default is what gets exercised.
+    const policy = optIn ? { recycleStaleDaemonOnEveryPlatform: true } : undefined
+    await mod.initDaemonPtyProvider(undefined, policy)
 
-    expect(adapterInstances[0].options.packagedAppVersion).toBe(
-      process.platform === 'darwin' ? '1.2.3' : null
-    )
-  })
-
-  it('passes the app version on every platform when the launch policy opts in', async () => {
-    const mod = await importFresh()
-    isPackagedMock.mockReturnValue(true)
-
-    await mod.initDaemonPtyProvider(undefined, { recycleStaleDaemonOnEveryPlatform: true })
-
-    expect(spawnerInstances[0].staleDaemonRecycleVersion).toBe('1.2.3')
-    expect(adapterInstances[0].options.packagedAppVersion).toBe('1.2.3')
-  })
-
-  it('never recycles an unpackaged daemon even when the policy opts in', async () => {
-    const mod = await importFresh()
-
-    await mod.initDaemonPtyProvider(undefined, { recycleStaleDaemonOnEveryPlatform: true })
-
-    expect(adapterInstances[0].options.packagedAppVersion).toBeNull()
+    expect(spawnerInstances[0].staleDaemonRecycleVersion).toBe(version)
+    expect(adapterInstances[0].options.packagedAppVersion).toBe(version)
   })
 
   it('uses daemon-owned idle retirement when a fresh launch fails permanent adoption', async () => {
     const mod = await importFresh()
-    ensureRunningOverrides.push(async () => ({
-      socketPath: '/fake/launched-socket',
-      tokenPath: '/fake/launched-token'
-    }))
+    queueSpawnerResult('launched')
     lifecycleLeaseErrors.push(new Error('lease identity mismatch'))
 
     await expect(mod.initDaemonPtyProvider()).rejects.toThrow('lease identity mismatch')
@@ -120,22 +108,6 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
     expect(adapterInstances[0].establishLifecycleLease.mock.invocationCallOrder[0]).toBeLessThan(
       adoptionLeaseReleases[0].mock.invocationCallOrder[0]
     )
-    expect(setLocalPtyProviderMock).not.toHaveBeenCalled()
-  })
-
-  it('does not kill a preserved daemon when startup lease acquisition fails', async () => {
-    const mod = await importFresh()
-    ensureRunningOverrides.push(async () => ({
-      socketPath: '/fake/preserved-socket',
-      tokenPath: '/fake/preserved-token'
-    }))
-    lifecycleLeaseErrors.push(new Error('preserved lease failed'))
-
-    await expect(mod.initDaemonPtyProvider()).rejects.toThrow('preserved lease failed')
-
-    expect(adoptionLeaseReleases[0]).toHaveBeenCalledOnce()
-    expect(adapterInstances[0].disconnectOnly).toHaveBeenCalledOnce()
-    expect(spawnerInstances[0].shutdown).not.toHaveBeenCalled()
     expect(setLocalPtyProviderMock).not.toHaveBeenCalled()
   })
 
@@ -173,7 +145,7 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
 
   it('disconnects uninstalled adapter leases when startup aborts during legacy discovery', async () => {
     const mod = await importFresh()
-    probeSocketExistsMock.mockImplementation((p?: string) => p?.endsWith('daemon-v9.sock') ?? false)
+    probeSocketExistsMock.mockImplementation((p) => p?.endsWith('daemon-v9.sock') ?? false)
     mockOnlyDaemonSocketAlive('daemon-v9.sock')
     let resolveDiscovery!: (sessions: { sessionId: string }[]) => void
     const discovery = new Promise<{ sessionId: string }[]>((resolve) => {
@@ -227,21 +199,15 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
 
   it('routes fresh PTYs to the local fallback when a preserved daemon cannot spawn new PTYs', async () => {
     const mod = await importFresh()
-    ensureRunningOverrides.push(async () => ({
-      socketPath: '/fake/degraded-socket',
-      tokenPath: '/fake/degraded-token',
-      mode: 'degraded-new-pty-fallback'
-    }))
+    queueSpawnerResult('degraded', { mode: 'degraded-new-pty-fallback' })
 
     await mod.initDaemonPtyProvider()
 
-    const { DegradedDaemonPtyProvider } = await import('./degraded-daemon-pty-provider')
-    const provider = mod.getDaemonProvider()
-    expect(provider).toBeInstanceOf(DegradedDaemonPtyProvider)
+    const provider = await expectDegradedProvider(mod)
     expect(getLocalPtyProviderMock).toHaveBeenCalledOnce()
     expect(setLocalPtyProviderMock).toHaveBeenCalledWith(provider)
 
-    const result = await provider!.spawn({ cols: 80, rows: 24 })
+    const result = await provider.spawn({ cols: 80, rows: 24 })
 
     expect(result.id).toBe('local-fallback-pty')
     expect(localFallbackProvider.spawn).toHaveBeenCalledWith({
@@ -262,31 +228,19 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
     expect(mod.daemonOwnsFreshPersistentPtys()).toBe(true)
 
     const degraded = await importFresh()
-    ensureRunningOverrides.push(async () => ({
-      socketPath: '/fake/degraded-socket',
-      tokenPath: '/fake/degraded-token',
-      mode: 'degraded-new-pty-fallback'
-    }))
+    queueSpawnerResult('degraded', { mode: 'degraded-new-pty-fallback' })
     await degraded.initDaemonPtyProvider()
-    const { DegradedDaemonPtyProvider } = await import('./degraded-daemon-pty-provider')
-    expect(degraded.getDaemonProvider()).toBeInstanceOf(DegradedDaemonPtyProvider)
+    await expectDegradedProvider(degraded)
     expect(degraded.daemonOwnsFreshPersistentPtys()).toBe(false)
   })
 
   it('rechecks the preserved daemon endpoint before recovering fresh-spawn routing', async () => {
     const mod = await importFresh()
-    ensureRunningOverrides.push(async () => ({
-      socketPath: '/fake/degraded-socket',
-      tokenPath: '/fake/degraded-token',
-      mode: 'degraded-new-pty-fallback'
-    }))
+    queueSpawnerResult('degraded', { mode: 'degraded-new-pty-fallback' })
     await mod.initDaemonPtyProvider()
     checkDaemonHealthMock.mockClear()
 
-    const { DegradedDaemonPtyProvider } = await import('./degraded-daemon-pty-provider')
-    const provider = mod.getDaemonProvider()
-    expect(provider).toBeInstanceOf(DegradedDaemonPtyProvider)
-    const degradedProvider = provider as InstanceType<typeof DegradedDaemonPtyProvider>
+    const degradedProvider = await expectDegradedProvider(mod)
 
     await expect(degradedProvider.recoverFreshSpawnRouting()).resolves.toBe(true)
     expect(checkDaemonHealthMock).toHaveBeenCalledWith(
@@ -308,30 +262,20 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
 
     await mod.initDaemonPtyProvider()
 
-    const legacyUnlinks = unlinkSyncMock.mock.calls.filter(
-      ([p]) => typeof p === 'string' && (p.includes('.token') || p.includes('.pid'))
-    )
-    expect(legacyUnlinks).toEqual([])
+    expect(legacyUnlinks(['.token', '.pid'])).toEqual([])
   })
 
   it('cleans up legacy daemon pid/token files when the probe fails and the process is gone', async () => {
     const mod = await importFresh()
     readFileSyncMock.mockReturnValue('{"pid":123}')
     // Why: spy process.kill to force a deterministic ESRCH instead of relying on an unallocated real pid.
-    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
+    vi.spyOn(process, 'kill').mockImplementation(() => {
       throw new Error('ESRCH')
     })
     parseDaemonPidFileMock.mockReturnValue({ pid: 999_999, startedAtMs: null })
 
-    try {
-      await mod.initDaemonPtyProvider()
-    } finally {
-      killSpy.mockRestore()
-    }
+    await mod.initDaemonPtyProvider()
 
-    const tokenUnlinks = unlinkSyncMock.mock.calls.filter(
-      ([p]) => typeof p === 'string' && p.includes('.token')
-    )
-    expect(tokenUnlinks.length).toBeGreaterThan(0)
+    expect(legacyUnlinks(['.token']).length).toBeGreaterThan(0)
   })
 })

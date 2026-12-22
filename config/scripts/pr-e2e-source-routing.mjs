@@ -26,7 +26,7 @@ export const MANUAL_ONLY_E2E_SPECS = ['tests/e2e/ssh-quirkyd-phone-feed-list.spe
 
 // Shared fixtures and workflow changes must exercise every managed-SSH consumer.
 const MANAGED_SSH_HARNESS =
-  /^tests\/e2e\/helpers\/(?:quirkyd-managed-workspace|quirkyd-convert-(?:flow|host|teardown)|quirkyd-template-variant|quirkyd-upgrade-(?:profile|retained-state)|docker-ssh-host-target|reserve-local-port|ssh-remote-only-browser-fixture)\.ts$/
+  /^tests\/e2e\/helpers\/(?:quirkyd-managed-workspace|quirkyd-convert-(?:flow|host|teardown)|quirkyd-template-variant|saved-ssh-host-seed|docker-ssh-host-target|reserve-local-port|ssh-remote-only-browser-fixture)\.ts$/
 
 export const PR_E2E_SOURCE_ROUTES = [
   {
@@ -107,29 +107,12 @@ export const PR_E2E_SOURCE_ROUTES = [
         ))
   },
   {
-    id: 'ssh.quirkyd-auto-convert',
-    specs: ['tests/e2e/ssh-quirkyd-auto-convert.spec.ts'],
+    id: 'ssh.quirkyd-first-connect',
+    specs: ['tests/e2e/ssh-quirkyd-first-connect.spec.ts'],
     matches: (file) =>
       MANAGED_SSH_HARNESS.test(file) ||
       (isProductSource(file) &&
-        /^src\/main\/(?:ipc\/(?:ssh\/)?ssh-host-server-|(?:ssh|managed-server\/[a-z-]+)\/(?:ssh-host-server-|quirkyd-runtime-conversion|quirkyd-migration-|quirkyd-retained-source|quirkyd-runtime-deployment))/.test(
-          file
-        ))
-  },
-  // COMPAT(legacy-relay-bridge): revisit 2027-01-15 with src/main/ssh/legacy-relay/.
-  {
-    id: 'ssh.quirkyd-legacy-relay-bridge',
-    specs: [
-      'tests/e2e/ssh-quirkyd-legacy-relay-bridge.spec.ts',
-      'tests/e2e/ssh-quirkyd-relay-tab-only-shell.spec.ts'
-    ],
-    matches: (file) =>
-      MANAGED_SSH_HARNESS.test(file) ||
-      /^tests\/e2e\/(?:helpers\/(?:legacy-relay-docker-host|build-released-relay-bundle)|cross-version-wire\/released-relay-(?:daemon|transport))\.m?ts$/.test(
-        file
-      ) ||
-      (isProductSource(file) &&
-        /(?:legacy-relay(?:-bridge|\/)|quirkyd-migration-terminal-gate|ssh-host-relay-terminals-on-connect|quirkyd-source-dependency-census)/.test(
+        /^src\/main\/(?:ipc\/(?:ssh\/)?ssh-host-server-|(?:ssh|managed-server\/[a-z-]+)\/(?:ssh-host-server-|quirkyd-migration-|quirkyd-retained-source|quirkyd-runtime-deployment|ssh-target-quirkyd-))/.test(
           file
         ))
   },
@@ -240,24 +223,12 @@ export const PR_E2E_SOURCE_ROUTES = [
         ))
   },
   {
-    // Unsaved drafts stay on the desktop and are renamed to the server when a move commits.
-    id: 'ssh.quirkyd-editor-drafts-migration',
-    specs: ['tests/e2e/ssh-quirkyd-editor-drafts-migration.spec.ts'],
-    matches: (file) =>
-      MANAGED_SSH_HARNESS.test(file) ||
-      (isProductSource(file) &&
-        /^src\/main\/(?:persistence\/migrating-quirkyd-catalog\/quirkyd-source-(?:draft-rename|workspace-session|session-copy-resolution|export)|ssh\/quirkyd-migration-source-retention|ipc\/ssh\/ssh)\.ts$/.test(
-          file
-        ))
-  },
-  {
     // Why: hand-kept routes missed #30130 and #30120; scoped to managed-host code to bound lane cost.
     id: 'ssh.quirkyd-remote-sources',
     specs: [
       'tests/e2e/ssh-quirkyd-pairing-repair.spec.ts',
-      'tests/e2e/ssh-quirkyd-retained-upgrade-state.spec.ts',
       'tests/e2e/ssh-quirkyd-shared-home-machines.spec.ts',
-      'tests/e2e/ssh-quirkyd-shared-login-migration.spec.ts',
+      'tests/e2e/ssh-quirkyd-shared-login-join.spec.ts',
       'tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts'
     ],
     matches: (file) =>

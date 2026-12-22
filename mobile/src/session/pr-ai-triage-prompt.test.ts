@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PRCheckDetail } from '../../../src/shared/github/check-types'
-import {
-  buildFixChecksPrompt,
-  buildResolveConflictsPrompt,
-  getBrokenChecks,
-  hasBrokenChecks
-} from './pr-ai-triage-prompt'
+import { getBrokenChecks } from '../../../src/shared/pr-checks-fix-prompt'
+import { buildFixChecksPrompt, buildResolveConflictsPrompt } from './pr-ai-triage-prompt'
 
 function check(over: Partial<PRCheckDetail> = {}): PRCheckDetail {
   return {
@@ -17,7 +13,7 @@ function check(over: Partial<PRCheckDetail> = {}): PRCheckDetail {
   }
 }
 
-describe('getBrokenChecks / hasBrokenChecks', () => {
+describe('getBrokenChecks', () => {
   it('selects only failure/cancelled/timed_out conclusions', () => {
     const checks = [
       check({ name: 'ok', conclusion: 'success' }),
@@ -28,8 +24,6 @@ describe('getBrokenChecks / hasBrokenChecks', () => {
       check({ name: 'pending', conclusion: 'pending' })
     ]
     expect(getBrokenChecks(checks).map((c) => c.name)).toEqual(['fail', 'cancel', 'timeout'])
-    expect(hasBrokenChecks(checks)).toBe(true)
-    expect(hasBrokenChecks([check({ conclusion: 'success' })])).toBe(false)
   })
 })
 

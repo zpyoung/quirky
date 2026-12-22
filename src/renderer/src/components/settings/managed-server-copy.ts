@@ -1,24 +1,6 @@
 /** User-facing words for managed-server states; every string goes through the catalog. */
-import type {
-  QuirkydManagedPendingMigrationRow,
-  QuirkydManagedRuntimeStatus
-} from '../../../../shared/quirkyd-managed-runtime'
-import type { QuirkydMigrationBlocker } from '../../../../shared/quirkyd-migration/quirkyd-migration-preflight'
+import type { QuirkydManagedRuntimeStatus } from '../../../../shared/quirkyd-managed-runtime'
 import { translate } from '@/i18n/i18n'
-import { dependencyKindLabel } from './managed-server-dependency-kinds'
-
-export function migrationPhaseLabel(phase: QuirkydManagedPendingMigrationRow['phase']): string {
-  switch (phase) {
-    case 'source-fenced':
-      return translate('auto.components.settings.managedServers.phase.fenced', 'Host locked')
-    case 'destination-staged':
-      return translate('auto.components.settings.managedServers.phase.staged', 'Copy staged')
-    case 'destination-committed':
-      return translate('auto.components.settings.managedServers.phase.committed', 'Copy committed')
-    case 'source-retired':
-      return translate('auto.components.settings.managedServers.phase.retired', 'Finished')
-  }
-}
 
 export function recoveryLabel(
   recovery: NonNullable<QuirkydManagedRuntimeStatus['recovery']>
@@ -63,55 +45,6 @@ export function forceUpdateMessage(): string {
     'auto.components.settings.managedServers.row.forceUpdate',
     'Terminals are running on this host. They keep running through the update, and their panes reconnect when Quirky’s server restarts.'
   )
-}
-
-export function conversionBlockerLabel(blocker: QuirkydMigrationBlocker): string {
-  switch (blocker.code) {
-    case 'quirkyd_migration_target_not_found':
-      return translate(
-        'auto.components.settings.managedServers.blocker.notFound',
-        'The SSH host is gone.'
-      )
-    case 'quirkyd_migration_target_owned':
-    case 'quirkyd_migration_owner_unrecorded':
-      return translate(
-        'auto.components.settings.managedServers.blocker.owned',
-        'Quirky already runs on this SSH host.'
-      )
-    case 'quirkyd_migration_direct_ssh_repositories':
-    case 'quirkyd_migration_direct_ssh_folder_workspaces':
-      return translate(
-        'auto.components.settings.managedServers.blocker.catalog',
-        'Projects on this host cannot move yet.'
-      )
-    case 'quirkyd_migration_direct_ssh_terminal_leases':
-      return translate(
-        'auto.components.settings.managedServers.blocker.terminals',
-        'Terminals on this host are still running ({{count}}). Close them first.',
-        { count: blocker.terminalLeases.length }
-      )
-    case 'quirkyd_migration_saved_port_forwards':
-      return translate(
-        'auto.components.settings.managedServers.blocker.portForwards',
-        'Saved port forwards stay with the SSH host.'
-      )
-    case 'quirkyd_migration_dependent_state':
-      return translate(
-        'auto.components.settings.managedServers.blocker.dependents',
-        'State that cannot move yet: {{kinds}}.',
-        {
-          kinds: blocker.dependencies
-            .map((dependency) => `${dependencyKindLabel(dependency.kind)} (${dependency.count})`)
-            .join(', ')
-        }
-      )
-    case 'quirkyd_migration_dependency_unverifiable':
-      return translate(
-        'auto.components.settings.managedServers.blocker.unverifiable',
-        'Quirky could not read its saved {{sources}}, so it cannot tell what would move.',
-        { sources: blocker.sources.map(dependencyKindLabel).join(', ') }
-      )
-  }
 }
 
 // Main's refusal codes, grouped by what the user does next; its English `reason` never reaches UI.
@@ -196,8 +129,8 @@ export function managedServerOutcomeLabel(result: {
   }
   if (MIGRATION_CODES.has(code)) {
     return translate(
-      'auto.components.settings.managedServers.outcome.migration',
-      'Not done: a move onto this server is unfinished. Resume it first.'
+      'auto.components.settings.managedServers.outcome.movedProjects',
+      'Not done: an older version of Quirky moved projects onto this server, and rolling back could lose them.'
     )
   }
   if (code === 'quirkyd_outgoing_stop_incomplete') {

@@ -14,73 +14,15 @@ export type PastePayloadMetadata = {
 
 export const PASTE_PAYLOAD_METADATA_YIELD_CODE_UNITS = 256 * 1024
 
-export function measurePastePayloadMetadata(
+/** Pauses at each `yieldAfterCodeUnits` boundary so the caller decides how to yield. */
+function* scanPastePayload(
   text: string,
-  options: { stopAfterBytes?: number } = {}
-): PastePayloadMetadata {
+  stopAfterBytes: number | undefined,
+  yieldAfterCodeUnits: number
+): Generator<void, PastePayloadMetadata> {
   if (!text) {
     return createEmptyPastePayloadMetadata()
   }
-
-  const stopAfterBytes = options.stopAfterBytes
-  let byteLength = 0
-  let hasControlSequences = false
-  let lineEndingByteLength = 0
-  let lineCount = 1
-  let previousWasCarriageReturn = false
-
-  for (let index = 0; index < text.length; index += 1) {
-    const codePoint = readUtf8CodePointAt(text, index)
-    byteLength += getUtf8ByteLengthForCodePoint(codePoint)
-    hasControlSequences ||= isPasteControlSequenceCodePoint(codePoint)
-    if (codePoint === 0x0d) {
-      lineCount += 1
-      lineEndingByteLength += 1
-      previousWasCarriageReturn = true
-    } else {
-      if (codePoint === 0x0a) {
-        lineEndingByteLength += 1
-        if (!previousWasCarriageReturn) {
-          lineCount += 1
-        }
-      }
-      previousWasCarriageReturn = false
-    }
-    if (Number.isFinite(stopAfterBytes) && byteLength > (stopAfterBytes ?? 0)) {
-      return {
-        byteLength,
-        exceededLimit: true,
-        hasControlSequences,
-        lineEndingByteLength,
-        lineCount
-      }
-    }
-    if (codePoint > 0xffff) {
-      index += 1
-    }
-  }
-
-  return { byteLength, exceededLimit: false, hasControlSequences, lineEndingByteLength, lineCount }
-}
-
-export async function measurePastePayloadMetadataWithYield(
-  text: string,
-  options: {
-    stopAfterBytes?: number
-    yieldAfterCodeUnits?: number
-    yieldToEventLoop?: () => Promise<void>
-  } = {}
-): Promise<PastePayloadMetadata> {
-  if (!text) {
-    return createEmptyPastePayloadMetadata()
-  }
-
-  const stopAfterBytes = options.stopAfterBytes
-  const yieldAfterCodeUnits = Math.max(
-    1,
-    options.yieldAfterCodeUnits ?? PASTE_PAYLOAD_METADATA_YIELD_CODE_UNITS
-  )
-  const yieldBetweenBatches = options.yieldToEventLoop ?? yieldToEventLoop
   let nextYieldAt = yieldAfterCodeUnits
   let byteLength = 0
   let hasControlSequences = false
@@ -118,7 +60,7 @@ export async function measurePastePayloadMetadataWithYield(
       index += 1
     }
     if (index >= nextYieldAt) {
-      await yieldBetweenBatches()
+      yield
       nextYieldAt = index + yieldAfterCodeUnits
     }
   }
@@ -126,25 +68,38 @@ export async function measurePastePayloadMetadataWithYield(
   return { byteLength, exceededLimit: false, hasControlSequences, lineEndingByteLength, lineCount }
 }
 
-export function getPastePayloadUtf8ByteLength(text: string): number {
-  return measurePastePayloadMetadata(text).byteLength
-}
-
-export function countPastePayloadLines(text: string): number {
-  return measurePastePayloadMetadata(text).lineCount
-}
-
-export function hasPastePayloadControlSequence(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const codePoint = readUtf8CodePointAt(text, index)
-    if (isPasteControlSequenceCodePoint(codePoint)) {
-      return true
-    }
-    if (codePoint > 0xffff) {
-      index += 1
-    }
+export function measurePastePayloadMetadata(
+  text: string,
+  options: { stopAfterBytes?: number } = {}
+): PastePayloadMetadata {
+  const scan = scanPastePayload(text, options.stopAfterBytes, Infinity)
+  let step = scan.next()
+  while (!step.done) {
+    step = scan.next()
   }
-  return false
+  return step.value
+}
+
+export async function measurePastePayloadMetadataWithYield(
+  text: string,
+  options: {
+    stopAfterBytes?: number
+    yieldAfterCodeUnits?: number
+    yieldToEventLoop?: () => Promise<void>
+  } = {}
+): Promise<PastePayloadMetadata> {
+  const yieldBetweenBatches = options.yieldToEventLoop ?? yieldToEventLoop
+  const scan = scanPastePayload(
+    text,
+    options.stopAfterBytes,
+    Math.max(1, options.yieldAfterCodeUnits ?? PASTE_PAYLOAD_METADATA_YIELD_CODE_UNITS)
+  )
+  let step = scan.next()
+  while (!step.done) {
+    await yieldBetweenBatches()
+    step = scan.next()
+  }
+  return step.value
 }
 
 function createEmptyPastePayloadMetadata(): PastePayloadMetadata {

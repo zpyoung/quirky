@@ -4,9 +4,9 @@ import {
   collapseMarkdownTocToLevel,
   collectMarkdownTocParentIds,
   isMarkdownTocItemExpanded,
-  pruneMarkdownTocCollapsedIds,
-  toggleMarkdownTocCollapsedId
+  pruneMarkdownTocCollapsedIds
 } from './markdown-toc-collapse-state'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 const sampleToc: MarkdownTocItem[] = [
   {
@@ -78,7 +78,7 @@ describe('markdown toc collapse state', () => {
   })
 
   it('toggles and prunes stale collapsed ids', () => {
-    const toggled = toggleMarkdownTocCollapsedId(new Set(['setup']), 'setup')
+    const toggled = toggleSetMember(new Set(['setup']), 'setup')
     expect([...toggled]).toEqual([])
 
     const pruned = pruneMarkdownTocCollapsedIds(new Set(['setup', 'missing']), sampleToc)

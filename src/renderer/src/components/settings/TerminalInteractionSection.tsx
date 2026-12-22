@@ -6,22 +6,26 @@ import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
 import { matchesSettingsSearch } from './settings-search'
-import { getTerminalScrollOnUserInputSearchEntry } from './terminal-pane-appearance-search'
 import { getTerminalRightClickToPasteSearchEntry } from './terminal-right-click-paste-search'
-import { OSC52_CLIPBOARD_SETTING_ID } from '../terminal-pane/osc52-clipboard-setting-anchor'
 import { isMacPlatform } from '../terminal-pane/terminal-link-open-hints'
 import { translate } from '@/i18n/i18n'
 import {
   DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
   DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
   normalizeTerminalFastScrollSensitivity,
-  normalizeTerminalScrollSensitivity,
-  resolveTerminalScrollOnUserInput
+  normalizeTerminalScrollSensitivity
 } from '@/lib/pane-manager/pane-terminal-options'
 import {
   TERMINAL_TUI_MOUSE_WHEEL_MULTIPLIER,
   normalizeTerminalTuiMouseWheelMultiplier
 } from '@/lib/pane-manager/pane-terminal-mouse-wheel'
+import {
+  ScrollOnUserInputRow,
+  TerminalFocusFollowsMouseRow,
+  TerminalClipboardOnSelectRow,
+  TerminalCopyTrimsGutterRow,
+  TerminalAllowOsc52ClipboardRow
+} from './terminal-setting-rows'
 
 type TerminalInteractionSectionProps = {
   settings: GlobalSettings
@@ -187,26 +191,7 @@ export function TerminalInteractionSection({
           </div>
         </SearchableSetting>
 
-        <SearchableSetting {...getTerminalScrollOnUserInputSearchEntry()[0]}>
-          <SettingsSwitchRow
-            label={translate(
-              'components.settings.TerminalInteraction.scrollOnUserInput',
-              'Scroll to Bottom on Input'
-            )}
-            description={translate(
-              'components.settings.TerminalInteraction.scrollOnUserInputDescription',
-              'Typing or pasting while scrolled up jumps to the latest output. Turn off to keep your place.'
-            )}
-            checked={resolveTerminalScrollOnUserInput(settings.terminalScrollOnUserInput)}
-            onChange={() =>
-              updateSettings({
-                terminalScrollOnUserInput: !resolveTerminalScrollOnUserInput(
-                  settings.terminalScrollOnUserInput
-                )
-              })
-            }
-          />
-        </SearchableSetting>
+        <ScrollOnUserInputRow settings={settings} updateSettings={updateSettings} />
 
         {matchesSettingsSearch(searchQuery, getTerminalRightClickToPasteSearchEntry()) ? (
           <SearchableSetting
@@ -233,154 +218,13 @@ export function TerminalInteractionSection({
           </SearchableSetting>
         ) : null}
 
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalPane.8eefeaa3da',
-            'Focus Follows Mouse'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalPane.9129b7e805',
-            'Hovering a terminal pane activates it without needing to click.'
-          )}
-          keywords={['focus', 'follows', 'mouse', 'hover', 'pane', 'ghostty', 'active']}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.TerminalPane.8eefeaa3da',
-              'Focus Follows Mouse'
-            )}
-            description={translate(
-              'auto.components.settings.TerminalPane.9129b7e805',
-              'Hovering a terminal pane activates it without needing to click.'
-            )}
-            checked={settings.terminalFocusFollowsMouse}
-            onChange={() =>
-              updateSettings({
-                terminalFocusFollowsMouse: !settings.terminalFocusFollowsMouse
-              })
-            }
-          />
-        </SearchableSetting>
+        <TerminalFocusFollowsMouseRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          title={translate('auto.components.settings.TerminalPane.902f5dee1f', 'Copy on Select')}
-          description={translate(
-            'components.settings.TerminalInteraction.copyOnSelectDescription',
-            'Automatically copy text you select in a terminal or chat to the clipboard.'
-          )}
-          keywords={[
-            'clipboard',
-            'copy',
-            'select',
-            'selection',
-            'highlight',
-            'chat',
-            'auto',
-            'automatic',
-            'x11',
-            'linux',
-            'gnome',
-            'paste'
-          ]}
-        >
-          <SettingsSwitchRow
-            label={translate('auto.components.settings.TerminalPane.902f5dee1f', 'Copy on Select')}
-            description={translate(
-              'components.settings.TerminalInteraction.copyOnSelectDescription',
-              'Automatically copy text you select in a terminal or chat to the clipboard.'
-            )}
-            checked={settings.terminalClipboardOnSelect}
-            onChange={() =>
-              updateSettings({
-                terminalClipboardOnSelect: !settings.terminalClipboardOnSelect
-              })
-            }
-          />
-        </SearchableSetting>
+        <TerminalClipboardOnSelectRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          title={translate(
-            'components.settings.TerminalInteraction.copyTrimsGutter',
-            'Trim Gutter on Copy'
-          )}
-          description={translate(
-            'components.settings.TerminalInteraction.copyTrimsGutterDescription',
-            'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
-          )}
-          keywords={[
-            'clipboard',
-            'copy',
-            'gutter',
-            'indent',
-            'margin',
-            'leading',
-            'whitespace',
-            'spaces',
-            'selection',
-            'paste'
-          ]}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'components.settings.TerminalInteraction.copyTrimsGutter',
-              'Trim Gutter on Copy'
-            )}
-            description={translate(
-              'components.settings.TerminalInteraction.copyTrimsGutterDescription',
-              'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
-            )}
-            checked={settings.terminalCopyTrimsGutter}
-            onChange={() =>
-              updateSettings({
-                terminalCopyTrimsGutter: !settings.terminalCopyTrimsGutter
-              })
-            }
-          />
-        </SearchableSetting>
+        <TerminalCopyTrimsGutterRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          id={OSC52_CLIPBOARD_SETTING_ID}
-          title={translate(
-            'auto.components.settings.TerminalPane.3338dcf8c1',
-            'Allow TUI Clipboard Writes (OSC 52)'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalPane.69c64a479c',
-            'Let Zellij, tmux, Neovim, fzf, and Grok copy to the system clipboard over the PTY (including over SSH).'
-          )}
-          keywords={[
-            'osc 52',
-            'osc52',
-            'clipboard',
-            'zellij',
-            'tmux',
-            'neovim',
-            'nvim',
-            'fzf',
-            'grok',
-            'ssh',
-            'remote',
-            'copy',
-            'paste'
-          ]}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.TerminalPane.3338dcf8c1',
-              'Allow TUI Clipboard Writes (OSC 52)'
-            )}
-            description={translate(
-              'auto.components.settings.TerminalPane.6e6480a7df',
-              'Let programs in the terminal (Zellij, tmux, Neovim, fzf, Grok, SSH) copy to your system clipboard.'
-            )}
-            checked={settings.terminalAllowOsc52Clipboard}
-            onChange={() =>
-              updateSettings({
-                terminalAllowOsc52Clipboard: !settings.terminalAllowOsc52Clipboard
-              })
-            }
-          />
-        </SearchableSetting>
+        <TerminalAllowOsc52ClipboardRow settings={settings} updateSettings={updateSettings} />
       </div>
     </section>
   )

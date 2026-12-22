@@ -5,7 +5,6 @@ import type {
 } from '../../../../shared/orchestration-compatibility-evidence'
 import type {
   OrchestrationCompatibilityCallerAuthority,
-  OrchestrationCompatibilitySshTerminal,
   OrchestrationCompatibilityTerminalAuthority
 } from '../../runtime-terminal-contracts'
 import { createHash } from 'node:crypto'
@@ -51,23 +50,6 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
     const host = evidence?.host
     if (!terminalHandle || !claimedPaneKey || !launchToken) {
       return null
-    }
-    const sshHost = host?.kind === 'ssh' ? host : undefined
-    const bridged = sshHost ? this.verifyBridgedSshTerminal(sshHost) : undefined
-    if (sshHost && bridged) {
-      // COMPAT(legacy-relay-bridge): no hook can attest a terminal this runtime does not host; the
-      // bridge bound this one to its lease and Dispatch records for the attachment's one call.
-      return bridged.handle === terminalHandle &&
-        bridged.paneKey === claimedPaneKey &&
-        bridged.processIncarnation
-        ? this.freezeOrchestrationCompatibilityCallerAuthority(
-            { hostScope: { kind: 'ssh', targetId: sshHost.targetId } },
-            bridged.processIncarnation,
-            claimedPaneKey,
-            terminalHandle,
-            createHash('sha256').update(launchToken).digest('hex')
-          )
-        : null
     }
     const terminal = this.getOrchestrationDispatchAuthority(terminalHandle)
     if (
@@ -130,16 +112,6 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
       terminalHandle,
       launchTokenHash
     )
-  }
-
-  private verifyBridgedSshTerminal(
-    host: Extract<OrchestrationCompatibilityHostStamp, { kind: 'ssh' }>
-  ): OrchestrationCompatibilitySshTerminal | undefined {
-    const terminal = this.orchestrationCompatibilitySshTerminals.get(host.attachmentId)
-    return terminal &&
-      this.orchestrationCompatibilityHostMatches({ kind: 'ssh', targetId: host.targetId }, host)
-      ? terminal
-      : undefined
   }
 
   protected freezeOrchestrationCompatibilityCallerAuthority(

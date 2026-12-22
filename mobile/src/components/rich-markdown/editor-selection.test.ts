@@ -5,16 +5,7 @@ import { createRichMarkdownEditorDocument } from './create-rich-markdown-editor-
 import { RICH_MARKDOWN_EDITOR_MARKUP } from './document-markup'
 import type { RichMarkdownEditorDocument } from './document-host-seams'
 
-/**
- * The caret across a keyboard dismissal, which is the document's hardest piece of state.
- *
- * WebKit discards the DOM selection on blur, so the document saves the caret before it blurs
- * itself and restores it the next time a command needs one. Without that, every toolbar press
- * after the keyboard closed would insert at the end of the document instead of where the user was.
- *
- * The blur below drops the ranges, which is the whole point: a case over a browser that keeps them
- * would pass whatever the document did.
- */
+// WebKit drops the selection on blur, so the blur below removes ranges as it does.
 const started: RichMarkdownEditorDocument[] = []
 
 function runtime(

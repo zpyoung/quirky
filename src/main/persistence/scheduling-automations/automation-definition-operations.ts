@@ -112,12 +112,8 @@ function approvalRepo(state: PersistedState, automation: Automation) {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export function listAutomations(
-  state: PersistedState,
-  visible?: (automation: Automation) => boolean
-): Automation[] {
-  const rows = state.automations ?? []
-  return (visible ? rows.filter(visible) : rows)
+export function listAutomations(state: PersistedState): Automation[] {
+  return (state.automations ?? [])
     .map((automation) =>
       normalizeAutomationSessionReuse(migrateLegacyAutomationLaunchArgs(automation))
     )

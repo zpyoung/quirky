@@ -84,6 +84,37 @@ function expressionNameText(node) {
   return undefined
 }
 
+function propertyNameText(name) {
+  return ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined
+}
+
+/** Yields `[keyNode, relativeKey, fallback]` from the literal specs of `catalog(prefix, …)` calls. */
+function* catalogSpecTexts(node) {
+  if (ts.isPropertyAssignment(node)) {
+    const name = propertyNameText(node.name)
+    const value = node.initializer
+    if ((name === 'title' || name === 'description') && ts.isArrayLiteralExpression(value)) {
+      yield [value.elements[0], value.elements[0].text, value.elements[1]]
+      return
+    }
+    if (name === 'keywords' && ts.isObjectLiteralExpression(value)) {
+      for (const keyword of value.properties) {
+        const fallback = ts.isArrayLiteralExpression(keyword.initializer)
+          ? keyword.initializer.elements[0]
+          : keyword.initializer
+        yield [keyword.name, propertyNameText(keyword.name), fallback]
+      }
+      return
+    }
+  }
+  if (ts.isCallExpression(node) || ts.isArrowFunction(node)) {
+    return
+  }
+  for (const child of node.getChildren()) {
+    yield* catalogSpecTexts(child)
+  }
+}
+
 function reportAt(root, filePath, sourceFile, node, key, fallback) {
   const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
   return {
@@ -112,6 +143,25 @@ export function collectLocalizationKeyReferences(filePath, sourceText, root = pr
       const name = expressionNameText(node.expression)
       const functionName = name?.split('.').at(-1)
       const firstArg = node.arguments[0]
+      if (
+        (functionName === 'catalog' || functionName === 'catalogEntry') &&
+        firstArg &&
+        ts.isStringLiteralLike(firstArg) &&
+        node.arguments[1]
+      ) {
+        for (const [keyNode, key, fallback] of catalogSpecTexts(node.arguments[1])) {
+          references.push(
+            reportAt(
+              root,
+              filePath,
+              sourceFile,
+              keyNode,
+              key.includes('.') ? key : firstArg.text + key,
+              fallback.text
+            )
+          )
+        }
+      }
       if (
         functionName &&
         LOCALIZATION_FUNCTION_NAMES.has(functionName) &&

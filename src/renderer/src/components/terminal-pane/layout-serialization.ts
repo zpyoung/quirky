@@ -16,25 +16,14 @@ import { readSplitRatio, SPLIT_RATIO_TOLERANCE } from '@/lib/pane-manager/pane-s
 import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
 import { getLeftmostLeafId, normalizeTerminalLayoutSnapshot } from './terminal-layout-leaf-ids'
 import { resolveRootlessTerminalLayoutLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
+import { findPaneChildren } from '@/lib/pane-manager/pane-tree-equalization'
 
-export {
-  collectLeafIdsInOrder,
-  collectLeafIdsInReplayCreationOrder,
-  normalizeTerminalLayoutSnapshot
-} from './terminal-layout-leaf-ids'
+export { collectLeafIdsInOrder, normalizeTerminalLayoutSnapshot } from './terminal-layout-leaf-ids'
 
 export const EMPTY_LAYOUT: TerminalLayoutSnapshot = {
   root: null,
   activeLeafId: null,
   expandedLeafId: null
-}
-
-export function getLayoutChildNodes(split: HTMLElement): HTMLElement[] {
-  return Array.from(split.children).filter(
-    (child): child is HTMLElement =>
-      child instanceof HTMLElement &&
-      (child.classList.contains('pane') || child.classList.contains('pane-split'))
-  )
 }
 
 export function serializePaneTree(node: HTMLElement | null): TerminalPaneLayoutNode | null {
@@ -53,7 +42,7 @@ export function serializePaneTree(node: HTMLElement | null): TerminalPaneLayoutN
   if (!node.classList.contains('pane-split')) {
     return null
   }
-  const [first, second] = getLayoutChildNodes(node)
+  const [first, second] = findPaneChildren(node)
   const firstNode = serializePaneTree(first ?? null)
   const secondNode = serializePaneTree(second ?? null)
   if (!firstNode || !secondNode) {

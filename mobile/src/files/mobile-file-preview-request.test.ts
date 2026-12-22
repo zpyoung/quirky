@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcFailure, RpcResponse, RpcSuccess } from '../transport/types'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import {
   createMobileFilePreviewRequest,
   formatPreviewByteLength,
@@ -12,29 +12,51 @@ import {
 } from './mobile-file-preview-response'
 import { RPC_INCOMPATIBLE_REPLY_CODE } from '../transport/rpc-incompatible-reply-error'
 
-function ok(result: unknown): RpcSuccess {
-  return { id: '1', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
-}
+type ArtifactSource = Extract<
+  Parameters<typeof saveMobileTerminalArtifactPreview>[1],
+  { source: 'terminalArtifact' }
+>
 
-function fail(message: string, code = 'error'): RpcFailure {
-  return { id: '1', ok: false, error: { code, message }, _meta: { runtimeId: 'runtime-1' } }
-}
+const artifact = (extra: Partial<ArtifactSource> = {}): ArtifactSource => ({
+  source: 'terminalArtifact',
+  worktreeId: 'wt-1',
+  absolutePath: '/tmp/result.json',
+  grantId: 'grant-1',
+  ...extra
+})
+/** The artifact as a terminal link names it, which is what a grant refresh resolves again. */
+const linked = () =>
+  artifact({ terminalHandle: 'term-1', pathText: 'result.json', cwd: '/tmp/run' })
 
-function clientWith(response: RpcResponse) {
-  return {
-    sendRequest: vi.fn(async () => response)
-  }
-}
+const refused = (message: string) => rpcFail(message)
+const read = (content: string) => rpcOk({ content, truncated: false, byteLength: content.length })
+const regranted = (absolutePath = '/tmp/result.json', extra: Record<string, unknown> = {}) =>
+  rpcOk({
+    worktree: 'wt-1',
+    relativePath: null,
+    absolutePath,
+    exists: true,
+    isDirectory: false,
+    openTarget: { kind: 'absolute-file', absolutePath, grantId: 'grant-2', ...extra }
+  })
+const grantParams = (grantId: string, extra: Record<string, unknown> = {}) => ({
+  worktree: 'id:wt-1',
+  absolutePath: '/tmp/result.json',
+  grantId,
+  ...extra
+})
 
-function clientWithResponses(responses: RpcResponse[]) {
-  return {
-    sendRequest: vi.fn(async () => responses.shift()!)
-  }
+const OLD = '{"ok":true}'
+const DRAFT = '{"ok":false}'
+const RELOAD_BEFORE_SAVING = {
+  status: 'error',
+  message: 'Reload preview before saving',
+  reconnect: false
 }
 
 describe('mobile-file-preview-request', () => {
   it('prepares a media descriptor without asking the host to buffer a whole file', async () => {
-    const client = clientWith(fail('Unexpected whole-file read'))
+    const client = rpcTestClient([])
     await expect(loadMobileFilePreview(client, 'folder-project', 'movie.mp4')).resolves.toEqual({
       status: 'ready',
       kind: 'media',
@@ -43,149 +65,77 @@ describe('mobile-file-preview-request', () => {
     expect(client.sendRequest).not.toHaveBeenCalled()
   })
 
-  it('selects readPreview for raster images and read for text-like files', () => {
-    expect(createMobileFilePreviewRequest('wt-1', 'assets/logo.png')).toEqual({
-      method: 'files.readPreview',
-      params: { worktree: 'id:wt-1', relativePath: 'assets/logo.png' }
-    })
-    expect(createMobileFilePreviewRequest('wt-1', 'docs/readme.md')).toEqual({
-      method: 'files.read',
-      params: { worktree: 'id:wt-1', relativePath: 'docs/readme.md' }
-    })
-    expect(createMobileFilePreviewRequest('wt-1', 'public/index.html')).toEqual({
-      method: 'files.read',
-      params: { worktree: 'id:wt-1', relativePath: 'public/index.html' }
+  it.each([
+    ['assets/logo.png', 'files.readPreview'],
+    ['docs/readme.md', 'files.read'],
+    ['public/index.html', 'files.read']
+  ])('reads %s with %s', (relativePath, method) => {
+    expect(createMobileFilePreviewRequest('wt-1', relativePath)).toEqual({
+      method,
+      params: { worktree: 'id:wt-1', relativePath }
     })
   })
 
   it('loads images through readPreview and never calls files.open', async () => {
-    const client = clientWith(
-      ok({ content: 'aW1hZ2U=', isBinary: true, isImage: true, mimeType: 'image/png' })
-    )
+    const client = rpcTestClient([
+      rpcOk({ content: 'aW1hZ2U=', isBinary: true, isImage: true, mimeType: 'image/png' })
+    ])
 
     await expect(loadMobileFilePreview(client, 'wt-1', 'assets/logo.png')).resolves.toEqual({
       status: 'ready',
       kind: 'image',
       dataUri: 'data:image/png;base64,aW1hZ2U='
     })
-    expect(client.sendRequest).toHaveBeenCalledWith('files.readPreview', {
-      worktree: 'id:wt-1',
-      relativePath: 'assets/logo.png'
-    })
-    expect(client.sendRequest).not.toHaveBeenCalledWith('files.open', expect.anything())
+    expect(client.sendRequest.mock.calls).toEqual([
+      ['files.readPreview', { worktree: 'id:wt-1', relativePath: 'assets/logo.png' }]
+    ])
   })
 
   it('loads terminal artifacts through grant-scoped artifact RPCs', async () => {
-    const client = clientWith(ok({ content: '{"ok":true}', truncated: false, byteLength: 11 }))
+    const client = rpcTestClient([read(OLD)])
 
-    await expect(
-      loadMobileFilePreview(client, {
-        source: 'terminalArtifact',
-        worktreeId: 'wt-1',
-        absolutePath: '/tmp/result.json',
-        grantId: 'grant-1'
-      })
-    ).resolves.toMatchObject({ status: 'ready', kind: 'text', content: '{"ok":true}' })
-
-    expect(client.sendRequest).toHaveBeenCalledWith('files.readTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-1'
+    await expect(loadMobileFilePreview(client, artifact())).resolves.toMatchObject({
+      status: 'ready',
+      kind: 'text',
+      content: OLD
     })
-    expect(client.sendRequest).not.toHaveBeenCalledWith('files.read', expect.anything())
+
+    expect(client.sendRequest.mock.calls).toEqual([
+      ['files.readTerminalArtifact', grantParams('grant-1')]
+    ])
   })
 
   it('refreshes an expired terminal artifact grant and retries the read once', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_expired'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-2'
-        }
-      }),
-      ok({ content: '{"ok":true}', truncated: false, byteLength: 11 })
-    ])
+    const client = rpcTestClient([refused('terminal_file_grant_expired'), regranted(), read(OLD)])
     const onTerminalArtifactSourceRefreshed = vi.fn()
 
     await expect(
-      loadMobileFilePreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1',
-          pathText: 'result.json',
-          cwd: '/tmp/run'
-        },
-        undefined,
-        { onTerminalArtifactSourceRefreshed, isCurrent: () => true }
-      )
-    ).resolves.toMatchObject({ status: 'ready', kind: 'text', content: '{"ok":true}' })
+      loadMobileFilePreview(client, linked(), undefined, {
+        onTerminalArtifactSourceRefreshed,
+        isCurrent: () => true
+      })
+    ).resolves.toMatchObject({ status: 'ready', kind: 'text', content: OLD })
 
-    expect(client.sendRequest).toHaveBeenNthCalledWith(1, 'files.readTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-1'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'files.resolveTerminalPath', {
-      worktree: 'id:wt-1',
-      pathText: 'result.json',
-      cwd: '/tmp/run',
-      terminal: 'term-1'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'files.readTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2'
-    })
-    expect(client.sendRequest).toHaveBeenCalledTimes(3)
+    expect(client.sendRequest.mock.calls).toEqual([
+      ['files.readTerminalArtifact', grantParams('grant-1')],
+      [
+        'files.resolveTerminalPath',
+        { worktree: 'id:wt-1', pathText: 'result.json', cwd: '/tmp/run', terminal: 'term-1' }
+      ],
+      ['files.readTerminalArtifact', grantParams('grant-2')]
+    ])
     expect(onTerminalArtifactSourceRefreshed).toHaveBeenCalledWith({
-      source: 'terminalArtifact',
-      worktreeId: 'wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      terminalHandle: 'term-1',
-      pathText: 'result.json',
-      cwd: '/tmp/run'
+      ...linked(),
+      grantId: 'grant-2'
     })
   })
 
   it('refreshes a stale terminal artifact grant and retries the read once', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_stale'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-2'
-        }
-      }),
-      ok({ content: '{"ok":true}', truncated: false, byteLength: 11 })
-    ])
+    const client = rpcTestClient([refused('terminal_file_grant_stale'), regranted(), read(OLD)])
 
     await expect(
-      loadMobileFilePreview(client, {
-        source: 'terminalArtifact',
-        worktreeId: 'wt-1',
-        absolutePath: '/tmp/result.json',
-        grantId: 'grant-1',
-        terminalHandle: 'term-1'
-      })
-    ).resolves.toMatchObject({ status: 'ready', kind: 'text', content: '{"ok":true}' })
+      loadMobileFilePreview(client, artifact({ terminalHandle: 'term-1' }))
+    ).resolves.toMatchObject({ status: 'ready', kind: 'text', content: OLD })
 
     expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'files.resolveTerminalPath', {
       worktree: 'id:wt-1',
@@ -195,40 +145,27 @@ describe('mobile-file-preview-request', () => {
   })
 
   it('refreshes a native-chat artifact grant with the same transcript provenance', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_expired'),
-      ok({
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/Users/ada/quirky-plans/result.html',
-          grantId: 'grant-2',
-          readOnly: true
-        }
-      }),
-      ok({ content: '<h1>Result</h1>', truncated: false, byteLength: 15 })
+    const absolutePath = '/Users/ada/quirky-plans/result.html'
+    const pathText = '~/quirky-plans/result.html'
+    const nativeChatContext = { tabId: 'tab-1', sessionId: 'session-1' }
+    const client = rpcTestClient([
+      refused('terminal_file_grant_expired'),
+      regranted(absolutePath, { readOnly: true }),
+      read('<h1>Result</h1>')
     ])
-
     const onTerminalArtifactSourceRefreshed = vi.fn()
+
     await loadMobileFilePreview(
       client,
-      {
-        source: 'terminalArtifact',
-        worktreeId: 'wt-1',
-        absolutePath: '/Users/ada/quirky-plans/result.html',
-        grantId: 'grant-1',
-        pathText: '~/quirky-plans/result.html',
-        nativeChatContext: { tabId: 'tab-1', sessionId: 'session-1' }
-      },
+      artifact({ absolutePath, pathText, nativeChatContext }),
       undefined,
       { onTerminalArtifactSourceRefreshed }
     )
 
     expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'files.resolveTerminalPath', {
       worktree: 'id:wt-1',
-      pathText: '~/quirky-plans/result.html',
-      nativeChatContext: { tabId: 'tab-1', sessionId: 'session-1' }
+      pathText,
+      nativeChatContext
     })
     expect(onTerminalArtifactSourceRefreshed).toHaveBeenCalledWith(
       expect.objectContaining({ grantId: 'grant-2', readOnly: true })
@@ -242,359 +179,150 @@ describe('mobile-file-preview-request', () => {
   ])(
     'does not refresh a %s terminal artifact grant when disabled for a dirty editor',
     async (error) => {
-      const client = clientWithResponses([fail(error)])
+      const client = rpcTestClient([refused(error)])
 
       await expect(
-        loadMobileFilePreview(
-          client,
-          {
-            source: 'terminalArtifact',
-            worktreeId: 'wt-1',
-            absolutePath: '/tmp/result.json',
-            grantId: 'grant-1'
-          },
-          undefined,
-          { refreshGrant: false }
-        )
-      ).resolves.toEqual({
-        status: 'error',
-        message: 'Reload preview before saving',
-        reconnect: false
-      })
+        loadMobileFilePreview(client, artifact(), undefined, { refreshGrant: false })
+      ).resolves.toEqual(RELOAD_BEFORE_SAVING)
 
-      expect(client.sendRequest).toHaveBeenCalledTimes(1)
-      expect(client.sendRequest).toHaveBeenCalledWith('files.readTerminalArtifact', {
-        worktree: 'id:wt-1',
-        absolutePath: '/tmp/result.json',
-        grantId: 'grant-1'
-      })
+      expect(client.sendRequest.mock.calls).toEqual([
+        ['files.readTerminalArtifact', grantParams('grant-1')]
+      ])
     }
   )
 
   it('saves terminal artifacts through the same exact-path grant', async () => {
-    const client = clientWith(ok({ ok: true }))
+    const client = rpcTestClient([rpcOk({ ok: true })])
 
-    await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1',
-          pathText: 'result.json',
-          cwd: '/tmp/run'
-        },
-        '{"ok":false}'
-      )
-    ).resolves.toEqual({ status: 'saved' })
-
-    expect(client.sendRequest).toHaveBeenCalledWith('files.writeTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-1',
-      content: '{"ok":false}'
+    await expect(saveMobileTerminalArtifactPreview(client, linked(), DRAFT)).resolves.toEqual({
+      status: 'saved'
     })
+
+    expect(client.sendRequest).toHaveBeenCalledWith(
+      'files.writeTerminalArtifact',
+      grantParams('grant-1', { content: DRAFT })
+    )
   })
 
   it('does not send writes for read-only native-chat artifacts', async () => {
-    const client = clientWith(ok({ ok: true }))
+    const client = rpcTestClient([])
 
     await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/Users/ada/quirky-plans/result.html',
-          grantId: 'grant-1',
-          readOnly: true
-        },
-        '<h1>Changed</h1>'
-      )
+      saveMobileTerminalArtifactPreview(client, artifact({ readOnly: true }), '<h1>Changed</h1>')
     ).resolves.toMatchObject({ status: 'error' })
     expect(client.sendRequest).not.toHaveBeenCalled()
   })
 
   it('does not refresh and retry a failed terminal artifact save without a base content check', async () => {
-    const client = clientWithResponses([fail('terminal_file_grant_mismatch')])
+    const client = rpcTestClient([refused('terminal_file_grant_mismatch')])
 
-    await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1',
-          pathText: 'result.json',
-          cwd: '/tmp/run'
-        },
-        '{"ok":false}'
-      )
-    ).resolves.toEqual({
-      status: 'error',
-      message: 'Reload preview before saving',
-      reconnect: false
-    })
+    await expect(saveMobileTerminalArtifactPreview(client, linked(), DRAFT)).resolves.toEqual(
+      RELOAD_BEFORE_SAVING
+    )
 
-    expect(client.sendRequest).toHaveBeenCalledTimes(1)
-    expect(client.sendRequest).toHaveBeenCalledWith('files.writeTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-1',
-      content: '{"ok":false}'
-    })
+    expect(client.sendRequest.mock.calls).toEqual([
+      ['files.writeTerminalArtifact', grantParams('grant-1', { content: DRAFT })]
+    ])
   })
 
   it('refreshes an expired terminal artifact grant and retries save when the file still matches the base content', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_expired'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-2'
-        }
-      }),
-      ok({ content: '{"ok":true}', truncated: false, byteLength: 11 }),
-      ok({ ok: true })
+    const client = rpcTestClient([
+      refused('terminal_file_grant_expired'),
+      regranted(),
+      read(OLD),
+      rpcOk({ ok: true })
     ])
     const onTerminalArtifactSourceRefreshed = vi.fn()
 
     await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1',
-          pathText: 'result.json',
-          cwd: '/tmp/run'
-        },
-        '{"ok":false}',
-        { baseContent: '{"ok":true}', onTerminalArtifactSourceRefreshed }
-      )
+      saveMobileTerminalArtifactPreview(client, linked(), DRAFT, {
+        baseContent: OLD,
+        onTerminalArtifactSourceRefreshed
+      })
     ).resolves.toEqual({ status: 'saved' })
 
-    expect(client.sendRequest).toHaveBeenNthCalledWith(1, 'files.readTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-1'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'files.resolveTerminalPath', {
-      worktree: 'id:wt-1',
-      pathText: 'result.json',
-      cwd: '/tmp/run',
-      terminal: 'term-1'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'files.readTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(4, 'files.writeTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      content: '{"ok":false}'
-    })
+    expect(client.sendRequest.mock.calls).toEqual([
+      ['files.readTerminalArtifact', grantParams('grant-1')],
+      [
+        'files.resolveTerminalPath',
+        { worktree: 'id:wt-1', pathText: 'result.json', cwd: '/tmp/run', terminal: 'term-1' }
+      ],
+      ['files.readTerminalArtifact', grantParams('grant-2')],
+      ['files.writeTerminalArtifact', grantParams('grant-2', { content: DRAFT })]
+    ])
     expect(onTerminalArtifactSourceRefreshed).toHaveBeenCalledWith({
-      source: 'terminalArtifact',
-      worktreeId: 'wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      terminalHandle: 'term-1',
-      pathText: 'result.json',
-      cwd: '/tmp/run'
+      ...linked(),
+      grantId: 'grant-2'
     })
   })
 
-  it('keeps the dirty draft when a refreshed terminal artifact save finds changed remote content', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_stale'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-2'
-        }
-      }),
-      ok({ content: '{"ok":"changed"}', truncated: false, byteLength: 16 })
-    ])
+  /** A save whose first verification read is refused and then re-granted, ending in `reply`. */
+  function saveAfterRegrant(reply: ReturnType<typeof rpcOk> | ReturnType<typeof rpcFail>) {
+    const client = rpcTestClient([refused('terminal_file_grant_stale'), regranted(), reply])
     const onTerminalArtifactSourceRefreshed = vi.fn()
+    const saved = saveMobileTerminalArtifactPreview(
+      client,
+      artifact({ terminalHandle: 'term-1' }),
+      DRAFT,
+      { baseContent: OLD, onTerminalArtifactSourceRefreshed }
+    )
+    const writes = () =>
+      client.sendRequest.mock.calls.filter(([method]) => method === 'files.writeTerminalArtifact')
+    return { client, saved, writes, onTerminalArtifactSourceRefreshed }
+  }
 
-    await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1'
-        },
-        '{"ok":false}',
-        { baseContent: '{"ok":true}', onTerminalArtifactSourceRefreshed }
-      )
-    ).resolves.toEqual({
+  it('keeps the dirty draft when a refreshed terminal artifact save finds changed remote content', async () => {
+    const save = saveAfterRegrant(read('{"ok":"changed"}'))
+
+    await expect(save.saved).resolves.toEqual({
       status: 'error',
       message: 'File changed on desktop. Reload preview before saving',
       reconnect: false
     })
-
-    expect(client.sendRequest).toHaveBeenCalledTimes(3)
-    expect(client.sendRequest).not.toHaveBeenCalledWith('files.writeTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      content: '{"ok":false}'
-    })
-    expect(onTerminalArtifactSourceRefreshed).not.toHaveBeenCalled()
+    expect(save.client.sendRequest).toHaveBeenCalledTimes(3)
+    expect(save.writes()).toEqual([])
+    expect(save.onTerminalArtifactSourceRefreshed).not.toHaveBeenCalled()
   })
 
   it('reports a failed refreshed artifact read instead of treating it as changed desktop content', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_stale'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-2'
-        }
-      }),
-      fail('provider unavailable')
-    ])
+    const save = saveAfterRegrant(refused('provider unavailable'))
 
-    await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1'
-        },
-        '{"ok":false}',
-        { baseContent: '{"ok":true}' }
-      )
-    ).resolves.toEqual({
+    await expect(save.saved).resolves.toEqual({
       status: 'error',
       message: 'Unable to reach the desktop filesystem',
       reconnect: true
     })
-
-    expect(client.sendRequest).toHaveBeenCalledTimes(3)
-    expect(client.sendRequest).not.toHaveBeenCalledWith('files.writeTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      content: '{"ok":false}'
-    })
+    expect(save.client.sendRequest).toHaveBeenCalledTimes(3)
+    expect(save.writes()).toEqual([])
   })
 
   it('names the unreadable reply on a refreshed artifact read instead of treating it as changed desktop content', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_stale'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-2'
-        }
-      }),
-      ok({ truncated: false, byteLength: 11 })
-    ])
+    const save = saveAfterRegrant(rpcOk({ truncated: false, byteLength: 11 }))
 
-    await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1'
-        },
-        '{"ok":false}',
-        { baseContent: '{"ok":true}' }
-      )
-    ).rejects.toMatchObject({
+    await expect(save.saved).rejects.toMatchObject({
       code: RPC_INCOMPATIBLE_REPLY_CODE,
       method: 'files.readTerminalArtifact'
     })
-
-    expect(client.sendRequest).toHaveBeenCalledTimes(3)
-    expect(client.sendRequest).not.toHaveBeenCalledWith('files.writeTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      content: '{"ok":false}'
-    })
+    expect(save.client.sendRequest).toHaveBeenCalledTimes(3)
+    expect(save.writes()).toEqual([])
   })
 
   it('does not retry a dirty save when grant refresh resolves to a different artifact', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_expired'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/b.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/b.json',
-          grantId: 'grant-2'
-        }
-      })
-    ])
+    const client = rpcTestClient([refused('terminal_file_grant_expired'), regranted('/tmp/b.json')])
     const onTerminalArtifactSourceRefreshed = vi.fn()
 
     await expect(
       saveMobileTerminalArtifactPreview(
         client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
+        artifact({
           absolutePath: '/tmp/a.json',
-          grantId: 'grant-1',
           terminalHandle: 'term-1',
           pathText: '/tmp/link.json'
-        },
-        '{"ok":false}',
-        { baseContent: '{"ok":true}', onTerminalArtifactSourceRefreshed }
+        }),
+        DRAFT,
+        { baseContent: OLD, onTerminalArtifactSourceRefreshed }
       )
-    ).resolves.toEqual({
-      status: 'error',
-      message: 'Reload preview before saving',
-      reconnect: false
-    })
+    ).resolves.toEqual(RELOAD_BEFORE_SAVING)
 
     expect(client.sendRequest).toHaveBeenCalledTimes(2)
     expect(onTerminalArtifactSourceRefreshed).not.toHaveBeenCalled()
@@ -613,40 +341,21 @@ describe('mobile-file-preview-request', () => {
     })
   })
 
-  it('normalizes markdown, html, text, empty, and truncated reads', () => {
-    expect(
-      normalizeMobileFilePreviewResult('README.md', {
-        content: '# Hi',
-        truncated: false,
-        byteLength: 4
-      })
-    ).toEqual({
+  it.each([
+    ['README.md', 'markdown', '# Hi', false, 4],
+    ['index.html', 'html', '<h1>Hi</h1>', false, 11],
+    ['src/app.ts', 'text', 'const a = 1', true, 700_000]
+  ])('normalizes a %s read as %s', (path, kind, content, truncated, byteLength) => {
+    expect(normalizeMobileFilePreviewResult(path, { content, truncated, byteLength })).toEqual({
       status: 'ready',
-      kind: 'markdown',
-      content: '# Hi',
-      truncated: false,
-      byteLength: 4
+      kind,
+      content,
+      truncated,
+      byteLength
     })
-    expect(
-      normalizeMobileFilePreviewResult('index.html', {
-        content: '<h1>Hi</h1>',
-        truncated: false,
-        byteLength: 11
-      })
-    ).toMatchObject({ status: 'ready', kind: 'html' })
-    expect(
-      normalizeMobileFilePreviewResult('src/app.ts', {
-        content: 'const a = 1',
-        truncated: true,
-        byteLength: 700_000
-      })
-    ).toEqual({
-      status: 'ready',
-      kind: 'text',
-      content: 'const a = 1',
-      truncated: true,
-      byteLength: 700_000
-    })
+  })
+
+  it('normalizes an empty read', () => {
     expect(
       normalizeMobileFilePreviewResult('empty.txt', {
         content: '',
@@ -669,7 +378,7 @@ describe('mobile-file-preview-request', () => {
     ['terminal_file_grant_stale', 'Reload preview before saving', false],
     ['permission denied', 'Unable to load preview', false]
   ])('maps preview failure %s', (message, expected, reconnect) => {
-    expect(previewErrorFromRefusal(fail(message).error)).toEqual({
+    expect(previewErrorFromRefusal(refused(message).error)).toEqual({
       status: 'error',
       message: expected,
       reconnect

@@ -2,11 +2,11 @@ import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getManagedQuirkydFenceEnvironmentId } from '../../../shared/managed-quirkyd-ssh-owner'
 import { listEnvironments } from '../../../shared/runtime-environment-store'
+import { listQuirkydMigrationSourceCutovers } from '../../ssh/quirkyd-migration-cutover-journal'
 import {
-  listQuirkydMigrationSourceCutovers,
-  writeQuirkydMigrationSourceCutover
-} from '../../ssh/quirkyd-migration-cutover-journal'
-import { quirkydMigrationCutoverFixture } from '../../ssh/quirkyd-migration-cutover-fixture'
+  quirkydMigrationCutoverFixture,
+  seedQuirkydMigrationJournal
+} from '../../ssh/quirkyd-migration-cutover-fixture'
 import { createManagedLifecycleHarness } from './quirkyd-managed-lifecycle-test-fixture'
 import { isManagedQuirkydSshTarget } from '../../ssh/connection/ssh-connection-store'
 import { addManagedQuirkydEnvironment } from '../../../shared/runtime-environment-managed-quirkyd-store'
@@ -71,10 +71,9 @@ describe('a managed server whose host is gone (P1-E)', () => {
   })
 
   it('is forgotten locally without contacting the host, which frees its SSH target', async () => {
-    writeQuirkydMigrationSourceCutover(harness.userDataPath, {
+    seedQuirkydMigrationJournal(harness.userDataPath, {
       ...quirkydMigrationCutoverFixture('migration-1', 'ssh-1', { environmentId: 'environment-1' }),
-      phase: 'destination-committed',
-      sourceRetainedAt: '2026-10-01T00:00:00.000Z'
+      phase: 'destination-committed'
     })
     await expect(
       forgetManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' }, policy())

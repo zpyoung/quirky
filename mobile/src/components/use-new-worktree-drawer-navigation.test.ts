@@ -24,9 +24,7 @@ describe('useNewWorktreeDrawerNavigation', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  // BottomDrawerModalHost keeps one native Modal mounted for the whole flow. A
-  // transition beat that renders no sheet is therefore a transparent full-screen
-  // window that eats every tap, and the queued timer is the only way out of it.
+  // A beat that renders no sheet is a transparent Modal that eats every tap.
   it('shows the form sheet for the whole transition, even if the queued timer never lands', () => {
     const nav = renderNavigation(true)
     act(() => nav.current.openSourceDrawer())

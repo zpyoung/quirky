@@ -97,8 +97,24 @@ async function openMockedPaginatedGitHubTasks(
         repoId: repos[0]?.id ?? 'repo-1'
       }))
 
+    const { settings, taskResumeState } = store.getState()
+    if (!settings) {
+      throw new Error('Paginated GitHub Tasks require ready settings')
+    }
     store.setState({
       repos,
+      settings: {
+        ...settings,
+        defaultTaskSource: 'github',
+        defaultTaskViewPreset: 'issues',
+        visibleTaskProviders: ['github']
+      },
+      taskResumeState: {
+        ...taskResumeState,
+        githubItemsPreset: 'issues',
+        githubItemsQuery: 'is:issue is:open',
+        githubMode: 'items'
+      },
       getCachedWorkItems: () => makePage(1),
       prefetchWorkItems: () => {},
       fetchWorkItemsAcrossRepos: async () => ({
@@ -229,7 +245,7 @@ test.describe('Tasks page', () => {
       .poll(async () => getStoreState<string>(quirkyPage, 'activeView'), { timeout: 5_000 })
       .toBe('tasks')
 
-    await expect(quirkyPage.getByRole('button', { name: 'Close tasks' })).toBeVisible({
+    await expect(quirkyPage.getByRole('heading', { name: 'Tasks', level: 1 })).toBeVisible({
       timeout: 10_000
     })
 
@@ -277,9 +293,9 @@ test.describe('Tasks page', () => {
       .poll(async () => getStoreState<string>(quirkyPage, 'activeView'), { timeout: 5_000 })
       .toBe('tasks')
     // Sanity: the tasks UI actually painted before we close it.
-    await expect(quirkyPage.getByRole('button', { name: 'Close tasks' })).toBeVisible()
+    await expect(quirkyPage.getByRole('heading', { name: 'Tasks', level: 1 })).toBeVisible()
 
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await quirkyPage.getByRole('button', { name: 'Go back', exact: true }).click()
 
     await expect
       .poll(async () => getStoreState<string>(quirkyPage, 'activeView'), { timeout: 5_000 })
@@ -289,9 +305,9 @@ test.describe('Tasks page', () => {
     // terminal/editor surface had silently stopped mounting. `.xterm` is the
     // stable class xterm.js emits on every live terminal pane; if the
     // previous view was terminal (by far the common case in E2E setup), that
-    // element must be visible. Tasks-close also hides the "Close tasks"
-    // button regardless of previous view, so we assert that too.
-    await expect(quirkyPage.getByRole('button', { name: 'Close tasks' })).toHaveCount(0)
+    // element must be visible. Closing also removes the Tasks heading
+    // regardless of previous view, so we assert that too.
+    await expect(quirkyPage.getByRole('heading', { name: 'Tasks', level: 1 })).toHaveCount(0)
     if (previousView === 'terminal') {
       await expect(quirkyPage.locator('.xterm').first()).toBeVisible({ timeout: 5_000 })
     }
@@ -310,7 +326,7 @@ test.describe('Tasks page', () => {
     })
     await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(300)
 
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await quirkyPage.getByRole('button', { name: 'Go back', exact: true }).click()
     await expect(list).toHaveCount(0)
     const clampedRowsStyle = await quirkyPage.addStyleTag({
       content:
@@ -344,7 +360,7 @@ test.describe('Tasks page', () => {
       .poll(() => restoredList.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(300)
 
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await quirkyPage.getByRole('button', { name: 'Go back', exact: true }).click()
     const pendingRestoreStyle = await quirkyPage.addStyleTag({
       content:
         '[data-task-list-scroll="github"] > .divide-y { max-height: 0 !important; overflow: hidden !important; }'
@@ -377,7 +393,7 @@ test.describe('Tasks page', () => {
     await expect
       .poll(() => restoredList.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(300)
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await quirkyPage.getByRole('button', { name: 'Go back', exact: true }).click()
 
     const permanentlyClampedRowsStyle = await quirkyPage.addStyleTag({
       content:
@@ -392,7 +408,7 @@ test.describe('Tasks page', () => {
     // overwrite the remembered offset with the committed 0. A list that never paints
     // must defer the restore, never destroy the position.
     await quirkyPage.waitForTimeout(5_500)
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await quirkyPage.getByRole('button', { name: 'Go back', exact: true }).click()
     await expect
       .poll(async () => {
         const position = await getStoreState<{ scrollTop: number }>(quirkyPage, 'taskListPosition')

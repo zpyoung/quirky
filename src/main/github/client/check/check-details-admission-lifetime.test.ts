@@ -1,22 +1,17 @@
-import type { ChildProcess } from 'node:child_process'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  completeFakeSpawn,
-  createFakeSpawnedChild
-} from '../../../../shared/__fixtures__/fake-spawned-child'
+  spawnMock,
+  children,
+  spawnChild,
+  endpointOf,
+  installFakeProcessHooks,
+  completedJobsPayload
+} from './check-process-fixture'
+import type { ChildProcess } from 'node:child_process'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { completeFakeSpawn } from '../../../../shared/__fixtures__/fake-spawned-child'
 import type { GhExecOptions } from '../../../git/command-runner/gh-exec-file'
 
-const { spawnMock, resolverMock, signalMock, forceMock } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
-  resolverMock: vi.fn(),
-  signalMock: vi.fn(),
-  forceMock: vi.fn()
-}))
-vi.mock('node:child_process', async (original) => ({ ...(await original()), spawn: spawnMock }))
-vi.mock('@quirky/process-host/process-tree-termination', () => ({
-  signalProcessTree: signalMock,
-  forceTerminateProcessTree: forceMock
-}))
+const { resolverMock } = vi.hoisted(() => ({ resolverMock: vi.fn() }))
 vi.mock('../../github-api-repository', () => ({ resolveGitHubRepoExecution: resolverMock }))
 import { getPRCheckDetails } from './get-pr-check-details'
 import {
@@ -24,40 +19,16 @@ import {
   runCheckDetailsCall
 } from './check-details-admission-lifetime'
 import { prCheckLogTailCache } from './check-job-log-tails'
-import { clearGhCapabilityStateForTests } from '../../gh-capability-state'
-import { clearGhAccountTokenCacheForTests } from '../../gh-account-token'
 
 const repo = { owner: 'acme', repo: 'widgets' }
-const children: ChildProcess[] = []
-function spawn(): ChildProcess {
-  const child = createFakeSpawnedChild(children.length + 100)
-  child.kill = vi.fn(() => false)
-  children.push(child)
-  return child
-}
+
+installFakeProcessHooks()
 
 describe('check details existing admission ownership', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    children.length = 0
-    spawnMock.mockReset().mockImplementation(spawn)
     resolverMock
       .mockReset()
       .mockResolvedValue({ ownerRepo: repo, ghOptions: { cwd: '/folder', env: {} } })
-    signalMock.mockResolvedValue(false)
-    forceMock.mockResolvedValue(false)
-    clearGhCapabilityStateForTests()
-    clearGhAccountTokenCacheForTests()
-    prCheckLogTailCache.clear()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-  })
-  afterEach(async () => {
-    for (const child of children) {
-      child.emit('close', 0, null)
-    }
-    await vi.advanceTimersByTimeAsync(15_000)
-    vi.useRealTimers()
-    vi.restoreAllMocks()
   })
 
   it('does not admit a fifth request after four public aborts and unverified grace', async () => {
@@ -94,8 +65,8 @@ describe('check details existing admission ownership', () => {
   it('keeps four actual log captures admitted after subscriber abort and grace, with no late cache publication', async () => {
     const logChildren: ChildProcess[] = []
     spawnMock.mockImplementation((_program: string, argv: string[]) => {
-      const child = spawn()
-      const endpoint = argv.find((arg) => arg.startsWith('repos/')) ?? ''
+      const child = spawnChild()
+      const endpoint = endpointOf(argv)
       if (endpoint.endsWith('/logs')) {
         logChildren.push(child)
         if (logChildren.length === 5) {
@@ -105,17 +76,7 @@ describe('check details existing admission ownership', () => {
         const id = children.length
         queueMicrotask(() =>
           completeFakeSpawn(child, {
-            stdout: JSON.stringify({
-              jobs: [
-                {
-                  id,
-                  name: 'job',
-                  status: 'completed',
-                  conclusion: 'failure',
-                  completed_at: 'done'
-                }
-              ]
-            })
+            stdout: completedJobsPayload(id)
           })
         )
       }
@@ -231,7 +192,7 @@ describe('check details existing admission ownership', () => {
     const help = Promise.withResolvers<ChildProcess>()
     const token = Promise.withResolvers<ChildProcess>()
     spawnMock.mockImplementation((_program: string, argv: string[]) => {
-      const child = spawn()
+      const child = spawnChild()
       if (argv[0] === 'auth') {
         if (argv.includes('--help')) {
           help.resolve(child)

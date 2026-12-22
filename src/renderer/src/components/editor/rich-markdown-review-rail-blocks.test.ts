@@ -5,7 +5,7 @@ import type { DiffComment } from '../../../../shared/diff-comment-types'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { buildRichMarkdownCommentBlocks } from './rich-markdown-review-annotations'
-import { getRichMarkdownReviewRailBlocks } from './rich-markdown-review-rail-blocks'
+import { getRichMarkdownCommentBlocks } from './rich-markdown-comment-blocks'
 import { measureRichMarkdownReviewNotePositions } from './rich-markdown-review-note-positioning'
 
 const editors: Editor[] = []
@@ -39,57 +39,57 @@ describe('review rail source block reuse', () => {
     '<details><summary>Toggle</summary>\n\nInside\n\n</details>\n\nAfter toggle'
   ])('preserves multiline block boundaries for %s', (source) => {
     const editor = createEditor(source)
-    expect(getRichMarkdownReviewRailBlocks(editor)).toEqual(buildRichMarkdownCommentBlocks(editor))
+    expect(getRichMarkdownCommentBlocks(editor)).toEqual(buildRichMarkdownCommentBlocks(editor))
   })
 
   it('preserves block lines and reuses them after selection-only transactions', () => {
     const editor = createEditor()
     const expected = buildRichMarkdownCommentBlocks(editor)
     const serialize = vi.spyOn(editor.markdown!, 'serialize')
-    const blocks = getRichMarkdownReviewRailBlocks(editor)
+    const blocks = getRichMarkdownCommentBlocks(editor)
     expect(blocks).toEqual(expected)
     expect(serialize).toHaveBeenCalledTimes(2 * editor.state.doc.childCount - 1)
     serialize.mockClear()
     editor.commands.setTextSelection(3)
-    expect(getRichMarkdownReviewRailBlocks(editor)).toBe(blocks)
+    expect(getRichMarkdownCommentBlocks(editor)).toBe(blocks)
     expect(serialize).not.toHaveBeenCalled()
   })
 
   it('rebuilds after edits and undo while keeping editors isolated', () => {
     const editor = createEditor()
-    const original = getRichMarkdownReviewRailBlocks(editor)
+    const original = getRichMarkdownCommentBlocks(editor)
     editor.commands.insertContentAt(1, 'changed\ntext')
-    const changed = getRichMarkdownReviewRailBlocks(editor)
+    const changed = getRichMarkdownCommentBlocks(editor)
     expect(changed).not.toBe(original)
     expect(changed).toEqual(buildRichMarkdownCommentBlocks(editor))
     editor.commands.undo()
-    expect(getRichMarkdownReviewRailBlocks(editor)).toEqual(original)
-    expect(getRichMarkdownReviewRailBlocks(createEditor())).not.toBe(original)
+    expect(getRichMarkdownCommentBlocks(editor)).toEqual(original)
+    expect(getRichMarkdownCommentBlocks(createEditor())).not.toBe(original)
   })
 
   it('invalidates an in-place serializer replacement and a manager replacement', () => {
     const editor = createEditor()
-    const original = getRichMarkdownReviewRailBlocks(editor)
+    const original = getRichMarkdownCommentBlocks(editor)
     const serialize = editor.markdown!.serialize.bind(editor.markdown)
     vi.spyOn(editor.markdown!, 'serialize').mockImplementation(
       (content) => `${serialize(content)}\nextra line`
     )
-    const changed = getRichMarkdownReviewRailBlocks(editor)
+    const changed = getRichMarkdownCommentBlocks(editor)
     expect(changed).not.toEqual(original)
     expect(changed).toEqual(buildRichMarkdownCommentBlocks(editor))
     editor.markdown = createEditor().markdown
-    expect(getRichMarkdownReviewRailBlocks(editor)).toEqual(original)
+    expect(getRichMarkdownCommentBlocks(editor)).toEqual(original)
   })
 
   it('does not reuse fallback lines after a missing serializer becomes available', () => {
     const editor = createEditor()
     const markdown = editor.markdown
     editor.markdown = undefined
-    const fallback = getRichMarkdownReviewRailBlocks(editor)
+    const fallback = getRichMarkdownCommentBlocks(editor)
     expect(fallback).toEqual(buildRichMarkdownCommentBlocks(editor))
     editor.markdown = markdown
-    expect(getRichMarkdownReviewRailBlocks(editor)).not.toEqual(fallback)
-    expect(getRichMarkdownReviewRailBlocks(editor)).toEqual(buildRichMarkdownCommentBlocks(editor))
+    expect(getRichMarkdownCommentBlocks(editor)).not.toEqual(fallback)
+    expect(getRichMarkdownCommentBlocks(editor)).toEqual(buildRichMarkdownCommentBlocks(editor))
   })
 
   it('avoids serialization for every comment and repeated scroll while refreshing geometry', () => {

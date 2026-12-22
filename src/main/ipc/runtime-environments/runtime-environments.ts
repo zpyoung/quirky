@@ -30,9 +30,6 @@ import { advanceRuntimeEnvironmentTransportGeneration } from './runtime-environm
 import { resetSharedControlSupport } from './runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerQuirkydRuntimeLifecycleHandlers } from './quirkyd-runtime-lifecycle-handlers'
-import { registerQuirkydRuntimeConversionHandlers } from './quirkyd-runtime-conversion-handlers'
-import { registerQuirkydDeltaMoveHandlers } from './quirkyd-delta-move-handlers'
-import { registerQuirkydLeaveBehindHandlers } from './quirkyd-leave-behind-handlers'
 import { registerQuirkydRuntimeMaintenanceHandlers } from './quirkyd-runtime-maintenance-handlers'
 import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
 import { clearManagedServerNotes } from './runtime-environment-managed-tunnel'
@@ -175,9 +172,6 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
   registerQuirkydRuntimeLifecycleHandlers({ getUserDataPath })
-  registerQuirkydRuntimeConversionHandlers(getUserDataPath)
-  registerQuirkydDeltaMoveHandlers(getUserDataPath)
-  registerQuirkydLeaveBehindHandlers()
   registerQuirkydRuntimeMaintenanceHandlers({
     getUserDataPath,
     getActiveEnvironmentId: () => store.getSettings().activeRuntimeEnvironmentId,

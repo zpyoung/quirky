@@ -96,6 +96,16 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     return prefersRefresh
   }
 
+  const replayOptions = () => ({
+    breadcrumbIdentity: {
+      tabId: session.deps.tabId,
+      worktreeId: session.deps.worktreeId,
+      ptyId: session.transport.getPtyId()
+    },
+    shouldRefreshViewportSynchronously: session.shouldRefreshForegroundSynchronously,
+    shouldReleaseRenderPause: () => session.deps.isVisibleRef.current
+  })
+
   // The replay path uses the guard so xterm auto-replies to embedded query
   // sequences don't leak into the shell. xterm.write() buffers internally
   // regardless of DOM visibility and the guard stays engaged via the
@@ -104,30 +114,19 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     // Why: drain any queued background bytes BEFORE the replay paint, so the
     // scheduler's deferred drain cannot land older bytes on top of the replay.
     flushTerminalOutput(session.pane.terminal)
-    replayIntoTerminal(session.pane, session.deps.replayingPanesRef, data, {
-      breadcrumbIdentity: {
-        tabId: session.deps.tabId,
-        worktreeId: session.deps.worktreeId,
-        ptyId: session.transport.getPtyId()
-      },
-      shouldRefreshViewportSynchronously: session.shouldRefreshForegroundSynchronously,
-      shouldReleaseRenderPause: () => session.deps.isVisibleRef.current
-    })
+    replayIntoTerminal(session.pane, session.deps.replayingPanesRef, data, replayOptions())
   }
 
   session.writeReplayDataAsync = (data: string): Promise<void> => {
     // Why: WebGL must be rebuilt after xterm has parsed replay bytes, not
     // merely after the write was queued.
     flushTerminalOutput(session.pane.terminal)
-    return replayIntoTerminalAsync(session.pane, session.deps.replayingPanesRef, data, {
-      breadcrumbIdentity: {
-        tabId: session.deps.tabId,
-        worktreeId: session.deps.worktreeId,
-        ptyId: session.transport.getPtyId()
-      },
-      shouldRefreshViewportSynchronously: session.shouldRefreshForegroundSynchronously,
-      shouldReleaseRenderPause: () => session.deps.isVisibleRef.current
-    })
+    return replayIntoTerminalAsync(
+      session.pane,
+      session.deps.replayingPanesRef,
+      data,
+      replayOptions()
+    )
   }
 
   // Why one writer: the kitty mirror and xterm must parse every renderer-originated mode byte alike.

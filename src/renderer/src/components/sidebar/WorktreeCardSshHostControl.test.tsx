@@ -51,10 +51,10 @@ function installSshApi(
   })
 }
 
-function renderControl(
-  props: Partial<React.ComponentProps<typeof WorktreeCardSshHostControl>> = {}
-) {
-  return render(
+type ControlProps = Partial<React.ComponentProps<typeof WorktreeCardSshHostControl>>
+
+function control(props: ControlProps = {}) {
+  return (
     <WorktreeCardSshHostControl
       targetId="ssh-target-1"
       targetLabel="devbox"
@@ -66,6 +66,10 @@ function renderControl(
       {...props}
     />
   )
+}
+
+function renderControl(props: ControlProps = {}) {
+  return render(control(props))
 }
 
 describe('WorktreeCardSshHostControl', () => {
@@ -195,19 +199,7 @@ describe('WorktreeCardSshHostControl', () => {
   it('does not activate the surrounding card when clicked', async () => {
     const onCardClick = vi.fn()
     const user = userEvent.setup()
-    render(
-      <div onClick={onCardClick}>
-        <WorktreeCardSshHostControl
-          targetId="ssh-target-1"
-          targetLabel="devbox"
-          status="disconnected"
-          targetRemoved={false}
-          sshOwnerEnvironmentId={null}
-          iconOnly={false}
-          onPointerDown={() => {}}
-        />
-      </div>
-    )
+    render(<div onClick={onCardClick}>{control()}</div>)
 
     await user.click(screen.getByRole('button'))
 
@@ -267,24 +259,8 @@ describe('WorktreeCardSshHostControl', () => {
     const user = userEvent.setup()
     render(
       <>
-        <WorktreeCardSshHostControl
-          targetId="ssh-target-1"
-          targetLabel="devbox"
-          status="disconnected"
-          targetRemoved={false}
-          sshOwnerEnvironmentId={null}
-          iconOnly={false}
-          onPointerDown={() => {}}
-        />
-        <WorktreeCardSshHostControl
-          targetId="ssh-target-1"
-          targetLabel="devbox"
-          status="disconnected"
-          targetRemoved={false}
-          sshOwnerEnvironmentId={null}
-          iconOnly={false}
-          onPointerDown={() => {}}
-        />
+        {control()}
+        {control()}
       </>
     )
 
@@ -314,19 +290,7 @@ describe('WorktreeCardSshHostControl', () => {
   it('does not let Enter or Space bubble to the sidebar key handler', async () => {
     const onContainerKeyDown = vi.fn()
     const user = userEvent.setup()
-    render(
-      <div onKeyDown={onContainerKeyDown}>
-        <WorktreeCardSshHostControl
-          targetId="ssh-target-1"
-          targetLabel="devbox"
-          status="disconnected"
-          targetRemoved={false}
-          sshOwnerEnvironmentId={null}
-          iconOnly={false}
-          onPointerDown={() => {}}
-        />
-      </div>
-    )
+    render(<div onKeyDown={onContainerKeyDown}>{control()}</div>)
 
     screen.getByRole('button').focus()
     await user.keyboard('{Enter}')

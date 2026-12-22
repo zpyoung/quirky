@@ -1,41 +1,43 @@
 import type { StoreApi } from 'zustand/vanilla'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createEditorStore } from './editor-slice-test-harness'
+import { openRepoFile } from './editor-tab-fixture'
 import type { AppState } from '../types'
-
-const { toastErrorMock } = vi.hoisted(() => ({
-  toastErrorMock: vi.fn()
-}))
-
-vi.mock('sonner', () => ({
-  toast: { error: toastErrorMock }
-}))
-
-const { notifyHostOfMirroredEditorCloseMock } = vi.hoisted(() => ({
-  notifyHostOfMirroredEditorCloseMock: vi.fn()
-}))
-vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
-  notifyHostOfMirroredEditorClose: (...args: unknown[]) =>
-    notifyHostOfMirroredEditorCloseMock(...args)
-}))
+import type { PersistedOpenFile } from '../../../../shared/workspace-session-state-types'
 
 describe('read-only editor tabs (AI Vault View Log)', () => {
   const LOG_PATH = '/home/user/.claude/sessions/log.jsonl'
 
+  const LOG_FILE = {
+    filePath: LOG_PATH,
+    relativePath: LOG_PATH,
+    language: 'jsonl',
+    runtimeEnvironmentId: null
+  }
+
   const openReadOnlyLog = (store: StoreApi<AppState>): void => {
-    store.getState().openFile(
-      {
-        filePath: LOG_PATH,
-        relativePath: LOG_PATH,
-        worktreeId: 'wt-1',
-        language: 'jsonl',
-        mode: 'edit',
-        readOnly: true,
-        liveTail: true,
-        runtimeEnvironmentId: null
-      },
+    openRepoFile(
+      store,
+      LOG_PATH,
+      { ...LOG_FILE, readOnly: true, liveTail: true },
       { preview: false, forceContentReload: true, suppressActiveRuntimeFallback: true }
     )
+  }
+
+  const openWritableLog = (store: StoreApi<AppState>) => openRepoFile(store, LOG_PATH, LOG_FILE)
+
+  function hydrate(
+    file: Omit<PersistedOpenFile, 'worktreeId'>
+  ): ReturnType<typeof createEditorStore> {
+    const store = createEditorStore()
+    store.setState({
+      worktreesByRepo: { 'repo-1': [{ id: 'wt-1' }] },
+      folderWorkspaces: []
+    } as never)
+    store.getState().hydrateEditorSession({
+      openFilesByWorktree: { 'wt-1': [{ ...file, worktreeId: 'wt-1' }] }
+    } as never)
+    return store
   }
 
   it('creates a permanent read-only edit tab', () => {
@@ -67,14 +69,7 @@ describe('read-only editor tabs (AI Vault View Log)', () => {
     const store = createEditorStore()
     openReadOnlyLog(store)
 
-    store.getState().openFile({
-      filePath: LOG_PATH,
-      relativePath: LOG_PATH,
-      worktreeId: 'wt-1',
-      language: 'jsonl',
-      mode: 'edit',
-      runtimeEnvironmentId: null
-    })
+    openWritableLog(store)
 
     expect(store.getState().openFiles).toHaveLength(1)
     expect(store.getState().openFiles[0]?.readOnly).toBeUndefined()
@@ -83,14 +78,7 @@ describe('read-only editor tabs (AI Vault View Log)', () => {
 
   it('never flips an existing writable tab to read-only on View Log', () => {
     const store = createEditorStore()
-    store.getState().openFile({
-      filePath: LOG_PATH,
-      relativePath: LOG_PATH,
-      worktreeId: 'wt-1',
-      language: 'jsonl',
-      mode: 'edit',
-      runtimeEnvironmentId: null
-    })
+    openWritableLog(store)
 
     openReadOnlyLog(store)
 
@@ -110,30 +98,17 @@ describe('read-only editor tabs (AI Vault View Log)', () => {
   })
 
   it('hydrates a persisted read-only tab clean and ignores any persisted dirty draft', () => {
-    const store = createEditorStore()
-    store.setState({
-      worktreesByRepo: { 'repo-1': [{ id: 'wt-1' }] },
-      folderWorkspaces: []
-    } as never)
-
-    store.getState().hydrateEditorSession({
-      openFilesByWorktree: {
-        'wt-1': [
-          {
-            filePath: LOG_PATH,
-            relativePath: LOG_PATH,
-            worktreeId: 'wt-1',
-            language: 'jsonl',
-            readOnly: true,
-            liveTail: true,
-            // Why: a corrupt/legacy session could carry a draft; hydrate must
-            // hard-strip it so the restored log can never come back writable.
-            dirtyDraftContent: 'should be ignored',
-            lastKnownDiskSignature: 'sig'
-          }
-        ]
-      }
-    } as never)
+    const store = hydrate({
+      filePath: LOG_PATH,
+      relativePath: LOG_PATH,
+      language: 'jsonl',
+      readOnly: true,
+      liveTail: true,
+      // Why: a corrupt/legacy session could carry a draft; hydrate must
+      // hard-strip it so the restored log can never come back writable.
+      dirtyDraftContent: 'should be ignored',
+      lastKnownDiskSignature: 'sig'
+    })
 
     const restored = store.getState().openFiles.find((f) => f.filePath === LOG_PATH)
     expect(restored).toEqual(
@@ -143,25 +118,12 @@ describe('read-only editor tabs (AI Vault View Log)', () => {
   })
 
   it('restores the SSH target that owns an external host file', () => {
-    const store = createEditorStore()
-    store.setState({
-      worktreesByRepo: { 'repo-1': [{ id: 'wt-1' }] },
-      folderWorkspaces: []
-    } as never)
-
-    store.getState().hydrateEditorSession({
-      openFilesByWorktree: {
-        'wt-1': [
-          {
-            filePath: '/tmp/ssh-preview.png',
-            relativePath: '/tmp/ssh-preview.png',
-            worktreeId: 'wt-1',
-            language: 'png',
-            externalSshTargetId: 'ssh-1'
-          }
-        ]
-      }
-    } as never)
+    const store = hydrate({
+      filePath: '/tmp/ssh-preview.png',
+      relativePath: '/tmp/ssh-preview.png',
+      language: 'png',
+      externalSshTargetId: 'ssh-1'
+    })
 
     expect(store.getState().openFiles[0]).toEqual(
       expect.objectContaining({ externalSshTargetId: 'ssh-1' })

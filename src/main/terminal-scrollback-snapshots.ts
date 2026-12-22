@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../shared/app-environment'
@@ -59,46 +59,6 @@ function snapshotReadPaths(ref: string, storage?: TerminalScrollbackSnapshotStor
   }
   const fallbackPath = snapshotPath(ref, fallbackRoot)
   return fallbackPath ? [primaryPath, fallbackPath] : [primaryPath]
-}
-
-export function getTerminalScrollbackSnapshotPath(
-  ref: string,
-  storage?: TerminalScrollbackSnapshotStorage
-): string | null {
-  return snapshotPath(ref, getTerminalScrollbackSnapshotRoot(storage))
-}
-
-/** The stored bytes for `ref`, bounded by the store limit; `null` when absent or out of bounds. */
-export function readTerminalScrollbackStoredBytesSync(
-  ref: string,
-  storage?: TerminalScrollbackSnapshotStorage
-): Buffer | null {
-  const bytes = readTerminalScrollbackStoredSnapshotSync(ref, storage)
-  return bytes === 'absent' ? null : bytes
-}
-
-/** `'absent'` when no root holds saved bytes; `null` when a snapshot exists but can't be read. */
-export function readTerminalScrollbackStoredSnapshotSync(
-  ref: string,
-  storage?: TerminalScrollbackSnapshotStorage
-): Buffer | 'absent' | null {
-  const paths = snapshotReadPaths(ref, storage)
-  let unreadable = paths.length === 0
-  for (const path of paths) {
-    try {
-      if (statSync(path).size > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
-        return null
-      }
-      const bytes = readFileSync(path)
-      // an empty file holds no history, but another root may
-      if (bytes.length > 0) {
-        return bytes
-      }
-    } catch (error) {
-      unreadable ||= !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
-    }
-  }
-  return unreadable ? null : 'absent'
 }
 
 function trailingUtf8Bytes(value: string, maxBytes: number): Buffer {

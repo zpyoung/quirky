@@ -2,14 +2,12 @@ import type { MountAdapter } from '../recording-scenario'
 import { hookMount, performHookAction } from '../hook-mount'
 import { projectObservable } from '../observable-model'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
+import { recordedOutcome } from '../recorded-sender'
 
 const REPO = { id: 'repo-1', displayName: 'Repo' }
 
-/**
- * The host screen's New Workspace drawer: the SSH/agent execution target, the repo's setup hook,
- * and the Codex reset-credit capability probe the account rows gate on. The drawer's own repo list
- * is absent because its hook also reads native storage, which no recording may reach.
- */
+/** No repo list: that hook also reads native storage. */
 export function newWorkspaceMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -28,22 +26,16 @@ export function newWorkspaceMountAdapters(
         state = useTarget({ client, connectionId, visible })
       })
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'blur') {
+        action: actionTable('execution target action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          blur: () => {
             visible = false
             return hook.update()
-          }
-          if (name === 'connect') {
-            return performHookAction(() => state.connect())
-          }
-          throw new Error(`Unknown execution target action: ${name}`)
-        },
+          },
+          connect: () => performHookAction(() => state.connect())
+        }),
         state: () =>
           projectObservable({
             gate: state?.sshGate,
@@ -70,12 +62,9 @@ export function newWorkspaceMountAdapters(
         })
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          throw new Error(`Unknown setup script action: ${name}`)
-        },
+        action: actionTable('setup script action', {
+          mount: hook.mount
+        }),
         state: () =>
           projectObservable({
             command: state?.setupCommand,
@@ -92,16 +81,7 @@ export function newWorkspaceMountAdapters(
       const read = modules.load<typeof import('../../../components/codex-reset-credit-capability')>(
         'mobile/src/components/codex-reset-credit-capability.ts'
       ).readCodexResetCreditCapability
-      let supported: unknown = 'unprobed'
-      return {
-        action: () =>
-          read(client).then((value: unknown) => {
-            supported = value
-            return value
-          }),
-        state: () => ({ supported }),
-        dispose: () => {}
-      }
+      return recordedOutcome('supported', 'unprobed', () => read(client))
     }
   }
 }

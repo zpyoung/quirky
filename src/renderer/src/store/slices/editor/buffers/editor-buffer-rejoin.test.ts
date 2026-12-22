@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { assertEditorBufferInvariant } from '../../../editor-buffer-record-lifecycle'
-import { makeWorktree } from '../../worktrees-slice-test-fixtures'
+import { editorTab } from '../../editor-tab-fixture'
 import type { OpenFile } from '../types/open-file'
 import { isDetachedEditorBufferId } from './editor-buffer-views'
 import { mayRejoinAfterDraftWrite } from './editor-buffer-rejoin'
+import { resetAppStoreWithWorktrees } from './editor-buffer-fixture'
 import { getEditorModelOwnerKey } from '@/components/editor/editor-model-owner'
 import { showClosedUnsavedFilesToast } from '@/components/editor/closed-unsaved-files-toast'
 import { registerPendingEditorFlush } from '@/components/editor/editor-pending-flush'
@@ -13,19 +14,8 @@ vi.mock('@/components/editor/closed-unsaved-files-toast', () => ({
   showClosedUnsavedFilesToast: vi.fn()
 }))
 
-function tab(id: string, worktreeId: string, patch: Partial<OpenFile> = {}): OpenFile {
-  return {
-    id,
-    filePath: '/repo/a.ts',
-    relativePath: 'a.ts',
-    worktreeId,
-    language: 'typescript',
-    isDirty: false,
-    mode: 'edit',
-    lastKnownDiskSignature: 'sig-base',
-    ...patch
-  }
-}
+const tab = (id: string, worktreeId: string, patch: Partial<OpenFile> = {}) =>
+  editorTab(id, { worktreeId, lastKnownDiskSignature: 'sig-base', ...patch })
 
 const state = () => useAppStore.getState()
 const view = (id: string) => state().openFiles.find((file) => file.id === id)
@@ -33,17 +23,7 @@ const recordOf = (id: string) => state().editorBufferIdOf[id]
 // Why: a rejoin runs on the next microtask, after the caller finishes settling the record.
 const settled = () => Promise.resolve()
 
-beforeEach(() => {
-  useAppStore.setState(useAppStore.getInitialState(), true)
-  useAppStore.setState({
-    worktreesByRepo: {
-      'repo-1': [
-        makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId: 'local' }),
-        makeWorktree({ id: 'wt-2', repoId: 'repo-1', path: '/repo', hostId: 'local' })
-      ]
-    }
-  })
-})
+beforeEach(() => resetAppStoreWithWorktrees('wt-1', 'wt-2'))
 
 /** A restored divergent pair: `a` holds "abc", `b` holds "abcd" and is detached. */
 function divergentPair(bPatch: Partial<OpenFile> = {}): void {

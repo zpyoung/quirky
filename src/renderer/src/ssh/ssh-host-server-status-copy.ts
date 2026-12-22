@@ -7,10 +7,8 @@ import type {
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { compactIpcErrorMessage, extractIpcErrorMessage } from '@/lib/ipc-error'
-import { isWebClientLocation } from '@/lib/web-client-location'
-import { leaveBehindLine, REFUSAL_INLINE_CHARS, refusedLine } from './ssh-host-refused-move-copy'
+import { REFUSAL_INLINE_CHARS, refusedLine } from './ssh-host-refused-move-copy'
 import { launchSessionEndedLine } from './ssh-host-launch-session-copy'
-import { bridgedTerminalsLine } from './ssh-host-bridged-terminals-copy'
 import { managedUpdateLine, withDetail } from './ssh-host-server-update-copy'
 import { blockedNodeDownload, nodeDownloadBlockedText } from './ssh-host-node-download-copy'
 import { settingUpLabel, sshHostServerReassurance } from './ssh-host-server-setup-copy'
@@ -31,9 +29,6 @@ export function sshHostServerStatusLine(
   state: Pick<SshConnectionState, 'managedServer'> | undefined
 ): SshHostServerStatusLine | null {
   const status = state?.managedServer
-  if (target.quirkydFence?.sourceChangedAt) {
-    return sourceChangedLine()
-  }
   if (status?.kind === 'managed' && status.serving) {
     return {
       tone: 'warning',
@@ -69,10 +64,7 @@ export function sshHostServerStatusLine(
     }
   }
   if (status?.kind === 'relay') {
-    // An unverifiable bridged terminal keeps the unverifiable line: nothing proves it still answers.
-    return status.bridged && status.reason === 'relay_terminals_live'
-      ? bridgedTerminalsLine(status.detail)
-      : unservedLine(status)
+    return unservedLine(status)
   }
   if (target.managedServerUnavailable) {
     return unavailableLine(target.managedServerUnavailable.reason)
@@ -255,6 +247,7 @@ function unservedLine(
   refusalChars = REFUSAL_INLINE_CHARS
 ): SshHostServerStatusLine {
   switch (status.reason) {
+    // This and the other retired reasons come only from an older host this client is paired with.
     case 'relay_terminals_live':
       return {
         tone: 'warning',
@@ -283,10 +276,7 @@ function unservedLine(
     case 'source_changed':
       return sourceChangedLine()
     case 'refused':
-      // Web clients can't run this desktop's Move anyway, so they keep main's reason.
-      return status.canLeaveBehind && !isWebClientLocation()
-        ? leaveBehindLine(status.detail, refusalChars)
-        : refusedLine(status.detail, refusalChars)
+      return refusedLine(status.detail, refusalChars)
     case 'deferred':
     case 'failed': {
       const blocked = blockedNodeDownload(status)

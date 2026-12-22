@@ -4,9 +4,8 @@ import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { Switch } from '../ui/switch'
-import { ColorField, NumberField } from './SettingsFormControls'
+import { ColorField } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
-import { clampNumber } from '@/lib/terminal-theme'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 
@@ -16,6 +15,11 @@ type TerminalWindowSectionProps = {
 }
 
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
+import {
+  TerminalBackgroundOpacityRow,
+  TerminalPaddingXRow,
+  TerminalPaddingYRow
+} from './terminal-setting-rows'
 
 export function TerminalWindowSection({
   settings,
@@ -61,37 +65,7 @@ export function TerminalWindowSection({
       </div>
 
       <div className="ml-4 space-y-4">
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalWindowSection.ea7b1a158e',
-            'Background Opacity'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalWindowSection.03acb60aa0',
-            'Controls the transparency of the terminal background.'
-          )}
-          keywords={['opacity', 'transparency', 'background', 'alpha']}
-        >
-          <NumberField
-            label={translate(
-              'auto.components.settings.TerminalWindowSection.ea7b1a158e',
-              'Background Opacity'
-            )}
-            description={translate(
-              'auto.components.settings.TerminalWindowSection.809f37738d',
-              'Controls the transparency of the terminal background. 1 is fully opaque, 0 is fully transparent.'
-            )}
-            value={settings.terminalBackgroundOpacity ?? 1}
-            defaultValue={1}
-            min={0}
-            max={1}
-            step={0.05}
-            suffix="0 to 1"
-            onChange={(value) =>
-              updateSettings({ terminalBackgroundOpacity: clampNumber(value, 0, 1) })
-            }
-          />
-        </SearchableSetting>
+        <TerminalBackgroundOpacityRow settings={settings} updateSettings={updateSettings} />
 
         <SearchableSetting
           title={translate(
@@ -168,59 +142,9 @@ export function TerminalWindowSection({
           ) : null}
         </SearchableSetting>
 
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalWindowSection.36b8402015',
-            'Horizontal Padding'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalWindowSection.25e2f8e8e1',
-            'Horizontal padding around the terminal grid in pixels.'
-          )}
-          keywords={['padding', 'horizontal', 'spacing', 'margin']}
-        >
-          <NumberField
-            label={translate(
-              'auto.components.settings.TerminalWindowSection.36b8402015',
-              'Horizontal Padding'
-            )}
-            description=""
-            value={settings.terminalPaddingX ?? 4}
-            defaultValue={4}
-            min={0}
-            max={512}
-            step={1}
-            suffix="px"
-            onChange={(value) => updateSettings({ terminalPaddingX: Math.max(0, value) })}
-          />
-        </SearchableSetting>
+        <TerminalPaddingXRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalWindowSection.1afcc1d973',
-            'Vertical Padding'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalWindowSection.1846f6ee6a',
-            'Vertical padding around the terminal grid in pixels.'
-          )}
-          keywords={['padding', 'vertical', 'spacing', 'margin']}
-        >
-          <NumberField
-            label={translate(
-              'auto.components.settings.TerminalWindowSection.1afcc1d973',
-              'Vertical Padding'
-            )}
-            description=""
-            value={settings.terminalPaddingY ?? 4}
-            defaultValue={4}
-            min={0}
-            max={512}
-            step={1}
-            suffix="px"
-            onChange={(value) => updateSettings({ terminalPaddingY: Math.max(0, value) })}
-          />
-        </SearchableSetting>
+        <TerminalPaddingYRow settings={settings} updateSettings={updateSettings} />
 
         <SearchableSetting
           title={translate(

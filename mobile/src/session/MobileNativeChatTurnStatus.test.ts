@@ -9,11 +9,8 @@ const appState = vi.hoisted(() => ({
   listeners: new Set<(state: AppStateStatus) => void>()
 }))
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  const Text = ({ children, ...props }: { children?: unknown }): unknown =>
-    React.createElement('Text', props, children)
-  return {
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
     AppState: {
       get currentState() {
         return appState.current
@@ -26,15 +23,9 @@ vi.mock('react-native', async () => {
           }
         }
       }
-    },
-    Pressable: ({ children, ...props }: { children?: unknown }) =>
-      React.createElement('Pressable', props, children),
-    Text,
-    View: ({ children, ...props }: { children?: unknown }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-  }
-})
+    }
+  })
+)
 
 import { colors } from '../theme/mobile-theme'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'

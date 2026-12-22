@@ -187,7 +187,7 @@ function isAsciiWhitespace(code: number): boolean {
   return code === 9 || code === 10 || code === 11 || code === 12 || code === 13 || code === 32
 }
 
-function isAsciiWordCode(code: number): boolean {
+export function isAsciiWordCode(code: number): boolean {
   return (
     (code >= 48 && code <= 57) ||
     (code >= 65 && code <= 90) ||

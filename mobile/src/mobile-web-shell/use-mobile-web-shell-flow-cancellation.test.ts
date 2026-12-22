@@ -1,17 +1,16 @@
 import { sha256 } from '@noble/hashes/sha256'
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computeMobileWebBundleId } from '../../../src/shared/mobile-web-bundle/manifest-contract'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse } from '../transport/types'
 import type { MobileWebBundleManifestRead } from '../transport/mobile-web-bundle-reply-schemas'
 import { createGenerationStore } from './generation-store'
 import { createFakeGenerationFileSystem } from './generation-file-system-fake'
 import { deriveHostCacheKey } from './host-cache-key'
 import { useMobileWebShellSession } from './use-mobile-web-shell-session'
-import type { MobileWebShellSessionState } from './mobile-web-shell-session-contract'
 
 const boundary = vi.hoisted((): { client: RpcClient | null } => ({ client: null }))
 vi.mock('expo-crypto', async () => {
@@ -24,9 +23,6 @@ vi.mock('expo-crypto', async () => {
 })
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => undefined }
-}))
 vi.mock('../components/host-protocol-gates-context', () => ({
   useHostProtocolGates: () => ({
     statusPending: false,
@@ -71,58 +67,38 @@ function bundleHost(windows: number) {
   const oldReads: number[] = []
   const liveReads: number[] = []
   const pending: (() => void)[] = []
-  const client: RpcClient = {
-    sendRequest: async (method, params): Promise<RpcResponse> => {
-      if (method === 'mobileWeb.bundle.manifest') {
-        return {
-          id: 'manifest',
-          ok: true,
-          result: { manifest: current.manifest, chunkBytes: 1024 },
-          _meta: { runtimeId: 'flow' }
-        }
-      }
-      if (
-        method !== 'mobileWeb.bundle.chunk' ||
-        params === null ||
-        typeof params !== 'object' ||
-        !('buildId' in params) ||
-        !('offset' in params) ||
-        typeof params.offset !== 'number'
-      ) {
-        throw new Error('Unexpected bundle request')
-      }
-      const bundle = params.buildId === old.manifest.buildId ? old : live
-      const offset = params.offset
-      const reads = bundle === old ? oldReads : liveReads
-      reads.push(offset)
-      if (bundle === old && holdOld) {
-        await new Promise<void>((resolve) => pending.push(resolve))
-      }
-      const bytes = bundle.bytes.subarray(offset, offset + 1024)
-      return {
-        id: 'chunk',
-        ok: true,
-        result: {
-          buildId: bundle.manifest.buildId,
-          path: 'index.html',
-          offset,
-          assetByteLength: bundle.bytes.byteLength,
-          sha256: bundle.manifest.assets[0]!.sha256,
-          dataBase64: Buffer.from(bytes).toString('base64'),
-          eof: offset + bytes.byteLength >= bundle.bytes.byteLength
-        },
-        _meta: { runtimeId: 'flow' }
-      }
-    },
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
+  const client = rpcTestClient(async (method, params) => {
+    if (method === 'mobileWeb.bundle.manifest') {
+      return rpcOk({ manifest: current.manifest, chunkBytes: 1024 })
+    }
+    if (
+      method !== 'mobileWeb.bundle.chunk' ||
+      params === null ||
+      typeof params !== 'object' ||
+      !('buildId' in params) ||
+      !('offset' in params) ||
+      typeof params.offset !== 'number'
+    ) {
+      throw new Error('Unexpected bundle request')
+    }
+    const bundle = params.buildId === old.manifest.buildId ? old : live
+    const offset = params.offset
+    const reads = bundle === old ? oldReads : liveReads
+    reads.push(offset)
+    if (bundle === old && holdOld) {
+      await new Promise<void>((resolve) => pending.push(resolve))
+    }
+    const bytes = bundle.bytes.subarray(offset, offset + 1024)
+    return rpcOk({
+      buildId: bundle.manifest.buildId,
+      path: 'index.html',
+      offset,
+      assetByteLength: bundle.bytes.byteLength,
+      sha256: bundle.manifest.assets[0]!.sha256,
+      dataBase64: Buffer.from(bytes).toString('base64'),
+      eof: offset + bytes.byteLength >= bundle.bytes.byteLength
+    })
+  })
   return {
     client,
     old,
@@ -141,14 +117,9 @@ function bundleHost(windows: number) {
   }
 }
 
-let tree: ReactTestRenderer | null = null
 let releaseDownload = (): void => {}
 afterEach(async () => {
-  releaseDownload()
-  await act(async () => {
-    tree?.unmount()
-  })
-  tree = null
+  await act(async () => releaseDownload())
 })
 
 it.each([8, 80])(
@@ -175,33 +146,29 @@ it.each([8, 80])(
         return original.commitGeneration(generation)
       }
     }
-    let wide = true
-    let latest: MobileWebShellSessionState | null = null
     const runtime = {
       createStore: () => store,
       mintSessionId: () => 'flow-session',
       now: () => 0,
       setTimer: () => () => {}
     }
-    function Probe() {
-      latest = useMobileWebShellSession({
-        hostId: 'host-1',
-        routePathname: '/h/host-1',
-        wide,
-        runtime
-      }).state
-      return null
-    }
-    await act(async () => {
-      tree = create(createElement(Probe))
-    })
+    const hook = await mountHookAsync<
+      boolean,
+      ReturnType<typeof useMobileWebShellSession>['state']
+    >(
+      (wide) =>
+        useMobileWebShellSession({
+          hostId: 'host-1',
+          routePathname: '/h/host-1',
+          wide,
+          runtime
+        }).state,
+      true
+    )
     expect(host.oldReads).toHaveLength(4)
     host.replace()
-    wide = false
-    await act(async () => {
-      tree?.update(createElement(Probe))
-    })
-    expect(latest).toMatchObject({ kind: 'ready', buildId: host.live.manifest.buildId })
+    await hook.rerenderAsync(false)
+    expect(hook.current).toMatchObject({ kind: 'ready', buildId: host.live.manifest.buildId })
     expect(host.liveReads).toHaveLength(windows)
     await act(async () => {
       host.release()

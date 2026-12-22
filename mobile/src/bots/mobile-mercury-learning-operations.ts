@@ -5,22 +5,18 @@ import {
   MERCURY_SKILL_REVIEW_ORIGIN_VALUES
 } from '../../../src/shared/mercury-learning'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 
 function learningOperation<Method extends RpcMethodName, Value>(
   method: Method,
   schema: z.ZodType<Value>
 ) {
-  return bindDeferredRpcOperation(
-    defineRpcOperation({
-      name: method,
-      method,
-      acceptance: 'require-result-or-throw-message',
-      barrier: 'after-caller-barrier',
-      read: rpcResultVariant(method, schema)
-    })
-  )
+  return rpcResultOrThrowMessage({
+    name: method,
+    method: method,
+    read: rpcResultVariant(method, schema)
+  })
 }
 
 const featureState = z.union([

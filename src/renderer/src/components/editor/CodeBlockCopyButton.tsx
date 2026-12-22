@@ -1,6 +1,7 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useMemo } from 'react'
 import { Copy, Check } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { useClipboardTextCopyFeedback } from '@/hooks/use-clipboard-text-copy-feedback'
 
 type CodeBlockCopyButtonProps = React.HTMLAttributes<HTMLPreElement> & {
   children?: React.ReactNode
@@ -10,69 +11,17 @@ export default function CodeBlockCopyButton({
   children,
   ...props
 }: CodeBlockCopyButtonProps): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
-  const copiedResetTimerRef = useRef<number | null>(null)
-  // Why: clipboard IPC can resolve after this button unmounts; avoid starting
-  // a reset timer that will outlive the component.
-  const isMountedRef = useRef(false)
-
-  const clearCopiedResetTimer = useCallback((): void => {
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current)
-      copiedResetTimerRef.current = null
-    }
-  }, [])
-
-  const setCopyButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      isMountedRef.current = node !== null
-      if (node === null) {
-        clearCopiedResetTimer()
-      }
-    },
-    [clearCopiedResetTimer]
-  )
-
-  const handleCopy = useCallback(() => {
-    // Extract the text content from the nested <code> element rendered by
-    // react-markdown inside <pre>. We walk the React children tree to grab the
-    // raw string so clipboard receives plain text, not markup.
-    let text = ''
-    React.Children.forEach(children, (child) => {
-      if (React.isValidElement(child) && child.props) {
-        const inner = (child.props as { children?: React.ReactNode }).children
-        text += typeof inner === 'string' ? inner : extractText(inner)
-      } else if (typeof child === 'string') {
-        text += child
-      }
-    })
-
-    void window.api.ui
-      .writeClipboardText(text)
-      .then(() => {
-        if (!isMountedRef.current) {
-          return
-        }
-        clearCopiedResetTimer()
-        setCopied(true)
-        copiedResetTimerRef.current = window.setTimeout(() => {
-          copiedResetTimerRef.current = null
-          setCopied(false)
-        }, 1500)
-      })
-      .catch(() => {
-        // Silently swallow clipboard write failures (e.g. permission denied).
-      })
-  }, [children, clearCopiedResetTimer])
+  const text = useMemo(() => extractText(children), [children])
+  const { copyText, status } = useClipboardTextCopyFeedback(text)
+  const copied = status === 'copied'
 
   return (
     <div className="code-block-wrapper">
       <pre {...props}>{children}</pre>
       <button
-        ref={setCopyButtonRef}
         type="button"
         className="code-block-copy-btn"
-        onClick={handleCopy}
+        onClick={() => void copyText()}
         aria-label={translate('auto.components.editor.CodeBlockCopyButton.1f9f4def45', 'Copy code')}
         title={translate('auto.components.editor.CodeBlockCopyButton.1f9f4def45', 'Copy code')}
       >
@@ -91,7 +40,7 @@ export default function CodeBlockCopyButton({
   )
 }
 
-/** Recursively extract text from React children. */
+/** The plain source react-markdown rendered inside `<pre>`, so the clipboard gets no markup. */
 function extractText(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node)

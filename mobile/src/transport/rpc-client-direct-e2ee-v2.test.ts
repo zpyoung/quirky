@@ -1,22 +1,18 @@
-import { randomBytes as nodeRandomBytes } from 'node:crypto'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesktopMobileE2EEV2Session } from '../../../src/main/runtime/rpc/mobile-e2ee-v2-desktop-session'
+import {
+  installMockWebSocket,
+  mockSockets,
+  type MockWebSocket
+} from '../test-support/mock-web-socket'
 
-const storage = new Map<string, string>()
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn(async (key: string) => storage.get(key) ?? null),
-    setItem: vi.fn(async (key: string, value: string) => void storage.set(key, value))
-  }
-}))
-vi.mock('expo-crypto', () => ({
-  getRandomBytes: (length: number) => new Uint8Array(nodeRandomBytes(length))
-}))
-vi.mock('./mobile-runtime-capability-negotiation', () => ({
-  negotiateMobileRuntimeCapabilities: (args: { onReady: () => void }) => args.onReady()
-}))
+vi.mock(
+  './mobile-runtime-capability-negotiation',
+  () => import('./immediate-capability-negotiation.test-fixture')
+)
 
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
   hydrateE2EEV2HostLatch,
   isHostLatchedToE2EEV2,
@@ -24,55 +20,20 @@ import {
   resetE2EEV2HostLatchForTests
 } from './e2ee-v2-host-latch'
 import { connect } from './rpc-client'
+import { deferredPromise } from '../test-support/deferred-promise'
 
+const storage = new Map<string, string>()
 const desktopKeys = nacl.box.keyPair()
 const desktopPublicKeyB64 = Buffer.from(desktopKeys.publicKey).toString('base64')
-
-class MockWebSocket {
-  static OPEN = 1
-  readonly OPEN = 1
-  readyState = 0
-  bufferedAmount = 0
-  onopen: (() => void) | null = null
-  onclose: ((event?: { code?: number; reason?: string; wasClean?: boolean }) => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onerror: (() => void) | null = null
-  sent: (string | Uint8Array)[] = []
-  close = vi.fn(() => {
-    if (this.readyState !== 3) {
-      this.readyState = 3
-      this.onclose?.()
-    }
-  })
-  constructor(readonly endpoint: string) {
-    sockets.push(this)
-  }
-  send(frame: string | Uint8Array): void {
-    this.sent.push(frame)
-  }
-  open(): void {
-    this.readyState = 1
-    this.onopen?.()
-  }
-  receive(data: unknown): void {
-    this.onmessage?.({ data })
-  }
-  serverClose(code: number): void {
-    this.readyState = 3
-    this.onclose?.({ code, reason: '', wasClean: true })
-  }
-}
-
-const sockets: MockWebSocket[] = []
-const originalWebSocket = globalThis.WebSocket
+const LEGACY_HELLO = { type: 'e2ee_hello', publicKeyB64: expect.any(String) }
 const flush = () => vi.advanceTimersByTimeAsync(0)
 
 async function nextSocket(): Promise<MockWebSocket> {
-  const count = sockets.length
-  for (let elapsed = 0; sockets.length === count && elapsed < 60_000; elapsed += 100) {
+  const count = mockSockets.length
+  for (let elapsed = 0; mockSockets.length === count && elapsed < 60_000; elapsed += 100) {
     await vi.advanceTimersByTimeAsync(100)
   }
-  return sockets.at(-1)!
+  return mockSockets.at(-1)!
 }
 
 function firstFrame(socket: MockWebSocket): unknown {
@@ -84,13 +45,32 @@ function requestIdOf(plaintext: string | null): string {
   return value && typeof value === 'object' && 'id' in value ? String(value.id) : ''
 }
 
-// Plays the current host's direct v2 handshake with real crypto.
-async function completeHostV2Handshake(socket: MockWebSocket): Promise<DesktopMobileE2EEV2Session> {
-  const host = DesktopMobileE2EEV2Session.create({
+function createHost(socket: MockWebSocket, serverSecretKey = desktopKeys.secretKey) {
+  return DesktopMobileE2EEV2Session.create({
     hello: firstFrame(socket),
-    serverSecretKey: desktopKeys.secretKey,
+    serverSecretKey,
     expectedContext: { transport: 'direct' }
   })
+}
+
+function connectToDesktop() {
+  const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+  return { client, socket: mockSockets[0]! }
+}
+
+/** A never-latched host refuses the first v2 hello, so the redial is free to choose legacy. */
+async function connectPastRefusedHello() {
+  await hydrateE2EEV2HostLatch()
+  const { client, socket } = connectToDesktop()
+  socket.open()
+  socket.serverClose(4001)
+  await vi.advanceTimersByTimeAsync(2_000)
+  return { client, retry: mockSockets[1]! }
+}
+
+// Plays the current host's direct v2 handshake with real crypto.
+async function completeHostV2Handshake(socket: MockWebSocket): Promise<DesktopMobileE2EEV2Session> {
+  const host = createHost(socket)
   expect(host).not.toBeNull()
   socket.receive(JSON.stringify(host!.ready))
   await flush()
@@ -116,20 +96,19 @@ async function completeHostV2Handshake(socket: MockWebSocket): Promise<DesktopMo
 describe('direct connections use E2EE v2 framing', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    sockets.length = 0
+    installMockWebSocket()
     storage.clear()
     resetE2EEV2HostLatchForTests()
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
+    vi.mocked(AsyncStorage.getItem).mockImplementation(async (key) => storage.get(key) ?? null)
+    vi.mocked(AsyncStorage.setItem).mockImplementation(async (key, value) => {
+      storage.set(key, value)
+    })
   })
 
-  afterEach(() => {
-    vi.useRealTimers()
-    globalThis.WebSocket = originalWebSocket
-  })
+  afterEach(() => vi.useRealTimers())
 
   it('sends a direct v2 hello, authenticates, and exchanges sealed RPC frames', async () => {
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
-    const socket = sockets[0]!
+    const { client, socket } = connectToDesktop()
     socket.open()
     expect(firstFrame(socket)).toMatchObject({
       type: 'e2ee_hello',
@@ -151,34 +130,27 @@ describe('direct connections use E2EE v2 framing', () => {
   })
 
   it('falls back to legacy framing only for a never-latched host that refuses the v2 hello', async () => {
-    await hydrateE2EEV2HostLatch()
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
-    sockets[0]!.open()
-    sockets[0]!.serverClose(4001)
-    await vi.advanceTimersByTimeAsync(2_000)
-
-    const retry = sockets[1]!
+    const { client, retry } = await connectPastRefusedHello()
     retry.open()
-    expect(firstFrame(retry)).toEqual({ type: 'e2ee_hello', publicKeyB64: expect.any(String) })
+    expect(firstFrame(retry)).toEqual(LEGACY_HELLO)
     client.close()
   })
 
   it('never falls back to legacy for a host already seen speaking v2 (relay then LAN)', async () => {
     await hydrateE2EEV2HostLatch()
     latchHostToE2EEV2(desktopPublicKeyB64)
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
-    sockets[0]!.open()
-    sockets[0]!.serverClose(4001)
+    const { client, socket } = connectToDesktop()
+    socket.open()
+    socket.serverClose(4001)
     await vi.advanceTimersByTimeAsync(2_000)
 
-    sockets[1]!.open()
-    expect(firstFrame(sockets[1]!)).toMatchObject({ type: 'e2ee_hello', v: 2 })
+    mockSockets[1]!.open()
+    expect(firstFrame(mockSockets[1]!)).toMatchObject({ type: 'e2ee_hello', v: 2 })
     client.close()
   })
 
   it('refuses a legacy e2ee_ready answering its v2 hello and sends no credential', async () => {
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
-    const socket = sockets[0]!
+    const { client, socket } = connectToDesktop()
     socket.open()
     socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
     await flush()
@@ -190,13 +162,9 @@ describe('direct connections use E2EE v2 framing', () => {
   })
 
   it('does not exhaust the auth budget on an old host while the latch store is still loading', async () => {
-    let releaseStorage!: () => void
-    const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage')
-    vi.mocked(AsyncStorage.getItem).mockImplementationOnce(
-      () => new Promise((resolve) => (releaseStorage = () => resolve(null)))
-    )
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
-    let socket = sockets[0]!
+    const storageRead = deferredPromise<null>()
+    vi.mocked(AsyncStorage.getItem).mockImplementationOnce(() => storageRead.promise)
+    let { client, socket } = connectToDesktop()
     for (let attempt = 0; attempt < 4; attempt++) {
       socket.open()
       expect(firstFrame(socket)).toMatchObject({ v: 2 })
@@ -205,38 +173,29 @@ describe('direct connections use E2EE v2 framing', () => {
     }
     expect(client.getState()).not.toBe('auth-failed')
 
-    releaseStorage()
+    storageRead.resolve(null)
     await flush()
     socket.serverClose(1006)
     socket = await nextSocket()
     socket.open()
-    expect(firstFrame(socket)).toEqual({ type: 'e2ee_hello', publicKeyB64: expect.any(String) })
+    expect(firstFrame(socket)).toEqual(LEGACY_HELLO)
     client.close()
   })
 
   it('applies a latch recorded while a legacy dial was pending', async () => {
-    await hydrateE2EEV2HostLatch()
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
-    sockets[0]!.open()
-    sockets[0]!.serverClose(4001)
-    await vi.advanceTimersByTimeAsync(2_000)
+    const { client, retry } = await connectPastRefusedHello()
 
     // The retry chose legacy, but another connection proves v2 before this one opens.
     latchHostToE2EEV2(desktopPublicKeyB64)
-    sockets[1]!.open()
-    expect(firstFrame(sockets[1]!)).toMatchObject({ type: 'e2ee_hello', v: 2 })
+    retry.open()
+    expect(firstFrame(retry)).toMatchObject({ type: 'e2ee_hello', v: 2 })
     client.close()
   })
 
   it('sends no legacy credential when the host latches between hello and ready', async () => {
-    await hydrateE2EEV2HostLatch()
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
-    sockets[0]!.open()
-    sockets[0]!.serverClose(4001)
-    await vi.advanceTimersByTimeAsync(2_000)
-    const legacy = sockets[1]!
+    const { client, retry: legacy } = await connectPastRefusedHello()
     legacy.open()
-    expect(firstFrame(legacy)).toEqual({ type: 'e2ee_hello', publicKeyB64: expect.any(String) })
+    expect(firstFrame(legacy)).toEqual(LEGACY_HELLO)
 
     latchHostToE2EEV2(desktopPublicKeyB64)
     legacy.receive(JSON.stringify({ type: 'e2ee_ready' }))
@@ -247,20 +206,15 @@ describe('direct connections use E2EE v2 framing', () => {
   })
 
   it('latches auth-failed when a re-keyed host answers, as a legacy 4001 did', async () => {
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+    const { client } = connectToDesktop()
     const rekeyed = nacl.box.keyPair()
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) {
         await vi.advanceTimersByTimeAsync(2_000)
       }
-      const socket = sockets.at(-1)!
+      const socket = mockSockets.at(-1)!
       socket.open()
-      const host = DesktopMobileE2EEV2Session.create({
-        hello: firstFrame(socket),
-        serverSecretKey: rekeyed.secretKey,
-        expectedContext: { transport: 'direct' }
-      })
-      socket.receive(JSON.stringify(host!.ready))
+      socket.receive(JSON.stringify(createHost(socket, rekeyed.secretKey)!.ready))
       await flush()
       expect(socket.sent).toHaveLength(1)
     }

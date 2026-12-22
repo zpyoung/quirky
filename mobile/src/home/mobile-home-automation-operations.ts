@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrow } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 
 const automation = z.object({
@@ -37,42 +37,26 @@ export type HomeAutomation = z.infer<typeof automation>
 export type HomeAutomationSelector = z.infer<typeof selector>
 export type HomeAutomationRun = z.infer<typeof run>
 
-export const homeAutomationList = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'automation.mobile-home-list',
-    method: 'automation.list',
-    barrier: 'after-caller-barrier',
-    acceptance: 'require-result-or-throw',
-    read: rpcResultVariant('mobile-home-automation-list', listResult)
-  })
-)
+export const homeAutomationList = rpcResultOrThrow({
+  name: 'automation.mobile-home-list',
+  method: 'automation.list',
+  read: rpcResultVariant('mobile-home-automation-list', listResult)
+})
 
-export const homeAutomationRuns = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'automation.mobile-home-runs',
-    method: 'automation.runs',
-    barrier: 'after-caller-barrier',
-    acceptance: 'require-result-or-throw',
-    read: rpcResultVariant('mobile-home-automation-runs', z.object({ runs: z.array(run) }))
-  })
-)
+export const homeAutomationRuns = rpcResultOrThrow({
+  name: 'automation.mobile-home-runs',
+  method: 'automation.runs',
+  read: rpcResultVariant('mobile-home-automation-runs', z.object({ runs: z.array(run) }))
+})
 
-export const homeAutomationRunNow = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'automation.mobile-home-run',
-    method: 'automation.runNow',
-    barrier: 'after-caller-barrier',
-    acceptance: 'require-result-or-throw',
-    read: rpcResultVariant('mobile-home-automation-run', z.object({ run }))
-  })
-)
+export const homeAutomationRunNow = rpcResultOrThrow({
+  name: 'automation.mobile-home-run',
+  method: 'automation.runNow',
+  read: rpcResultVariant('mobile-home-automation-run', z.object({ run }))
+})
 
-export const homeAutomationUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'automation.mobile-home-update',
-    method: 'automation.update',
-    barrier: 'after-caller-barrier',
-    acceptance: 'require-result-or-throw',
-    read: rpcResultVariant('mobile-home-automation-update', z.object({ automation }))
-  })
-)
+export const homeAutomationUpdate = rpcResultOrThrow({
+  name: 'automation.mobile-home-update',
+  method: 'automation.update',
+  read: rpcResultVariant('mobile-home-automation-update', z.object({ automation }))
+})

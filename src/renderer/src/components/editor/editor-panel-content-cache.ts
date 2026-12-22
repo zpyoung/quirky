@@ -9,12 +9,10 @@ const MAX_CACHED_CHARS = 512_000
 const cachedFileContents = new Map<string, FileContent>()
 const cachedDiffContents = new Map<string, DiffContent>()
 
-export function seedCachedFileContents(
-  openFiles: readonly OpenFile[]
-): Record<string, FileContent> {
-  const seeded: Record<string, FileContent> = {}
+function seedFrom<T>(cache: ReadonlyMap<string, T>, openFiles: readonly OpenFile[]) {
+  const seeded: Record<string, T & { isStale: true }> = {}
   for (const file of openFiles) {
-    const entry = cachedFileContents.get(file.id)
+    const entry = cache.get(file.id)
     if (entry) {
       // Mark stale so the active loader silently revalidates without flashing "Loading...".
       seeded[file.id] = { ...entry, isStale: true }
@@ -23,17 +21,16 @@ export function seedCachedFileContents(
   return seeded
 }
 
+export function seedCachedFileContents(
+  openFiles: readonly OpenFile[]
+): Record<string, FileContent> {
+  return seedFrom(cachedFileContents, openFiles)
+}
+
 export function seedCachedDiffContents(
   openFiles: readonly OpenFile[]
 ): Record<string, DiffContent> {
-  const seeded: Record<string, DiffContent> = {}
-  for (const file of openFiles) {
-    const entry = cachedDiffContents.get(file.id)
-    if (entry) {
-      seeded[file.id] = { ...entry, isStale: true }
-    }
-  }
-  return seeded
+  return seedFrom(cachedDiffContents, openFiles)
 }
 
 export function syncEditorPanelContentCache(

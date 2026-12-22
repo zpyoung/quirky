@@ -1,13 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { AgentHookServer, _internals } from './server'
-import { buildBody, postHookEvent, PANE } from './server.test-fixtures'
-
-beforeEach(() => {
-  _internals.resetCachesForTests()
-})
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentHookServer } from './server'
+import { PANE } from './server.test-fixtures'
+import { restartableHookServers } from './hook-server-restart-fixture'
+import { postHook } from './hook-status-row-fixture'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -21,31 +16,10 @@ async function nextMillisecond(): Promise<void> {
 // The execution host stamps when the main agent's turn began, so every reader (and a reload, which
 // starts the renderer with no state history) gets the turn start rather than rebuilding it.
 describe('the host-stamped turn start', () => {
-  const servers: AgentHookServer[] = []
-  let userDataPath: string
-
-  beforeEach(() => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'quirky-turn-started-at-'))
-  })
-
-  afterEach(() => {
-    for (const server of servers) {
-      server.stop()
-    }
-    servers.length = 0
-    rmSync(userDataPath, { recursive: true, force: true })
-  })
-
-  async function startServer(): Promise<AgentHookServer> {
-    const server = new AgentHookServer()
-    servers.push(server)
-    await server.start({ env: 'production', userDataPath })
-    return server
-  }
+  const hooks = restartableHookServers('quirky-turn-started-at-')
 
   async function post(server: AgentHookServer, payload: Record<string, unknown>): Promise<void> {
-    const response = await postHookEvent(server, buildBody(payload))
-    expect(response.status).toBe(204)
+    await postHook(server, payload)
     await nextMillisecond()
   }
 
@@ -54,7 +28,7 @@ describe('the host-stamped turn start', () => {
   }
 
   it('stamps a new main-agent turn and carries it across tools, a wait and its answer', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     await post(server, { hook_event_name: 'UserPromptSubmit', prompt: 'Rename the module' })
     const started = turnStartedAt(server)
     expect(started).toBe(server.getStatusSnapshot()[0]?.stateStartedAt)
@@ -75,7 +49,7 @@ describe('the host-stamped turn start', () => {
   })
 
   it('is not stamped by a child agent, and the same prompt sent again is a new turn', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     await post(server, { hook_event_name: 'UserPromptSubmit', prompt: 'Rename the module' })
     const started = turnStartedAt(server)
 
@@ -93,7 +67,7 @@ describe('the host-stamped turn start', () => {
   })
 
   it('is not stamped by a relayed replay', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     const envelope = {
       paneKey: PANE,
       tabId: 'tab-1',
@@ -112,7 +86,7 @@ describe('the host-stamped turn start', () => {
 
   // A session start lands an idle boundary row: no turn is open until the next prompt.
   it('clears on a session boundary', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     await post(server, { hook_event_name: 'UserPromptSubmit', prompt: 'Rename the module' })
     expect(turnStartedAt(server)).toEqual(expect.any(Number))
 
@@ -123,7 +97,7 @@ describe('the host-stamped turn start', () => {
 
   // An OSC repaint can land before the prompt hook; it must not count from the finished turn.
   it('drops the stamp when a finished main agent runs again with no turn-opening event', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     await post(server, { hook_event_name: 'UserPromptSubmit', prompt: 'Rename the module' })
     await post(server, { hook_event_name: 'Stop' })
     expect(turnStartedAt(server)).toEqual(expect.any(Number))
@@ -139,7 +113,7 @@ describe('the host-stamped turn start', () => {
   })
 
   it('cannot be declared by a producer', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     await post(server, {
       hook_event_name: 'UserPromptSubmit',
       prompt: 'Rename the module',
@@ -150,7 +124,7 @@ describe('the host-stamped turn start', () => {
   })
 
   it('reaches the live push and survives a restart through the status file', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     const pushed: (number | undefined)[] = []
     server.setListener((status) => pushed.push(status.turnStartedAt))
     await post(server, { hook_event_name: 'UserPromptSubmit', prompt: 'Rename the module' })
@@ -159,12 +133,9 @@ describe('the host-stamped turn start', () => {
     expect(pushed.at(-1)).toBe(started)
     server.flushStatusPersistSync()
     server.stop()
-    const file = JSON.parse(
-      readFileSync(join(userDataPath, 'agent-hooks', 'last-status.json'), 'utf8')
-    )
-    expect(file.entries[PANE].turnStartedAt).toBe(started)
+    expect(hooks.readLastStatus().entries[PANE].turnStartedAt).toBe(started)
 
-    const restarted = await startServer()
+    const restarted = await hooks.start()
     expect(restarted.getStatusSnapshot()[0]).toMatchObject({
       restoredUnconfirmed: true,
       turnStartedAt: started

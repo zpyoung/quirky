@@ -1,7 +1,9 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS } from './mobile-native-chat-send'
 import { useMobileNativeChatStop } from './use-mobile-native-chat-stop'
@@ -12,104 +14,87 @@ vi.mock('../terminal/worker-terminal-takeover-report', () => ({
   reportWorkerTerminalUserInput: (...args: unknown[]) => reportWorkerTerminalUserInput(...args)
 }))
 
+const ACCEPTED = rpcOk({ send: { accepted: true } })
+const REFUSED = rpcOk({ send: { accepted: false } })
+type Props = { enabled: boolean; streamIdentity: string }
+
 describe('useMobileNativeChatStop', () => {
-  let renderer: ReactTestRenderer | null = null
-  let stop: (() => void) | null = null
-  const sendRequest = vi.fn()
+  let hook: MountedHook<Props, () => void>
+  let client: ReturnType<typeof rpcTestClient>
   const onSendError = vi.fn()
 
   beforeEach(() => {
     vi.useFakeTimers()
-    sendRequest.mockReset().mockResolvedValue({
-      ok: true,
-      result: { send: { accepted: true } }
-    })
+    client = rpcTestClient([])
+    client.sendRequest.mockResolvedValue(ACCEPTED)
     onSendError.mockReset()
     reportWorkerTerminalUserInput.mockReset()
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    stop = null
     vi.useRealTimers()
   })
 
-  function Harness({
-    enabled,
-    streamIdentity
-  }: {
-    enabled: boolean
-    streamIdentity: string
-  }): null {
-    stop = useMobileNativeChatStop({
-      client: { sendRequest } as unknown as RpcClient,
-      enabled,
-      handleRef: { current: 'terminal-1' },
-      deviceTokenRef: { current: 'mobile-1' },
-      streamIdentity,
-      cancelPending: vi.fn(),
-      onSendError
-    })
-    return null
+  async function render(): Promise<void> {
+    hook = await mountHookAsync<Props, () => void>(
+      ({ enabled, streamIdentity }) =>
+        useMobileNativeChatStop({
+          client,
+          enabled,
+          handleRef: { current: 'terminal-1' },
+          deviceTokenRef: { current: 'mobile-1' },
+          streamIdentity,
+          cancelPending: vi.fn(),
+          onSendError
+        }),
+      { enabled: true, streamIdentity: 'stream-1' }
+    )
   }
-
-  async function render(enabled: boolean, streamIdentity: string): Promise<void> {
-    await act(async () => {
-      const element = createElement(Harness, { enabled, streamIdentity })
-      if (renderer) {
-        renderer.update(element)
-      } else {
-        renderer = create(element)
-      }
-    })
-  }
-
-  it.each([
-    ['the acknowledged input lease is lost', false, 'stream-1'],
-    ['the active stream changes', true, 'stream-2']
-  ])('cancels the delayed second Escape when %s', async (_case, enabled, streamIdentity) => {
-    await render(true, 'stream-1')
-
-    act(() => stop?.())
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-
-    await render(enabled as boolean, streamIdentity as string)
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-
-    expect(sendRequest).toHaveBeenCalledTimes(1)
-  })
-
-  it('handles a rejected Escape without leaking an unhandled rejection', async () => {
-    sendRequest.mockRejectedValue(new Error('disconnected'))
-    await render(true, 'stream-1')
-
-    act(() => stop?.())
-    await act(async () => {
+  const stop = () => act(() => hook.current())
+  const settleEscapes = () =>
+    act(async () => {
       await Promise.resolve()
       await vi.runAllTimersAsync()
     })
-
+  const pressStop = async () => {
+    await render()
+    stop()
+    await settleEscapes()
+  }
+  const expectStopError = (message: string) => {
     expect(onSendError).toHaveBeenCalledOnce()
-    expect(onSendError).toHaveBeenCalledWith('Stop not sent')
+    expect(onSendError).toHaveBeenCalledWith(message)
+  }
+
+  it.each<[string, boolean, string]>([
+    ['the acknowledged input lease is lost', false, 'stream-1'],
+    ['the active stream changes', true, 'stream-2']
+  ])('cancels the delayed second Escape when %s', async (_case, enabled, streamIdentity) => {
+    await render()
+    stop()
+    expect(client.sendRequest).toHaveBeenCalledTimes(1)
+
+    await hook.rerenderAsync({ enabled, streamIdentity })
+    await settleEscapes()
+
+    expect(client.sendRequest).toHaveBeenCalledTimes(1)
   })
 
-  it.each([
-    ['RPC failure', { ok: false, error: { code: 'stale', message: 'stale' } }],
-    ['non-accepted send', { ok: true, result: { send: { accepted: false } } }]
+  it('handles a rejected Escape without leaking an unhandled rejection', async () => {
+    client.sendRequest.mockRejectedValue(new Error('disconnected'))
+    await pressStop()
+
+    expectStopError('Stop not sent')
+  })
+
+  it.each<[string, RpcResponse]>([
+    ['RPC failure', rpcFail('stale', 'stale')],
+    ['non-accepted send', REFUSED]
   ])('reports Stop not sent after a resolved %s', async (_case, response) => {
-    sendRequest.mockResolvedValue(response)
-    await render(true, 'stream-1')
+    client.sendRequest.mockResolvedValue(response)
+    await pressStop()
 
-    act(() => stop?.())
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-
-    expect(onSendError).toHaveBeenCalledOnce()
-    expect(onSendError).toHaveBeenCalledWith('Stop not sent')
+    expectStopError('Stop not sent')
   })
 
   it.each([
@@ -119,18 +104,11 @@ describe('useMobileNativeChatStop', () => {
     ],
     ['a logical client cutover', () => new Error('RPC interrupted by connection migration')]
   ])('reports Stop as unconfirmed after %s', async (_case, makeError) => {
-    sendRequest.mockRejectedValue(makeError())
-    await render(true, 'stream-1')
-
-    act(() => stop?.())
-    await act(async () => {
-      await Promise.resolve()
-      await vi.runAllTimersAsync()
-    })
+    client.sendRequest.mockRejectedValue(makeError())
+    await pressStop()
 
     // The Escape may have landed; a definite "not sent" invites a second Escape.
-    expect(onSendError).toHaveBeenCalledOnce()
-    expect(onSendError).toHaveBeenCalledWith('Stop unconfirmed — check chat before retrying')
+    expectStopError('Stop unconfirmed — check chat before retrying')
   })
 
   it.each([
@@ -138,34 +116,26 @@ describe('useMobileNativeChatStop', () => {
     ['first', 1]
   ])('stays quiet when the %s Escape fails after its sibling landed', async (_case, failIndex) => {
     let call = 0
-    sendRequest.mockImplementation(() => {
+    client.sendRequest.mockImplementation(() => {
       const index = call
       call += 1
       return index === failIndex
         ? Promise.reject(markRpcDeliveryUnknown(new Error('rpc timeout')))
-        : Promise.resolve({ ok: true, result: { send: { accepted: true } } })
+        : Promise.resolve(ACCEPTED)
     })
-    await render(true, 'stream-1')
+    await pressStop()
 
-    act(() => stop?.())
-    await act(async () => {
-      await Promise.resolve()
-      await vi.runAllTimersAsync()
-    })
-
-    // Two paced Escapes are one user action: either landing means the agent stopped,
-    // so a straggler's failure must not tell the user to press Stop again.
-    expect(sendRequest).toHaveBeenCalledTimes(2)
+    // Either Escape landing means the agent stopped, so the straggler must stay silent.
+    expect(client.sendRequest).toHaveBeenCalledTimes(2)
     expect(onSendError).not.toHaveBeenCalled()
   })
 
   it('bounds the Escape on a reconnect wait instead of parking forever', async () => {
-    await render(true, 'stream-1')
-
-    act(() => stop?.())
+    await render()
+    stop()
 
     // The budget covers the reconnect wait too, so a stop can't outlast its ceiling.
-    expect(sendRequest).toHaveBeenCalledWith(
+    expect(client.sendRequest).toHaveBeenCalledWith(
       'terminal.send',
       expect.anything(),
       expect.objectContaining({
@@ -176,22 +146,15 @@ describe('useMobileNativeChatStop', () => {
   })
 
   it('suppresses an older Stop verdict after a newer Stop succeeds', async () => {
-    let rejectFirst!: (error: Error) => void
-    const first = new Promise((_, reject) => {
-      rejectFirst = reject
-    })
-    sendRequest
-      .mockReturnValueOnce(first)
-      .mockResolvedValue({ ok: true, result: { send: { accepted: true } } })
-    await render(true, 'stream-1')
+    const first = deferredPromise<RpcResponse>()
+    client.sendRequest.mockReturnValueOnce(first.promise)
+    await render()
 
-    act(() => stop?.())
-    act(() => stop?.())
+    stop()
+    stop()
+    await settleEscapes()
     await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-    await act(async () => {
-      rejectFirst(new Error('late failure'))
+      first.reject(new Error('late failure'))
       await Promise.resolve()
     })
 
@@ -199,27 +162,14 @@ describe('useMobileNativeChatStop', () => {
   })
 
   it('reports the takeover once an Escape is accepted', async () => {
-    await render(true, 'stream-1')
+    await pressStop()
 
-    act(() => stop?.())
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-
-    expect(reportWorkerTerminalUserInput).toHaveBeenCalledWith(
-      expect.objectContaining({ sendRequest }),
-      'terminal-1'
-    )
+    expect(reportWorkerTerminalUserInput).toHaveBeenCalledWith(client, 'terminal-1')
   })
 
   it('does not report a Stop the host rejected', async () => {
-    sendRequest.mockResolvedValue({ ok: true, result: { send: { accepted: false } } })
-    await render(true, 'stream-1')
-
-    act(() => stop?.())
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
+    client.sendRequest.mockResolvedValue(REFUSED)
+    await pressStop()
 
     expect(reportWorkerTerminalUserInput).not.toHaveBeenCalled()
   })

@@ -46,21 +46,24 @@ describe('the observation clock a relay replay must not restamp', () => {
     vi.restoreAllMocks()
   })
 
+  const PROMPT = { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' }
+
+  /** 25 minutes on, a lost transport and the relay's replay of the prompt. */
+  function replayAfterReconnect(): void {
+    vi.setSystemTime(T0 + 25 * 60 * 1000)
+    // A lost transport clears the row; the age of the evidence it restates is not a claim.
+    server.clearStatusEntriesForConnection(CONNECTION)
+    ingest(server, PROMPT, { isReplay: true })
+  }
+
   const lastForPane = (): EnrichedAgentHookEventPayload =>
     emitted.toReversed().find((event) => event.paneKey === PANE)!
 
   it('holds the observation time across a reconnect replay while delivery order advances', () => {
-    ingest(server, { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' })
+    ingest(server, PROMPT)
     expect(lastForPane().evidenceObservedAt).toBe(T0)
 
-    vi.setSystemTime(T0 + 25 * 60 * 1000)
-    // A lost transport clears the row; the age of the evidence it restates is not a claim.
-    server.clearStatusEntriesForConnection(CONNECTION)
-    ingest(
-      server,
-      { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' },
-      { isReplay: true }
-    )
+    replayAfterReconnect()
 
     const replayed = lastForPane()
     expect(replayed.payload.state).toBe('working')
@@ -70,14 +73,8 @@ describe('the observation clock a relay replay must not restamp', () => {
   })
 
   it('carries the observation time out of getStatusSnapshot, not just the listener', () => {
-    ingest(server, { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' })
-    vi.setSystemTime(T0 + 25 * 60 * 1000)
-    server.clearStatusEntriesForConnection(CONNECTION)
-    ingest(
-      server,
-      { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' },
-      { isReplay: true }
-    )
+    ingest(server, PROMPT)
+    replayAfterReconnect()
 
     // The fleet projection reads this snapshot, not the listener payload.
     const row = server.getStatusSnapshot().find((entry) => entry.paneKey === PANE)!
@@ -86,14 +83,8 @@ describe('the observation clock a relay replay must not restamp', () => {
   })
 
   it('lets a live event restamp the observation time after a replay', () => {
-    ingest(server, { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' })
-    vi.setSystemTime(T0 + 25 * 60 * 1000)
-    server.clearStatusEntriesForConnection(CONNECTION)
-    ingest(
-      server,
-      { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' },
-      { isReplay: true }
-    )
+    ingest(server, PROMPT)
+    replayAfterReconnect()
 
     vi.setSystemTime(T0 + 26 * 60 * 1000)
     ingest(server, { hook_event_name: 'PreToolUse', tool_name: 'Edit' })
@@ -101,7 +92,7 @@ describe('the observation clock a relay replay must not restamp', () => {
   })
 
   it('gives a torn-down pane no inherited observation time', () => {
-    ingest(server, { hook_event_name: 'UserPromptSubmit', prompt: 'do the thing' })
+    ingest(server, PROMPT)
     server.clearPaneState(PANE)
 
     vi.setSystemTime(T0 + 25 * 60 * 1000)

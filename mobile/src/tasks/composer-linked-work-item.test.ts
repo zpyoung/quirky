@@ -83,7 +83,9 @@ describe('resolveWorkItemAutoName', () => {
 })
 
 describe('buildSmartNameSelection', () => {
-  const base = (over: Record<string, unknown>) => ({
+  const item = (
+    over: Partial<Parameters<typeof buildSmartNameSelection>[0]['linkedWorkItem']>
+  ) => ({
     provider: 'github' as const,
     type: 'pr' as const,
     number: 12,
@@ -92,50 +94,36 @@ describe('buildSmartNameSelection', () => {
     ...over
   })
 
-  it('maps GitHub PR / issue kinds and numbers the label', () => {
-    expect(buildSmartNameSelection({ linkedWorkItem: base({}), baseBranch: undefined })).toEqual({
-      kind: 'github-pr',
-      label: '#12 T',
-      url: 'u'
-    })
-    expect(
-      buildSmartNameSelection({ linkedWorkItem: base({ type: 'issue' }), baseBranch: undefined })
-    ).toMatchObject({ kind: 'github-issue' })
-  })
-
-  it('maps GitLab MR / issue kinds', () => {
-    expect(
-      buildSmartNameSelection({
-        linkedWorkItem: base({ provider: 'gitlab', type: 'mr' }),
-        baseBranch: undefined
-      })
-    ).toMatchObject({ kind: 'gitlab-mr' })
-    expect(
-      buildSmartNameSelection({
-        linkedWorkItem: base({ provider: 'gitlab', type: 'issue' }),
-        baseBranch: undefined
-      })
-    ).toMatchObject({ kind: 'gitlab-issue' })
-  })
-
-  it('maps Linear with a bare title label', () => {
-    expect(
-      buildSmartNameSelection({
-        linkedWorkItem: base({ provider: 'linear', type: 'issue', number: 0, title: 'ENG-9 Ship' }),
-        baseBranch: undefined
-      })
-    ).toEqual({ kind: 'linear', label: 'ENG-9 Ship', url: 'u' })
-  })
-
-  it('falls back to a branch pill', () => {
-    expect(buildSmartNameSelection({ linkedWorkItem: null, baseBranch: 'main' })).toEqual({
-      kind: 'branch',
-      label: 'main'
+  it.each([
+    ['GitHub issue', item({ type: 'issue' }), 'github-issue'],
+    ['GitLab MR', item({ provider: 'gitlab', type: 'mr' }), 'gitlab-mr'],
+    ['GitLab issue', item({ provider: 'gitlab', type: 'issue' }), 'gitlab-issue']
+  ])('maps the %s kind', (_name, linkedWorkItem, kind) => {
+    expect(buildSmartNameSelection({ linkedWorkItem, baseBranch: undefined })).toMatchObject({
+      kind
     })
   })
 
-  it('returns null when nothing is selected', () => {
-    expect(buildSmartNameSelection({ linkedWorkItem: null, baseBranch: undefined })).toBeNull()
+  it.each([
+    {
+      title: 'maps a GitHub PR kind and numbers the label',
+      linkedWorkItem: item({}),
+      expected: { kind: 'github-pr', label: '#12 T', url: 'u' }
+    },
+    {
+      title: 'maps Linear with a bare title label',
+      linkedWorkItem: item({ provider: 'linear', type: 'issue', number: 0, title: 'ENG-9 Ship' }),
+      expected: { kind: 'linear', label: 'ENG-9 Ship', url: 'u' }
+    },
+    {
+      title: 'falls back to a branch pill',
+      linkedWorkItem: null,
+      baseBranch: 'main',
+      expected: { kind: 'branch', label: 'main' }
+    },
+    { title: 'returns null when nothing is selected', linkedWorkItem: null, expected: null }
+  ])('$title', ({ linkedWorkItem, baseBranch, expected }) => {
+    expect(buildSmartNameSelection({ linkedWorkItem, baseBranch })).toEqual(expected)
   })
 })
 

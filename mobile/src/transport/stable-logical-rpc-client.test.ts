@@ -6,6 +6,7 @@ import {
   createStableLogicalRpcClient,
   LogicalClientCutoverError
 } from './stable-logical-rpc-client'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 class FakeSession implements RpcClient {
   readonly sendRequest =
@@ -55,16 +56,6 @@ function success(value: unknown): RpcResponse {
   return { id: 'rpc-1', ok: true, result: value, _meta: { runtimeId: 'runtime-1' } }
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: Error) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-  return { promise, resolve, reject }
-}
-
 describe('stable logical RPC client', () => {
   it('advertises source-default support on worktree catalog requests', async () => {
     const session = new FakeSession('connected')
@@ -86,7 +77,7 @@ describe('stable logical RPC client', () => {
   it('makes before break, rejects in-flight work, and replays subscriptions', async () => {
     const oldSession = new FakeSession('connected')
     const nextSession = new FakeSession('connecting')
-    const pending = deferred<RpcResponse>()
+    const pending = deferredPromise<RpcResponse>()
     oldSession.sendRequest.mockReturnValue(pending.promise)
     oldSession.close.mockImplementation(() => pending.reject(new Error('Client closed')))
     nextSession.sendRequest.mockResolvedValue(success('next'))
@@ -143,7 +134,7 @@ describe('stable logical RPC client', () => {
   it('preserves delivery ambiguity without replaying a mutation after replacement', async () => {
     const session = new FakeSession('connected')
     const replacement = new FakeSession('connected')
-    const inFlight = deferred<RpcResponse>()
+    const inFlight = deferredPromise<RpcResponse>()
     session.sendRequest.mockReturnValue(inFlight.promise)
     // Mirror the real physical contract: close() rejects post-write pendings
     // with a delivery-unknown-marked error.
@@ -163,7 +154,7 @@ describe('stable logical RPC client', () => {
 
   it('lets the physical close settle in-flight requests on close, keeping pre-write failures definite', async () => {
     const session = new FakeSession('connected')
-    const inFlight = deferred<RpcResponse>()
+    const inFlight = deferredPromise<RpcResponse>()
     session.sendRequest.mockReturnValue(inFlight.promise)
     // A request still waiting for connect never wrote its frame — the physical
     // layer rejects it unmarked and that must survive the logical close.
@@ -182,7 +173,7 @@ describe('stable logical RPC client', () => {
 
   it('preserves a committed response when logical close wins the callback race', async () => {
     const session = new FakeSession('connected')
-    const inFlight = deferred<RpcResponse>()
+    const inFlight = deferredPromise<RpcResponse>()
     session.sendRequest.mockReturnValue(inFlight.promise)
     const client = createStableLogicalRpcClient(session, 'lan')
     const request = client.sendRequest('terminal.send', { terminal: 'term', text: 'hi' })

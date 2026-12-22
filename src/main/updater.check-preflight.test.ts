@@ -1,373 +1,184 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadUpdaterModule, warmUpdaterModule } from './updater-test-module-loader'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  checkedRecently,
+  expectFeed,
+  LATEST_FEED,
+  pending,
+  scriptChecks,
+  sentStatuses,
+  squirrelStaged,
+  startUpdater,
+  tagFeed,
+  updaterMocks,
+  useUpdaterDefaults,
+  waitForChecks
+} from './updater-suite-fixture'
 
-const {
-  appMock,
-  autoUpdaterMock,
-  nativeUpdaterMock,
-  fetchNewerReleaseTagsMock,
-  moduleFactories,
-  resetUpdaterMocks
-} = await vi.hoisted(async () => (await import('./updater-test-harness')).createUpdaterMocks())
+const { appMock, autoUpdaterMock, fetchNewerReleaseTagsMock } = updaterMocks
 
-vi.mock('electron', () => moduleFactories.electron())
-vi.mock('electron-updater', () => moduleFactories.electronUpdater())
-vi.mock('./electron-updater-loader', () => moduleFactories.electronUpdaterLoader())
-vi.mock('@electron-toolkit/utils', () => moduleFactories.electronToolkitUtils())
-vi.mock('./ipc/pty/kill-all', () => moduleFactories.ptyKillAll())
-vi.mock('./linux-update-package-type', () => moduleFactories.linuxUpdatePackageType())
-vi.mock('./updater-lifecycle-diagnostics', () => moduleFactories.updaterLifecycleDiagnostics())
-vi.mock('./update-install-exit-watchdog', () => moduleFactories.updateInstallExitWatchdog())
-vi.mock('./updater-prerelease-feed', () => moduleFactories.updaterPrereleaseFeed())
-vi.mock('./local-builds/local-build-switch', () => moduleFactories.localBuildSwitch())
-vi.mock('./local-builds/local-build-feed-server', () => moduleFactories.localBuildFeedServer())
+const CHECKING = { state: 'checking', userInitiated: true }
+const NOT_AVAILABLE = { state: 'not-available', userInitiated: true }
+const NO_NEWER = { tags: [], state: 'no-newer' }
 
-warmUpdaterModule()
+/** A first manual check that settles silently, then a second one still in flight. */
+async function recheckAfterSilentSettle() {
+  const updater = await startUpdater(checkedRecently)
+  updater.checkForUpdatesFromMenu()
+  await waitForChecks(1)
+  await vi.advanceTimersByTimeAsync(1000)
+  updater.send.mockClear()
+  updater.checkForUpdatesFromMenu()
+  return updater
+}
 
-describe('updater', () => {
-  beforeEach(() => {
-    resetUpdaterMocks()
-  })
+describe('updater events around feed preflight', () => {
+  useUpdaterDefaults()
 
   it('keeps the staged target when installation cancels a queued background feed check', async () => {
     vi.useFakeTimers()
-    let resolveQueuedTags: (value: { tags: string[]; state: 'ready' }) => void = () => {}
+    const queuedTags = pending<{ tags: string[]; state: 'ready' }>()
     fetchNewerReleaseTagsMock
       .mockResolvedValueOnce({ tags: ['v1.0.61'], state: 'ready' })
-      .mockImplementationOnce(
-        () =>
-          new Promise<{ tags: string[]; state: 'ready' }>((resolve) => {
-            resolveQueuedTags = resolve
-          })
-      )
+      .mockImplementationOnce(() => queuedTags.promise)
     autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
     autoUpdaterMock.downloadUpdate.mockResolvedValue([])
-    let rejectCleanup: (error: Error) => void = () => {}
-    const onBeforeQuit = vi.fn(
-      () =>
-        new Promise<void>((_resolve, reject) => {
-          rejectCleanup = reject
-        })
-    )
-    const send = vi.fn()
-    const {
-      setupAutoUpdater,
-      checkForUpdatesFromMenu,
-      checkForUpdates,
-      downloadUpdate,
-      quitAndInstall,
-      getUpdateStatus
-    } = await loadUpdaterModule()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The updater reads only webContents.send from this window fixture.
-    setupAutoUpdater({ webContents: { send } } as never, {
-      getLastUpdateCheckAt: () => Date.now(),
+    const cleanup = pending()
+    const onBeforeQuit = vi.fn(() => cleanup.promise)
+    const updater = await startUpdater({
+      ...checkedRecently,
       onBeforeQuit,
       onBeforeQuitFailure: 'abort'
     })
-    checkForUpdatesFromMenu()
-    await vi.waitFor(() => expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledOnce())
+    const staged = expect.objectContaining({ state: 'downloaded', version: '1.0.61' })
+    updater.checkForUpdatesFromMenu()
+    await waitForChecks(1)
     autoUpdaterMock.emit('checking-for-update')
     autoUpdaterMock.emit('update-available', { version: '1.0.61' })
     await vi.advanceTimersByTimeAsync(0)
-    downloadUpdate()
+    updater.downloadUpdate()
     autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
-    const nativeReady = nativeUpdaterMock.on.mock.calls.find(
-      ([event]) => event === 'update-downloaded'
-    )?.[1]
-    if (typeof nativeReady === 'function') {
-      nativeReady()
-    }
-    expect(getUpdateStatus()).toEqual(
-      expect.objectContaining({
-        state: 'downloaded',
-        version: '1.0.61'
-      })
-    )
+    squirrelStaged()
+    expect(updater.getUpdateStatus()).toEqual(staged)
     const stagedFeed = autoUpdaterMock.setFeedURL.mock.calls.at(-1)
 
-    checkForUpdates()
+    updater.checkForUpdates()
     await vi.waitFor(() => expect(fetchNewerReleaseTagsMock).toHaveBeenCalledTimes(2))
-    quitAndInstall()
+    updater.quitAndInstall()
     await vi.advanceTimersByTimeAsync(100)
     expect(onBeforeQuit).toHaveBeenCalledOnce()
-    resolveQueuedTags({ tags: ['v1.0.71'], state: 'ready' })
+    queuedTags.resolve({ tags: ['v1.0.71'], state: 'ready' })
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledOnce()
     expect(autoUpdaterMock.setFeedURL.mock.calls.at(-1)).toEqual(stagedFeed)
-    expect(getUpdateStatus()).toEqual(
-      expect.objectContaining({
-        state: 'downloaded',
-        version: '1.0.61'
-      })
-    )
+    expect(updater.getUpdateStatus()).toEqual(staged)
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
 
-    rejectCleanup(new Error('required checkpoint failed'))
+    cleanup.reject(new Error('required checkpoint failed'))
     await vi.advanceTimersByTimeAsync(0)
-    expect(getUpdateStatus().state).toBe('error')
+    expect(updater.getUpdateStatus().state).toBe('error')
     autoUpdaterMock.downloadUpdate.mockClear()
-    downloadUpdate()
+    updater.downloadUpdate()
     expect(autoUpdaterMock.downloadUpdate).toHaveBeenCalledOnce()
-    expect(send).toHaveBeenCalledWith('updater:status', {
+    expect(updater.send).toHaveBeenCalledWith('updater:status', {
       state: 'downloading',
       percent: 0,
       version: '1.0.61'
     })
   })
 
-  it('ignores stale updater events while a new check is still in feed preflight', async () => {
+  it.each([
+    {
+      name: 'updater events while a new check is still in feed preflight',
+      emitStale: () => {
+        autoUpdaterMock.emit('checking-for-update')
+        autoUpdaterMock.emit('update-not-available')
+      },
+      forbidden: NOT_AVAILABLE
+    },
+    {
+      name: 'error event after a new check starts preflight',
+      emitStale: () => autoUpdaterMock.emit('error', new Error('stale boom')),
+      forbidden: expect.objectContaining({ state: 'error', message: 'stale boom' })
+    }
+  ])('ignores stale $name', async ({ emitStale, forbidden }) => {
     vi.useFakeTimers()
-    let resolveSecondTags: (value: { tags: string[]; state: 'no-newer' }) => void = () => {}
+    const secondTags = pending<typeof NO_NEWER>()
     fetchNewerReleaseTagsMock
-      .mockResolvedValueOnce({ tags: [], state: 'no-newer' })
-      .mockImplementationOnce(
-        () =>
-          new Promise<{ tags: string[]; state: 'no-newer' }>((resolve) => {
-            resolveSecondTags = resolve
-          })
-      )
+      .mockResolvedValueOnce(NO_NEWER)
+      .mockImplementationOnce(() => secondTags.promise)
     autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-    })
-    await vi.advanceTimersByTimeAsync(1000)
-
-    sendMock.mockClear()
-    checkForUpdatesFromMenu()
+    const { send } = await recheckAfterSilentSettle()
     await vi.waitFor(() => {
       expect(fetchNewerReleaseTagsMock).toHaveBeenCalledTimes(2)
       expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
     })
 
+    emitStale()
+    expect(send).not.toHaveBeenCalledWith('updater:status', forbidden)
+
+    secondTags.resolve(NO_NEWER)
+    await waitForChecks(2)
     autoUpdaterMock.emit('checking-for-update')
     autoUpdaterMock.emit('update-not-available')
+    expect(send).toHaveBeenCalledWith('updater:status', NOT_AVAILABLE)
+  })
 
-    expect(sendMock).not.toHaveBeenCalledWith('updater:status', {
-      state: 'not-available',
-      userInitiated: true
-    })
-
-    resolveSecondTags({ tags: [], state: 'no-newer' })
+  it.each([
+    {
+      event: 'update-available',
+      args: [{ version: '1.0.61' }],
+      forbidden: expect.objectContaining({ state: 'available', version: '1.0.61' })
+    },
+    { event: 'update-not-available', args: [], forbidden: NOT_AVAILABLE }
+  ])('ignores a stale $event event before the new check reports', async (row) => {
+    vi.useFakeTimers()
+    fetchNewerReleaseTagsMock.mockResolvedValue(NO_NEWER)
+    scriptChecks({ checking: false }, { checking: false, returns: 'hang' })
+    const { send } = await recheckAfterSilentSettle()
     await vi.waitFor(() => {
       expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenCalledWith('updater:status', CHECKING)
     })
-    autoUpdaterMock.emit('checking-for-update')
-    autoUpdaterMock.emit('update-not-available')
 
-    expect(sendMock).toHaveBeenCalledWith('updater:status', {
-      state: 'not-available',
-      userInitiated: true
-    })
+    autoUpdaterMock.emit(row.event, ...row.args)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(send).not.toHaveBeenCalledWith('updater:status', row.forbidden)
   })
 
   it('does not let a stale silent settle finish a later manual check', async () => {
     vi.useFakeTimers()
-    fetchNewerReleaseTagsMock.mockResolvedValue({ tags: [], state: 'no-newer' })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      const callCount = autoUpdaterMock.checkForUpdates.mock.calls.length
-      autoUpdaterMock.emit('checking-for-update')
-      if (callCount === 1) {
-        queueMicrotask(() => {
-          autoUpdaterMock.emit('update-not-available')
-        })
-        return Promise.resolve(undefined)
-      }
-      return new Promise(() => {})
-    })
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
+    fetchNewerReleaseTagsMock.mockResolvedValue(NO_NEWER)
+    scriptChecks({ emit: { event: 'update-not-available' } }, { returns: 'hang' })
+    const { send, checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
     checkForUpdatesFromMenu()
-
     await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'not-available',
-        userInitiated: true
-      })
+      expect(send).toHaveBeenCalledWith('updater:status', NOT_AVAILABLE)
     })
 
-    sendMock.mockClear()
+    send.mockClear()
     checkForUpdatesFromMenu()
     await vi.waitFor(() => {
       expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'checking',
-        userInitiated: true
-      })
-    })
-
-    await vi.advanceTimersByTimeAsync(1000)
-
-    expect(sendMock).not.toHaveBeenCalledWith('updater:status', {
-      state: 'not-available',
-      userInitiated: true
-    })
-  })
-
-  it('ignores a stale update-available event after a new check starts preflight', async () => {
-    vi.useFakeTimers()
-    fetchNewerReleaseTagsMock.mockResolvedValue({ tags: [], state: 'no-newer' })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      if (autoUpdaterMock.checkForUpdates.mock.calls.length === 1) {
-        return Promise.resolve(undefined)
-      }
-      return new Promise(() => {})
-    })
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenCalledWith('updater:status', CHECKING)
     })
     await vi.advanceTimersByTimeAsync(1000)
 
-    sendMock.mockClear()
-    checkForUpdatesFromMenu()
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'checking',
-        userInitiated: true
-      })
-    })
-
-    autoUpdaterMock.emit('update-available', { version: '1.0.61' })
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(sendMock).not.toHaveBeenCalledWith(
-      'updater:status',
-      expect.objectContaining({ state: 'available', version: '1.0.61' })
-    )
-  })
-
-  it('ignores a stale update-not-available event after a new check starts preflight', async () => {
-    vi.useFakeTimers()
-    fetchNewerReleaseTagsMock.mockResolvedValue({ tags: [], state: 'no-newer' })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      if (autoUpdaterMock.checkForUpdates.mock.calls.length === 1) {
-        return Promise.resolve(undefined)
-      }
-      return new Promise(() => {})
-    })
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-    })
-    await vi.advanceTimersByTimeAsync(1000)
-
-    sendMock.mockClear()
-    checkForUpdatesFromMenu()
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'checking',
-        userInitiated: true
-      })
-    })
-
-    autoUpdaterMock.emit('update-not-available')
-
-    expect(sendMock).not.toHaveBeenCalledWith('updater:status', {
-      state: 'not-available',
-      userInitiated: true
-    })
-  })
-
-  it('ignores a stale error event after a new check starts preflight', async () => {
-    vi.useFakeTimers()
-    let resolveSecondTags: (value: { tags: string[]; state: 'no-newer' }) => void = () => {}
-    fetchNewerReleaseTagsMock
-      .mockResolvedValueOnce({ tags: [], state: 'no-newer' })
-      .mockImplementationOnce(
-        () =>
-          new Promise<{ tags: string[]; state: 'no-newer' }>((resolve) => {
-            resolveSecondTags = resolve
-          })
-      )
-    autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-    })
-    await vi.advanceTimersByTimeAsync(1000)
-
-    sendMock.mockClear()
-    checkForUpdatesFromMenu()
-    await vi.waitFor(() => {
-      expect(fetchNewerReleaseTagsMock).toHaveBeenCalledTimes(2)
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-    })
-
-    autoUpdaterMock.emit('error', new Error('stale boom'))
-
-    expect(sendMock).not.toHaveBeenCalledWith(
-      'updater:status',
-      expect.objectContaining({ state: 'error', message: 'stale boom' })
-    )
-
-    resolveSecondTags({ tags: [], state: 'no-newer' })
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
-    })
-    autoUpdaterMock.emit('checking-for-update')
-    autoUpdaterMock.emit('update-not-available')
-
-    expect(sendMock).toHaveBeenCalledWith('updater:status', {
-      state: 'not-available',
-      userInitiated: true
-    })
+    expect(send).not.toHaveBeenCalledWith('updater:status', NOT_AVAILABLE)
   })
 
   it('times out a manual preflight that never reaches electron-updater events', async () => {
     vi.useFakeTimers()
     fetchNewerReleaseTagsMock.mockImplementation(() => new Promise(() => {}))
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
+    const { send, checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
     checkForUpdatesFromMenu()
 
-    expect(sendMock).toHaveBeenCalledWith('updater:status', {
-      state: 'checking',
-      userInitiated: true
-    })
+    expect(send).toHaveBeenCalledWith('updater:status', CHECKING)
     await vi.advanceTimersByTimeAsync(45 * 1000)
 
     expect(autoUpdaterMock.checkForUpdates).not.toHaveBeenCalled()
-    expect(sendMock).toHaveBeenCalledWith('updater:status', {
+    expect(send).toHaveBeenCalledWith('updater:status', {
       state: 'error',
       message: 'Update check timed out. Try again in a few minutes.',
       userInitiated: true
@@ -376,48 +187,29 @@ describe('updater', () => {
 
   it('runs a fresh prerelease check when Shift-click promotes an in-flight stable check', async () => {
     vi.useFakeTimers()
-    let resolveStableTags: (value: { tags: string[]; state: 'no-newer' }) => void = () => {}
-    let resolveStableCheck: () => void = () => {}
+    const stableTags = pending<typeof NO_NEWER>()
+    const stableCheck = pending()
     fetchNewerReleaseTagsMock
-      .mockImplementationOnce(
-        () =>
-          new Promise<{ tags: string[]; state: 'no-newer' }>((resolve) => {
-            resolveStableTags = resolve
-          })
-      )
+      .mockImplementationOnce(() => stableTags.promise)
       .mockResolvedValueOnce({ tags: ['v1.4.36-rc.5'], state: 'ready' })
     autoUpdaterMock.checkForUpdates
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveStableCheck = resolve
-          })
-      )
+      .mockImplementationOnce(() => stableCheck.promise)
       .mockResolvedValueOnce(undefined)
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
     appMock.getVersion.mockReturnValue('1.4.35')
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => null })
+    const { send, checkForUpdatesFromMenu } = await startUpdater({
+      getLastUpdateCheckAt: () => null
+    })
     checkForUpdatesFromMenu({ includePrerelease: true })
 
-    expect(sendMock).toHaveBeenCalledWith('updater:status', {
-      state: 'checking',
-      userInitiated: true
-    })
+    expect(send).toHaveBeenCalledWith('updater:status', CHECKING)
     expect(autoUpdaterMock.checkForUpdates).not.toHaveBeenCalled()
 
-    resolveStableTags({ tags: [], state: 'no-newer' })
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-    })
-
+    stableTags.resolve(NO_NEWER)
+    await waitForChecks(1)
     autoUpdaterMock.emit('checking-for-update')
     autoUpdaterMock.emit('update-not-available')
     await vi.advanceTimersByTimeAsync(0)
-    resolveStableCheck()
+    stableCheck.resolve()
 
     await vi.waitFor(() => {
       expect(fetchNewerReleaseTagsMock).toHaveBeenCalledWith('1.4.35', 2, {
@@ -425,94 +217,90 @@ describe('updater', () => {
       })
       expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
     })
-    expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-      provider: 'generic',
-      url: 'https://github.com/zpyoung/quirky/releases/download/v1.4.36-rc.5'
-    })
-    expect(
-      sendMock.mock.calls
-        .filter(([channel]) => channel === 'updater:status')
-        .map(([, status]) => status)
-    ).not.toContainEqual({ state: 'not-available', userInitiated: true })
+    expectFeed(tagFeed('v1.4.36-rc.5'))
+    expect(sentStatuses(send)).not.toContainEqual(NOT_AVAILABLE)
   })
+})
 
-  it('keeps promoted background promise failures user-initiated after a paired error event', async () => {
-    let resolveTags: (value: { tags: string[]; state: 'no-newer' }) => void = () => {}
-    fetchNewerReleaseTagsMock.mockImplementation(
-      () =>
-        new Promise<{ tags: string[]; state: 'no-newer' }>((resolve) => {
-          resolveTags = resolve
-        })
-    )
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => {
-        autoUpdaterMock.emit('error', new Error('net::ERR_FAILED'))
-      })
-      return Promise.reject(new Error('net::ERR_FAILED'))
-    })
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
+type FeedResult =
+  | { tags: string[]; state: 'ready' | 'no-newer' }
+  | { tags: string[]; state: 'not-ready'; lastGoodTag: string }
 
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
+const expiredResults: FeedResult[] = [
+  { tags: ['v2.0.0'], state: 'ready' },
+  { tags: [], state: 'no-newer' },
+  { tags: [], state: 'not-ready', lastGoodTag: 'v1.9.0' }
+]
 
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => null })
-    checkForUpdatesFromMenu()
-    resolveTags({ tags: [], state: 'no-newer' })
+function holdFirstPreflight(): (value: FeedResult) => void {
+  const tags = pending<FeedResult>()
+  fetchNewerReleaseTagsMock.mockImplementationOnce(() => tags.promise)
+  return tags.resolve
+}
 
-    await vi.waitFor(() => {
-      const statuses = sendMock.mock.calls
-        .filter(([channel]) => channel === 'updater:status')
-        .map(([, status]) => status)
-      expect(statuses).toContainEqual(
-        expect.objectContaining({
-          state: 'error',
-          userInitiated: true,
-          message: expect.stringContaining("Couldn't reach the update server")
-        })
-      )
-    })
+describe('updater feed preflight ownership', () => {
+  useUpdaterDefaults()
 
-    const resultStatuses = sendMock.mock.calls
-      .filter(([channel]) => channel === 'updater:status')
-      .map(([, status]) => status)
-      .filter(
-        (status) =>
-          typeof status === 'object' &&
-          status !== null &&
-          (status.state === 'idle' || status.state === 'error')
-      )
-
-    expect(resultStatuses).toEqual([
-      expect.objectContaining({
-        state: 'error',
-        userInitiated: true,
-        message: expect.stringContaining("Couldn't reach the update server")
-      })
-    ])
-  })
-
-  it('deduplicates repeated manual checks while the immediate checking status is active', async () => {
-    let resolveTags: (value: { tags: string[]; state: 'no-newer' }) => void = () => {}
-    fetchNewerReleaseTagsMock.mockImplementation(
-      () =>
-        new Promise<{ tags: string[]; state: 'no-newer' }>((resolve) => {
-          resolveTags = resolve
-        })
-    )
+  async function setup() {
+    vi.useFakeTimers()
     autoUpdaterMock.checkForUpdates.mockImplementation(() => new Promise(() => {}))
-    const mainWindow = { webContents: { send: vi.fn() } }
+    return startUpdater(checkedRecently)
+  }
 
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
+  it.each(expiredResults)('does not repin after a timed-out $state result', async (result) => {
+    const finish = holdFirstPreflight()
+    const updater = await setup()
+    updater.checkForUpdatesFromMenu()
+    await vi.advanceTimersByTimeAsync(45_000)
+    const settledStatus = updater.getUpdateStatus()
+    expect(settledStatus.state).toBe('error')
+    autoUpdaterMock.setFeedURL.mockClear()
 
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-    checkForUpdatesFromMenu()
+    finish(result)
+    await vi.advanceTimersByTimeAsync(0)
 
-    resolveTags({ tags: [], state: 'no-newer' })
-    await vi.waitFor(() => {
+    expect(autoUpdaterMock.setFeedURL).not.toHaveBeenCalled()
+    expect(autoUpdaterMock.checkForUpdates).not.toHaveBeenCalled()
+    expect(updater.getUpdateStatus()).toBe(settledStatus)
+  })
+
+  it.each(['manual', 'background'] as const)(
+    'preserves a newer feed after an older %s preflight resolves',
+    async (kind) => {
+      const finishOld = holdFirstPreflight()
+      fetchNewerReleaseTagsMock.mockResolvedValueOnce({ tags: ['v3.0.0'], state: 'ready' })
+      const updater = await setup()
+      if (kind === 'manual') {
+        updater.checkForUpdatesFromMenu()
+      } else {
+        updater.checkForUpdates()
+      }
+      await vi.advanceTimersByTimeAsync(45_000)
+      updater.checkForUpdatesFromMenu()
+      await vi.advanceTimersByTimeAsync(0)
       expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-    })
-    expect(fetchNewerReleaseTagsMock).toHaveBeenCalledTimes(1)
+      expectFeed(tagFeed('v3.0.0'))
+      autoUpdaterMock.setFeedURL.mockClear()
+
+      finishOld({ tags: ['v2.0.0'], state: 'ready' })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(autoUpdaterMock.setFeedURL).not.toHaveBeenCalled()
+      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([
+    { result: { tags: ['v3.0.0'], state: 'ready' }, url: tagFeed('v3.0.0') },
+    { result: { tags: [], state: 'no-newer' }, url: LATEST_FEED }
+  ])('keeps the active $result.state feed choice', async ({ result, url }) => {
+    fetchNewerReleaseTagsMock.mockResolvedValueOnce(result)
+    const updater = await setup()
+    autoUpdaterMock.setFeedURL.mockClear()
+    updater.checkForUpdatesFromMenu()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(autoUpdaterMock.setFeedURL).toHaveBeenCalledTimes(1)
+    expectFeed(url)
+    expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
   })
 })

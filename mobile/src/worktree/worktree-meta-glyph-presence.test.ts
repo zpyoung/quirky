@@ -3,6 +3,7 @@ import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
   getWorktreeCardDetails
 } from '../../../src/shared/worktree/card-properties'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 import type { Worktree } from './workspace-list-types'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
 
@@ -11,19 +12,7 @@ const ALL = getWorktreeCardDetails(DEFAULT_WORKTREE_CARD_PROPERTIES, {
   newCardStyle: false
 })
 
-const row: Worktree = {
-  worktreeId: 'w',
-  repoId: 'r',
-  repo: 'quirky',
-  path: '/w',
-  branch: 'b',
-  displayName: 'w',
-  liveTerminalCount: 0,
-  hasAttachedPty: false,
-  unread: false,
-  isPinned: false,
-  linkedPR: null
-}
+const row = mobileWorktree()
 
 describe('getWorktreeMetaGlyphPresence', () => {
   it('shows each fact the row carries and its property turns on', () => {

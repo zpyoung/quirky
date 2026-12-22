@@ -1,62 +1,24 @@
-// A work run on the phone, as desktop draws one: the run's first row draws every member's calls
-// under one header with the thoughts among them, and the rows it absorbed draw nothing.
+// A work run on the phone, as desktop draws one: the first row draws every member's calls and
+// thoughts under one header, and the rows it absorbed draw nothing.
 
-import { createElement, type ReactNode } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it, vi } from 'vitest'
+import { createElement, type ComponentProps } from 'react'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
-import type { RpcClient } from '../transport/rpc-client'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { useMobileNativeChatMessageDetail } from './use-mobile-native-chat-message-detail'
+import { mountTree, mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import {
+  chatMessage,
+  hostNodes,
+  press,
+  proseMessage,
+  textIn,
+  toolRunHeader
+} from './mobile-native-chat-message-row.test-fixture'
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
-    React.createElement('Text', props, children)
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-    Animated: {
-      Text,
-      Value: class {
-        setValue(): void {}
-      }
-    },
-    Image: 'Image',
-    Platform: { OS: 'ios' },
-    Pressable: 'Pressable',
-    ScrollView: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('ScrollView', props, children),
-    Text,
-    View: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-    useWindowDimensions: () => ({ width: 400, height: 800 })
-  }
-})
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
-vi.mock('lucide-react-native', () => ({
-  Bot: 'Bot',
-  Brain: 'Brain',
-  Check: 'Check',
-  ChevronRight: 'ChevronRight',
-  Circle: 'Circle',
-  CircleCheck: 'CircleCheck',
-  CircleDot: 'CircleDot',
-  Eye: 'Eye',
-  FileMinus2: 'FileMinus2',
-  FilePen: 'FilePen',
-  FilePlus2: 'FilePlus2',
-  Folder: 'Folder',
-  Globe: 'Globe',
-  ListChecks: 'ListChecks',
-  MessageSquareMore: 'MessageSquareMore',
-  Pencil: 'Pencil',
-  Plug: 'Plug',
-  Search: 'Search',
-  SquareTerminal: 'SquareTerminal',
-  Wrench: 'Wrench'
-}))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 // Android: a long press opens the row's actions sheet instead of selecting text.
 vi.mock('../components/inline-text-selection', () => ({ INLINE_TEXT_SELECTION: false }))
@@ -68,106 +30,60 @@ import { nativeChatReasoningDisclosureKey } from '../../../src/shared/native-cha
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
-const thought: NativeChatMessage = {
+const thought = proseMessage('reasoning', 'Which file holds the fold?', {
   id: 'r1',
-  role: 'reasoning',
   state: 'completed',
   completedAt: 2_000,
-  blocks: [{ type: 'text', text: 'Which file holds the fold?' }],
-  timestamp: 0,
-  source: 'transcript'
-}
-const read: NativeChatMessage = {
-  id: 'a1',
-  role: 'assistant',
-  blocks: [
-    { type: 'tool-call', name: 'Read', input: { file_path: 'src/a.ts' }, state: 'completed' }
-  ],
-  timestamp: 0,
-  source: 'transcript'
-}
-const command: NativeChatMessage = {
-  id: 'a2',
-  role: 'assistant',
-  blocks: [
-    { type: 'tool-call', name: 'Bash', input: { command: 'pnpm test' }, state: 'completed' }
-  ],
-  timestamp: 0,
-  source: 'transcript'
-}
+  timestamp: 0
+})
+const settledRow = (id: string, name: string, input: Record<string, string>) =>
+  chatMessage('assistant', [{ type: 'tool-call', name, input, state: 'completed' }], {
+    id,
+    timestamp: 0
+  })
+const read = settledRow('a1', 'Read', { file_path: 'src/a.ts' })
+const command = settledRow('a2', 'Bash', { command: 'pnpm test' })
 
-let renderer: ReactTestRenderer | null = null
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
+const row = (
+  message: NativeChatMessage,
+  props: Omit<ComponentProps<typeof MobileNativeChatMessage>, 'message'> = {}
+) =>
+  createElement(MobileNativeChatMessage, {
+    message,
+    structuredActivityUi: true,
+    activeTurnIsWorking: false,
+    ...props
+  })
+const openThought = () => ({
+  openReasoning: new Set([nativeChatReasoningDisclosureKey(thought.id)]),
+  onToggleReasoning: vi.fn()
 })
 
-const textIn = (node: ReactTestInstance): string[] =>
-  node.findAll((child) => String(child.type) === 'Text').map((text) => text.children.join(''))
-
 it('draws a run that opens on a thought as one header, the thought inside it', () => {
-  act(() => {
-    renderer = create(
-      createElement(MobileNativeChatMessage, {
-        message: thought,
-        workRun: [thought, read, command],
-        structuredActivityUi: true,
-        activeTurnIsWorking: false
-      })
-    )
-  })
-  const tree = renderer!
+  const tree = mountTree(row(thought, { workRun: [thought, read, command] }))
   expect(textIn(tree.root)).toContain('Read 1 file and ran 1 command')
   // Folded, the run shows its sentence only.
-  expect(tree.root.findAll((node) => String(node.type) === 'Brain')).toHaveLength(0)
-  act(() =>
-    tree.root
-      .find((node) => String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion)
-      .props.onPress()
-  )
-  expect(tree.root.findAll((node) => String(node.type) === 'Brain')).toHaveLength(1)
+  expect(hostNodes(tree.root, 'Brain')).toHaveLength(0)
+  press(toolRunHeader(tree.root))
+  expect(hostNodes(tree.root, 'Brain')).toHaveLength(1)
   expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Read', 'a.ts', 'pnpm test']))
-  expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
+  expect(hostNodes(tree.root, 'MobileMarkdown')).toHaveLength(0)
 })
 
 it('draws nothing for a row a run absorbed', () => {
-  act(() => {
-    renderer = create(
-      createElement(MobileNativeChatMessage, {
-        message: command,
-        joinsWorkRun: true,
-        structuredActivityUi: true,
-        activeTurnIsWorking: false
-      })
-    )
-  })
-  expect(renderer!.toJSON()).toBeNull()
+  expect(mountTree(row(command, { joinsWorkRun: true })).toJSON()).toBeNull()
 })
 
 it("opens a grouped thought's own actions on a long press, not the run's first row's", () => {
   const openActions = vi.fn()
-  act(() => {
-    renderer = create(
-      createElement(
-        MobileNativeChatRowOverlaysContext.Provider,
-        { value: { openImage: vi.fn(), openActions } },
-        createElement(MobileNativeChatMessage, {
-          message: read,
-          workRun: [read, thought, command],
-          openReasoning: new Set([nativeChatReasoningDisclosureKey(thought.id)]),
-          onToggleReasoning: vi.fn(),
-          structuredActivityUi: true,
-          activeTurnIsWorking: false
-        })
-      )
+  const tree: ReactTestRenderer = mountTree(
+    createElement(
+      MobileNativeChatRowOverlaysContext.Provider,
+      { value: { openImage: vi.fn(), openActions } },
+      row(read, { workRun: [read, thought, command], ...openThought() })
     )
-  })
-  const tree = renderer!
-  act(() => {
-    tree.root
-      .find((node) => String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion)
-      .props.onPress()
-  })
+  )
+  press(toolRunHeader(tree.root))
   act(() => {
     // The innermost: the thought's own text, inside the row that holds the run.
     tree.root
@@ -198,18 +114,7 @@ it('loads a shortened grouped thought from its own source between two tool rows'
       blocks: [{ type: 'text', text: fullText }]
     }
   }
-  const sendRequest = vi.fn(async () => ({ id: 'detail', ok: true as const, result: { item } }))
-  const client: RpcClient = {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 0,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
+  const client = rpcTestClient(() => rpcOk({ item }))
   const source = { client, sessionId: 'session' }
   const messages = [read, shortened, command]
   function Transcript() {
@@ -217,25 +122,11 @@ it('loads a shortened grouped thought from its own source between two tool rows'
     return createElement(
       MobileNativeChatItemSourceContext.Provider,
       { value: { ...source, messageDetail: detail.detail } },
-      createElement(MobileNativeChatMessage, {
-        message: read,
-        workRun: detail.messages,
-        openReasoning: new Set([nativeChatReasoningDisclosureKey(thought.id)]),
-        onToggleReasoning: vi.fn(),
-        structuredActivityUi: true,
-        activeTurnIsWorking: false
-      })
+      row(read, { workRun: detail.messages, ...openThought() })
     )
   }
-  await act(async () => {
-    renderer = create(createElement(Transcript))
-  })
-  const tree = renderer!
-  act(() =>
-    tree.root
-      .find((node) => String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion)
-      .props.onPress()
-  )
+  const tree = await mountTreeAsync(createElement(Transcript))
+  press(toolRunHeader(tree.root))
   expect(textIn(tree.root)).toContain('Read 1 file and ran 1 command')
   const showFull = tree.root.find(
     (node) =>
@@ -246,13 +137,14 @@ it('loads a shortened grouped thought from its own source between two tool rows'
   await act(async () => {
     showFull.props.onPress()
   })
-  expect(sendRequest).toHaveBeenCalledExactlyOnceWith(
+  expect(client.sendRequest).toHaveBeenCalledExactlyOnceWith(
     'agentSession.item',
     { sessionId: source.sessionId, itemId: thought.id },
     expect.any(Object)
   )
-  const markdown = tree.root.find((node) => String(node.type) === 'MobileMarkdown')
-  expect(markdown.props.content).toBe(fullText)
+  expect(hostNodes(tree.root, 'MobileMarkdown').map((node) => node.props.content)).toEqual([
+    fullText
+  ])
   expect(textIn(tree.root)).not.toContain('Show full message')
   expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Read', 'a.ts', 'pnpm test']))
 })

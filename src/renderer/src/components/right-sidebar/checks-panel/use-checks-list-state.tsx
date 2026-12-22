@@ -15,6 +15,7 @@ import {
   getCheckDetailsKey,
   isFailedCheck
 } from './check-details-model'
+import { toggleSetMember } from '../../../../../shared/set-membership'
 
 export type ChecksListProps = {
   checks: PRCheckDetail[]
@@ -323,15 +324,7 @@ export function useChecksListState({
   const toggleCheckExpanded = useCallback(
     (row: { check: PRCheckDetail; key: string }) => {
       const willExpand = !expandedCheckKeys.has(row.key)
-      setExpandedCheckKeys((current) => {
-        const next = new Set(current)
-        if (next.has(row.key)) {
-          next.delete(row.key)
-        } else {
-          next.add(row.key)
-        }
-        return next
-      })
+      setExpandedCheckKeys((current) => toggleSetMember(current, row.key))
       if (willExpand) {
         requestCheckDetails(row)
       }

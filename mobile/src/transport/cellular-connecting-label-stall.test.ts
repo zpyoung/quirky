@@ -2,28 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connect } from './rpc-client'
 import { classifyConnection, verdictDisplayLabel } from './connection-health'
 
-// Issue #10119 — "mobile client fails to connect over cellular and remains stuck
-// at connecting". Each scenario below is a way a cellular link fails and what the
-// user is shown while it does. On the parent commit ws.onopen reset
-// reconnectAttempt before the E2EE handshake completed and classifyConnection
-// reverted to "Connecting…" on every redial, so no escalation assertion here
-// could pass: the label looped "Connecting…" forever.
+// Each scenario is a way a cellular link fails, and what the user is shown while it does.
 
 vi.mock('./direct-e2ee-framing-policy', () => import('./legacy-direct-framing-test-policy'))
 
-vi.mock('./e2ee', () => ({
-  generateKeyPair: () => ({ publicKey: new Uint8Array(32), secretKey: new Uint8Array(32) }),
-  deriveSharedKey: () => new Uint8Array(32),
-  publicKeyFromBase64: () => new Uint8Array(32),
-  publicKeyToBase64: () => 'client-public-key',
-  encrypt: (plaintext: string) => plaintext,
-  decrypt: (raw: string) => raw,
-  decryptBytes: (bytes: Uint8Array) => bytes
-}))
-
-vi.mock('./mobile-runtime-capability-negotiation', () => ({
-  negotiateMobileRuntimeCapabilities: (args: { onReady: () => void }) => args.onReady()
-}))
+vi.mock('./e2ee', () => import('./prefixed-e2ee.test-fixture'))
+vi.mock(
+  './mobile-runtime-capability-negotiation',
+  () => import('./immediate-capability-negotiation.test-fixture')
+)
 
 type CarrierBehavior =
   // Carrier silently drops the SYN to a LAN/CGNAT destination: the socket sits
@@ -163,8 +150,7 @@ describe('issue #10119 — what a phone shows while it cannot reach the desktop'
     vi.useFakeTimers()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     sockets.length = 0
-    // @ts-expect-error test double for the RN global
-    globalThis.WebSocket = CarrierWebSocket
+    Object.assign(globalThis, { WebSocket: CarrierWebSocket })
   })
 
   afterEach(() => {
@@ -195,17 +181,6 @@ describe('issue #10119 — what a phone shows while it cannot reach the desktop'
     // 15 min); with the tiered delays plus the 90s trickle it stays modest.
     expect(sockets.length).toBeGreaterThanOrEqual(5)
     expect(sockets.length).toBeLessThan(30)
-  })
-
-  it('escalates when the endpoint accepts the socket and then says nothing', () => {
-    carrier = { kind: 'open-then-silent' }
-    const samples = observe('ws://relay.example:443', 900_000)
-
-    expect(Math.max(...samples.map((s) => s.attempts))).toBeGreaterThanOrEqual(12)
-    expect(samples.some((s) => s.label === "Can't reach desktop")).toBe(true)
-
-    const after = labelsAfterFirstEscalation(samples)
-    expect(after.every((s) => s.label !== 'Connecting…')).toBe(true)
   })
 
   it('latches "Can\'t connect" on a blackholed LAN endpoint instead of reverting each dial', () => {
@@ -271,22 +246,38 @@ describe('issue #10119 — what a phone shows while it cannot reach the desktop'
     client.close()
   })
 
-  it('escalates past "Connecting…" while every wedged dial swallows its close event', () => {
-    carrier = { kind: 'wedged-open-then-silent' }
-    const samples = observe('ws://192.168.0.56:6769', 900_000)
+  it.each([
+    {
+      name: 'escalates when the endpoint accepts the socket and then says nothing',
+      behavior: { kind: 'open-then-silent' } as const,
+      endpoint: 'ws://relay.example:443',
+      durationMs: 900_000,
+      minAttempts: 12,
+      escalatedLabel: "Can't reach desktop"
+    },
+    {
+      name: 'escalates past "Connecting…" while every wedged dial swallows its close event',
+      behavior: { kind: 'wedged-open-then-silent' } as const,
+      endpoint: 'ws://192.168.0.56:6769',
+      durationMs: 900_000,
+      minAttempts: 12,
+      escalatedLabel: "Can't reach desktop"
+    },
+    {
+      name: 'contrast: an endpoint that RSTs escalates the same way',
+      behavior: { kind: 'refused' } as const,
+      endpoint: 'ws://192.168.0.56:6769',
+      durationMs: 60_000,
+      minAttempts: 0,
+      escalatedLabel: "Can't connect"
+    }
+  ])('$name', ({ behavior, endpoint, durationMs, minAttempts, escalatedLabel }) => {
+    carrier = behavior
+    const samples = observe(endpoint, durationMs)
 
-    expect(Math.max(...samples.map((s) => s.attempts))).toBeGreaterThanOrEqual(12)
-    expect(samples.some((s) => s.label === "Can't reach desktop")).toBe(true)
+    expect(Math.max(...samples.map((s) => s.attempts))).toBeGreaterThanOrEqual(minAttempts)
+    expect(samples.some((s) => s.label === escalatedLabel)).toBe(true)
 
-    const after = labelsAfterFirstEscalation(samples)
-    expect(after.every((s) => s.label !== 'Connecting…')).toBe(true)
-  })
-
-  it('contrast: an endpoint that RSTs escalates the same way', () => {
-    carrier = { kind: 'refused' }
-    const samples = observe('ws://192.168.0.56:6769', 60_000)
-
-    expect(samples.some((s) => s.label === "Can't connect")).toBe(true)
     const after = labelsAfterFirstEscalation(samples)
     expect(after.every((s) => s.label !== 'Connecting…')).toBe(true)
   })

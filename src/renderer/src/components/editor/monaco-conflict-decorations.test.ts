@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildGitConflictDecorations,
   findGitConflictBlocks,
-  getGitConflictMarkerLineLength,
-  hasGitConflictMarkers
+  getGitConflictMarkerLineLength
 } from './monaco-conflict-decorations'
 
 afterEach(() => {
@@ -124,19 +123,7 @@ describe('buildGitConflictDecorations', () => {
   it('detects incomplete markers without producing bogus ranges', () => {
     const content = ['<<<<<<< HEAD', 'current'].join('\n')
 
-    expect(hasGitConflictMarkers(content)).toBe(true)
     expect(buildGitConflictDecorations(content)).toEqual([])
-  })
-
-  it('stops marker existence scans after the first marker line', () => {
-    const split = vi.spyOn(String.prototype, 'split')
-    const charCodeAt = vi.spyOn(String.prototype, 'charCodeAt')
-    const content = ['<<<<<<< HEAD', 'x'.repeat(100_000)].join('\n')
-
-    expect(hasGitConflictMarkers(content)).toBe(true)
-
-    expect(split).not.toHaveBeenCalled()
-    expect(charCodeAt.mock.calls.length).toBeLessThan(32)
   })
 
   it('builds decorations for large conflict bodies without splitting the full payload', () => {

@@ -106,8 +106,7 @@ export function setLocalWorkspaceSession(
     deleteRemovedTerminalScrollbackSnapshots(
       prior,
       session,
-      context.runtime.terminalScrollbackSnapshotStorage,
-      retainedScrollbackRefs(context.runtime)
+      context.runtime.terminalScrollbackSnapshotStorage
     )
   }
   // Why last: the steps above rebase rows on the stored ones; the groups set the order.
@@ -146,8 +145,7 @@ export function enqueueTerminalScrollbackSnapshotWork(
           await deleteRemovedTerminalScrollbackSnapshotsAsync(
             prior,
             context.runtime.state.workspaceSession,
-            context.runtime.terminalScrollbackSnapshotStorage,
-            retainedScrollbackRefs(context.runtime)
+            context.runtime.terminalScrollbackSnapshotStorage
           )
         }
         return
@@ -166,16 +164,14 @@ export function enqueueTerminalScrollbackSnapshotWork(
         await deleteRemovedTerminalScrollbackSnapshotsAsync(
           migrated,
           current,
-          context.runtime.terminalScrollbackSnapshotStorage,
-          retainedScrollbackRefs(context.runtime)
+          context.runtime.terminalScrollbackSnapshotStorage
         )
       }
       if (current) {
         await deleteRemovedTerminalScrollbackSnapshotsAsync(
           prior,
           current,
-          context.runtime.terminalScrollbackSnapshotStorage,
-          retainedScrollbackRefs(context.runtime)
+          context.runtime.terminalScrollbackSnapshotStorage
         )
       }
     })
@@ -188,12 +184,4 @@ export function enqueueTerminalScrollbackSnapshotWork(
       }
     })
   context.runtime.pendingSnapshotFileWork = work
-}
-
-function retainedScrollbackRefs(runtime: {
-  retainedScrollbackRefsByMigrationId: ReadonlyMap<string, ReadonlySet<string>>
-}): ReadonlySet<string> {
-  return new Set(
-    [...runtime.retainedScrollbackRefsByMigrationId.values()].flatMap((refs) => [...refs])
-  )
 }

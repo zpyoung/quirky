@@ -1,32 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GithubApiRepositoryModule from './github-api-repository'
-import type * as GitHubEnterpriseRepositoryModule from './github-enterprise-repository'
-
-const { clientMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./client-test-mocks')
-  return { clientMocks: moduleMocks.createGitHubClientMocks(), moduleMocks }
-})
-
-vi.mock('./gh-utils', () => moduleMocks.ghUtilsModuleMock(clientMocks))
-vi.mock('../git/runner', () => moduleMocks.gitRunnerModuleMock(clientMocks))
-vi.mock('../git/local-git-object-quarantine', () =>
-  moduleMocks.localGitObjectQuarantineModuleMock()
-)
-vi.mock('./local-git-config-signature', () =>
-  moduleMocks.localGitConfigSignatureModuleMock(clientMocks)
-)
-vi.mock('./github-enterprise-repository', async (importOriginal) =>
-  moduleMocks.githubEnterpriseRepositoryModuleMock(
-    await importOriginal<typeof GitHubEnterpriseRepositoryModule>()
-  )
-)
-vi.mock('./rate-limit', () => moduleMocks.rateLimitModuleMock(clientMocks))
-vi.mock('./github-api-repository', async (importOriginal) =>
-  moduleMocks.githubApiRepositoryModuleMock(
-    clientMocks,
-    await importOriginal<typeof GithubApiRepositoryModule>()
-  )
-)
+import {
+  githubMocks,
+  reply,
+  viewPR,
+  restPull,
+  prViewArgs,
+  QUIRKY,
+  QUIRKY_DOTCOM,
+  promptDisabled,
+  ACME
+} from './github-client-fixture'
 
 import { getPRForBranch } from './client/lookup/get-pr-for-branch'
 import { getWorkItemByOwnerRepo } from './client/fetch/get-work-item'
@@ -45,19 +28,39 @@ const {
   rateLimitGuardMock,
   noteRateLimitSpendMock,
   acquireMock
-} = clientMocks
+} = githubMocks
+
+const quirkyPR = (overrides: Record<string, unknown> = {}) =>
+  viewPR(7, { url: 'https://github.com/stablyai/quirky/pull/7', ...overrides })
+const APPROVED = { reviewDecision: 'APPROVED', mergeStateStatus: 'CLEAN', autoMergeRequest: null }
+const repositoryReply = (repository: Record<string, unknown>) => reply({ data: { repository } })
+const EMPTY = { stdout: '', stderr: '' }
+
+/** The stack probe and identity read that precede every auto-merge mutation. */
+const primeAutoMergeIdentity = (extra: Record<string, unknown> = {}) =>
+  ghExecFileAsyncMock
+    .mockResolvedValueOnce(reply({ stack: null }))
+    .mockResolvedValueOnce(reply({ id: 'PR_kwDO123', headRefOid: 'head-oid', ...extra }))
+const enableAutoMerge = (prNumber = 7) =>
+  setPRAutoMerge('/repo-root', prNumber, true, 'squash', undefined, QUIRKY_DOTCOM)
+const squashMerge = (repo: typeof QUIRKY | typeof QUIRKY_DOTCOM = QUIRKY_DOTCOM) =>
+  mergePR('/repo-root', 7, 'squash', undefined, repo)
+const graphqlCallsMade = () =>
+  ghExecFileAsyncMock.mock.calls.filter(([args]) => args.includes('graphql'))
+const someArgIncludes = (text: string) =>
+  ghExecFileAsyncMock.mock.calls.some(([args]) => args.some((arg: string) => arg.includes(text)))
 
 describe('GitHub GraphQL rate-limit guard', () => {
   beforeEach(() => {
-    resetGraphQLRateLimitGuardMocks(clientMocks)
+    resetGraphQLRateLimitGuardMocks(githubMocks)
   })
 
   afterEach(() => vi.restoreAllMocks())
 
   it('uses explicit PR repo for merge and title mutations', async () => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      .mockResolvedValueOnce(
+        reply({
           number: 7,
           title: 'PR',
           state: 'open',
@@ -65,37 +68,15 @@ describe('GitHub GraphQL rate-limit guard', () => {
           base: { ref: 'main', sha: 'base-oid' },
           stack: null
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 7,
-          title: 'PR',
-          state: 'OPEN',
-          url: 'https://github.com/stablyai/quirky/pull/7',
-          statusCheckRollup: [],
-          updatedAt: '2026-04-01T00:00:00Z',
-          isDraft: false,
-          mergeable: 'MERGEABLE',
-          baseRefName: 'main',
-          baseRefOid: 'base-oid',
-          headRefOid: 'head-oid'
-        })
-      })
-      .mockResolvedValue({ stdout: '', stderr: '' })
+      )
+      .mockResolvedValueOnce(reply(quirkyPR()))
+      .mockResolvedValue(EMPTY)
 
+    await expect(squashMerge()).resolves.toEqual({
+      ok: true
+    })
     await expect(
-      mergePR('/repo-root', 7, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: true })
-    await expect(
-      updatePRTitle('/repo-root', 7, '  New title @literal  ', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
+      updatePRTitle('/repo-root', 7, '  New title @literal  ', undefined, QUIRKY_DOTCOM)
     ).resolves.toBe(true)
 
     expect(getOwnerRepoMock).not.toHaveBeenCalled()
@@ -107,27 +88,14 @@ describe('GitHub GraphQL rate-limit guard', () => {
         host: 'github.com'
       }
     )
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      2,
-      [
-        'pr',
-        'view',
-        '7',
-        '--repo',
-        'stablyai/quirky',
-        '--json',
-        'number,title,state,url,statusCheckRollup,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,author'
-      ],
-      { cwd: '/repo-root', host: 'github.com' }
-    )
+    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(2, prViewArgs(7, 'stablyai/quirky'), {
+      cwd: '/repo-root',
+      host: 'github.com'
+    })
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       3,
       ['pr', 'merge', '7', '--squash', '--repo', 'stablyai/quirky'],
-      expect.objectContaining({
-        cwd: '/repo-root',
-        env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' }),
-        host: 'github.com'
-      })
+      promptDisabled({ cwd: '/repo-root', host: 'github.com' })
     )
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       4,
@@ -144,26 +112,13 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('sets and disables PR auto-merge with explicit PR repos and SSH context', async () => {
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ id: 'PR_kwDO123', headRefOid: 'head-oid' })
-      })
-      .mockResolvedValue({ stdout: '', stderr: '' })
+    primeAutoMergeIdentity().mockResolvedValue(EMPTY)
 
     await expect(
-      setPRAutoMerge('/remote/repo-root', 7, true, 'squash', 'ssh-1', {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
+      setPRAutoMerge('/remote/repo-root', 7, true, 'squash', 'ssh-1', QUIRKY_DOTCOM)
     ).resolves.toEqual({ ok: true })
     await expect(
-      setPRAutoMerge('/remote/repo-root', 7, false, 'squash', 'ssh-1', {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
+      setPRAutoMerge('/remote/repo-root', 7, false, 'squash', 'ssh-1', QUIRKY_DOTCOM)
     ).resolves.toEqual({ ok: true })
 
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
@@ -190,43 +145,22 @@ describe('GitHub GraphQL rate-limit guard', () => {
         '-f',
         'expectedHeadOid=head-oid'
       ]),
-      expect.objectContaining({
-        env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' }),
-        host: 'github.com'
-      })
+      promptDisabled({ host: 'github.com' })
     )
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       4,
       ['pr', 'merge', '7', '--disable-auto', '--repo', 'stablyai/quirky'],
-      expect.objectContaining({
-        env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' }),
-        host: 'github.com'
-      })
+      promptDisabled({ host: 'github.com' })
     )
     expect(ghExecFileAsyncMock.mock.calls[0]?.[1]).not.toHaveProperty('cwd')
   })
 
   it('enables auto-merge without invoking the direct merge command', async () => {
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ id: 'PR_kwDO123', headRefOid: 'head-oid' })
-      })
-      .mockResolvedValue({ stdout: '', stderr: '' })
+    primeAutoMergeIdentity().mockResolvedValue(EMPTY)
 
-    await expect(
-      setPRAutoMerge('/repo-root', 7, true, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: true })
+    await expect(enableAutoMerge()).resolves.toEqual({ ok: true })
 
-    expect(
-      ghExecFileAsyncMock.mock.calls.some((call) =>
-        (call[0] as string[]).some((arg) => arg.includes('enablePullRequestAutoMerge'))
-      )
-    ).toBe(true)
+    expect(someArgIncludes('enablePullRequestAutoMerge')).toBe(true)
     expect(
       ghExecFileAsyncMock.mock.calls.some(
         (call) =>
@@ -236,75 +170,41 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('rejects auto-merge for GitHub-registered stacks', async () => {
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply({
         number: 202,
         title: 'Stack API',
         state: 'open',
         head: { ref: 'stack/api', sha: 'head-oid' },
         base: { ref: 'stack/models', sha: 'models-sha' },
-        stack: {
-          number: 51,
-          position: 2,
-          size: 2,
-          base: { ref: 'main', sha: 'main-sha' }
-        }
+        stack: { number: 51, position: 2, size: 2, base: { ref: 'main', sha: 'main-sha' } }
       })
-    })
+    )
 
-    await expect(
-      setPRAutoMerge('/repo-root', 202, true, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({
+    await expect(enableAutoMerge(202)).resolves.toEqual({
       ok: false,
       error: 'GitHub does not support auto-merge for stacked pull requests.'
     })
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
-  it('translates the GitHub clean-status rejection into an actionable message', async () => {
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ id: 'PR_kwDO123', headRefOid: 'head-oid' })
-      })
-      .mockRejectedValueOnce(new Error('GraphQL: Pull request is in clean status'))
-
-    await expect(
-      setPRAutoMerge('/repo-root', 7, true, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({
-      ok: false,
+  const unstable =
+    'gh: Pull request Pull request is in unstable status (enablePullRequestAutoMerge)'
+  it.each([
+    {
+      name: 'translates the GitHub clean-status rejection into an actionable message',
+      rejection: 'GraphQL: Pull request is in clean status',
       error: 'This pull request can already be merged. Use Merge instead of auto-merge.'
-    })
-  })
+    },
+    {
+      name: 'preserves a provider rejection when eligibility changes before enabling auto-merge',
+      rejection: unstable,
+      error: `Failed to enable auto-merge for pull request: ${unstable}`
+    }
+  ])('$name', async ({ rejection, error }) => {
+    primeAutoMergeIdentity().mockRejectedValueOnce(new Error(rejection))
 
-  it('preserves a provider rejection when eligibility changes before enabling auto-merge', async () => {
-    const providerError =
-      'gh: Pull request Pull request is in unstable status (enablePullRequestAutoMerge)'
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ id: 'PR_kwDO123', headRefOid: 'head-oid' })
-      })
-      .mockRejectedValueOnce(new Error(providerError))
-
-    await expect(
-      setPRAutoMerge('/repo-root', 7, true, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({
-      ok: false,
-      error: `Failed to enable auto-merge for pull request: ${providerError}`
-    })
+    await expect(enableAutoMerge()).resolves.toEqual({ ok: false, error })
     expect(
       ghExecFileAsyncMock.mock.calls.some(([args]) => args[0] === 'pr' && args[1] === 'merge')
     ).toBe(false)
@@ -313,11 +213,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
   it('names a failed disable-auto-merge operation', async () => {
     ghExecFileAsyncMock.mockRejectedValueOnce(new Error('gh: pull request is already closed'))
     await expect(
-      setPRAutoMerge('/repo-root', 7, false, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
+      setPRAutoMerge('/repo-root', 7, false, 'squash', undefined, QUIRKY_DOTCOM)
     ).resolves.toEqual({
       ok: false,
       error: 'Failed to disable auto-merge for pull request: gh: pull request is already closed'
@@ -325,35 +221,25 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('preserves REST merge eligibility and an existing auto-merge request in PR details', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValue(QUIRKY)
     ghExecFileAsyncMock
       .mockRejectedValueOnce(new Error('GraphQL unavailable'))
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 7,
-          title: 'PR',
-          state: 'open',
-          html_url: 'https://github.com/stablyai/quirky/pull/7',
-          mergeable: true,
-          mergeable_state: 'blocked',
-          auto_merge: { enabled_by: { login: 'octocat' }, merge_method: 'squash' },
-          head: { ref: 'feature', sha: 'head-oid' },
-          base: { ref: 'main' }
-        })
-      })
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ reviewRequests: [], latestReviews: [] }) })
+      .mockResolvedValueOnce(
+        reply(
+          restPull(7, {
+            html_url: 'https://github.com/stablyai/quirky/pull/7',
+            mergeable: true,
+            mergeable_state: 'blocked',
+            auto_merge: { enabled_by: { login: 'octocat' }, merge_method: 'squash' },
+            head: { ref: 'feature', sha: 'head-oid' },
+            base: { ref: 'main' }
+          })
+        )
+      )
+      .mockResolvedValueOnce(reply({ reviewRequests: [], latestReviews: [] }))
 
     await expect(
-      getWorkItemByOwnerRepo(
-        '/repo-root',
-        {
-          owner: 'stablyai',
-          repo: 'quirky',
-          host: 'github.com'
-        },
-        7,
-        'pr'
-      )
+      getWorkItemByOwnerRepo('/repo-root', QUIRKY_DOTCOM, 7, 'pr')
     ).resolves.toMatchObject({
       state: 'open',
       mergeable: 'MERGEABLE',
@@ -363,23 +249,11 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('uses the queue-aware gh merge path when the base branch has a merge queue', async () => {
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ id: 'PR_kwDO123', headRefOid: 'head-oid', baseRefName: 'main' })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ data: { repository: { mergeQueue: { id: 'MQ_kw' } } } })
-      })
-      .mockResolvedValue({ stdout: '', stderr: '' })
+    primeAutoMergeIdentity({ baseRefName: 'main' })
+      .mockResolvedValueOnce(repositoryReply({ mergeQueue: { id: 'MQ_kw' } }))
+      .mockResolvedValue(EMPTY)
 
-    await expect(
-      setPRAutoMerge('/repo-root', 7, true, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: true })
+    await expect(enableAutoMerge()).resolves.toEqual({ ok: true })
 
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       3,
@@ -389,39 +263,19 @@ describe('GitHub GraphQL rate-limit guard', () => {
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       4,
       ['pr', 'merge', '7', '--auto', '--squash', '--repo', 'stablyai/quirky'],
-      expect.objectContaining({
-        cwd: '/repo-root',
-        env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' }),
-        host: 'github.com'
-      })
+      promptDisabled({ cwd: '/repo-root', host: 'github.com' })
     )
-    expect(
-      ghExecFileAsyncMock.mock.calls.some((call) =>
-        (call[0] as string[]).some((arg) => arg.includes('enablePullRequestAutoMerge'))
-      )
-    ).toBe(false)
+    expect(someArgIncludes('enablePullRequestAutoMerge')).toBe(false)
   })
 
   it('enqueues instead of gh pr merge --auto when a required merge queue disallows auto-merge', async () => {
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ id: 'PR_kwDO123', headRefOid: 'head-oid', baseRefName: 'main' })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          data: { repository: { mergeQueue: { id: 'MQ_kw' }, autoMergeAllowed: false } }
-        })
-      })
-      .mockResolvedValue({ stdout: '', stderr: '' })
+    primeAutoMergeIdentity({ baseRefName: 'main' })
+      .mockResolvedValueOnce(
+        repositoryReply({ mergeQueue: { id: 'MQ_kw' }, autoMergeAllowed: false })
+      )
+      .mockResolvedValue(EMPTY)
 
-    await expect(
-      setPRAutoMerge('/repo-root', 7, true, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: true })
+    await expect(enableAutoMerge()).resolves.toEqual({ ok: true })
 
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(4)
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
@@ -436,43 +290,16 @@ describe('GitHub GraphQL rate-limit guard', () => {
         '-f',
         'expectedHeadOid=head-oid'
       ],
-      expect.objectContaining({
-        cwd: '/repo-root',
-        env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' }),
-        host: 'github.com'
-      })
+      promptDisabled({ cwd: '/repo-root', host: 'github.com' })
     )
   })
 
   it('blocks direct merge when GitHub reports required approval', async () => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 7,
-          title: 'PR',
-          state: 'OPEN',
-          url: 'https://github.com/stablyai/quirky/pull/7',
-          statusCheckRollup: [],
-          updatedAt: '2026-04-01T00:00:00Z',
-          isDraft: false,
-          mergeable: 'MERGEABLE',
-          reviewDecision: 'REVIEW_REQUIRED',
-          mergeStateStatus: 'CLEAN',
-          autoMergeRequest: null,
-          baseRefName: 'main',
-          baseRefOid: 'base-oid',
-          headRefOid: 'head-oid'
-        })
-      })
+      .mockResolvedValueOnce(reply({ stack: null }))
+      .mockResolvedValueOnce(reply(quirkyPR({ ...APPROVED, reviewDecision: 'REVIEW_REQUIRED' })))
 
-    await expect(
-      mergePR('/repo-root', 7, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({
+    await expect(squashMerge()).resolves.toEqual({
       ok: false,
       error: 'This pull request requires review approval before it can be merged.'
     })
@@ -482,49 +309,24 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('detects merge queues once per base branch and blocks direct merges', async () => {
-    const prView = {
-      number: 7,
-      title: 'PR',
-      state: 'OPEN',
-      url: 'https://github.com/stablyai/quirky/pull/7',
-      statusCheckRollup: [],
-      updatedAt: '2026-04-01T00:00:00Z',
-      isDraft: false,
-      mergeable: 'MERGEABLE',
-      reviewDecision: 'APPROVED',
-      mergeStateStatus: 'CLEAN',
-      autoMergeRequest: null,
-      baseRefName: 'true',
-      baseRefOid: 'base-oid',
-      headRefOid: 'head-oid'
-    }
+    const prView = quirkyPR({ ...APPROVED, baseRefName: 'true' })
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({ stdout: JSON.stringify(prView) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ data: { repository: { mergeQueue: { id: 'MQ_kw' } } } })
-      })
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({ stdout: JSON.stringify(prView) })
+      .mockResolvedValueOnce(reply({ stack: null }))
+      .mockResolvedValueOnce(reply(prView))
+      .mockResolvedValueOnce(repositoryReply({ mergeQueue: { id: 'MQ_kw' } }))
+      .mockResolvedValueOnce(reply({ stack: null }))
+      .mockResolvedValueOnce(reply(prView))
 
-    await expect(
-      mergePR('/repo-root', 7, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({
+    await expect(squashMerge()).resolves.toEqual({
       ok: false,
       error:
         'This pull request must be merged through GitHub merge queue. Use Merge when ready instead.'
     })
-    await expect(
-      mergePR('/repo-root', 7, 'squash', undefined, { owner: 'stablyai', repo: 'quirky' })
-    ).resolves.toMatchObject({ ok: false })
+    await expect(squashMerge(QUIRKY)).resolves.toMatchObject({
+      ok: false
+    })
 
-    expect(
-      ghExecFileAsyncMock.mock.calls.filter((call) => call[0].includes('graphql'))
-    ).toHaveLength(1)
+    expect(graphqlCallsMade()).toHaveLength(1)
     expect(ghExecFileAsyncMock.mock.calls[2]?.[0]).toEqual(
       expect.arrayContaining(['-f', 'owner=stablyai', '-f', 'repo=quirky', '-f', 'branch=true'])
     )
@@ -532,28 +334,13 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('caches unknown merge queue probes after GraphQL failures', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
-    const prView = {
-      number: 7,
-      title: 'PR',
-      state: 'OPEN',
-      url: 'https://github.com/stablyai/quirky/pull/7',
-      statusCheckRollup: [],
-      updatedAt: '2026-04-01T00:00:00Z',
-      isDraft: false,
-      mergeable: 'MERGEABLE',
-      reviewDecision: 'APPROVED',
-      mergeStateStatus: 'CLEAN',
-      autoMergeRequest: null,
-      baseRefName: 'main',
-      baseRefOid: 'base-oid',
-      headRefOid: 'head-oid'
-    }
+    getOwnerRepoMock.mockResolvedValue(QUIRKY)
+    const prView = quirkyPR(APPROVED)
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify(prView) })
+      .mockResolvedValueOnce(reply(prView))
       .mockRejectedValueOnce(new Error('network is down'))
       .mockResolvedValueOnce({ stdout: '{}' })
-      .mockResolvedValueOnce({ stdout: JSON.stringify(prView) })
+      .mockResolvedValueOnce(reply(prView))
       .mockResolvedValueOnce({ stdout: '{}' })
 
     await expect(getPRForBranch('/repo-root', 'feature/test', 7)).resolves.toMatchObject({
@@ -563,78 +350,48 @@ describe('GitHub GraphQL rate-limit guard', () => {
       mergeQueueRequired: null
     })
 
-    expect(
-      ghExecFileAsyncMock.mock.calls.filter((call) => call[0].includes('graphql'))
-    ).toHaveLength(1)
+    expect(graphqlCallsMade()).toHaveLength(1)
   })
 
   it('reuses repository metadata between PR details and sidebar refreshes', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
-    const prView = {
-      number: 7,
-      title: 'PR',
-      state: 'OPEN',
-      url: 'https://github.com/stablyai/quirky/pull/7',
-      statusCheckRollup: [],
-      updatedAt: '2026-04-01T00:00:00Z',
-      isDraft: false,
-      mergeable: 'MERGEABLE',
-      reviewDecision: 'APPROVED',
-      mergeStateStatus: 'CLEAN',
-      autoMergeRequest: null,
-      baseRefName: 'main',
-      headRefOid: 'head-oid'
-    }
+    getOwnerRepoMock.mockResolvedValue(QUIRKY)
+    const prView = quirkyPR(APPROVED)
     ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
       if (args.includes('graphql')) {
-        return {
-          stdout: JSON.stringify({
-            data: { repository: { autoMergeAllowed: true, mergeQueue: { id: 'queue-id' } } }
-          })
-        }
+        return reply({
+          data: { repository: { autoMergeAllowed: true, mergeQueue: { id: 'queue-id' } } }
+        })
       }
-      return { stdout: JSON.stringify(args[0] === 'pr' ? prView : { stack: null }) }
+      return reply(args[0] === 'pr' ? prView : { stack: null })
     })
 
-    await expect(
-      getWorkItemByOwnerRepo('/repo-root', { owner: 'stablyai', repo: 'quirky' }, 7, 'pr')
-    ).resolves.toMatchObject({ mergeQueueRequired: true, autoMergeAllowed: true })
+    await expect(getWorkItemByOwnerRepo('/repo-root', QUIRKY, 7, 'pr')).resolves.toMatchObject({
+      mergeQueueRequired: true,
+      autoMergeAllowed: true
+    })
     await expect(getPRForBranch('/repo-root', 'feature/test', 7)).resolves.toMatchObject({
       mergeQueueRequired: true,
       autoMergeAllowed: true
     })
 
-    expect(
-      ghExecFileAsyncMock.mock.calls.filter(([args]) => args.includes('graphql'))
-    ).toHaveLength(1)
+    expect(graphqlCallsMade()).toHaveLength(1)
   })
 
   it('bounds merge metadata cache entries across many base branches', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValue(QUIRKY)
     let prViewCount = 0
     ghExecFileAsyncMock.mockImplementation(async (args) => {
       if (args.includes('graphql')) {
-        return { stdout: JSON.stringify({ data: { repository: { mergeQueue: null } } }) }
+        return repositoryReply({ mergeQueue: null })
       }
       prViewCount += 1
-      return {
-        stdout: JSON.stringify({
-          number: prViewCount,
-          title: 'PR',
-          state: 'OPEN',
+      return reply(
+        viewPR(prViewCount, {
+          ...APPROVED,
           url: `https://github.com/stablyai/quirky/pull/${prViewCount}`,
-          statusCheckRollup: [],
-          updatedAt: '2026-04-01T00:00:00Z',
-          isDraft: false,
-          mergeable: 'MERGEABLE',
-          reviewDecision: 'APPROVED',
-          mergeStateStatus: 'CLEAN',
-          autoMergeRequest: null,
-          baseRefName: `base-${prViewCount}`,
-          baseRefOid: 'base-oid',
-          headRefOid: 'head-oid'
+          baseRefName: `base-${prViewCount}`
         })
-      }
+      )
     })
 
     for (let i = 0; i < 260; i++) {
@@ -645,66 +402,36 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('isolates merge metadata for the same slug on different GitHub hosts', async () => {
+    const dotComRepo = { ...ACME, host: 'github.com' }
+    const enterpriseRepo = { ...ACME, host: 'github.acme-corp.com' }
     resolvePRRepositoryCandidatesMock.mockResolvedValue({
-      candidates: [
-        { owner: 'acme', repo: 'widgets', host: 'github.com' },
-        { owner: 'acme', repo: 'widgets', host: 'github.acme-corp.com' }
-      ],
-      headRepo: { owner: 'acme', repo: 'widgets', host: 'github.com' }
+      candidates: [dotComRepo, enterpriseRepo],
+      headRepo: dotComRepo
     })
-    const prView = {
-      number: 7,
-      title: 'PR',
-      state: 'OPEN',
-      url: 'https://github.com/acme/widgets/pull/7',
-      statusCheckRollup: [],
-      updatedAt: '2026-07-16T00:00:00Z',
-      isDraft: false,
-      mergeable: 'MERGEABLE',
-      baseRefName: 'main',
-      headRefOid: 'head-oid'
-    }
+    const prView = viewPR(7)
     ghExecFileAsyncMock.mockImplementation(async (args, options) => {
       if (args.includes('graphql')) {
         const enterprise = options?.host === 'github.acme-corp.com'
-        return {
-          stdout: JSON.stringify({
-            data: {
-              repository: {
-                mergeQueue: null,
-                autoMergeAllowed: !enterprise
-              }
-            }
-          })
-        }
+        return repositoryReply({ mergeQueue: null, autoMergeAllowed: !enterprise })
       }
-      return { stdout: JSON.stringify(prView) }
+      return reply(prView)
     })
 
-    const githubDotCom = await getWorkItemByOwnerRepo(
-      '/repo-root',
-      { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      7,
-      'pr'
-    )
-    const enterprise = await getWorkItemByOwnerRepo(
-      '/repo-root',
-      { owner: 'acme', repo: 'widgets', host: 'github.acme-corp.com' },
-      7,
-      'pr'
-    )
+    const githubDotCom = await getWorkItemByOwnerRepo('/repo-root', dotComRepo, 7, 'pr')
+    const enterprise = await getWorkItemByOwnerRepo('/repo-root', enterpriseRepo, 7, 'pr')
 
     expect(githubDotCom?.autoMergeAllowed).toBe(true)
     expect(enterprise?.autoMergeAllowed).toBe(false)
-    const graphqlCalls = ghExecFileAsyncMock.mock.calls.filter(([args]) => args.includes('graphql'))
-    expect(graphqlCalls).toHaveLength(2)
-    expect(graphqlCalls[1]?.[1]).toEqual(expect.objectContaining({ host: 'github.acme-corp.com' }))
+    expect(graphqlCallsMade()).toHaveLength(2)
+    expect(graphqlCallsMade()[1]?.[1]).toEqual(
+      expect.objectContaining({ host: 'github.acme-corp.com' })
+    )
   })
 
   it('rejects explicit work-item lookups outside configured repository candidates', async () => {
     resolvePRRepositoryCandidatesMock.mockResolvedValueOnce({
-      candidates: [{ owner: 'acme', repo: 'widgets', host: 'github.com' }],
-      headRepo: { owner: 'acme', repo: 'widgets', host: 'github.com' }
+      candidates: [{ ...ACME, host: 'github.com' }],
+      headRepo: { ...ACME, host: 'github.com' }
     })
 
     await expect(
@@ -722,22 +449,8 @@ describe('GitHub GraphQL rate-limit guard', () => {
 
   it('returns conflicting file details instead of running gh merge when PR is dirty', async () => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 7,
-          title: 'PR',
-          state: 'OPEN',
-          url: 'https://github.com/stablyai/quirky/pull/7',
-          statusCheckRollup: [],
-          updatedAt: '2026-04-01T00:00:00Z',
-          isDraft: false,
-          mergeable: 'CONFLICTING',
-          baseRefName: 'main',
-          baseRefOid: 'base-oid',
-          headRefOid: 'head-oid'
-        })
-      })
+      .mockResolvedValueOnce(reply({ stack: null }))
+      .mockResolvedValueOnce(reply(quirkyPR({ mergeable: 'CONFLICTING' })))
     gitExecFileAsyncMock
       .mockResolvedValueOnce({ stdout: '/repo-root/.git\n' })
       .mockResolvedValueOnce({ stdout: '' })
@@ -746,13 +459,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
       .mockResolvedValueOnce({ stdout: '3\n' })
       .mockResolvedValueOnce({ stdout: 'result-tree-oid\u0000src/conflict.ts\u0000' })
 
-    await expect(
-      mergePR('/repo-root', 7, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({
+    await expect(squashMerge()).resolves.toEqual({
       ok: false,
       error:
         'This pull request has merge conflicts and cannot be merged yet.\n' +
@@ -766,39 +473,19 @@ describe('GitHub GraphQL rate-limit guard', () => {
 
   it('does not run merge conflict preflight for SSH-backed repos', async () => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ stack: null }) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 7,
-          title: 'PR',
-          state: 'OPEN',
-          url: 'https://github.com/stablyai/quirky/pull/7',
-          statusCheckRollup: [],
-          updatedAt: '2026-04-01T00:00:00Z',
-          isDraft: false,
-          mergeable: 'CONFLICTING',
-          baseRefName: 'main',
-          baseRefOid: 'base-oid',
-          headRefOid: 'head-oid'
-        })
-      })
-      .mockResolvedValueOnce({ stdout: '', stderr: '' })
+      .mockResolvedValueOnce(reply({ stack: null }))
+      .mockResolvedValueOnce(reply(quirkyPR({ mergeable: 'CONFLICTING' })))
+      .mockResolvedValueOnce(EMPTY)
 
     await expect(
-      mergePR('/remote/repo-root', 7, 'squash', 'ssh-1', {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
+      mergePR('/remote/repo-root', 7, 'squash', 'ssh-1', QUIRKY_DOTCOM)
     ).resolves.toEqual({ ok: true })
 
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(3)
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       3,
       ['pr', 'merge', '7', '--squash', '--repo', 'stablyai/quirky'],
-      expect.objectContaining({
-        env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' })
-      })
+      promptDisabled()
     )
     expect(ghExecFileAsyncMock.mock.calls[0]?.[1]).not.toHaveProperty('cwd')
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()

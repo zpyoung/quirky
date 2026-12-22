@@ -1,36 +1,16 @@
-import { createElement, useRef } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act, useRef } from 'react'
 import { describe, expect, it, vi, type Mock } from 'vitest'
-// Why: react-native is Flow source vitest will not parse; haptics reaches expo-haptics through it.
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios },
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('expo-router', () => ({
-  useRouter: () => ({
-    back: () => undefined,
-    push: () => undefined,
-    replace: () => undefined,
-    navigate: () => undefined,
-    dismissTo: () => undefined,
-    prefetch: () => undefined,
-    canGoBack: () => false,
-    setParams: () => undefined
-  })
-}))
-vi.mock('../platform/haptics', () => ({
-  triggerSuccess: () => undefined,
-  triggerError: () => undefined,
-  triggerSelection: () => undefined,
-  triggerWarning: () => undefined,
-  triggerImpact: () => undefined
-}))
-
-import { useRouteHandoff } from '../navigation/route-handoff'
 import { GIT_STAGE_WORKTREE_SCOPE_UNSUPPORTED_MESSAGE } from '../../../src/shared/git-stage-worktree-scope'
+import { useRouteHandoff } from '../navigation/route-handoff'
+import { mountHookAsync } from '../test-support/mounted-react'
 import { gitStatusHostPayloadSchema } from './git-status-reply-schema'
 import type { MobileGitStatusResult } from './mobile-git-status'
+import { idleRunnerParams } from './mobile-source-control-runners.test-fixture'
 import { useMobileSourceControlRunners } from './use-mobile-source-control-runners'
+
+vi.mock('expo-router', async () =>
+  (await import('./mobile-source-control-runners.test-fixture')).inertExpoRouter()
+)
 
 /** The capped first rows `git.status` returned; the host has thousands more it did not list. */
 const LISTED = ['src/a.ts', 'src/b.ts']
@@ -54,57 +34,26 @@ function asSendGitRequest(recorder: Mock<SendGitCall>): SendGitRequest {
   }
 }
 
-async function runStageAll(
-  status: MobileGitStatusResult,
-  recorder: Mock<SendGitCall>
-): Promise<{ setActionError: ReturnType<typeof vi.fn> }> {
-  const sendGitRequest = asSendGitRequest(recorder)
+async function runStageAll(status: MobileGitStatusResult, recorder: Mock<SendGitCall>) {
   const setActionError = vi.fn()
-  const captured: { stageAll: (() => Promise<void>) | null } = { stageAll: null }
-  function Probe(): null {
+  const hook = await mountHookAsync(() => {
     const router = useRouteHandoff()
     const mountedRef = useRef(true)
     const busyActionRef = useRef<string | null>(null)
-    captured.stageAll = useMobileSourceControlRunners({
+    return useMobileSourceControlRunners({
+      ...idleRunnerParams(),
       client: null,
-      hostId: 'host-a',
-      worktreeId: 'wt-1',
       status,
-      branchLabel: 'main',
-      commitMessage: '',
-      stagedEntries: [],
-      generatingMessage: false,
       stageablePaths: LISTED,
-      unstageablePaths: [],
       router,
-      sendGitRequest,
-      sendCommitRequest: vi.fn(),
-      runGitSyncSteps: vi.fn(),
-      loadStatus: vi.fn().mockResolvedValue(true),
+      sendGitRequest: asSendGitRequest(recorder),
       mountedRef,
       busyActionRef,
-      setBusyAction: vi.fn(),
-      setActionError,
-      setCommitMessage: vi.fn(),
-      setGeneratingMessage: vi.fn(),
-      setShowActionSheet: vi.fn(),
-      setLocalBranches: vi.fn(),
-      setShowBranchPicker: vi.fn(),
-      setCreatedPrUrl: vi.fn(),
-      setCreatedPrWarning: vi.fn(),
-      recordCommitFailure: vi.fn()
-    }).stageAll
-    return null
-  }
+      setActionError
+    })
+  }, undefined)
   await act(async () => {
-    create(createElement(Probe))
-  })
-  const run = captured.stageAll
-  if (!run) {
-    throw new Error('the runners hook never rendered')
-  }
-  await act(async () => {
-    await run()
+    await hook.current.stageAll()
   })
   return { setActionError }
 }

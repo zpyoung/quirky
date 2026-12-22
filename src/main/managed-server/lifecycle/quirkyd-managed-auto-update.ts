@@ -17,7 +17,7 @@ import {
   QuirkydArtifactsUnavailableError,
   QuirkydHostUnsupportedError
 } from '../../quirkyd/quirkyd-host-unavailable'
-import { findIncompleteManagedQuirkydMigration } from './quirkyd-managed-migration-status'
+import { hasIncompleteManagedQuirkydMigration } from './quirkyd-managed-migration-status'
 import { QUIRKYD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/quirkyd-activation-fence-hold'
 import { resolveLinkedQuirkydContext } from './quirkyd-managed-runtime-context'
 import {
@@ -138,8 +138,8 @@ export function autoUpdateManagedQuirkydEnvironment(
   }
 ): Promise<ManagedQuirkydAutoUpdateOutcome> {
   return withManagedQuirkydLifecycle(userDataPath, args.environmentId, async (managed) => {
-    // Why: a restart mid-migration would race the staging the cutover journal is driving.
-    if (findIncompleteManagedQuirkydMigration(userDataPath, managed.environment.id)) {
+    // Why: an update would drop the migration RPCs the version that must finish the move calls.
+    if (hasIncompleteManagedQuirkydMigration(userDataPath, managed.environment.id)) {
       return { outcome: 'skipped', reason: 'migrating' }
     }
     const context = await resolveLinkedQuirkydContext(managed.environment, managed.deployment)

@@ -1,6 +1,7 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import type { KnownAppUpdate } from '../storage/app-update-preferences'
 import type { BlockedVerdict } from './ProtocolBlockScreen'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
@@ -19,14 +20,12 @@ const wallUpdate = vi.hoisted(() => {
 // The release the installed app's update check found; the real hook imports the checker module.
 vi.mock('../app-update/use-wall-app-update', () => ({ useWallAppUpdate: () => wallUpdate.current }))
 
-vi.mock('react-native', () => ({
-  Linking: { openURL: nativeTestState.openUrl },
-  Platform: nativeTestState.platform,
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Linking: { openURL: nativeTestState.openUrl },
+    Platform: nativeTestState.platform
+  })
+)
 
 vi.mock('expo-router', () => ({
   router: { replace: vi.fn() },
@@ -36,41 +35,35 @@ vi.mock('expo-router', () => ({
 }))
 
 const RELEASES_URL = 'https://github.com/zpyoung/quirky/releases'
+const DESKTOP_TOO_OLD =
+  'This paired desktop app is too old for your current Quirky Mobile app. Update Quirky on your computer, then try this host again.'
 
-let renderer: ReactTestRenderer | null = null
+let renderer: ReactTestRenderer
 
 function render(verdict: BlockedVerdict, mobileUpdate: KnownAppUpdate | null = null): string {
   wallUpdate.current = mobileUpdate
-  act(() => {
-    renderer = create(createElement(ProtocolBlockScreen, { verdict }))
-  })
-  return JSON.stringify(renderer?.toJSON())
+  renderer = mountTree(createElement(ProtocolBlockScreen, { verdict }))
+  return JSON.stringify(renderer.toJSON())
 }
 
-/** The mocked host components are plain strings, which `ElementType` does not admit. */
-function isMockedHostElement(type: unknown, name: string): boolean {
-  return type === name
-}
-
-function pressableCount(): number {
-  return renderer?.root.findAll((node) => isMockedHostElement(node.type, 'Pressable')).length ?? 0
-}
+const pressables = () => renderer.root.findAll((node) => String(node.type) === 'Pressable')
 
 function primaryActionUrl(): unknown {
-  const pressable = renderer?.root.findAll((node) => isMockedHostElement(node.type, 'Pressable'))[0]
-  act(() => pressable?.props.onPress())
+  act(() => pressables()[0]?.props.onPress())
   return nativeTestState.openUrl.mock.calls[0]?.[0]
 }
+
+const MOBILE_TOO_OLD = {
+  kind: 'blocked',
+  reason: 'mobile-too-old',
+  desktopVersion: 5,
+  requiredMobileVersion: 9
+} as const
 
 describe('ProtocolBlockScreen', () => {
   beforeEach(() => {
     nativeTestState.openUrl.mockClear()
     nativeTestState.platform.OS = 'ios'
-  })
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
   })
 
   // Why: the protocol wall shipped before the bundle one; its copy is what users already see.
@@ -86,7 +79,7 @@ describe('ProtocolBlockScreen', () => {
       'This desktop needs a newer Quirky Mobile app. Update Quirky Mobile from TestFlight, then try this host again.'
     )
     expect(mobile).not.toContain('Open App Store')
-    act(() => renderer?.unmount())
+    act(() => renderer.unmount())
 
     const desktop = render({
       kind: 'blocked',
@@ -95,9 +88,7 @@ describe('ProtocolBlockScreen', () => {
       requiredDesktopVersion: 2
     })
     expect(desktop).toContain('Update Quirky on your computer')
-    expect(desktop).toContain(
-      'This paired desktop app is too old for your current Quirky Mobile app. Update Quirky on your computer, then try this host again.'
-    )
+    expect(desktop).toContain(DESKTOP_TOO_OLD)
     expect(desktop).toContain('Open GitHub Releases')
   })
 
@@ -105,9 +96,7 @@ describe('ProtocolBlockScreen', () => {
     for (const reason of ['bundle-unavailable', 'page-route-unlisted'] as const) {
       const output = render({ kind: 'blocked', reason })
       expect(output).toContain('Update Quirky on your computer')
-      expect(output).toContain(
-        'This paired desktop app is too old for your current Quirky Mobile app. Update Quirky on your computer, then try this host again.'
-      )
+      expect(output).toContain(DESKTOP_TOO_OLD)
       expect(output).not.toContain('does not include the mobile workspace')
       expect(primaryActionUrl()).toBe(RELEASES_URL)
     }
@@ -150,35 +139,28 @@ describe('ProtocolBlockScreen', () => {
     expect(output).not.toContain('Open GitHub Releases')
     expect(output).not.toContain('Update Quirky')
     // Back to hosts is the only button left, and it is not a download.
-    expect(pressableCount()).toBe(1)
+    expect(pressables()).toHaveLength(1)
     expect(output).toContain('Back to hosts')
     // Nothing was "already updated" here; the note keeps only the pairing fallback.
     expect(output).not.toContain('Already updated?')
     expect(output).toContain('If this message stays, remove this host and pair it again.')
   })
 
-  it('sends a host older than its own bundle to the desktop update', () => {
+  it.each([
+    [
+      'sends a host older than its own bundle to the desktop update',
+      { hostProtocolVersion: 1, requiredHostProtocolVersion: 2 }
+    ],
+    [
+      'sends a desktop whose page is older than this shell to the desktop update',
+      { pageVersion: 0, requiredPageVersion: 1 }
+    ]
+  ])('%s', (_name, versions) => {
     const output = render({
       kind: 'blocked',
       reason: 'bundle-incompatible',
       side: 'desktop',
-      hostProtocolVersion: 1,
-      requiredHostProtocolVersion: 2
-    })
-    expect(output).toContain('Update Quirky on your computer')
-    expect(output).toContain(
-      'This paired desktop app is too old for your current Quirky Mobile app'
-    )
-    expect(primaryActionUrl()).toBe(RELEASES_URL)
-  })
-
-  it('sends a desktop whose page is older than this shell to the desktop update', () => {
-    const output = render({
-      kind: 'blocked',
-      reason: 'bundle-incompatible',
-      side: 'desktop',
-      pageVersion: 0,
-      requiredPageVersion: 1
+      ...versions
     })
     expect(output).toContain('Update Quirky on your computer')
     expect(output).toContain(
@@ -202,7 +184,7 @@ describe('ProtocolBlockScreen', () => {
     const output = render({ kind: 'blocked', reason: 'bundle-unavailable' })
     expect(output).toContain('Already updated? Go back to Hosts and refresh the connection.')
     // The presence precondition for the absence asserted on the refresh wall above.
-    expect(pressableCount()).toBe(2)
+    expect(pressables()).toHaveLength(2)
   })
 
   describe('with the newest release known', () => {
@@ -232,21 +214,15 @@ describe('ProtocolBlockScreen', () => {
 
   it('keeps the android store link when no release is known', () => {
     nativeTestState.platform.OS = 'android'
-    const output = render(
-      { kind: 'blocked', reason: 'mobile-too-old', desktopVersion: 5, requiredMobileVersion: 9 },
-      null
-    )
+    const output = render(MOBILE_TOO_OLD)
     expect(output).toContain('Open GitHub Releases')
     expect(output).not.toContain('Get Quirky')
     expect(primaryActionUrl()).toBe(RELEASES_URL)
   })
 
   it('offers no install button on ios while there is no install link', () => {
-    const output = render(
-      { kind: 'blocked', reason: 'mobile-too-old', desktopVersion: 5, requiredMobileVersion: 9 },
-      null
-    )
+    const output = render(MOBILE_TOO_OLD)
     expect(output).not.toContain('Open App Store')
-    expect(pressableCount()).toBe(1)
+    expect(pressables()).toHaveLength(1)
   })
 })

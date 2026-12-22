@@ -1,53 +1,13 @@
 import { createElement, StrictMode, type ReactNode } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTree } from '../test-support/mounted-react'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import { MobileNativeChatComposer } from './MobileNativeChatComposer'
 import { useMobileNativeChatFileSearch } from './use-mobile-native-chat-file-search'
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    AccessibilityInfo: {
-      isReduceMotionEnabled: async () => false,
-      addEventListener: () => ({ remove: () => {} })
-    },
-    ActivityIndicator: 'ActivityIndicator',
-    AppState: {
-      currentState: 'active',
-      addEventListener: () => ({ remove: () => {} })
-    },
-    Image: 'Image',
-    Text: 'Text',
-    TextInput: 'TextInput',
-    View: 'View',
-    Pressable: 'Pressable',
-    Keyboard: { dismiss: vi.fn() },
-    ScrollView: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('ScrollView', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-  }
-})
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  CircleAlert: 'CircleAlert',
-  FileText: 'FileText',
-  ImagePlus: 'ImagePlus',
-  Laptop: 'Laptop',
-  Mic: 'Mic',
-  Package: 'Package',
-  Plus: 'Plus',
-  RotateCcw: 'RotateCcw',
-  ShieldAlert: 'ShieldAlert',
-  Smartphone: 'Smartphone',
-  Terminal: 'Terminal',
-  Square: 'Square',
-  X: 'X'
-}))
 vi.mock('../components/BottomDrawer', async () => {
   const React = await import('react')
   return {
@@ -57,18 +17,9 @@ vi.mock('../components/BottomDrawer', async () => {
 })
 
 type Reply = Awaited<ReturnType<RpcClient['sendRequest']>>
-const missing: Reply = {
-  id: 'search',
-  ok: false,
-  error: { code: 'method_not_found', message: 'legacy host' },
-  _meta: { runtimeId: 'legacy' }
-}
-const inventory: Reply = {
-  id: 'list',
-  ok: true,
-  result: { files: [{ relativePath: 'src/apple.ts' }] },
-  _meta: { runtimeId: 'legacy' }
-}
+const missing: Reply = rpcFail('legacy host', 'method_not_found')
+const inventory: Reply = rpcOk({ files: [{ relativePath: 'src/apple.ts' }] })
+const listCall = ['files.list', { worktree: 'id:folder:remote' }]
 const searchCall = [
   'files.searchPaths',
   {
@@ -77,15 +28,6 @@ const searchCall = [
     limit: 16
   }
 ]
-function pendingReply() {
-  let resolve: (reply: Reply) => void = () => {
-    throw new Error('uninitialized reply')
-  }
-  const promise = new Promise<Reply>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
 function mount(sendRequest: RpcClient['sendRequest'], strict = false, getGeneration = () => 1) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The actual hook only reads these two RPC members at the fake transport boundary.
   const client = { sendRequest, getGeneration } as RpcClient
@@ -109,14 +51,7 @@ function mount(sendRequest: RpcClient['sendRequest'], strict = false, getGenerat
     strict
       ? createElement(StrictMode, null, createElement(Route, { showChat }))
       : createElement(Route, { showChat })
-  let renderer: ReturnType<typeof create> | undefined
-  act(() => {
-    renderer = create(element(false))
-  })
-  if (!renderer || !search) {
-    throw new Error('actual route hook did not mount')
-  }
-  const view = renderer
+  const view = mountTree(element(false))
   return {
     query: () =>
       act(() => {
@@ -143,15 +78,16 @@ function mount(sendRequest: RpcClient['sendRequest'], strict = false, getGenerat
       })
   }
 }
+const pendingReply = () => deferredPromise<Reply>()
 async function debounce(): Promise<void> {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(120)
   })
 }
-async function refuse(search: ReturnType<typeof pendingReply>): Promise<void> {
+async function settle(pending: ReturnType<typeof pendingReply>, reply = missing): Promise<void> {
   await act(async () => {
-    search.resolve(missing)
-    await search.promise
+    pending.resolve(reply)
+    await pending.promise
   })
 }
 beforeEach(() => {
@@ -176,7 +112,7 @@ it.each([false, true])(
     expect(send.mock.calls).toEqual([searchCall])
     view.dispose()
     expect(vi.getTimerCount()).toBe(0)
-    await refuse(search)
+    await settle(search)
     expect(send.mock.calls.filter(([method]) => method === 'files.searchPaths')).toHaveLength(1)
     expect(send.mock.calls.filter(([method]) => method === 'files.list')).toHaveLength(0)
   }
@@ -195,8 +131,8 @@ it.each([false, true])(
     await debounce()
     expect(send.mock.calls).toEqual([searchCall])
     view.hideChat()
-    await refuse(search)
-    expect(send.mock.calls).toEqual([searchCall, ['files.list', { worktree: 'id:folder:remote' }]])
+    await settle(search)
+    expect(send.mock.calls).toEqual([searchCall, listCall])
     expect(view.paths()).toEqual(['src/apple.ts'])
     view.showChat()
     view.triggerComposer()
@@ -248,12 +184,8 @@ it.each([false, true])(
     successor.query()
     await debounce()
     expect(successor.paths()).toEqual(['src/apple.ts'])
-    expect(send.mock.calls).toEqual([
-      searchCall,
-      searchCall,
-      ['files.list', { worktree: 'id:folder:remote' }]
-    ])
-    await refuse(retiredSearch)
+    expect(send.mock.calls).toEqual([searchCall, searchCall, listCall])
+    await settle(retiredSearch)
     expect(successor.paths()).toEqual(['src/apple.ts'])
     expect(send.mock.calls.filter(([method]) => method === 'files.list')).toHaveLength(1)
     successor.dispose()
@@ -274,8 +206,8 @@ it('reentrant disposal after fallback entry preserves the admitted inventory', a
   await debounce()
   expect(send.mock.calls).toEqual([searchCall])
   disposal = view.dispose
-  await refuse(search)
-  expect(send.mock.calls).toEqual([searchCall, ['files.list', { worktree: 'id:folder:remote' }]])
+  await settle(search)
+  expect(send.mock.calls).toEqual([searchCall, listCall])
 })
 
 it('already admitted inventory still settles after full owner disposal', async () => {
@@ -286,12 +218,9 @@ it('already admitted inventory still settles after full owner disposal', async (
   const view = mount(send)
   view.query()
   await debounce()
-  expect(send.mock.calls).toEqual([searchCall, ['files.list', { worktree: 'id:folder:remote' }]])
+  expect(send.mock.calls).toEqual([searchCall, listCall])
   view.dispose()
-  await act(async () => {
-    list.resolve(inventory)
-    await list.promise
-  })
-  expect(send.mock.calls).toEqual([searchCall, ['files.list', { worktree: 'id:folder:remote' }]])
+  await settle(list, inventory)
+  expect(send.mock.calls).toEqual([searchCall, listCall])
   expect(vi.getTimerCount()).toBe(0)
 })

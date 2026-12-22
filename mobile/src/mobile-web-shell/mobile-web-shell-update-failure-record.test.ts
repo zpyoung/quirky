@@ -5,6 +5,7 @@ import {
   CACHED_BELOW_HOST_FLOOR,
   LINK_LOST,
   MANIFEST_WIRE,
+  activated,
   afterCacheRead,
   gates,
   manifestFacts,
@@ -13,11 +14,7 @@ import {
 import type { MobileWebShellStep } from './mobile-web-shell-session-contract'
 import type { MobileWebShellUpdateFailureFacts } from './mobile-web-shell-update-failure'
 
-/**
- * A release build forwards no `console.*` to logcat, so the banner is all a triager gets unless the
- * shell writes down why. Every exit `onDownloadFailed` takes owes exactly one record, carrying what
- * the reducer knew: the cause, the generation offered and the one on disk, and what went on screen.
- */
+// A release build logs nothing, so every failed read owes exactly one record.
 const NEWER = manifestFacts({ ...MANIFEST_WIRE, buildId: 'c'.repeat(64) })
 
 function recorded(step: MobileWebShellStep): MobileWebShellUpdateFailureFacts[] {
@@ -98,36 +95,46 @@ describe('every exit from a failed update read leaves one record', () => {
     expect(recorded(step)).toMatchObject([{ reason: 'no-connection', outcome: 'opened-cached' }])
   })
 
-  it('a cached generation the host has moved past is walled, and the verdict is kept', () => {
-    const step = refusedUnder({}, CACHED_BELOW_HOST_FLOOR)
-    expect(step.session.state).toMatchObject({ kind: 'wall' })
-    expect(recorded(step)).toMatchObject([
+  it.each([
+    [
+      'a cached generation the host has moved past is walled, and the verdict is kept',
+      {},
+      CACHED_BELOW_HOST_FLOOR,
+      { kind: 'wall' },
       { outcome: 'wall', wall: 'bundle-too-old-for-host', cachedBuildId: CACHED.buildId }
-    ])
-  })
-
-  it('a cached generation that never carried this route shows the download failure', () => {
-    const step = refusedUnder({}, { ...CACHED, routes: [] })
-    expect(step.session.state).toMatchObject({ kind: 'failed', reason: 'download-failed' })
-    expect(recorded(step)).toMatchObject([{ outcome: 'failed', wall: null }])
-  })
-
-  it('gates gone offline under the fetch open the cache unjudged', () => {
-    const step = refusedUnder({ reachability: 'unreachable' }, CACHED_BELOW_HOST_FLOOR)
-    expect(step.session.state).toEqual({ kind: 'activating', source: 'cache' })
-    expect(recorded(step)).toMatchObject([{ outcome: 'opened-cached', wall: null }])
-  })
-
-  it('gates with an unreadable status answer the status failure', () => {
-    const step = refusedUnder({ statusReadable: false })
-    expect(step.session.state).toMatchObject({ kind: 'failed', reason: 'status-unreadable' })
-    expect(recorded(step)).toMatchObject([{ outcome: 'failed' }])
-  })
-
-  it('gates that dropped the bundle capability wall the host', () => {
-    const step = refusedUnder({ hostCapabilities: [] })
-    expect(step.session.state).toMatchObject({ kind: 'wall' })
-    expect(recorded(step)).toMatchObject([{ outcome: 'wall', wall: 'bundle-unavailable' }])
+    ],
+    [
+      'a cached generation that never carried this route shows the download failure',
+      {},
+      { ...CACHED, routes: [] },
+      { kind: 'failed', reason: 'download-failed' },
+      { outcome: 'failed', wall: null }
+    ],
+    [
+      'gates gone offline under the fetch open the cache unjudged',
+      { reachability: 'unreachable' },
+      CACHED_BELOW_HOST_FLOOR,
+      { kind: 'activating', source: 'cache' },
+      { outcome: 'opened-cached', wall: null }
+    ],
+    [
+      'gates with an unreadable status answer the status failure',
+      { statusReadable: false },
+      CACHED,
+      { kind: 'failed', reason: 'status-unreadable' },
+      { outcome: 'failed' }
+    ],
+    [
+      'gates that dropped the bundle capability wall the host',
+      { hostCapabilities: [] },
+      CACHED,
+      { kind: 'wall' },
+      { outcome: 'wall', wall: 'bundle-unavailable' }
+    ]
+  ] as const)('%s', (_name, patch, cached, state, record) => {
+    const step = refusedUnder(patch, cached)
+    expect(step.session.state).toMatchObject(state)
+    expect(recorded(step)).toMatchObject([record])
   })
 
   it('gates still dialling or pending leave the session waiting', () => {
@@ -165,30 +172,22 @@ describe('a newer generation committed clears the record, and nothing else does'
     return step.effects.some((effect) => effect.kind === 'forget-update-failures')
   }
 
-  function activated(buildId: string) {
-    return {
-      type: 'activated',
-      generationDirectory: '/cache/gen',
-      sessionId: 'session-one',
-      buildId,
-      totalBytes: 1,
-      elapsedMs: 1
-    } as const
-  }
-
   it('forgets once the offered generation lands', () => {
     const fetching = run(afterCacheRead(CACHED).session, { type: 'manifest-read', manifest: NEWER })
-    const step = run(fetching.session, { type: 'download-staged' }, activated(NEWER.buildId))
+    const step = run(
+      fetching.session,
+      { type: 'download-staged' },
+      activated({ buildId: NEWER.buildId })
+    )
     expect(step.session.state).toMatchObject({ kind: 'ready', buildId: NEWER.buildId })
     expect(forgets(step)).toBe(true)
   })
 
   it('forgets when the host moved between the manifest read and the fetch', () => {
-    // The fetch reads the manifest again and commits what that read named, so the build that lands
-    // can be newer than the one this flow was offered. It is still this download's commit.
+    // The fetch re-reads the manifest, so the build that lands can be newer than the one offered.
     const MOVED = 'd'.repeat(64)
     const fetching = run(afterCacheRead(CACHED).session, { type: 'manifest-read', manifest: NEWER })
-    const step = run(fetching.session, { type: 'download-staged' }, activated(MOVED))
+    const step = run(fetching.session, { type: 'download-staged' }, activated({ buildId: MOVED }))
     expect(step.session.state).toMatchObject({ kind: 'ready', buildId: MOVED })
     expect(forgets(step)).toBe(true)
   })
@@ -196,7 +195,7 @@ describe('a newer generation committed clears the record, and nothing else does'
   it('keeps the record when the fallback opens the cached generation', () => {
     const fetching = run(afterCacheRead(CACHED).session, { type: 'manifest-read', manifest: NEWER })
     const failed = run(fetching.session, { type: 'download-failed', cause: BUNDLE_REFUSED })
-    expect(forgets(run(failed.session, activated(CACHED.buildId)))).toBe(false)
+    expect(forgets(run(failed.session, activated({ buildId: CACHED.buildId })))).toBe(false)
   })
 
   it('keeps it for a same-build cache hit, which committed nothing', () => {
@@ -204,7 +203,7 @@ describe('a newer generation committed clears the record, and nothing else does'
       type: 'manifest-read',
       manifest: manifestFacts(MANIFEST_WIRE)
     })
-    expect(forgets(run(hit.session, activated(CACHED.buildId)))).toBe(false)
+    expect(forgets(run(hit.session, activated({ buildId: CACHED.buildId })))).toBe(false)
   })
 
   it('keeps it for an offline open', () => {
@@ -215,6 +214,6 @@ describe('a newer generation committed clears the record, and nothing else does'
       { type: 'cache-read', generation: CACHED }
     )
     expect(offline.session.state).toEqual({ kind: 'activating', source: 'cache' })
-    expect(forgets(run(offline.session, activated(CACHED.buildId)))).toBe(false)
+    expect(forgets(run(offline.session, activated({ buildId: CACHED.buildId })))).toBe(false)
   })
 })

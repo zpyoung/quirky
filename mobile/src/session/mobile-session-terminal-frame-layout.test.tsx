@@ -1,5 +1,4 @@
-import { createElement, type ReactNode } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act, createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 type LayoutEvent = { nativeEvent: { layout: { width: number; height: number } } }
@@ -48,6 +47,7 @@ vi.mock('./MobileSessionMarkdownReader', () => ({ MarkdownReader: () => null }))
 vi.mock('./mobile-session-styles', () => ({ styles: {} }))
 vi.mock('./use-report-agent-focus', () => ({ useReportAgentFocus: () => {} }))
 
+import { mountTree } from '../test-support/mounted-react'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 
 type Controller = Parameters<typeof MobileSessionActiveContent>[0]['controller']
@@ -81,49 +81,28 @@ function controller(
   return scope as unknown as Controller
 }
 
+/** Mounts the first branch, then moves through the rest; returns every reported frame height. */
+function heightsAcross(first: Branch | boolean, ...rest: (Branch | boolean)[]): number[] {
+  const heights: number[] = []
+  const notify = (frame: { height: number }): void => {
+    heights.push(frame.height)
+  }
+  const content = (branch: Branch | boolean) =>
+    createElement(MobileSessionActiveContent, { controller: controller(branch, notify) })
+  const renderer = mountTree(content(first))
+  for (const branch of rest) {
+    act(() => renderer.update(content(branch)))
+  }
+  return heights
+}
+
 describe('the terminal frame on the page', () => {
   it('reports its height when the session opens from the loading state', () => {
-    const heights: number[] = []
-    const notify = (frame: { height: number }): void => {
-      heights.push(frame.height)
-    }
-    let renderer: ReturnType<typeof create> | undefined
-    act(() => {
-      renderer = create(
-        createElement(MobileSessionActiveContent, { controller: controller(true, notify) })
-      )
-    })
-    act(() => {
-      renderer?.update(
-        createElement(MobileSessionActiveContent, { controller: controller(false, notify) })
-      )
-    })
-    expect(heights).toEqual([FRAME.height])
+    expect(heightsAcross(true, false)).toEqual([FRAME.height])
   })
 
   it('stays one mounted frame across loading, a pending terminal and the terminal', () => {
     // A frame that remounts per branch reports again on every return; one that stays reports once.
-    const heights: number[] = []
-    const notify = (frame: { height: number }): void => {
-      heights.push(frame.height)
-    }
-    let renderer: ReturnType<typeof create> | undefined
-    const show = (branch: Branch) => {
-      const element = createElement(MobileSessionActiveContent, {
-        controller: controller(branch, notify)
-      })
-      act(() => {
-        if (renderer) {
-          renderer.update(element)
-        } else {
-          renderer = create(element)
-        }
-      })
-    }
-    show('loading')
-    show('terminal')
-    show('pending')
-    show('terminal')
-    expect(heights).toEqual([FRAME.height])
+    expect(heightsAcross('loading', 'terminal', 'pending', 'terminal')).toEqual([FRAME.height])
   })
 })

@@ -1,6 +1,6 @@
 /** The one handler the host dispatches to: which verb reaches which device half, and for how long. */
 import { StrictMode, type ReactElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type PickerResult = { canceled: boolean; assets?: { uri: string; mimeType: string }[] }
@@ -19,7 +19,6 @@ const device = vi.hoisted(() => ({
   wakeTags: new Array<string>()
 }))
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-clipboard', () => ({
   setStringAsync: () => Promise.resolve(true),
   getStringAsync: device.clipboard.getStringAsync,
@@ -72,24 +71,19 @@ vi.mock('expo-file-system', () => ({
   Paths: { cache: 'file:///cache' }
 }))
 
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTree } from '../test-support/mounted-react'
 import { useNativeDeviceVerbs } from './use-native-device-verbs'
 
 type Serve = ReturnType<typeof useNativeDeviceVerbs>
 
-function mount(
-  sessionId: string | null,
-  strict = false
-): {
-  serve: Serve
-  replace: (sessionId: string) => void
-  unmount: () => void
-} {
+function mount(sessionId: string, strict = false) {
   const held: { serve: Serve | null } = { serve: null }
-  function Probe({ session }: { session: string | null }): ReactElement | null {
+  function Probe({ session }: { session: string }): null {
     held.serve = useNativeDeviceVerbs(session)
     return null
   }
-  const render = (session: string | null): ReactElement =>
+  const render = (session: string): ReactElement =>
     strict ? (
       <StrictMode>
         <Probe session={session} />
@@ -97,10 +91,7 @@ function mount(
     ) : (
       <Probe session={session} />
     )
-  let tree: ReturnType<typeof create> | null = null
-  act(() => {
-    tree = create(render(sessionId))
-  })
+  const tree = mountTree(render(sessionId))
   const serve: Serve = (verb, params) => {
     if (held.serve === null) {
       throw new Error('the probe rendered without a handler')
@@ -109,43 +100,32 @@ function mount(
   }
   return {
     serve,
-    replace: (sessionId) => {
-      act(() => {
-        tree?.update(render(sessionId))
-      })
-    },
-    unmount: () => {
-      act(() => {
-        tree?.unmount()
-      })
-    }
+    replace: (next: string) => act(() => tree.update(render(next))),
+    unmount: () => act(() => tree.unmount())
   }
 }
 
 describe('the device handler the shell hands its host', () => {
   it('sends a clipboard verb to the clipboard half', async () => {
-    const { serve, unmount } = mount('session-a')
+    const { serve } = mount('session-a')
     await expect(serve('native.clipboard.read', { mime: 'text' })).resolves.toEqual({
       value: 'on the pasteboard'
     })
-    unmount()
   })
 
   it('sends a media verb to the media half, picker and all', async () => {
-    const { serve, unmount } = mount('session-a')
+    const { serve } = mount('session-a')
     await expect(
       serve('native.media.pick', { source: 'library', multiple: false })
     ).resolves.toEqual({ items: [] })
     expect(device.picker.launchImageLibraryAsync).toHaveBeenCalled()
-    unmount()
   })
 
   it('answers a release for a handle no pick ever minted, rather than refusing', async () => {
-    const { serve, unmount } = mount('session-a')
+    const { serve } = mount('session-a')
     await expect(serve('native.media.release', { handle: 'media-9' })).resolves.toEqual({
       released: false
     })
-    unmount()
   })
 })
 
@@ -163,17 +143,12 @@ describe('a picker completing after its page session ends', () => {
   it.each(cases)(
     'discards late $source files after $ending and preserves a successor, StrictMode=$strict',
     async ({ ending, source, strict }) => {
-      let answer: (result: PickerResult) => void = () => {
-        throw new Error('the picker has not opened')
-      }
-      const pending = new Promise<PickerResult>((resolve) => {
-        answer = resolve
-      })
+      const pending = deferredPromise<PickerResult>()
       const picker =
         source === 'library'
           ? device.picker.launchImageLibraryAsync
           : device.picker.getDocumentAsync
-      picker.mockReturnValueOnce(pending)
+      picker.mockReturnValueOnce(pending.promise)
       const first = mount('session-a', strict)
       const picked = first.serve('native.media.pick', { source, multiple: true })
       expect(picker).toHaveBeenCalled()
@@ -195,7 +170,7 @@ describe('a picker completing after its page session ends', () => {
       for (const uri of lateUris) {
         device.files.set(uri, new Uint8Array(1024 * 1024))
       }
-      answer({
+      pending.resolve({
         canceled: false,
         assets: lateUris.map((uri) => ({ uri, mimeType: 'image/png' }))
       })

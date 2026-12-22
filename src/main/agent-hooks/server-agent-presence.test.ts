@@ -1,22 +1,28 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from './server'
+import type { probeAgentProcessPresence } from '../../shared/agent-process-presence-probe'
 import { makePaneKey } from '../../shared/stable-pane-id'
-import { buildBody, LEAF_1, PANE, postHookEvent } from './server.test-fixtures'
+import { GOOD_PANE, LEAF_1, PANE } from './server.test-fixtures'
+import {
+  disposeHookRig,
+  hookPoster,
+  jsonl,
+  startHookServer,
+  tempDir,
+  trackServer
+} from './server-hook-rig.test-fixture'
 
-const probe = vi.hoisted(() =>
-  vi.fn(async (): Promise<'live' | 'unverifiable' | 'exited'> => 'unverifiable')
-)
+const probe = vi.hoisted(() => vi.fn<typeof probeAgentProcessPresence>(async () => 'unverifiable'))
+vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
 vi.mock('../../shared/agent-process-presence-probe', () => ({ probeAgentProcessPresence: probe }))
-const servers: AgentHookServer[] = []
+
 afterEach(() => {
-  for (const server of servers.splice(0)) {
-    server.stop()
-  }
-  probe.mockReset()
-  probe.mockResolvedValue('unverifiable')
+  disposeHookRig()
+  probe.mockReset().mockResolvedValue('unverifiable')
+  vi.useRealTimers()
 })
 
 class PresenceTestServer extends AgentHookServer {
@@ -35,12 +41,13 @@ class PresenceTestServer extends AgentHookServer {
   }
 }
 
-async function createServer(): Promise<PresenceTestServer> {
-  const server = new PresenceTestServer()
-  servers.push(server)
-  await server.start({ env: 'production' })
+async function createServer(userDataPath?: string): Promise<PresenceTestServer> {
+  const server = trackServer(new PresenceTestServer())
+  await server.start({ env: 'production', userDataPath })
   return server
 }
+
+const LOCAL_PANE = { paneKey: PANE, tabId: 'tab-1', worktreeId: 'wt-1', connectionId: null }
 
 async function hook(
   server: AgentHookServer,
@@ -53,20 +60,16 @@ async function hook(
     pid === null
       ? undefined
       : JSON.stringify({ pid, platform: process.platform, startTime: `birth-${pid}` })
-  const response = await postHookEvent(
-    server,
-    buildBody(
-      {
-        hook_event_name: event,
-        session_id: session,
-        source: 'startup',
-        reason,
-        ...(event === 'UserPromptSubmit' ? { prompt: `${session} task` } : {})
-      },
-      { agentProcess }
-    )
+  await hookPoster(server)(
+    {
+      hook_event_name: event,
+      session_id: session,
+      source: 'startup',
+      reason,
+      ...(event === 'UserPromptSubmit' ? { prompt: `${session} task` } : {})
+    },
+    { agentProcess }
   )
-  expect(response.status).toBe(204)
 }
 
 function state(server: AgentHookServer): string | null {
@@ -76,6 +79,30 @@ function state(server: AgentHookServer): string | null {
 
 function visible(server: AgentHookServer): boolean {
   return server.getStatusSnapshot().some((row) => row.paneKey === PANE && !row.providerSessionOnly)
+}
+
+const exit = (server: AgentHookServer) =>
+  hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+
+async function startThenExit(server: AgentHookServer): Promise<void> {
+  await hook(server, 'SessionStart')
+  await exit(server)
+}
+
+/** An attach time that any exit recorded afterwards is newer than. */
+const justBefore = () => Date.now() - 1
+
+function writeSpool(userDataPath: string, ...records: unknown[]): void {
+  const spoolDir = join(userDataPath, 'agent-hooks', 'spool')
+  mkdirSync(spoolDir, { recursive: true })
+  writeFileSync(join(spoolDir, 'pane-spooled.jsonl'), `\n${jsonl(...records)}`)
+}
+
+/** Parks the next probe until the returned function supplies its verdict. */
+function holdNextProbe(): (verdict: 'exited') => void {
+  const { promise, resolve } = Promise.withResolvers<'exited'>()
+  probe.mockImplementationOnce(() => promise)
+  return resolve
 }
 
 describe('host-owned hook presence', () => {
@@ -106,7 +133,7 @@ describe('host-owned hook presence', () => {
     const server = await createServer()
     await hook(server, 'SessionStart')
     expect(visible(server)).toBe(true)
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await exit(server)
     expect(visible(server)).toBe(false)
   })
 
@@ -123,8 +150,7 @@ describe('host-owned hook presence', () => {
 
   it('does not resurrect an ended process on a late Stop', async () => {
     const server = await createServer()
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await startThenExit(server)
     await hook(server, 'Stop')
     expect(visible(server)).toBe(false)
   })
@@ -201,14 +227,8 @@ describe('host-owned hook presence', () => {
     ['idle', ['Stop']]
   ])('keeps a %s Codex pane when a Claude run inside it ends', async (_label, codexTail) => {
     const server = await createServer()
-    const codex = async (event: string) => {
-      const response = await postHookEvent(
-        server,
-        buildBody({ hook_event_name: event, session_id: 'codex-a', prompt: 'task' }),
-        '/hook/codex'
-      )
-      expect(response.status).toBe(204)
-    }
+    const post = hookPoster(server, 'codex', { session_id: 'codex-a', prompt: 'task' })
+    const codex = (event: string) => post({ hook_event_name: event })
     await codex('UserPromptSubmit')
     for (const event of codexTail) {
       await codex(event)
@@ -226,14 +246,7 @@ describe('host-owned hook presence', () => {
     'settles %s to done on its own SessionEnd hook',
     async (agent) => {
       const server = await createServer()
-      const post = async (payload: Record<string, unknown>) => {
-        const response = await postHookEvent(
-          server,
-          buildBody({ session_id: `${agent}-a`, ...payload }),
-          `/hook/${agent}`
-        )
-        expect(response.status).toBe(204)
-      }
+      const post = hookPoster(server, agent, { session_id: `${agent}-a` })
       await post({ hook_event_name: 'UserPromptSubmit', prompt: 'do the task' })
       expect(state(server)).toBe('working')
       await post({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' })
@@ -254,39 +267,31 @@ describe('host-owned hook presence', () => {
   })
 
   it('checks each pane once after replaying its spooled hooks', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-presence-spool-'))
-    const first = new AgentHookServer()
-    servers.push(first)
-    await first.start({ env: 'production', userDataPath })
+    const userDataPath = tempDir('quirky-presence-spool-')
+    const first = await createServer(userDataPath)
     await hook(first, 'SessionStart')
     first.flushStatusPersistSync()
     first.stop()
-    const spoolDir = join(userDataPath, 'agent-hooks', 'spool')
-    mkdirSync(spoolDir, { recursive: true })
     const agentProcess = JSON.stringify({
       pid: 4001,
       platform: process.platform,
       startTime: 'birth-4001'
     })
-    const records = Array.from({ length: 40 }, (_, index) =>
-      JSON.stringify({
-        paneKey: PANE,
-        source: 'claude',
-        receivedAt: Date.now(),
-        agentProcess,
-        payload: {
-          hook_event_name: index % 2 ? 'PreToolUse' : 'PostToolUse',
-          session_id: 'session-a',
-          tool_name: 'Bash',
-          tool_input: { command: 'ls' }
-        }
-      })
-    )
-    writeFileSync(join(spoolDir, 'pane-spooled.jsonl'), `\n${records.join('\n')}\n`)
+    const records = Array.from({ length: 40 }, (_, index) => ({
+      paneKey: PANE,
+      source: 'claude',
+      receivedAt: Date.now(),
+      agentProcess,
+      payload: {
+        hook_event_name: index % 2 ? 'PreToolUse' : 'PostToolUse',
+        session_id: 'session-a',
+        tool_name: 'Bash',
+        tool_input: { command: 'ls' }
+      }
+    }))
+    writeSpool(userDataPath, ...records)
     probe.mockClear()
-    const restarted = new AgentHookServer()
-    servers.push(restarted)
-    await restarted.start({ env: 'production', userDataPath })
+    await createServer(userDataPath)
     expect(probe).toHaveBeenCalledOnce()
   })
 
@@ -304,15 +309,9 @@ describe('host-owned hook presence', () => {
   it('does not apply a delayed process exit to a relaunched agent', async () => {
     const server = await createServer()
     await hook(server, 'SessionStart')
-    let finish: (value: 'exited') => void = () => {}
-    probe.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    )
+    const finish = holdNextProbe()
     const pending = server.checkAgentPresence(PANE)
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await exit(server)
     await hook(server, 'SessionStart', 'relaunch', undefined, 4002)
     finish('exited')
     expect(await pending).toBe('unverifiable')
@@ -374,16 +373,15 @@ describe('host-owned hook presence', () => {
 describe('retained agent exit', () => {
   it('keeps a SessionEnd exit readable after the row is reconciled', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const attachedAt = justBefore()
+    await startThenExit(server)
     expect(await server.checkAgentPresence(PANE)).toBeNull()
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
   })
 
   it('keeps a probed exit readable on every later read', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
+    const attachedAt = justBefore()
     await hook(server, 'SessionStart')
     probe.mockResolvedValue('exited')
     expect(await server.checkAgentPresence(PANE)).toBe('exited')
@@ -393,22 +391,18 @@ describe('retained agent exit', () => {
 
   it('ignores an exit from before the reader attached', async () => {
     const server = await createServer()
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await startThenExit(server)
     expect(await server.checkAgentPresenceSince(PANE, Date.now() + 60_000)).toBeNull()
   })
 
   it('keeps the exit through a late terminal status with no process identity', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
+    const attachedAt = justBefore()
     await hook(server, 'SessionStart')
     await hook(server, 'UserPromptSubmit')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await exit(server)
     server.ingestTerminalStatus({
-      paneKey: PANE,
-      tabId: 'tab-1',
-      worktreeId: 'wt-1',
-      connectionId: null,
+      ...LOCAL_PANE,
       payload: { state: 'done', prompt: 'session-a task', agentType: 'claude' }
     })
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
@@ -416,14 +410,10 @@ describe('retained agent exit', () => {
 
   it('keeps the exit through a late terminal status from another provider', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const attachedAt = justBefore()
+    await startThenExit(server)
     server.ingestTerminalStatus({
-      paneKey: PANE,
-      tabId: 'tab-1',
-      worktreeId: 'wt-1',
-      connectionId: null,
+      ...LOCAL_PANE,
       payload: { state: 'done', prompt: '', agentType: 'codex' }
     })
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
@@ -431,10 +421,9 @@ describe('retained agent exit', () => {
 
   it('carries the exit with the pane when its authority moves', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
+    const attachedAt = justBefore()
     const moved = makePaneKey('tab-moved', LEAF_1)
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await startThenExit(server)
     server.transferPaneAuthority(PANE, moved)
     expect(await server.checkAgentPresenceSince(moved, attachedAt)).toBe('exited')
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
@@ -442,34 +431,29 @@ describe('retained agent exit', () => {
 
   it('keeps the exit readable through both keys when the pane moved before it ended', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
+    const attachedAt = justBefore()
     const moved = makePaneKey('tab-moved', LEAF_1)
     await hook(server, 'SessionStart')
     server.transferPaneAuthority(PANE, moved)
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await exit(server)
     expect(await server.checkAgentPresenceSince(moved, attachedAt)).toBe('exited')
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
   })
 
   it('drops the exit once an agent without a process identity reports from the pane', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const attachedAt = justBefore()
+    await startThenExit(server)
     await hook(server, 'UserPromptSubmit', 'replacement', undefined, null)
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBeNull()
   })
 
   it('drops the exit once a hookless agent run starts its process-lifetime turn', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const attachedAt = justBefore()
+    await startThenExit(server)
     server.ingestTerminalStatus({
-      paneKey: PANE,
-      tabId: 'tab-1',
-      worktreeId: 'wt-1',
-      connectionId: null,
+      ...LOCAL_PANE,
       origin: 'process',
       yieldsToHookSince: Date.now(),
       payload: { state: 'working', prompt: '', agentType: 'opencode' }
@@ -479,7 +463,7 @@ describe('retained agent exit', () => {
 
   it('does not retain an old owner death proved by a live replacement hook', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
+    const attachedAt = justBefore()
     await hook(server, 'SessionStart')
     probe.mockResolvedValue('exited')
     await hook(server, 'SessionStart', 'replacement', undefined, 4002)
@@ -493,15 +477,9 @@ describe('retained agent exit', () => {
 
   it('does not answer exited to a read overlapping the replacement-triggered probe', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
+    const attachedAt = justBefore()
     await hook(server, 'SessionStart')
-    let finish: (verdict: 'exited') => void = () => {}
-    probe.mockImplementationOnce(
-      () =>
-        new Promise<'live' | 'unverifiable' | 'exited'>((resolve) => {
-          finish = resolve
-        })
-    )
+    const finish = holdNextProbe()
     await hook(server, 'SessionStart', 'replacement', undefined, 4002)
     const overlapping = server.checkAgentPresenceSince(PANE, attachedAt)
     finish('exited')
@@ -510,108 +488,76 @@ describe('retained agent exit', () => {
 
   it('keeps the exit through a delayed hook from the ended session without a process identity', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const attachedAt = justBefore()
+    await startThenExit(server)
     await hook(server, 'Stop', 'session-a', undefined, null)
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
   })
 
   it('drops the exit when a provider-specific new turn starts in the pane', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
-    const response = await postHookEvent(
-      server,
-      buildBody({ hook_event_name: 'before_agent_start', prompt: 'next' }),
-      '/hook/pi'
-    )
-    expect(response.status).toBe(204)
+    const attachedAt = justBefore()
+    await startThenExit(server)
+    await hookPoster(server, 'pi')({ hook_event_name: 'before_agent_start', prompt: 'next' })
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBeNull()
   })
 
   it('drops the exit when another provider reports from the pane without a new-turn event', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
-    const response = await postHookEvent(
-      server,
-      buildBody({ hook_event_name: 'agent_start', prompt: 'next' }),
-      '/hook/pi'
-    )
-    expect(response.status).toBe(204)
+    const attachedAt = justBefore()
+    await startThenExit(server)
+    await hookPoster(server, 'pi')({ hook_event_name: 'agent_start', prompt: 'next' })
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBeNull()
   })
 
   it('keeps a persisted exit through a spooled start written before it', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-presence-exit-spool-'))
-    const first = new AgentHookServer()
-    servers.push(first)
-    await first.start({ env: 'production', userDataPath })
-    const attachedAt = Date.now() - 1
+    const userDataPath = tempDir('quirky-presence-exit-spool-')
+    const first = await createServer(userDataPath)
+    const attachedAt = justBefore()
     // Spool stamps are whole seconds, so only one a full second before the exit predates it.
     const spooledAt = Date.now() - 5_000
     await hook(first, 'SessionStart')
     await hook(first, 'SessionEnd', 'session-a', 'prompt_input_exit')
     first.flushStatusPersistSync()
     first.stop()
-    const spoolDir = join(userDataPath, 'agent-hooks', 'spool')
-    mkdirSync(spoolDir, { recursive: true })
-    writeFileSync(
-      join(spoolDir, 'pane-spooled.jsonl'),
-      `\n${JSON.stringify({
-        paneKey: PANE,
-        source: 'claude',
-        receivedAt: spooledAt,
-        // An obsolete owner identity must not be installed over the proven exit.
-        agentProcess: JSON.stringify({
-          pid: 4009,
-          platform: process.platform,
-          startTime: 'birth-4009'
-        }),
-        payload: { hook_event_name: 'SessionStart', session_id: 'session-old', source: 'startup' }
-      })}\n`
-    )
-    const restarted = new AgentHookServer()
-    servers.push(restarted)
-    await restarted.start({ env: 'production', userDataPath })
+    writeSpool(userDataPath, {
+      paneKey: PANE,
+      source: 'claude',
+      receivedAt: spooledAt,
+      // An obsolete owner identity must not be installed over the proven exit.
+      agentProcess: JSON.stringify({
+        pid: 4009,
+        platform: process.platform,
+        startTime: 'birth-4009'
+      }),
+      payload: { hook_event_name: 'SessionStart', session_id: 'session-old', source: 'startup' }
+    })
+    const restarted = await createServer(userDataPath)
     expect(await restarted.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
   })
 
   it('lets a successor start spooled in the exit second clear the exit', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-presence-exit-same-second-'))
-    const first = new AgentHookServer()
-    servers.push(first)
-    await first.start({ env: 'production', userDataPath })
-    const attachedAt = Date.now() - 1
+    const userDataPath = tempDir('quirky-presence-exit-same-second-')
+    const first = await createServer(userDataPath)
+    const attachedAt = justBefore()
     await hook(first, 'SessionStart')
     await hook(first, 'SessionEnd', 'session-a', 'prompt_input_exit')
     first.flushStatusPersistSync()
     first.stop()
-    const spoolDir = join(userDataPath, 'agent-hooks', 'spool')
-    mkdirSync(spoolDir, { recursive: true })
-    writeFileSync(
-      join(spoolDir, 'pane-spooled.jsonl'),
-      `\n${JSON.stringify({
-        paneKey: PANE,
-        source: 'pi',
-        receivedAt: Math.floor(Date.now() / 1000) * 1000,
-        payload: { hook_event_name: 'before_agent_start', prompt: 'next' }
-      })}\n`
-    )
-    const restarted = new AgentHookServer()
-    servers.push(restarted)
-    await restarted.start({ env: 'production', userDataPath })
+    writeSpool(userDataPath, {
+      paneKey: PANE,
+      source: 'pi',
+      receivedAt: Math.floor(Date.now() / 1000) * 1000,
+      payload: { hook_event_name: 'before_agent_start', prompt: 'next' }
+    })
+    const restarted = await createServer(userDataPath)
     expect(await restarted.checkAgentPresenceSince(PANE, attachedAt)).not.toBe('exited')
   })
 
   it('lets a replacement process clear the exit after a late unidentified hook', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const attachedAt = justBefore()
+    await startThenExit(server)
     await hook(server, 'Stop', 'session-a', undefined, null)
     probe.mockResolvedValue('live')
     await hook(server, 'PreToolUse', 'replacement', undefined, 4002)
@@ -619,34 +565,28 @@ describe('retained agent exit', () => {
   })
 
   it('keeps the exit readable after the hook store restarts', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-presence-exit-'))
-    const first = new AgentHookServer()
-    servers.push(first)
-    await first.start({ env: 'production', userDataPath })
-    const attachedAt = Date.now() - 1
+    const userDataPath = tempDir('quirky-presence-exit-')
+    const first = await createServer(userDataPath)
+    const attachedAt = justBefore()
     await hook(first, 'SessionStart')
     await hook(first, 'SessionEnd', 'session-a', 'prompt_input_exit')
     first.flushStatusPersistSync()
     first.stop()
-    const restarted = new AgentHookServer()
-    servers.push(restarted)
-    await restarted.start({ env: 'production', userDataPath })
+    const restarted = await createServer(userDataPath)
     expect(await restarted.checkAgentPresenceSince(PANE, attachedAt)).toBe('exited')
   })
 
   it('forgets an earlier exit when a worker attaches to the pane', async () => {
     const server = await createServer()
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await startThenExit(server)
     server.forgetAgentExit(PANE)
     expect(await server.checkAgentPresenceSince(PANE, 0)).toBeNull()
   })
 
   it('drops the exit once a new agent reports from the pane', async () => {
     const server = await createServer()
-    const attachedAt = Date.now() - 1
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const attachedAt = justBefore()
+    await startThenExit(server)
     await hook(server, 'SessionStart', 'relaunch', undefined, 4002)
     probe.mockResolvedValue('live')
     expect(await server.checkAgentPresenceSince(PANE, attachedAt)).toBe('live')
@@ -656,8 +596,7 @@ describe('retained agent exit', () => {
 describe('retained agent exit lifetime', () => {
   async function serverWithExit(): Promise<AgentHookServer> {
     const server = await createServer()
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    await startThenExit(server)
     expect(await server.checkAgentPresenceSince(PANE, 0)).toBe('exited')
     return server
   }
@@ -694,12 +633,8 @@ describe('retained agent exit lifetime', () => {
   })
 
   it('prunes an exit older than the hydrate window when saving', async () => {
-    const server = new AgentHookServer()
-    servers.push(server)
-    const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-presence-exit-prune-'))
-    await server.start({ env: 'production', userDataPath })
-    await hook(server, 'SessionStart')
-    await hook(server, 'SessionEnd', 'session-a', 'prompt_input_exit')
+    const server = await createServer(tempDir('quirky-presence-exit-prune-'))
+    await startThenExit(server)
     expect(await server.checkAgentPresenceSince(PANE, 0)).toBe('exited')
     const saveEightDaysLater = (): void => {
       const now = Date.now()
@@ -717,5 +652,138 @@ describe('retained agent exit lifetime', () => {
     server.clearPaneState(PANE)
     saveEightDaysLater()
     expect(await server.checkAgentPresenceSince(PANE, 0)).toBeNull()
+  })
+})
+
+const OLD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const FORK = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+
+async function prompt(server: AgentHookServer, paneKey: string, sessionId: string, path: string) {
+  const [tabId] = paneKey.split(':')
+  await hookPoster(server)(
+    {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      transcript_path: path,
+      prompt: 'keep going'
+    },
+    {
+      paneKey,
+      tabId,
+      agentProcess: JSON.stringify({ pid: 4001, platform: process.platform, startTime: tabId })
+    }
+  )
+}
+
+function row(server: AgentHookServer, paneKey = PANE) {
+  return server.getStatusSnapshot().find((entry) => entry.paneKey === paneKey)
+}
+
+describe('Claude session continued into a daemon job', () => {
+  let root: string
+  let projectDir: string
+
+  beforeEach(() => {
+    root = tempDir('quirky-claude-continuation-')
+    projectDir = join(root, 'claude', 'projects', '-work-repo')
+    mkdirSync(projectDir, { recursive: true })
+    probe.mockResolvedValue('live')
+  })
+
+  const createContinuationServer = () =>
+    startHookServer({ env: 'production', userDataPath: join(root, 'quirky') })
+
+  function transcript(sessionId: string, extra = ''): string {
+    const transcriptPath = join(projectDir, `${sessionId}.jsonl`)
+    writeFileSync(
+      transcriptPath,
+      `${JSON.stringify({ type: 'user', sessionId, uuid: 'u1', cwd: '/work/repo' })}\n${extra}`
+    )
+    return transcriptPath
+  }
+
+  function forkOldIntoJob(): { oldPath: string; forkPath: string } {
+    const pointer = { type: 'continued-in', sessionId: OLD, continuedInSessionId: FORK }
+    return {
+      oldPath: transcript(OLD, `${JSON.stringify(pointer)}\n`),
+      forkPath: transcript(FORK)
+    }
+  }
+
+  it("rebinds the pane to the fork named by its own transcript, keeping the row's state", async () => {
+    const server = await createContinuationServer()
+    const { oldPath, forkPath } = forkOldIntoJob()
+    await prompt(server, PANE, OLD, oldPath)
+    const before = row(server)
+    expect(before?.providerSession).toMatchObject({ id: OLD, transcriptPath: oldPath })
+
+    await server.checkAgentPresence(PANE)
+
+    const after = row(server)
+    expect(after?.providerSession).toEqual({
+      key: 'session_id',
+      id: FORK,
+      transcriptPath: forkPath
+    })
+    expect(after?.state).toBe(before?.state)
+    expect(after?.prompt).toBe(before?.prompt)
+    server.flushStatusPersistSync()
+    const persisted = JSON.parse(
+      readFileSync(join(root, 'quirky', 'agent-hooks', 'last-status.json'), 'utf8')
+    )
+    expect(persisted.entries[PANE].providerSession.id).toBe(FORK)
+  })
+
+  it('restamps the evidence clock for a suspension seen after the rebinding', async () => {
+    const t0 = 1_800_000_000_000
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(t0)
+    const server = await createContinuationServer()
+    const { oldPath } = forkOldIntoJob()
+    await prompt(server, PANE, OLD, oldPath)
+    const emitted = vi.fn()
+    server.setListener(emitted)
+    emitted.mockClear()
+    vi.setSystemTime(t0 + 60_000)
+    probe.mockImplementation(async (_identity, _read, _platform, observe) => {
+      observe?.(true)
+      return 'unverifiable'
+    })
+
+    await server.checkAgentPresence(PANE)
+
+    expect(emitted.mock.calls[0]?.[0]).toMatchObject({
+      providerSession: { id: FORK },
+      evidenceObservedAt: t0
+    })
+    expect(emitted.mock.lastCall?.[0]).toMatchObject({
+      providerSession: { id: FORK },
+      agentPresence: { suspended: true },
+      evidenceObservedAt: t0 + 60_000
+    })
+  })
+
+  it('leaves the pane alone while its transcript has no continuation', async () => {
+    const server = await createContinuationServer()
+    const oldPath = transcript(OLD)
+    transcript(FORK)
+    await prompt(server, PANE, OLD, oldPath)
+
+    await server.checkAgentPresence(PANE)
+
+    expect(row(server)?.providerSession?.id).toBe(OLD)
+  })
+
+  it('does not claim a fork that another pane already reports', async () => {
+    const server = await createContinuationServer()
+    const { oldPath, forkPath } = forkOldIntoJob()
+    await prompt(server, PANE, OLD, oldPath)
+    await prompt(server, GOOD_PANE, FORK, forkPath)
+    expect(row(server, GOOD_PANE)?.providerSession?.id).toBe(FORK)
+
+    await server.checkAgentPresence(PANE)
+
+    expect(row(server)?.providerSession?.id).toBe(OLD)
+    expect(row(server, GOOD_PANE)?.providerSession?.id).toBe(FORK)
   })
 })

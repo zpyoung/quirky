@@ -1,75 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
+import { callMock, expectUsageError, loggedJson, reply, run, useCli } from './cli-main-fixture'
 
-const {
-  callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
-  listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
-
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
+const DISPATCH = 'orchestration dispatch --task task_1 --to term_worker --inject'
+const dispatched = () => ({
+  dispatch: { id: 'ctx_1', task_id: 'task_1', status: 'dispatched' }
 })
 
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
-
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { main } from './index'
-import { okFixture } from './test-fixtures'
-import { useWorktreeAwarenessEnvironment } from './index-test-harness'
-
-describe('quirky cli worktree awareness', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
+describe('quirky cli orchestration', () => {
+  useCli()
 
   it('formats group orchestration sends in text mode', async () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_sender'
-    callMock.mockResolvedValueOnce({
-      id: 'req_send',
-      ok: true,
-      result: {
-        messages: [{ id: 'msg_1' }, { id: 'msg_2' }],
-        recipients: 2
-      },
-      _meta: {
-        runtimeId: 'runtime-1'
-      }
-    })
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply({ messages: [{ id: 'msg_1' }, { id: 'msg_2' }], recipients: 2 })
 
-    await main(['orchestration', 'send', '--to', '@all', '--subject', 'hello'], '/tmp/repo')
+    await run('orchestration send --to @all --subject hello')
 
     expect(callMock).toHaveBeenCalledWith('orchestration.send', {
       from: 'term_sender',
@@ -82,122 +26,75 @@ describe('quirky cli worktree awareness', () => {
       payload: undefined,
       devMode: false
     })
-    expect(logSpy).toHaveBeenCalledWith('Sent 2 messages to 2 recipients')
+    expect(console.log).toHaveBeenCalledWith('Sent 2 messages to 2 recipients')
   })
 
   it("refuses an agent session's caller flag naming another caller before any request", async () => {
     // One chokepoint for every verb: the spec says which flag names the caller.
-    process.env.QUIRKY_AGENT_SESSION_ID = 'f7a1c0de-1111-4222-8333-444455556666'
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      await main(['orchestration', 'check', '--terminal', 'term_sibling', '--json'], '/tmp/repo')
-    } finally {
-      delete process.env.QUIRKY_AGENT_SESSION_ID
-    }
+    vi.stubEnv('QUIRKY_AGENT_SESSION_ID', 'f7a1c0de-1111-4222-8333-444455556666')
+
+    await run('orchestration check --terminal term_sibling --json')
 
     expect(callMock).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(1)
-    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
-      ok: false,
-      error: { code: 'consumer_fenced' }
-    })
-    process.exitCode = undefined
+    expect(loggedJson()).toMatchObject({ ok: false, error: { code: 'consumer_fenced' } })
   })
 
   it('rejects no-flag orchestration reset before calling the runtime', async () => {
-    await main(['orchestration', 'reset'], '/tmp/repo')
+    await run('orchestration reset')
 
     expect(callMock).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(2)
   })
 
   it.each([
-    {
-      args: ['orchestration', 'reset', '--all'],
-      params: { all: true, tasks: undefined, messages: undefined },
-      reset: 'all'
-    },
-    {
-      args: ['orchestration', 'reset', '--tasks'],
-      params: { all: undefined, tasks: true, messages: undefined },
-      reset: 'tasks'
-    },
-    {
-      args: ['orchestration', 'reset', '--messages'],
-      params: { all: undefined, tasks: undefined, messages: true },
-      reset: 'messages'
-    }
-  ])('passes explicit reset flags through for $args', async ({ args, params, reset }) => {
-    callMock.mockResolvedValueOnce(okFixture('req_reset', { reset }))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    ['--all', { all: true, tasks: undefined, messages: undefined }, 'all'],
+    ['--tasks', { all: undefined, tasks: true, messages: undefined }, 'tasks'],
+    ['--messages', { all: undefined, tasks: undefined, messages: true }, 'messages']
+  ])('passes the explicit %s reset flag through', async (flag, params, reset) => {
+    reply({ reset })
 
-    await main(args, '/tmp/repo')
+    await run(`orchestration reset ${flag}`)
 
     expect(callMock).toHaveBeenCalledWith('orchestration.reset', params)
   })
 
-  it.each([
-    ['orchestration', 'reset', '--tasks', '--messages'],
-    ['orchestration', 'reset', '--all', '--tasks']
-  ])('rejects conflicting reset scopes for $args', async (...args) => {
-    await main(args, '/tmp/repo')
+  it.each(['--tasks --messages', '--all --tasks'])(
+    'rejects conflicting reset scopes %s',
+    async (flags) => {
+      await run(`orchestration reset ${flags}`)
 
-    expect(callMock).not.toHaveBeenCalled()
-    expect(process.exitCode).toBe(2)
-  })
+      expect(callMock).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(2)
+    }
+  )
 
   it('rejects unknown task-update status with an enum-aware error', async () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_coord'
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
 
-    await main(
-      ['orchestration', 'task-update', '--id', 'task_x', '--status', 'complete'],
-      '/tmp/repo'
+    await expectUsageError(
+      'orchestration task-update --id task_x --status complete',
+      "invalid status 'complete'"
     )
-
-    const output = [...errSpy.mock.calls, ...logSpy.mock.calls]
-      .flat()
-      .map((v) => (typeof v === 'string' ? v : JSON.stringify(v)))
-      .join('\n')
-    expect(output).toContain("invalid status 'complete'")
-    expect(output).toContain('pending, ready, dispatched, completed, failed, blocked')
-    expect(callMock).not.toHaveBeenCalled()
-    expect(process.exitCode).toBe(2)
-
-    // Reset exitCode so subsequent tests don't inherit the failure.
-    process.exitCode = priorExitCode
-    errSpy.mockRestore()
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('pending, ready, dispatched, completed, failed, blocked')
+    )
   })
 
   it('passes the caller terminal handle through orchestration task-create', async () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_creator'
-    callMock.mockResolvedValueOnce({
-      id: 'req_task_create',
-      ok: true,
-      result: {
-        task: { id: 'task_1', status: 'ready' }
-      },
-      _meta: {
-        runtimeId: 'runtime-1'
-      }
-    })
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply({ task: { id: 'task_1', status: 'ready' } })
 
-    await main(
-      [
-        'orchestration',
-        'task-create',
-        '--spec',
-        'spawn child workspace',
-        '--task-title',
-        'Child workspace',
-        '--display-name',
-        'Spawn child workspace'
-      ],
-      '/tmp/repo'
-    )
+    await run([
+      'orchestration',
+      'task-create',
+      '--spec',
+      'spawn child workspace',
+      '--task-title',
+      'Child workspace',
+      '--display-name',
+      'Spawn child workspace'
+    ])
 
     expect(callMock).toHaveBeenCalledWith('orchestration.taskCreate', {
       spec: 'spawn child workspace',
@@ -212,22 +109,9 @@ describe('quirky cli worktree awareness', () => {
   it('passes dev mode to injected orchestration dispatches', async () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_sender'
     process.env.QUIRKY_USER_DATA_PATH = '/tmp/quirky-dev'
-    callMock.mockResolvedValueOnce({
-      id: 'req_dispatch',
-      ok: true,
-      result: {
-        dispatch: { id: 'ctx_1', task_id: 'task_1', status: 'dispatched' }
-      },
-      _meta: {
-        runtimeId: 'runtime-1'
-      }
-    })
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(dispatched())
 
-    await main(
-      ['orchestration', 'dispatch', '--task', 'task_1', '--to', 'term_worker', '--inject'],
-      '/tmp/repo'
-    )
+    await run(DISPATCH)
 
     expect(callMock).toHaveBeenCalledWith('orchestration.dispatch', {
       task: 'task_1',
@@ -242,22 +126,9 @@ describe('quirky cli worktree awareness', () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_sender'
     process.env.QUIRKY_USER_DATA_PATH = '/tmp/federation-acceptance-profile'
     process.env.QUIRKY_DEV_CLI_INVOCATION = '1'
-    callMock.mockResolvedValueOnce({
-      id: 'req_dispatch',
-      ok: true,
-      result: {
-        dispatch: { id: 'ctx_1', task_id: 'task_1', status: 'dispatched' }
-      },
-      _meta: {
-        runtimeId: 'runtime-1'
-      }
-    })
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(dispatched())
 
-    await main(
-      ['orchestration', 'dispatch', '--task', 'task_1', '--to', 'term_worker', '--inject'],
-      '/tmp/repo'
-    )
+    await run(DISPATCH)
 
     expect(callMock).toHaveBeenCalledWith(
       'orchestration.dispatch',

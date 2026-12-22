@@ -91,11 +91,6 @@ export class SshConnectionStore {
     return new SshTargetQuirkydClaims(this.store)
   }
 
-  /** The profile reads and scrollback reservations a migration exports from. */
-  getQuirkydMigrationSource(): Store {
-    return this.store
-  }
-
   updateTarget(id: string, updates: Partial<Omit<SshTarget, 'id'>>): SshTarget | null {
     const existing = this.store.getSshTarget(id)
     // Why: a new runtime choice or endpoint must re-run the ladder, not replay the old rung.
@@ -282,15 +277,4 @@ export function isRuntimeOwnedSshTarget(target: SshTarget): boolean {
 /** A host serving (or being set up for) a managed Quirky server: visible, but never a direct relay. */
 export function isManagedQuirkydSshTarget(target: SshTarget): boolean {
   return target.quirkydFence !== undefined || target.quirkydProvisioning !== undefined
-}
-
-/**
- * Whether a direct relay may serve this host. A managed host may not, unless an older build
- * changed its retained projects: then it stays on the relay until it is moved again.
- */
-export function allowsDirectSshRelay(target: SshTarget): boolean {
-  if (target.quirkydProvisioning) {
-    return false
-  }
-  return !target.quirkydFence || target.quirkydFence.sourceChangedAt !== undefined
 }

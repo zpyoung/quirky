@@ -1,6 +1,5 @@
 import React from 'react'
-import { ChevronDown, Folder, FolderOpen, Minus, Plus, Trash, Undo2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { DiscardAllArea } from '../commit/discard-all-sequence'
 import type {
@@ -14,6 +13,7 @@ import {
   SOURCE_CONTROL_TREE_DIRECTORY_PADDING_PX,
   SOURCE_CONTROL_TREE_INDENT_PX
 } from './row-layout'
+import { TreeDirectoryLabel } from '@/components/right-sidebar/tree-directory-label'
 
 /** Shared chrome for both directory rows: indentation, collapse toggle, folder icon, name, file count. */
 function SourceControlTreeDirectoryHeader({
@@ -40,15 +40,7 @@ function SourceControlTreeDirectoryHeader({
         onClick={onToggle}
         aria-expanded={!isCollapsed}
       >
-        <ChevronDown
-          className={cn('size-3 shrink-0 transition-transform', isCollapsed && '-rotate-90')}
-        />
-        {isCollapsed ? (
-          <Folder className="size-3 shrink-0" />
-        ) : (
-          <FolderOpen className="size-3 shrink-0" />
-        )}
-        <span className="min-w-0 flex-1 truncate">{node.name}</span>
+        <TreeDirectoryLabel name={node.name} isCollapsed={isCollapsed} />
       </button>
       <span className="w-4 shrink-0 text-center text-[10px] font-bold tabular-nums text-muted-foreground/80">
         {node.fileCount}

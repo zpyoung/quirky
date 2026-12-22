@@ -120,20 +120,36 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
     }
   }
 
+  function overrideFit(...changes: ['mobile-fit' | 'desktop-fit', number, number][]): void {
+    act(() => {
+      for (const [mode, cols, rows] of changes) {
+        setFitOverride('pty-1', mode, cols, rows)
+      }
+    })
+  }
+
+  function settleRestore(): void {
+    flushAnimationFrames()
+    act(() => vi.advanceTimersByTime(100))
+  }
+
+  function widePane(): TestPane {
+    const pane = createPane()
+    pane.terminal.cols = 120
+    pane.terminal.rows = 40
+    return pane
+  }
+
   it('refits and refreshes when mobile-fit is released, not only resize bookkeeping', () => {
     const pane = createPane()
     mountForPane(pane)
 
-    act(() => {
-      setFitOverride('pty-1', 'mobile-fit', 49, 20)
-    })
+    overrideFit(['mobile-fit', 49, 20])
     flushAnimationFrames()
     expect(pane.fitAddon.fit).not.toHaveBeenCalled()
     expect(pane.terminal.refresh).not.toHaveBeenCalled()
 
-    act(() => {
-      setFitOverride('pty-1', 'desktop-fit', 120, 40)
-    })
+    overrideFit(['desktop-fit', 120, 40])
     flushAnimationFrames()
 
     expect(pane.fitAddon.fit).toHaveBeenCalledTimes(1)
@@ -141,14 +157,10 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
   })
 
   it('does not refresh while applying a mobile-fit hold', () => {
-    const pane = createPane()
-    pane.terminal.cols = 120
-    pane.terminal.rows = 40
+    const pane = widePane()
     mountForPane(pane)
 
-    act(() => {
-      setFitOverride('pty-1', 'mobile-fit', 49, 20)
-    })
+    overrideFit(['mobile-fit', 49, 20])
     flushAnimationFrames()
 
     expect(pane.terminal.resize).toHaveBeenCalledWith(49, 20)
@@ -156,17 +168,10 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
   })
 
   it('fits the latest phone dimensions when an older mobile frame survives an ownership cycle', () => {
-    const pane = createPane()
-    pane.terminal.cols = 120
-    pane.terminal.rows = 40
+    const pane = widePane()
     mountForPane(pane)
-    act(() => {
-      setFitOverride('pty-1', 'mobile-fit', 49, 20)
-      setFitOverride('pty-1', 'desktop-fit', 120, 40)
-      setFitOverride('pty-1', 'mobile-fit', 60, 24)
-    })
-    flushAnimationFrames()
-    act(() => vi.advanceTimersByTime(100))
+    overrideFit(['mobile-fit', 49, 20], ['desktop-fit', 120, 40], ['mobile-fit', 60, 24])
+    settleRestore()
     expect(pane.terminal.cols).toBe(60)
     expect(pane.terminal.rows).toBe(24)
     expect(pane.terminal.resize).not.toHaveBeenCalledWith(49, 20)
@@ -174,11 +179,9 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
   })
 
   it('does not fit a retired manager after its transport and pane teardown', () => {
-    const pane = createPane()
-    pane.terminal.cols = 120
-    pane.terminal.rows = 40
+    const pane = widePane()
     const binding = mountForPane(pane)
-    act(() => setFitOverride('pty-1', 'mobile-fit', 49, 20))
+    overrideFit(['mobile-fit', 49, 20])
     binding.paneTransportsRef.current = new Map()
     binding.setPanes([])
     binding.managerRef.current = null
@@ -191,13 +194,8 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
   it('abandons the desktop restore when a new phone hold arrives before the frame', () => {
     const pane = createPane()
     mountForPane(pane)
-    act(() => {
-      setFitOverride('pty-1', 'mobile-fit', 49, 20)
-      setFitOverride('pty-1', 'desktop-fit', 120, 40)
-      setFitOverride('pty-1', 'mobile-fit', 49, 20)
-    })
-    flushAnimationFrames()
-    act(() => vi.advanceTimersByTime(100))
+    overrideFit(['mobile-fit', 49, 20], ['desktop-fit', 120, 40], ['mobile-fit', 49, 20])
+    settleRestore()
     expect(pane.terminal.cols).toBe(49)
     expect(pane.terminal.rows).toBe(20)
     expect(pane.terminal.refresh).not.toHaveBeenCalled()
@@ -207,10 +205,9 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
   it('drops both queued restore paths when the manager is replaced', () => {
     const pane = createPane()
     const { managerRef } = mountForPane(pane)
-    act(() => setFitOverride('pty-1', 'desktop-fit', 120, 40))
+    overrideFit(['desktop-fit', 120, 40])
     managerRef.current = null
-    flushAnimationFrames()
-    act(() => vi.advanceTimersByTime(100))
+    settleRestore()
     expect(pane.terminal.cols).toBe(49)
     expect(pane.terminal.refresh).not.toHaveBeenCalled()
     expect(pane.fitAddon.fit).not.toHaveBeenCalled()
@@ -221,14 +218,13 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
     pane.fitAddon.proposeDimensions.mockReturnValue(null)
     pane.fitAddon.fit.mockImplementation(() => {})
     mountForPane(pane)
-    act(() => {
-      setFitOverride('pty-1', 'mobile-fit', 49, 20)
-      setFitOverride('pty-1', 'desktop-fit', 120, 40)
-      setFitOverride('pty-1', 'mobile-fit', 49, 20)
-      setFitOverride('pty-1', 'desktop-fit', 140, 50)
-    })
-    flushAnimationFrames()
-    act(() => vi.advanceTimersByTime(100))
+    overrideFit(
+      ['mobile-fit', 49, 20],
+      ['desktop-fit', 120, 40],
+      ['mobile-fit', 49, 20],
+      ['desktop-fit', 140, 50]
+    )
+    settleRestore()
     expect(pane.terminal.cols).toBe(140)
     expect(pane.terminal.rows).toBe(50)
     expect(pane.terminal.resize).not.toHaveBeenCalledWith(120, 40)
@@ -240,9 +236,8 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
       const pane = createPane()
       const binding = mountForPane(pane)
       beginTerminalScrollIntentBufferRebuild(pane.terminal)
-      act(() => setFitOverride('pty-1', 'desktop-fit', 120, 40))
-      flushAnimationFrames()
-      act(() => vi.advanceTimersByTime(100))
+      overrideFit(['desktop-fit', 120, 40])
+      settleRestore()
       if (transition === 'unmount') {
         binding.unmount()
       } else if (transition === 'retirement') {
@@ -252,7 +247,7 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
       } else if (transition === 'rebind') {
         binding.paneTransportsRef.current = new Map([[1, { getPtyId: () => 'pty-2' }]])
       } else {
-        act(() => setFitOverride('pty-1', 'mobile-fit', 49, 20))
+        overrideFit(['mobile-fit', 49, 20])
       }
       endTerminalScrollIntentBufferRebuild(pane.terminal)
       await act(async () => {
@@ -269,9 +264,8 @@ describe('useMobileOverlayTicks desktop-fit restore', () => {
     const replacement = createPane()
     const binding = mountForPane(pane)
     beginTerminalScrollIntentBufferRebuild(pane.terminal)
-    act(() => setFitOverride('pty-1', 'desktop-fit', 120, 40))
-    flushAnimationFrames()
-    act(() => vi.advanceTimersByTime(100))
+    overrideFit(['desktop-fit', 120, 40])
+    settleRestore()
     binding.setPanes([replacement])
     endTerminalScrollIntentBufferRebuild(pane.terminal)
     await act(async () => {

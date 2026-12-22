@@ -2,12 +2,12 @@ import React, { useCallback, useMemo, useState } from 'react'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
-  areSelectionsEqual,
   getSelectionIntent,
   pruneSelection,
   updateAreaSelection,
   updateSelection
 } from '@/lib/list-multi-selection'
+import { setsEqual } from '../../../../shared/set-membership'
 
 /** Returns the first still-rendered selected id, or `null` if the anchor is fine. */
 function resolveRenderedAnchorId(
@@ -59,7 +59,7 @@ export function useWorkspaceKanbanSelection(
     const pruned = pruneSelection(selectedWorktreeIds, selectionAnchorId, boardWorktreeIds)
     // Why: the drawer can keep rendering while rows are filtered/reordered.
     // Prune stale local selection before children see ids that no longer exist.
-    if (!areSelectionsEqual(selectedWorktreeIds, pruned.selectedIds)) {
+    if (!setsEqual(selectedWorktreeIds, pruned.selectedIds)) {
       setSelectedWorktreeIds(pruned.selectedIds)
     }
     if (selectionAnchorId !== pruned.anchorId) {
@@ -124,7 +124,7 @@ export function useWorkspaceKanbanSelection(
         additive
       })
       setSelectedWorktreeIds((previous) =>
-        areSelectionsEqual(previous, result.selectedIds) ? previous : result.selectedIds
+        setsEqual(previous, result.selectedIds) ? previous : result.selectedIds
       )
       setSelectionAnchorId((previous) =>
         previous === result.anchorId ? previous : result.anchorId

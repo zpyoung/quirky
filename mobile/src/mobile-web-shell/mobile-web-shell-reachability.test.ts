@@ -1,25 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 
 import { readMobileWebShellReachability } from './mobile-web-shell-reachability'
 
-/** Only `client === null` is read, but a real shape keeps this out of the casting gate. */
-function fakeClient(): RpcClient {
-  return {
-    sendRequest: vi.fn(),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
-}
-
-const CLIENT = fakeClient()
+const CLIENT: RpcClient = rpcTestClient([])
 
 function reachability(state: ConnectionState, client: RpcClient | null = CLIENT): string {
   return readMobileWebShellReachability(state, client)
@@ -36,12 +22,7 @@ describe('readMobileWebShellReachability', () => {
     expect(reachability('handshaking')).toBe('connecting')
   })
 
-  /**
-   * Observed on a simulator with the paired desktop stopped: the client never settles on
-   * `disconnected`. It dials, fails, schedules a retry and cycles `connecting` -> `reconnecting`
-   * with the delay growing to a minute. Reading `reconnecting` as "still dialling" left a phone
-   * holding a verified cached generation spinning on `checking` forever instead of opening it.
-   */
+  // A stopped desktop never settles on `disconnected`: the client cycles through retries forever.
   it('treats a scheduled retry as an unreachable host, not as a dial in progress', () => {
     expect(reachability('reconnecting')).toBe('unreachable')
   })

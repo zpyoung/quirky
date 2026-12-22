@@ -1,6 +1,6 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHookAsync } from '../test-support/mounted-react'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileNativeChatVisualRead } from './mobile-native-chat-visual-read'
 
@@ -17,23 +17,19 @@ vi.mock('./mobile-native-chat-visual-read', () => ({
   }
 }))
 
-import {
-  useMobileNativeChatVisual,
-  type MobileNativeChatVisualState
-} from './use-mobile-native-chat-visual'
+import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read module is mocked; the client is only an identity here.
 const source = { client: {} as RpcClient, sessionId: 'session-1' }
 
-let latest: { state: MobileNativeChatVisualState; retry: () => void } | null = null
-function Probe() {
-  latest = useMobileNativeChatVisual(source, 'chart.html')
-  return null
-}
+const mount = () =>
+  mountHookAsync((path: string) => useMobileNativeChatVisual(source, path), 'chart.html')
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
 
 describe('useMobileNativeChatVisual', () => {
-  let renderer: ReactTestRenderer | null = null
-
   beforeEach(() => {
     vi.useFakeTimers()
     reads.next = []
@@ -41,52 +37,36 @@ describe('useMobileNativeChatVisual', () => {
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    latest = null
     vi.useRealTimers()
   })
 
-  async function mount(): Promise<void> {
-    await act(async () => {
-      renderer = create(createElement(Probe))
-    })
-  }
-
   it('re-asks a bounded number of times when the host does not answer, then shows unavailable', async () => {
-    await mount()
+    const hook = await mount()
     expect(reads.calls).toBe(1)
-    for (const delay of [1_500, 5_000]) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(delay)
-      })
-    }
+    await advance(1_500)
+    await advance(5_000)
     expect(reads.calls).toBe(3)
-    expect(latest?.state).toEqual({ kind: 'unavailable' })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
+    expect(hook.current.state).toEqual({ kind: 'unavailable' })
+    await advance(60_000)
     expect(reads.calls).toBe(3)
   })
 
   it('does not latch a failure: a retry asks again and can succeed', async () => {
-    reads.next = [{ kind: 'refused' }, { kind: 'ready', html: '<p>', revision: 'a'.repeat(32) }]
-    await mount()
-    expect(latest?.state).toEqual({ kind: 'unavailable' })
+    const ready = { kind: 'ready' as const, html: '<p>', revision: 'a'.repeat(32) }
+    reads.next = [{ kind: 'refused' }, ready]
+    const hook = await mount()
+    expect(hook.current.state).toEqual({ kind: 'unavailable' })
     await act(async () => {
-      latest?.retry()
+      hook.current.retry()
     })
     expect(reads.calls).toBe(2)
-    expect(latest?.state).toEqual({ kind: 'ready', html: '<p>', revision: 'a'.repeat(32) })
+    expect(hook.current.state).toEqual(ready)
   })
 
   it('stops re-asking after unmount', async () => {
-    await mount()
-    act(() => renderer?.unmount())
-    renderer = null
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
+    const hook = await mount()
+    hook.unmount()
+    await advance(60_000)
     expect(reads.calls).toBe(1)
   })
 })

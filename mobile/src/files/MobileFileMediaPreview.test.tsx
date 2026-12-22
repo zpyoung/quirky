@@ -1,5 +1,5 @@
 import { createElement, StrictMode } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type TestSink = {
@@ -8,13 +8,12 @@ type TestSink = {
   dispose: ReturnType<typeof vi.fn>
 }
 const downloads = vi.hoisted((): { sinks: TestSink[] } => ({ sinks: [] }))
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'Spinner',
-  Pressable: 'Button',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (styles: unknown) => styles }
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    ActivityIndicator: 'Spinner',
+    Pressable: 'Button'
+  })
+)
 vi.mock('./MobileMediaPlayback', () => ({ MobileMediaPlayback: 'Player' }))
 vi.mock('./MobilePdfPreview', () => ({ MobilePdfPreview: 'PdfPreview' }))
 vi.mock('./mobile-media-preview-cache', () => ({
@@ -28,22 +27,19 @@ vi.mock('./mobile-media-preview-cache', () => ({
     return sink
   }
 }))
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk } from '../test-support/rpc-test-client'
 import { MobileFileMediaPreview } from './MobileFileMediaPreview'
 import type { RpcResponse } from '../transport/types'
 
-let tree: ReactTestRenderer | null = null
 afterEach(() => {
-  act(() => tree?.unmount())
-  tree = null
   downloads.sinks = []
 })
 const media = { worktreeId: 'wt', relativePath: 'movie.mp4', mimeType: 'video/mp4' }
-function ok(result: unknown): RpcResponse {
-  return { id: 'x', ok: true, result, _meta: { runtimeId: 'r' } }
-}
 const client = {
   sendRequest: async (method: string) =>
-    ok(
+    rpcOk(
       method === 'files.stat'
         ? { size: 3, isDirectory: false, mtime: 1 }
         : { contentBase64: 'AQID', bytesRead: 3, eof: true }
@@ -52,61 +48,27 @@ const client = {
 
 describe('mobile media lifecycle', () => {
   it('survives Strict Mode replay and releases the active file when switching media', async () => {
-    await act(async () => {
-      tree = create(
-        createElement(
-          StrictMode,
-          null,
-          createElement(MobileFileMediaPreview, { media, client, title: 'Movie' })
-        )
-      )
-    })
-    if (!tree) {
-      throw new Error('Player did not mount')
-    }
-    const rendered: ReactTestRenderer = tree
+    const strict = (props: Parameters<typeof MobileFileMediaPreview>[0]) =>
+      createElement(StrictMode, null, createElement(MobileFileMediaPreview, props))
+    const rendered = await mountTreeAsync(strict({ media, client, title: 'Movie' }))
     expect(rendered.root.findAll((node) => String(node.type) === 'Player')).toHaveLength(1)
     const active = downloads.sinks.at(-1)
     expect(active?.finish).toHaveBeenCalledOnce()
     expect(active?.dispose).not.toHaveBeenCalled()
-    await act(async () => {
-      rendered.update(
-        createElement(
-          StrictMode,
-          null,
-          createElement(MobileFileMediaPreview, {
-            media: { ...media, relativePath: 'music.mp3', mimeType: 'audio/mpeg' },
-            client,
-            title: 'Music'
-          })
-        )
-      )
-    })
+    const music = { ...media, relativePath: 'music.mp3', mimeType: 'audio/mpeg' }
+    await act(async () => rendered.update(strict({ media: music, client, title: 'Music' })))
     expect(active?.dispose).toHaveBeenCalled()
     act(() => rendered.unmount())
-    tree = null
     expect(downloads.sinks.every((sink) => sink.dispose.mock.calls.length > 0)).toBe(true)
   })
   it('does not stage late bytes after the preview closes during download', async () => {
-    let deliver: ((reply: RpcResponse) => void) | undefined
-    const waiting = {
-      sendRequest: vi.fn(
-        async () =>
-          new Promise<RpcResponse>((resolve) => {
-            deliver = resolve
-          })
-      )
-    }
-    await act(async () => {
-      tree = create(
-        createElement(MobileFileMediaPreview, { media, client: waiting, title: 'Movie' })
-      )
-    })
-    act(() => tree?.unmount())
-    tree = null
-    await act(async () => {
-      deliver?.(ok({ size: 3, isDirectory: false, mtime: 1 }))
-    })
+    const reply = deferredPromise<RpcResponse>()
+    const waiting = { sendRequest: vi.fn(() => reply.promise) }
+    const rendered = await mountTreeAsync(
+      createElement(MobileFileMediaPreview, { media, client: waiting, title: 'Movie' })
+    )
+    act(() => rendered.unmount())
+    await act(async () => reply.resolve(rpcOk({ size: 3, isDirectory: false, mtime: 1 })))
     expect(waiting.sendRequest).toHaveBeenCalledOnce()
     expect(downloads.sinks[0]?.append).not.toHaveBeenCalled()
     expect(downloads.sinks[0]?.finish).not.toHaveBeenCalled()

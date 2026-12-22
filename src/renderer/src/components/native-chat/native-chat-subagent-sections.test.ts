@@ -13,7 +13,7 @@ import {
   nativeChatTurnMembership,
   type NativeChatTurnJournal
 } from '../../../../shared/native-chat-turn-membership'
-import { compareMessages } from './native-chat-session-assembler'
+import { compareMessages } from './native-chat-message-order'
 import {
   nativeChatRowsInTranscriptOrder,
   nativeChatSubagentRowsInOrder,

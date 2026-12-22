@@ -2,13 +2,13 @@ import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listEnvironments } from '../../shared/runtime-environment-store'
 import { QUIRKYD_UPDATE_ADMISSION_FENCE_MS } from '../../shared/quirkyd-terminal-census'
-import {
-  recordManagedQuirkydMigration,
-  refreshManagedQuirkydPairing
-} from '../../shared/runtime-environment-managed-quirkyd-store'
+import { refreshManagedQuirkydPairing } from '../../shared/runtime-environment-managed-quirkyd-store'
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../shared/pairing'
-import { quirkydMigrationCutoverFixture } from './quirkyd-migration-cutover-fixture'
-import { writeQuirkydMigrationSourceCutover } from './quirkyd-migration-cutover-journal'
+import { seedQuirkydMigrationMark } from '../../shared/runtime-environment-quirkyd-migration-mark-fixture'
+import {
+  quirkydMigrationCutoverFixture,
+  seedQuirkydMigrationJournal
+} from './quirkyd-migration-cutover-fixture'
 import {
   createManagedLifecycleHarness,
   MANAGED_LOCAL_PORT,
@@ -66,7 +66,7 @@ vi.mock('../managed-server/lifecycle/quirkyd-managed-wake', () => ({
   wakeStoppedManagedQuirkyd: mocks.wake
 }))
 vi.mock('../managed-server/lifecycle/quirkyd-managed-migration-status', () => ({
-  findIncompleteManagedQuirkydMigration: mocks.pendingMigration
+  hasIncompleteManagedQuirkydMigration: mocks.pendingMigration
 }))
 vi.mock('../managed-server/activation/quirkyd-activation-transaction-store', () => ({
   readQuirkydActivationTransaction: async () => null
@@ -103,6 +103,28 @@ function expectEnrolledPairing(): void {
   expect(environment?.pairingRevision).toBe(harness.environment.pairingRevision)
   expect(environment?.quirkydDeployment).toEqual(harness.environment.quirkydDeployment)
 }
+
+describe('a server an unfinished project move points at', () => {
+  beforeEach(() => {
+    seedQuirkydMigrationJournal(harness.userDataPath, {
+      ...quirkydMigrationCutoverFixture('m-1', 'ssh-1', { environmentId: 'environment-1' }),
+      phase: 'destination-staged'
+    })
+  })
+
+  it.each([false, true])('is not updated, even with force %s', async (force) => {
+    await expect(
+      updateManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed', force })
+    ).rejects.toThrow(/didn’t finish.*forget this server/)
+    expect(mocks.resolveContext).not.toHaveBeenCalled()
+    expect(mocks.deploy).not.toHaveBeenCalled()
+  })
+
+  it('offers no update in status and says why', async () => {
+    const status = await getManagedQuirkydRuntimeStatus(harness.userDataPath, 'Managed')
+    expect(status).toMatchObject({ unfinishedMove: true, availableUpdate: null })
+  })
+})
 
 describe('updateManagedQuirkydEnvironment', () => {
   it('defers over live or unverifiable terminals and reports the deferral in status', async () => {
@@ -293,7 +315,7 @@ describe('rollbackManagedQuirkydEnvironment', () => {
   })
 
   it('refuses while a migration into the server is unfinished', async () => {
-    mocks.pendingMigration.mockReturnValueOnce({ migrationId: 'm-1', phase: 'destination-staged' })
+    mocks.pendingMigration.mockReturnValueOnce(true)
     await expect(
       rollbackManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
     ).resolves.toMatchObject({ outcome: 'refused', code: 'quirkyd_rollback_migration_in_progress' })
@@ -302,7 +324,7 @@ describe('rollbackManagedQuirkydEnvironment', () => {
 
   it('refuses a rollback to a snapshot older than the migrated catalog, not a newer one', async () => {
     // The harness's active version activated 2026-01-01.
-    recordManagedQuirkydMigration(harness.userDataPath, 'environment-1', '2026-02-01T00:00:00.000Z')
+    seedQuirkydMigrationMark(harness.userDataPath, 'environment-1', '2026-02-01T00:00:00.000Z')
     await expect(
       rollbackManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
     ).resolves.toMatchObject({ outcome: 'refused', code: 'quirkyd_rollback_crosses_migration' })
@@ -317,11 +339,10 @@ describe('rollbackManagedQuirkydEnvironment', () => {
 
   it('refuses a rollback across a retained delta move that predates the mark', async () => {
     // A delta finished by an earlier build left no mark; its retained journal still counts.
-    writeQuirkydMigrationSourceCutover(harness.userDataPath, {
+    seedQuirkydMigrationJournal(harness.userDataPath, {
       ...quirkydMigrationCutoverFixture('delta-1', 'ssh-1', { environmentId: 'environment-1' }),
       startedAt: '2026-02-01T00:00:00.000Z',
-      phase: 'destination-committed',
-      sourceRetainedAt: '2026-02-01T00:00:00.000Z'
+      phase: 'destination-committed'
     })
     await expect(
       rollbackManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
