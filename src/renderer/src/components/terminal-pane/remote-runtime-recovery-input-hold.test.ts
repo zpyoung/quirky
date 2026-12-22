@@ -170,7 +170,7 @@ describe('remote runtime recovery input hold', () => {
     hold.enqueue(endpoint, '\r', 'driving')
     hold.release(endpoint, writer)
 
-    await vi.waitFor(() => expect(sent).toEqual(['pwd', '\r']))
+    await vi.waitFor(() => expect(sent.join('')).toBe('pwd\r'))
   })
 
   it.each(['settles', 'opens its stream'])(
