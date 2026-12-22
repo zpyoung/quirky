@@ -161,6 +161,13 @@ describe('parseUnifiedPatchHunks', () => {
     ).toEqual([true, false])
   })
 
+  it('does not trust the last hunk when a cut may have removed its no-newline note', () => {
+    const full = '@@ -1 +1 @@\n-old\n+new\n\\ No newline at end of file\n'
+    const cut = full.slice(0, full.indexOf('\\ No newline'))
+    expect(parseUnifiedPatchHunks('a.ts', full)[0]?.complete).toBe(true)
+    expect(parseUnifiedPatchHunks('a.ts', cut, { truncated: true })[0]?.complete).toBe(false)
+  })
+
   it('finds no hunks in a binary patch', () => {
     expect(
       parseUnifiedPatchHunks('a.png', patch('Binary files a/a.png and b/a.png differ'))
