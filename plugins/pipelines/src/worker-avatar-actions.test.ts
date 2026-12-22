@@ -12,7 +12,9 @@ const manifest = JSON.parse(readFileSync(new URL('../quirky-plugin.json', import
 const cleanups: (() => void)[] = []
 afterEach(() => {
   plugin.dispose?.()
-  for (const cleanup of cleanups.splice(0)) cleanup()
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup()
+  }
 })
 
 async function setup(projectKey: string) {
