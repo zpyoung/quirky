@@ -122,6 +122,7 @@ async function openPluginSettings(page: Page): Promise<Locator> {
   })
   const section = page.locator('[data-settings-section="plugins"]')
   await expect(section).toBeVisible()
+  await section.getByRole('tab', { name: /^Installed/ }).click()
   return section
 }
 
