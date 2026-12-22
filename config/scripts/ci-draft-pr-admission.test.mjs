@@ -546,10 +546,10 @@ it('runs every packaged qualification stage exactly once across the parallel lan
 
   // opposite filters over the same specs: no test can be in both stages or in neither
   const { steps } = packagedStartup.jobs['packaged-startup']
-  const [integration, recovery] = ['module-integration', 'module-recovery'].map((id) =>
+  const [integration, beside] = ['module-integration', 'module-beside-overrides'].map((id) =>
     steps.find((step) => step.id === id)
   )
-  expect(integration.env.SPECS).toBe(recovery.env.SPECS)
-  expect(integration.run).toContain('$SPECS --grep-invert @renderer-recovery ')
-  expect(recovery.run).toContain('$SPECS --grep @renderer-recovery ')
+  expect(integration.env.SPECS).toBe(beside.env.SPECS)
+  expect(integration.run).toContain('$SPECS --grep-invert @beside-overrides ')
+  expect(beside.run).toContain('$SPECS --grep @beside-overrides ')
 })

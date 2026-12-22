@@ -29,7 +29,7 @@ test.describe('packaged local modules emergency recovery', () => {
   test(
     'recovers a crashed local renderer to the stock document and revokes bindings',
     {
-      tag: '@renderer-recovery'
+      tag: '@beside-overrides'
     },
     async ({ electronApp, registerPostElectronShutdownCleanup }) => {
       test.setTimeout(120_000)

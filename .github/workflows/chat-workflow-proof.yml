@@ -52,6 +52,9 @@ jobs:
     if: ${{ !cancelled() && !failure() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 50
+    env:
+      # the package builds its own copy, and restoring the JavaScript deletes this one
+      QUIRKY_SKIP_DEV_NATIVE_ADDONS: '1'
     steps:
       - uses: actions/checkout@v6
         with:

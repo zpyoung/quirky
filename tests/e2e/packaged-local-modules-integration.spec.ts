@@ -194,30 +194,31 @@ export function run(values: string[]): string[] {
 test.describe('packaged local modules', () => {
   test.use({ quirkyAppExtraArgs: ['--local-modules'] })
 
-  test('drains a live font request while the replacement worker serves new requests', async ({
-    electronApp,
-    registerPostElectronShutdownCleanup
-  }) => {
-    test.setTimeout(120_000)
-    const page = await electronApp.firstWindow({ timeout: TIMEOUT })
-    await expectPackagedEntry(electronApp, page, 'local-index.html')
-    await page.waitForLoadState('domcontentloaded')
-    const driver = await createLocalModulesProductDriver(electronApp, page)
-    await expectConvergence(driver, ['index'])
-    const document = await page.evaluate(() => performance.timeOrigin)
-    const source = await createLocalModulesFolder([WORKER])
-    registerPostElectronShutdownCleanup(source.dispose)
-    const restoreApproval = await stubLocalModuleApproval(electronApp)
-    try {
-      await test.step('Replace the worker and drain the in-flight request', () =>
-        workerReplacement(page, driver, source))
+  test(
+    'drains a live font request while the replacement worker serves new requests',
+    { tag: '@beside-overrides' },
+    async ({ electronApp, registerPostElectronShutdownCleanup }) => {
+      test.setTimeout(120_000)
+      const page = await electronApp.firstWindow({ timeout: TIMEOUT })
+      await expectPackagedEntry(electronApp, page, 'local-index.html')
+      await page.waitForLoadState('domcontentloaded')
+      const driver = await createLocalModulesProductDriver(electronApp, page)
       await expectConvergence(driver, ['index'])
-      expect(await page.evaluate(() => performance.timeOrigin)).toBe(document)
-      await expectHidden(electronApp)
-    } finally {
-      await restoreApproval()
+      const document = await page.evaluate(() => performance.timeOrigin)
+      const source = await createLocalModulesFolder([WORKER])
+      registerPostElectronShutdownCleanup(source.dispose)
+      const restoreApproval = await stubLocalModuleApproval(electronApp)
+      try {
+        await test.step('Replace the worker and drain the in-flight request', () =>
+          workerReplacement(page, driver, source))
+        await expectConvergence(driver, ['index'])
+        expect(await page.evaluate(() => performance.timeOrigin)).toBe(document)
+        await expectHidden(electronApp)
+      } finally {
+        await restoreApproval()
+      }
     }
-  })
+  )
 
   test('updates a folder directory and styles across hidden desktop windows', async ({
     electronApp,
@@ -561,7 +562,7 @@ async function stubModeDialogs(app: ElectronApplication) {
 test(
   'protects unsaved work on mode change, then resets natively and recovers a crashed local renderer to stock',
   {
-    tag: '@renderer-recovery'
+    tag: '@beside-overrides'
   },
   async ({ electronApp, registerPostElectronShutdownCleanup }, info) => {
     test.setTimeout(240_000)

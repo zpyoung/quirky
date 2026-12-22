@@ -49,7 +49,8 @@ if (runtime === 'node') {
   ensureNodeRuntime()
 } else if (runtime === 'electron') {
   ensureElectronRuntime()
-  if (process.platform === 'darwin') {
+  // Only an unpackaged app loads this addon; a job that packages one builds its own.
+  if (process.platform === 'darwin' && process.env.QUIRKY_SKIP_DEV_NATIVE_ADDONS !== '1') {
     ensureMacNativeAddon('macos-history-swipe', 'history-swipe-lift.m', 'quirky_history_swipe.node')
   }
 } else {
