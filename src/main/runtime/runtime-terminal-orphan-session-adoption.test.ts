@@ -16,9 +16,21 @@ const TAB = 'tab-1'
 const HEALTHY = leaf(1)
 const ORPHAN = leaf(2)
 
-function adopt(existingLeaves: [string, string?][]) {
+type FixtureTab = { id: string; leaves: [string, string?][] }
+
+function adopt(
+  existingLeaves: [string, string?][],
+  around: { before?: FixtureTab; after?: FixtureTab } = {}
+) {
   const session = addWorkspace(emptySession(), GIT_KEY, [
-    { id: 'group-1', tabs: [{ id: TAB, leaves: existingLeaves }] }
+    {
+      id: 'group-1',
+      tabs: [
+        ...(around.before ? [around.before] : []),
+        { id: TAB, leaves: existingLeaves },
+        ...(around.after ? [around.after] : [])
+      ]
+    }
   ])
   const claim = {
     terminal: 'terminal-orphan',
@@ -77,4 +89,13 @@ it('keeps the saved split when it already holds the recovered pane', () => {
 
   expect(collectLayoutLeafIdsInOrder(layout?.root)).toEqual([HEALTHY, ORPHAN])
   expect(layout?.ptyIdsByLeafId).toEqual({ [HEALTHY]: 'pty-healthy', [ORPHAN]: 'pty-orphan' })
+})
+
+it('keeps a recovered tab at its place among the tabs the host lists', () => {
+  const session = adopt([[ORPHAN, 'pty-orphan']], {
+    before: { id: 'tab-0', leaves: [[leaf(3), 'pty-0']] },
+    after: { id: 'tab-2', leaves: [[leaf(4), 'pty-2']] }
+  })
+
+  expect(session.tabGroups?.[GIT_KEY]?.[0]?.tabOrder).toEqual(['tab-0', TAB, 'tab-2'])
 })
