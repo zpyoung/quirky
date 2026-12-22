@@ -175,15 +175,27 @@ describe('connectPanePty pre-connect input', () => {
     binding.dispose()
   })
 
-  it('keeps today’s drop for a pane main starts, whose launch this window cannot see', async () => {
+  it.each([
+    ['holds keys for a plain terminal main is starting', 'starting', {}, true],
+    [
+      'keeps dropping keys for an agent main is starting',
+      'starting',
+      { launchAgent: 'claude' },
+      undefined
+    ],
+    ['keeps dropping keys for a pane main resumes', 'resuming', {}, undefined]
+  ] as const)('%s', async (_case, status, launch, holds) => {
+    mockStoreState.tabsByWorktree = {
+      'wt-1': [{ id: 'tab-1', ptyId: null, ...launch }]
+    }
     mockStoreState.terminalPaneStartsByPaneKey = {
-      [makePaneKey('tab-1', leafIdForPane(1))]: { status: 'starting' }
+      [makePaneKey('tab-1', leafIdForPane(1))]: { status }
     }
     transportFactoryQueue.push(createMockTransport())
 
     const binding = connectPlainPane()
 
-    expect(createdTransportOptions[0]?.bufferInputUntilConnect).toBeUndefined()
+    expect(createdTransportOptions[0]?.bufferInputUntilConnect).toBe(holds)
     binding.dispose()
   })
 

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { shouldRetainDisposedPaneSpawn } from './disposed-spawn-retention'
 import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
 import type { IpcPtyTransportOptions } from '../pty-transport-types'
@@ -14,7 +15,7 @@ export function isDeferredSplitInputHold(session: ConnectPanePtySession): boolea
  * reveal's reattach is not instant).
  * Why not panes with startup work: held keys would flush ahead of the startup command or an agent
  * resume (sleeping record or live status entry), so a typed prompt would run as a shell command or
- * corrupt the launch line. A pane main is starting is excluded too: its launch is unseen here.
+ * corrupt the launch line.
  */
 function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
   if (isDeferredSplitInputHold(session)) {
@@ -25,8 +26,23 @@ function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
     !session.paneStartup &&
     !session.getSleepingRecordForPane(state) &&
     !findColdRestoreResumeSource(session, state) &&
-    !state.terminalPaneStartsByPaneKey[session.cacheKey]
+    !mainStartOwnsInput(session, state)
   )
+}
+
+/**
+ * Whether main's start of the pane still has work typing must not run ahead of. A start that
+ * launches no agent has none: its keys are delivered once it ends, as keys pressed later are.
+ */
+function mainStartOwnsInput(session: ConnectPanePtySession, state: AppState): boolean {
+  const start = state.terminalPaneStartsByPaneKey[session.cacheKey]
+  if (start?.status !== 'starting') {
+    return start !== undefined
+  }
+  const tab = state.tabsByWorktree[session.deps.worktreeId]?.find(
+    ({ id }) => id === session.deps.tabId
+  )
+  return !tab || tab.launchAgent !== undefined || tab.agentLaunchPane !== undefined
 }
 
 /** The spawn/attach options a pane hands its PTY transport. */
