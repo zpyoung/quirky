@@ -183,7 +183,8 @@ async function trustedRun(artifact, env, request) {
   const run = await request(`actions/runs/${id}`)
   return run.id === id &&
     run.event === 'workflow_dispatch' &&
-    run.head_sha === env.GITHUB_WORKFLOW_SHA &&
+    // The build key already covers the workflow file, so a rerun may use the build it reruns.
+    (run.head_sha === env.GITHUB_WORKFLOW_SHA || String(run.id) === env.RERUN_OF) &&
     run.run_attempt === 1 &&
     run.path?.split('@')[0] === WORKFLOW_PATH
     ? run

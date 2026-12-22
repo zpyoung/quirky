@@ -215,6 +215,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_KEY: ${{ needs.plan.outputs.build_key }}
+          RERUN_OF: ${{ inputs.rerun_of }}
         run: node config/scripts/ci-e2e-request.mjs find-build "$BUILD_KEY"
 
       # A producer rerun can invalidate its artifact ID. Downstream retries must use our own.
