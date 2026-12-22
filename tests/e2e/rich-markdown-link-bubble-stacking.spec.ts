@@ -21,9 +21,10 @@ import {
 import { openFileExplorer } from './helpers/file-explorer'
 
 const LINK_HREF = 'https://example.com/a/very/long/path/that/makes/the-link-bubble-wide'
+// the link starts near the right edge only while this line stays unwrapped
 const MARKDOWN = `# Rich markdown link overlay repro
 
-This paragraph deliberately places the link near the right edge of the editor so its URL bubble reaches the Explorer boundary: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau [hover this URL](${LINK_HREF}).
+This one-line paragraph puts its link beside the Explorer: alpha beta gamma pi [hover this URL](${LINK_HREF}).
 `
 
 type OverlapHitTest = {
@@ -73,7 +74,8 @@ test.describe('Rich markdown link bubble stacking', () => {
       await expect(explorer).toBeVisible()
       await expect(link).toBeVisible()
 
-      await link.click()
+      // a plain click opens the URL, so link actions are reached by hovering
+      await link.hover()
 
       const bubble = quirkyPage.locator('.rich-markdown-link-bubble')
       await expect(bubble).toBeVisible()
@@ -124,13 +126,17 @@ test.describe('Rich markdown link bubble stacking', () => {
       await expect(input).toBeFocused()
       await expect(bubble).toBeVisible()
       await quirkyPage.keyboard.press('Escape')
-      await expect(bubble.locator('.rich-markdown-link-url')).toBeVisible()
+      await expect(bubble).toHaveCount(0)
 
+      // edit mode outlasts pointer leave, so only the outside press can close it
+      await link.hover()
+      await editButton.click()
+      await expect(input).toBeFocused()
       await explorer.getByRole('button', { name: 'Search files', exact: true }).click()
       await expect(bubble).toHaveCount(0)
 
       await quirkyPage.getByRole('heading', { name: 'Rich markdown link overlay repro' }).click()
-      await link.click()
+      await link.hover()
       await expect(bubble).toBeVisible()
       const originalEditorZoom = await quirkyPage.evaluate(() => {
         const store = window.__store
@@ -147,7 +153,7 @@ test.describe('Rich markdown link bubble stacking', () => {
       }, originalEditorZoom)
 
       await quirkyPage.getByRole('heading', { name: 'Rich markdown link overlay repro' }).click()
-      await link.click()
+      await link.hover()
       await expect(bubble).toBeVisible()
       await quirkyPage.evaluate(() => {
         const store = window.__store
