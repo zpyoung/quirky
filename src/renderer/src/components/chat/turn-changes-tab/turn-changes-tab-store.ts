@@ -20,7 +20,7 @@ import {
 
 export type TurnChangesTabView = {
   selected: TurnHunkSelection
-  patches: Record<string, TurnFilePatch>
+  patches: ReadonlyMap<string, TurnFilePatch>
   loadingAll: boolean
   running: boolean
   outcome: { targets: TurnRevertTarget[]; reply: StructuredAgentSessionTurnRevertReply } | null
@@ -29,8 +29,8 @@ export type TurnChangesTabView = {
 }
 
 export const EMPTY_TURN_CHANGES_TAB_VIEW: TurnChangesTabView = {
-  selected: {},
-  patches: {},
+  selected: new Map(),
+  patches: new Map(),
   loadingAll: false,
   running: false,
   outcome: null,
@@ -40,6 +40,17 @@ export const EMPTY_TURN_CHANGES_TAB_VIEW: TurnChangesTabView = {
 type TurnChangesTabState = { views: Record<string, TurnChangesTabView> }
 
 export const useTurnChangesTabStore = create<TurnChangesTabState>()(() => ({ views: {} }))
+
+/** One opening of a tab. Work started under it must never reach a later opening. */
+type TabOpening = { closed: boolean; reading: Map<string, Promise<void>> }
+
+const openings = new Map<string, TabOpening>()
+
+function openingOf(tabId: string): TabOpening {
+  const opening = openings.get(tabId) ?? { closed: false, reading: new Map() }
+  openings.set(tabId, opening)
+  return opening
+}
 
 function viewOf(tabId: string): TurnChangesTabView {
   return useTurnChangesTabStore.getState().views[tabId] ?? EMPTY_TURN_CHANGES_TAB_VIEW
@@ -52,20 +63,27 @@ function update(tabId: string, change: (view: TurnChangesTabView) => TurnChanges
 }
 
 /** A reply for a tab that closed in the meantime must not bring its state back. */
-function updateOpen(tabId: string, change: (view: TurnChangesTabView) => TurnChangesTabView): void {
-  if (useTurnChangesTabStore.getState().views[tabId]) {
+function updateOpening(
+  tabId: string,
+  opening: TabOpening,
+  change: (view: TurnChangesTabView) => TurnChangesTabView
+): void {
+  if (!opening.closed) {
     update(tabId, change)
   }
 }
 
 export function dropTurnChangesTab(tabId: string): void {
+  const opening = openings.get(tabId)
+  if (opening) {
+    opening.closed = true
+    openings.delete(tabId)
+  }
   useTurnChangesTabStore.setState(({ views }) => {
     const { [tabId]: _dropped, ...rest } = views
     return { views: rest }
   })
 }
-
-const reading = new Map<string, Promise<void>>()
 
 async function readPatch(source: TurnChangesTabSource, path: string): Promise<TurnFilePatch> {
   const result = await readStructuredAgentSessionTurnDiff(
@@ -91,36 +109,47 @@ export function loadTurnFilePatch(
   source: TurnChangesTabSource,
   path: string
 ): Promise<void> {
-  const patch = viewOf(tabId).patches[path]
+  return loadPatch(tabId, openingOf(tabId), source, path)
+}
+
+function loadPatch(
+  tabId: string,
+  opening: TabOpening,
+  source: TurnChangesTabSource,
+  path: string
+): Promise<void> {
+  const patch = viewOf(tabId).patches.get(path)
   if (patch?.state === 'ready') {
     return Promise.resolve()
   }
-  const key = JSON.stringify([tabId, path])
-  const pending = reading.get(key)
+  const pending = opening.reading.get(path)
   if (pending && patch?.state === 'loading') {
     return pending
   }
   const setPatch = (next: TurnFilePatch) => (view: TurnChangesTabView) => ({
     ...view,
-    patches: { ...view.patches, [path]: next }
+    patches: new Map(view.patches).set(path, next)
   })
   update(tabId, setPatch({ state: 'loading' }))
   const read = readPatch(source, path)
-    .then((next) => updateOpen(tabId, setPatch(next)))
-    .finally(() => reading.delete(key))
-  reading.set(key, read)
+    .then((next) => updateOpening(tabId, opening, setPatch(next)))
+    .finally(() => opening.reading.delete(path))
+  opening.reading.set(path, read)
   return read
 }
 
 export function toggleTurnHunk(tabId: string, path: string, hunkId: string, on: boolean): void {
   update(tabId, (view) => {
-    const others = (view.selected[path] ?? []).filter((id) => id !== hunkId)
-    return { ...view, selected: { ...view.selected, [path]: on ? [...others, hunkId] : others } }
+    const others = (view.selected.get(path) ?? []).filter((id) => id !== hunkId)
+    return {
+      ...view,
+      selected: new Map(view.selected).set(path, on ? [...others, hunkId] : others)
+    }
   })
 }
 
 export function clearTurnSelection(tabId: string): void {
-  update(tabId, (view) => ({ ...view, selected: {} }))
+  update(tabId, (view) => ({ ...view, selected: new Map() }))
 }
 
 /** Picks every revertible change of the modified files, reading the patches it needs first. */
@@ -133,13 +162,18 @@ export async function selectAllTurnChanges(
   if (viewOf(tabId).loadingAll) {
     return
   }
+  const opening = openingOf(tabId)
   update(tabId, (view) => ({ ...view, loadingAll: true }))
-  await mapWithConcurrency(modifiedPaths, 4, (path) => loadTurnFilePatch(tabId, source, path))
-  updateOpen(tabId, (view) => ({
+  await mapWithConcurrency(modifiedPaths, 4, async (path) => {
+    if (!opening.closed) {
+      await loadPatch(tabId, opening, source, path)
+    }
+  })
+  updateOpening(tabId, opening, (view) => ({
     ...view,
     loadingAll: false,
-    selected: Object.fromEntries(
-      modifiedPaths.map((path) => [path, revertibleHunkIds(view.patches[path], reverted)])
+    selected: new Map(
+      modifiedPaths.map((path) => [path, revertibleHunkIds(view.patches.get(path), reverted)])
     )
   }))
 }
@@ -169,6 +203,7 @@ export async function revertTurnChanges(
   if (viewOf(tabId).running) {
     return
   }
+  const opening = openingOf(tabId)
   update(tabId, (view) => ({ ...view, running: true, outcome: null }))
   const reply = await revertStructuredAgentSessionTurn(
     source.target,
@@ -178,16 +213,13 @@ export async function revertTurnChanges(
     fence
   )
   const reverted = revertedBy(targets, reply)
-  updateOpen(tabId, (view) => ({
+  updateOpening(tabId, opening, (view) => ({
     ...view,
     running: false,
     outcome: { targets, reply },
     done: [...view.done, ...reverted],
-    selected: Object.fromEntries(
-      Object.entries(view.selected).map(([path, ids]) => [
-        path,
-        ids.filter((id) => !reverted.includes(id))
-      ])
+    selected: new Map(
+      [...view.selected].map(([path, ids]) => [path, ids.filter((id) => !reverted.includes(id))])
     )
   }))
 }

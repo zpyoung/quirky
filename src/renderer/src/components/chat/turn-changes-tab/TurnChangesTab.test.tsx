@@ -22,7 +22,7 @@ import type {
 } from '../../../../../shared/turn-changes-review'
 import { parseUnifiedPatchHunks } from '../../../../../shared/unified-patch-hunks'
 import { TurnChangesTab } from './TurnChangesTab'
-import { useTurnChangesTabStore } from './turn-changes-tab-store'
+import { dropTurnChangesTab, useTurnChangesTabStore } from './turn-changes-tab-store'
 
 const mocks = vi.hoisted(() => ({ readItem: vi.fn(), backToChat: vi.fn() }))
 
@@ -258,6 +258,42 @@ describe('selecting changes', () => {
     expect(await screen.findByText(/cut short at the host's size limit, so/)).toBeInTheDocument()
     expect(await screen.findByText('Line 12, reverted')).toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+})
+
+describe('file names that are also object members', () => {
+  it('selects, reads, reverts and reports them like any other file', async () => {
+    const paths = ['constructor', '__proto__', 'toString']
+    show({
+      body: changes(
+        {},
+        paths.map((path) => ({ path, status: 'modified' as const }))
+      ),
+      diff: () => ({ ok: true, patch: PATCHES[SOURCE], truncated: false }),
+      revert: () => ({
+        ok: true,
+        files: [
+          { path: 'constructor', state: 'reverted' },
+          { path: '__proto__', state: 'left-alone', reason: 'overlap', current: 'const now = 1\n' },
+          { path: 'toString', state: 'reverted' }
+        ]
+      })
+    })
+    for (const path of paths) {
+      fireEvent.click(await box('line 12', path))
+    }
+    fireEvent.click(button('Clear selection'))
+    await selectAll()
+    fireEvent.click(button('Revert selected (3)'))
+
+    expect(await screen.findByText('2 of 3 changes reverted.')).toBeInTheDocument()
+    expect(fakeHost.calls('agentSession.turnRevert')[0]?.targets).toEqual(
+      paths.map((path) => expect.objectContaining({ kind: 'hunks', path }))
+    )
+    const compare = screen.getByRole('group', { name: 'Versions of __proto__' })
+    expect(within(compare).getByText('const now = 1')).toBeInTheDocument()
+    expect(await box('line 12', '__proto__')).toBeChecked()
+    expect(screen.getAllByText('Line 12, reverted')).toHaveLength(2)
   })
 })
 
@@ -548,5 +584,89 @@ describe('closing the tab', () => {
 
     await waitFor(() => expect(useTurnChangesTabStore.getState().views['tab-1']).toBeUndefined())
     detach()
+  })
+
+  const many = Array.from({ length: 6 }, (_, index) => ({
+    path: `src/file-${index}.ts`,
+    status: 'modified' as const
+  }))
+
+  function holdReads(): { diff: Answer; answerAll: () => Promise<void> } {
+    const held: (() => void)[] = []
+    return {
+      diff: () =>
+        new Promise((resolve) =>
+          held.push(() => resolve({ ok: true, patch: PATCHES[SOURCE], truncated: false }))
+        ),
+      answerAll: () =>
+        act(async () => {
+          for (const answer of held.splice(0)) {
+            answer()
+          }
+          await new Promise((resolve) => setTimeout(resolve))
+        })
+    }
+  }
+
+  function close(): void {
+    cleanup()
+    resetStructuredAgentSessionReadOwnersForTests()
+    dropTurnChangesTab('tab-1')
+  }
+
+  it('stops the queued reads and keeps nothing from the ones in flight', async () => {
+    onScreen.only = []
+    const reads = holdReads()
+    show({ body: changes({}, many), diff: reads.diff })
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all changes' }))
+    await waitFor(() => expect(fakeHost.calls('agentSession.turnDiff')).toHaveLength(4))
+
+    close()
+    await reads.answerAll()
+
+    expect(fakeHost.calls('agentSession.turnDiff')).toHaveLength(4)
+    expect(useTurnChangesTabStore.getState().views['tab-1']).toBeUndefined()
+  })
+
+  it('keeps reads left over from the closed tab out of the reopened one', async () => {
+    onScreen.only = []
+    const reads = holdReads()
+    show({ body: changes({}, many), diff: reads.diff })
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all changes' }))
+    await waitFor(() => expect(fakeHost.calls('agentSession.turnDiff')).toHaveLength(4))
+    close()
+
+    onScreen.only = null
+    show({
+      body: changes({}, many),
+      diff: () => ({ ok: true, patch: PATCHES[SOURCE], truncated: false })
+    })
+    expect(await box('line 12', 'src/file-5.ts')).not.toBeChecked()
+    await reads.answerAll()
+
+    for (const each of screen.getAllByRole('checkbox')) {
+      expect(each).not.toBeChecked()
+    }
+    expect(button('Revert selected')).toBeDisabled()
+  })
+
+  it('keeps a revert reply for the closed tab out of the reopened one', async () => {
+    let answer: (reply: unknown) => void = () => {}
+    show({ revert: () => new Promise((resolve) => (answer = resolve)) })
+    await selectAll()
+    fireEvent.click(button('Revert selected (3)'))
+    await waitFor(() => expect(fakeHost.calls('agentSession.turnRevert')).toHaveLength(1))
+    const answerClosedTab = answer
+    close()
+
+    show()
+    await box('line 12', SOURCE)
+    await act(async () => {
+      answerClosedTab({ ok: true, files: [{ path: SOURCE, state: 'reverted' }] })
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+
+    expect(screen.queryByText(/changes? reverted/)).toBeNull()
+    expect(screen.queryByText('Line 12, reverted')).toBeNull()
   })
 })
