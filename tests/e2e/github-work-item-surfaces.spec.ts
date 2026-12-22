@@ -104,7 +104,8 @@ async function installGitHubFixture(app: ElectronApplication): Promise<void> {
           state: 'open',
           labels: [],
           updatedAt: '2026-12-21T00:00:00Z',
-          author: 'octo'
+          author: 'octo',
+          ...(type === 'pr' ? { branchName: 'surface-head', baseRefName: 'surface-base' } : {})
         },
         body: `Body of the ${type}.`,
         comments: [comment],
@@ -191,6 +192,8 @@ async function openProjectBoard(page: Page, repoPath: string): Promise<string> {
 async function expectPullRequestSurface(surface: Locator): Promise<void> {
   await expect(surface.getByRole('heading', { name: PR_TITLE })).toBeVisible()
   await expect(surface.getByText('Body of the pr.')).toBeVisible()
+  await expect(surface.getByText('surface-base', { exact: true })).toBeVisible()
+  await expect(surface.getByText('surface-head', { exact: true })).toBeVisible()
   await expect(surface.getByText('Checked the shared conversation.')).toBeVisible()
   await expect(surface.getByRole('button', { name: 'Start workspace from PR' })).toBeVisible()
   await expect(surface.getByRole('button', { name: 'Close pull request' })).toBeVisible()
@@ -215,6 +218,8 @@ test('a pull request offers the same surface from a Project view and from Tasks'
   await quirkyPage.getByRole('button', { name: PR_TITLE }).click()
   const dialog = quirkyPage.getByTestId('github-item-detail')
   await expectPullRequestSurface(dialog)
+  await expect(dialog.locator('.github-markdown-composer')).toBeVisible()
+  await expect(dialog.getByRole('region', { name: 'PR Sitter' })).toHaveCount(0)
   await quirkyPage.screenshot({
     path: testInfo.outputPath('appearance-screenshots', 'project-pull-request.png')
   })
@@ -246,6 +251,8 @@ test('a pull request offers the same surface from a Project view and from Tasks'
   )
   await expect(dialog).toHaveCount(0)
   await expectPullRequestSurface(quirkyPage.locator('body'))
+  await expect(quirkyPage.locator('.github-markdown-composer')).toHaveCount(0)
+  await expect(quirkyPage.getByRole('region', { name: 'PR Sitter' })).toBeVisible()
   await quirkyPage.screenshot({
     path: testInfo.outputPath('appearance-screenshots', 'tasks-pull-request.png')
   })
