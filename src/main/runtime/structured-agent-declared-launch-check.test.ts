@@ -21,7 +21,12 @@ function program(name: string, output: string): string {
 }
 
 const check = (approved: ApprovedPluginAgent | undefined) =>
-  checkDeclaredAgentLaunch({ approved, env: { PATH: '/usr/bin:/bin' }, cwd: directory })
+  checkDeclaredAgentLaunch({
+    approved,
+    env: { PATH: '/usr/bin:/bin' },
+    cwd: directory,
+    startUnder: () => async (_program, start) => start()
+  })
 
 const OLD = 'Pi-Bolt 0.9.2, Pi 1.10.0'
 

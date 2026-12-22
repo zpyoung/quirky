@@ -73,14 +73,20 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       } catch (error) {
         throw new AgentSessionPreSpawnError(error)
       }
-      if (attempt.signal.aborted) {
-        throw new AgentSessionPreSpawnError(new Error(`${name} closed while starting`))
-      }
       const spec = buildPiRpcLaunch(launch)
       const fresh = !launch.sessionFile && !launch.forkFile
-      session = new PiRpcSession(input, randomUUID(), spec, this.deps, launch, fresh)
-      this.sessions.set(id, session)
-      this.starts.track(attempt, session.connection)
+      const spawn = (): PiRpcSession => {
+        if (attempt.signal.aborted) {
+          throw new AgentSessionPreSpawnError(new Error(`${name} closed while starting`))
+        }
+        session = new PiRpcSession(input, randomUUID(), spec, this.deps, launch, fresh)
+        this.sessions.set(id, session)
+        this.starts.track(attempt, session.connection)
+        return session
+      }
+      session = launch.start
+        ? await waitForPromiseWithSignal(launch.start(spec.command, spawn), attempt.signal)
+        : spawn()
       const spawned = providerSpawnedProcessIdentity(
         input,
         `${name} RPC`,

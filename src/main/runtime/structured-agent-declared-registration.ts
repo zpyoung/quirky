@@ -7,13 +7,14 @@ import type { ApprovedPluginAgent } from '../../shared/plugins/plugin-approval'
 import { declaredAcpLaunchSpec } from '../acp/acp-declared-launch-spec'
 import { isStableCliVersionFrom } from '../agent-cli-version-probe'
 import type { PiRpcAgentProfile } from '../pi/rpc-agent-profile'
-import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import {
   checkDeclaredAgentLaunch,
   checkDeclaredProgram,
+  DeclaredLaunchRefusedError,
   declaredLaunchRefusalError,
   readDeclaredAgentVersion,
-  satisfiesDeclaredVersionRange
+  satisfiesDeclaredVersionRange,
+  type DeclaredProgramStart
 } from './structured-agent-declared-launch-check'
 import { pluginAgentSessionHistory } from './structured-agent-roster'
 import { acpRuntimeRegistration } from './structured-agent-runtime-registrations'
@@ -70,28 +71,39 @@ export function declaredAgentRegistration(
     return declared
   }
   // A start or resume never runs on the cached approval: the files may have changed since.
-  const clearStart = async () => {
-    let approved: ApprovedPluginAgent | undefined
+  const readApproval = async () => {
     try {
-      approved = await source.reread()
+      return await source.reread()
     } catch (error) {
       console.warn(`[plugin-agents] ${agent} could not be checked against its approval`, error)
-      throw new AgentSessionPreSpawnError(
+      throw new DeclaredLaunchRefusedError(
+        'inconclusive',
         new Error(`${name()} could not be checked against its approval.`, { cause: error })
       )
     }
-    return clearProgram(approved)
   }
+  const clearStart = async () => clearProgram(await readApproval())
+  // Every start of the program goes through here, held to the approval its arguments came from.
+  const startUnder =
+    ({ fingerprint }: ApprovedPluginAgent): DeclaredProgramStart =>
+    async (program, start) => {
+      await readApproval()
+      const now = clearProgram(source.approved())
+      if (now.program !== program || now.approved.fingerprint !== fingerprint) {
+        throw declaredLaunchRefusalError(name(), { kind: 'approval-needed' })
+      }
+      return start()
+    }
+  const pinStart = () => startUnder(cleared ?? current())
   // It runs the program, so it never goes by the cached approval either.
   const declaredLaunchCheck: DeclaredAgentLaunchCheck = async ({ env, cwd }) => {
     let approved: ApprovedPluginAgent | undefined
     try {
-      approved = await source.reread()
-    } catch (error) {
-      console.warn(`[plugin-agents] ${agent} could not be checked against its approval`, error)
+      approved = await readApproval()
+    } catch {
       return 'inconclusive'
     }
-    return checkDeclaredAgentLaunch({ approved, env, cwd })
+    return checkDeclaredAgentLaunch({ approved, env, cwd, startUnder })
   }
 
   if (presentation.driver === 'acp') {
@@ -100,21 +112,15 @@ export function declaredAgentRegistration(
       displayName: name,
       command: () => source.approved()?.resolvedPath ?? current().harness.command,
       args: () => runs().args,
+      pinStart,
       verifyLaunch: async ({ command, env, cwd }) => {
         const { approved } = await clearStart()
-        const refusal = await checkDeclaredAgentLaunch({ approved, env, cwd })
+        const refusal = await checkDeclaredAgentLaunch({ approved, env, cwd, startUnder })
         if (refusal) {
           throw declaredLaunchRefusalError(name(), refusal)
         }
-        // Only the program the approval names is spawned, and not one revoked during the check.
-        const now = source.approved()
-        if (
-          command !== approved.resolvedPath ||
-          now?.fingerprint !== approved.fingerprint ||
-          now.problem
-        ) {
-          throw declaredLaunchRefusalError(name(), { kind: 'approval-needed' })
-        }
+        // The files may have changed while the program reported its version.
+        await startUnder(approved)(command, () => {})
       }
     })
     return { ...acpRuntimeRegistration(spec), presentation, declaredLaunchCheck }
@@ -132,6 +138,7 @@ export function declaredAgentRegistration(
     get versionArgs() {
       return runs().version.args
     },
+    pinStart,
     checkVersion: (output) => {
       const { label, supported } = current().harness.version
       const found = readDeclaredAgentVersion(output, label)

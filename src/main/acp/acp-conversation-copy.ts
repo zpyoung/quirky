@@ -73,18 +73,24 @@ export async function copyAcpConversation(
         assertCurrent: () => signal.throwIfAborted()
       })
     }
-    signal.throwIfAborted()
-    connection = deps.connect(
-      {
-        command: launch.command,
-        args: slot?.args ?? launch.args,
-        cwd: launch.cwd,
-        env: slot?.env ?? launch.env,
-        envToDelete: launch.envToDelete
-      },
-      { clientInfo: { name: 'quirky', version: '1' } }
-    )
-    options.track(connection)
+    const spawn = () => {
+      signal.throwIfAborted()
+      const spawned = deps.connect(
+        {
+          command: launch.command,
+          args: slot?.args ?? launch.args,
+          cwd: launch.cwd,
+          env: slot?.env ?? launch.env,
+          envToDelete: launch.envToDelete
+        },
+        { clientInfo: { name: 'quirky', version: '1' } }
+      )
+      options.track(spawned)
+      return spawned
+    }
+    connection = launch.start
+      ? await waitForPromiseWithSignal(launch.start(launch.command, spawn), signal)
+      : spawn()
     const sessionId = await waitForPromiseWithSignal(
       forkAdvertised(connection, input.providerSessionId, launch.cwd),
       signal
@@ -211,18 +217,24 @@ async function openCopyConnection(
   const launch = await waitForPromiseWithSignal(deps.readLaunch(input.identity), signal)
   signal.throwIfAborted()
   await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
-  signal.throwIfAborted()
-  const connection = deps.connect(
-    {
-      command: launch.command,
-      args: launch.args,
-      cwd: launch.cwd,
-      env: launch.env,
-      envToDelete: launch.envToDelete
-    },
-    { clientInfo: { name: 'quirky', version: '1' } }
-  )
-  track(connection)
+  const spawn = () => {
+    signal.throwIfAborted()
+    const connection = deps.connect(
+      {
+        command: launch.command,
+        args: launch.args,
+        cwd: launch.cwd,
+        env: launch.env,
+        envToDelete: launch.envToDelete
+      },
+      { clientInfo: { name: 'quirky', version: '1' } }
+    )
+    track(connection)
+    return connection
+  }
+  const connection = launch.start
+    ? await waitForPromiseWithSignal(launch.start(launch.command, spawn), signal)
+    : spawn()
   return { launch, connection }
 }
 

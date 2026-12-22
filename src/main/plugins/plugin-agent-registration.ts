@@ -89,6 +89,9 @@ export function installPluginAgentRegistration(input: {
       } catch (error) {
         console.warn(`[plugin-agents] ${agent} could not be removed`, error)
       }
+      if (disposed) {
+        return
+      }
     }
     let changed = false
     for (const next of approved.values()) {

@@ -18,6 +18,7 @@ import {
 } from '../native-chat/structured-agent-command-resolution'
 import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
+import type { DeclaredProgramStart } from '../runtime/structured-agent-declared-launch-check'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import { sessionIdFromFileName } from '../ai-vault/session-scanner-accumulator'
 import {
@@ -35,6 +36,8 @@ import {
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
   replacement?: 'unsaved' | 'restore-failed'
+  /** A plugin program's gate, which the spawn of `command` goes through. */
+  start?: DeclaredProgramStart
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -72,7 +75,10 @@ export async function probePiRpcRelease(
   const spec = { program: launch.command, cwd: launch.cwd, env: launch.env }
   if (profile.versionArgs) {
     const read = deps.readVersionOutput ?? readPiRpcVersionOutput
-    const output = await read({ ...spec, args: profile.versionArgs })
+    const args = profile.versionArgs
+    const run = () => read({ ...spec, args })
+    const start = profile.pinStart?.()
+    const output = start ? await start(launch.command, run) : await run()
     const supported = output !== null && profile.checkVersion(output).supported
     return { supported, takesSkillFlag: supported && profile.supportsSkillFlag(output ?? '') }
   }
@@ -223,12 +229,14 @@ export function piRpcLaunchPart(
         ]
       : []
     const extraArgs = [...profile.extraArgs, ...skillRoots.flatMap((root) => ['--skill', root])]
+    const start = profile.pinStart?.()
     return {
       launch: {
         command,
         ...(deps.profile ? { displayName: profile.displayName } : {}),
         fullAccess: deps.resolveFullAccess?.() ?? true,
         ...(extraArgs.length ? { extraArgs } : {}),
+        ...(start ? { start } : {}),
         previous,
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),
