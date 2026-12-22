@@ -117,17 +117,11 @@ describe('decodeAccountsSnapshot', () => {
       ['rateLimits', 'codex', 'rateLimitResetCredits', 'credits'],
       [{ status: '', expiresAt: 300, grantedAt: 50 }]
     ],
-    ['credit expiry', ['rateLimits', 'codex', 'rateLimitResetCredits', 'nextExpiresAt'], 'soon']
+    ['credit expiry', ['rateLimits', 'codex', 'rateLimitResetCredits', 'nextExpiresAt'], 'soon'],
+    ['host targets that smuggle a WSL distro', ['rateLimits', 'codexTarget', 'wslDistro'], 'Ubuntu']
   ] satisfies Array<[string, string[], unknown]>)('rejects malformed %s', (_name, path, value) => {
     const snapshot = makeSnapshot()
     setPath(snapshot, path, value)
-
-    expect(() => decodeAccountsSnapshot(snapshot)).toThrow('Invalid accounts snapshot from host')
-  })
-
-  it('rejects a host target that smuggles a WSL distro', () => {
-    const snapshot = makeSnapshot()
-    setPath(snapshot, ['rateLimits', 'codexTarget', 'wslDistro'], 'Ubuntu')
 
     expect(() => decodeAccountsSnapshot(snapshot)).toThrow('Invalid accounts snapshot from host')
   })

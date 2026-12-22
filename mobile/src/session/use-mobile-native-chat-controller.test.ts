@@ -1,8 +1,8 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { ConnectionState } from '../transport/types'
 
 const acceptSend = vi.fn()
@@ -11,8 +11,6 @@ const clearDraftForSend = vi.fn()
 const restoreRejectedDraft = vi.fn()
 const holdUnconfirmedSend = vi.fn()
 
-// Mutable stand-ins so the launch-draft wiring below can drive chat resolution
-// and transcript state; defaults keep the send-seam tests unchanged.
 const viewMode = { isTabChatView: (_tabId: string) => true }
 const sessionState = { messages: [] as unknown[], status: 'ready', transcriptLoading: false }
 const structuredSendWithOutcome = vi.fn()
@@ -58,7 +56,6 @@ const structuredQuestion = {
   optionTokens: ['choice-a', 'choice-b']
 }
 const structuredActivity = { isWorking: false, turnId: null as string | null }
-let harnessHostSupport: ReturnType<typeof structuredAgentSessionHostSupport> | null = null
 const structuredSessionState = {
   messages: [] as unknown[],
   status: 'ready',
@@ -76,8 +73,7 @@ const promptsState = {
   ask: null as unknown
 }
 
-// The controller composes many session hooks; each is mocked to a minimal shape
-// so this test isolates the send seam (outcome -> drafts accounting).
+// Each composed session hook is mocked so this isolates the send seam (outcome -> drafts).
 vi.mock('./use-mobile-session-view-mode', () => ({
   useMobileSessionViewMode: () => ({
     isTabChatView: (tabId: string) => viewMode.isTabChatView(tabId),
@@ -146,8 +142,7 @@ vi.mock('./use-mobile-native-chat-stop', () => ({
 vi.mock('./use-mobile-native-chat-file-search', () => ({
   useMobileNativeChatFileSearch: () => ({ nativeChatFilePaths: [], loadNativeChatFiles: vi.fn() })
 }))
-// Partial: the stale-input heal reaches the real transport through image-send,
-// which must read the REAL timeout constant, not a copy that can silently drift.
+// Partial: the stale-input heal must read the real timeout constant.
 vi.mock('./mobile-native-chat-send', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./mobile-native-chat-send')>()),
   sendMobileNativeChatMessageWithOutcome: vi.fn()
@@ -159,10 +154,7 @@ import {
   markMobileNativeChatInputStale,
   resetMobileNativeChatStaleInputForTests
 } from './mobile-native-chat-stale-input'
-import {
-  useMobileNativeChatController,
-  type MobileNativeChatController
-} from './use-mobile-native-chat-controller'
+import { useMobileNativeChatController } from './use-mobile-native-chat-controller'
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 import { mobileNativeChatPromptDismissals } from './mobile-native-chat-prompt-dismissals'
 import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -180,8 +172,56 @@ const ORIGIN = {
   sentAt: 0
 }
 
-/** Harness props for a structured chat tab running `agent`. */
-function structuredTab(agent: string) {
+const ACCEPTED = rpcOk({ send: { accepted: true } })
+const REFUSED = rpcOk({ send: { accepted: false } })
+const CTRL_U = { text: '\x15', enter: false }
+const client = rpcTestClient(() => ACCEPTED)
+const onSendError = vi.fn()
+const onSendResolved = vi.fn()
+
+type ControllerArgs = Parameters<typeof useMobileNativeChatController>[0]
+type Props = {
+  connState?: ConnectionState
+  tab?: { id: string } & Record<string, unknown>
+  activeHandle?: string | null
+  inputLeaseReady?: boolean
+  hostSupport?: ControllerArgs['agentSessionHostSupport']
+}
+
+function mountController(props: Props = {}) {
+  return mountHook(
+    ({ connState = 'connected', tab, activeHandle = 'term-1', ...rest }: Props) =>
+      useMobileNativeChatController({
+        client,
+        connState,
+        hostId: 'h',
+        worktreeId: 'w',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each fixture tab carries the fields the controller reads for its type.
+        activeSessionTab: (tab ?? null) as ControllerArgs['activeSessionTab'],
+        activeSessionTabId: tab?.id ?? 'tab-1',
+        activeHandleRef: { current: activeHandle },
+        deviceTokenRef: { current: null },
+        nativeChatTranscriptIsLocalReadable: true,
+        nativeChatInputLeaseReady: rest.inputLeaseReady ?? true,
+        agentSessionHostSupport: rest.hostSupport ?? null,
+        onSendError,
+        onSendResolved
+      }),
+    props
+  )
+}
+
+/** Runs one controller action inside act and returns what it resolved to. */
+async function run<T>(action: () => Promise<T>): Promise<T | undefined> {
+  let result: T | undefined
+  await act(async () => {
+    result = await action()
+  })
+  return result
+}
+
+/** Props for a structured chat tab running `agent`. */
+function structuredTab(agent: string): Props {
   const tab = {
     type: 'agent-session',
     id: 'agent-tab-1',
@@ -194,104 +234,42 @@ function structuredTab(agent: string) {
 }
 
 describe('useMobileNativeChatController handleNativeChatSend', () => {
-  let renderer: ReactTestRenderer | null = null
-  let controller: MobileNativeChatController | null = null
-  const onSendError = vi.fn()
-  const onSendResolved = vi.fn()
-  // Only the stale-input heal reaches the transport directly (the message send
-  // itself is mocked above).
-  const clientStub = { sendRequest: vi.fn() }
-
-  function Harness({
-    connState = 'connected',
-    tab = null,
-    activeHandle = 'term-1',
-    inputLeaseReady = true
-  }: {
-    connState?: ConnectionState
-    tab?: unknown
-    activeHandle?: string | null
-    inputLeaseReady?: boolean
-  }): null {
-    controller = useMobileNativeChatController({
-      client: clientStub as unknown as RpcClient,
-      connState,
-      hostId: 'h',
-      worktreeId: 'w',
-      activeSessionTab: tab as never,
-      activeSessionTabId: (tab as { id?: string } | null)?.id ?? 'tab-1',
-      activeHandleRef: { current: activeHandle },
-      deviceTokenRef: { current: null },
-      nativeChatTranscriptIsLocalReadable: true,
-      nativeChatInputLeaseReady: inputLeaseReady,
-      agentSessionHostSupport: harnessHostSupport,
-      onSendError,
-      onSendResolved
-    })
-    return null
-  }
+  let hook: ReturnType<typeof mountController>
+  const send = (text: string, images?: string[]) =>
+    run(() => hook.current.handleNativeChatSend(text, images))
+  const cancelAsk = () => run(() => hook.current.handleNativeChatCancelAsk())
 
   beforeEach(() => {
     vi.clearAllMocks()
-    clientStub.sendRequest.mockResolvedValue({
-      id: 'send',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'r' }
-    })
+    client.sendRequest.mockResolvedValue(ACCEPTED)
     resetMobileNativeChatStaleInputForTests()
     captureSendOrigin.mockReturnValue(ORIGIN)
     structuredSendWithOutcome.mockResolvedValue('accepted')
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
-  })
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    controller = null
+    sendWithOutcome.mockResolvedValue('accepted')
+    hook = mountController()
   })
 
   it('leaves structured prompt cancellation unavailable on the legacy bridge lane', () => {
-    expect(controller?.handleNativeChatCancelPrompt).toBeUndefined()
+    expect(hook.current.handleNativeChatCancelPrompt).toBeUndefined()
   })
 
   it('clears an orphaned image paste before a question-card answer (#10228)', async () => {
-    // The chat overlay wires the question card straight to this send, bypassing
-    // the image hook that used to own the only heal.
+    // The question card is wired straight to this send, bypassing the image hook.
     markMobileNativeChatInputStale('term-1')
-    clientStub.sendRequest.mockResolvedValue({
-      id: 'send',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'r' }
-    })
-    sendWithOutcome.mockResolvedValue('accepted')
-    let accepted = false
-    await act(async () => {
-      accepted = await controller!.handleNativeChatSend('answer')
-    })
-    expect(accepted).toBe(true)
-    expect(clientStub.sendRequest).toHaveBeenCalledTimes(2)
-    for (const call of clientStub.sendRequest.mock.calls) {
-      expect(call[1]).toMatchObject({ terminal: 'term-1', text: '\x15', enter: false })
+
+    await expect(send('answer')).resolves.toBe(true)
+    expect(client.sendRequest).toHaveBeenCalledTimes(2)
+    for (const call of client.sendRequest.mock.calls) {
+      expect(call[1]).toMatchObject({ terminal: 'term-1', ...CTRL_U })
     }
     expect(isMobileNativeChatInputStale('term-1')).toBe(false)
   })
 
   it('does not send when the healing clear is rejected, keeping the marker', async () => {
     markMobileNativeChatInputStale('term-1')
-    clientStub.sendRequest.mockResolvedValue({
-      id: 'send',
-      ok: true,
-      result: { send: { accepted: false } },
-      _meta: { runtimeId: 'r' }
-    })
-    let accepted = true
-    await act(async () => {
-      accepted = await controller!.handleNativeChatSend('answer')
-    })
-    expect(accepted).toBe(false)
+    client.sendRequest.mockResolvedValue(REFUSED)
+
+    await expect(send('answer')).resolves.toBe(false)
     expect(sendWithOutcome).not.toHaveBeenCalled()
     expect(onSendError).toHaveBeenCalledWith('Message not sent')
     expect(isMobileNativeChatInputStale('term-1')).toBe(true)
@@ -299,178 +277,134 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
 
   it('keeps the marker when Escape cancels an ask, which never submits the composer', async () => {
     markMobileNativeChatInputStale('term-1')
-    sendWithOutcome.mockResolvedValue('accepted')
-    let accepted = false
-    await act(async () => {
-      accepted = await controller!.handleNativeChatCancelAsk()
-    })
-    expect(accepted).toBe(true)
-    // The clear would be swallowed by the live overlay but still acked, burning
-    // the marker and leaving the paste to corrupt the next real message.
-    expect(clientStub.sendRequest).not.toHaveBeenCalled()
+
+    await expect(cancelAsk()).resolves.toBe(true)
+    // A live overlay would swallow the clear yet ack it, burning the marker.
+    expect(client.sendRequest).not.toHaveBeenCalled()
     expect(isMobileNativeChatInputStale('term-1')).toBe(true)
   })
 
   it('retires a held failure banner when a card action is accepted', async () => {
-    // The banner is route-owned and outlives the write that raised it, so an accepted
-    // answer or permission reply must clear it too — not just a composer send.
-    sendWithOutcome.mockResolvedValue('accepted')
-    await act(async () => {
-      await controller!.handleNativeChatCancelAsk()
-    })
+    // The banner outlives the write that raised it, so card replies must clear it too.
+    await cancelAsk()
     expect(onSendResolved).toHaveBeenCalled()
 
     onSendResolved.mockClear()
     sendWithOutcome.mockResolvedValue('rejected')
-    await act(async () => {
-      await controller!.handleNativeChatCancelAsk()
-    })
+    await cancelAsk()
     expect(onSendResolved).not.toHaveBeenCalled()
   })
 
   it('threads the optimistic-echo image URIs into acceptSend on an accepted send', async () => {
-    sendWithOutcome.mockResolvedValue('accepted')
-    let accepted = false
-    await act(async () => {
-      accepted = await controller!.handleNativeChatSend('look', ['file:///a.jpg'])
-    })
-    expect(accepted).toBe(true)
+    await expect(send('look', ['file:///a.jpg'])).resolves.toBe(true)
     expect(acceptSend).toHaveBeenCalledWith(ORIGIN, 'look', ['file:///a.jpg'])
     // A terminal-backed chat pastes images into the agent's own input.
-    expect(controller!.nativeChatAcceptsImages).toBe(true)
-    // Optimistic clear happens at send time, never a restore on success.
+    expect(hook.current.nativeChatAcceptsImages).toBe(true)
     expect(clearDraftForSend).toHaveBeenCalledWith(ORIGIN, 'look')
     expect(restoreRejectedDraft).not.toHaveBeenCalled()
   })
 
   it('routes structured agent-session sends away from terminal/nativeChat transports', async () => {
-    await act(async () => {
-      renderer?.update(createElement(Harness, structuredTab('codex')))
-    })
+    hook.rerender(structuredTab('codex'))
 
-    let accepted = false
-    await act(async () => {
-      accepted = await controller!.handleNativeChatSend('look')
-    })
-
-    expect(accepted).toBe(true)
+    await expect(send('look')).resolves.toBe(true)
     expect(structuredSendWithOutcome).toHaveBeenCalledWith('look')
     expect(sendWithOutcome).not.toHaveBeenCalled()
-    expect(clientStub.sendRequest).not.toHaveBeenCalled()
+    expect(client.sendRequest).not.toHaveBeenCalled()
+    // A host that never advertised the status feed must not be asked for it.
+    expect(client.subscribe).not.toHaveBeenCalled()
   })
 
   it("leaves a command the chat's own agent runs to its session, though Codex's host claims it", async () => {
-    await act(async () => {
-      renderer?.update(createElement(Harness, structuredTab('opencode')))
-    })
-    await act(async () => {
-      await controller!.handleNativeChatSend('/review')
-    })
+    hook.rerender(structuredTab('opencode'))
+    await send('/review')
+
     expect(structuredSendWithOutcome).toHaveBeenCalledWith('/review')
     // The structured session draws it; the drafts' text-matched echo is the terminal lane's.
     expect(acceptSend).not.toHaveBeenCalled()
     expect(restoreRejectedDraft).not.toHaveBeenCalled()
     // Its options report decides attach, not the built-in answer.
-    expect(controller!.nativeChatAcceptsImages).toBe(false)
+    expect(hook.current.nativeChatAcceptsImages).toBe(false)
   })
 
   it('separates structured working status from provider cancellation availability', async () => {
     const props = structuredTab('codex')
     structuredActivity.isWorking = true
     try {
-      await act(async () => {
-        renderer?.update(createElement(Harness, props))
-      })
-      expect(controller?.nativeChatAgentWorking).toBe(true)
-      expect(controller?.nativeChatCanStop).toBe(false)
+      hook.rerender(props)
+      expect(hook.current.nativeChatAgentWorking).toBe(true)
+      expect(hook.current.nativeChatCanStop).toBe(false)
       // No turn to stop, so a card offers no X (a Pi dialog can open outside a turn).
-      expect(controller?.handleNativeChatCancelPrompt).toBeUndefined()
+      expect(hook.current.handleNativeChatCancelPrompt).toBeUndefined()
       structuredActivity.turnId = 'provider-turn'
-      await act(async () => {
-        renderer?.update(createElement(Harness, props))
-      })
-      expect(controller?.nativeChatCanStop).toBe(true)
-      expect(controller?.handleNativeChatCancelPrompt).toEqual(expect.any(Function))
+      hook.rerender(props)
+      expect(hook.current.nativeChatCanStop).toBe(true)
+      expect(hook.current.handleNativeChatCancelPrompt).toEqual(expect.any(Function))
       // A host that stops what the chat has in flight takes Stop before a turn; a card still can't.
       structuredActivity.turnId = null
-      harnessHostSupport = structuredAgentSessionHostSupport(['agent-session.conversation-stop.v1'])
-      await act(async () => renderer?.update(createElement(Harness, props)))
-      expect(controller?.nativeChatCanStop).toBe(true)
-      expect(controller?.handleNativeChatCancelPrompt).toBeUndefined()
+      hook.rerender({
+        ...props,
+        hostSupport: structuredAgentSessionHostSupport(['agent-session.conversation-stop.v1'])
+      })
+      expect(hook.current.nativeChatCanStop).toBe(true)
+      expect(hook.current.handleNativeChatCancelPrompt).toBeUndefined()
     } finally {
-      harnessHostSupport = null
       structuredActivity.isWorking = false
       structuredActivity.turnId = null
     }
   })
 
   it('exposes structured prompt cards and session options on structured tabs', async () => {
-    await act(async () => {
-      renderer?.update(createElement(Harness, structuredTab('codex')))
-    })
+    hook.rerender(structuredTab('codex'))
 
-    expect(controller!.nativeChatPermission).toEqual(structuredPermission)
-    expect(controller!.nativeChatQuestion).toEqual(structuredQuestion)
-    expect(controller!.nativeChatSessionOptions).not.toBeNull()
-    expect(controller!.nativeChatSessionOptions?.controller.snapshot).toEqual(
+    expect(hook.current.nativeChatPermission).toEqual(structuredPermission)
+    expect(hook.current.nativeChatQuestion).toEqual(structuredQuestion)
+    expect(hook.current.nativeChatSessionOptions).not.toBeNull()
+    expect(hook.current.nativeChatSessionOptions?.controller.snapshot).toEqual(
       structuredOptionSnapshot
     )
 
-    await act(async () => {
-      expect(await controller!.handleNativeChatRespondPermission('allow-once')).toBe(true)
-    })
+    await expect(
+      run(() => hook.current.handleNativeChatRespondPermission('allow-once'))
+    ).resolves.toBe(true)
     expect(structuredRespondPermission).toHaveBeenCalledWith('allow-once')
     expect(sendWithOutcome).not.toHaveBeenCalled()
 
-    await act(async () => {
-      expect(await controller!.handleNativeChatQuestionAnswer('choice-a')).toBe(true)
-    })
+    await expect(run(() => hook.current.handleNativeChatQuestionAnswer('choice-a'))).resolves.toBe(
+      true
+    )
     expect(structuredRespondQuestion).toHaveBeenCalledWith('choice-a')
-    expect(clientStub.sendRequest).not.toHaveBeenCalled()
+    expect(client.sendRequest).not.toHaveBeenCalled()
 
-    await act(async () => {
-      expect(
-        await controller!.nativeChatSessionOptions!.controller.setOption('model', 'gpt-fast')
-      ).toBe(true)
-    })
+    await expect(
+      run(() => hook.current.nativeChatSessionOptions!.controller.setOption('model', 'gpt-fast'))
+    ).resolves.toBe(true)
     expect(structuredSetOption).toHaveBeenCalledWith('model', 'gpt-fast')
   })
 
   it('pre-clears separately for a text-only send but never for an image send', async () => {
-    // The image path pastes the image behind its OWN leading Ctrl+U and then calls
-    // this send; a second clear here wipes the image off the input line and the
-    // agent receives text alone while the echo bubble still shows the thumbnail.
-    sendWithOutcome.mockResolvedValue('accepted')
-
-    await act(async () => {
-      await controller!.handleNativeChatSend('answer')
-    })
-    expect(clientStub.sendRequest).toHaveBeenCalledWith(
+    // The image path pastes behind its own Ctrl+U; a second clear would wipe the image.
+    await send('answer')
+    expect(client.sendRequest).toHaveBeenCalledWith(
       'terminal.send',
-      expect.objectContaining({ text: '\x15', enter: false }),
+      expect.objectContaining(CTRL_U),
       expect.any(Object)
     )
     expect(sendWithOutcome).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ clearInputFirst: expect.anything() })
     )
 
-    clientStub.sendRequest.mockClear()
-
-    await act(async () => {
-      await controller!.handleNativeChatSend('look', ['file:///a.jpg'])
-    })
-    expect(clientStub.sendRequest).not.toHaveBeenCalled()
+    client.sendRequest.mockClear()
+    await send('look', ['file:///a.jpg'])
+    expect(client.sendRequest).not.toHaveBeenCalled()
     expect(sendWithOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'look' }))
     expect(sendWithOutcome.mock.calls.at(-1)?.[0]).not.toHaveProperty('clearInputFirst')
   })
 
   it('holds an unknown-outcome send without posting the optimistic echo', async () => {
     sendWithOutcome.mockResolvedValue('unknown')
-    let accepted = false
-    await act(async () => {
-      accepted = await controller!.handleNativeChatSend('look', ['file:///a.jpg'])
-    })
-    expect(accepted).toBe(true)
+
+    await expect(send('look', ['file:///a.jpg'])).resolves.toBe(true)
     expect(acceptSend).not.toHaveBeenCalled()
     expect(holdUnconfirmedSend).toHaveBeenCalledWith(ORIGIN, 'look', expect.any(Function))
     // Delivery-unknown usually means delivered — keep the composer clear.
@@ -480,54 +414,36 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
 
   it('preserves the unknown outcome on the WithOutcome surface for paste-first callers', async () => {
     sendWithOutcome.mockResolvedValue('unknown')
-    let outcome = 'accepted'
-    await act(async () => {
-      outcome = await controller!.handleNativeChatSendWithOutcome('look', ['file:///a.jpg'])
-    })
-    // Image sends heal a possibly-orphaned paste off this — 'unknown' must not
-    // collapse into the boolean 'sent' shape (#10228).
-    expect(outcome).toBe('unknown')
+    // Image sends heal a possibly-orphaned paste off this, so it must not collapse to 'sent'.
+    await expect(
+      run(() => hook.current.handleNativeChatSendWithOutcome('look', ['file:///a.jpg']))
+    ).resolves.toBe('unknown')
     expect(holdUnconfirmedSend).toHaveBeenCalledWith(ORIGIN, 'look', expect.any(Function))
   })
 
   it('fails a send fast while the socket is down, before spending the heal budget', async () => {
-    // The lease collapses a render after connState, so a question-card answer could
-    // otherwise sit in `sending` for the whole 15s heal+send budget.
     markMobileNativeChatInputStale('term-1')
-    await act(async () => {
-      renderer?.update(createElement(Harness, { connState: 'connecting' }))
-    })
-    let accepted = true
-    await act(async () => {
-      accepted = await controller!.handleNativeChatSend('answer')
-    })
-    expect(accepted).toBe(false)
-    expect(clientStub.sendRequest).not.toHaveBeenCalled()
+    hook.rerender({ connState: 'connecting' })
+
+    await expect(send('answer')).resolves.toBe(false)
+    expect(client.sendRequest).not.toHaveBeenCalled()
     expect(sendWithOutcome).not.toHaveBeenCalled()
     expect(onSendError).toHaveBeenCalledWith('Message not sent (disconnected)')
   })
 
   it('reports a rejected send and posts no echo', async () => {
     sendWithOutcome.mockResolvedValue('rejected')
-    let accepted = true
-    await act(async () => {
-      accepted = await controller!.handleNativeChatSend('look', ['file:///a.jpg'])
-    })
-    expect(accepted).toBe(false)
+
+    await expect(send('look', ['file:///a.jpg'])).resolves.toBe(false)
     expect(acceptSend).not.toHaveBeenCalled()
     expect(onSendError).toHaveBeenCalledWith('Message not sent')
-    // A definite rejection puts the optimistically-cleared text back.
     expect(restoreRejectedDraft).toHaveBeenCalledWith(ORIGIN, 'look')
   })
 
   it('does not restore a rejected question answer into the composer', async () => {
     sendWithOutcome.mockResolvedValue('rejected')
-    let accepted = true
-    await act(async () => {
-      accepted = await controller!.handleNativeChatQuestionAnswer('1')
-    })
 
-    expect(accepted).toBe(false)
+    await expect(run(() => hook.current.handleNativeChatQuestionAnswer('1'))).resolves.toBe(false)
     expect(clearDraftForSend).not.toHaveBeenCalled()
     expect(restoreRejectedDraft).not.toHaveBeenCalled()
     expect(onSendError).toHaveBeenCalledWith('Message not sent')
@@ -535,42 +451,16 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
 })
 
 describe('useMobileNativeChatController launch-draft wiring', () => {
-  let renderer: ReactTestRenderer | null = null
-  const clientStub = { sendRequest: vi.fn() }
-
+  const launchDraft = 'https://github.com/o/r/issues/12'
   const chatTab = {
     type: 'terminal',
     id: 'tab-1',
     title: 'Claude',
     terminal: 'term-1',
     launchAgent: 'claude',
-    launchDraft: 'https://github.com/o/r/issues/12',
+    launchDraft,
     launchDraftCreatedAt: 7,
     isActive: true
-  }
-
-  function Harness({ tab }: { tab: unknown }): null {
-    useMobileNativeChatController({
-      client: clientStub as unknown as RpcClient,
-      connState: 'connected',
-      hostId: 'h',
-      worktreeId: 'w',
-      activeSessionTab: tab as never,
-      activeSessionTabId: 'tab-1',
-      activeHandleRef: { current: 'term-1' },
-      deviceTokenRef: { current: null },
-      nativeChatTranscriptIsLocalReadable: true,
-      nativeChatInputLeaseReady: true,
-      onSendError: vi.fn(),
-      onSendResolved: vi.fn()
-    })
-    return null
-  }
-
-  function render(tab: unknown): void {
-    act(() => {
-      renderer = create(createElement(Harness, { tab }))
-    })
   }
 
   beforeEach(() => {
@@ -581,17 +471,12 @@ describe('useMobileNativeChatController launch-draft wiring', () => {
     sessionState.transcriptLoading = false
   })
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   it('forwards the tab launch draft and chat-active flag for a chat-resolved tab', () => {
-    render(chatTab)
+    mountController({ tab: chatTab })
 
     expect(draftsArgs.at(-1)).toMatchObject({
       tabId: 'tab-1',
-      launchDraft: 'https://github.com/o/r/issues/12',
+      launchDraft,
       launchDraftCreatedAt: 7,
       chatActive: true,
       transcriptLoading: false
@@ -599,78 +484,52 @@ describe('useMobileNativeChatController launch-draft wiring', () => {
   })
 
   it('forwards the raw draft with chatActive false when the tab shows the terminal', () => {
-    // Nulling the draft off-chat is indistinguishable from a host retraction and
-    // permanently declines the prefill; the flag is what keeps them apart.
+    // Nulling the draft off-chat reads as a host retraction and declines the prefill for good.
     viewMode.isTabChatView = () => false
-    render(chatTab)
+    mountController({ tab: chatTab })
 
-    expect(draftsArgs.at(-1)).toMatchObject({
-      launchDraft: 'https://github.com/o/r/issues/12',
-      chatActive: false
-    })
+    expect(draftsArgs.at(-1)).toMatchObject({ launchDraft, chatActive: false })
   })
 
   it('forwards the session hook’s transcriptLoading, not its status', () => {
     // 'working' masks 'loading' in status, so only the read-phase signal is honest.
     sessionState.status = 'working'
     sessionState.transcriptLoading = true
-    render(chatTab)
+    mountController({ tab: chatTab })
 
     expect(draftsArgs.at(-1)).toMatchObject({ transcriptLoading: true })
   })
 
   it('forwards a null draft for a tab that publishes none', () => {
-    render({ ...chatTab, launchDraft: undefined })
+    mountController({ tab: { ...chatTab, launchDraft: undefined } })
 
     expect(draftsArgs.at(-1)).toMatchObject({ launchDraft: null, chatActive: true })
   })
 })
 
 describe('useMobileNativeChatController ask dismissal across a transcript reload', () => {
-  let renderer: ReactTestRenderer | null = null
-  let controller: MobileNativeChatController | null = null
-  const clientStub = { sendRequest: vi.fn() }
+  let hook: ReturnType<typeof mountController>
   const PROMPT = { questions: [{ question: 'Which path?', multiSelect: false, options: [] }] }
-
-  const chatTab = { type: 'terminal', id: 'tab-1', launchAgent: 'claude' }
-  /** Mutable so a test can move the user to another tab — or restart the agent
-   *  into a new provider session on the same tab — mid-render. */
+  /** Mutable so a test can move tabs, or restart the agent into a new provider session. */
   const activeTab = { id: 'tab-1', sessionId: 'session-1' }
-
-  function Harness(): null {
-    controller = useMobileNativeChatController({
-      client: clientStub as unknown as RpcClient,
-      connState: 'connected',
-      hostId: 'h',
-      worktreeId: 'w',
-      activeSessionTab: {
-        ...chatTab,
-        id: activeTab.id,
-        agentStatus: { agentType: 'claude', providerSession: { id: activeTab.sessionId } }
-      } as never,
-      activeSessionTabId: activeTab.id,
-      activeHandleRef: { current: 'term-1' },
-      deviceTokenRef: { current: null },
-      nativeChatTranscriptIsLocalReadable: true,
-      nativeChatInputLeaseReady: true,
-      onSendError: vi.fn(),
-      onSendResolved: vi.fn()
-    })
-    return null
+  const props = (): Props => ({
+    tab: {
+      type: 'terminal',
+      id: activeTab.id,
+      launchAgent: 'claude',
+      agentStatus: { agentType: 'claude', providerSession: { id: activeTab.sessionId } }
+    }
+  })
+  const step = () => hook.rerender(props())
+  const setPrompt = (prompt: typeof PROMPT | null) =>
+    Object.assign(promptsState, { ask: prompt, detectedAsk: prompt })
+  const dismiss = () => {
+    act(() => hook.current.dismissNativeChatAsk())
+    expect(hook.current.nativeChatAsk).toBeNull()
   }
 
-  /** Re-render under the current viewMode/prompts/session stand-ins. */
-  function step(): void {
-    act(() => {
-      renderer?.update(createElement(Harness))
-    })
-  }
-
-  /** Drive the transcript stand-in the way the real hook couples its fields, so
-   *  these tests can only express states the session hook can actually reach:
-   *  `transcriptLoading` is exactly `status === 'loading'`, and `messages` is
-   *  withheld until a read lands. `rows` is what the last landed read left
-   *  behind — 0 means no read has ever landed for this identity. */
+  /** Couples the transcript fields as the session hook does: loading is exactly 'loading', and
+   *  `messages` is withheld until a read lands. `rows` is 0 when none ever has. */
   function setTranscript(status: MobileNativeChatStatus, rows = 1): void {
     sessionState.status = status
     sessionState.transcriptLoading = status === 'loading'
@@ -682,17 +541,12 @@ describe('useMobileNativeChatController ask dismissal across a transcript reload
     mobileNativeChatPromptDismissals.clearForTests()
     viewMode.isTabChatView = () => true
     setTranscript('ready')
-    Object.assign(promptsState, { ask: PROMPT, detectedAsk: PROMPT })
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
+    setPrompt(PROMPT)
+    hook = mountController(props())
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    controller = null
-    Object.assign(promptsState, { ask: null, detectedAsk: null })
+    setPrompt(null)
     setTranscript('ready', 0)
     viewMode.isTabChatView = () => true
     activeTab.id = 'tab-1'
@@ -700,47 +554,34 @@ describe('useMobileNativeChatController ask dismissal across a transcript reload
   })
 
   it('scopes the dismissal to the tab it was taken on', () => {
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
+    dismiss()
 
-    // Another tab's agent is parked on a byte-identical question; it is a
-    // different pending prompt and tab 1's answer must not hide it.
+    // Another tab parked on a byte-identical question is a different pending prompt.
     activeTab.id = 'tab-2'
     step()
 
-    expect(controller?.nativeChatAsk).not.toBeNull()
+    expect(hook.current.nativeChatAsk).not.toBeNull()
   })
 
   it('shows a restarted session’s identical first question on the same tab', () => {
-    // A restart, `/clear`, or resume swaps the provider session inside one tab,
-    // and the next session's first question is often byte-identical — same repo,
-    // same prompt, same template. Keyed by tab alone the old answer hides it, so
-    // the live card never renders and the turn sits blocked with nothing to act on.
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
+    // A restart, `/clear`, or resume swaps the provider session inside one tab.
+    dismiss()
 
-    // The restart re-subscribes the transcript, so the read is in flight for a beat.
     activeTab.sessionId = 'session-2'
     setTranscript('loading')
-    promptsState.ask = null
-    promptsState.detectedAsk = null
+    setPrompt(null)
     step()
 
     setTranscript('ready')
-    promptsState.ask = PROMPT
-    promptsState.detectedAsk = PROMPT
+    setPrompt(PROMPT)
     step()
 
-    expect(controller?.nativeChatAsk).not.toBeNull()
+    expect(hook.current.nativeChatAsk).not.toBeNull()
   })
 
   it('retires the dismissal only on the ungated prompt, not the gated one', () => {
-    // The paused gate hides the card whenever the agent is not waiting, but a
-    // hidden card is no evidence the sticky status prompt cleared. Feeding the
-    // gated `ask` in as the detected prompt would read that gap as "prompt gone",
-    // retire the dismissal, and bring the answered card back when it reopens.
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
+    // A card hidden by the paused gate is no evidence the sticky status prompt cleared.
+    dismiss()
 
     promptsState.ask = null
     step()
@@ -748,21 +589,17 @@ describe('useMobileNativeChatController ask dismissal across a transcript reload
     promptsState.ask = PROMPT
     step()
 
-    expect(controller?.nativeChatAsk).toBeNull()
+    expect(hook.current.nativeChatAsk).toBeNull()
   })
 
   it('keeps the dismissal while the re-subscribed transcript is still empty', () => {
-    // Toggling views re-subscribes the transcript, so a transcript-derived ask
-    // reads as null for a beat with chat already visible. Believing that null
-    // retires the dismissal and the answered card comes back (#12497).
-    expect(controller?.nativeChatAsk).not.toBeNull()
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
+    // Toggling views re-subscribes, so a transcript-derived ask reads null for a beat.
+    expect(hook.current.nativeChatAsk).not.toBeNull()
+    dismiss()
 
     // Chat -> terminal.
     viewMode.isTabChatView = () => false
-    promptsState.ask = null
-    promptsState.detectedAsk = null
+    setPrompt(null)
     step()
 
     // Terminal -> chat: observable again, but the transcript read is in flight.
@@ -770,140 +607,63 @@ describe('useMobileNativeChatController ask dismissal across a transcript reload
     setTranscript('loading')
     step()
 
-    // The read lands and re-derives the same still-pending ask.
     setTranscript('ready')
-    promptsState.ask = PROMPT
-    promptsState.detectedAsk = PROMPT
+    setPrompt(PROMPT)
     step()
 
-    expect(controller?.nativeChatAsk).toBeNull()
+    expect(hook.current.nativeChatAsk).toBeNull()
   })
 
   it('accepts an answer taken while the first transcript read is still in flight', () => {
-    // A status-derived ask renders before any transcript lands, so the load window
-    // must stay observable whenever a prompt is actually on screen — otherwise the
-    // dismissal is silently dropped and the answered card never goes away.
-    act(() => renderer?.unmount())
+    // A status-derived ask renders before any transcript lands.
+    hook.unmount()
     setTranscript('loading')
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
+    hook = mountController(props())
 
-    expect(controller?.nativeChatAsk).not.toBeNull()
-    act(() => controller?.dismissNativeChatAsk())
-
-    expect(controller?.nativeChatAsk).toBeNull()
+    expect(hook.current.nativeChatAsk).not.toBeNull()
+    dismiss()
   })
 
-  it('still retires the dismissal once a settled transcript reports no prompt', () => {
-    // The load-window guard must not swallow the genuine reset: a prompt that
-    // clears with the read settled means the agent moved on.
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
+  // The load-window guard must not swallow the genuine reset; an errored read that still reports
+  // earlier rows is real evidence too.
+  it.each<[string, MobileNativeChatStatus]>([
+    ['still retires the dismissal once a settled transcript reports no prompt', 'ready'],
+    ['retires the dismissal when a failed read still reports the last transcript', 'error']
+  ])('%s', (_name, status) => {
+    dismiss()
 
-    promptsState.ask = null
-    promptsState.detectedAsk = null
+    setTranscript(status)
+    setPrompt(null)
     step()
 
-    promptsState.ask = PROMPT
-    promptsState.detectedAsk = PROMPT
+    setPrompt(PROMPT)
     step()
 
-    expect(controller?.nativeChatAsk).not.toBeNull()
+    expect(hook.current.nativeChatAsk).not.toBeNull()
   })
 
-  it('keeps the dismissal while a dropped client empties the transcript', () => {
-    // `transcriptLoading` is only true for an in-flight read. A dropped client
-    // parks the session at 'idle', where the hook withholds `messages` with that
-    // flag already false — so the derived prompt reads null for a reason that
-    // says nothing about the agent, and the reset effect retired a live dismissal.
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
+  // Each withholds `messages` with transcriptLoading already false, which says nothing of the agent.
+  it.each<[string, MobileNativeChatStatus]>([
+    ['keeps the dismissal while a dropped client empties the transcript', 'idle'],
+    ['keeps the dismissal when the first read of a transcript errors', 'error'],
+    ['keeps the dismissal while the tab has no provider session yet', 'waiting-session']
+  ])('%s', (_name, status) => {
+    dismiss()
 
-    setTranscript('idle')
-    promptsState.ask = null
-    promptsState.detectedAsk = null
-    step()
-
-    // Reconnect: the read lands and the same question is still pending.
-    setTranscript('ready')
-    promptsState.ask = PROMPT
-    promptsState.detectedAsk = PROMPT
-    step()
-
-    expect(controller?.nativeChatAsk).toBeNull()
-  })
-
-  it('keeps the dismissal when the first read of a transcript errors', () => {
-    // The host forwards an initial-drain failure as an error frame carrying an
-    // EMPTY list, and that frame is not terminal — a real snapshot follows once
-    // the read recovers. Judging the prompt from that never-populated list
-    // retires the dismissal, and the recovered read brings the answered card
-    // back over the composer.
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
-
-    setTranscript('error', 0)
-    promptsState.ask = null
-    promptsState.detectedAsk = null
-    step()
-
-    // The read recovers with the same question still pending.
-    setTranscript('ready')
-    promptsState.ask = PROMPT
-    promptsState.detectedAsk = PROMPT
-    step()
-
-    expect(controller?.nativeChatAsk).toBeNull()
-  })
-
-  it('retires the dismissal when a failed read still reports the last transcript', () => {
-    // A read error that lands on top of rows from an earlier read leaves those
-    // rows in `messages`, so a prompt that clears under it is real evidence —
-    // unlike the never-read empty list of 'idle'/'waiting-session'. Treating
-    // every error as unobservable would freeze the dismissal and hide the next
-    // identical question for good.
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
-
-    setTranscript('error')
-    promptsState.ask = null
-    promptsState.detectedAsk = null
-    step()
-
-    promptsState.ask = PROMPT
-    promptsState.detectedAsk = PROMPT
-    step()
-
-    expect(controller?.nativeChatAsk).not.toBeNull()
-  })
-
-  it('keeps the dismissal while the tab has no provider session yet', () => {
-    // 'waiting-session' withholds `messages` the same way, also with
-    // transcriptLoading false. The tab still shows chat (resolveMobileNativeChat
-    // resolves from `launchAgent` alone), so a live dismissal is on screen for it.
-    act(() => controller?.dismissNativeChatAsk())
-    expect(controller?.nativeChatAsk).toBeNull()
-
-    setTranscript('waiting-session')
-    promptsState.ask = null
-    promptsState.detectedAsk = null
+    setTranscript(status, 0)
+    setPrompt(null)
     step()
 
     setTranscript('ready')
-    promptsState.ask = PROMPT
-    promptsState.detectedAsk = PROMPT
+    setPrompt(PROMPT)
     step()
 
-    expect(controller?.nativeChatAsk).toBeNull()
+    expect(hook.current.nativeChatAsk).toBeNull()
   })
 })
 
 describe('useMobileNativeChatController streaming scope', () => {
-  let renderer: ReactTestRenderer | null = null
-  let controller: MobileNativeChatController | null = null
-  const clientStub = { sendRequest: vi.fn() }
-
+  let hook: ReturnType<typeof mountController>
   const workingTab = {
     type: 'terminal',
     id: 'tab-1',
@@ -918,76 +678,54 @@ describe('useMobileNativeChatController streaming scope', () => {
     },
     isActive: true
   }
-
-  function Harness(): null {
-    controller = useMobileNativeChatController({
-      client: clientStub as unknown as RpcClient,
-      connState: 'connected',
-      hostId: 'h',
-      worktreeId: 'w',
-      activeSessionTab: workingTab as never,
-      activeSessionTabId: 'tab-1',
-      activeHandleRef: { current: 'term-1' },
-      deviceTokenRef: { current: null },
-      nativeChatTranscriptIsLocalReadable: true,
-      nativeChatInputLeaseReady: true,
-      onSendError: vi.fn(),
-      onSendResolved: vi.fn()
-    })
-    return null
-  }
+  const step = () => hook.rerender({ tab: workingTab })
 
   beforeEach(() => {
     viewMode.isTabChatView = () => true
     workingTab.agentStatus.workingMode = undefined
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
+    hook = mountController({ tab: workingTab })
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    controller = null
     viewMode.isTabChatView = () => true
   })
 
   it('holds the stream scope and liveness while the user peeks at the terminal', () => {
-    expect(controller?.showNativeChat).toBe(true)
-    expect(controller?.nativeChatAgentWorking).toBe(true)
-    const scopeKey = controller?.nativeChatStreamScopeKey
+    expect(hook.current.showNativeChat).toBe(true)
+    expect(hook.current.nativeChatAgentWorking).toBe(true)
+    const scopeKey = hook.current.nativeChatStreamScopeKey
     expect(scopeKey).toContain('session-1')
-    expect(controller?.nativeChatStreamLive).toBe(true)
+    expect(hook.current.nativeChatStreamLive).toBe(true)
 
     viewMode.isTabChatView = () => false
-    act(() => renderer?.update(createElement(Harness)))
+    step()
 
-    expect(controller?.showNativeChat).toBe(false)
-    expect(controller?.nativeChatAgentWorking).toBe(false)
-    expect(controller?.nativeChatStreamScopeKey).toBe(scopeKey)
-    expect(controller?.nativeChatStreamLive).toBe(true)
+    expect(hook.current.showNativeChat).toBe(false)
+    expect(hook.current.nativeChatAgentWorking).toBe(false)
+    expect(hook.current.nativeChatStreamScopeKey).toBe(scopeKey)
+    expect(hook.current.nativeChatStreamLive).toBe(true)
   })
 
   it('treats passive monitoring as outside the foreground turn', () => {
     workingTab.agentStatus.workingMode = 'monitoring'
-    act(() => renderer?.update(createElement(Harness)))
+    step()
 
-    expect(controller?.nativeChatAgentWorking).toBe(false)
-    expect(controller?.nativeChatStreamLive).toBe(false)
-    expect(controller?.nativeChatStreamingText).toBeUndefined()
-    expect(controller?.nativeChatSessionOptions?.isWorking).toBe(false)
+    expect(hook.current.nativeChatAgentWorking).toBe(false)
+    expect(hook.current.nativeChatStreamLive).toBe(false)
+    expect(hook.current.nativeChatStreamingText).toBeUndefined()
+    expect(hook.current.nativeChatSessionOptions?.isWorking).toBe(false)
   })
 
   it('keeps the delayed-send route guard view-gated, unlike the stream scope', () => {
     const before = answerSendArgs.at(-1)?.streamIdentity
-    expect(before).toBe(controller?.nativeChatStreamScopeKey)
+    expect(before).toBe(hook.current.nativeChatStreamScopeKey)
 
     viewMode.isTabChatView = () => false
-    act(() => renderer?.update(createElement(Harness)))
+    step()
 
     const after = answerSendArgs.at(-1)?.streamIdentity
     expect(after).not.toBe(before)
     expect(after).not.toContain('session-1')
-    expect(controller?.nativeChatStreamScopeKey).toBe(before)
+    expect(hook.current.nativeChatStreamScopeKey).toBe(before)
   })
 })

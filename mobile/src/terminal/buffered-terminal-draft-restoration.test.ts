@@ -64,26 +64,20 @@ describe('buffered terminal draft restoration', () => {
   })
 
   it('restores a rejection to terminal A after switching to terminal B', () => {
-    const terminalA = 'terminal-a'
-    const terminalB = 'terminal-b'
     const rejectedDraft = '  echo exact–text  '
-    let activeHandle = terminalA
-    const sendOrigin = activeHandle
     const pendingRestorations = new Map()
-    const token = beginBufferedTerminalDraftRestoration(pendingRestorations, sendOrigin)
-    let drafts = { [terminalA]: rejectedDraft, [terminalB]: 'new command for B' }
-    drafts = updateBufferedTerminalDraft(drafts, sendOrigin, '')
-    activeHandle = terminalB
+    const token = beginBufferedTerminalDraftRestoration(pendingRestorations, 'terminal-a')
+    let drafts: Record<string, string> = {
+      'terminal-a': rejectedDraft,
+      'terminal-b': 'new command for B'
+    }
+    drafts = updateBufferedTerminalDraft(drafts, 'terminal-a', '')
 
-    if (settleBufferedTerminalDraftRestoration(pendingRestorations, sendOrigin, token)) {
-      drafts = restoreRejectedBufferedTerminalDraft(drafts, sendOrigin, rejectedDraft)
+    if (settleBufferedTerminalDraftRestoration(pendingRestorations, 'terminal-a', token)) {
+      drafts = restoreRejectedBufferedTerminalDraft(drafts, 'terminal-a', rejectedDraft)
     }
 
-    expect(activeHandle).toBe(terminalB)
-    expect(drafts).toEqual({
-      [terminalA]: rejectedDraft,
-      [terminalB]: 'new command for B'
-    })
+    expect(drafts).toEqual({ 'terminal-a': rejectedDraft, 'terminal-b': 'new command for B' })
   })
 
   it('prunes drafts when their terminal lifetime ends', () => {

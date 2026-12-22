@@ -5,14 +5,6 @@ import type { McpServer } from '../../../src/shared/mcp-servers/mcp-servers'
 import { mobileMcpList } from './mobile-mcp-operations'
 import { MobileMcpServers } from './MobileMcpServers'
 
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  TextInput: 'TextInput',
-  Pressable: 'Pressable',
-  Switch: 'Switch',
-  StyleSheet: { create: (value: unknown) => value }
-}))
 vi.mock('../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, text: string, args?: Record<string, string>) =>
     text.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => args?.[name] ?? '')

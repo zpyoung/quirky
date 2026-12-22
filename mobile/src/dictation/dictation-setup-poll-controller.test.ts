@@ -1,28 +1,43 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { DictationSetupPollController } from './dictation-setup-poll-controller'
 
 const POLL_INTERVAL_MS = 1500
 
 async function flushPromises(): Promise<void> {
-  // Why: the refresh mock wraps its result in `.finally()` and the resume path chains
-  // runRefresh → requestRefresh → runRefresh, so the follow-up refresh is several microtask
-  // hops deep — drain generously rather than a fixed two ticks.
+  // the follow-up refresh on resume is several microtask hops deep
   for (let i = 0; i < 8; i += 1) {
     await Promise.resolve()
   }
 }
 
-function deferred<T>(): {
-  promise: Promise<T>
-  resolve: (value: T) => void
-} {
-  let resolve!: (value: T) => void
-  return {
-    promise: new Promise<T>((next) => {
-      resolve = next
-    }),
-    resolve
-  }
+/** A poller that is polling, visible and foregrounded. */
+function startPoller(refresh: () => Promise<boolean>) {
+  const poller = new DictationSetupPollController(refresh, POLL_INTERVAL_MS)
+  poller.setPolling(true)
+  poller.setVisible(true)
+  poller.setForeground(true)
+  return poller
+}
+
+/** A refresh whose replies the test settles by hand, counting how many ran at once. */
+function heldRefresh() {
+  const requests = [
+    deferredPromise<boolean>(),
+    deferredPromise<boolean>(),
+    deferredPromise<boolean>()
+  ]
+  let active = 0
+  const flight = { max: 0 }
+  const refresh = vi.fn(() => {
+    const request = requests[refresh.mock.calls.length - 1]
+    active += 1
+    flight.max = Math.max(flight.max, active)
+    return request.promise.finally(() => {
+      active -= 1
+    })
+  })
+  return { requests, flight, refresh }
 }
 
 describe('DictationSetupPollController', () => {
@@ -61,21 +76,8 @@ describe('DictationSetupPollController', () => {
   })
 
   it('keeps slow refreshes single-flight and waits a full delay after each response', async () => {
-    const requests = [deferred<boolean>(), deferred<boolean>(), deferred<boolean>()]
-    let active = 0
-    let maxActive = 0
-    const refresh = vi.fn(() => {
-      const request = requests[refresh.mock.calls.length - 1]
-      active += 1
-      maxActive = Math.max(maxActive, active)
-      return request.promise.finally(() => {
-        active -= 1
-      })
-    })
-    const poller = new DictationSetupPollController(refresh, POLL_INTERVAL_MS)
-    poller.setPolling(true)
-    poller.setVisible(true)
-    poller.setForeground(true)
+    const { requests, flight, refresh } = heldRefresh()
+    const poller = startPoller(refresh)
 
     expect(refresh).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 4)
@@ -94,7 +96,7 @@ describe('DictationSetupPollController', () => {
     expect(refresh).toHaveBeenCalledTimes(2)
     await vi.advanceTimersByTimeAsync(1)
     expect(refresh).toHaveBeenCalledTimes(3)
-    expect(maxActive).toBe(1)
+    expect(flight.max).toBe(1)
 
     requests[2].resolve(false)
     await flushPromises()
@@ -102,21 +104,8 @@ describe('DictationSetupPollController', () => {
   })
 
   it('coalesces an immediate resume refresh behind a slow request', async () => {
-    const requests = [deferred<boolean>(), deferred<boolean>()]
-    let active = 0
-    let maxActive = 0
-    const refresh = vi.fn(() => {
-      const request = requests[refresh.mock.calls.length - 1]
-      active += 1
-      maxActive = Math.max(maxActive, active)
-      return request.promise.finally(() => {
-        active -= 1
-      })
-    })
-    const poller = new DictationSetupPollController(refresh, POLL_INTERVAL_MS)
-    poller.setPolling(true)
-    poller.setVisible(true)
-    poller.setForeground(true)
+    const { requests, flight, refresh } = heldRefresh()
+    const poller = startPoller(refresh)
 
     poller.setForeground(false)
     poller.setForeground(true)
@@ -125,7 +114,7 @@ describe('DictationSetupPollController', () => {
     requests[0].resolve(true)
     await flushPromises()
     expect(refresh).toHaveBeenCalledTimes(2)
-    expect(maxActive).toBe(1)
+    expect(flight.max).toBe(1)
 
     requests[1].resolve(false)
     await flushPromises()
@@ -134,10 +123,7 @@ describe('DictationSetupPollController', () => {
 
   it('refreshes immediately when visibility or foreground eligibility resumes', async () => {
     const refresh = vi.fn().mockResolvedValue(true)
-    const poller = new DictationSetupPollController(refresh, POLL_INTERVAL_MS)
-    poller.setPolling(true)
-    poller.setVisible(true)
-    poller.setForeground(true)
+    const poller = startPoller(refresh)
     expect(refresh).toHaveBeenCalledOnce()
     await flushPromises()
 
@@ -157,10 +143,7 @@ describe('DictationSetupPollController', () => {
 
   it('stops after setup leaves the download or extraction lifecycle', async () => {
     const refresh = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
-    const poller = new DictationSetupPollController(refresh, POLL_INTERVAL_MS)
-    poller.setPolling(true)
-    poller.setVisible(true)
-    poller.setForeground(true)
+    const poller = startPoller(refresh)
     await flushPromises()
 
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
@@ -174,17 +157,12 @@ describe('DictationSetupPollController', () => {
   })
 
   it('does not resurrect polling when an in-flight refresh resolves true after setPolling(false)', async () => {
-    const request = deferred<boolean>()
+    const request = deferredPromise<boolean>()
     const refresh = vi.fn(() => request.promise)
-    const poller = new DictationSetupPollController(refresh, POLL_INTERVAL_MS)
-    poller.setPolling(true)
-    poller.setVisible(true)
-    poller.setForeground(true)
+    const poller = startPoller(refresh)
     expect(refresh).toHaveBeenCalledOnce()
 
-    // Explicit stop lands while the read is still on the wire.
     poller.setPolling(false)
-    // The stale read then resolves "keep polling" — the fence must drop it, not restart the poll.
     request.resolve(true)
     await flushPromises()
 

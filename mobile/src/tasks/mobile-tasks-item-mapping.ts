@@ -1,7 +1,7 @@
 import { getGitHubTaskKind } from '../../../src/shared/task-github-search'
 export { scopeGitHubTaskSearch } from '../../../src/shared/task-github-search'
 export { getTaskPresetQuery } from '../../../src/shared/task-preset-query'
-import { type RpcSuccess, type GitHubOwnerRepo, colors } from './mobile-tasks-dependencies'
+import { type GitHubOwnerRepo, colors } from './mobile-tasks-dependencies'
 import type {
   GitHubPreset,
   GitHubProjectRow,
@@ -17,10 +17,6 @@ import type {
   LinearIssue,
   RepoSummary
 } from './mobile-tasks-provider-detail-types'
-
-export function isSuccess(response: unknown): response is RpcSuccess {
-  return Boolean(response && typeof response === 'object' && (response as RpcSuccess).ok)
-}
 
 export function taskTime(value: string): number {
   const time = Date.parse(value)

@@ -1,5 +1,4 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalCursor,
@@ -7,6 +6,8 @@ import type {
   AgentJournalResetReason
 } from '../../../src/shared/agent-session-journal-types'
 import type { AgentSessionHistoryPage } from '../../../src/shared/agent-session-wire'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { publishConnectionRevival } from '../transport/connection-revival-signal'
 import type { RpcClient } from '../transport/rpc-client'
 import { useMobileStructuredAgentState } from './use-mobile-structured-agent-state'
@@ -56,14 +57,16 @@ function page(items: AgentJournalRenderItem[], hasOlder: boolean): AgentSessionH
   }
 }
 
-describe('useMobileStructuredAgentState older history', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
+const mountState = (client: RpcClient) =>
+  mountHook(useMobileStructuredAgentState, {
+    client,
+    sessionId: 'session-1',
+    sessionKey: 'session-1',
+    enabled: true,
+    connected: true
   })
 
+describe('useMobileStructuredAgentState older history', () => {
   /** Mounts the hook on a session whose newest rows are `newest` (by default one of the
    *  session's own, at 1000), with the host serving `older` by the cursor each read asks before:
    *  a page, a reset, or a thrown error. */
@@ -97,23 +100,7 @@ describe('useMobileStructuredAgentState older history', () => {
       }
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an RPC client stub with the two members the hook calls.
-    const client = { sendRequest, subscribe } as unknown as RpcClient
-    const hook: { current: ReturnType<typeof useMobileStructuredAgentState> | null } = {
-      current: null
-    }
-    function Harness(): null {
-      hook.current = useMobileStructuredAgentState({
-        client,
-        sessionId: 'session-1',
-        sessionKey: 'session-1',
-        enabled: true,
-        connected: true
-      })
-      return null
-    }
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
+    const hook = mountState({ sendRequest, subscribe } as unknown as RpcClient)
     await vi.waitFor(() => expect(onFrame).not.toBeNull())
     act(() => {
       onFrame!({
@@ -123,7 +110,7 @@ describe('useMobileStructuredAgentState older history', () => {
         page: page(newest, true)
       })
     })
-    await vi.waitFor(() => expect(hook.current!.state.status).toBe('ready'))
+    await vi.waitFor(() => expect(hook.current.state.status).toBe('ready'))
     return { hook, historyCursors }
   }
 
@@ -134,11 +121,11 @@ describe('useMobileStructuredAgentState older history', () => {
       600: page(range(1, 101), false)
     })
 
-    act(() => hook.current!.loadEarlier())
+    act(() => hook.current.loadEarlier())
 
-    await vi.waitFor(() => expect(hook.current!.state.items[0]?.sequence).toBe(1))
+    await vi.waitFor(() => expect(hook.current.state.items[0]?.sequence).toBe(1))
     expect(historyCursors).toEqual([1_000, 800, 600])
-    expect(hook.current!.state.hasOlder).toBe(false)
+    expect(hook.current.state.hasOlder).toBe(false)
   })
 
   it("stops at the first page that holds a row of the session's own", async () => {
@@ -147,11 +134,11 @@ describe('useMobileStructuredAgentState older history', () => {
       800: page(range(600, 800), true)
     })
 
-    act(() => hook.current!.loadEarlier())
+    act(() => hook.current.loadEarlier())
 
-    await vi.waitFor(() => expect(hook.current!.state.items[0]?.sequence).toBe(800))
+    await vi.waitFor(() => expect(hook.current.state.items[0]?.sequence).toBe(800))
     expect(historyCursors).toEqual([1_000])
-    expect(hook.current!.state.hasOlder).toBe(true)
+    expect(hook.current.state.hasOlder).toBe(true)
   })
 
   it("reads back on its own when the newest page holds only a subagent's rows", async () => {
@@ -160,7 +147,7 @@ describe('useMobileStructuredAgentState older history', () => {
       range(800, 1_000, 'task-1')
     )
 
-    await vi.waitFor(() => expect(hook.current!.state.items[0]?.sequence).toBe(1))
+    await vi.waitFor(() => expect(hook.current.state.items[0]?.sequence).toBe(1))
     expect(historyCursors).toEqual([800])
   })
 
@@ -168,7 +155,7 @@ describe('useMobileStructuredAgentState older history', () => {
     const { hook, historyCursors } = await mountWithOlderPages({}, range(800, 1_000, 'task-1'))
 
     await vi.waitFor(() => expect(historyCursors).toEqual([800]))
-    await vi.waitFor(() => expect(hook.current!.olderPages).toBe('idle'))
+    await vi.waitFor(() => expect(hook.current.olderPages).toBe('idle'))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(historyCursors).toEqual([800])
   })
@@ -177,10 +164,10 @@ describe('useMobileStructuredAgentState older history', () => {
     const older: Parameters<typeof mountWithOlderPages>[0] = { 1000: new Error('timed out') }
     const { hook } = await mountWithOlderPages(older)
 
-    act(() => hook.current!.loadEarlier())
-    await vi.waitFor(() => expect(hook.current!.olderPages).toBe('failed'))
-    expect(hook.current!.state.status).toBe('ready')
-    expect(hook.current!.state.items.map((item) => item.sequence)).toEqual([1_000])
+    act(() => hook.current.loadEarlier())
+    await vi.waitFor(() => expect(hook.current.olderPages).toBe('failed'))
+    expect(hook.current.state.status).toBe('ready')
+    expect(hook.current.state.items.map((item) => item.sequence)).toEqual([1_000])
 
     older[1000] = page(range(900, 1_000), true)
     older[900] = Object.assign(new Error('agent_session_journal_unreadable'), {
@@ -188,24 +175,20 @@ describe('useMobileStructuredAgentState older history', () => {
         refusal: { code: 'agent_session_journal_unreadable', details: { reason: 'journalCorrupt' } }
       }
     })
-    act(() => hook.current!.loadEarlier())
-    await vi.waitFor(() => expect(hook.current!.state.items[0]?.sequence).toBe(900))
-    expect(hook.current!.olderPages).toBe('idle')
+    act(() => hook.current.loadEarlier())
+    await vi.waitFor(() => expect(hook.current.state.items[0]?.sequence).toBe(900))
+    expect(hook.current.olderPages).toBe('idle')
 
-    act(() => hook.current!.loadEarlier())
-    await vi.waitFor(() => expect(hook.current!.olderPages).toBe('unavailable'))
-    expect(hook.current!.state.status).toBe('ready')
-    act(() => hook.current!.loadEarlier())
-    expect(hook.current!.olderPages).toBe('unavailable')
+    act(() => hook.current.loadEarlier())
+    await vi.waitFor(() => expect(hook.current.olderPages).toBe('unavailable'))
+    expect(hook.current.state.status).toBe('ready')
+    act(() => hook.current.loadEarlier())
+    expect(hook.current.olderPages).toBe('unavailable')
   })
 })
 
 describe('useMobileStructuredAgentState live feed', () => {
-  let renderer: ReactTestRenderer | null = null
-
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.useRealTimers()
   })
 
@@ -216,25 +199,9 @@ describe('useMobileStructuredAgentState live feed', () => {
       streams.push({ params, frame })
       return () => {}
     })
-    const sendRequest = vi.fn(async () => ({ ok: true, result: {} }))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an RPC client stub with the two members the hook calls.
-    const client = { sendRequest, subscribe } as unknown as RpcClient
-    const hook: { current: ReturnType<typeof useMobileStructuredAgentState> | null } = {
-      current: null
-    }
-    function Harness(): null {
-      hook.current = useMobileStructuredAgentState({
-        client,
-        sessionId: 'session-1',
-        sessionKey: 'session-1',
-        enabled: true,
-        connected: true
-      })
-      return null
-    }
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
+    const client = rpcTestClient(() => rpcOk({}))
+    client.subscribe.mockImplementation(subscribe)
+    const hook = mountState(client)
     await vi.waitFor(() => expect(streams).toHaveLength(1))
     act(() =>
       streams[0].frame({
@@ -270,8 +237,8 @@ describe('useMobileStructuredAgentState live feed', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(100)
     })
-    expect(hook.current!.state.items.map((item) => item.sequence)).toEqual([58, 59, 60, 61])
-    expect(hook.current!.state.error).toBeUndefined()
+    expect(hook.current.state.items.map((item) => item.sequence)).toEqual([58, 59, 60, 61])
+    expect(hook.current.state.error).toBeUndefined()
 
     // A host-ended feed waiting to reopen goes now when the app comes back.
     act(() => streams[1].frame({ type: 'end' }))

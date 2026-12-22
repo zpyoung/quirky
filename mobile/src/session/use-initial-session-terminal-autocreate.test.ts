@@ -1,6 +1,6 @@
-import { createElement, type RefObject } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { type RefObject, act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
 import {
   useInitialSessionTerminalAutoCreate,
   useWorktreeSessionTabsLoaded
@@ -15,8 +15,15 @@ type HarnessProps = {
   hasClient?: boolean
 }
 
+const NEW_EMPTY: HarnessProps = {
+  newlyCreatedWorkspace: true,
+  terminalsLoaded: true,
+  visibleTabCount: 0,
+  worktreeId: 'new'
+}
+
 describe('useInitialSessionTerminalAutoCreate', () => {
-  let renderer: ReactTestRenderer | null = null
+  let hook: MountedHook<HarnessProps, void> | null = null
   let stateRef: RefObject<{
     autoCreatedForWorktree: string | null
     sawSessionTabs: boolean
@@ -24,7 +31,7 @@ describe('useInitialSessionTerminalAutoCreate', () => {
   const consumeCreationRoute = vi.fn()
   const createTerminal = vi.fn()
 
-  function Harness(props: HarnessProps): null {
+  function useAutoCreate(props: HarnessProps): void {
     useInitialSessionTerminalAutoCreate({
       client: props.hasClient === false ? null : {},
       newlyCreatedWorkspace: props.newlyCreatedWorkspace,
@@ -38,23 +45,23 @@ describe('useInitialSessionTerminalAutoCreate', () => {
       consumeCreationRoute,
       createTerminal
     })
-    return null
   }
 
   async function render(props: HarnessProps): Promise<void> {
-    await act(async () => {
-      if (renderer) {
-        renderer.update(createElement(Harness, props))
-      } else {
-        renderer = create(createElement(Harness, props))
-      }
-    })
+    if (hook) {
+      await hook.rerenderAsync(props)
+    } else {
+      hook = await mountHookAsync(useAutoCreate, props)
+    }
+  }
+
+  function freshState(): void {
+    hook = null
+    stateRef = { current: { autoCreatedForWorktree: null, sawSessionTabs: false } }
   }
 
   beforeEach(() => {
-    stateRef = {
-      current: { autoCreatedForWorktree: null, sawSessionTabs: false }
-    }
+    freshState()
     consumeCreationRoute.mockClear()
     createTerminal.mockClear()
     vi.spyOn(console, 'error').mockImplementation((...args) => {
@@ -65,8 +72,6 @@ describe('useInitialSessionTerminalAutoCreate', () => {
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.restoreAllMocks()
   })
 
@@ -86,40 +91,22 @@ describe('useInitialSessionTerminalAutoCreate', () => {
     expect(consumeCreationRoute).not.toHaveBeenCalled()
     expect(createTerminal).not.toHaveBeenCalled()
 
-    await render({
-      newlyCreatedWorkspace: true,
-      terminalsLoaded: true,
-      visibleTabCount: 0,
-      worktreeId: 'new'
-    })
+    await render(NEW_EMPTY)
     expect(consumeCreationRoute).not.toHaveBeenCalled()
     expect(createTerminal).toHaveBeenCalledOnce()
 
-    await render({
-      newlyCreatedWorkspace: true,
-      terminalsLoaded: true,
-      visibleTabCount: 1,
-      worktreeId: 'new'
-    })
+    await render({ ...NEW_EMPTY, visibleTabCount: 1 })
     expect(consumeCreationRoute).toHaveBeenCalledOnce()
     expect(createTerminal).toHaveBeenCalledOnce()
   })
 
   it('consumes a populated creation route before a later remount', async () => {
-    await render({
-      newlyCreatedWorkspace: true,
-      terminalsLoaded: true,
-      visibleTabCount: 1,
-      worktreeId: 'new'
-    })
+    await render({ ...NEW_EMPTY, visibleTabCount: 1 })
     expect(consumeCreationRoute).toHaveBeenCalledOnce()
     expect(createTerminal).not.toHaveBeenCalled()
 
-    act(() => renderer?.unmount())
-    renderer = null
-    stateRef = {
-      current: { autoCreatedForWorktree: null, sawSessionTabs: false }
-    }
+    hook?.unmount()
+    freshState()
     await render({
       newlyCreatedWorkspace: false,
       terminalsLoaded: true,
@@ -135,23 +122,11 @@ describe('useInitialSessionTerminalAutoCreate', () => {
   ])(
     'keeps the creation route armed until a client reconnects (connected=$connected, hasClient=$hasClient)',
     async ({ connected, hasClient }) => {
-      await render({
-        newlyCreatedWorkspace: true,
-        terminalsLoaded: true,
-        visibleTabCount: 0,
-        worktreeId: 'new',
-        connected,
-        hasClient
-      })
+      await render({ ...NEW_EMPTY, connected, hasClient })
       expect(consumeCreationRoute).not.toHaveBeenCalled()
       expect(createTerminal).not.toHaveBeenCalled()
 
-      await render({
-        newlyCreatedWorkspace: true,
-        terminalsLoaded: true,
-        visibleTabCount: 0,
-        worktreeId: 'new'
-      })
+      await render(NEW_EMPTY)
       expect(consumeCreationRoute).not.toHaveBeenCalled()
       expect(createTerminal).toHaveBeenCalledOnce()
     }
@@ -159,30 +134,15 @@ describe('useInitialSessionTerminalAutoCreate', () => {
 })
 
 describe('useWorktreeSessionTabsLoaded', () => {
-  let renderer: ReactTestRenderer | null = null
-  let current: readonly [boolean, (loaded: boolean) => void] | null = null
-
-  function Harness({ worktreeId }: { worktreeId: string }): null {
-    current = useWorktreeSessionTabsLoaded(worktreeId)
-    return null
-  }
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    current = null
-  })
-
   it('does not carry a loaded snapshot across a reused route', async () => {
-    await act(async () => {
-      renderer = create(createElement(Harness, { worktreeId: 'existing' }))
-    })
-    act(() => current?.[1](true))
-    expect(current?.[0]).toBe(true)
+    const loaded = await mountHookAsync<string, ReturnType<typeof useWorktreeSessionTabsLoaded>>(
+      useWorktreeSessionTabsLoaded,
+      'existing'
+    )
+    act(() => loaded.current[1](true))
+    expect(loaded.current[0]).toBe(true)
 
-    await act(async () => {
-      renderer?.update(createElement(Harness, { worktreeId: 'new' }))
-    })
-    expect(current?.[0]).toBe(false)
+    await loaded.rerenderAsync('new')
+    expect(loaded.current[0]).toBe(false)
   })
 })

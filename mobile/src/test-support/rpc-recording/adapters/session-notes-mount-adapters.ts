@@ -1,4 +1,4 @@
-import { hookMount, performHookAction } from '../hook-mount'
+import { hookMount, performHookAction, nextState } from '../hook-mount'
 import { mountFixture } from '../recorder-fixture-shape'
 import type { DiffComment } from '../../../../../src/shared/diff-comment-types'
 import type {
@@ -7,18 +7,12 @@ import type {
 } from '../../../session/mobile-session-route-types'
 import type { MountAdapter } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const WORKSPACE = 'workspace-1'
 const TAB = 'tab-md'
 
-/**
- * The session screen's own persisted text: the worktree-stored review notes, the markdown tab save,
- * and the quick-command list the terminal sheet edits.
- *
- * All three are optimistic writes with a rollback, so the projection is the local list rather than
- * the reply: what a golden has to show is which value survives a refusal. Quick commands adds a
- * serialized queue, so its recording is also the order two overlapping saves settle in.
- */
+/** Optimistic writes, so state shows which value survives a refusal. */
 export function sessionNotesMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -40,16 +34,16 @@ export function sessionNotesMountAdapters(
             client,
             connState: 'connected',
             setDiffComments: (update) => {
-              diffComments = typeof update === 'function' ? update(diffComments) : update
+              diffComments = nextState(update, diffComments)
               diffCommentsRef.current = diffComments
             },
             diffCommentsRef,
             diffCommentBusy: busy,
             setDiffCommentBusy: (update) => {
-              busy = typeof update === 'function' ? update(busy) : update
+              busy = nextState(update, busy)
             },
             setPendingDiffNotesDelivery: (update) => {
-              pendingDelivery = typeof update === 'function' ? update(pendingDelivery) : update
+              pendingDelivery = nextState(update, pendingDelivery)
             },
             showToast: (message: string) => effect('toast', { message })
           })
@@ -112,7 +106,7 @@ export function sessionNotesMountAdapters(
             sessionTabs: [{ id: TAB, type: 'markdown', relativePath: 'docs/readme.md' }],
             markdownDocs,
             setMarkdownDocs: (update) => {
-              markdownDocs = typeof update === 'function' ? update(markdownDocs) : update
+              markdownDocs = nextState(update, markdownDocs)
             },
             setDiscardMarkdownTarget: () => {},
             discardMarkdownTarget: null,
@@ -157,16 +151,14 @@ export function sessionNotesMountAdapters(
         model = useQuickCommands({ client, enabled })
       })
       return {
-        action(name, args) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'close') {
+        action: actionTable('quick command action', {
+          mount: hook.mount,
+          close: () => {
             enabled = false
             return hook.update()
-          }
-          if (name === 'persist') {
-            return performHookAction(() =>
+          },
+          persist: (args) =>
+            performHookAction(() =>
               model
                 .persist({
                   type: 'upsert',
@@ -182,9 +174,7 @@ export function sessionNotesMountAdapters(
                   return value
                 })
             )
-          }
-          throw new Error(`Unknown quick command action: ${name}`)
-        },
+        }),
         state: () => ({
           commands: model.commands,
           loading: model.loading,

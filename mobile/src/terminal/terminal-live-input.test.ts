@@ -10,7 +10,6 @@ import {
   isTerminalLiveInputWithinByteLimit,
   pruneTerminalLiveInputHandles,
   scheduleTerminalLiveInputFocus,
-  type TerminalLiveInputFocusTarget,
   type TerminalLiveInputFocusTimerRef
 } from './terminal-live-input'
 
@@ -18,12 +17,23 @@ function createTimerRef(): TerminalLiveInputFocusTimerRef {
   return { current: null }
 }
 
-function createFocusTarget(isFocused: () => boolean): TerminalLiveInputFocusTarget {
-  return {
-    blur: vi.fn(),
-    focus: vi.fn(),
-    isFocused
-  }
+function focusWith({
+  focused,
+  keyboardHeight,
+  reopenFocusedInputWhenKeyboardHidden = true
+}: {
+  focused: boolean
+  keyboardHeight: number
+  reopenFocusedInputWhenKeyboardHidden?: boolean
+}) {
+  const input = { blur: vi.fn(), focus: vi.fn(), isFocused: () => focused }
+  const refocus = vi.fn()
+  focusTerminalLiveInputTarget(input, {
+    keyboardHeight,
+    refocus,
+    reopenFocusedInputWhenKeyboardHidden
+  })
+  return { ...input, refocus }
 }
 
 describe('terminal live input', () => {
@@ -31,32 +41,13 @@ describe('terminal live input', () => {
     vi.useRealTimers()
   })
 
+  // prettier-ignore
   it.each([
-    ['Escape', '\x1b'],
-    ['Esc', '\x1b'],
-    ['Tab', '\t'],
-    ['Backspace', '\x7f'],
-    ['Delete', '\x1b[3~'],
-    ['Insert', '\x1b[2~'],
-    ['ArrowUp', '\x1b[A'],
-    ['ArrowDown', '\x1b[B'],
-    ['ArrowLeft', '\x1b[D'],
-    ['ArrowRight', '\x1b[C'],
-    ['Home', '\x1b[H'],
-    ['End', '\x1b[F'],
-    ['PageUp', '\x1b[5~'],
-    ['PageDown', '\x1b[6~'],
-    ['F1', '\x1bOP'],
-    ['F2', '\x1bOQ'],
-    ['F3', '\x1bOR'],
-    ['F4', '\x1bOS'],
-    ['F5', '\x1b[15~'],
-    ['F6', '\x1b[17~'],
-    ['F7', '\x1b[18~'],
-    ['F8', '\x1b[19~'],
-    ['F9', '\x1b[20~'],
-    ['F10', '\x1b[21~'],
-    ['F11', '\x1b[23~'],
+    ['Escape', '\x1b'], ['Esc', '\x1b'], ['Tab', '\t'], ['Backspace', '\x7f'], ['Delete', '\x1b[3~'],
+    ['Insert', '\x1b[2~'], ['ArrowUp', '\x1b[A'], ['ArrowDown', '\x1b[B'], ['ArrowLeft', '\x1b[D'], ['ArrowRight', '\x1b[C'],
+    ['Home', '\x1b[H'], ['End', '\x1b[F'], ['PageUp', '\x1b[5~'], ['PageDown', '\x1b[6~'], ['F1', '\x1bOP'],
+    ['F2', '\x1bOQ'], ['F3', '\x1bOR'], ['F4', '\x1bOS'], ['F5', '\x1b[15~'], ['F6', '\x1b[17~'],
+    ['F7', '\x1b[18~'], ['F8', '\x1b[19~'], ['F9', '\x1b[20~'], ['F10', '\x1b[21~'], ['F11', '\x1b[23~'],
     ['F12', '\x1b[24~']
   ])('maps %s to terminal PTY bytes', (key, bytes) => {
     expect(getTerminalLiveSpecialKeyBytes(key)).toBe(bytes)
@@ -193,61 +184,31 @@ describe('terminal live input', () => {
   })
 
   it('refocuses an already-focused capture input when the keyboard is closed', () => {
-    const input = createFocusTarget(() => true)
-    const refocus = vi.fn()
-
-    focusTerminalLiveInputTarget(input, {
-      keyboardHeight: 0,
-      refocus,
-      reopenFocusedInputWhenKeyboardHidden: true
-    })
+    const input = focusWith({ focused: true, keyboardHeight: 0 })
 
     expect(input.blur).toHaveBeenCalledTimes(1)
     expect(input.focus).not.toHaveBeenCalled()
-    expect(refocus).toHaveBeenCalledTimes(1)
+    expect(input.refocus).toHaveBeenCalledTimes(1)
   })
-  it('keeps an iPad hardware-keyboard responder focused when the software keyboard is absent', () => {
-    const input = createFocusTarget(() => true)
-    const refocus = vi.fn()
 
-    focusTerminalLiveInputTarget(input, {
-      keyboardHeight: 0,
-      refocus,
-      reopenFocusedInputWhenKeyboardHidden: false
-    })
+  it.each([
+    {
+      name: 'keeps an iPad hardware-keyboard responder focused when the software keyboard is absent',
+      state: { focused: true, keyboardHeight: 0, reopenFocusedInputWhenKeyboardHidden: false }
+    },
+    {
+      name: 'focuses the capture input directly when the keyboard is open',
+      state: { focused: true, keyboardHeight: 240 }
+    },
+    {
+      name: 'focuses the capture input directly when it is not already focused',
+      state: { focused: false, keyboardHeight: 0 }
+    }
+  ])('$name', ({ state }) => {
+    const input = focusWith(state)
 
     expect(input.blur).not.toHaveBeenCalled()
     expect(input.focus).toHaveBeenCalledTimes(1)
-    expect(refocus).not.toHaveBeenCalled()
-  })
-
-  it('focuses the capture input directly when the keyboard is open', () => {
-    const input = createFocusTarget(() => true)
-    const refocus = vi.fn()
-
-    focusTerminalLiveInputTarget(input, {
-      keyboardHeight: 240,
-      refocus,
-      reopenFocusedInputWhenKeyboardHidden: true
-    })
-
-    expect(input.blur).not.toHaveBeenCalled()
-    expect(input.focus).toHaveBeenCalledTimes(1)
-    expect(refocus).not.toHaveBeenCalled()
-  })
-
-  it('focuses the capture input directly when it is not already focused', () => {
-    const input = createFocusTarget(() => false)
-    const refocus = vi.fn()
-
-    focusTerminalLiveInputTarget(input, {
-      keyboardHeight: 0,
-      refocus,
-      reopenFocusedInputWhenKeyboardHidden: true
-    })
-
-    expect(input.blur).not.toHaveBeenCalled()
-    expect(input.focus).toHaveBeenCalledTimes(1)
-    expect(refocus).not.toHaveBeenCalled()
+    expect(input.refocus).not.toHaveBeenCalled()
   })
 })

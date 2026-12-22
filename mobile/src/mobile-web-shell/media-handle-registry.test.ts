@@ -24,20 +24,17 @@ function refusalOf(run: () => unknown): string | null {
   throw new Error('that call was expected to refuse and did not')
 }
 
+let clock = 1_000
+let deleted: string[] = []
+let registry: MediaHandleRegistry
+
+beforeEach(() => {
+  clock = 1_000
+  deleted = []
+  registry = new MediaHandleRegistry({ now: () => clock, discard: (uri) => deleted.push(uri) })
+})
+
 describe('minting handles', () => {
-  let clock = 1_000
-  let deleted: string[] = []
-  let registry: MediaHandleRegistry
-
-  beforeEach(() => {
-    clock = 1_000
-    deleted = []
-    registry = new MediaHandleRegistry({
-      now: () => clock,
-      discard: (uri) => deleted.push(uri)
-    })
-  })
-
   it('answers one item per staged file, each with a handle of its own', () => {
     const items = registry.mint([staged(1), staged(2)])
     expect(items.map((item) => item.mime)).toEqual(['image/png', 'image/png'])
@@ -76,16 +73,6 @@ describe('minting handles', () => {
 })
 
 describe('reading a handle', () => {
-  let clock = 1_000
-  let deleted: string[] = []
-  let registry: MediaHandleRegistry
-
-  beforeEach(() => {
-    clock = 1_000
-    deleted = []
-    registry = new MediaHandleRegistry({ now: () => clock, discard: (uri) => deleted.push(uri) })
-  })
-
   it('answers the byte range a chunk covers, and says which one ends the file', () => {
     const [item] = registry.mint([staged(1, 1000)])
     const handle = item?.handle ?? ''
@@ -109,8 +96,7 @@ describe('reading a handle', () => {
   })
 
   it('never hands back more than one chunk, whatever length it was asked for', () => {
-    // The wire cannot ask this — the params schema refuses it first — and the registry answers it
-    // anyway, because what it will hand a reader is its own promise and not the schema's.
+    // The params schema refuses this first; the cap is the registry's own promise too.
     const [item] = registry.mint([staged(1, BRIDGE_MEDIA_READ_MAX_BYTES * 3)])
     const range = registry.read(item?.handle ?? '', 0, BRIDGE_MEDIA_READ_MAX_BYTES * 3)
     expect(range.end).toBe(BRIDGE_MEDIA_READ_MAX_BYTES)
@@ -152,14 +138,6 @@ describe('reading a handle', () => {
 })
 
 describe('ending a handle', () => {
-  let deleted: string[] = []
-  let registry: MediaHandleRegistry
-
-  beforeEach(() => {
-    deleted = []
-    registry = new MediaHandleRegistry({ now: () => 1_000, discard: (uri) => deleted.push(uri) })
-  })
-
   it('deletes the staged file and says it released one', () => {
     const [item] = registry.mint([staged(1)])
     expect(registry.release(item?.handle ?? '')).toBe(true)
@@ -168,37 +146,25 @@ describe('ending a handle', () => {
   })
 
   it('answers false for a handle the TTL already expired, as the wire contract says', () => {
-    // `release` was the one lifetime path that did not sweep first, so an expired handle was still
-    // in the map when it looked and the page was told `released: true` for a file the next sweep
-    // would have taken anyway. `mediaReleaseParamsSchema`'s own docstring promises the opposite.
-    let clock = 1_000
-    const swept: string[] = []
-    const ageing = new MediaHandleRegistry({
-      now: () => clock,
-      discard: (uri) => swept.push(uri)
-    })
-    const [item] = ageing.mint([staged(1)])
+    const [item] = registry.mint([staged(1)])
     clock += MEDIA_HANDLE_TTL_MS + 1
-    expect(ageing.release(item?.handle ?? '')).toBe(false)
+    expect(registry.release(item?.handle ?? '')).toBe(false)
     // Swept, not leaked: the file goes either way, and only the answer differs.
-    expect(swept).toEqual(['file:///cache/quirky-media-1.png'])
+    expect(deleted).toEqual(['file:///cache/quirky-media-1.png'])
   })
 
   it('is gone at exactly the TTL, not one millisecond after', () => {
-    let clock = 1_000
-    const ageing = new MediaHandleRegistry({ now: () => clock, discard: () => {} })
-    const [item] = ageing.mint([staged(1)])
+    const [item] = registry.mint([staged(1)])
     const handle = item?.handle ?? ''
     clock += MEDIA_HANDLE_TTL_MS - 1
-    expect(ageing.liveCount()).toBe(1)
+    expect(registry.liveCount()).toBe(1)
     clock += 1
-    expect(ageing.liveCount()).toBe(0)
-    expect(ageing.release(handle)).toBe(false)
+    expect(registry.liveCount()).toBe(0)
+    expect(registry.release(handle)).toBe(false)
   })
 
   it('answers false for a handle it no longer holds, rather than refusing', () => {
-    // Releasing twice, or after the TTL swept, asks for the state the page already has. A refusal
-    // there would make an unmount path that cannot know which handles survived look like a fault.
+    // An unmount path cannot know which handles survived, so a repeat release is not a fault.
     const [item] = registry.mint([staged(1)])
     registry.release(item?.handle ?? '')
     expect(registry.release(item?.handle ?? '')).toBe(false)

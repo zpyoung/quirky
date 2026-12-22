@@ -1,6 +1,7 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHook } from '../test-support/mounted-react'
 
 vi.mock('./mobile-tasks-dependencies', async () => {
   const react = await import('react')
@@ -50,30 +51,16 @@ function buildModel(
   }
 }
 
-let renderer: ReactTestRenderer | null = null
-let changePage: ((page: number) => Promise<void>) | null = null
-let canLoadUncountedNextPage = false
-
-function mount(model: ReturnType<typeof buildModel>): void {
-  function Harness(): null {
-    const actions = useMobileTasksTaskPaginationActions(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture carries every member the page handler reads.
-      model as unknown as TaskListLoadingModel
-    )
-    changePage = actions.handleGitHubPageChange
-    canLoadUncountedNextPage = actions.githubCanLoadUncountedNextPage
-    return null
-  }
-  act(() => {
-    renderer = create(createElement(Harness))
-  })
+function mount(model: ReturnType<typeof buildModel>) {
+  return mountHook(
+    () =>
+      useMobileTasksTaskPaginationActions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture carries every member the page handler reads.
+        model as unknown as TaskListLoadingModel
+      ),
+    undefined
+  )
 }
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-  changePage = null
-})
 
 describe('GitHub task page change', () => {
   it('asks for the target page by number and shows it', async () => {
@@ -81,9 +68,9 @@ describe('GitHub task page change', () => {
       items: oldSelectionPage,
       failedCount: 0
     }))
-    mount(model)
+    const hook = mount(model)
     await act(async () => {
-      await changePage?.(1)
+      await hook.current.handleGitHubPageChange(1)
     })
     expect(model.fetchGitHubItemsPage).toHaveBeenCalledWith(
       client,
@@ -96,22 +83,17 @@ describe('GitHub task page change', () => {
   })
 
   it('drops a page that lands after the list reloaded for a new selection', async () => {
-    let land: (page: unknown) => void = () => {}
-    const model = buildModel(
-      () =>
-        new Promise((resolve) => {
-          land = resolve
-        })
-    )
-    mount(model)
+    const page = deferredPromise<unknown>()
+    const model = buildModel(() => page.promise)
+    const hook = mount(model)
     let pending: Promise<void> | undefined
     act(() => {
-      pending = changePage?.(1)
+      pending = hook.current.handleGitHubPageChange(1)
     })
     // The repo picker changed: loadTasks bumps the generation and loads the new list.
     model.loadGenerationRef.current += 1
     await act(async () => {
-      land({ items: oldSelectionPage, failedCount: 0 })
+      page.resolve({ items: oldSelectionPage, failedCount: 0 })
       await pending
     })
     expect(model.setGithubPages).not.toHaveBeenCalled()
@@ -131,8 +113,7 @@ describe('GitHub task page change', () => {
       const model = buildModel(async () => ({ items: [], failedCount: 0 }), null)
       model.githubPages = [page]
       model.selectedHostedRepos = [{ id: 'repo-a' }, { id: 'repo-b' }]
-      mount(model)
-      return canLoadUncountedNextPage
+      return mount(model).current.githubCanLoadUncountedNextPage
     }
 
     it('offers the next page when one repo filled its share and another did not', () => {

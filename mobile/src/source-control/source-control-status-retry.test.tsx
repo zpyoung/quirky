@@ -1,6 +1,6 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 
 const doubles = vi.hoisted(
   (): {
@@ -9,14 +9,6 @@ const doubles = vi.hoisted(
   } => ({ forceReconnect: null, loadStatus: () => Promise.resolve() })
 )
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }))
 // The panel's collaborators, each rendering nothing: what is under test is its own status gate.
 vi.mock('./MobileSourceControlHeader', () => ({ MobileSourceControlHeader: () => null }))
 vi.mock('./MobileSourceControlContent', () => ({ MobileSourceControlContent: () => null }))
@@ -69,23 +61,13 @@ vi.mock('./use-mobile-source-control-state', () => ({
   })
 }))
 
+import { mountTree } from '../test-support/mounted-react'
 import { MobileSourceControlPanel } from './MobileSourceControlPanel'
 
-let tree: ReactTestRenderer | null = null
-
-afterEach(() => {
-  act(() => tree?.unmount())
-  tree = null
-})
-
 function render(): ReactTestRenderer {
-  act(() => {
-    tree = create(createElement(MobileSourceControlPanel, { hostId: 'host-a', worktreeId: 'wt-1' }))
-  })
-  if (tree === null) {
-    throw new Error('the panel did not render')
-  }
-  return tree
+  return mountTree(
+    createElement(MobileSourceControlPanel, { hostId: 'host-a', worktreeId: 'wt-1' })
+  )
 }
 
 function retryControls(rendered: ReactTestRenderer): ReactTestInstance[] {

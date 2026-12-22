@@ -1,14 +1,15 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type { TerminalWebViewHandle } from './terminal-webview-contract'
 import { useTerminalViewportRefit, type TerminalViewportDims } from './terminal-viewport-refit'
 
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
-  Platform: { OS: 'android' },
-  useWindowDimensions: () => ({ width: 427, height: 900 })
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' },
+    useWindowDimensions: () => ({ width: 427, height: 900 })
+  })
+)
 
 const HANDLE = 'term-1'
 
@@ -37,49 +38,39 @@ function refitHarness(cellWidth: number) {
   const terminalFrameRef: { current: { width: number; height: number } | null } = {
     current: { width: 427, height: 710 }
   }
-  let refit: ReturnType<typeof useTerminalViewportRefit> | undefined
-  function Probe() {
-    refit = useTerminalViewportRefit({
-      activeHandleRef: { current: HANDLE },
-      terminalRefs: { current: new Map([[HANDLE, terminal]]) },
-      terminalFrameRef,
-      viewportRef,
-      viewportMeasuredRef: { current: true },
-      nativeChatCoveredRef: { current: false },
-      clientRef: { current: null },
-      deviceTokenRef: { current: null },
-      connState: 'connected',
-      tabStripVisible: false,
-      textScale: 1,
-      unsubscribeTerminal,
-      subscribeToTerminal
-    })
-    return null
-  }
-  act(() => {
-    renderer = create(createElement(Probe))
+  const refit = mountHook(useTerminalViewportRefit, {
+    activeHandleRef: { current: HANDLE },
+    terminalRefs: { current: new Map([[HANDLE, terminal]]) },
+    terminalFrameRef,
+    viewportRef,
+    viewportMeasuredRef: { current: true },
+    nativeChatCoveredRef: { current: false },
+    clientRef: { current: null },
+    deviceTokenRef: { current: null },
+    connState: 'connected',
+    tabStripVisible: false,
+    textScale: 1,
+    unsubscribeTerminal,
+    subscribeToTerminal
   })
   return {
     terminal,
     viewportRef,
     subscribeToTerminal,
-    report: (handle: string) => act(() => refit!.notifyTerminalCellBoxChange(handle)),
+    report: (handle: string) => act(() => refit.current.notifyTerminalCellBoxChange(handle)),
     // The session's onLayout: the one frame store, then the width notify.
     layOut: (width: number) =>
       act(() => {
         terminalFrameRef.current = { width, height: 710 }
-        refit!.notifyTerminalFrameWidth()
+        refit.current.notifyTerminalFrameWidth()
       })
   }
 }
 
-let renderer: ReactTestRenderer | undefined
 beforeEach(() => {
   vi.useFakeTimers()
 })
 afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = undefined
   vi.useRealTimers()
 })
 

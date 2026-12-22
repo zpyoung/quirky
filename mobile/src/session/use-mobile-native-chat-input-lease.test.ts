@@ -1,115 +1,93 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mountHookAsync } from '../test-support/mounted-react'
 import {
   mobileNativeChatComposerPlaceholder,
   useMobileNativeChatInputLease,
   useSettledMobileNativeChatInputLock
 } from './use-mobile-native-chat-input-lease'
 
-type Lease = ReturnType<typeof useMobileNativeChatInputLease>
+const useTerminalLease = (connected: boolean) =>
+  useMobileNativeChatInputLease({ activeHandle: 'terminal', connected })
 
 describe('useMobileNativeChatInputLease', () => {
-  let renderer: ReactTestRenderer | null = null
-  let lease: Lease | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    lease = null
-  })
-
-  function Harness({ connected }: { connected: boolean }): null {
-    lease = useMobileNativeChatInputLease({ activeHandle: 'terminal', connected })
-    return null
-  }
-
   it('unlocks only after acknowledgement and clears on disconnect', async () => {
-    await act(async () => {
-      renderer = create(createElement(Harness, { connected: true }))
-    })
-    expect(lease?.ready).toBe(false)
-    expect(lease?.lockReason).toBe('waiting')
-    act(() => lease?.markReady('terminal'))
-    expect(lease?.ready).toBe(true)
-    expect(lease?.lockReason).toBeNull()
+    const hook = await mountHookAsync<boolean, ReturnType<typeof useTerminalLease>>(
+      useTerminalLease,
+      true
+    )
+    const lease = () => hook.current
+    expect(lease().ready).toBe(false)
+    expect(lease().lockReason).toBe('waiting')
+    act(() => lease().markReady('terminal'))
+    expect(lease().ready).toBe(true)
+    expect(lease().lockReason).toBeNull()
 
     act(() => {
-      lease?.clear()
+      lease().clear()
     })
-    expect(lease?.ready).toBe(false)
-    act(() => lease?.markReady('terminal'))
-    expect(lease?.ready).toBe(true)
+    expect(lease().ready).toBe(false)
+    act(() => lease().markReady('terminal'))
+    expect(lease().ready).toBe(true)
 
-    await act(async () => renderer?.update(createElement(Harness, { connected: false })))
-    expect(lease?.ready).toBe(false)
-    expect(lease?.lockReason).toBe('disconnected')
+    await hook.rerenderAsync(false)
+    expect(lease().ready).toBe(false)
+    expect(lease().lockReason).toBe('disconnected')
   })
 
   it('reports whether a clear actually dropped a lease', async () => {
-    await act(async () => {
-      renderer = create(createElement(Harness, { connected: true }))
-    })
+    const hook = await mountHookAsync<boolean, ReturnType<typeof useTerminalLease>>(
+      useTerminalLease,
+      true
+    )
+    const lease = () => hook.current
     // The route reads this to tell a real teardown from one React never sees.
-    expect(lease?.clear('terminal')).toBe(false)
-    expect(lease?.clear()).toBe(false)
+    expect(lease().clear('terminal')).toBe(false)
+    expect(lease().clear()).toBe(false)
 
-    act(() => lease?.markReady('terminal'))
+    act(() => lease().markReady('terminal'))
     let dropped: boolean | undefined
     act(() => {
-      dropped = lease?.clear('terminal')
+      dropped = lease().clear('terminal')
     })
     expect(dropped).toBe(true)
-    expect(lease?.ready).toBe(false)
-    expect(lease?.clear('terminal')).toBe(false)
+    expect(lease().ready).toBe(false)
+    expect(lease().clear('terminal')).toBe(false)
 
-    act(() => lease?.markReady('other'))
-    expect(lease?.clear()).toBe(true)
+    act(() => lease().markReady('other'))
+    expect(lease().clear()).toBe(true)
   })
 })
 
 describe('useSettledMobileNativeChatInputLock', () => {
-  let renderer: ReactTestRenderer | null = null
-  let settled: ReturnType<typeof useSettledMobileNativeChatInputLock> | undefined
-
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.useRealTimers()
   })
 
-  function Harness({ reason }: { reason: 'waiting' | 'disconnected' | null }): null {
-    settled = useSettledMobileNativeChatInputLock(reason)
-    return null
-  }
-
-  it('holds each edge until the lease has stopped flapping', () => {
+  it('holds each edge until the lease has stopped flapping', async () => {
     vi.useFakeTimers()
-    act(() => {
-      renderer = create(createElement(Harness, { reason: 'waiting' }))
-    })
-    expect(settled).toBeNull()
-    act(() => {
-      vi.advanceTimersByTime(600)
-    })
-    expect(settled).toBe('waiting')
+    const hook = await mountHookAsync<'waiting' | 'disconnected' | null, string | null>(
+      useSettledMobileNativeChatInputLock,
+      'waiting'
+    )
+    const advance = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms)
+      })
+    expect(hook.current).toBeNull()
+    advance(600)
+    expect(hook.current).toBe('waiting')
 
     // A brief unlock that reverts inside the settle window never reaches the composer.
-    act(() => renderer?.update(createElement(Harness, { reason: null })))
-    act(() => {
-      vi.advanceTimersByTime(300)
-    })
-    act(() => renderer?.update(createElement(Harness, { reason: 'disconnected' })))
-    act(() => {
-      vi.advanceTimersByTime(600)
-    })
-    expect(settled).toBe('disconnected')
+    hook.rerender(null)
+    advance(300)
+    hook.rerender('disconnected')
+    advance(600)
+    expect(hook.current).toBe('disconnected')
 
-    act(() => renderer?.update(createElement(Harness, { reason: null })))
-    act(() => {
-      vi.advanceTimersByTime(600)
-    })
-    expect(settled).toBeNull()
+    hook.rerender(null)
+    advance(600)
+    expect(hook.current).toBeNull()
   })
 })
 

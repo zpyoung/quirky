@@ -1,6 +1,7 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 
 const probe = vi.hoisted(() => ({
@@ -18,28 +19,25 @@ import {
 } from './codex-reset-credit-capability'
 
 afterEach(() => {
-  vi.restoreAllMocks()
   probe.start.mockReset()
 })
 
 describe('readCodexResetCreditCapability', () => {
   it('enables reset only when the host explicitly advertises the contract', async () => {
-    const sendRequest = vi.fn().mockResolvedValue({
-      ok: true,
-      result: { capabilities: ['mobile.tasks.v1', MOBILE_CODEX_RESET_CREDIT_CAPABILITY] }
-    })
+    const client = rpcTestClient([
+      rpcOk({ capabilities: ['mobile.tasks.v1', MOBILE_CODEX_RESET_CREDIT_CAPABILITY] })
+    ])
 
-    await expect(readCodexResetCreditCapability({ sendRequest })).resolves.toBe(true)
-    expect(sendRequest).toHaveBeenCalledWith('status.get')
+    await expect(readCodexResetCreditCapability(client)).resolves.toBe(true)
+    expect(client.sendRequest).toHaveBeenCalledWith('status.get')
   })
 
   it.each([
-    { ok: true, result: { capabilities: ['mobile.tasks.v1'] } },
-    { ok: true, result: { capabilities: 'accounts.codex-reset-credit.v1' } },
-    { ok: false, error: { code: 'old-host', message: 'unsupported' } }
+    rpcOk({ capabilities: ['mobile.tasks.v1'] }),
+    rpcOk({ capabilities: 'accounts.codex-reset-credit.v1' }),
+    rpcFail('unsupported', 'old-host')
   ])('fails closed for an unsupported or malformed host response', async (response) => {
-    const sendRequest = vi.fn().mockResolvedValue(response)
-    await expect(readCodexResetCreditCapability({ sendRequest })).resolves.toBe(false)
+    await expect(readCodexResetCreditCapability(rpcTestClient([response]))).resolves.toBe(false)
   })
 
   it('fails closed when the capability probe cannot complete', async () => {
@@ -58,23 +56,14 @@ describe('useCodexResetCreditCapability', () => {
         return cancel
       }
     )
-    const client = { sendRequest: vi.fn() } as unknown as RpcClient
-    let renderer: ReactTestRenderer | null = null
-
-    function Harness() {
-      const supported = useCodexResetCreditCapability(client, true)
-      return createElement('CapabilityResult', { supported })
-    }
-
-    act(() => {
-      renderer = create(createElement(Harness))
-    })
-    expect(renderer!.root.findByType('CapabilityResult').props.supported).toBe(false)
+    const client = rpcTestClient([])
+    const hook = mountHook(() => useCodexResetCreditCapability(client, true), undefined)
+    expect(hook.current).toBe(false)
 
     act(() => publish?.([MOBILE_CODEX_RESET_CREDIT_CAPABILITY]))
-    expect(renderer!.root.findByType('CapabilityResult').props.supported).toBe(true)
+    expect(hook.current).toBe(true)
 
-    act(() => renderer!.unmount())
+    hook.unmount()
     expect(cancel).toHaveBeenCalledOnce()
   })
 })

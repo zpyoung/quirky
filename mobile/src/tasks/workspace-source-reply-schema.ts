@@ -1,14 +1,18 @@
 import { z } from 'zod'
 import { openEnum, salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
 import { SSH_CONNECTION_STATUS } from '../transport/ssh-connection-status-arms'
+import {
+  salvagedNullableText,
+  salvagedNumber,
+  salvagedText,
+  salvagedTextList
+} from '../transport/salvaged-reply-fields'
 
 // The repo and SSH reads the workspace-create drawer runs. Checked against
 // src/main/runtime/rpc/methods/ssh.ts:30-46 (getPublicSshState, SshConnectionState in
 // src/shared/ssh-types.ts:187), src/main/runtime/rpc/methods/preflight.ts:22-30 (both agent probes
 // answer a bare `string[]`), and repo.ts:87-103/:184-192 (the sparse preset envelopes, the ref
 // search and the quirky.yaml hooks).
-
-const sourceText = (name: string) => salvagedOptional(name, z.string())
 
 /**
  * The SSH connection record, answered under a `state` member by both `ssh.connect` and
@@ -59,19 +63,19 @@ export const sshConnectionStateSchema = z
         .looseObject({
           targetId: z.string(),
           status: openEnum(SSH_CONNECTION_STATUS, 'disconnected'),
-          error: salvagedOptional('error', z.string().nullable()),
-          reconnectAttempt: salvagedOptional('reconnectAttempt', z.number()),
-          connectionGeneration: salvagedOptional('connectionGeneration', z.number()),
+          error: salvagedNullableText('error'),
+          reconnectAttempt: salvagedNumber('reconnectAttempt'),
+          connectionGeneration: salvagedNumber('connectionGeneration'),
           // Only the start refusal is read, for the desktop-recovery hint; old hosts omit it.
           managedServer: salvagedOptional(
             'managedServer',
             z.looseObject({
-              kind: salvagedOptional('kind', z.string()),
+              kind: salvagedText('kind'),
               serving: salvagedOptional(
                 'serving',
                 z.looseObject({
-                  state: salvagedOptional('state', z.string()),
-                  detail: salvagedOptional('detail', z.string())
+                  state: salvagedText('state'),
+                  detail: salvagedText('detail')
                 })
               )
             })
@@ -113,18 +117,18 @@ export const repoSetupHooksSchema = z.looseObject({
     'hooks',
     z
       .looseObject({
-        scripts: salvagedOptional('scripts', z.looseObject({ setup: sourceText('setup') }))
+        scripts: salvagedOptional('scripts', z.looseObject({ setup: salvagedText('setup') }))
       })
       .nullable()
   ),
-  source: salvagedOptional('source', z.string().nullable()),
-  setupRunPolicy: sourceText('setupRunPolicy'),
+  source: salvagedNullableText('source'),
+  setupRunPolicy: salvagedText('setupRunPolicy'),
   setupTrust: salvagedOptional(
     'setupTrust',
     z
       .looseObject({
-        contentHash: sourceText('contentHash'),
-        scriptContent: sourceText('scriptContent')
+        contentHash: salvagedText('contentHash'),
+        scriptContent: salvagedText('scriptContent')
       })
       .nullable()
   )
@@ -154,9 +158,9 @@ const sparsePreset = z.looseObject({
   id: z.string(),
   name: z.string(),
   directories: salvagingArray(z.string()),
-  repoId: sourceText('repoId'),
-  createdAt: salvagedOptional('createdAt', z.number()),
-  updatedAt: salvagedOptional('updatedAt', z.number())
+  repoId: salvagedText('repoId'),
+  createdAt: salvagedNumber('createdAt'),
+  updatedAt: salvagedNumber('updatedAt')
 })
 
 /**
@@ -201,7 +205,7 @@ export const repoSparsePresetSaveSchema = z
  * whose `refName` renders as a number.
  */
 export const repoBaseRefSearchSchema = z.looseObject({
-  refs: salvagedOptional('refs', salvagingArray(z.string())),
+  refs: salvagedTextList('refs'),
   refDetails: salvagedOptional(
     'refDetails',
     salvagingArray(z.looseObject({ refName: z.string(), localBranchName: z.string() }))

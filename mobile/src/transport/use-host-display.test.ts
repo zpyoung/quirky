@@ -1,30 +1,17 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HostDisplayResolution } from '../../../src/shared/host-display-resolution'
+import { mountHook } from '../test-support/mounted-react'
 import { recordHostDescriptor, resetHostDescriptorStoreForTests } from './host-descriptor-store'
 import { useHostDisplay, type HostDisplaySource } from './use-host-display'
 
-function renderDisplay(host: HostDisplaySource): HostDisplayResolution | null {
-  let display: HostDisplayResolution | null = null
-  function Probe(): null {
-    display = useHostDisplay(host)
-    return null
-  }
+function renderDisplay(host: HostDisplaySource) {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-  act(() => {
-    renderer = create(createElement(Probe))
-  })
+  const { current } = mountHook(useHostDisplay, host)
   consoleError.mockRestore()
-  return display
+  return current
 }
-
-let renderer: ReactTestRenderer | null = null
 
 describe('useHostDisplay', () => {
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     resetHostDescriptorStoreForTests()
   })
 

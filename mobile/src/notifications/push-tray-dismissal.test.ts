@@ -1,51 +1,49 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Notifications from 'expo-notifications'
+import { loadHostCatalog } from '../transport/host-store'
+import { dismissHostPushNotification } from './push-socket-dismissal'
 import { dismissPresentedPushNotification } from './push-tray-dismissal'
+import { HOST_A, presentedPush } from './push-world.test-fixture'
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) }
-}))
-
+vi.mock('../transport/host-store', () => ({ loadHostCatalog: vi.fn() }))
 vi.mock('expo-notifications', () => ({
   getPresentedNotificationsAsync: vi.fn(),
   dismissNotificationAsync: vi.fn()
 }))
-
-function presented(identifier: string, data: unknown): unknown {
-  return { request: { identifier, content: { data } } }
-}
 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(Notifications.dismissNotificationAsync).mockResolvedValue(undefined)
 })
 
+const dismissed = () =>
+  vi.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([id]) => id)
+
+function showInTray(...entries: ReturnType<typeof presentedPush>[]) {
+  vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue(entries as never)
+}
+
 describe('dismissPresentedPushNotification', () => {
   it('dismisses only the tray entries whose push payload carries the same notification id', async () => {
-    vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-      presented('tray-1', {
+    showInTray(
+      presentedPush('tray-1', {
         quirky: { hostFingerprint: 'fp0123456789abcd', notificationId: 'agent:one' }
       }),
-      presented('tray-2', {
+      presentedPush('tray-2', {
         quirky: { hostFingerprint: 'fp0123456789abcd', notificationId: 'agent:two' }
       }),
-      presented('other-host', { hostFingerprint: 'another-host', notificationId: 'agent:one' }),
+      presentedPush('other-host', { hostFingerprint: 'another-host', notificationId: 'agent:one' }),
       // Flat FCM shape for the same notification, presented on Android.
-      presented('tray-3', { hostFingerprint: 'fp0123456789abcd', notificationId: 'agent:one' })
-    ] as never)
+      presentedPush('tray-3', { hostFingerprint: 'fp0123456789abcd', notificationId: 'agent:one' })
+    )
 
     await dismissPresentedPushNotification('agent:one', 'fp0123456789abcd')
 
-    expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([id]) => id)).toEqual([
-      'tray-1',
-      'tray-3'
-    ])
+    expect(dismissed()).toEqual(['tray-1', 'tray-3'])
   })
 
   it('ignores notifications without a gateway identity', async () => {
-    vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-      presented('tray-1', { hostId: 'host-1', notificationId: 'agent:one' })
-    ] as never)
+    showInTray(presentedPush('tray-1', { hostId: 'host-1', notificationId: 'agent:one' }))
 
     await dismissPresentedPushNotification('agent:one', 'fp0123456789abcd')
 
@@ -65,35 +63,72 @@ describe('dismissPresentedPushNotification', () => {
 
 it('a delayed dismissal preserves newer alerts, other epochs, and other hosts', async () => {
   const base = { hostFingerprint: 'host-a', notificationId: 'note', notificationEpoch: 'epoch-a' }
-  vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-    presented('older', { ...base, notificationSeq: 1 }),
-    presented('equal', { ...base, notificationSeq: 2 }),
-    presented('newer', { ...base, notificationSeq: 3 }),
-    presented('restarted', { ...base, notificationSeq: 1, notificationEpoch: 'epoch-b' }),
-    presented('other-host', { ...base, notificationSeq: 1, hostFingerprint: 'host-b' }),
-    presented('legacy', base)
-  ] as never)
+  showInTray(
+    presentedPush('older', { ...base, notificationSeq: 1 }),
+    presentedPush('equal', { ...base, notificationSeq: 2 }),
+    presentedPush('newer', { ...base, notificationSeq: 3 }),
+    presentedPush('restarted', { ...base, notificationSeq: 1, notificationEpoch: 'epoch-b' }),
+    presentedPush('other-host', { ...base, notificationSeq: 1, hostFingerprint: 'host-b' }),
+    presentedPush('legacy', base)
+  )
   await dismissPresentedPushNotification('note', 'host-a', {
     notificationEpoch: 'epoch-a',
     notificationSeq: 2
   })
-  expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([id]) => id)).toEqual([
-    'older',
-    'equal'
-  ])
+  expect(dismissed()).toEqual(['older', 'equal'])
 })
 
 it.each([undefined, {}, { notificationEpoch: 'epoch' }, { notificationSeq: 2 }])(
   'an incomplete dismissal fence %j removes only unversioned entries',
   async (fence) => {
     const base = { hostFingerprint: 'host-a', notificationId: 'note' }
-    vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-      presented('unversioned', base),
-      presented('versioned', { ...base, notificationEpoch: 'epoch', notificationSeq: 2 }),
-      presented('epoch-only', { ...base, notificationEpoch: 'epoch' }),
-      presented('sequence-only', { ...base, notificationSeq: 2 })
-    ] as never)
+    showInTray(
+      presentedPush('unversioned', base),
+      presentedPush('versioned', { ...base, notificationEpoch: 'epoch', notificationSeq: 2 }),
+      presentedPush('epoch-only', { ...base, notificationEpoch: 'epoch' }),
+      presentedPush('sequence-only', { ...base, notificationSeq: 2 })
+    )
     await dismissPresentedPushNotification('note', 'host-a', fence)
     expect(Notifications.dismissNotificationAsync).toHaveBeenCalledExactlyOnceWith('unversioned')
   }
 )
+
+describe('dismissHostPushNotification', () => {
+  const hostFingerprint = HOST_A.fingerprint
+
+  beforeEach(() => {
+    vi.mocked(loadHostCatalog).mockResolvedValue([
+      { id: 'host-a', publicKeyB64: HOST_A.publicKeyB64 }
+    ] as never)
+  })
+
+  it('a socket dismissal cannot clear another desktop or a newer notification', async () => {
+    const event = {
+      type: 'dismiss' as const,
+      notificationId: 'same',
+      notificationEpoch: 'epoch',
+      notificationSeq: 2
+    }
+    const shown = (identifier: string, overrides: Record<string, unknown>) =>
+      presentedPush(identifier, { hostFingerprint, ...event, ...overrides })
+    showInTray(
+      shown('older', { notificationSeq: 1 }),
+      shown('newer', { notificationSeq: 3 }),
+      shown('other', { hostFingerprint: 'other-host' }),
+      shown('restarted', { notificationEpoch: 'new-epoch' })
+    )
+    await dismissHostPushNotification(event, 'host-a')
+    expect(dismissed()).toEqual(['older'])
+  })
+
+  it('supports ID-only legacy dismissal while preserving host isolation', async () => {
+    const base = { hostFingerprint, notificationId: 'same' }
+    showInTray(
+      presentedPush('versioned', { ...base, notificationEpoch: 'new', notificationSeq: 3 }),
+      presentedPush('legacy', base),
+      presentedPush('foreign', { ...base, hostFingerprint: 'other-host' })
+    )
+    await dismissHostPushNotification({ type: 'dismiss', notificationId: 'same' }, 'host-a')
+    expect(Notifications.dismissNotificationAsync).toHaveBeenCalledExactlyOnceWith('legacy')
+  })
+})

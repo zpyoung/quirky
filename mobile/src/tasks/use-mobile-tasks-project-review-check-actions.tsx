@@ -1,7 +1,6 @@
 import type { ProjectMetadataActionsModel } from './use-mobile-tasks-project-metadata-actions'
 import { useCallback } from './mobile-tasks-dependencies'
 import {
-  type GitHubAssignableUser,
   type GitHubDetailFile,
   type GitHubProjectRow,
   projectRowGitHubRepository,
@@ -13,6 +12,7 @@ import {
   githubPullRequestFileViewedWrite,
   githubReviewerRequest
 } from './mobile-task-item-state-operations'
+import { withRequestedReviewers } from './mobile-tasks-item-edits'
 
 export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataActionsModel) {
   const {
@@ -55,28 +55,10 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
         if (result.ok === false) {
           throw new Error(result.error ?? 'Failed to request reviewers')
         }
-        const nextReviewRequests = (() => {
-          const byLogin = new Map<string, GitHubAssignableUser>()
-          for (const reviewer of projectRowDetail?.provider === 'github'
-            ? projectRowDetail.reviewRequests
-            : []) {
-            const login = reviewer.login.trim()
-            if (login) {
-              byLogin.set(login.toLowerCase(), reviewer)
-            }
-          }
-          for (const login of reviewers) {
-            const normalized = login.trim().replace(/^@/, '')
-            if (normalized && !byLogin.has(normalized.toLowerCase())) {
-              byLogin.set(normalized.toLowerCase(), {
-                login: normalized,
-                name: null,
-                avatarUrl: null
-              })
-            }
-          }
-          return Array.from(byLogin.values())
-        })()
+        const nextReviewRequests = withRequestedReviewers(
+          projectRowDetail?.provider === 'github' ? projectRowDetail.reviewRequests : [],
+          reviewers
+        )
         setProjectRowDetail((current) =>
           current?.provider === 'github'
             ? { ...current, reviewRequests: nextReviewRequests }

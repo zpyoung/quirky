@@ -1,6 +1,7 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk as reply } from '../test-support/rpc-test-client'
 import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { RpcResponse } from '../transport/types'
 import { routeTaskRepoCalls } from './task-repo-host-routing'
@@ -46,10 +47,6 @@ function recording(
     }
   )
   return client
-}
-
-function reply(result: unknown): RpcResponse {
-  return { id: 'reply', ok: true, result, _meta: { runtimeId: 'runtime' } }
 }
 
 const SERVER_REPO: RepoSummary = {
@@ -99,13 +96,6 @@ function ranOn(client: FakeSession, method: string): string[] {
     .map((sent) => sent.executionHost ?? 'desktop')
 }
 
-const mounted: ReactTestRenderer[] = []
-afterEach(() => {
-  for (const renderer of mounted.splice(0)) {
-    act(() => renderer.unmount())
-  }
-})
-
 async function createFrom(repo: RepoSummary) {
   const client = desktop()
   const pushed: string[] = []
@@ -143,19 +133,16 @@ async function createFrom(repo: RepoSummary) {
     setWorkspaceSshConnecting: noop,
     setWorkspaceSshState: noop
   }
-  const seen: { create?: ReturnType<typeof useMobileTasksWorkspaceCreateActions> } = {}
-  function Harness(): null {
-    seen.create = useMobileTasksWorkspaceCreateActions(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the model carries every member these two stages read.
-      useMobileTasksWorkspaceSshState({ ...model } as unknown as WorkspaceSparseActionsModel)
-    )
-    return null
-  }
+  const hook = await mountHookAsync(
+    () =>
+      useMobileTasksWorkspaceCreateActions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the model carries every member these two stages read.
+        useMobileTasksWorkspaceSshState({ ...model } as unknown as WorkspaceSparseActionsModel)
+      ),
+    undefined
+  )
   await act(async () => {
-    mounted.push(create(createElement(Harness)))
-  })
-  await act(async () => {
-    await seen.create!.createWorkspace(item, undefined, undefined, 'blank')
+    await hook.current.createWorkspace(item, undefined, undefined, 'blank')
   })
   return { client, pushed }
 }

@@ -1,9 +1,9 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type { StructuredAgentSessionState } from '../../../src/shared/structured-agent-session-reducer'
-import type { RpcClient } from '../transport/rpc-client'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 
 const mocks = vi.hoisted(() => ({
   sendRequest: vi.fn(),
@@ -37,6 +37,13 @@ vi.mock('./use-mobile-structured-prompt-responses', () => ({
 
 import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
 
+const PENDING = {
+  state: 'pending',
+  selectedOptionId: null,
+  resolvedBy: null,
+  resolvedAt: null
+} as const
+
 const pendingApproval = (): AgentJournalRenderItem => ({
   itemId: 'approval-1',
   revision: 4,
@@ -47,12 +54,7 @@ const pendingApproval = (): AgentJournalRenderItem => ({
     title: 'Allow Bash?',
     detail: null,
     options: [{ id: 'allow', label: 'Allow' }],
-    resolution: {
-      state: 'pending',
-      selectedOptionId: null,
-      resolvedBy: null,
-      resolvedAt: null
-    }
+    resolution: PENDING
   }
 })
 
@@ -77,12 +79,7 @@ const pendingQuestion = (): AgentJournalRenderItem => ({
     kind: 'question',
     question: 'Pick a destination',
     options: [{ id: 'local', label: 'Local' }],
-    resolution: {
-      state: 'pending',
-      selectedOptionId: null,
-      resolvedBy: null,
-      resolvedAt: null
-    }
+    resolution: PENDING
   }
 })
 
@@ -92,26 +89,18 @@ const stateRef = {
     return state
   }
 }
-const client: RpcClient = {
-  sendRequest: mocks.sendRequest,
-  subscribe: () => () => {},
-  updateTerminalSubscriptionViewport: () => {},
-  getState: () => 'connected',
-  getReconnectAttempt: () => 0,
-  getLastConnectedAt: () => null,
-  onStateChange: () => () => {},
-  notifyForeground: () => {},
-  close: () => {}
-}
+const client = rpcTestClient(() =>
+  rpcOk({
+    ok: true,
+    replayed: false,
+    fence: 3,
+    cursor: { epoch: 'epoch-1', sequence: 3 },
+    value: { turnId: 'turn-1', cancelled: true }
+  })
+)
 
-function Harness({
-  promptCancelSupported,
-  questionAnswersSupported = false
-}: {
-  promptCancelSupported: boolean
-  questionAnswersSupported?: boolean
-}): null {
-  hook = useMobileStructuredAgentSession({
+function mount({ promptCancel = true, questionAnswers = false } = {}) {
+  return mountHook(useMobileStructuredAgentSession, {
     client,
     sessionId: 'session-1',
     sourceIdentity: 'host-a\0workspace-a',
@@ -119,8 +108,8 @@ function Harness({
     connected: true,
     agent: 'codex',
     hostSupport: {
-      promptCancel: promptCancelSupported,
-      questionAnswers: questionAnswersSupported,
+      promptCancel,
+      questionAnswers,
       queuedMessages: false,
       queuedCommands: false,
       statusFeed: false,
@@ -133,11 +122,21 @@ function Harness({
     },
     onSendError: vi.fn()
   })
-  return null
 }
 
-let hook: ReturnType<typeof useMobileStructuredAgentSession>
-let renderer: ReactTestRenderer | null = null
+function cancelParams() {
+  return client.sendRequest.mock.calls.find(([method]) => method === 'agentSession.cancel')?.[1]
+}
+
+function expectCancel(params: Record<string, unknown>) {
+  expect(client.sendRequest).toHaveBeenCalledWith(
+    'agentSession.cancel',
+    expect.objectContaining(params),
+    expect.any(Object)
+  )
+}
+
+const APPROVAL_PROMPT = { itemId: 'approval-1', expectedRevision: 4 }
 
 describe('mobile structured prompt cancellation', () => {
   beforeEach(() => {
@@ -153,79 +152,40 @@ describe('mobile structured prompt cancellation', () => {
       hasOlder: false,
       status: 'ready'
     }
-    mocks.sendRequest.mockResolvedValue({
-      ok: true,
-      result: {
-        ok: true,
-        replayed: false,
-        fence: 3,
-        cursor: { epoch: 'epoch-1', sequence: 3 },
-        value: { turnId: 'turn-1', cancelled: true }
-      }
-    })
-    renderer = null
-  })
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
   })
 
   it('hands question answering the host answers capability', () => {
-    act(() => {
-      renderer = create(
-        createElement(Harness, { promptCancelSupported: false, questionAnswersSupported: true })
-      )
-    })
+    mount({ promptCancel: false, questionAnswers: true })
     expect(mocks.promptResponses).toHaveBeenLastCalledWith(
       expect.objectContaining({ questionAnswersSupported: true })
     )
   })
 
   it('sends the clicked prompt identity on capable hosts', async () => {
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
+    const hook = mount()
     await act(async () => {
-      expect(await hook.cancelPrompt()).toBe(true)
+      expect(await hook.current.cancelPrompt()).toBe(true)
     })
-    expect(mocks.sendRequest).toHaveBeenCalledWith(
-      'agentSession.cancel',
-      expect.objectContaining({
-        turnId: 'turn-1',
-        prompt: { itemId: 'approval-1', expectedRevision: 4 }
-      }),
-      expect.any(Object)
-    )
+    expectCancel({ turnId: 'turn-1', prompt: APPROVAL_PROMPT })
   })
 
   it('downgrades to turn-only cancellation on an old host', async () => {
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: false }))
-    })
+    const hook = mount({ promptCancel: false })
     await act(async () => {
-      expect(await hook.cancelPrompt()).toBe(true)
+      expect(await hook.current.cancelPrompt()).toBe(true)
     })
-    const call = mocks.sendRequest.mock.calls.find(([method]) => method === 'agentSession.cancel')
-    expect(call?.[1]).toMatchObject({ turnId: 'turn-1' })
-    expect(call?.[1]).not.toHaveProperty('prompt')
+    expect(cancelParams()).toMatchObject({ turnId: 'turn-1' })
+    expect(cancelParams()).not.toHaveProperty('prompt')
   })
 
   it('cancels a question card with its item identity', async () => {
     state = { ...state, items: [runningTurn(), pendingQuestion()] }
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
+    const hook = mount()
+    const prompt = { itemId: 'question-1', expectedRevision: 7 }
     await act(async () => {
-      expect(await hook.cancelPrompt({ itemId: 'question-1', expectedRevision: 7 })).toBe(true)
+      expect(await hook.current.cancelPrompt(prompt)).toBe(true)
     })
-    expect(mocks.sendRequest).toHaveBeenCalledWith(
-      'agentSession.cancel',
-      expect.objectContaining({
-        turnId: 'turn-1',
-        prompt: { itemId: 'question-1', expectedRevision: 7 }
-      }),
-      expect.any(Object)
-    )
+    expectCancel({ turnId: 'turn-1', prompt })
   })
 
   it("stops the host's running turn when its record is not loaded", async () => {
@@ -239,21 +199,12 @@ describe('mobile structured prompt cancellation', () => {
         turn: { turnId: 'turn-1', state: 'running', startedAt: 1 }
       }
     }
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
-    expect(hook.isWorking).toBe(true)
+    const hook = mount()
+    expect(hook.current.isWorking).toBe(true)
     await act(async () => {
-      expect(await hook.cancelPrompt()).toBe(true)
+      expect(await hook.current.cancelPrompt()).toBe(true)
     })
-    expect(mocks.sendRequest).toHaveBeenCalledWith(
-      'agentSession.cancel',
-      expect.objectContaining({
-        turnId: 'turn-1',
-        prompt: { itemId: 'approval-1', expectedRevision: 4 }
-      }),
-      expect.any(Object)
-    )
+    expectCancel({ turnId: 'turn-1', prompt: APPROVAL_PROMPT })
   })
 
   it('reads a turn the host ended as ended, though its running row is still loaded', () => {
@@ -265,46 +216,31 @@ describe('mobile structured prompt cancellation', () => {
         turn: { turnId: 'turn-1', state: 'completed', startedAt: 1, completedAt: 2 }
       }
     }
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
-    expect(hook.turnId).toBeNull()
+    expect(mount().current.turnId).toBeNull()
   })
 
   it("reads Working from the host's answer, and from its rows only when an older host gives none", () => {
     // A turn row an agent that has since ended left running: the host says it is not working.
     state = { ...state, items: [runningTurn()], working: false }
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
-    expect(hook.isWorking).toBe(false)
-    act(() => renderer?.unmount())
+    const answered = mount()
+    expect(answered.current.isWorking).toBe(false)
+    answered.unmount()
     const { working: _answered, ...olderHost } = state
     state = olderHost
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
-    expect(hook.isWorking).toBe(true)
+    expect(mount().current.isWorking).toBe(true)
   })
 
   it('uses the rendered prompt identity when the journal changes before tap', async () => {
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
-    const renderedIdentity = { itemId: 'approval-1', expectedRevision: 4 }
+    const hook = mount()
     state = {
       ...state,
       items: [runningTurn(), { ...pendingApproval(), itemId: 'approval-new', revision: 9 }]
     }
     // The hook API accepts the identity captured by the card; the state is intentionally newer.
     await act(async () => {
-      expect(await hook.cancelPrompt(renderedIdentity)).toBe(true)
+      expect(await hook.current.cancelPrompt(APPROVAL_PROMPT)).toBe(true)
     })
-    expect(mocks.sendRequest).toHaveBeenCalledWith(
-      'agentSession.cancel',
-      expect.objectContaining({ prompt: renderedIdentity }),
-      expect.any(Object)
-    )
+    expectCancel({ prompt: APPROVAL_PROMPT })
   })
 
   it("names the host's running turn for a plain Stop when its record is not loaded", async () => {
@@ -318,16 +254,13 @@ describe('mobile structured prompt cancellation', () => {
         turn: { turnId: 'turn-1', state: 'running' }
       }
     }
-    act(() => {
-      renderer = create(createElement(Harness, { promptCancelSupported: true }))
-    })
-    expect(hook.turnId).toBe('turn-1')
+    const hook = mount()
+    expect(hook.current.turnId).toBe('turn-1')
     await act(async () => {
-      hook.cancel()
+      hook.current.cancel()
     })
-    const call = mocks.sendRequest.mock.calls.find(([method]) => method === 'agentSession.cancel')
-    expect(call).toBeDefined()
-    expect(call?.[1]).toMatchObject({ turnId: 'turn-1' })
-    expect(call?.[1]).not.toHaveProperty('prompt')
+    expect(cancelParams()).toBeDefined()
+    expect(cancelParams()).toMatchObject({ turnId: 'turn-1' })
+    expect(cancelParams()).not.toHaveProperty('prompt')
   })
 })

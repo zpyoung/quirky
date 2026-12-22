@@ -1,6 +1,8 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
+import { rpcOk as reply } from '../test-support/rpc-test-client'
 import { useMobileOmpModelDiscovery } from './use-mobile-omp-model-discovery'
 import {
   useMobileNativeChatSessionOptions,
@@ -9,24 +11,14 @@ import {
 
 import type { RpcResponse } from '../transport/types'
 
-function reply(result: unknown): RpcResponse {
-  return { id: 'discovery', ok: true, result, _meta: { runtimeId: 'host' } }
-}
-
 type Args = Parameters<typeof useMobileOmpModelDiscovery>[0]
-type TestRenderer = {
-  unmount: () => void
-  update: (element: ReturnType<typeof createElement>) => void
-}
-let renderer: TestRenderer | undefined
-let options: ReturnType<typeof useMobileNativeChatSessionOptions>
-let switchCapability: string | undefined
-let snapshot: ReturnType<typeof useMobileNativeChatSessionOptions>['snapshot'] = []
-let args: Args
+type Options = ReturnType<typeof useMobileNativeChatSessionOptions>
+type Props = { args: Args; switchCapability: string | undefined }
+let hook: MountedHook<Props, Options>
 const reportedModel = 'custom/current'
-function Probe(): null {
+function useOmpPicker({ args, switchCapability }: Props): Options {
   const discoveredModels = useMobileOmpModelDiscovery(args)
-  options = useMobileNativeChatSessionOptions({
+  return useMobileNativeChatSessionOptions({
     agent: 'omp',
     scopeKey: `${args.hostId}:${args.worktreeId}`,
     reportedModel,
@@ -34,23 +26,19 @@ function Probe(): null {
     modelSwitchCommand: switchCapability,
     dispatchCommand: async () => 'accepted'
   })
-  snapshot = options.snapshot
-  return null
 }
-async function mount(client: Args['client']): Promise<void> {
-  switchCapability = 'quirky-model'
-  args = { client, enabled: true, hostId: 'host-a', worktreeId: 'folder:one' }
-  await act(async () => {
-    renderer = create(createElement(Probe))
-  })
+async function mount(client: Args['client']): Promise<Props> {
+  const props: Props = {
+    args: { client, enabled: true, hostId: 'host-a', worktreeId: 'folder:one' },
+    switchCapability: 'quirky-model'
+  }
+  hook = await mountHookAsync<Props, Options>(useOmpPicker, props)
+  return props
 }
 function modelChoices(): unknown {
-  return snapshot.find((row) => row.id === 'model')?.kind
+  return hook.current.snapshot.find((row) => row.id === 'model')?.kind
 }
 beforeEach(() => clearMobileSessionOptionRecordsForTests())
-afterEach(() => {
-  act(() => renderer?.unmount())
-})
 const listed = {
   success: true,
   catalogOrigin: 'probe',
@@ -78,18 +66,15 @@ describe('mobile OMP model discovery and picker choices', () => {
     })
   })
   it('makes discovered choices selectable only after the live extension advertises support', async () => {
-    await mount({ sendRequest: vi.fn(async () => reply(listed)) })
-    expect(snapshot[0]?.settable).toBe(true)
+    const props = await mount({ sendRequest: vi.fn(async () => reply(listed)) })
+    expect(hook.current.snapshot[0]?.settable).toBe(true)
     await act(async () => {
-      expect(await options.setOption('model', 'provider/new')).toBe(true)
+      expect(await hook.current.setOption('model', 'provider/new')).toBe(true)
     })
+    await hook.rerenderAsync({ ...props, switchCapability: undefined })
+    expect(hook.current.snapshot[0]?.settable).toBe(false)
     await act(async () => {
-      switchCapability = undefined
-      renderer?.update(createElement(Probe))
-    })
-    expect(snapshot[0]?.settable).toBe(false)
-    await act(async () => {
-      expect(await options.setOption('model', reportedModel)).toBe(false)
+      expect(await hook.current.setOption('model', reportedModel)).toBe(false)
     })
   })
   it.each([
@@ -111,33 +96,18 @@ describe('mobile OMP model discovery and picker choices', () => {
     })
   })
   it('does not expose a previous host response after changing hosts', async () => {
-    let resolve!: (value: RpcResponse) => void
-    await mount({
-      sendRequest: vi.fn(
-        () =>
-          new Promise<RpcResponse>((r) => {
-            resolve = r
-          })
-      )
-    })
-    await act(async () => {
-      args = {
-        ...args,
+    const stale = deferredPromise<RpcResponse>()
+    const props = await mount({ sendRequest: vi.fn(() => stale.promise) })
+    const otherHost = reply({ ...listed, models: [{ id: 'other/host', label: 'Other' }] })
+    await hook.rerenderAsync({
+      ...props,
+      args: {
+        ...props.args,
         hostId: 'host-b',
-        client: {
-          sendRequest: vi.fn(async () =>
-            reply({
-              ...listed,
-              models: [{ id: 'other/host', label: 'Other' }]
-            })
-          )
-        }
+        client: { sendRequest: vi.fn(async () => otherHost) }
       }
-      renderer?.update(createElement(Probe))
     })
-    await act(async () => {
-      resolve(reply(listed))
-    })
+    await act(async () => stale.resolve(reply(listed)))
     expect(modelChoices()).toMatchObject({
       choices: expect.arrayContaining([expect.objectContaining({ value: 'other/host' })])
     })

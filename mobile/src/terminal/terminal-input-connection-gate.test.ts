@@ -3,14 +3,14 @@ import { resolveMobileTerminalInputGate } from './terminal-input-connection-gate
 import { buildTerminalSendParams, TERMINAL_INPUT_SEND_OPTIONS } from './terminal-send-request'
 
 describe('terminal input connection gate', () => {
+  const gate = (
+    connState: Parameters<typeof resolveMobileTerminalInputGate>[0]['connState'],
+    activeSessionTabType: string | undefined,
+    activeHandle: string | null = 'terminal-a'
+  ) => resolveMobileTerminalInputGate({ connState, activeHandle, activeSessionTabType })
+
   it('Given a live connection on a terminal tab Then composing and sending are both allowed', () => {
-    expect(
-      resolveMobileTerminalInputGate({
-        connState: 'connected',
-        activeHandle: 'terminal-a',
-        activeSessionTabType: 'terminal'
-      })
-    ).toEqual({ canCompose: true, canSend: true })
+    expect(gate('connected', 'terminal')).toEqual({ canCompose: true, canSend: true })
   })
 
   it('Given a cut connection Then composing stays available while sending is blocked', () => {
@@ -21,43 +21,20 @@ describe('terminal input connection gate', () => {
       'reconnecting',
       'auth-failed'
     ] as const) {
-      expect(
-        resolveMobileTerminalInputGate({
-          connState,
-          activeHandle: 'terminal-a',
-          activeSessionTabType: 'terminal'
-        })
-      ).toEqual({ canCompose: true, canSend: false })
+      expect(gate(connState, 'terminal')).toEqual({ canCompose: true, canSend: false })
     }
   })
 
   it('Given a non-terminal tab or no handle Then neither composing nor sending is allowed', () => {
-    for (const activeSessionTabType of ['markdown', 'file', 'browser']) {
-      expect(
-        resolveMobileTerminalInputGate({
-          connState: 'connected',
-          activeHandle: 'terminal-a',
-          activeSessionTabType
-        })
-      ).toEqual({ canCompose: false, canSend: false })
+    const blocked = { canCompose: false, canSend: false }
+    for (const tabType of ['markdown', 'file', 'browser']) {
+      expect(gate('connected', tabType)).toEqual(blocked)
     }
-    expect(
-      resolveMobileTerminalInputGate({
-        connState: 'connected',
-        activeHandle: null,
-        activeSessionTabType: 'terminal'
-      })
-    ).toEqual({ canCompose: false, canSend: false })
+    expect(gate('connected', 'terminal', null)).toEqual(blocked)
   })
 
   it('Given a lagging tab list yielding no tab Then the gate treats the type as unknown, not non-terminal', () => {
-    expect(
-      resolveMobileTerminalInputGate({
-        connState: 'disconnected',
-        activeHandle: 'terminal-a',
-        activeSessionTabType: undefined
-      })
-    ).toEqual({ canCompose: true, canSend: false })
+    expect(gate('disconnected', undefined)).toEqual({ canCompose: true, canSend: false })
   })
 })
 

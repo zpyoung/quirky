@@ -1,7 +1,3 @@
-/**
- * The paint report end to end, driven through the real port pair rather than a mocked host, because
- * what is worth proving is that the page's post reaches the shell's cover over a real frame.
- */
 import { describe, expect, it } from 'vitest'
 import { createFakeRpcClient } from '../bridge-host-test-fakes'
 import { createFakeBridgePortPair } from './bridge-port-pair-test-harness'
@@ -13,7 +9,6 @@ describe('the page telling the shell it has a frame', () => {
     await pair.flush()
     expect(pair.pagePaintCount()).toBe(0)
 
-    // The two frames the entry waits out, drained by hand so "after the paint" is a step.
     const frames: (() => void)[] = []
     createRouteScreenPaintReporter(
       {

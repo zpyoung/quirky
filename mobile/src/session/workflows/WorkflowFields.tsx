@@ -186,22 +186,6 @@ export function WorkflowButton({
   )
 }
 
-export function WorkflowActionRow({
-  error,
-  children
-}: {
-  error: string | null
-  children: React.ReactNode
-}): React.JSX.Element {
-  useMobileColorScheme()
-  return (
-    <View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.actions}>{children}</View>
-    </View>
-  )
-}
-
 export const workflowStyles = themedStyleSheet(() => ({
   section: { gap: spacing.xs, marginBottom: spacing.md },
   heading: {

@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import type { RpcCompatibleReader } from '../transport/rpc-operation-contract'
 
 export type MobileRepoBaseRefSummary = {
@@ -35,15 +35,11 @@ const repoBaseRefSummariesReader: RpcCompatibleReader<
 })
 
 /** Only the base-ref hint is read here; the repo catalog itself has its own callers. */
-export const repoBaseRefListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'repo.base-ref-list-or-skip',
-    method: 'repo.list',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: repoBaseRefSummariesReader
-  })
-)
+export const repoBaseRefListRead = rpcResultOrSkip({
+  name: 'repo.base-ref-list-or-skip',
+  method: 'repo.list',
+  read: repoBaseRefSummariesReader
+})
 
 const defaultBaseRefReader: RpcCompatibleReader<unknown, 'default-base-ref', string | null> = (
   raw
@@ -57,12 +53,8 @@ const defaultBaseRefReader: RpcCompatibleReader<unknown, 'default-base-ref', str
   salvage: { droppedPaths: [], droppedCount: 0 }
 })
 
-export const repoDefaultBaseRefRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'repo.default-base-ref',
-    method: 'repo.baseRefDefault',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: defaultBaseRefReader
-  })
-)
+export const repoDefaultBaseRefRead = rpcResultOrThrowMessage({
+  name: 'repo.default-base-ref',
+  method: 'repo.baseRefDefault',
+  read: defaultBaseRefReader
+})

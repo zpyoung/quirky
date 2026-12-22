@@ -34,29 +34,18 @@ describe('isTerminalGestureInput', () => {
     expect(isTerminalGestureInput(`${ESC}[<32;10;5m`)).toBe(false)
   })
 
-  it('accepts default-encoding left-drag motion sequences', () => {
-    expect(isTerminalGestureInput(`${ESC}[M${String.fromCharCode(64, 43, 38)}`)).toBe(true)
-    expect(
-      isTerminalGestureInput(
-        `${ESC}[M${String.fromCharCode(32, 33, 33)}${ESC}[M${String.fromCharCode(64, 34, 33)}${ESC}[M${String.fromCharCode(35, 34, 33)}`
-      )
-    ).toBe(true)
-  })
+  const report = (...codes: number[]) => `${ESC}[M${String.fromCharCode(...codes)}`
 
-  it('accepts repeated default mouse wheel sequences', () => {
-    expect(
-      isTerminalGestureInput(
-        `${ESC}[M${String.fromCharCode(96, 97, 33)}${ESC}[M${String.fromCharCode(97, 126, 126)}`
-      )
-    ).toBe(true)
-  })
-
-  it('accepts bounded default left-click press and release sequences', () => {
-    expect(
-      isTerminalGestureInput(
-        `${ESC}[M${String.fromCharCode(32, 33, 33)}${ESC}[M${String.fromCharCode(35, 33, 33)}`
-      )
-    ).toBe(true)
+  it.each([
+    ['default-encoding left-drag motion sequences', report(64, 43, 38)],
+    [
+      'a default press, drag and release',
+      report(32, 33, 33) + report(64, 34, 33) + report(35, 34, 33)
+    ],
+    ['repeated default mouse wheel sequences', report(96, 97, 33) + report(97, 126, 126)],
+    ['bounded default left-click press and release', report(32, 33, 33) + report(35, 33, 33)]
+  ])('accepts %s', (_name, input) => {
+    expect(isTerminalGestureInput(input)).toBe(true)
   })
 
   it('rejects shell text and other terminal input', () => {

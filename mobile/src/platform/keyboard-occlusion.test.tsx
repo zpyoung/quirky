@@ -1,5 +1,4 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Listener = (event: { endCoordinates: { height: number }; duration: number }) => void
@@ -48,35 +47,21 @@ import {
   currentSoftKeyboardHeight,
   subscribeSoftKeyboard,
   useKeyboardOcclusion,
-  useSoftKeyboard,
-  type SoftKeyboardState
+  useSoftKeyboard
 } from './keyboard-occlusion'
+import { mountHookAsync } from '../test-support/mounted-react'
 
-let lift = 0
-let keyboardState: SoftKeyboardState = { height: 0, visible: false }
+const occlusion = () => mountHookAsync(() => useKeyboardOcclusion(), undefined)
+const softKeyboard = () => mountHookAsync(() => useSoftKeyboard(), undefined)
 
-function Harness(): null {
-  lift = useKeyboardOcclusion()
-  return null
-}
-
-function StateHarness(): null {
-  keyboardState = useSoftKeyboard()
-  return null
-}
-
-async function mountComponent(component: () => null): Promise<ReturnType<typeof create>> {
-  let tree: ReturnType<typeof create> | null = null
-  await act(async () => {
-    tree = create(createElement(component))
+const show = (height: number, duration = 0) =>
+  act(async () => {
+    keyboard.listeners.get('keyboardWillShow')?.({ endCoordinates: { height }, duration })
   })
-  if (tree === null) {
-    throw new Error('the harness did not mount')
-  }
-  return tree
-}
-
-const mount = async (): Promise<ReturnType<typeof create>> => mountComponent(Harness)
+const hide = (duration = 0) =>
+  act(async () => {
+    keyboard.listeners.get('keyboardWillHide')?.({ endCoordinates: { height: 0 }, duration })
+  })
 
 describe('the keyboard the phone reports', () => {
   beforeEach(() => {
@@ -85,83 +70,61 @@ describe('the keyboard the phone reports', () => {
     keyboard.platform = 'ios'
     keyboard.addListenerCalls = 0
     keyboard.metrics = undefined
-    lift = 0
-    keyboardState = { height: 0, visible: false }
   })
 
   it('animates with the keyboard on iOS and after it on Android', async () => {
-    await mount()
+    await occlusion()
     expect([...keyboard.listeners.keys()].sort()).toEqual(['keyboardWillHide', 'keyboardWillShow'])
 
     keyboard.platform = 'android'
     keyboard.listeners.clear()
-    await mount()
+    await occlusion()
     expect([...keyboard.listeners.keys()].sort()).toEqual(['keyboardDidHide', 'keyboardDidShow'])
   })
 
   it('lifts by the height the event carries and drops back on hide', async () => {
-    await mount()
-    await act(async () => {
-      keyboard.listeners.get('keyboardWillShow')?.({
-        endCoordinates: { height: 336 },
-        duration: 250
-      })
-    })
-    expect(lift).toBe(336)
-    await act(async () => {
-      keyboard.listeners.get('keyboardWillHide')?.({ endCoordinates: { height: 0 }, duration: 0 })
-    })
-    expect(lift).toBe(0)
+    const hook = await occlusion()
+    await show(336, 250)
+    expect(hook.current).toBe(336)
+    await hide()
+    expect(hook.current).toBe(0)
   })
 
   it('never reports a negative height, whatever the event says', async () => {
-    await mount()
-    await act(async () => {
-      keyboard.listeners.get('keyboardWillShow')?.({ endCoordinates: { height: -10 }, duration: 0 })
-    })
-    expect(lift).toBe(0)
+    const hook = await occlusion()
+    await show(-10)
+    expect(hook.current).toBe(0)
   })
 
   it('removes both listeners on unmount', async () => {
-    const tree = await mount()
-    await act(async () => tree.unmount())
+    const hook = await occlusion()
+    hook.unmount()
     expect(keyboard.removed.sort()).toEqual(['keyboardWillHide', 'keyboardWillShow'])
   })
 
   it('answers both facts from one subscription, so a screen wanting each pays for one', async () => {
-    // The session screen reads the height to lift its dock and the flag to hold off the terminal
-    // refit. Two hooks would mean two listener pairs and two renders per keyboard event.
-    await mountComponent(StateHarness)
+    const hook = await softKeyboard()
     expect(keyboard.addListenerCalls).toBe(2)
-    await act(async () => {
-      keyboard.listeners.get('keyboardWillShow')?.({
-        endCoordinates: { height: 336 },
-        duration: 250
-      })
-    })
-    expect(keyboardState).toEqual({ height: 336, visible: true })
-    await act(async () => {
-      keyboard.listeners.get('keyboardWillHide')?.({ endCoordinates: { height: 0 }, duration: 0 })
-    })
-    expect(keyboardState).toEqual({ height: 0, visible: false })
+    await show(336, 250)
+    expect(hook.current).toEqual({ height: 336, visible: true })
+    await hide()
+    expect(hook.current).toEqual({ height: 0, visible: false })
   })
 
   it('calls a keyboard that reports no height open anyway, because the event is the fact', async () => {
-    await mountComponent(StateHarness)
-    await act(async () => {
-      keyboard.listeners.get('keyboardWillShow')?.({ endCoordinates: { height: 0 }, duration: 0 })
-    })
-    expect(keyboardState).toEqual({ height: 0, visible: true })
+    const hook = await softKeyboard()
+    await show(0)
+    expect(hook.current).toEqual({ height: 0, visible: true })
   })
 
-  it('hands a sheet each event with its duration, and removes both listeners', () => {
+  it('hands a sheet each event with its duration, and removes both listeners', async () => {
     const calls: string[] = []
     const unsubscribe = subscribeSoftKeyboard(
       (height, duration) => calls.push(`show ${height} ${duration}`),
       (duration) => calls.push(`hide ${duration}`)
     )
-    keyboard.listeners.get('keyboardWillShow')?.({ endCoordinates: { height: 336 }, duration: 250 })
-    keyboard.listeners.get('keyboardWillHide')?.({ endCoordinates: { height: 0 }, duration: 180 })
+    await show(336, 250)
+    await hide(180)
     expect(calls).toEqual(['show 336 250', 'hide 180'])
     unsubscribe()
     expect(keyboard.removed.sort()).toEqual(['keyboardWillHide', 'keyboardWillShow'])
@@ -176,7 +139,7 @@ describe('the keyboard the phone reports', () => {
   it('never seeds the hook from metrics(), so a stale iOS reading cannot open it', async () => {
     // RN clears metrics() on didHide, after the willHide this hook closes on.
     keyboard.metrics = { height: 291 }
-    await mountComponent(StateHarness)
-    expect(keyboardState).toEqual({ height: 0, visible: false })
+    const hook = await softKeyboard()
+    expect(hook.current).toEqual({ height: 0, visible: false })
   })
 })

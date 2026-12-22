@@ -2,6 +2,7 @@ import type { MountAdapter } from '../recording-scenario'
 import { hookMount, performHookAction } from '../hook-mount'
 import { observableModel, projectObservable } from '../observable-model'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const ROW = {
   worktreeId: 'wt-1',
@@ -18,12 +19,7 @@ const ROW = {
   linkedPR: null
 }
 
-/**
- * The host screen's three worktree mutations: pin, delete and open.
- *
- * Mounted with no hostId, which is the only thing that keeps the hook off native storage: the
- * pinned-id write is the sole native call and it sits behind `if (hostId)`.
- */
+/** Pin, delete and open. No hostId, which keeps the hook off native storage. */
 export function hostWorktreeActionMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -66,21 +62,12 @@ export function hostWorktreeActionMountAdapters(
         })
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'toggle-pin') {
-            return performHookAction(() => actions.togglePin(ROW))
-          }
-          if (name === 'delete') {
-            return performHookAction(() => actions.handleDeleteWorktree(ROW))
-          }
-          if (name === 'open-session') {
-            return performHookAction(() => actions.openWorktreeSession(ROW))
-          }
-          throw new Error(`Unknown worktree action: ${name}`)
-        },
+        action: actionTable('worktree action', {
+          mount: hook.mount,
+          'toggle-pin': () => performHookAction(() => actions.togglePin(ROW)),
+          delete: () => performHookAction(() => actions.handleDeleteWorktree(ROW)),
+          'open-session': () => performHookAction(() => actions.openWorktreeSession(ROW))
+        }),
         state: () =>
           projectObservable(
             Object.fromEntries(

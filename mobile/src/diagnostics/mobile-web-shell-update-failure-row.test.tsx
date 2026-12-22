@@ -1,12 +1,9 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import type { ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import type { MobileWebShellUpdateFailure } from '../mobile-web-shell/mobile-web-shell-update-failure'
 
-/**
- * The row is the only place a release build shows why an update failed, so it reads exactly what
- * was recorded: the newest failure per paired host, and nothing at all until there is one.
- */
 type Doubles = {
   failures: MobileWebShellUpdateFailure[]
   hosts: { id: string; name: string }[]
@@ -14,7 +11,6 @@ type Doubles = {
 
 const doubles = vi.hoisted((): Doubles => ({ failures: [], hosts: [] }))
 
-vi.mock('react-native', () => ({ Text: 'Text', View: 'View' }))
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
 vi.mock('../mobile-web-shell/generation-store', () => ({
   createGenerationStore: () => ({ readUpdateFailures: async () => doubles.failures })
@@ -45,16 +41,7 @@ function failure(overrides: Partial<MobileWebShellUpdateFailure>): MobileWebShel
   }
 }
 
-async function mountRow(): Promise<ReactTestRenderer> {
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
-  await act(async () => {
-    rendered.tree = create(createElement(MobileWebShellUpdateFailureRow))
-  })
-  if (rendered.tree === null) {
-    throw new Error('the row did not mount')
-  }
-  return rendered.tree
-}
+const mountRow = () => mountTreeAsync(createElement(MobileWebShellUpdateFailureRow))
 
 function lines(tree: ReactTestRenderer): string[] {
   return tree.root

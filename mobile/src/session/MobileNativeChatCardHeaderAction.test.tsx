@@ -5,23 +5,6 @@ import { Keyboard } from 'react-native'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 
-vi.mock('react-native', () => ({
-  Keyboard: { dismiss: vi.fn() },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronUp: 'ChevronUp',
-  ShieldQuestion: 'ShieldQuestion',
-  X: 'X'
-}))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'Markdown' }))
 
 describe('rendered prompt card collapse controls', () => {

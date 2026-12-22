@@ -10,6 +10,27 @@ import {
 } from './mobile-terminal-viewport-resubscribe'
 
 const PHONE = { cols: 40, rows: 50 }
+const MAX = MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS
+
+type DecisionArgs = Parameters<typeof resolveTerminalViewportResubscribe>[0]
+
+const decide = (overrides: Partial<DecisionArgs> = {}) =>
+  resolveTerminalViewportResubscribe({
+    hostCols: 80,
+    hostRows: 24,
+    viewportMeasured: true,
+    viewport: PHONE,
+    attempts: 0,
+    ...overrides
+  })
+
+function chargedBudget(charges: number, handle = 't1') {
+  const budget = new TerminalViewportResubscribeBudget()
+  for (let i = 0; i < charges; i += 1) {
+    budget.chargeAttempt(handle)
+  }
+  return budget
+}
 
 describe('readTerminalViewportDims', () => {
   it('accepts only usable numeric host dimensions', () => {
@@ -25,96 +46,47 @@ describe('readTerminalViewportDims', () => {
 })
 
 describe('resolveTerminalViewportResubscribe', () => {
-  it('resubscribes immediately on the first pass when the viewport is unmeasured', () => {
-    expect(
-      resolveTerminalViewportResubscribe({
-        hostCols: 80,
-        hostRows: 24,
-        viewportMeasured: false,
-        viewport: null,
-        attempts: 0
-      })
-    ).toEqual({ kind: 'resubscribe', delayMs: 0 })
-  })
+  const unmeasured = { viewportMeasured: false, viewport: null }
+  const hostAtPhone = { hostCols: PHONE.cols, hostRows: PHONE.rows }
 
-  it('caps even the unmeasured pass once the budget is spent', () => {
-    expect(
-      resolveTerminalViewportResubscribe({
-        hostCols: 80,
-        hostRows: 24,
-        viewportMeasured: false,
-        viewport: null,
-        attempts: MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS
-      })
-    ).toEqual({ kind: 'exhausted' })
-  })
-
-  it('holds on absent host dims instead of resubscribing (STA-3337 regression)', () => {
-    for (const [hostCols, hostRows] of [
-      [null, null],
-      [80, null],
-      [null, 24]
-    ] as const) {
-      expect(
-        resolveTerminalViewportResubscribe({
-          hostCols,
-          hostRows,
-          viewportMeasured: true,
-          viewport: PHONE,
-          attempts: 0
-        })
-      ).toEqual({ kind: 'hold' })
-    }
+  it.each<[string, Partial<DecisionArgs>, ReturnType<typeof decide>]>([
+    [
+      'resubscribes immediately on the first pass when the viewport is unmeasured',
+      unmeasured,
+      { kind: 'resubscribe', delayMs: 0 }
+    ],
+    [
+      'caps even the unmeasured pass once the budget is spent',
+      { ...unmeasured, attempts: MAX },
+      { kind: 'exhausted' }
+    ],
+    ['holds when both host dims are absent', { hostCols: null, hostRows: null }, { kind: 'hold' }],
+    ['holds when host rows are absent', { hostRows: null }, { kind: 'hold' }],
+    ['holds when host cols are absent', { hostCols: null }, { kind: 'hold' }],
+    [
+      'converges when host dims match the measured viewport',
+      { ...hostAtPhone, attempts: 2 },
+      { kind: 'converged' }
+    ],
+    // After a desktop take-back the phone reconnects at desktop dims on purpose.
+    [
+      'accepts desktop dims in desktop mode instead of treating them as a failed fit',
+      { hostCols: 150, hostRows: 40, displayMode: 'desktop' },
+      { kind: 'converged' }
+    ]
+  ])('%s', (_name, overrides, decision) => {
+    expect(decide(overrides)).toEqual(decision)
   })
 
   it('keeps holding on absent dims across repeated frames without spending budget', () => {
     for (let frame = 0; frame < 50; frame += 1) {
-      expect(
-        resolveTerminalViewportResubscribe({
-          hostCols: null,
-          hostRows: null,
-          viewportMeasured: true,
-          viewport: PHONE,
-          attempts: 0
-        }).kind
-      ).toBe('hold')
+      expect(decide({ hostCols: null, hostRows: null }).kind).toBe('hold')
     }
-  })
-
-  it('converges when host dims match the measured viewport', () => {
-    expect(
-      resolveTerminalViewportResubscribe({
-        hostCols: PHONE.cols,
-        hostRows: PHONE.rows,
-        viewportMeasured: true,
-        viewport: PHONE,
-        attempts: 2
-      })
-    ).toEqual({ kind: 'converged' })
-  })
-
-  it('accepts desktop dims in desktop mode instead of treating them as a failed fit (#28487)', () => {
-    expect(
-      resolveTerminalViewportResubscribe({
-        hostCols: 150,
-        hostRows: 40,
-        viewportMeasured: true,
-        viewport: PHONE,
-        attempts: 0,
-        displayMode: 'desktop'
-      })
-    ).toEqual({ kind: 'converged' })
   })
 
   it('backs off across mismatch attempts and then exhausts', () => {
     const delays = [0, 1, 2].map((attempts) => {
-      const decision = resolveTerminalViewportResubscribe({
-        hostCols: 80,
-        hostRows: 24,
-        viewportMeasured: true,
-        viewport: PHONE,
-        attempts
-      })
+      const decision = decide({ attempts })
       if (decision.kind !== 'resubscribe') {
         throw new Error(`expected resubscribe at attempt ${attempts}, got ${decision.kind}`)
       }
@@ -123,60 +95,40 @@ describe('resolveTerminalViewportResubscribe', () => {
     expect(delays[0]).toBe(0)
     expect(delays[1]).toBeGreaterThan(0)
     expect(delays[2]).toBeGreaterThan(delays[1])
-    expect(
-      resolveTerminalViewportResubscribe({
-        hostCols: 80,
-        hostRows: 24,
-        viewportMeasured: true,
-        viewport: PHONE,
-        attempts: MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS
-      })
-    ).toEqual({ kind: 'exhausted' })
+    expect(decide({ attempts: MAX })).toEqual({ kind: 'exhausted' })
   })
 })
 
 describe('shouldResubscribeAfterViewportMeasure', () => {
-  it('always resubscribes when the viewport was never measured (server must learn it)', () => {
+  it.each([
+    [
+      'always resubscribes when the viewport was never measured (server must learn it)',
+      PHONE.cols,
+      PHONE.rows,
+      false,
+      true
+    ],
+    [
+      'skips the resubscribe when the fresh measure already matches the host',
+      PHONE.cols,
+      PHONE.rows,
+      true,
+      false
+    ],
+    ['resubscribes when the host still disagrees with the fresh measure', 80, 24, true, true]
+  ])('%s', (_name, hostCols, hostRows, viewportWasMeasured, expected) => {
     expect(
       shouldResubscribeAfterViewportMeasure({
-        hostCols: PHONE.cols,
-        hostRows: PHONE.rows,
+        hostCols,
+        hostRows,
         measured: PHONE,
-        viewportWasMeasured: false
+        viewportWasMeasured
       })
-    ).toBe(true)
-  })
-
-  it('skips the resubscribe when the fresh measure already matches the host', () => {
-    expect(
-      shouldResubscribeAfterViewportMeasure({
-        hostCols: PHONE.cols,
-        hostRows: PHONE.rows,
-        measured: PHONE,
-        viewportWasMeasured: true
-      })
-    ).toBe(false)
-  })
-
-  it('resubscribes when the host still disagrees with the fresh measure', () => {
-    expect(
-      shouldResubscribeAfterViewportMeasure({
-        hostCols: 80,
-        hostRows: 24,
-        measured: PHONE,
-        viewportWasMeasured: true
-      })
-    ).toBe(true)
+    ).toBe(expected)
   })
 })
 
 describe('TerminalViewportResubscribeBudget', () => {
-  const exhaust = (budget: TerminalViewportResubscribeBudget, handle: string) => {
-    for (let i = 0; i < MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS; i += 1) {
-      budget.chargeAttempt(handle)
-    }
-  }
-
   it('starts at zero and counts charged attempts per handle', () => {
     const budget = new TerminalViewportResubscribeBudget()
     expect(budget.attempts('t1')).toBe(0)
@@ -187,8 +139,7 @@ describe('TerminalViewportResubscribeBudget', () => {
   })
 
   it('resets attempts and re-arms the announcement on convergence', () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    exhaust(budget, 't1')
+    const budget = chargedBudget(MAX)
     expect(budget.shouldAnnounceExhaustion('t1')).toBe(true)
     budget.markConverged('t1')
     expect(budget.attempts('t1')).toBe(0)
@@ -196,28 +147,25 @@ describe('TerminalViewportResubscribeBudget', () => {
   })
 
   it('announces exhaustion exactly once', () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    exhaust(budget, 't1')
+    const budget = chargedBudget(MAX)
     expect(budget.shouldAnnounceExhaustion('t1')).toBe(true)
     expect(budget.shouldAnnounceExhaustion('t1')).toBe(false)
   })
 
   it('does not refill an exhausted handle that stayed listed', () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    exhaust(budget, 't1')
+    const budget = chargedBudget(MAX)
     for (let refresh = 0; refresh < 5; refresh += 1) {
       budget.notifyListedHandles(new Set(['t1']))
     }
-    expect(budget.attempts('t1')).toBe(MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS)
+    expect(budget.attempts('t1')).toBe(MAX)
   })
 
   it('refills only after the exhausted handle went absent and came back', () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    exhaust(budget, 't1')
+    const budget = chargedBudget(MAX)
     expect(budget.shouldAnnounceExhaustion('t1')).toBe(true)
     budget.notifyListedHandles(new Set())
     // Still exhausted while absent — the refill lands on the return.
-    expect(budget.attempts('t1')).toBe(MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS)
+    expect(budget.attempts('t1')).toBe(MAX)
     budget.notifyListedHandles(new Set(['t1']))
     expect(budget.attempts('t1')).toBe(0)
     expect(budget.shouldAnnounceExhaustion('t1')).toBe(true)
@@ -232,12 +180,13 @@ describe('TerminalViewportResubscribeBudget', () => {
   })
 
   it('forget clears one handle, clear clears everything', () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    exhaust(budget, 't1')
-    exhaust(budget, 't2')
+    const budget = chargedBudget(MAX)
+    for (let i = 0; i < MAX; i += 1) {
+      budget.chargeAttempt('t2')
+    }
     budget.forget('t1')
     expect(budget.attempts('t1')).toBe(0)
-    expect(budget.attempts('t2')).toBe(MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS)
+    expect(budget.attempts('t2')).toBe(MAX)
     budget.clear()
     expect(budget.attempts('t2')).toBe(0)
   })
@@ -245,6 +194,13 @@ describe('TerminalViewportResubscribeBudget', () => {
 
 describe('runTerminalViewportFitPass', () => {
   const HANDLE = 't1'
+
+  const mismatched = {
+    hostCols: 80,
+    hostRows: 24,
+    viewportMeasured: true,
+    viewport: PHONE
+  }
 
   function makeHarness(overrides: {
     hostCols?: number | null
@@ -271,7 +227,7 @@ describe('runTerminalViewportFitPass', () => {
     const unsubscribeTerminal = vi.fn((handle: string) => {
       terminalUnsubsRef.current.delete(handle)
     })
-    // Mimic the real subscribe path: arming registers an unsubscribe handle.
+    // As in the real subscribe path, arming registers an unsubscribe handle.
     const subscribeToTerminal = vi.fn((handle: string) => {
       terminalUnsubsRef.current.set(handle, () => {})
     })
@@ -307,32 +263,30 @@ describe('runTerminalViewportFitPass', () => {
     }
   }
 
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  async function fitPass(args: TerminalViewportFitPassArgs) {
+    runTerminalViewportFitPass(args)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
 
-  it('holds without any teardown when host dims are absent (STA-3337 regression)', async () => {
+  it('holds without any teardown when host dims are absent', async () => {
     const h = makeHarness({ viewportMeasured: true, viewport: PHONE })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    await fitPass(h.args)
     expect(h.unsubscribeTerminal).not.toHaveBeenCalled()
     expect(h.subscribeToTerminal).not.toHaveBeenCalled()
     expect(h.diagnostics.streamResubscribeHeld).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the stream up and shows no fit error when the host is in desktop mode (#28487)', async () => {
-    // Why: after a desktop take-back the phone reconnects at desktop dims on purpose.
-    const budget = new TerminalViewportResubscribeBudget()
-    budget.chargeAttempt(HANDLE)
+  it('keeps the stream up and shows no fit error when the host is in desktop mode', async () => {
     const h = makeHarness({
       hostCols: 150,
       hostRows: 40,
       viewportMeasured: true,
       viewport: PHONE,
       displayMode: 'desktop',
-      budget
+      budget: chargedBudget(1)
     })
-    for (let i = 0; i <= MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS; i++) {
-      runTerminalViewportFitPass(h.args)
-      await settle()
+    for (let i = 0; i <= MAX; i++) {
+      await fitPass(h.args)
     }
     expect(h.unsubscribeTerminal).not.toHaveBeenCalled()
     expect(h.subscribeToTerminal).not.toHaveBeenCalled()
@@ -342,8 +296,7 @@ describe('runTerminalViewportFitPass', () => {
 
   it('measures and resubscribes immediately on the first pass, charging one attempt', async () => {
     const h = makeHarness({ hostCols: 80, hostRows: 24 })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    await fitPass(h.args)
     expect(h.unsubscribeTerminal).toHaveBeenCalledTimes(1)
     expect(h.subscribeToTerminal).toHaveBeenCalledTimes(1)
     expect(h.args.viewportRef.current).toEqual(PHONE)
@@ -361,8 +314,7 @@ describe('runTerminalViewportFitPass', () => {
       sentViewport: stale,
       measured: PHONE
     })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    await fitPass(h.args)
     expect(h.unsubscribeTerminal).toHaveBeenCalledTimes(1)
     expect(h.subscribeToTerminal).toHaveBeenCalledTimes(1)
     expect(h.args.viewportRef.current).toEqual(PHONE)
@@ -376,16 +328,14 @@ describe('runTerminalViewportFitPass', () => {
       viewport: PHONE,
       sentViewport: PHONE
     })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    await fitPass(h.args)
     expect(h.unsubscribeTerminal).not.toHaveBeenCalled()
     expect(h.subscribeToTerminal).not.toHaveBeenCalled()
     expect(h.budget.attempts(HANDLE)).toBe(0)
   })
 
   it('treats an equal fresh measure as convergence instead of resubscribing', async () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    budget.chargeAttempt(HANDLE)
+    const budget = chargedBudget(1)
     // Stale cached viewport disagrees with the host, but the fresh measure matches it.
     const h = makeHarness({
       hostCols: PHONE.cols,
@@ -395,24 +345,14 @@ describe('runTerminalViewportFitPass', () => {
       measured: PHONE,
       budget
     })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    await fitPass(h.args)
     expect(h.subscribeToTerminal).not.toHaveBeenCalled()
     expect(h.budget.attempts(HANDLE)).toBe(0)
   })
 
   it('defers later attempts through the backoff scheduler while keeping the stream up', async () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    budget.chargeAttempt(HANDLE)
-    const h = makeHarness({
-      hostCols: 80,
-      hostRows: 24,
-      viewportMeasured: true,
-      viewport: PHONE,
-      budget
-    })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    const h = makeHarness({ ...mismatched, budget: chargedBudget(1) })
+    await fitPass(h.args)
     expect(h.scheduled).toHaveLength(1)
     expect(h.scheduled[0].ms).toBeGreaterThan(0)
     // The stream must still be up until the deferred retry fires.
@@ -424,17 +364,8 @@ describe('runTerminalViewportFitPass', () => {
   })
 
   it('drops a deferred retry whose subscribe generation went stale', async () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    budget.chargeAttempt(HANDLE)
-    const h = makeHarness({
-      hostCols: 80,
-      hostRows: 24,
-      viewportMeasured: true,
-      viewport: PHONE,
-      budget
-    })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    const h = makeHarness({ ...mismatched, budget: chargedBudget(1) })
+    await fitPass(h.args)
     expect(h.scheduled).toHaveLength(1)
     h.args.subscribeSeqRef.current.set(HANDLE, 2)
     h.scheduled[0].fn()
@@ -443,19 +374,10 @@ describe('runTerminalViewportFitPass', () => {
   })
 
   it('drops a deferred retry after the live stream converges', async () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    budget.chargeAttempt(HANDLE)
-    const h = makeHarness({
-      hostCols: 80,
-      hostRows: 24,
-      viewportMeasured: true,
-      viewport: PHONE,
-      budget
-    })
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    const h = makeHarness({ ...mismatched, budget: chargedBudget(1) })
+    await fitPass(h.args)
     expect(h.scheduled).toHaveLength(1)
-    expect(h.budget.observeResize(HANDLE, PHONE, PHONE)).toEqual([PHONE.cols, PHONE.rows])
+    expect(h.args.budget.observeResize(HANDLE, PHONE, PHONE)).toEqual([PHONE.cols, PHONE.rows])
     h.scheduled[0].fn()
     expect(h.unsubscribeTerminal).not.toHaveBeenCalled()
     expect(h.subscribeToTerminal).not.toHaveBeenCalled()
@@ -463,20 +385,9 @@ describe('runTerminalViewportFitPass', () => {
   })
 
   it('announces exhaustion once and stops touching the stream', async () => {
-    const budget = new TerminalViewportResubscribeBudget()
-    for (let i = 0; i < MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS; i += 1) {
-      budget.chargeAttempt(HANDLE)
-    }
-    const h = makeHarness({
-      hostCols: 80,
-      hostRows: 24,
-      viewportMeasured: true,
-      viewport: PHONE,
-      budget
-    })
+    const h = makeHarness({ ...mismatched, budget: chargedBudget(MAX) })
     runTerminalViewportFitPass(h.args)
-    runTerminalViewportFitPass(h.args)
-    await settle()
+    await fitPass(h.args)
     expect(h.unsubscribeTerminal).not.toHaveBeenCalled()
     expect(h.subscribeToTerminal).not.toHaveBeenCalled()
     expect(h.showToast).toHaveBeenCalledTimes(1)
@@ -484,7 +395,7 @@ describe('runTerminalViewportFitPass', () => {
   })
 })
 
-describe('STA-3337 stream shapes', () => {
+describe('stream shapes without converging dims', () => {
   it('empty scrollback with absent dims settles after a single register pass', () => {
     const budget = new TerminalViewportResubscribeBudget()
     // Pass 1: no viewport yet — measure and resubscribe so the server learns it.

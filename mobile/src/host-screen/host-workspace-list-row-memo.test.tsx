@@ -1,35 +1,29 @@
 import { createElement, Fragment, type ReactNode } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import type { Section, Worktree } from '../worktree/workspace-list-types'
 
 const { rowRenders } = vi.hoisted(() => ({ rowRenders: vi.fn() }))
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  RefreshControl: 'RefreshControl',
-  // Renders every row through the list's own renderItem, as a mounted SectionList would.
-  SectionList: ({
-    sections,
-    keyExtractor,
-    renderItem
-  }: {
-    sections: Section[]
-    keyExtractor: (item: Worktree) => string
-    renderItem: (info: { item: Worktree }) => ReactNode
-  }) =>
-    sections.flatMap((section) =>
-      section.data.map((item) =>
-        createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    SectionList: ({
+      sections,
+      keyExtractor,
+      renderItem
+    }: {
+      sections: Section[]
+      keyExtractor: (item: Worktree) => string
+      renderItem: (info: { item: Worktree }) => ReactNode
+    }) =>
+      sections.flatMap((section) =>
+        section.data.map((item) =>
+          createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))
+        )
       )
-    ),
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({}))
-vi.mock('../platform/haptics', () => ({ triggerMediumImpact: vi.fn() }))
+  })
+)
 vi.mock('../components/AgentSpinner', () => ({ AgentSpinner: () => null }))
 vi.mock('../components/MobileRepoIcon', () => ({ MobileRepoIcon: () => null }))
 vi.mock('../components/WorktreeAgentList', () => ({ WorktreeAgentList: () => null }))
@@ -106,58 +100,45 @@ function listProps(worktrees: Worktree[]) {
   return { controller } as unknown as Parameters<typeof HostWorkspaceList>[0]
 }
 
+/** Mounts the list on `rows`, then counts the row renders one more poll causes. */
+function rowRendersOnPoll(rows: Worktree[], next: Worktree[]): number {
+  const tree = mountTree(createElement(HostWorkspaceList, listProps(rows)))
+  rowRenders.mockClear()
+  act(() => tree.update(createElement(HostWorkspaceList, listProps(next))))
+  return rowRenders.mock.calls.length
+}
+
 describe('host list rows across polls', () => {
   it('re-renders only the row whose worktree changed', () => {
     const rows = [worktree('a'), worktree('b'), worktree('c')]
-    let tree: ReactTestRenderer | null = null
-    act(() => {
-      tree = create(createElement(HostWorkspaceList, listProps(rows)))
-    })
-    rowRenders.mockClear()
-
     const changed = [rows[0]!, { ...rows[1]!, branch: 'feature/b-renamed' }, rows[2]!]
-    act(() => tree!.update(createElement(HostWorkspaceList, listProps(changed))))
 
-    expect(rowRenders).toHaveBeenCalledTimes(1)
-    act(() => tree!.unmount())
+    expect(rowRendersOnPoll(rows, changed)).toBe(1)
   })
+
   it('re-renders only the workspace whose child roster changed', () => {
-    const row = worktree('a', {
-      agents: [
-        {
-          paneKey: 'parent',
-          parentPaneKey: null,
-          state: 'working',
-          agentType: 'codex',
-          prompt: '',
-          taskTitle: null,
-          displayName: null,
-          lastAssistantMessage: null,
-          toolName: null,
-          toolInput: null,
-          interrupted: false,
-          stateStartedAt: 1,
-          updatedAt: 1,
-          subagents: [{ id: 'child', state: 'working', startedAt: 1 }]
-        }
-      ]
-    })
-    let tree: ReactTestRenderer | null = null
-    act(() => {
-      tree = create(createElement(HostWorkspaceList, listProps([row, worktree('b')])))
-    })
-    rowRenders.mockClear()
+    const parent: NonNullable<Worktree['agents']>[number] = {
+      paneKey: 'parent',
+      parentPaneKey: null,
+      state: 'working',
+      agentType: 'codex',
+      prompt: '',
+      taskTitle: null,
+      displayName: null,
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: 1,
+      updatedAt: 1,
+      subagents: [{ id: 'child', state: 'working', startedAt: 1 }]
+    }
+    const row = worktree('a', { agents: [parent] })
     const changed = {
       ...row,
-      agents: [
-        {
-          ...row.agents![0]!,
-          subagents: [{ id: 'child', state: 'waiting' as const, startedAt: 1 }]
-        }
-      ]
+      agents: [{ ...parent, subagents: [{ id: 'child', state: 'waiting' as const, startedAt: 1 }] }]
     }
-    act(() => tree!.update(createElement(HostWorkspaceList, listProps([changed, worktree('b')]))))
-    expect(rowRenders).toHaveBeenCalledTimes(1)
-    act(() => tree!.unmount())
+
+    expect(rowRendersOnPoll([row, worktree('b')], [changed, worktree('b')])).toBe(1)
   })
 })

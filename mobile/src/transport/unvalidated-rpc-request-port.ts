@@ -9,10 +9,6 @@ import type { RpcResponse } from './types'
 // not be annotated as though it were. The typed boundary — defineRpcOperation and the send
 // helpers in rpc-operation.ts — is the only path that turns a reply into a declared type, and
 // rpc-operation.ts is the only module here that should be importing this one for that purpose.
-//
-// Every other file that still reaches this port is inventoried in
-// unvalidated-rpc-request-port-inventory.ts and fenced by
-// unvalidated-rpc-request-port-boundary.test.ts. That list only shrinks.
 
 export type SendRequestOptions = {
   timeoutMs?: number

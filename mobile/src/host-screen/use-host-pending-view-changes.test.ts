@@ -1,5 +1,4 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/shared/sidebar-inputs-switch', () => ({
@@ -10,6 +9,9 @@ import {
   SetCollapsedParams,
   type SetCollapsedRequest
 } from '../../../src/shared/rpc-contract/workspace-view-collapse-params'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHook } from '../test-support/mounted-react'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
@@ -26,31 +28,24 @@ import {
   type PendingViewOutcome
 } from './use-host-pending-view-changes'
 
-function ok(): RpcResponse {
-  return {
-    id: 'r',
-    ok: true,
-    result: { collapsed: true, applied: true },
-    _meta: { runtimeId: 'x' }
-  }
-}
-
-function refused(code: string): RpcResponse {
-  return { id: 'r', ok: false, error: { code, message: code }, _meta: { runtimeId: 'x' } }
-}
+const ok = () => rpcOk({ collapsed: true, applied: true })
+const refused = (code: string) => rpcFail(code, code)
 
 function mount(sendRequest: (method: string, params: unknown) => Promise<RpcResponse>) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook calls only sendRequest.
   const client = { sendRequest: vi.fn(sendRequest) } as unknown as RpcClient
-  let changes: HostPendingViewChanges | null = null
-  function Probe(): null {
-    changes = useSwitchedHostPendingViewChanges(client)
-    return null
+  const hook = mountHook(() => useSwitchedHostPendingViewChanges(client), undefined)
+  const current = (): HostPendingViewChanges => hook.current!
+  const pending = () => current().status.pending
+  /** Sends one view change and keeps the outcome it will report. */
+  const sendView = (change: { groupBy?: 'none'; sortBy?: 'name' | 'recent' }) => {
+    let outcome!: Promise<PendingViewOutcome>
+    act(() => {
+      outcome = current().controls.sendView(change, change)
+    })
+    return outcome
   }
-  act(() => {
-    create(createElement(Probe))
-  })
-  return { client, current: () => changes! }
+  return { client, current, pending, sendView }
 }
 
 async function flush(): Promise<void> {
@@ -66,63 +61,54 @@ afterEach(() => {
 
 describe('the phone’s own option changes', () => {
   it('show as pending until the desktop acknowledges them', async () => {
-    let answer: (reply: RpcResponse) => void = () => {}
-    const screen = mount(() => new Promise((resolve) => (answer = resolve)))
-    let outcome: Promise<PendingViewOutcome> | null = null
-    act(() => {
-      outcome = screen.current().controls.sendView({ groupBy: 'none' }, { groupBy: 'none' })
-    })
-    expect(screen.current().status.pending).toHaveLength(1)
-    answer(ok())
+    const answer = deferredPromise<RpcResponse>()
+    const screen = mount(() => answer.promise)
+    const outcome = screen.sendView({ groupBy: 'none' })
+    expect(screen.pending()).toHaveLength(1)
+    answer.resolve(ok())
     await flush()
     expect(await outcome).toBe('settled')
-    expect(screen.current().status.pending).toEqual([])
+    expect(screen.pending()).toEqual([])
   })
 
   it('drop a refused change and say it was refused', async () => {
     const screen = mount(async () => refused('invalid_params'))
-    let outcome: Promise<PendingViewOutcome> | null = null
-    act(() => {
-      outcome = screen.current().controls.sendView({ groupBy: 'none' }, { groupBy: 'none' })
-    })
+    const outcome = screen.sendView({ groupBy: 'none' })
     await flush()
     expect(await outcome).toBe('refused')
-    expect(screen.current().status.pending).toEqual([])
+    expect(screen.pending()).toEqual([])
   })
 
   it('stay quiet about a refusal of a change a later one replaced', async () => {
     const answers: ((reply: RpcResponse) => void)[] = []
     const screen = mount(() => new Promise((resolve) => answers.push(resolve)))
-    let first: Promise<PendingViewOutcome> | null = null
-    act(() => {
-      first = screen.current().controls.sendView({ sortBy: 'name' }, { sortBy: 'name' })
-    })
-    act(() => void screen.current().controls.sendView({ sortBy: 'recent' }, { sortBy: 'recent' }))
+    const first = screen.sendView({ sortBy: 'name' })
+    void screen.sendView({ sortBy: 'recent' })
     answers[0](refused('invalid_params'))
     await flush()
     expect(await first).toBe('waiting')
-    expect(screen.current().status.pending).toHaveLength(1)
+    expect(screen.pending()).toHaveLength(1)
   })
 
   it('keep a change the desktop has not answered, saying so after ten seconds', () => {
     vi.useFakeTimers()
     const screen = mount(() => new Promise(() => {}))
-    act(() => void screen.current().controls.sendView({ sortBy: 'name' }, { sortBy: 'name' }))
+    void screen.sendView({ sortBy: 'name' })
     expect(screen.current().status.stale).toBe(false)
     act(() => {
       vi.advanceTimersByTime(PENDING_VIEW_CHANGE_STALE_MS)
     })
     expect(screen.current().status.stale).toBe(true)
-    expect(screen.current().status.pending).toHaveLength(1)
+    expect(screen.pending()).toHaveLength(1)
   })
 
   it('keep a change whose request dropped, and resend it after a reconnect', async () => {
     const screen = mount(async () => {
       throw new Error('client_disconnected')
     })
-    act(() => void screen.current().controls.sendView({ sortBy: 'name' }, { sortBy: 'name' }))
+    void screen.sendView({ sortBy: 'name' })
     await flush()
-    expect(screen.current().status.pending).toHaveLength(1)
+    expect(screen.pending()).toHaveLength(1)
     const sentByOpId = screen.current().controls.lastOpId()
     act(() => {
       screen.current().controls.reconcile({ sortBy: 'recent' }, { resend: true, sentByOpId })
@@ -131,7 +117,7 @@ describe('the phone’s own option changes', () => {
     act(() => {
       screen.current().controls.reconcile({ sortBy: 'name' }, { resend: false, sentByOpId })
     })
-    expect(screen.current().status.pending).toEqual([])
+    expect(screen.pending()).toEqual([])
   })
 
   it('report a host without ui.setCollapsed, which then takes the whole list', async () => {
@@ -142,7 +128,7 @@ describe('the phone’s own option changes', () => {
     })
     await flush()
     expect(await outcome).toBe('unavailable')
-    expect(screen.current().status.pending).toEqual([])
+    expect(screen.pending()).toEqual([])
   })
 
   it('send collapses under one writer with a growing seq', async () => {
@@ -162,7 +148,7 @@ describe('the phone’s own option changes', () => {
   it('keep the same controls while changes come and go', async () => {
     const screen = mount(async () => ok())
     const before = screen.current().controls
-    act(() => void screen.current().controls.sendView({ sortBy: 'name' }, { sortBy: 'name' }))
+    void screen.sendView({ sortBy: 'name' })
     await flush()
     expect(screen.current().controls).toBe(before)
   })

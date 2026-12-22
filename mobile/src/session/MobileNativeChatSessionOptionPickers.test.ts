@@ -1,7 +1,8 @@
 import { createElement, useState } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { colors } from '../theme/mobile-theme'
+import { mountTree } from '../test-support/mounted-react'
 import { createStructuredAgentSessionOptionState } from '../../../src/shared/structured-agent-session-options'
 import { structuredAgentSessionShownSnapshot } from '../../../src/shared/structured-agent-session-option-view'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
@@ -18,28 +19,6 @@ import type {
 
 const drawer = vi.hoisted(() => ({ afterClose: undefined as (() => void) | undefined }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Keyboard: { dismiss: vi.fn() },
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Switch: 'Switch',
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  ChevronUp: 'ChevronUp',
-  ClipboardList: 'ClipboardList',
-  FilePenLine: 'FilePenLine',
-  Hand: 'Hand',
-  ShieldAlert: 'ShieldAlert',
-  ShieldCheck: 'ShieldCheck',
-  X: 'X'
-}))
 vi.mock('../components/BottomDrawer', async () => {
   const React = await import('react')
   return {
@@ -66,7 +45,10 @@ vi.mock('../components/ActionSheetModal', async () => {
   }
 })
 
+const reported = { valueSource: 'reported', transport: 'catalog', settable: true } as const
+
 const MODEL_DESCRIPTOR: SessionOptionDescriptor = {
+  ...reported,
   id: 'model',
   label: 'Model',
   category: 'model',
@@ -77,13 +59,11 @@ const MODEL_DESCRIPTOR: SessionOptionDescriptor = {
       { value: 'sonnet', label: 'Sonnet 5' },
       { value: 'opus', label: 'Opus 4.8', description: 'Most capable' }
     ]
-  },
-  valueSource: 'reported',
-  transport: 'catalog',
-  settable: true
+  }
 }
 
 const EFFORT_DESCRIPTOR: SessionOptionDescriptor = {
+  ...reported,
   id: 'effort',
   label: 'Effort',
   category: 'thought_level',
@@ -95,18 +75,31 @@ const EFFORT_DESCRIPTOR: SessionOptionDescriptor = {
       { value: 'high', label: 'High' }
     ]
   },
-  valueSource: 'dispatched',
-  transport: 'catalog',
-  settable: true
+  valueSource: 'dispatched'
 }
 
 const FAST_MODE_DESCRIPTOR: SessionOptionDescriptor = {
+  ...reported,
   id: 'fastMode',
   label: 'Fast mode',
   category: 'mode',
-  kind: { type: 'boolean', currentValue: false },
-  valueSource: 'reported',
-  transport: 'catalog',
+  kind: { type: 'boolean', currentValue: false }
+}
+
+const PERMISSION_DESCRIPTOR: SessionOptionDescriptor = {
+  id: 'permissionMode',
+  label: 'Permissions',
+  category: 'mode',
+  kind: {
+    type: 'select',
+    currentValue: 'ask',
+    choices: [
+      { value: 'ask', label: 'Ask for approval' },
+      { value: 'full-access', label: 'Full access' }
+    ]
+  },
+  valueSource: 'applied',
+  transport: 'agent-session',
   settable: true
 }
 
@@ -139,26 +132,25 @@ const modelDescriptor = (
   }
 })
 
+const TWO_MODELS: [string, string][] = [
+  ['opus', 'Opus 5.5'],
+  ['haiku', 'Haiku 5.5']
+]
+
 const OPUS_AT_MAX = [
-  modelDescriptor('opus', [
-    ['opus', 'Opus 5.5'],
-    ['haiku', 'Haiku 5.5']
-  ]),
+  modelDescriptor('opus', TWO_MODELS),
   effortDescriptor('max', ['low', 'medium', 'high', 'max'])
 ]
 
 const HAIKU_LEVELS = ['low', 'medium', 'high'] as const
 
 const afterModelSwitch = (effort: SessionOptionDescriptor): SessionOptionDescriptor[] => [
-  modelDescriptor('haiku', [
-    ['opus', 'Opus 5.5'],
-    ['haiku', 'Haiku 5.5']
-  ]),
+  modelDescriptor('haiku', TWO_MODELS),
   effort
 ]
 
 describe('MobileNativeChatSessionOptionPickers', () => {
-  let renderer: ReactTestRenderer | null = null
+  let renderer: ReactTestRenderer
   let pushSnapshot: (snapshot: SessionOptionDescriptor[]) => void = () => {}
   const setOption = vi.fn<MobileNativeChatSessionOptionsController['setOption']>()
   const invokeAction = vi.fn<MobileNativeChatSessionOptionsController['invokeAction']>()
@@ -193,50 +185,45 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         onNavigate: (page) => setPresentation((current) => current && { ...current, page })
       })
     }
-    act(() => {
-      renderer = create(createElement(Pickers))
-    })
+    renderer = mountTree(createElement(Pickers))
   }
 
   const pill = (name: string): ReactTestInstance =>
-    renderer!.root.find(
+    renderer.root.find(
       (node) =>
-        node.type === 'Pressable' &&
-        typeof node.props.accessibilityLabel === 'string' &&
-        node.props.accessibilityLabel.startsWith(name)
+        node.type === 'Pressable' && String(node.props.accessibilityLabel ?? '').startsWith(name)
     )
 
-  const drawerTexts = (): string[] =>
-    renderer!.root
-      .findByType('BottomDrawer')
-      .findAll((node) => node.type === 'Text')
-      .flatMap((node) => {
-        const children = node.props.children
-        return typeof children === 'string' ? [children] : []
-      })
+  const sheet = (): ReactTestInstance => renderer.root.findByType('BottomDrawer')
+  const drawers = (): ReactTestInstance[] => renderer.root.findAllByType('BottomDrawer')
+  const stringsIn = (node: ReactTestInstance): string[] =>
+    node
+      .findAll((child) => child.type === 'Text')
+      .flatMap((child) => (typeof child.props.children === 'string' ? [child.props.children] : []))
+  const drawerTexts = (): string[] => stringsIn(sheet())
 
   const rowByText = (text: string): ReactTestInstance => {
     // The sheet's rows only: the pills name the model too.
-    const label = renderer!.root
-      .findByType('BottomDrawer')
-      .findAll((node) => node.type === 'Text')
-      .find((node) => node.props.children === text)
-    if (!label) {
-      throw new Error(`No row labeled ${text}`)
+    let node: ReactTestInstance | null | undefined = sheet()
+      .findAll((child) => child.type === 'Text')
+      .find((child) => child.props.children === text)
+    while (node && node.type !== 'Pressable') {
+      node = node.parent
     }
-    let parent = label.parent
-    while (parent && parent.type !== 'Pressable') {
-      parent = parent.parent
+    if (!node) {
+      throw new Error(`No pressable row labeled ${text}`)
     }
-    if (!parent) {
-      throw new Error(`No pressable row for ${text}`)
-    }
-    return parent
+    return node
   }
 
+  const press = (node: ReactTestInstance) => act(async () => node.props.onPress())
+  const openModel = () => press(pill('Model,'))
+  const openMode = () => press(pill('Mode,'))
+  const pressRow = (text: string) => press(rowByText(text))
+  const closePicker = () => press(renderer.root.findByProps({ accessibilityLabel: 'Close picker' }))
+
   const radioLabels = (): string[] =>
-    renderer!.root
-      .findByType('BottomDrawer')
+    sheet()
       .findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'radio')
       .map((node) => String(node.findAllByType('Text')[0]!.props.children))
 
@@ -246,16 +233,9 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     invokeAction.mockReset()
     invokeAction.mockResolvedValue(true)
   })
-  afterEach(() => {
-    act(() => {
-      renderer?.unmount()
-    })
-    renderer = null
-  })
-
   it('renders nothing without a model or mode descriptor', () => {
     mount([])
-    expect(renderer!.toJSON()).toBeNull()
+    expect(renderer.toJSON()).toBeNull()
   })
 
   it('shows the model and its effort in the model pill', () => {
@@ -266,29 +246,29 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       accessibilityState: { disabled: false }
     })
     expect(
-      renderer!.root.findAll((node) => node.props.accessibilityLabel?.startsWith('Mode,'))
+      renderer.root.findAll((node) => node.props.accessibilityLabel?.startsWith('Mode,'))
     ).toEqual([])
   })
 
   it('lets the pills shrink so a long label never pushes the composer buttons off the row', () => {
     mount([MODEL_DESCRIPTOR, EFFORT_DESCRIPTOR])
     // Style-level only: the test renderer runs no layout.
-    expect(renderer!.root.findAllByType('View')[0]!.props.style).toMatchObject({ flexShrink: 1 })
+    expect(renderer.root.findAllByType('View')[0]!.props.style).toMatchObject({ flexShrink: 1 })
   })
 
   it('opens the model drawer and applies a picked model', async () => {
     mount([MODEL_DESCRIPTOR, EFFORT_DESCRIPTOR])
-    await act(async () => pill('Model,').props.onPress())
-    expect(renderer!.root.findByType('BottomDrawer').props.visible).toBe(true)
-    await act(async () => rowByText('Opus 4.8').props.onPress())
+    await openModel()
+    expect(sheet().props.visible).toBe(true)
+    await pressRow('Opus 4.8')
     expect(setOption).toHaveBeenCalledWith('model', 'opus')
   })
 
   it('picks effort in place with short segment labels', async () => {
     mount([MODEL_DESCRIPTOR, effortDescriptor('high', ['low', 'medium', 'high', 'xhigh'])])
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(pill('XHigh').props.accessibilityRole).toBe('radio')
-    await act(async () => pill('Med').props.onPress())
+    await press(pill('Med'))
     expect(setOption).toHaveBeenCalledWith('effort', 'medium')
   })
 
@@ -297,22 +277,22 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       MODEL_DESCRIPTOR,
       effortDescriptor('low', ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
     ])
-    await act(async () => pill('Model,').props.onPress())
-    await act(async () => rowByText('Max').props.onPress())
+    await openModel()
+    await pressRow('Max')
     expect(setOption).toHaveBeenCalledWith('effort', 'max')
   })
 
   it('flips a yes-or-no option in place', async () => {
     mount([MODEL_DESCRIPTOR, FAST_MODE_DESCRIPTOR])
-    await act(async () => pill('Model,').props.onPress())
-    const toggle = renderer!.root.findByProps({ accessibilityLabel: 'Fast mode' })
+    await openModel()
+    const toggle = renderer.root.findByProps({ accessibilityLabel: 'Fast mode' })
     await act(async () => toggle.props.onValueChange(true))
     expect(setOption).toHaveBeenCalledWith('fastMode', true)
   })
 
   it('announces choice selection and disabled state', async () => {
     mount([MODEL_DESCRIPTOR, EFFORT_DESCRIPTOR])
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(rowByText('Sonnet 5').props).toMatchObject({
       accessibilityRole: 'radio',
       accessibilityState: { checked: true, disabled: false }
@@ -322,8 +302,8 @@ describe('MobileNativeChatSessionOptionPickers', () => {
 
   it('does not dispatch when re-picking the tracked value', async () => {
     mount([MODEL_DESCRIPTOR, EFFORT_DESCRIPTOR])
-    await act(async () => pill('Model,').props.onPress())
-    await act(async () => rowByText('Sonnet 5').props.onPress())
+    await openModel()
+    await pressRow('Sonnet 5')
     expect(setOption).not.toHaveBeenCalled()
   })
 
@@ -339,12 +319,12 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         ['argon', 'Argon 1']
       ])
     ])
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(radioLabels()).not.toContain('Opus 4')
     expect(rowByText('More models (1)').props.accessibilityState).toMatchObject({ expanded: false })
-    await act(async () => rowByText('More models (1)').props.onPress())
+    await pressRow('More models (1)')
     expect(rowByText('Fewer models').props.accessibilityState).toMatchObject({ expanded: true })
-    await act(async () => rowByText('Opus 4').props.onPress())
+    await pressRow('Opus 4')
     expect(setOption).toHaveBeenCalledWith('model', 'opus4')
   })
 
@@ -358,9 +338,9 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         action: { type: 'agent-picker' }
       }
     ])
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(rowByText('Choose in agent picker…').props.accessibilityRole).toBe('button')
-    await act(async () => rowByText('Choose in agent picker…').props.onPress())
+    await pressRow('Choose in agent picker…')
     expect(invokeAction).toHaveBeenCalledWith('model')
   })
 
@@ -375,7 +355,7 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       MODEL_DESCRIPTOR,
       { ...EFFORT_DESCRIPTOR, valueSource: 'dispatched', transport: scenario.transport }
     ])
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(drawerTexts().includes('Sent, not confirmed')).toBe(scenario.caption)
   })
 
@@ -388,7 +368,7 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         disabledReason: 'available-after-session-start' as const
       }
     ])
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(drawerTexts()).toEqual(
       expect.arrayContaining(['Not reported', 'Available once the session starts'])
     )
@@ -398,13 +378,11 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     mount([MODEL_DESCRIPTOR, EFFORT_DESCRIPTOR, PERMISSION_DESCRIPTOR], true)
     expect(pill('Model,').props.accessibilityState).toMatchObject({ disabled: false })
     expect(pill('Mode,').props.accessibilityState).toMatchObject({ disabled: false })
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(rowByText('Opus 4.8').props.accessibilityState?.disabled).toBe(true)
     expect(pill('Low').props.accessibilityState?.disabled).toBe(true)
-    await act(async () =>
-      renderer!.root.findByProps({ accessibilityLabel: 'Close picker' }).props.onPress()
-    )
-    await act(async () => pill('Mode,').props.onPress())
+    await closePicker()
+    await openMode()
     expect(rowByText('Full access').props.accessibilityState?.disabled).toBe(false)
   })
 
@@ -416,37 +394,37 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         disabledReason: 'set-when-session-starts' as const
       }
     ])
-    await act(async () => pill('Mode,').props.onPress())
+    await openMode()
     expect(rowByText('Full access').props.accessibilityState?.disabled).toBe(true)
     expect(drawerTexts()).toContain('Set when the session starts')
-    await act(async () => rowByText('Full access').props.onPress())
+    await pressRow('Full access')
     expect(setOption).not.toHaveBeenCalled()
   })
 
   it('captions an unconfirmed mode under the rows', async () => {
     mount([{ ...PERMISSION_DESCRIPTOR, valueSource: 'dispatched', transport: 'catalog' }])
-    await act(async () => pill('Mode,').props.onPress())
+    await openMode()
     expect(drawerTexts()).toContain('Sent, not confirmed')
   })
 
   it('opens the settings drawer for an effort without a model', async () => {
     mount([EFFORT_DESCRIPTOR])
     expect(pill('Model,').props.accessibilityLabel).toBe('Model, High')
-    await act(async () => pill('Model,').props.onPress())
-    await act(async () => pill('Low').props.onPress())
+    await openModel()
+    await press(pill('Low'))
     expect(setOption).toHaveBeenCalledWith('effort', 'low')
   })
 
   it('shows a Settings pill for extras without a model or effort', async () => {
     mount([FAST_MODE_DESCRIPTOR])
     expect(pill('Model,').props.accessibilityLabel).toBe('Model, Settings')
-    await act(async () => pill('Model,').props.onPress())
-    expect(renderer!.root.findByType('BottomDrawer').props.visible).toBe(true)
+    await openModel()
+    expect(sheet().props.visible).toBe(true)
   })
 
   it('keeps the permission mode out of the model drawer', async () => {
     mount([MODEL_DESCRIPTOR, PERMISSION_DESCRIPTOR])
-    await act(async () => pill('Model,').props.onPress())
+    await openModel()
     expect(drawerTexts()).not.toContain('Ask for approval')
   })
 
@@ -466,16 +444,16 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         accessibilityLabel: `Mode, ${label}`,
         accessibilityState: { disabled: false }
       })
-      expect(renderer!.root.findAllByType('Pressable')).toHaveLength(1)
-      expect(renderer!.root.findByType(icon).props.color).toBe(
+      expect(renderer.root.findAllByType('Pressable')).toHaveLength(1)
+      expect(renderer.root.findByType(icon).props.color).toBe(
         value === 'full-access' ? colors.statusAmber : colors.textSecondary
       )
       setOption.mockImplementation(() => new Promise(() => {}))
-      await act(async () => pill('Mode,').props.onPress())
+      await openMode()
       expect(rowByText(nextLabel).props.accessibilityRole).toBe('radio')
-      await act(async () => rowByText(nextLabel).props.onPress())
+      await pressRow(nextLabel)
       expect(setOption).toHaveBeenCalledWith('permissionMode', nextValue)
-      expect(renderer!.root.findAllByType('BottomDrawer')).toEqual([])
+      expect(drawers()).toEqual([])
     }
   )
 
@@ -485,11 +463,11 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       interactionModeHost: true
     }
     mount(structuredAgentSessionShownSnapshot(state))
-    await act(async () => pill('Build mode').props.onPress())
+    await press(pill('Build mode'))
     act(() =>
       pushSnapshot(structuredAgentSessionShownSnapshot({ ...state, interactionMode: 'plan' }))
     )
-    await act(async () => pill('Plan mode').props.onPress())
+    await press(pill('Plan mode'))
     expect(setOption.mock.calls).toEqual([
       ['interactionMode', 'plan'],
       ['interactionMode', 'default']
@@ -521,11 +499,11 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         }
       }
     ])
-    await act(async () => pill('Mode,').props.onPress())
+    await openMode()
     expect(radioLabels()).toEqual(['Plan', 'Ask for approval', 'Full access'])
-    await act(async () => rowByText('Plan').props.onPress())
+    await pressRow('Plan')
     expect(setOption).toHaveBeenCalledWith('permissionMode', 'plan')
-    expect(renderer!.root.findAllByType('BottomDrawer')).toEqual([])
+    expect(drawers()).toEqual([])
   })
 
   describe('effort carry-over across a model switch', () => {
@@ -542,8 +520,8 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         return true
       })
       mount(OPUS_AT_MAX)
-      await act(async () => pill('Model,').props.onPress())
-      await act(async () => rowByText('Haiku 5.5').props.onPress())
+      await openModel()
+      await pressRow('Haiku 5.5')
     }
 
     it('writes the nearest lower effort after the model and says so', async () => {
@@ -563,17 +541,15 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     it('clears the notice on the next effort pick', async () => {
       await switchToHaiku(effortDescriptor('high', HAIKU_LEVELS, 'dispatched'))
       expect(noticeTexts()).toHaveLength(1)
-      await act(async () => pill('Low').props.onPress())
+      await press(pill('Low'))
       expect(setOption).toHaveBeenLastCalledWith('effort', 'low')
       expect(noticeTexts()).toEqual([])
     })
 
     it('clears the notice when the drawer closes', async () => {
       await switchToHaiku(effortDescriptor('high', HAIKU_LEVELS, 'dispatched'))
-      await act(async () =>
-        renderer!.root.findByProps({ accessibilityLabel: 'Close picker' }).props.onPress()
-      )
-      await act(async () => pill('Model,').props.onPress())
+      await closePicker()
+      await openModel()
       expect(noticeTexts()).toEqual([])
     })
 
@@ -587,11 +563,9 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         return true
       })
       mount(OPUS_AT_MAX)
-      await act(async () => pill('Model,').props.onPress())
-      await act(async () => rowByText('Haiku 5.5').props.onPress())
-      await act(async () =>
-        renderer!.root.findByProps({ accessibilityLabel: 'Close picker' }).props.onPress()
-      )
+      await openModel()
+      await pressRow('Haiku 5.5')
+      await closePicker()
       await act(async () => reportModel())
       expect(setOption.mock.calls).toEqual([
         ['model', 'haiku'],
@@ -603,17 +577,14 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       await switchToHaiku(effortDescriptor('high', HAIKU_LEVELS, 'dispatched'))
       expect(noticeTexts()).toHaveLength(1)
       setOption.mockClear()
-      await act(async () => pill('High').props.onPress())
+      await press(pill('High'))
       expect(setOption).not.toHaveBeenCalled()
       expect(noticeTexts()).toEqual([])
     })
 
     it('shows no notice when the prior effort is still offered', async () => {
       mount([
-        modelDescriptor('opus', [
-          ['opus', 'Opus 5.5'],
-          ['haiku', 'Haiku 5.5']
-        ]),
+        modelDescriptor('opus', TWO_MODELS),
         effortDescriptor('high', ['low', 'medium', 'high', 'max'])
       ])
       setOption.mockImplementation(async (id) => {
@@ -626,8 +597,8 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         )
         return true
       })
-      await act(async () => pill('Model,').props.onPress())
-      await act(async () => rowByText('Haiku 5.5').props.onPress())
+      await openModel()
+      await pressRow('Haiku 5.5')
       expect(setOption).toHaveBeenLastCalledWith('effort', 'high')
       expect(noticeTexts()).toEqual([])
     })
@@ -635,8 +606,8 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     it('drops the carry-over when the model write is refused', async () => {
       setOption.mockResolvedValue(false)
       mount(OPUS_AT_MAX)
-      await act(async () => pill('Model,').props.onPress())
-      await act(async () => rowByText('Haiku 5.5').props.onPress())
+      await openModel()
+      await pressRow('Haiku 5.5')
       expect(setOption.mock.calls).toEqual([['model', 'haiku']])
     })
   })
@@ -686,15 +657,22 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       onOpen,
       switchTo
     })
+    const mountSwitch = (
+      harnessSwitch: MobileNativeChatHarnessSwitch | null = available(),
+      { descriptors = [MODEL_DESCRIPTOR], isWorking = false } = {}
+    ) => mount(descriptors, isWorking, { agentLabel: 'Claude', harnessSwitch })
     const openHarnessPage = async (): Promise<void> => {
-      await act(async () => pill('Model').props.onPress())
-      await act(async () => pill('Engine').props.onPress())
+      await press(pill('Model'))
+      await press(pill('Engine'))
     }
-    const texts = (): string[] =>
-      renderer!.root
-        .findAll((node) => node.type === 'Text')
-        .map((node) => (node.props as { children?: unknown }).children)
-        .filter((child): child is string => typeof child === 'string')
+    /** The engine page of an available switch, with Codex picked. */
+    const pickCodex = async (): Promise<void> => {
+      mountSwitch()
+      await openHarnessPage()
+      await pressRow('Codex')
+    }
+    const busySheet = () => renderer.root.findByType('ActionSheetModal')
+    const texts = (): string[] => stringsIn(renderer.root)
 
     beforeEach(() => {
       switchTo.mockReset()
@@ -709,7 +687,7 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     })
 
     it('titles the harness page with the host and lists each harness with its model', async () => {
-      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      mountSwitch()
       await openHarnessPage()
       expect(texts()).toContain('Switch engine on mac-studio')
       expect(onOpen).toHaveBeenCalledTimes(1)
@@ -723,44 +701,36 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     })
 
     it('disables a harness the host cannot run and says why', async () => {
-      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      mountSwitch()
       await openHarnessPage()
       expect(rowByText('Pi').props.accessibilityState?.disabled).toBe(true)
       expect(rowByText('OMP').props.accessibilityState?.disabled).toBe(true)
       expect(texts()).toContain('Signed out, sign in in Accounts')
       expect(texts()).toContain('Not installed on mac-studio')
-      await act(async () => rowByText('OMP').props.onPress())
+      await pressRow('OMP')
       expect(switchTo).not.toHaveBeenCalled()
     })
 
     it('says so while the roster loads and when it cannot be read', async () => {
-      mount([MODEL_DESCRIPTOR], false, {
-        agentLabel: 'Claude',
-        harnessSwitch: available({ status: 'loading' })
-      })
+      mountSwitch(available({ status: 'loading' }))
       await openHarnessPage()
       expect(texts()).toContain('Loading engines…')
-      act(() => renderer?.unmount())
-      mount([MODEL_DESCRIPTOR], false, {
-        agentLabel: 'Claude',
-        harnessSwitch: available({ status: 'failed' })
-      })
+      act(() => renderer.unmount())
+      mountSwitch(available({ status: 'failed' }))
       await openHarnessPage()
       expect(texts()).toContain("Couldn't read the engines on mac-studio.")
     })
 
     it('switches without interrupting and closes the sheet', async () => {
-      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
-      await openHarnessPage()
-      await act(async () => rowByText('Codex').props.onPress())
+      await pickCodex()
       expect(switchTo).toHaveBeenCalledWith('codex', 'plain')
-      expect(renderer!.root.findAllByType('BottomDrawer')).toEqual([])
+      expect(drawers()).toEqual([])
     })
 
     it('does nothing when the chat is already on the picked harness', async () => {
-      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      mountSwitch()
       await openHarnessPage()
-      await act(async () => rowByText('Claude').props.onPress())
+      await pressRow('Claude')
       expect(switchTo).not.toHaveBeenCalled()
     })
 
@@ -770,19 +740,16 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         title: 'Claude is still working',
         message: 'Stop this turn and switch to Codex?'
       })
-      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
-      await openHarnessPage()
-      await act(async () => rowByText('Codex').props.onPress())
-      const sheet = () => renderer!.root.findByType('ActionSheetModal')
+      await pickCodex()
       // A second native sheet cannot present while the first is still leaving the screen.
-      expect(sheet().props.visible).toBe(false)
+      expect(busySheet().props.visible).toBe(false)
       await act(async () => drawer.afterClose?.())
-      expect(sheet().props).toMatchObject({
+      expect(busySheet().props).toMatchObject({
         visible: true,
         title: 'Claude is still working',
         message: 'Stop this turn and switch to Codex?'
       })
-      const actions = sheet().props.actions as { label: string; onPress: () => void }[]
+      const actions = busySheet().props.actions as { label: string; onPress: () => void }[]
       expect(actions.map((action) => action.label)).toEqual(['Stop and switch', 'Cancel'])
       await act(async () => actions[0]!.onPress())
       expect(switchTo).toHaveBeenLastCalledWith('codex', 'stop-and-switch')
@@ -790,12 +757,10 @@ describe('MobileNativeChatSessionOptionPickers', () => {
 
     it('drops the busy sheet on Cancel without switching again', async () => {
       switchTo.mockResolvedValueOnce({ status: 'busy', title: 'Busy', message: 'Busy' })
-      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
-      await openHarnessPage()
-      await act(async () => rowByText('Codex').props.onPress())
+      await pickCodex()
       await act(async () => drawer.afterClose?.())
-      await act(async () => renderer!.root.findByType('ActionSheetModal').props.onClose())
-      expect(renderer!.root.findByType('ActionSheetModal').props.visible).toBe(false)
+      await act(async () => busySheet().props.onClose())
+      expect(busySheet().props.visible).toBe(false)
       expect(switchTo).toHaveBeenCalledTimes(1)
     })
 
@@ -806,39 +771,34 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       'closes the sheet on a $status answer and leaves its wording to the chat notice',
       async (outcome) => {
         switchTo.mockResolvedValueOnce(outcome)
-        mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
-        await openHarnessPage()
-        await act(async () => rowByText('Codex').props.onPress())
+        await pickCodex()
         await act(async () => drawer.afterClose?.())
-        expect(renderer!.root.findAllByType('BottomDrawer')).toEqual([])
-        expect(renderer!.root.findByType('ActionSheetModal').props.visible).toBe(false)
+        expect(drawers()).toEqual([])
+        expect(busySheet().props.visible).toBe(false)
       }
     )
 
     it('locks the harness rows while the agent works', async () => {
-      mount([MODEL_DESCRIPTOR], true, { agentLabel: 'Claude', harnessSwitch: available() })
+      mountSwitch(available(), { isWorking: true })
       await openHarnessPage()
       expect(rowByText('Codex').props.accessibilityState?.disabled).toBe(true)
-      await act(async () => rowByText('Codex').props.onPress())
+      await pressRow('Codex')
       expect(switchTo).not.toHaveBeenCalled()
     })
 
     it('opens the harness page straight from a pill when the chat has nothing else to pick', async () => {
       mount([], false, { agentLabel: 'OMP', harnessSwitch: available() })
       expect(pill('Model').props.accessibilityLabel).toBe('Model, OMP')
-      await act(async () => pill('Model').props.onPress())
+      await press(pill('Model'))
       expect(texts()).toContain('Switch engine on mac-studio')
     })
 
     it('shows the update note and no harness list on an older host', async () => {
-      mount([MODEL_DESCRIPTOR], false, {
-        agentLabel: 'Claude',
-        harnessSwitch: { kind: 'older-host', hostName: 'mac-studio' }
-      })
-      await act(async () => pill('Model').props.onPress())
+      mountSwitch({ kind: 'older-host', hostName: 'mac-studio' })
+      await press(pill('Model'))
       expect(texts()).toContain('Update Quirky on mac-studio to switch engine in this chat')
       expect(
-        renderer!.root.findAll(
+        renderer.root.findAll(
           (node) =>
             node.type === 'Pressable' &&
             typeof node.props.accessibilityLabel === 'string' &&
@@ -848,26 +808,9 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     })
 
     it('offers neither the page nor the note before the host has answered', async () => {
-      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: null })
-      await act(async () => pill('Model').props.onPress())
+      mountSwitch(null)
+      await press(pill('Model'))
       expect(texts().some((text) => text.includes('Update Quirky'))).toBe(false)
     })
   })
 })
-
-const PERMISSION_DESCRIPTOR: SessionOptionDescriptor = {
-  id: 'permissionMode',
-  label: 'Permissions',
-  category: 'mode',
-  kind: {
-    type: 'select',
-    currentValue: 'ask',
-    choices: [
-      { value: 'ask', label: 'Ask for approval' },
-      { value: 'full-access', label: 'Full access' }
-    ]
-  },
-  valueSource: 'applied',
-  transport: 'agent-session',
-  settable: true
-}

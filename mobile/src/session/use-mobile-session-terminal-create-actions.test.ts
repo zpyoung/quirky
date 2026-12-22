@@ -1,124 +1,70 @@
-import type { PendingSessionSelection } from './pending-session-selection'
-import { createElement } from 'react'
+import { act } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-active-resolution'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse } from '../transport/types'
-import { useMobileSessionTerminalCreateActions } from './use-mobile-session-terminal-create-actions'
+import { describe, expect, it, vi } from 'vitest'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
 import { SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY } from '../../../src/shared/session-tabs-runtime-capabilities'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import type { MobileSessionTab } from './mobile-session-route-types'
+import {
+  createTerminal,
+  mountTerminalCreate,
+  terminalCreateScope,
+  type TerminalCreateScope
+} from './session-terminal-create.test-fixture'
+import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-active-resolution'
+import { useMobileSessionTerminalCreateActions } from './use-mobile-session-terminal-create-actions'
 
-type PlacementTab = { id: string; parentTabId?: string }
-type PlacementUpdater = (previous: PlacementTab[]) => PlacementTab[]
-
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(), setItem: vi.fn() }
-}))
 vi.mock('expo-router', async () => {
   const { useEffect } = await import('react')
   return { useFocusEffect: (callback: () => () => void) => useEffect(callback, [callback]) }
 })
 
-vi.mock('../platform/haptics', () => ({
-  triggerSuccess: vi.fn(),
-  triggerError: vi.fn()
-}))
-
-function noPendingSelection(): { current: PendingSessionSelection | null } {
-  return { current: null }
+const CHAT_TAB: MobileSessionTab = {
+  type: 'agent-session',
+  id: 'chat-tab',
+  title: 'Chat',
+  sessionId: 'chat-1',
+  agent: 'claude',
+  isActive: true
 }
+const SOURCE_FORK = { sourceChatFork: { sessionId: 'chat-1', agent: 'claude' } }
 
-function noCreateLock(): { current: string | null } {
-  return { current: null }
-}
-
-function clientReturning(...responses: unknown[]): RpcClient {
-  let responseIndex = 0
-  return {
-    sendRequest: vi.fn(async () => responses[responseIndex++])
-  } as unknown as RpcClient
-}
-
-function terminalCreateResponse(): RpcResponse {
-  return {
-    id: 'created-terminal',
-    ok: true,
-    result: {
-      tab: {
-        type: 'terminal',
-        id: 'terminal-tab-1',
-        title: 'Codex',
-        terminal: 'terminal-1',
-        isActive: true
-      }
+function terminalCreated(): RpcResponse {
+  return rpcOk({
+    tab: {
+      type: 'terminal',
+      id: 'terminal-tab-1',
+      title: 'Codex',
+      terminal: 'terminal-1',
+      isActive: true
     }
-  }
+  })
 }
 
-function createScope(client: RpcClient) {
-  const sessionTabs: MobileSessionTab[] = []
-  return {
-    nativeChatController: { setTabView: vi.fn() },
-    hostId: 'host-1',
-    worktreeId: 'workspace-1',
-    client,
-    hostCapabilities: [],
-    connState: 'connected',
-    setTerminals: vi.fn(),
-    terminalsRef: { current: [] },
-    setSessionTabs: vi.fn<(updater: PlacementUpdater) => void>(),
-    sessionTabsRef: { current: sessionTabs },
-    defaultTerminalHandlesToLiveInput: vi.fn(),
-    setActiveHandle: vi.fn(),
-    activeSessionTabId: 'existing-tab',
-    activeSessionTabIdRef: { current: 'existing-tab' },
-    setActiveSessionTabId: vi.fn(),
-    setCreating: vi.fn(),
-    creatingTerminalRef: noCreateLock(),
-    creatingBrowser: false,
-    creatingMarkdown: false,
-    setCreateError: vi.fn(),
-    deviceTokenRef: { current: null },
-    initializedHandlesRef: { current: new Set<string>() },
-    activeHandleRef: { current: 'existing-terminal' },
-    activeSessionTabTypeRef: { current: 'terminal' },
-    pendingSelectionRef: noPendingSelection(),
-    scheduleDelayedAction: vi.fn(),
-    showToast: vi.fn(),
-    unsubscribeTerminal: vi.fn(),
-    subscribeToTerminal: vi.fn(),
-    fetchSessionTabs: vi.fn(async () => {})
-  }
+function replyingScope(...replies: RpcResponse[]) {
+  return terminalCreateScope(rpcTestClient(replies))
+}
+
+function forkScope(client = rpcTestClient([terminalCreated()])) {
+  const scope = terminalCreateScope(client, [SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY])
+  scope.sessionTabsRef.current = [CHAT_TAB]
+  return scope
 }
 
 describe('mobile + Codex tab creation routing', () => {
-  let renderer: ReactTestRenderer | undefined
-  afterEach(() => renderer?.unmount())
-
   it('opens a terminal for a bare agent row on a host without agent.launch, never a chat', async () => {
-    const client = clientReturning(terminalCreateResponse())
-    const scope = createScope(client)
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal('codex')
-    })
+    const scope = replyingScope(terminalCreated())
+    await createTerminal(scope, 'codex')
 
-    expect(client.sendRequest).toHaveBeenCalledTimes(1)
-    expect(client.sendRequest).toHaveBeenCalledWith(
+    expect(scope.client.sendRequest).toHaveBeenCalledTimes(1)
+    expect(scope.client.sendRequest).toHaveBeenCalledWith(
       'session.tabs.createTerminal',
       expect.objectContaining({ worktree: 'id:workspace-1', agent: 'codex' })
     )
-    expect(client.sendRequest).not.toHaveBeenCalledWith(
+    expect(scope.client.sendRequest).not.toHaveBeenCalledWith(
       'agentSession.createSupport',
       expect.anything()
     )
@@ -127,225 +73,110 @@ describe('mobile + Codex tab creation routing', () => {
   })
 
   it('keeps prompted Codex launches on the legacy terminal path', async () => {
-    const client = clientReturning(terminalCreateResponse(), {
-      ok: true,
-      result: { send: { accepted: true } }
-    })
-    const scope = createScope(client)
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal('codex', { initialPrompt: 'Inspect this diff' })
-    })
+    const scope = replyingScope(terminalCreated(), rpcOk({ send: { accepted: true } }))
+    await createTerminal(scope, 'codex', { initialPrompt: 'Inspect this diff' })
 
-    expect(client.sendRequest).toHaveBeenCalledWith(
+    expect(scope.client.sendRequest).toHaveBeenCalledWith(
       'session.tabs.createTerminal',
       expect.objectContaining({ agent: 'codex' })
     )
-    expect(client.sendRequest).not.toHaveBeenCalledWith(
+    expect(scope.client.sendRequest).not.toHaveBeenCalledWith(
       'agentSession.createSupport',
       expect.anything()
     )
   })
 
-  // Why: pty exhaustion, a disabled agent and an unresolved worktree owner all arrived as the
-  // same 'Failed to create terminal', leaving the empty session with nothing to act on.
-  it('surfaces the host reason instead of a generic terminal-create error', async () => {
-    const client = clientReturning({
-      ok: false,
-      error: {
-        code: 'runtime_error',
-        message: 'Your system cannot allocate any more pty devices.'
-      }
-    })
-    const scope = createScope(client)
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal()
-    })
-
-    expect(scope.setCreateError).toHaveBeenCalledWith(
+  // The host names the cause (pty exhaustion, disabled agent); a generic message is a dead end.
+  it.each([
+    [
+      'surfaces the host reason instead of a generic terminal-create error',
+      'Your system cannot allocate any more pty devices.',
       'Your system cannot allocate any more pty devices.'
-    )
-  })
+    ],
+    [
+      'falls back to the generic message when the host gives no reason',
+      '',
+      'Failed to create terminal'
+    ]
+  ])('%s', async (_name, hostMessage, shown) => {
+    const scope = replyingScope(rpcFail(hostMessage, 'runtime_error'))
+    await createTerminal(scope)
 
-  it('falls back to the generic message when the host gives no reason', async () => {
-    const client = clientReturning({ ok: false, error: { code: 'runtime_error', message: '' } })
-    const scope = createScope(client)
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal()
-    })
-
-    expect(scope.setCreateError).toHaveBeenCalledWith('Failed to create terminal')
+    expect(scope.setCreateError).toHaveBeenCalledWith(shown)
   })
 })
 
 describe('phone chat CLI fork creation owner', () => {
-  let renderer: ReactTestRenderer | undefined
-  afterEach(() => renderer?.unmount())
-
   it('lands the CLI fork in terminal under a chat default, retaining later user choices', async () => {
     const stored = new Map([['quirky:defaultSessionView', 'chat']])
     vi.mocked(AsyncStorage.getItem).mockImplementation(async (key) => stored.get(key) ?? null)
     vi.mocked(AsyncStorage.setItem).mockImplementation(async (key, value) => {
       stored.set(key, value)
     })
-    const scope = createScope(clientReturning(terminalCreateResponse()))
-    scope.hostCapabilities = [
-      SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY,
-      SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY
-    ]
-    scope.sessionTabsRef.current = [
-      {
-        type: 'agent-session',
-        id: 'chat-tab',
-        title: 'Chat',
-        sessionId: 'chat-1',
-        agent: 'claude',
-        isActive: true
-      }
-    ]
+    const scope = forkScope()
+    scope.hostCapabilities.push(SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY)
     scope.setActiveSessionTabId.mockImplementation((id: string) => {
       scope.activeSessionTabId = id
     })
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    let resolution: ReturnType<typeof useMobileNativeChatActiveResolution> | undefined
-    function Harness() {
-      resolution = useMobileNativeChatActiveResolution({
+    const useForkHarness = () => {
+      const resolution = useMobileNativeChatActiveResolution({
         ...scope,
         activeSessionTab: { type: 'terminal', launchAgent: 'claude' },
         nativeChatTranscriptIsLocalReadable: true
       })
       scope.nativeChatController.setTabView.mockImplementation(resolution.setTabView)
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope carries every member handleCreateTerminal reads; a missing one throws on use.
+      const actions = useMobileSessionTerminalCreateActions(scope as never)
+      return { actions, resolution }
     }
+    let hook = await mountHookAsync(useForkHarness, undefined)
+    expect(hook.current.resolution.showNativeChat).toBe(true)
+
     await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    expect(resolution?.showNativeChat).toBe(true)
-    await act(async () => {
-      await actions?.handleCreateTerminal(undefined, {
-        sourceChatFork: { sessionId: 'chat-1', agent: 'claude' }
-      })
+      await hook.current.actions.handleCreateTerminal(undefined, SOURCE_FORK)
     })
     expect(scope.setActiveSessionTabId).toHaveBeenCalledWith('terminal-tab-1')
     expect(scope.setSessionTabs).not.toHaveBeenCalled()
-    expect(resolution?.showNativeChat).toBe(false)
+    expect(hook.current.resolution.showNativeChat).toBe(false)
+
+    hook.unmount()
+    hook = await mountHookAsync(useForkHarness, undefined)
+    expect(hook.current.resolution.showNativeChat).toBe(false)
     await act(async () => {
-      renderer?.unmount()
-      renderer = create(createElement(Harness))
+      hook.current.resolution.toggleTabChatView('terminal-tab-1')
     })
-    expect(resolution?.showNativeChat).toBe(false)
-    await act(async () => {
-      resolution?.toggleTabChatView('terminal-tab-1')
-    })
-    expect(resolution?.showNativeChat).toBe(true)
-    expect(resolution?.isTabChatView('ordinary-tab')).toBe(true)
+    expect(hook.current.resolution.showNativeChat).toBe(true)
+    expect(hook.current.resolution.isTabChatView('ordinary-tab')).toBe(true)
   })
 
   it('reports a busy create before sending the chat intent', async () => {
-    const scope = createScope(clientReturning())
-    scope.hostCapabilities = [SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY]
-    scope.sessionTabsRef.current = [
-      {
-        type: 'agent-session',
-        id: 'chat-tab',
-        title: 'Chat',
-        sessionId: 'chat-1',
-        agent: 'claude',
-        isActive: true
-      }
-    ]
+    const scope = forkScope(rpcTestClient([]))
     scope.creatingTerminalRef.current = 'other-create'
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    let outcome: string | undefined
-    await act(async () => {
-      outcome = await actions?.handleCreateTerminal(undefined, {
-        sourceChatFork: { sessionId: 'chat-1', agent: 'claude' }
-      })
-    })
-    expect(outcome).toBe('busy')
+
+    expect(await createTerminal(scope, undefined, SOURCE_FORK)).toBe('busy')
     expect(scope.nativeChatController.setTabView).not.toHaveBeenCalled()
     expect(scope.client.sendRequest).not.toHaveBeenCalled()
     expect(scope.showToast).toHaveBeenCalledWith(expect.stringContaining('Another terminal'), 3000)
   })
 
   it('does not apply an old route reply after navigating to another workspace', async () => {
-    let reply: (value: RpcResponse) => void = () => {}
-    const client = clientReturning()
-    vi.mocked(client.sendRequest).mockImplementation(
-      () =>
-        new Promise<RpcResponse>((resolve) => {
-          reply = resolve
-        })
-    )
-    const scope = createScope(client)
-    scope.hostCapabilities = [SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY]
-    scope.sessionTabsRef.current = [
-      {
-        type: 'agent-session',
-        id: 'chat-tab',
-        title: 'Chat',
-        sessionId: 'chat-1',
-        agent: 'claude',
-        isActive: true
-      }
-    ]
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
+    const reply = deferredPromise<RpcResponse>()
+    const scope = forkScope(rpcTestClient(() => reply.promise))
+    const hook = await mountTerminalCreate(scope)
     let pending: Promise<unknown> | undefined
     await act(async () => {
-      pending = actions?.handleCreateTerminal(undefined, {
-        sourceChatFork: { sessionId: 'chat-1', agent: 'claude' }
-      })
+      pending = hook.current.handleCreateTerminal(undefined, SOURCE_FORK)
     })
-    expect(client.sendRequest).toHaveBeenCalledWith(
+    expect(scope.client.sendRequest).toHaveBeenCalledWith(
       'session.tabs.createTerminal',
       expect.objectContaining({ sourceChatFork: { sessionId: 'chat-1' } }),
       { timeoutMs: 120_000 }
     )
     scope.worktreeId = 'workspace-2'
     scope.sessionTabsRef.current = []
+    await hook.rerenderAsync(undefined)
     await act(async () => {
-      renderer?.update(createElement(Harness))
-    })
-    await act(async () => {
-      reply(terminalCreateResponse())
+      reply.resolve(terminalCreated())
       await pending
     })
     expect(scope.nativeChatController.setTabView).not.toHaveBeenCalled()
@@ -357,26 +188,16 @@ describe('phone chat CLI fork creation owner', () => {
 })
 
 describe('optimistic placement of a created tab', () => {
-  let renderer: ReactTestRenderer | undefined
-  afterEach(() => renderer?.unmount())
-
-  async function createTerminal(scope: ReturnType<typeof createScope>) {
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal()
-    })
+  async function createPlaced(capabilities: string[], activeTabId = 'existing-tab') {
+    const scope = terminalCreateScope(rpcTestClient([terminalCreated()]), capabilities)
+    scope.activeSessionTabId = activeTabId
+    await createTerminal(scope)
+    return scope
   }
 
   function tabIdsAfterCreate(
-    scope: ReturnType<typeof createScope>,
-    prior: PlacementTab[]
+    scope: TerminalCreateScope,
+    prior: { id: string; parentTabId?: string }[]
   ): string[] {
     const updater = scope.setSessionTabs.mock.calls.at(-1)?.[0]
     if (!updater) {
@@ -385,14 +206,17 @@ describe('optimistic placement of a created tab', () => {
     return updater(prior).map((tab) => tab.id)
   }
 
-  it('paints the created tab after the anchor it asked the host for, not at the end', async () => {
-    const scope = createScope(clientReturning(terminalCreateResponse()))
-    scope.hostCapabilities = [SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY]
-    await createTerminal(scope)
+  const grouped = [SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY]
 
+  it('paints the created tab after the anchor it asked the host for, not at the end', async () => {
+    const scope = await createPlaced(grouped)
+
+    expect(scope.client.sendRequest).toHaveBeenCalledWith(
+      'session.tabs.createTerminal',
+      expect.objectContaining({ afterTabId: 'existing-tab' })
+    )
     expect(scope.setSessionTabs).toHaveBeenCalled()
-    // The request anchored on the active tab, so the paint must land in the same slot the host
-    // splices into; appending here is what made the tab jump on the next snapshot.
+    // Painting in another slot than the host splices into makes the tab jump on the next snapshot.
     expect(tabIdsAfterCreate(scope, [{ id: 'existing-tab' }, { id: 'trailing-tab' }])).toEqual([
       'existing-tab',
       'terminal-tab-1',
@@ -401,10 +225,7 @@ describe('optimistic placement of a created tab', () => {
   })
 
   it('paints after the active split parent, matching headed host placement', async () => {
-    const scope = createScope(clientReturning(terminalCreateResponse()))
-    scope.hostCapabilities = [SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY]
-    scope.activeSessionTabId = 'existing-tab::left'
-    await createTerminal(scope)
+    const scope = await createPlaced(grouped, 'existing-tab::left')
 
     expect(
       tabIdsAfterCreate(scope, [
@@ -416,9 +237,7 @@ describe('optimistic placement of a created tab', () => {
   })
 
   it('waits for an older host snapshot instead of guessing its placement', async () => {
-    const scope = createScope(clientReturning(terminalCreateResponse()))
-    scope.activeSessionTabId = 'existing-tab::left'
-    await createTerminal(scope)
+    const scope = await createPlaced([], 'existing-tab::left')
 
     expect(scope.setSessionTabs).not.toHaveBeenCalled()
     expect(scope.pendingSelectionRef.current).toEqual({
@@ -429,38 +248,25 @@ describe('optimistic placement of a created tab', () => {
     expect(scope.subscribeToTerminal).toHaveBeenCalledWith('terminal-1')
   })
 
-  it('sends the same anchor it paints with', async () => {
-    const scope = createScope(clientReturning(terminalCreateResponse()))
-    scope.hostCapabilities = [SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY]
-    await createTerminal(scope)
+  it.each([
+    [
+      'appends when the anchor is not in the client list, matching the host fallback',
+      ['unrelated-tab'],
+      ['unrelated-tab', 'terminal-tab-1']
+    ],
+    [
+      'leaves the list alone when the host snapshot already placed the tab',
+      ['existing-tab', 'terminal-tab-1', 'trailing-tab'],
+      ['existing-tab', 'terminal-tab-1', 'trailing-tab']
+    ]
+  ])('%s', async (_name, prior, expected) => {
+    const scope = await createPlaced(grouped)
 
-    expect(scope.client.sendRequest).toHaveBeenCalledWith(
-      'session.tabs.createTerminal',
-      expect.objectContaining({ afterTabId: 'existing-tab' })
-    )
-  })
-
-  it('appends when the anchor is not in the client list, matching the host fallback', async () => {
-    const scope = createScope(clientReturning(terminalCreateResponse()))
-    scope.hostCapabilities = [SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY]
-    await createTerminal(scope)
-
-    expect(tabIdsAfterCreate(scope, [{ id: 'unrelated-tab' }])).toEqual([
-      'unrelated-tab',
-      'terminal-tab-1'
-    ])
-  })
-
-  it('leaves the list alone when the host snapshot already placed the tab', async () => {
-    const scope = createScope(clientReturning(terminalCreateResponse()))
-    scope.hostCapabilities = [SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY]
-    await createTerminal(scope)
-
-    const prior = [{ id: 'existing-tab' }, { id: 'terminal-tab-1' }, { id: 'trailing-tab' }]
-    expect(tabIdsAfterCreate(scope, prior)).toEqual([
-      'existing-tab',
-      'terminal-tab-1',
-      'trailing-tab'
-    ])
+    expect(
+      tabIdsAfterCreate(
+        scope,
+        prior.map((id) => ({ id }))
+      )
+    ).toEqual(expected)
   })
 })

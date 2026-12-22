@@ -31,24 +31,12 @@ describe('nextActivePanel', () => {
 })
 
 describe('resolvePanelAction', () => {
-  it('docks with the opened panel on wide layouts (open)', () => {
-    expect(resolvePanelAction({ canDock: true, tapped: 'files', current: null })).toEqual({
-      kind: 'dock',
-      next: 'files'
-    })
-  })
-
-  it('docks with null on wide layouts when tapping the active panel (close)', () => {
-    expect(resolvePanelAction({ canDock: true, tapped: 'pr', current: 'pr' })).toEqual({
-      kind: 'dock',
-      next: null
-    })
-  })
-
-  it('docks with the new panel on wide layouts (swap)', () => {
-    expect(
-      resolvePanelAction({ canDock: true, tapped: 'sourceControl', current: 'files' })
-    ).toEqual({ kind: 'dock', next: 'sourceControl' })
+  it.each([
+    ['open', 'files', null, 'files'],
+    ['close', 'pr', 'pr', null],
+    ['swap', 'sourceControl', 'files', 'sourceControl']
+  ] as const)('docks on wide layouts (%s)', (_name, tapped, current, next) => {
+    expect(resolvePanelAction({ canDock: true, tapped, current })).toEqual({ kind: 'dock', next })
   })
 
   it('pushes the tapped panel when docking is unavailable regardless of current', () => {
@@ -79,44 +67,26 @@ describe('canDockSessionPanel', () => {
 })
 
 describe('shouldShowSessionHeaderChecksAction', () => {
-  it('shows Checks on git worktree routes once a checks-capable provider is confirmed', () => {
+  it.each([
+    [
+      'shows Checks on git worktree routes once a checks-capable provider is confirmed',
+      false,
+      true,
+      true,
+      true
+    ],
+    // The pr-panel guard would no-op Checks for a provider without hosted checks.
+    ['hides Checks for providers without hosted checks', false, true, false, false],
+    ['hides Checks until the provider probe resolves', false, false, false, false],
+    ['hides Checks on folder workspace session routes', true, true, true, false]
+  ])('%s', (_name, isFolderWorkspaceRoute, repoContextLoaded, hostedChecksSupported, shown) => {
     expect(
       shouldShowSessionHeaderChecksAction({
-        isFolderWorkspaceRoute: false,
-        repoContextLoaded: true,
-        hostedChecksSupported: true
+        isFolderWorkspaceRoute,
+        repoContextLoaded,
+        hostedChecksSupported
       })
-    ).toBe(true)
-  })
-
-  it('hides Checks for providers without hosted checks (pr-panel guard would no-op it)', () => {
-    expect(
-      shouldShowSessionHeaderChecksAction({
-        isFolderWorkspaceRoute: false,
-        repoContextLoaded: true,
-        hostedChecksSupported: false
-      })
-    ).toBe(false)
-  })
-
-  it('hides Checks until the provider probe resolves', () => {
-    expect(
-      shouldShowSessionHeaderChecksAction({
-        isFolderWorkspaceRoute: false,
-        repoContextLoaded: false,
-        hostedChecksSupported: false
-      })
-    ).toBe(false)
-  })
-
-  it('hides Checks on folder workspace session routes', () => {
-    expect(
-      shouldShowSessionHeaderChecksAction({
-        isFolderWorkspaceRoute: true,
-        repoContextLoaded: true,
-        hostedChecksSupported: true
-      })
-    ).toBe(false)
+    ).toBe(shown)
   })
 })
 

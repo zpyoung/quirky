@@ -1,13 +1,8 @@
 import type { OperationMutation } from '../operation-module-loader'
 
-/**
- * One in-memory source edit per adapter family. Each anchor names a real expression in a mounted
- * operation; the recording that owns the family must change visible state when it is applied, which
- * is what proves that family's `state()` projection observes the operation's actual output.
- */
+/** Each edit must change visible state, proving `state()` observes the operation. */
 export const OPERATION_MUTATIONS = {
-  // Drops the delivery-unknown arm of a native-chat send, so an ack lost after the frame was
-  // written reads as a definite rejection and invites the user to send the same message twice.
+  // A lost ack reads as a definite rejection, inviting a duplicate send.
   'native-chat-send-delivery-unknown': {
     file: 'mobile-native-chat-send.ts',
     before: `    return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
@@ -15,9 +10,7 @@ export const OPERATION_MUTATIONS = {
       : 'rejected'`,
     after: `    return isLogicalClientCutoverError(error) ? 'unknown' : 'rejected'`
   },
-  // Re-anchored where the lifecycle migration moved the guard: the hand-rolled generation compare
-  // became the owner's, so the anchor is the owner's compare. The defect it injects — a stale
-  // workspace response poisoning the search cache — is unchanged.
+  // A stale workspace response poisons the search cache.
   race: {
     file: 'generation-scoped-request-owner.ts',
     before: `    if (state.generation !== this.currentGeneration) {
@@ -26,11 +19,7 @@ export const OPERATION_MUTATIONS = {
 `,
     after: ''
   },
-  // Re-anchored where step 7 moved the defence. The b2 seed's defect is a null result envelope
-  // reaching the metadata sheet, and the call-site guard it used to be injected at can no longer
-  // see one: the checked reader refuses the envelope first. So the anchor is the schema, and
-  // loosening it to `z.unknown()` puts the null back on the path to `result.ok` — which is main's
-  // own property-read TypeError, and a different visible error from the reply the reader names.
+  // Lets a null result envelope reach `result.ok`.
   acceptance: {
     file: 'task-project-board-reply-schema.ts',
     before: `export const taskProjectMutationStatusSchema = z.looseObject({
@@ -39,9 +28,7 @@ export const OPERATION_MUTATIONS = {
 })`,
     after: `export const taskProjectMutationStatusSchema = z.unknown()`
   },
-  // Interprets inside the request chain instead of at the declared barrier, so the issue leg
-  // rejects the group early and the sibling comment request is abandoned out of order. Re-anchored
-  // where the operation migration moved the send; the defect it injects is unchanged.
+  // Interprets inside the request chain, abandoning the sibling comment request out of order.
   order: {
     file: 'use-mobile-tasks-item-detail-loading.tsx',
     before: `        linearIssueRead.request(
@@ -66,25 +53,20 @@ export const OPERATION_MUTATIONS = {
             return response
           }),`
   },
-  // Decodes the reply envelope instead of the accepted snapshot, so the Home card publishes nothing
-  // where a host answered.
+  // Decodes the envelope instead of the snapshot, so the Home card publishes nothing.
   'home-accounts-envelope': {
     file: 'mobile-home-host-requests.ts',
     before: 'const snapshot = decodeAccountsSnapshot(accounts.value)',
     after: 'const snapshot = decodeAccountsSnapshot(reply)'
   },
-  // Writes every chunk of an asset at offset 0, so a multi-chunk asset reassembles as its last
-  // chunk over a zero-filled buffer. The length still matches the manifest; only the sha256 check
-  // and the decoded bytes in the projection say the bundle is wrong.
+  // Writes every chunk at offset 0: the length still matches, only the bytes are wrong.
   'mobile-web-bundle-chunk-placement': {
     file: 'mobile-web-bundle-fetch.ts',
     before: 'whole.set(bytes, offset)',
     after: 'whole.set(bytes, 0)'
   },
-  // Puts the workspace catalog's reply back behind an unchecked reader, so a reply carrying neither
-  // rows nor an `unchanged` token reaches `admitWorktreeCatalogResponse` as an invalid admission
-  // instead of being named at the boundary — main's answer, and the one the host screen showed as
-  // an empty host rather than a failure (STA-3123).
+  // Unchecked catalog reader: a reply with neither rows nor `unchanged` shows an empty host, not a
+  // failure.
   'worktree-catalog-unchecked-reader': {
     file: 'worktree-catalog-operations.ts',
     before: "read: rpcResultVariant('worktree-catalog', worktreeCatalogSchema)",
@@ -104,8 +86,7 @@ export const OPERATION_MUTATIONS = {
     before: 'return newTabRepoListRead.interpret(reply) as RepoSummary[]',
     after: 'return (reply as { result?: unknown }).result as RepoSummary[]'
   },
-  // Drops the context reload the workspace switch chains off its send, so the sheet keeps showing
-  // the previous workspace's teams after the host accepted the change.
+  // The sheet keeps the previous workspace's teams after a switch.
   'linear-workspace-context-reload': {
     file: 'mobile-tasks-filter-pickers.tsx',
     before: `          void linearWorkspaceSelect
@@ -135,10 +116,7 @@ export const OPERATION_MUTATIONS = {
     before: 'linearConnected: linear?.connected === true',
     after: 'linearConnected: linear !== null'
   },
-  // Reads the host platform from the wrong field of the host.platform result. Re-anchored where
-  // step 7 moved the read: the hand-rolled `readHostPlatform` became the reply schema's own
-  // projection, so the anchor is that projection. The defect it injects — rows labelled with a
-  // platform the host never reported — is unchanged.
+  // Reads the host platform from the wrong result field.
   'repo-metadata-platform': {
     file: 'host-screen-reply-schema.ts',
     before: `  .looseObject({ platform: salvagedOptional('platform', z.enum(NODE_PLATFORM_NAMES)) })
@@ -155,9 +133,7 @@ export const OPERATION_MUTATIONS = {
     before: '((settingsResult.value ?? {}) as RuntimeTaskSettings)',
     after: '((settingsResponse.result ?? {}) as RuntimeTaskSettings)'
   },
-  // Moves the optimistic preset write behind the guard that only an unusable client takes, so the
-  // preset the screen shows never follows the tap. Anchored above the send so the step-4 migration
-  // of this file does not move it; the projection it proves load-bearing is the same one.
+  // The shown preset no longer follows the tap.
   'task-preferences-optimistic': {
     file: 'use-mobile-tasks-client-settings-actions.tsx',
     before: `      setDefaultGitHubPreset(preset)
@@ -181,10 +157,7 @@ export const OPERATION_MUTATIONS = {
     before: '  value: () => settingsMember(raw),',
     after: '  value: ((settings) => () => settings)(settingsMember(raw)),'
   },
-  // Checks the sibling's refusal before the operation's own, so a correlated refusal reports the
-  // sibling. Invisible to every scenario whose sibling succeeds or rejects at the transport.
-  // Re-anchored where the operation migration moved both reads; the reorder it injects — the
-  // detection refusal deciding the error before the settings read is interpreted — is unchanged.
+  // A correlated refusal reports the sibling's error instead of the operation's own.
   'new-tab-refusal-order': {
     file: 'mobile-new-tab-agent-loader.ts',
     before: `  const readSettings = newTabSettingsRead.interpret(settingsResponse)`,
@@ -201,9 +174,7 @@ export const OPERATION_MUTATIONS = {
       }`,
     after: '      setRuntimeSettings(settingsValue)'
   },
-  // Keeps the composed draft cleared after a send the runtime refused, so the text the user typed
-  // is gone and only a retype recovers it. Anchored on the branch that reads the send verdict, not
-  // on the send, so the step-4 migration of this file does not move it.
+  // A refused send loses the composed draft.
   'terminal-send-refusal-restores-draft': {
     file: 'use-mobile-session-terminal-send-actions.ts',
     before: `      if (!accepted) {
@@ -213,16 +184,13 @@ export const OPERATION_MUTATIONS = {
         restoreRejectedDraft()
       }`
   },
-  // Resolves the connection of whichever repo the host listed first instead of the workspace's own,
-  // so a terminal opens against a different machine than the one the workspace lives on.
+  // Opens the terminal against the first listed repo's machine.
   'worktree-connection-first-repo': {
     file: 'use-mobile-session-accessory-selection.ts',
     before: 'return repos.find((repo) => repo.id === repoId)?.connectionId?.trim() || null',
     after: 'return repos[0]?.connectionId?.trim() || null'
   },
-  // Routes a refused checks reply back through the sidebar's failure classifier, so a checks leg
-  // the reader could not read takes the whole sidebar to `error` and the PR the user opened it for
-  // disappears behind a retry.
+  // A refused checks leg takes the whole sidebar to `error`.
   'pr-sidebar-checks-failure-state': {
     file: 'mobile-pr-sidebar-state.ts',
     before: `      return {
@@ -231,8 +199,7 @@ export const OPERATION_MUTATIONS = {
       }`,
     after: '      return failureState(checksOutcome.error)'
   },
-  // Sends the presence-lock `client` member whether or not this phone holds a device token, so a
-  // tokenless phone claims the floor under an empty id instead of asking for the mode alone.
+  // A tokenless phone claims the floor under an empty id.
   'display-mode-unconditional-client': {
     file: 'use-mobile-session-terminal-stream-display.ts',
     before: `          ...(deviceTokenRef.current
@@ -240,16 +207,13 @@ export const OPERATION_MUTATIONS = {
             : {}),`,
     after: `          client: { id: deviceTokenRef.current, type: 'mobile' as const },`
   },
-  // Forwards the viewport cell on every `auto` toggle, including before any surface has measured
-  // one, so the host is told to drive at a null size rather than at the dims it already stored.
+  // Tells the host to drive at a null size before any surface measured one.
   'display-mode-unmeasured-viewport': {
     file: 'use-mobile-session-terminal-stream-display.ts',
     before: `          ...(viewportRef.current && next === 'auto' ? { viewport: viewportRef.current } : {})`,
     after: `          ...(next === 'auto' ? { viewport: viewportRef.current } : {})`
   },
-  // Puts the active tab on the wire as `null` rather than omitting the member, so a create on a
-  // fresh session or after the last tab closed asks the host to insert after a tab that is not
-  // there. Invisible to any scenario whose session already has an active tab.
+  // Sends `afterTabId: null` instead of omitting it.
   'create-after-tab-id-null': {
     file: 'use-mobile-session-terminal-create-actions.ts',
     before: '      const afterTabId = activeSessionTabId ?? undefined',
@@ -270,26 +234,19 @@ export const OPERATION_MUTATIONS = {
       : {}),
     ...(options?.agentPrompt ? { command: options.agentPrompt } : {}),`
   },
-  // Drops the in-flight guard, so a second tap while the host is still answering opens a second
-  // terminal the user never asked for. Invisible to any scenario that taps once.
+  // A second tap while the host is answering opens a second terminal.
   'create-second-tap-in-flight': {
     file: 'use-mobile-session-terminal-create-actions.ts',
     before: '    if (creatingTerminalRef.current) {',
     after: '    if (false && creatingTerminalRef.current) {'
   },
-  // Lets a refused tab load reject the startup sequence, so neither the terminal load behind it nor
-  // the two refresh timers it arms ever run and the route sits on "Loading terminals" with no
-  // second chance. The activation timer is not among them: it needs `created === '1'`, which the
-  // closing scenario leaves unset, so what kills this mutant is the missing fetches alone.
+  // A refused tab load skips the terminal load and both refresh timers.
   'startup-tab-load-rejects-sequence': {
     file: 'use-mobile-session-startup.ts',
     before: '      await ensureSessionTabs().catch(() => null)',
     after: '      await ensureSessionTabs()'
   },
-  // Accepts a `null` Linear status as the status itself, which is the container requirement the
-  // whole domain rests on: main read `status.connected` off that null and threw the property-read
-  // TypeError the Tasks screen showed as its load error. Only the `result-null` partition of the
-  // matrix can see it, so `family-mutants.test.ts` drives that variant rather than the pilot.
+  // Accepts a `null` Linear status; only the `result-null` matrix partition can see it.
   'linear-status-nullable': {
     file: 'task-list-reply-schema.ts',
     before: `  activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable())
@@ -297,10 +254,7 @@ export const OPERATION_MUTATIONS = {
     after: `  activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable())
 }).nullable()`
   },
-  // Collapses the assignable-user row's explicit `avatarUrl: null` into absence, so a host that
-  // reported "this user has no avatar" becomes indistinguishable from one that does not report
-  // avatars at all, and the picker draws its initials placeholder for both. The null-collapse class
-  // the session domain shipped twice before a review caught it; this anchor keeps it caught.
+  // Collapses an explicit `avatarUrl: null` into absence.
   'assignable-user-avatar-null-collapse': {
     file: 'task-provider-entity-reply-schema.ts',
     before: `  name: prNullableText('name'),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import {
   MobileSessionTabsStreamHealth,
@@ -12,22 +13,6 @@ type TestResult = {
   tabs: string[]
 }
 
-type Deferred<T> = {
-  promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (error: Error) => void
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: Error) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-  return { promise, resolve, reject }
-}
-
 function result(
   snapshotVersion: number,
   type?: TestResult['type'],
@@ -36,40 +21,18 @@ function result(
   return { snapshotVersion, tabs, ...(type ? { type } : {}) }
 }
 
-function success(value: TestResult): RpcResponse {
-  return {
-    id: `list-${value.snapshotVersion}`,
-    ok: true,
-    result: value,
-    _meta: { runtimeId: 'runtime-1' }
-  }
-}
-
-function failure(): RpcResponse {
-  return {
-    id: 'list-failure',
-    ok: false,
-    error: { code: 'unavailable', message: 'try again' },
-    _meta: { runtimeId: 'runtime-1' }
-  }
-}
-
 function makeHarness(options?: {
-  generation?: { current: number }
   apply?: (value: TestResult) => SessionTabsApplyOutcome<string>
   getApplicationRevision?: () => number
 }) {
-  const requests: Deferred<RpcResponse>[] = []
-  const sendRequest = vi.fn(() => {
-    const request = deferred<RpcResponse>()
+  const requests: ReturnType<typeof deferredPromise<RpcResponse>>[] = []
+  const rpc = rpcTestClient(() => {
+    const request = deferredPromise<RpcResponse>()
     requests.push(request)
     return request.promise
   })
-  const generation = options?.generation ?? { current: 1 }
-  const client = {
-    sendRequest,
-    getGeneration: () => generation.current
-  } as unknown as RpcClient
+  const generation = { current: 1 }
+  const client = Object.assign(rpc, { getGeneration: () => generation.current })
   const apply =
     options?.apply ??
     vi.fn((value: TestResult): SessionTabsApplyOutcome<string> => ({
@@ -77,27 +40,31 @@ function makeHarness(options?: {
       effectiveTabs: value.tabs
     }))
   const consumeAccepted = vi.fn()
-  let recoveryNeeded = false
+  const recovery = { needed: false }
   const controller = new MobileSessionTabsStreamHealth<TestResult, string>({
     client,
     scope: 'id:repo::worktree',
     apply,
     consumeAccepted,
-    hasRecoveryNeed: () => recoveryNeeded,
+    hasRecoveryNeed: () => recovery.needed,
     getApplicationRevision: options?.getApplicationRevision
   })
   return {
     apply,
-    client,
     consumeAccepted,
     controller,
     generation,
-    requests,
-    sendRequest,
-    setRecoveryNeeded(value: boolean) {
-      recoveryNeeded = value
-    }
+    recovery,
+    sendRequest: rpc.sendRequest,
+    answer: (index: number, value: TestResult) => requests[index]!.resolve(rpcOk(value)),
+    refuse: (index: number) => requests[index]!.resolve(rpcFail('try again', 'unavailable'))
   }
+}
+
+function activeHarness(options?: Parameters<typeof makeHarness>[0]) {
+  const harness = makeHarness(options)
+  harness.controller.setReconciliationActive(true)
+  return harness
 }
 
 async function settle(): Promise<void> {
@@ -107,8 +74,7 @@ async function settle(): Promise<void> {
 
 describe('MobileSessionTabsStreamHealth', () => {
   it('coalesces a cohort and runs one trailing request for a newer requirement', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
 
     const first = harness.controller.requestReconciliation()
     const shared = harness.controller.requestReconciliation()
@@ -120,12 +86,12 @@ describe('MobileSessionTabsStreamHealth', () => {
       sharedSettled = true
     })
 
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await settle()
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
     expect(sharedSettled).toBe(false)
 
-    harness.requests[1]!.resolve(success(result(2)))
+    harness.answer(1, result(2))
     await first
     expect(sharedSettled).toBe(true)
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
@@ -133,8 +99,7 @@ describe('MobileSessionTabsStreamHealth', () => {
   })
 
   it('coalesces repeated retries and releases the retry cohort after failure', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
 
     const halfOpen = harness.controller.requestReconciliation()
     const retry = harness.controller.retryReconciliation()
@@ -142,22 +107,21 @@ describe('MobileSessionTabsStreamHealth', () => {
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
     expect(repeatedRetry).toBe(retry)
 
-    harness.requests[1]!.resolve(failure())
+    harness.refuse(1)
     await retry
     const nextRetry = harness.controller.retryReconciliation()
     expect(harness.sendRequest).toHaveBeenCalledTimes(3)
     expect(nextRetry).not.toBe(retry)
 
-    harness.requests[2]!.resolve(success(result(3)))
+    harness.answer(2, result(3))
     await nextRetry
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await halfOpen
     expect(harness.apply).toHaveBeenCalledTimes(1)
   })
 
   it('starts distinct pre- and post-snapshot lists and discards the stale barrier', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const subscription = harness.controller.beginSubscription()
 
     const preSnapshot = harness.controller.ensureReconciliation()
@@ -168,11 +132,11 @@ describe('MobileSessionTabsStreamHealth', () => {
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
     expect(harness.controller.isCertified()).toBe(false)
 
-    harness.requests[0]!.resolve(success(result(1, undefined, ['stale-list'])))
+    harness.answer(0, result(1, undefined, ['stale-list']))
     await preSnapshot
     expect(harness.consumeAccepted).toHaveBeenCalledTimes(1)
 
-    harness.requests[1]!.resolve(success(result(2, undefined, ['post-snapshot'])))
+    harness.answer(1, result(2, undefined, ['post-snapshot']))
     await postSnapshot
     expect(harness.controller.isCertified()).toBe(true)
     expect(harness.consumeAccepted).toHaveBeenNthCalledWith(
@@ -184,8 +148,7 @@ describe('MobileSessionTabsStreamHealth', () => {
   })
 
   it('invalidates live state for a same-generation replayed snapshot', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const subscription = harness.controller.beginSubscription()
     subscription.listener(result(1, 'updated'))
     expect(harness.controller.isCertified()).toBe(true)
@@ -194,14 +157,13 @@ describe('MobileSessionTabsStreamHealth', () => {
     expect(harness.controller.isCertified()).toBe(false)
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
 
-    harness.requests[0]!.resolve(success(result(2)))
+    harness.answer(0, result(2))
     await settle()
     expect(harness.controller.isCertified()).toBe(true)
   })
 
   it('requires a pre-snapshot and post-snapshot list after stable generation migration', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const subscription = harness.controller.beginSubscription()
     subscription.listener(result(1, 'updated'))
     expect(harness.controller.isCertified()).toBe(true)
@@ -214,9 +176,9 @@ describe('MobileSessionTabsStreamHealth', () => {
     subscription.listener(result(2, 'snapshot'))
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
 
-    harness.requests[0]!.resolve(success(result(2, undefined, ['generation-pre'])))
+    harness.answer(0, result(2, undefined, ['generation-pre']))
     await preSnapshot
-    harness.requests[1]!.resolve(success(result(2, undefined, ['generation-post'])))
+    harness.answer(1, result(2, undefined, ['generation-post']))
     await settle()
 
     expect(harness.controller.isCertified()).toBe(true)
@@ -229,12 +191,11 @@ describe('MobileSessionTabsStreamHealth', () => {
   })
 
   it('ignores old generation results even before the next polling tick', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const pending = harness.controller.requestReconciliation()
     harness.generation.current = 2
 
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await pending
 
     expect(harness.apply).not.toHaveBeenCalled()
@@ -242,36 +203,34 @@ describe('MobileSessionTabsStreamHealth', () => {
   })
 
   it('keeps a failed requirement pending without an immediate or trailing retry', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const pending = harness.controller.requestReconciliation()
-    harness.requests[0]!.resolve(failure())
+    harness.refuse(0)
     await pending
     await settle()
 
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
     const retry = harness.controller.poll()
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
-    harness.requests[1]!.resolve(success(result(1)))
+    harness.answer(1, result(1))
     await retry
     await settle()
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
   })
 
   it('retries a failed explicit reconciliation even while stream health stays live', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const subscription = harness.controller.beginSubscription()
     subscription.listener(result(1, 'updated'))
 
     const failed = harness.controller.requestReconciliation()
-    harness.requests[0]!.resolve(failure())
+    harness.refuse(0)
     await failed
     const retry = harness.controller.poll()
 
     expect(retry).not.toBeNull()
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
-    harness.requests[1]!.resolve(success(result(1)))
+    harness.answer(1, result(1))
     await retry
     expect(harness.controller.poll()).toBeNull()
   })
@@ -294,12 +253,12 @@ describe('MobileSessionTabsStreamHealth', () => {
 
     expect(controller.isCertified()).toBe(true)
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await raisedRequirement
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
     const retry = controller.poll()
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
-    harness.requests[1]!.resolve(success(result(1)))
+    harness.answer(1, result(1))
     await retry
   })
 
@@ -345,49 +304,46 @@ describe('MobileSessionTabsStreamHealth', () => {
     harness.controller.setReconciliationActive(true)
     const resumed = harness.controller.ensureReconciliation()
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await resumed
   })
 
   it('keeps polling a certified stream while local recovery work remains', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const subscription = harness.controller.beginSubscription()
     subscription.listener(result(1, 'updated'))
-    harness.setRecoveryNeeded(true)
+    harness.recovery.needed = true
 
     const poll = harness.controller.poll()
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await poll
 
-    harness.setRecoveryNeeded(false)
+    harness.recovery.needed = false
     expect(harness.controller.poll()).toBeNull()
   })
 
   it('makes delayed pending-recovery requests no-ops after accepted consumption resolves them', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     expect(await harness.controller.requestPendingRecovery()).toBeUndefined()
     expect(harness.sendRequest).not.toHaveBeenCalled()
 
-    harness.setRecoveryNeeded(true)
+    harness.recovery.needed = true
     const pending = harness.controller.requestPendingRecovery()
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await pending
-    harness.setRecoveryNeeded(false)
+    harness.recovery.needed = false
 
     await harness.controller.requestPendingRecovery()
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
   })
 
   it('ignores list results owned by a disposed route controller', async () => {
-    const harness = makeHarness()
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness()
     const pending = harness.controller.requestReconciliation()
     harness.controller.dispose()
 
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await pending
 
     expect(harness.apply).not.toHaveBeenCalled()
@@ -396,14 +352,11 @@ describe('MobileSessionTabsStreamHealth', () => {
 
   it('discards a list after a newer accepted application outside the controller', async () => {
     let applicationRevision = 0
-    const harness = makeHarness({
-      getApplicationRevision: () => applicationRevision
-    })
-    harness.controller.setReconciliationActive(true)
+    const harness = activeHarness({ getApplicationRevision: () => applicationRevision })
     const pending = harness.controller.requestReconciliation()
 
     applicationRevision += 1
-    harness.requests[0]!.resolve(success(result(1)))
+    harness.answer(0, result(1))
     await pending
 
     expect(harness.apply).not.toHaveBeenCalled()
@@ -411,7 +364,7 @@ describe('MobileSessionTabsStreamHealth', () => {
     expect(harness.sendRequest).toHaveBeenCalledTimes(1)
     const retry = harness.controller.poll()
     expect(harness.sendRequest).toHaveBeenCalledTimes(2)
-    harness.requests[1]!.resolve(success(result(2)))
+    harness.answer(1, result(2))
     await retry
     expect(harness.apply).toHaveBeenCalledTimes(1)
   })

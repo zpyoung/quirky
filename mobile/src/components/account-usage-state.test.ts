@@ -95,29 +95,23 @@ it('renders a provider from a newer host without adding it to Accounts or duplic
   expect(getHomeUsageProviders(decoded)).toMatchObject([{ id: 'new-provider' }])
 })
 
+const usageWindow = (usedPercent: number, resetsAt: number | null = null) => ({
+  usedPercent,
+  windowMinutes: 300,
+  resetsAt,
+  resetDescription: null
+})
+
 describe('hasActiveProviderUsage', () => {
-  it('is false when there are no rate limits at all', () => {
-    expect(hasActiveProviderUsage(null)).toBe(false)
-  })
-
-  it('is true when a session window has data', () => {
-    expect(
-      hasActiveProviderUsage(
-        makeLimits({
-          status: 'ok',
-          session: { usedPercent: 12, windowMinutes: 300, resetsAt: null, resetDescription: null }
-        })
-      )
-    ).toBe(true)
-  })
-
-  it('is true when a successful fetch returned ok even with empty windows', () => {
-    expect(hasActiveProviderUsage(makeLimits({ status: 'ok' }))).toBe(true)
-  })
-
-  it('is false for an unavailable/error provider with no window data (no creds)', () => {
-    expect(hasActiveProviderUsage(makeLimits({ status: 'unavailable' }))).toBe(false)
-    expect(hasActiveProviderUsage(makeLimits({ status: 'error', error: 'nope' }))).toBe(false)
+  it.each([
+    ['there are no rate limits at all', null, false],
+    ['a session window has data', makeLimits({ status: 'ok', session: usageWindow(12) }), true],
+    ['a successful fetch returned ok with empty windows', makeLimits({ status: 'ok' }), true],
+    // No credentials.
+    ['the provider is unavailable', makeLimits({ status: 'unavailable' }), false],
+    ['the provider errored', makeLimits({ status: 'error', error: 'nope' }), false]
+  ])('when %s', (_name, limits, expected) => {
+    expect(hasActiveProviderUsage(limits)).toBe(expected)
   })
 })
 
@@ -136,7 +130,7 @@ describe('hasRenderableUsage', () => {
       codexLimits: makeLimits({
         provider: 'codex',
         status: 'ok',
-        session: { usedPercent: 40, windowMinutes: 300, resetsAt: null, resetDescription: null }
+        session: usageWindow(40)
       })
     })
     expect(hasRenderableUsage(snapshot, 'codex')).toBe(true)
@@ -155,7 +149,7 @@ describe('getInactiveProviderUsage', () => {
   it('returns inactive usage using the runtime rateLimits payload shape', () => {
     const limits = makeLimits({
       status: 'ok',
-      session: { usedPercent: 52, windowMinutes: 300, resetsAt: null, resetDescription: null }
+      session: usageWindow(52)
     })
     const snapshot = makeSnapshot({
       inactiveClaudeAccounts: [
@@ -173,51 +167,27 @@ describe('getWindowResetLabel', () => {
   const hour = 60 * min
   const day = 24 * hour
 
-  function makeWindow(resetsAt: number | null): ProviderRateLimits['session'] {
-    return { usedPercent: 13, windowMinutes: 300, resetsAt, resetDescription: null }
-  }
+  const makeWindow = (resetsAt: number | null) => usageWindow(13, resetsAt)
 
-  it('is null when there are no limits or the window has no reset timestamp', () => {
-    expect(getWindowResetLabel(null, 'session', now)).toBe(null)
-    expect(getWindowResetLabel(makeLimits({ status: 'ok' }), 'session', now)).toBe(null)
-    expect(
-      getWindowResetLabel(makeLimits({ status: 'ok', session: makeWindow(null) }), 'session', now)
-    ).toBe(null)
+  it.each([
+    ['there are no limits', null],
+    ['there is no window', makeLimits({ status: 'ok' })],
+    ['the window has no reset timestamp', makeLimits({ status: 'ok', session: makeWindow(null) })]
+  ])('is null when %s', (_name, limits) => {
+    expect(getWindowResetLabel(limits, 'session', now)).toBe(null)
   })
 
-  it('formats minutes, hours+minutes, and days+hours like the desktop tooltip', () => {
-    expect(
-      getWindowResetLabel(makeLimits({ session: makeWindow(now + 47 * min) }), 'session', now)
-    ).toBe('Resets in 47m')
-    expect(
-      getWindowResetLabel(
-        makeLimits({ session: makeWindow(now + 3 * hour + 54 * min) }),
-        'session',
-        now
-      )
-    ).toBe('Resets in 3h 54m')
-    expect(
-      getWindowResetLabel(
-        makeLimits({ weekly: makeWindow(now + 6 * day + 7 * hour) }),
-        'weekly',
-        now
-      )
-    ).toBe('Resets in 6d 7h')
-  })
-
-  it('formats exact hours and exact days without a zero remainder', () => {
-    expect(
-      getWindowResetLabel(makeLimits({ session: makeWindow(now + 2 * hour) }), 'session', now)
-    ).toBe('Resets in 2h')
-    expect(
-      getWindowResetLabel(makeLimits({ weekly: makeWindow(now + 7 * day) }), 'weekly', now)
-    ).toBe('Resets in 7d')
-  })
-
-  it('reports "Resets now" for a reset timestamp in the past', () => {
-    expect(
-      getWindowResetLabel(makeLimits({ session: makeWindow(now - min) }), 'session', now)
-    ).toBe('Resets now')
+  it.each([
+    ['session', 47 * min, 'Resets in 47m'],
+    ['session', 3 * hour + 54 * min, 'Resets in 3h 54m'],
+    ['weekly', 6 * day + 7 * hour, 'Resets in 6d 7h'],
+    // Exact hours and days drop the zero remainder.
+    ['session', 2 * hour, 'Resets in 2h'],
+    ['weekly', 7 * day, 'Resets in 7d'],
+    ['session', -min, 'Resets now']
+  ] as const)('formats the %s window %i ms out as %s', (window, offset, label) => {
+    const limits = makeLimits({ [window]: makeWindow(now + offset) })
+    expect(getWindowResetLabel(limits, window, now)).toBe(label)
   })
 
   it('reads the requested window only', () => {
@@ -232,7 +202,7 @@ describe('getUsageBarState', () => {
       makeLimits({
         status: 'error',
         error: 'temporarily unavailable',
-        session: { usedPercent: 72, windowMinutes: 300, resetsAt: null, resetDescription: null }
+        session: usageWindow(72)
       }),
       'session'
     )

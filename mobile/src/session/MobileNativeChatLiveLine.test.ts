@@ -11,23 +11,19 @@ vi.mock('react-native', async () => {
     (name: string) =>
     ({ children, ...props }: { children?: ReactNode }): ReactNode =>
       React.createElement(name, props, children)
-  // Counts mounts, so a test can tell the live region was kept rather than replaced.
   const Pressable = ({ children, ...props }: { children?: ReactNode }): ReactNode => {
     React.useEffect(() => {
       pressableMounts.count += 1
     }, [])
     return React.createElement('Pressable', props, children)
   }
-  return {
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     ActivityIndicator: host('ActivityIndicator'),
-    Platform: { OS: 'ios' },
     Pressable,
     Text: host('Text'),
-    View: host('View'),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-  }
+    View: host('View')
+  })
 })
-vi.mock('lucide-react-native', () => ({ ChevronRight: 'ChevronRight' }))
 vi.mock('../components/LoadingSpinner', () => ({ LoadingSpinner: 'LoadingSpinner' }))
 vi.mock('./MobileNativeChatReasoningRow', () => ({
   MobileNativeChatReasoningBody: 'ReasoningBody'

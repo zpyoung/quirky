@@ -53,48 +53,27 @@ describe('structuredAgentSessionHostSupport', () => {
       consult: false
     }
     expect(structuredAgentSessionHostSupport([])).toEqual(none)
-    expect(structuredAgentSessionHostSupport([AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY])).toEqual({
-      ...none,
-      consult: true
-    })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, questionAnswers: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, promptCancel: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, queuedMessages: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, queuedCommands: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, queuedMessageEdit: true })
-    expect(
-      structuredAgentSessionHostSupport([
-        AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY
-      ])
-    ).toEqual({ ...none, queuedMessageImageEdit: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, quietRepeatedStop: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, statusFeed: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, sendOptions: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, conversationStop: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, permissionModes: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, interactionMode: true })
+    for (const [capability, feature] of [
+      [AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY, 'consult'],
+      [AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY, 'questionAnswers'],
+      [AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY, 'promptCancel'],
+      [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY, 'queuedMessages'],
+      [AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY, 'queuedCommands'],
+      [AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY, 'queuedMessageEdit'],
+      [AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY, 'queuedMessageImageEdit'],
+      [AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY, 'quietRepeatedStop'],
+      [AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY, 'statusFeed'],
+      [AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY, 'sendOptions'],
+      [AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY, 'conversationStop'],
+      [AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY, 'permissionModes'],
+      [AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY, 'interactionMode'],
+      [AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY, 'phoneAttachments'],
+      [AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY, 'switchHarness'],
+      [AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY, 'sendSkills'],
+      [AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY, 'sharedSkills']
+    ] as const) {
+      expect(structuredAgentSessionHostSupport([capability])).toEqual({ ...none, [feature]: true })
+    }
     expect(
       structuredAgentSessionHostSupport([
         AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
@@ -109,18 +88,6 @@ describe('structuredAgentSessionHostSupport', () => {
       queuedAgent: true,
       rewindUndo: true
     })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, phoneAttachments: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, switchHarness: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY])
-    ).toEqual({ ...none, sendSkills: true })
-    expect(
-      structuredAgentSessionHostSupport([AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY])
-    ).toEqual({ ...none, sharedSkills: true })
     // A host with the store but from before phones could upload into it offers them nothing.
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY])

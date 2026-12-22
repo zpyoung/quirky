@@ -37,6 +37,43 @@ function pendingFonts() {
   return { fail, finish, loaded, postToHost, scope }
 }
 
+/** Gives the scope an engine and a WebGL atlas, which a late font has to repaint. */
+function withAtlas(scope: ReturnType<typeof pendingFonts>['scope']) {
+  const terminal = terminalDocumentDouble().terminal
+  const refresh = vi.spyOn(terminal, 'refresh')
+  const clearTextureAtlas = vi.fn()
+  scope.term = terminal
+  scope.webglAddon = { dispose() {}, clearTextureAtlas }
+  return { refresh, clearTextureAtlas }
+}
+
+const READY = { type: 'web-ready', cellBox: null }
+
+/** Deferred startup whose readiness post throws, started with a transport to be unwound. */
+function startFailingDocument(message: string) {
+  const fonts = pendingFonts()
+  document.body.innerHTML = TERMINAL_DOCUMENT_MARKUP
+  fonts.scope.postToHost = (posted) => {
+    if (posted.type === 'web-ready') {
+      throw new Error(message)
+    }
+    fonts.postToHost(posted)
+  }
+  const removeTransport = vi.fn()
+  fonts.scope.installHostTransport = () => removeTransport
+  startTerminalDocument(fonts.scope)
+  const expectUnwound = () => {
+    expect(removeTransport).toHaveBeenCalledOnce()
+    expect(fonts.scope.framesStopped).toBe(true)
+    expect(fonts.postToHost).toHaveBeenCalledWith({
+      type: 'error',
+      fatal: true,
+      message: expect.stringContaining(message)
+    })
+  }
+  return { ...fonts, expectUnwound }
+}
+
 describe('the terminal waits for its bundled glyphs', () => {
   it('starts once by the deadline if font loading never settles', async () => {
     vi.useFakeTimers()
@@ -46,7 +83,7 @@ describe('the terminal waits for its bundled glyphs', () => {
     expect(fonts.postToHost).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     await ready
-    expect(fonts.postToHost).toHaveBeenCalledExactlyOnceWith({ type: 'web-ready', cellBox: null })
+    expect(fonts.postToHost).toHaveBeenCalledExactlyOnceWith(READY)
     expect(vi.getTimerCount()).toBe(0)
     stopMessageBridge(fonts.scope)
   })
@@ -54,11 +91,7 @@ describe('the terminal waits for its bundled glyphs', () => {
   it('clears the fallback atlas when a timed-out font arrives without repeating readiness', async () => {
     vi.useFakeTimers()
     const fonts = pendingFonts()
-    const terminal = terminalDocumentDouble().terminal
-    const refresh = vi.spyOn(terminal, 'refresh')
-    const clearTextureAtlas = vi.fn()
-    fonts.scope.term = terminal
-    fonts.scope.webglAddon = { dispose() {}, clearTextureAtlas }
+    const { refresh, clearTextureAtlas } = withAtlas(fonts.scope)
     startMessageBridge(fonts.scope)
     await vi.advanceTimersByTimeAsync(2000)
     expect(fonts.postToHost).toHaveBeenCalledOnce()
@@ -74,11 +107,7 @@ describe('the terminal waits for its bundled glyphs', () => {
   it('cancels the deadline and ignores late font completion after disposal', async () => {
     vi.useFakeTimers()
     const fonts = pendingFonts()
-    const terminal = terminalDocumentDouble().terminal
-    const refresh = vi.spyOn(terminal, 'refresh')
-    const clearTextureAtlas = vi.fn()
-    fonts.scope.term = terminal
-    fonts.scope.webglAddon = { dispose() {}, clearTextureAtlas }
+    const { refresh, clearTextureAtlas } = withAtlas(fonts.scope)
     const ready = startMessageBridge(fonts.scope)
     stopMessageBridge(fonts.scope)
     await ready
@@ -113,32 +142,16 @@ describe('the terminal waits for its bundled glyphs', () => {
     await ready
     expect(vi.getTimerCount()).toBe(0)
     await vi.advanceTimersByTimeAsync(2000)
-    expect(fonts.postToHost).toHaveBeenCalledExactlyOnceWith({ type: 'web-ready', cellBox: null })
+    expect(fonts.postToHost).toHaveBeenCalledExactlyOnceWith(READY)
     stopMessageBridge(fonts.scope)
   })
 
   it('unwinds failed startup reached by the font deadline', async () => {
     vi.useFakeTimers()
-    const fonts = pendingFonts()
-    document.body.innerHTML = TERMINAL_DOCUMENT_MARKUP
-    fonts.scope.postToHost = (message) => {
-      if (message.type === 'web-ready') {
-        throw new Error('timed-out readiness transport failed')
-      }
-      fonts.postToHost(message)
-    }
-    const removeTransport = vi.fn()
-    fonts.scope.installHostTransport = () => removeTransport
-    startTerminalDocument(fonts.scope)
+    const fonts = startFailingDocument('timed-out readiness transport failed')
     await vi.advanceTimersByTimeAsync(2000)
-    expect(removeTransport).toHaveBeenCalledOnce()
-    expect(fonts.scope.framesStopped).toBe(true)
+    fonts.expectUnwound()
     expect(vi.getTimerCount()).toBe(0)
-    expect(fonts.postToHost).toHaveBeenCalledWith({
-      type: 'error',
-      fatal: true,
-      message: expect.stringContaining('timed-out readiness transport failed')
-    })
     fonts.finish()
     await fonts.loaded
     expect(fonts.postToHost).toHaveBeenCalledOnce()
@@ -150,7 +163,7 @@ describe('the terminal waits for its bundled glyphs', () => {
     expect(fonts.postToHost).not.toHaveBeenCalled()
     fonts.finish()
     await fonts.loaded
-    expect(fonts.postToHost).toHaveBeenCalledWith({ type: 'web-ready', cellBox: null })
+    expect(fonts.postToHost).toHaveBeenCalledWith(READY)
     stopMessageBridge(fonts.scope)
   })
 
@@ -159,32 +172,16 @@ describe('the terminal waits for its bundled glyphs', () => {
     startMessageBridge(fonts.scope)
     fonts.fail()
     await fonts.loaded.catch(() => {})
-    expect(fonts.postToHost).toHaveBeenCalledWith({ type: 'web-ready', cellBox: null })
+    expect(fonts.postToHost).toHaveBeenCalledWith(READY)
     stopMessageBridge(fonts.scope)
   })
 
   it('unwinds the document and reports an error if deferred startup fails', async () => {
-    const fonts = pendingFonts()
-    document.body.innerHTML = TERMINAL_DOCUMENT_MARKUP
-    fonts.scope.postToHost = (message) => {
-      if (message.type === 'web-ready') {
-        throw new Error('readiness transport failed')
-      }
-      fonts.postToHost(message)
-    }
-    const removeTransport = vi.fn()
-    fonts.scope.installHostTransport = () => removeTransport
-    startTerminalDocument(fonts.scope)
+    const fonts = startFailingDocument('readiness transport failed')
     fonts.finish()
     await fonts.loaded
     await Promise.resolve()
-    expect(removeTransport).toHaveBeenCalledOnce()
-    expect(fonts.scope.framesStopped).toBe(true)
-    expect(fonts.postToHost).toHaveBeenCalledWith({
-      type: 'error',
-      fatal: true,
-      message: expect.stringContaining('readiness transport failed')
-    })
+    fonts.expectUnwound()
   })
 
   it('does not revive a document stopped during the font load', async () => {

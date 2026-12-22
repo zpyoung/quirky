@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RpcClientStreamRegistry } from './rpc-client-stream-registry'
+import { READY_STREAM_RELEASE_METHODS } from './rpc-client-server-subscription'
 import { encodeTerminalStreamFrame, TerminalStreamOpcode } from './terminal-stream-protocol'
 import type { ConnectionState, RpcResponse } from './types'
 
@@ -50,6 +51,32 @@ function terminalOutput(streamId: number, chunk: string): Uint8Array {
     seq: 1,
     payload: new TextEncoder().encode(chunk)
   })
+}
+
+/** Streams the host names with an id in its `ready` reply. */
+const READY_ID_STREAMS = [
+  ['runtime.clientEvents.subscribe', 'runtime.clientEvents.unsubscribe', null],
+  ['notifications.subscribe', 'notifications.unsubscribe', null],
+  ['accounts.subscribe', 'accounts.unsubscribe', null],
+  ['browser.screencast', 'browser.screencast.unsubscribe', { page: 'page-1' }]
+] as const
+const ALL_HELD_STREAMS = [
+  ...READY_ID_STREAMS,
+  ['session.tabs.subscribe', 'session.tabs.unsubscribe', { worktree: 'wt-1' }]
+] as const
+
+/** The reply that registers the stream on the host, which is what a held unsubscribe waits for. */
+function hostRegistration(method: string, id: string, subscriptionId = `host:${id}`) {
+  return streamingResponse(
+    id,
+    method === 'session.tabs.subscribe'
+      ? { type: 'snapshot', tabs: [] }
+      : { type: 'ready', subscriptionId }
+  )
+}
+
+function paramsOf(sent: SentRequest[], method: string): unknown[] {
+  return sent.filter((request) => request.method === method).map((request) => request.params)
 }
 
 describe('RpcClientStreamRegistry', () => {
@@ -191,13 +218,7 @@ describe('RpcClientStreamRegistry', () => {
     expect(registry.size()).toBe(0)
   })
 
-  it.each([
-    ['browser.screencast', 'browser.screencast.unsubscribe', { page: 'page-1' }],
-    ['runtime.clientEvents.subscribe', 'runtime.clientEvents.unsubscribe', null],
-    ['notifications.subscribe', 'notifications.unsubscribe', null],
-    ['accounts.subscribe', 'accounts.unsubscribe', null],
-    ['session.tabs.subscribe', 'session.tabs.unsubscribe', { worktree: 'wt-1' }]
-  ])(
+  it.each(ALL_HELD_STREAMS)(
     'releases canceled %s callbacks while preserving late host cleanup',
     (method, cleanup, params) => {
       const { registry, sent } = createRegistry()
@@ -209,52 +230,23 @@ describe('RpcClientStreamRegistry', () => {
       }
 
       // Check the actual retaining roots: canceled starts can return without any reply.
-      const registryState: unknown = registry
-      if (
-        typeof registryState !== 'object' ||
-        registryState === null ||
-        !('streams' in registryState)
-      ) {
-        throw new Error('Stream registry has no inspectable retaining map')
-      }
-      const streams = registryState.streams
-      if (!(streams instanceof Map)) {
-        throw new Error('Stream registry has no inspectable retaining map')
-      }
+      const streams = Reflect.get(registry, 'streams')
+      expect(streams).toBeInstanceOf(Map)
       expect(streams.size).toBe(64)
-      for (const entry of streams.values()) {
-        const stream: unknown = entry
-        if (
-          typeof stream !== 'object' ||
-          stream === null ||
-          !('cancelled' in stream) ||
-          !('listener' in stream) ||
-          !('onBinaryFrame' in stream)
-        ) {
-          throw new Error('Stream registry has no inspectable retained callbacks')
-        }
-        expect(stream.cancelled).toBe(true)
-        expect(stream.listener).toBeUndefined()
-        expect(stream.onBinaryFrame).toBeUndefined()
+      for (const stream of streams.values()) {
+        expect(stream).toHaveProperty('cancelled', true)
+        expect(stream).toHaveProperty('listener', undefined)
+        expect(stream).toHaveProperty('onBinaryFrame', undefined)
       }
 
       const requests = [...sent]
       for (const request of requests) {
-        registry.handleResponse(
-          streamingResponse(
-            request.id,
-            method === 'session.tabs.subscribe'
-              ? { type: 'snapshot', tabs: [] }
-              : { type: 'ready', subscriptionId: `host:${request.id}` }
-          )
-        )
+        registry.handleResponse(hostRegistration(method, request.id))
       }
 
       expect(events).toEqual([])
       expect(registry.size()).toBe(0)
-      expect(
-        sent.filter((request) => request.method === cleanup).map((request) => request.params)
-      ).toEqual(
+      expect(paramsOf(sent, cleanup)).toEqual(
         requests.map((request) =>
           method === 'session.tabs.subscribe'
             ? { worktree: 'wt-1', subscriptionId: request.id }
@@ -264,13 +256,7 @@ describe('RpcClientStreamRegistry', () => {
     }
   )
 
-  describe.each([
-    ['browser.screencast', 'browser.screencast.unsubscribe', { page: 'page-1' }],
-    ['runtime.clientEvents.subscribe', 'runtime.clientEvents.unsubscribe', null],
-    ['notifications.subscribe', 'notifications.unsubscribe', null],
-    ['accounts.subscribe', 'accounts.unsubscribe', null],
-    ['session.tabs.subscribe', 'session.tabs.unsubscribe', { worktree: 'wt-1' }]
-  ])('canceled %s delivery', (method, cleanup, params) => {
+  describe.each(ALL_HELD_STREAMS)('canceled %s delivery', (method, cleanup, params) => {
     it('ignores late scrollback and terminal registration while waiting for host cleanup', () => {
       const { registry, sent } = createRegistry()
       const events: unknown[] = []
@@ -290,14 +276,7 @@ describe('RpcClientStreamRegistry', () => {
       expect(registry.size()).toBe(1)
       expect(sent).toHaveLength(1)
 
-      registry.handleResponse(
-        streamingResponse(
-          request.id,
-          method === 'session.tabs.subscribe'
-            ? { type: 'snapshot', tabs: [] }
-            : { type: 'ready', subscriptionId: 'late-host-id' }
-        )
-      )
+      registry.handleResponse(hostRegistration(method, request.id, 'late-host-id'))
       expect(sent[1]).toMatchObject({
         method: cleanup,
         params:
@@ -431,23 +410,14 @@ describe('RpcClientStreamRegistry', () => {
       streamingResponse(replacementId, { type: 'ready', subscriptionId: 'page-2' })
     )
 
-    expect(
-      sent
-        .filter((request) => request.method === 'browser.screencast.unsubscribe')
-        .map((request) => request.params)
-    ).toEqual([{ subscriptionId: 'page-1-new-connection' }])
+    expect(paramsOf(sent, 'browser.screencast.unsubscribe')).toEqual([
+      { subscriptionId: 'page-1-new-connection' }
+    ])
     expect(registry.size()).toBe(1)
   })
 
-  describe.each([
-    ['runtime.clientEvents.subscribe', 'runtime.clientEvents.unsubscribe', null],
-    ['notifications.subscribe', 'notifications.unsubscribe', null],
-    ['accounts.subscribe', 'accounts.unsubscribe', null],
-    ['browser.screencast', 'browser.screencast.unsubscribe', { page: 'page-1' }]
-  ])('%s ready id across a replay', (method, unsubscribeMethod, params) => {
-    function unsubscribes(sent: SentRequest[]): unknown[] {
-      return sent.filter((request) => request.method === unsubscribeMethod).map((r) => r.params)
-    }
+  describe.each(READY_ID_STREAMS)('%s ready id across a replay', (method, cleanup, params) => {
+    const unsubscribes = (sent: SentRequest[]) => paramsOf(sent, cleanup)
 
     function subscribeReady() {
       const harness = createRegistry()
@@ -458,6 +428,14 @@ describe('RpcClientStreamRegistry', () => {
       )
       return { ...harness, dispose, requestId }
     }
+
+    it('names the ready id when disposed after it', () => {
+      const { sent, dispose } = subscribeReady()
+
+      dispose()
+
+      expect(unsubscribes(sent)).toEqual([{ subscriptionId: 'old-connection-id' }])
+    })
 
     it('releases the replayed registration when disposed before its new ready', () => {
       const { registry, sent, dispose, requestId } = subscribeReady()
@@ -515,3 +493,25 @@ describe('RpcClientStreamRegistry', () => {
     })
   })
 })
+
+// Iterates the mapping itself, so a method added to it is held to the same release.
+describe.each([...READY_STREAM_RELEASE_METHODS])(
+  'direct transport releases %s through the ready id',
+  (method, release) => {
+    it('releases once after ready, and once when the dispose beat the ready', () => {
+      for (const disposeFirst of [false, true]) {
+        const { registry, sent } = createRegistry()
+        const dispose = registry.subscribe(method, null, () => {})
+        if (disposeFirst) {
+          dispose()
+        }
+        registry.handleResponse(hostRegistration(method, sent[0]!.id, 'host-id'))
+        dispose()
+
+        expect(sent.slice(1)).toEqual([
+          expect.objectContaining({ method: release, params: { subscriptionId: 'host-id' } })
+        ])
+      }
+    })
+  }
+)

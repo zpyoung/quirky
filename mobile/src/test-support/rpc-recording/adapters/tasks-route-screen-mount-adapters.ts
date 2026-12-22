@@ -8,6 +8,7 @@ import type { OperationExposure, operationModuleLoader } from '../operation-modu
 import type { MountAdapter } from '../recording-scenario'
 import type { RpcClientContextValue } from '../../../transport/rpc-client-context-contract'
 import type { HostStatusGates } from '../../../transport/host-status-gates'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 
@@ -76,18 +77,12 @@ export function tasksRouteScreenMountAdapters(
         return found
       }
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return screen.mount()
-          }
-          if (name === 'unmount') {
-            return screen.unmount()
-          }
-          if (name === 'ensure-repos') {
-            return performHookAction(() => model().repoListEnsureLoaded())
-          }
-          throw new Error(`Unknown tasks route action: ${name}`)
-        },
+        action: actionTable('tasks route action', {
+          mount: () => screen.mount(),
+          remount: () => screen.mount(),
+          unmount: () => screen.unmount(),
+          'ensure-repos': () => performHookAction(() => model().repoListEnsureLoaded())
+        }),
         state: () => {
           const crash = screen.crash()
           if (crash !== null) {
@@ -96,8 +91,7 @@ export function tasksRouteScreenMountAdapters(
           const repos = model().repos
           return {
             crash,
-            // A reply whose result carries no `repos` array is published as it arrived, so the
-            // projection records what the screen holds rather than assuming a list.
+            // A reply without a `repos` array is published as it arrived.
             repos: Array.isArray(repos) ? repos.map((repo) => repo?.id) : repos,
             repoListStatus: model().repoList.state.status,
             repoListError: model().repoList.state.error

@@ -43,51 +43,42 @@ function args(overrides: Partial<MobileSourceControlPrimaryActionArgs> = {}) {
   }
 }
 
-describe('buildMobileSourceControlPrimaryAction', () => {
-  it('selects Stage All for unstaged work and dispatches the stage runner', () => {
-    const h = handlers()
-    const action = buildMobileSourceControlPrimaryAction(
-      args({
-        stageablePaths: ['a.ts'],
-        unstagedCount: 1,
-        handlers: h
-      })
-    )
-    expect(action.label).toBe('Stage All')
-    expect(action.disabled).toBe(false)
-    action.onPress()
-    expect(h.stageAll).toHaveBeenCalledTimes(1)
-  })
+function primaryAction(overrides: Partial<MobileSourceControlPrimaryActionArgs> = {}) {
+  return buildMobileSourceControlPrimaryAction(args(overrides))
+}
 
-  it('selects Commit for staged work with a message and dispatches commit', () => {
+const unpublished = { hasUpstream: false, ahead: 0, behind: 0 }
+
+describe('buildMobileSourceControlPrimaryAction', () => {
+  it.each<[string, Partial<MobileSourceControlPrimaryActionArgs>, string, 'stageAll' | 'commit']>([
+    [
+      'selects Stage All for unstaged work and dispatches the stage runner',
+      { stageablePaths: ['a.ts'], unstagedCount: 1 },
+      'Stage All',
+      'stageAll'
+    ],
+    [
+      'selects Commit for staged work with a message and dispatches commit',
+      { stagedCount: 1, commitMessage: 'Ship it' },
+      'Commit',
+      'commit'
+    ]
+  ])('%s', (_name, overrides, label, runner) => {
     const h = handlers()
-    const action = buildMobileSourceControlPrimaryAction(
-      args({
-        stagedCount: 1,
-        commitMessage: 'Ship it',
-        handlers: h
-      })
-    )
-    expect(action.label).toBe('Commit')
+    const action = primaryAction({ ...overrides, handlers: h })
+    expect(action.label).toBe(label)
     expect(action.disabled).toBe(false)
     action.onPress()
-    expect(h.commit).toHaveBeenCalledTimes(1)
+    expect(h[runner]).toHaveBeenCalledTimes(1)
   })
 
   it('selects Publish Branch only when a current branch exists', () => {
-    expect(
-      buildMobileSourceControlPrimaryAction(
-        args({ status: status({ upstreamStatus: { hasUpstream: false, ahead: 0, behind: 0 } }) })
-      ).label
-    ).toBe('Publish Branch')
-    const detached = buildMobileSourceControlPrimaryAction(
-      args({
-        status: status({
-          branch: undefined,
-          upstreamStatus: { hasUpstream: false, ahead: 0, behind: 0 }
-        })
-      })
+    expect(primaryAction({ status: status({ upstreamStatus: unpublished }) }).label).toBe(
+      'Publish Branch'
     )
+    const detached = primaryAction({
+      status: status({ branch: undefined, upstreamStatus: unpublished })
+    })
     expect(detached.label).toBe('Commit')
     expect(detached.disabled).toBe(true)
   })
@@ -129,29 +120,20 @@ describe('buildMobileSourceControlPrimaryAction', () => {
     ])
   })
 
+  const resolving = {
+    status: status({ conflictOperation: 'merge' }),
+    stagedCount: 1,
+    commitMessage: 'Resolve'
+  }
+
   it('disables the button for unresolved entries even during a conflict operation', () => {
-    const action = buildMobileSourceControlPrimaryAction(
-      args({
-        status: status({ conflictOperation: 'merge' }),
-        hasUnresolvedConflicts: true,
-        stagedCount: 1,
-        commitMessage: 'Resolve'
-      })
-    )
+    const action = primaryAction({ ...resolving, hasUnresolvedConflicts: true })
     expect(action.label).toBe('Commit')
     expect(action.disabled).toBe(true)
     expect(action.accessibilityHint).toBe('Resolve conflicts before committing.')
   })
 
   it('does not block solely because a conflict operation exists without unresolved entries', () => {
-    const action = buildMobileSourceControlPrimaryAction(
-      args({
-        status: status({ conflictOperation: 'merge' }),
-        hasUnresolvedConflicts: false,
-        stagedCount: 1,
-        commitMessage: 'Resolve'
-      })
-    )
-    expect(action.disabled).toBe(false)
+    expect(primaryAction({ ...resolving, hasUnresolvedConflicts: false }).disabled).toBe(false)
   })
 })

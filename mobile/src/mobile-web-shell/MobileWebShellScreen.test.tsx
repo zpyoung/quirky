@@ -54,6 +54,60 @@ import { connectionLogStore } from '../transport/persisted-connection-log-store'
 import type { MobileWebShellSessionState } from './mobile-web-shell-session-contract'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 
+const renderScreen = (state: MobileWebShellSessionState): Promise<ReactTestRenderer> =>
+  mountScreen(MobileWebShellScreen, dependencies, state)
+
+const updateScreen = (tree: ReactTestRenderer, state: MobileWebShellSessionState): Promise<void> =>
+  reRenderScreen(MobileWebShellScreen, dependencies, tree, state)
+
+const view = (tree: ReactTestRenderer) => byName(tree, 'ShellViewProbe')[0]
+
+const byTestID = (tree: ReactTestRenderer, testID: string) =>
+  tree.root.findAll((node) => node.props.testID === testID)
+
+const rootStyle = (tree: ReactTestRenderer): unknown =>
+  tree.root.find((node) => node.props.testID === 'mobile-web-shell-ready').props.style[1]
+
+/** Frames the page sends, delivered in one batch. */
+async function fromPage(tree: ReactTestRenderer, ...frames: Record<string, unknown>[]) {
+  await act(async () => {
+    for (const frame of frames) {
+      view(tree).props.onBridgeMessage({ nativeEvent: { json: clientFrame(frame) } })
+    }
+  })
+}
+
+const PAGE_READY = { type: 'ready' }
+
+/** A ready screen with a client behind the bridge, the only case in which a host is built. */
+async function renderBridged(sessionId = 'session-one') {
+  dependencies.client = createFakeRpcClient()
+  return await renderScreen(readyState(sessionId))
+}
+
+// Read with the page's own reader: a frame this refuses is one the page would refuse too.
+function postedOfType<T extends 'init' | 'back'>(type: T) {
+  return dependencies.posted.flatMap((json) => {
+    const read = readBridgeHostMessage(json)
+    return read.ok && read.message.type === type
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the filter above matched `type`.
+        [read.message as Extract<typeof read.message, { type: T }>]
+      : []
+  })
+}
+
+function dismissControl(tree: ReactTestRenderer): ReactTestInstance | undefined {
+  return byName(tree, 'Pressable').find(
+    (node) => node.props.accessibilityLabel === 'Dismiss notice'
+  )
+}
+
+async function dismissNotice(tree: ReactTestRenderer): Promise<void> {
+  await act(async () => {
+    dismissControl(tree)?.props.onPress()
+  })
+}
+
 const fetching = (receivedBytes: number, totalBytes: number): MobileWebShellSessionState => ({
   kind: 'fetching',
   completedAssets: 0,
@@ -62,18 +116,14 @@ const fetching = (receivedBytes: number, totalBytes: number): MobileWebShellSess
   totalBytes
 })
 
+const progressBar = (tree: ReactTestRenderer) => byTestID(tree, 'mobile-web-shell-progress-bar')
+
 /** The width the bar's fill is given, which is its style's second entry. */
 function fillWidthOf(tree: ReactTestRenderer): unknown {
   const bar = tree.root.find((node) => node.props.testID === 'mobile-web-shell-progress-bar')
   const [fill] = bar.findAll((node) => node !== bar && String(node.type) === 'View')
   return fill.props.style[1].width
 }
-
-const renderScreen = (state: MobileWebShellSessionState): Promise<ReactTestRenderer> =>
-  mountScreen(MobileWebShellScreen, dependencies, state)
-
-const updateScreen = (tree: ReactTestRenderer, state: MobileWebShellSessionState): Promise<void> =>
-  reRenderScreen(MobileWebShellScreen, dependencies, tree, state)
 
 afterEach(harness.unmountRenderedScreens)
 
@@ -112,7 +162,7 @@ describe('the hybrid shell screen', () => {
       retriedOnce: true
     })
     expect(textOf(tree)).toContain('The downloaded app could not be opened.')
-    const retry = tree.root.findAll((node) => node.props.testID === 'mobile-web-shell-retry')
+    const retry = byTestID(tree, 'mobile-web-shell-retry')
     expect(retry).toHaveLength(1)
     await act(async () => {
       retry[0].props.onPress()
@@ -120,24 +170,21 @@ describe('the hybrid shell screen', () => {
     expect(dependencies.retry).toHaveBeenCalledTimes(1)
   })
 
-  it('offers no retry when the device cannot isolate a WebView', async () => {
-    const tree = await renderScreen({
-      kind: 'failed',
-      reason: 'isolation-unavailable',
-      retriedOnce: false
-    })
-    expect(textOf(tree)).toContain("This device's WebView is too old")
-    expect(tree.root.findAll((node) => node.props.testID === 'mobile-web-shell-retry')).toEqual([])
-  })
-
-  it('offers no retry for a status that could not be read, since the gate is settled', async () => {
-    const tree = await renderScreen({
-      kind: 'failed',
-      reason: 'status-unreadable',
-      retriedOnce: false
-    })
-    expect(textOf(tree)).toContain("Could not read this host's status")
-    expect(tree.root.findAll((node) => node.props.testID === 'mobile-web-shell-retry')).toEqual([])
+  it.each([
+    [
+      'offers no retry when the device cannot isolate a WebView',
+      'isolation-unavailable',
+      "This device's WebView is too old"
+    ],
+    [
+      'offers no retry for a status that could not be read, since the gate is settled',
+      'status-unreadable',
+      "Could not read this host's status"
+    ]
+  ] as const)('%s', async (_name, reason, copy) => {
+    const tree = await renderScreen({ kind: 'failed', reason, retriedOnce: false })
+    expect(textOf(tree)).toContain(copy)
+    expect(byTestID(tree, 'mobile-web-shell-retry')).toEqual([])
   })
 
   it('names what is missing when the host is unreachable and nothing is cached', async () => {
@@ -147,16 +194,10 @@ describe('the hybrid shell screen', () => {
   })
 
   it('shows the download as a progress bar with megabytes from the paired host', async () => {
-    const tree = await renderScreen({
-      kind: 'fetching',
-      completedAssets: 0,
-      totalAssets: 128,
-      receivedBytes: 2_020_592,
-      totalBytes: 8_082_368
-    })
+    const tree = await renderScreen(fetching(2_020_592, 8_082_368))
     expect(textOf(tree)).toContain('Downloading the latest app')
     expect(textOf(tree)).toContain('from Host One · 2.0 of 8.1 MB')
-    const bar = tree.root.findAll((node) => node.props.testID === 'mobile-web-shell-progress-bar')
+    const bar = progressBar(tree)
     expect(bar).toHaveLength(1)
     expect(bar[0].props.accessibilityRole).toBe('progressbar')
     expect(bar[0].props.accessibilityValue).toEqual({ min: 0, max: 100, now: 25 })
@@ -184,26 +225,23 @@ describe('the hybrid shell screen', () => {
       receivedBytes: 0,
       totalBytes: 0
     })
-    const bar = tree.root.findAll((node) => node.props.testID === 'mobile-web-shell-progress-bar')
-    expect(bar[0].props.accessibilityValue).toEqual({ min: 0, max: 100, now: 0 })
+    expect(progressBar(tree)[0].props.accessibilityValue).toEqual({ min: 0, max: 100, now: 0 })
     expect(fillWidthOf(tree)).toBe('0%')
     expect(textOf(tree)).toContain('0.0 of 0.0 MB')
   })
 
   it('hands the shell view the generation path and the session id', async () => {
     const tree = await renderScreen(readyState('session-one'))
-    const view = byName(tree, 'ShellViewProbe')[0]
-    expect(view.props.generationDirectory).toBe(DIRECTORY)
-    expect(view.props.sessionId).toBe('session-one')
+    expect(view(tree).props.generationDirectory).toBe(DIRECTORY)
+    expect(view(tree).props.sessionId).toBe('session-one')
   })
 
   it('opens the bridge channel on a ready session and hands it a receiver', async () => {
     const tree = await renderScreen(readyState('session-one'))
-    const view = byName(tree, 'ShellViewProbe')[0]
-    expect(view.props.bridgeEnabled).toBe(true)
+    expect(view(tree).props.bridgeEnabled).toBe(true)
     // Delivered with no client behind it: there is no host to answer, and nothing throws.
     await act(async () => {
-      view.props.onBridgeMessage({ nativeEvent: { json: '{"v":1,"type":"ready"}' } })
+      view(tree).props.onBridgeMessage({ nativeEvent: { json: '{"v":1,"type":"ready"}' } })
     })
   })
 
@@ -219,33 +257,32 @@ describe('the hybrid shell screen', () => {
 
   it('forwards a failure the native view reports and drops a payload it cannot read', async () => {
     const tree = await renderScreen(readyState('session-one'))
-    const view = byName(tree, 'ShellViewProbe')[0]
     await act(async () => {
-      view.props.onLoadState({ nativeEvent: { state: 'ready' } })
-      view.props.onLoadState({ nativeEvent: { state: 'failed', reason: 'invented' } })
-      view.props.onLoadState({ nativeEvent: { state: 'failed', reason: 'render-process-gone' } })
+      view(tree).props.onLoadState({ nativeEvent: { state: 'ready' } })
+      view(tree).props.onLoadState({ nativeEvent: { state: 'failed', reason: 'invented' } })
+      view(tree).props.onLoadState({
+        nativeEvent: { state: 'failed', reason: 'render-process-gone' }
+      })
     })
     expect(dependencies.reportShellFailure.mock.calls).toEqual([['render-process-gone']])
   })
 
   it('starts the wait for the page when the native view says the document finished', async () => {
     const tree = await renderScreen(readyState('session-one'))
-    const view = byName(tree, 'ShellViewProbe')[0]
     await act(async () => {
-      view.props.onLoadState({ nativeEvent: { state: 'loading' } })
-      view.props.onLoadState({ nativeEvent: { state: 'ready' } })
-      view.props.onLoadState({ nativeEvent: { state: 'failed', reason: 'document-load-failed' } })
+      view(tree).props.onLoadState({ nativeEvent: { state: 'loading' } })
+      view(tree).props.onLoadState({ nativeEvent: { state: 'ready' } })
+      view(tree).props.onLoadState({
+        nativeEvent: { state: 'failed', reason: 'document-load-failed' }
+      })
     })
-    // Once, for the one finished document, and never for the failure: a view that reported a
-    // failure has nothing left to wait for.
     expect(dependencies.reportDocumentLoaded).toHaveBeenCalledTimes(1)
-    // The document that started is what drops the previous one's paint, so it is reported too.
+    // The document that started is what drops the previous one's paint.
     expect(dependencies.reportDocumentStarted).toHaveBeenCalledTimes(1)
   })
 
   it('fails the session when this host could not be read from the app store', async () => {
-    // Without this the session stays `ready` with the view un-hidden, no host behind it, and the
-    // page re-posting `ready` on its backoff for as long as the screen is open.
+    // Otherwise the page re-posts `ready` to a view with no host behind it for as long as it shows.
     dependencies.snapshotUnreadable = true
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const logged = () => connectionLogStore.get('host-1').map((entry) => entry.message)
@@ -258,30 +295,12 @@ describe('the hybrid shell screen', () => {
   })
 
   it('re-reads the app store on every ask, so the next init is not the first one again', async () => {
-    dependencies.client = createFakeRpcClient()
-    const tree = await renderScreen(readyState('session-one'))
-    const view = byName(tree, 'ShellViewProbe')[0]
-    await act(async () => {
-      view.props.onBridgeMessage({ nativeEvent: { json: clientFrame({ type: 'ready' }) } })
-      view.props.onBridgeMessage({ nativeEvent: { json: clientFrame({ type: 'ready' }) } })
-    })
-    // A document that reloads inside one mount asks again; a refresh per ask is what lets a key
-    // the app changed meanwhile reach the `init` after it.
+    await fromPage(await renderBridged(), PAGE_READY, PAGE_READY)
     expect(dependencies.storageRefreshes).toBe(2)
   })
 
-  /**
-   * One screen whose route this case moves, and every frame that went out for it.
-   *
-   * The shell tracks nothing about delivery (ruling 34): what a case can see here is what reached
-   * the wire, and the request a frame carried is spent by the page, not by this screen.
-   */
-  async function renderForRoute(params: Record<string, string>): Promise<{
-    tree: ReactTestRenderer
-    initRoutes: () => (Record<string, string> | undefined)[]
-    move: (next: Record<string, string>) => Promise<void>
-    ready: () => Promise<void>
-  }> {
+  /** One screen whose route the case moves, and the route params of every init that went out. */
+  async function renderForRoute(params: Record<string, string>) {
     const element = (next: Record<string, string>) =>
       createElement(MobileWebShellScreen, {
         hostId: 'host-1',
@@ -298,36 +317,16 @@ describe('the hybrid shell screen', () => {
     }
     trackRenderedScreen(tree)
     return {
-      tree,
-      // Read with the page's own reader rather than parsed loose: a frame this refuses is one the
-      // page would have refused too, and a case counting inits must not count one of those.
-      initRoutes: () =>
-        dependencies.posted
-          .map((json) => readBridgeHostMessage(json))
-          .flatMap((read) => (read.ok && read.message.type === 'init' ? [read.message] : []))
-          .map((frame) => frame.route?.params),
-      move: async (next) => {
+      initRoutes: () => postedOfType('init').map((frame) => frame.route?.params),
+      move: async (next: Record<string, string>) => {
         await act(async () => {
           tree.update(element(next))
         })
       },
-      ready: async () => {
-        await act(async () => {
-          byName(tree, 'ShellViewProbe')[0]?.props.onBridgeMessage({
-            nativeEvent: { json: clientFrame({ type: 'ready' }) }
-          })
-        })
-      }
+      ready: () => fromPage(tree, PAGE_READY)
     }
   }
 
-  /**
-   * A route that moved under a screen that stayed mounted (ruling 33.1, as ruling 34 leaves it).
-   *
-   * One frame per move and none for a render that moved nothing. Whether it arrived is not asked
-   * here and is not asked anywhere: the page's next `ready` is answered with the route the shell
-   * holds then, which is the whole repair path.
-   */
   it('posts one init for a route that moved, and none for a render that moved nothing', async () => {
     dependencies.client = createFakeRpcClient()
     const page = await renderForRoute({ paneKey: '' })
@@ -346,7 +345,6 @@ describe('the hybrid shell screen', () => {
     const page = await renderForRoute({ paneKey: '' })
     await page.ready()
     await page.move({ paneKey: 'pane-1' })
-    // Both frames were refused by the view, and nothing here is holding either of them.
     expect(dependencies.posted).toHaveLength(2)
     dependencies.postFails = false
     await page.ready()
@@ -355,93 +353,48 @@ describe('the hybrid shell screen', () => {
   })
 
   it('ends that wait on the page asking for a session', async () => {
-    dependencies.client = createFakeRpcClient()
-    const tree = await renderScreen(readyState('session-one'))
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
-    })
+    await fromPage(await renderBridged(), PAGE_READY)
     expect(dependencies.reportPageReady).toHaveBeenCalled()
   })
 
-  /**
-   * The host is rebuilt when the client under it changes, and the page is never told: the session
-   * id does not move, so it neither handshakes again nor hears that the shell was replaced. The
-   * screen hands over what its reducer already knows about the session rather than the bridge
-   * remembering it for the life of one mount.
-   */
+  // A host rebuilt under a new client takes the handshake from the reducer; the page never re-asks.
   it('serves a page whose session handshook before this host was built', async () => {
     const client = createFakeRpcClient()
     dependencies.client = client
     dependencies.pageReady = true
     const tree = await renderScreen(readyState('session-one'))
-    // No `ready` first, which is exactly what a page that was never told cannot send.
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: {
-          json: clientFrame({ type: 'request', id: bridgeId(1), method: 'status.get' })
-        }
-      })
-    })
+    await fromPage(tree, { type: 'request', id: bridgeId(1), method: 'status.get' })
     expect(client.requests.map((request) => request.method)).toEqual(['status.get'])
   })
 
   it('fails the session on a page fault, so a blank page becomes the failure screen', async () => {
-    dependencies.client = createFakeRpcClient()
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const tree = await renderScreen(readyState('session-one'))
-    await act(async () => {
-      // The page asks for its session first, which is what earns it the `fault` grant: a host that
-      // has told a page nothing refuses the name.
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: {
-          json: clientFrame({
-            type: 'notify',
-            name: BRIDGE_FAULT_GRANT,
-            error: { category: 'Error', message: 'the route threw', isRpcDeliveryUnknown: false }
-          })
-        }
-      })
+    // The `ready` first is what earns the page the `fault` grant.
+    await fromPage(await renderBridged(), PAGE_READY, {
+      type: 'notify',
+      name: BRIDGE_FAULT_GRANT,
+      error: { category: 'Error', message: 'the route threw', isRpcDeliveryUnknown: false }
     })
     expect(dependencies.reportShellFailure.mock.calls).toEqual([['document-load-failed']])
     warned.mockRestore()
-    // The reducer's answer to that reason, rendered: this is what the page's blank turns into.
-    expect(
-      textOf(
-        await renderScreen({ kind: 'failed', reason: 'document-load-failed', retriedOnce: true })
-      )
-    ).toContain('The downloaded app could not be opened.')
+    const failed = await renderScreen({
+      kind: 'failed',
+      reason: 'document-load-failed',
+      retriedOnce: true
+    })
+    expect(textOf(failed)).toContain('The downloaded app could not be opened.')
   })
 
   it('reports a URL nothing on this phone could open, which is the dead tap that survives', async () => {
-    dependencies.client = createFakeRpcClient()
     const failure = new Error('no activity found')
-    // A fresh rejection per call, not one built here: `mockReturnValue(Promise.reject(...))` builds
-    // it now and nothing attaches a handler until the frame arrives, which is an unhandled
-    // rejection in the window between.
+    // A rejection built per call, so none sits unhandled before the frame arrives.
     dependencies.openUrl.mockImplementation(() => Promise.reject(failure))
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const tree = await renderScreen(readyState('session-one'))
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: {
-          json: clientFrame({
-            type: 'notify',
-            name: 'externalLink',
-            url: 'mailto:someone@example.com'
-          })
-        }
-      })
+    await fromPage(await renderBridged(), PAGE_READY, {
+      type: 'notify',
+      name: 'externalLink',
+      url: 'mailto:someone@example.com'
     })
-    // Nothing crosses back for a notify, so silence here is the one dead tap this verb does not
-    // rule out: the page was told the frame left and the phone opened nothing.
     expect(warned.mock.calls).toContainEqual([
       '[web-shell] could not open a URL for the page',
       { url: 'mailto:someone@example.com', error: failure }
@@ -450,37 +403,19 @@ describe('the hybrid shell screen', () => {
   })
 
   it('pops its own stack when the page hands its back button over', async () => {
-    dependencies.client = createFakeRpcClient()
-    const tree = await renderScreen(readyState('session-one'))
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'notify', name: BRIDGE_NAVIGATE_BACK_NOTIFY }) }
-      })
+    await fromPage(await renderBridged(), PAGE_READY, {
+      type: 'notify',
+      name: BRIDGE_NAVIGATE_BACK_NOTIFY
     })
     expect(dependencies.back).toHaveBeenCalledTimes(1)
     expect(dependencies.push).not.toHaveBeenCalled()
   })
 
-  /**
-   * The screen's end of the Back lane. `Platform.OS` is pinned to `ios` for this file, so what is
-   * readable here is the swipe the shell takes away; which key each platform uses is
-   * `use-shell-page-back.test.tsx`.
-   */
   it('carries the page taking the device Back key up to the session', async () => {
-    dependencies.client = createFakeRpcClient()
-    const tree = await renderScreen(readyState('session-one'))
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: {
-          json: clientFrame({ type: 'notify', name: BRIDGE_BACK_CLAIM_NOTIFY, claimed: true })
-        }
-      })
+    await fromPage(await renderBridged(), PAGE_READY, {
+      type: 'notify',
+      name: BRIDGE_BACK_CLAIM_NOTIFY,
+      claimed: true
     })
     expect(dependencies.reportPageBackClaim).toHaveBeenCalledWith(true)
   })
@@ -497,20 +432,14 @@ describe('the hybrid shell screen', () => {
   })
 
   it('pops nothing when this page is the first screen on the stack, rather than dismissing it', async () => {
-    dependencies.client = createFakeRpcClient()
     dependencies.canGoBack = false
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const tree = await renderScreen(readyState('session-one'))
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
-      byName(tree, 'ShellViewProbe')[0].props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'notify', name: BRIDGE_NAVIGATE_BACK_NOTIFY }) }
-      })
+    await fromPage(await renderBridged(), PAGE_READY, {
+      type: 'notify',
+      name: BRIDGE_NAVIGATE_BACK_NOTIFY
     })
     expect(dependencies.back).not.toHaveBeenCalled()
-    // The page is told nothing either way, so the log is the only thing a dead Back button leaves.
+    // The page is told nothing either way, so the log is all a dead Back button leaves.
     expect(warned.mock.calls).toContainEqual([
       '[web-shell-bridge] did not pop the stack for a page going back',
       { why: 'nothing-to-pop' }
@@ -519,8 +448,7 @@ describe('the hybrid shell screen', () => {
   })
 
   it('shows a build id prefix and never the whole one, the cache path, or the host id', async () => {
-    const tree = await renderScreen(readyState('session-one'))
-    const text = textOf(tree)
+    const text = textOf(await renderScreen(readyState('session-one')))
     expect(text).toContain(BUILD_ID.slice(0, 12))
     expect(text).toContain('4096 B')
     expect(text).toContain('811 ms')
@@ -549,25 +477,18 @@ describe('the dropped-frame count on the dev facts line', () => {
     image: new Uint8Array(500_000)
   }
 
-  async function openBinaryStream(tree: ReactTestRenderer): Promise<void> {
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0]?.props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
+  async function renderScreencast(): Promise<ReactTestRenderer> {
+    dependencies.routeGrants = ['navigate', 'screencastBinary']
+    const tree = await renderBridged()
+    await fromPage(tree, PAGE_READY)
+    await fromPage(tree, {
+      type: 'subscribe',
+      id: 'a'.repeat(22),
+      method: 'browser.screencast',
+      params: {},
+      wantsBinary: true
     })
-    await act(async () => {
-      byName(tree, 'ShellViewProbe')[0]?.props.onBridgeMessage({
-        nativeEvent: {
-          json: clientFrame({
-            type: 'subscribe',
-            id: 'a'.repeat(22),
-            method: 'browser.screencast',
-            params: {},
-            wantsBinary: true
-          })
-        }
-      })
-    })
+    return tree
   }
 
   async function drop(times: number): Promise<void> {
@@ -586,28 +507,18 @@ describe('the dropped-frame count on the dev facts line', () => {
   }
 
   it('shows the running total and resets it when the host is rebuilt', async () => {
-    dependencies.client = createFakeRpcClient()
-    dependencies.routeGrants = ['navigate', 'screencastBinary']
-    const tree = await renderScreen(readyState('session-one'))
-    await openBinaryStream(tree)
+    const tree = await renderScreencast()
     await drop(2)
     expect(devFactsText(tree)).toContain('2 frames dropped')
     await updateScreen(tree, readyState('session-two'))
     expect(devFactsText(tree)).not.toContain('dropped')
   })
 
-  /**
-   * The line renders null outside a development build, so state behind it is a re-render of the
-   * whole screen for a fact nobody can see — at up to ten a second on a page the desktop cannot
-   * compress. Counted rather than reasoned about.
-   */
+  // The line renders null in production, so state behind it would re-render the screen for nothing.
   it('renders the screen not once more per dropped frame in a production build', async () => {
     Object.assign(globalThis, { __DEV__: false })
     try {
-      dependencies.client = createFakeRpcClient()
-      dependencies.routeGrants = ['navigate', 'screencastBinary']
-      const tree = await renderScreen(readyState('session-one'))
-      await openBinaryStream(tree)
+      const tree = await renderScreencast()
       expect(devFactsText(tree)).toBeNull()
       const before = dependencies.viewRenders
       await drop(5)
@@ -619,23 +530,14 @@ describe('the dropped-frame count on the dev facts line', () => {
   })
 })
 
-/**
- * An update the session refused, over a workspace the session opened anyway.
- *
- * The decision is the reducer's; what this pins is that the screen keeps the two apart — the
- * refusal is a line above the page, so a dismissed notice leaves the same document mounted rather
- * than reloading it, and the copy claims only what happened.
- */
 describe('a refused update is said beside the page, not in front of it', () => {
-  function dismissControl(tree: ReactTestRenderer): ReactTestInstance | undefined {
-    return byName(tree, 'Pressable').find(
-      (node) => node.props.accessibilityLabel === 'Dismiss notice'
-    )
+  async function renderRefused() {
+    dependencies.updateNotice = 'update-failed'
+    return await renderScreen(readyState('session-one'))
   }
 
   it('serves the page and says the update did not happen, promising no retry', async () => {
-    dependencies.updateNotice = 'update-failed'
-    const tree = await renderScreen(readyState('session-one'))
+    const tree = await renderRefused()
     expect(byName(tree, 'ShellViewProbe')).toHaveLength(1)
     const text = textOf(tree)
     expect(text).toContain("Couldn't download the latest app from this host")
@@ -644,10 +546,7 @@ describe('a refused update is said beside the page, not in front of it', () => {
   })
 
   it('carries the notice to a reader who never arrives at the top of the page', async () => {
-    // The banner is inserted into a screen already on screen. Assertive because the shell passes
-    // the failure tone: what it reports is an update that did not happen.
-    dependencies.updateNotice = 'update-failed'
-    const tree = await renderScreen(readyState('session-one'))
+    const tree = await renderRefused()
     const alert = byName(tree, 'View').find((node) => node.props.accessibilityRole === 'alert')
     expect(alert).toBeDefined()
     expect(alert?.props.accessibilityLiveRegion).toBe('assertive')
@@ -660,47 +559,34 @@ describe('a refused update is said beside the page, not in front of it', () => {
   })
 
   it('keeps the same document mounted when the notice is dismissed', async () => {
-    dependencies.updateNotice = 'update-failed'
-    const tree = await renderScreen(readyState('session-one'))
+    const tree = await renderRefused()
     dependencies.lifecycle.length = 0
-    await act(async () => {
-      dismissControl(tree)?.props.onPress()
-    })
+    await dismissNotice(tree)
     expect(dismissControl(tree)).toBeUndefined()
     expect(textOf(tree)).not.toContain("Couldn't update")
-    // The page is the point: a notice that reloaded the workspace to get out of the way would
-    // cost the user exactly what the fallback was for.
     expect(byName(tree, 'ShellViewProbe')).toHaveLength(1)
     expect(dependencies.lifecycle).toEqual([])
   })
 
   it('shows a later refusal rather than staying dismissed for the rest of the host', async () => {
-    dependencies.updateNotice = 'update-failed'
-    const tree = await renderScreen(readyState('session-one'))
-    await act(async () => {
-      dismissControl(tree)?.props.onPress()
-    })
-    // The next flow refused too, and opened its own fallback: a new document, so the tap on the
-    // one before it is not an answer about this one.
+    const tree = await renderRefused()
+    await dismissNotice(tree)
     await updateScreen(tree, readyState('session-two'))
     expect(dismissControl(tree)).toBeDefined()
   })
 })
 
-/**
- * What is on screen between the generation being mounted and the page having a frame.
- *
- * Before this the answer was nothing: the shell tore its own frame down at `ready` and the WebView
- * draws nothing until its document paints, so the surface behind it was the whole picture for the
- * length of the page's boot — measured at 1.42 s on a cached generation.
- */
 describe('the frame under a page that has not painted', () => {
-  it('keeps the shell frame over a mounted view, with the view underneath it', async () => {
+  const cover = (tree: ReactTestRenderer) => byTestID(tree, 'mobile-web-shell-cover')
+
+  async function renderUnpainted(sessionId = 'session-a') {
     dependencies.pageFrame = 'unpainted'
-    const tree = await renderScreen(readyState('session-a'))
-    expect(
-      tree.root.findAll((node) => node.props.testID === 'mobile-web-shell-cover')
-    ).toHaveLength(1)
+    return await renderScreen(readyState(sessionId))
+  }
+
+  it('keeps the shell frame over a mounted view, with the view underneath it', async () => {
+    const tree = await renderUnpainted()
+    expect(cover(tree)).toHaveLength(1)
     // Over, not instead of: the document is loading the whole time the cover is up.
     expect(byName(tree, 'ShellViewProbe')).toHaveLength(1)
     expect(textOf(tree)).toContain('Opening workspace')
@@ -711,59 +597,129 @@ describe('the frame under a page that has not painted', () => {
     expect(textOf(opening)).toContain('Opening workspace')
     dependencies.pageFrame = 'unpainted'
     await updateScreen(opening, readyState('session-a'))
-    // The frame does not change when the state does, which is what makes the handover invisible.
     expect(textOf(opening)).toContain('Opening workspace')
   })
 
   it('takes the frame down once the page reports one of its own', async () => {
-    dependencies.pageFrame = 'unpainted'
-    const tree = await renderScreen(readyState('session-a'))
+    const tree = await renderUnpainted()
     dependencies.pageFrame = 'painted'
     await updateScreen(tree, readyState('session-a'))
-    expect(tree.root.findAll((node) => node.props.testID === 'mobile-web-shell-cover')).toEqual([])
+    expect(cover(tree)).toEqual([])
   })
 
   it('covers the same box the view gets, which the keyboard does not shorten', async () => {
-    // Both are children of the padded root: the view is `flex: 1` and the cover is an absolute
-    // fill, so Yoga lays each of them out against the same content box, and the cover cannot leave
-    // a gap the view fills. The keyboard covers that box rather than taking a strip off it.
-    dependencies.pageFrame = 'unpainted'
-    const tree = await renderScreen(readyState('session-keyboard-cover'))
-    const root = tree.root.find((node) => node.props.testID === 'mobile-web-shell-ready')
+    const tree = await renderUnpainted('session-keyboard-cover')
     await act(async () => {
       dependencies.keyboardListeners.get('keyboardWillShow')?.({ endCoordinates: { height: 336 } })
     })
-    expect(root.props.style[1]).toEqual({ paddingTop: 0 })
-    const cover = tree.root.find((node) => node.props.testID === 'mobile-web-shell-cover')
-    expect(cover.props.style[0]).toMatchObject({
+    expect(rootStyle(tree)).toEqual({ paddingTop: 0 })
+    expect(cover(tree)).toHaveLength(1)
+    expect(cover(tree)[0].props.style[0]).toMatchObject({
       position: 'absolute',
       top: 0,
       left: 0,
       right: 0,
       bottom: 0
     })
-    // Both sit directly in that root with no box in between, so neither carries a padding of its
-    // own for the two to disagree about.
-    expect(hostParentOf(cover)).toBe('mobile-web-shell-ready')
-    expect(hostParentOf(byName(tree, 'ShellViewProbe')[0])).toBe('mobile-web-shell-ready')
+    // Both sit directly in the root, so neither has a padding of its own to disagree about.
+    expect(hostParentOf(cover(tree)[0])).toBe('mobile-web-shell-ready')
+    expect(hostParentOf(view(tree))).toBe('mobile-web-shell-ready')
   })
 
   it('hands the page report to the session', async () => {
     dependencies.pageFrame = 'unpainted'
-    dependencies.client = createFakeRpcClient()
-    const tree = await renderScreen(readyState('session-a'))
-    const probe = byName(tree, 'ShellViewProbe')[0]
-    await act(async () => {
-      probe.props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'ready' }) }
-      })
-    })
+    const tree = await renderBridged('session-a')
+    await fromPage(tree, PAGE_READY)
     expect(dependencies.reportPageReady).toHaveBeenCalledTimes(1)
-    await act(async () => {
-      probe.props.onBridgeMessage({
-        nativeEvent: { json: clientFrame({ type: 'notify', name: BRIDGE_PAGE_PAINTED }) }
-      })
-    })
+    await fromPage(tree, { type: 'notify', name: BRIDGE_PAGE_PAINTED })
     expect(dependencies.reportPagePainted).toHaveBeenCalledTimes(1)
   })
+})
+
+it('leaves Back to the native screen after handoff and resumes the page claim on return', async () => {
+  dependencies.platform = 'android'
+  dependencies.client = createFakeRpcClient()
+  const state = readyState('host-area-session')
+  const tree = await renderScreen(state)
+  await fromPage(tree, PAGE_READY)
+  await fromPage(tree, { type: 'notify', name: BRIDGE_BACK_CLAIM_NOTIFY, claimed: true })
+  expect(dependencies.reportPageBackClaim).toHaveBeenCalledWith(true)
+  dependencies.backClaimed = true
+  await updateScreen(tree, state)
+
+  const handler = dependencies.backHandlers.get('hardwareBackPress')
+  if (!handler) {
+    throw new Error('Claimed page has no Back handler')
+  }
+  expect(handler()).toBe(true)
+  expect(postedOfType('back')).toHaveLength(1)
+
+  await fromPage(tree, { type: 'notify', name: 'navigate', href: '/terminal-settings' })
+  expect(dependencies.push).toHaveBeenCalledWith('/terminal-settings')
+  dependencies.screenFocused = false
+  expect(handler()).toBe(false)
+  expect(postedOfType('back')).toHaveLength(1)
+
+  dependencies.screenFocused = true
+  expect(handler()).toBe(true)
+  expect(postedOfType('back')).toHaveLength(2)
+})
+
+// Every page gets the whole window and pads for the bars and keyboard itself, from `init`.
+describe('the insets a page is handed', () => {
+  const WINDOW = { top: 44, right: 0, bottom: 8, left: 0 }
+
+  async function openPage(sessionId: string) {
+    const tree = await renderBridged(sessionId)
+    await fromPage(tree, PAGE_READY)
+    return tree
+  }
+
+  const initInsets = () => postedOfType('init').map((frame) => frame.safeAreaInsets ?? null)
+
+  it('draws the view edge-to-edge and hands the page the insets it now sits under', async () => {
+    const tree = await openPage('session-owned')
+    expect(rootStyle(tree)).toEqual({ paddingTop: 0 })
+    expect(initInsets()).toEqual([WINDOW])
+  })
+
+  it('gives the status bar strip to the update banner while it shows', async () => {
+    dependencies.updateNotice = 'update-failed'
+    const tree = await openPage('session-owned-banner')
+    expect(rootStyle(tree)).toEqual({ paddingTop: 44 })
+    expect(initInsets()).toEqual([{ ...WINDOW, top: 0 }])
+    expect(dismissControl(tree)).toBeDefined()
+    await dismissNotice(tree)
+    expect(rootStyle(tree)).toEqual({ paddingTop: 0 })
+    expect(initInsets()).toEqual([{ ...WINDOW, top: 0 }, WINDOW])
+  })
+
+  it.each(['ios', 'android'] as const)(
+    'never shortens the view, and publishes show, a height change and hide (%s)',
+    async (platform) => {
+      dependencies.platform = platform
+      const tree = await openPage(`session-overlay-${platform}`)
+      const phase = platform === 'ios' ? 'Will' : 'Did'
+      // Pixel_API_37: 312 up, 346 with the suggestion strip, then closed.
+      for (const height of [312, 346, 0]) {
+        await act(async () => {
+          const name = `keyboard${phase}${height > 0 ? 'Show' : 'Hide'}`
+          dependencies.keyboardListeners.get(name)?.({ endCoordinates: { height } })
+        })
+        expect(rootStyle(tree)).toEqual({ paddingTop: 0 })
+      }
+      // The bottom inset stays the window's.
+      expect(
+        postedOfType('init').map((frame) => ({
+          keyboard: frame.keyboardInset ?? 0,
+          insets: frame.safeAreaInsets
+        }))
+      ).toEqual([
+        { keyboard: 0, insets: WINDOW },
+        { keyboard: 312, insets: WINDOW },
+        { keyboard: 346, insets: WINDOW },
+        { keyboard: 0, insets: WINDOW }
+      ])
+    }
+  )
 })

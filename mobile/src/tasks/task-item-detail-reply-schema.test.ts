@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { z } from 'zod'
 import {
   githubAssignableUsersSchema,
   githubRepoLabelsSchema,
@@ -10,18 +9,7 @@ import {
   linearTeamStatesSchema,
   linearTeamsSchema
 } from './task-item-detail-reply-schema'
-
-function reads<T>(schema: z.ZodType<T, unknown>, value: unknown): T {
-  const parsed = schema.safeParse(value)
-  if (!parsed.success) {
-    throw new Error(`expected a readable reply: ${parsed.error.message}`)
-  }
-  return parsed.data
-}
-
-function refuses(schema: z.ZodType<unknown, unknown>, value: unknown): boolean {
-  return !schema.safeParse(value).success
-}
+import { reads, refuses } from './reply-schema-parse.test-fixture'
 
 const LINEAR_ISSUE = {
   id: 'issue-2',

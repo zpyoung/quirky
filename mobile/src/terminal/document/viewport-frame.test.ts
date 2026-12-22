@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startTerminalDocument, stopTerminalDocument } from './create-terminal-document'
 import { createTerminalDocumentScope, type TerminalDocumentScope } from './document-scope'
 import type { TerminalDocumentHost, TerminalViewportChange } from './document-host-seams'
-import { terminalDocumentDouble } from './document-terminal-double.test-support'
+import { nextFrame, scaledCell, terminalGridDouble } from './document-terminal-double.test-support'
 import { handleMsg } from './host-message-router'
 import { viewportToMouseReportCell } from './mouse-report-cell'
 import { handleDragMove } from './selection-overlay'
@@ -15,31 +15,10 @@ import { computeFitScale } from './viewport-transform'
 const HEADER = 82
 const CELL = { width: 7.5, height: 15 }
 
-/** A scope with a laid-out 55x40 grid, hosted however the case says. */
+/** A scope with a laid-out 55x40 grid whose cells scale with the font, hosted as the case says. */
 function scopeWithGrid(host: TerminalDocumentHost = {}): TerminalDocumentScope {
   const scope = createTerminalDocumentScope(host)
-  const terminal = terminalDocumentDouble().terminal
-  // Cells scale with the font as xterm's do, so a text-scale change moves the fit.
-  const cell = () => {
-    const k = terminal.options.fontSize / 13
-    return { width: CELL.width * k, height: CELL.height * k }
-  }
-  const grid = Object.assign(terminal, {
-    cols: 55,
-    rows: 40,
-    _core: {
-      _renderService: {
-        get dimensions() {
-          return { css: { cell: cell() } }
-        }
-      }
-    }
-  })
-  grid.resize = (cols: number, rows: number) => {
-    grid.cols = cols
-    grid.rows = rows
-  }
-  scope.term = grid
+  scope.term = terminalGridDouble({ cols: 55, rows: 40 }, scaledCell(CELL))
   return scope
 }
 
@@ -67,9 +46,6 @@ function startedWithGrid(host: TerminalDocumentHost): TerminalDocumentScope {
   handleMsg(scope, { type: 'init', cols: 55, rows: 40, initialData: '', preserveScroll: false })
   return scope
 }
-
-/** One frame after everything already queued: happy-dom runs frames in order. */
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 /** Frame by frame until the document has done what the case waits on; init chains a few. */
 async function framesUntil(done: () => boolean, { required = true } = {}) {

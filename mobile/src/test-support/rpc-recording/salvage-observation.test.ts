@@ -6,9 +6,7 @@ import { operationModuleLoader } from './operation-module-loader'
 const root = resolve(import.meta.dirname, '../../../..')
 
 /**
- * The observation fires on no golden in the corpus — every checked read in all 727 decodes its
- * reply whole — so this is what pins it. Without it a refactor could stop reporting salvaged reads
- * and every golden would still compare clean, the same reason `unhandled-recording.test.ts` exists.
+ * Pins the observation itself: if salvage reporting stopped, goldens with no drop would still pass.
  */
 describe('salvaged reads', () => {
   it('records what a real reply schema dropped, and nothing when it dropped nothing', () => {
@@ -22,8 +20,7 @@ describe('salvaged reads', () => {
     const observed: { name: string; value: unknown }[] = []
     bindSalvageObserver((name, value) => observed.push({ name, value }))
     try {
-      // `branch` is a salvaged optional and the second entry has no `path`: one member and one row
-      // leave the payload, and the reply still decodes.
+      // One malformed member and one malformed row, and the reply still decodes.
       classifyRpcReply(gitStatusHostPayloadRead.operation, {
         ok: true,
         result: {

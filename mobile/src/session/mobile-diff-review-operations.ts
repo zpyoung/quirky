@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import type { RpcCompatibleReader } from '../transport/rpc-operation-contract'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { MobileGitBranchCompareResult } from '../source-control/mobile-branch-compare'
@@ -22,15 +22,11 @@ import {
  * because the screen has nothing to render without it. Both bind the same
  * `gitStatusProjectionReader`; only what a refusal means differs.
  */
-export const branchContextStatusRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.branch-context-status-or-skip',
-    method: 'git.status',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: gitStatusProjectionReader
-  })
-)
+export const branchContextStatusRead = rpcResultOrSkip({
+  name: 'git.branch-context-status-or-skip',
+  method: 'git.status',
+  read: gitStatusProjectionReader
+})
 
 const branchCompareProjectionReader: RpcCompatibleReader<
   unknown,
@@ -46,26 +42,18 @@ const branchCompareProjectionReader: RpcCompatibleReader<
  * refusal to report a failed compare rather than rendering a partial one. Sharing the verbatim
  * reader would hand them a payload they would then have to re-parse.
  */
-export const reviewBranchCompareRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.review-branch-compare',
-    method: 'git.branchCompare',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: branchCompareProjectionReader
-  })
-)
+export const reviewBranchCompareRead = rpcResultOrThrowMessage({
+  name: 'git.review-branch-compare',
+  method: 'git.branchCompare',
+  read: branchCompareProjectionReader
+})
 
 /** The same projection, read where a refused compare only costs the head-SHA fallback. */
-export const branchContextCompareRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.branch-context-compare-or-skip',
-    method: 'git.branchCompare',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: branchCompareProjectionReader
-  })
-)
+export const branchContextCompareRead = rpcResultOrSkip({
+  name: 'git.branch-context-compare-or-skip',
+  method: 'git.branchCompare',
+  read: branchCompareProjectionReader
+})
 
 /**
  * worktree.show, second reader on the method. `worktreeSummaryRead` projects `{ baseRef, linkedPR }`
@@ -74,15 +62,11 @@ export const branchContextCompareRead = bindDeferredRpcOperation(
  * summary while the screen asks for the notes — which is why neither can be widened into the other
  * without changing what the other sees.
  */
-export const reviewWorktreeMetadataRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.review-metadata',
-    method: 'worktree.show',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('review-worktree-metadata', reviewWorktreeMetadataSchema)
-  })
-)
+export const reviewWorktreeMetadataRead = rpcResultOrThrowMessage({
+  name: 'worktree.review-metadata',
+  method: 'worktree.show',
+  read: rpcResultVariant('review-worktree-metadata', reviewWorktreeMetadataSchema)
+})
 
 const reviewDiffReader = rpcResultVariant('review-file-diff', reviewGitDiffSchema)
 
@@ -92,15 +76,11 @@ const reviewDiffReader = rpcResultVariant('review-file-diff', reviewGitDiffSchem
  * interprets — the same raw-refusal read `use-mobile-source-control-loaders.ts` makes for the
  * mobile-git capability gap.
  */
-export const reviewFileDiffRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.review-file-diff',
-    method: 'git.diff',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: reviewDiffReader
-  })
-)
+export const reviewFileDiffRead = rpcResultOrThrowMessage({
+  name: 'git.review-file-diff',
+  method: 'git.diff',
+  read: reviewDiffReader
+})
 
 /**
  * The committed-range equivalent, second reader on git.branchDiff. `gitBranchDiffRead` hands the
@@ -108,22 +88,14 @@ export const reviewFileDiffRead = bindDeferredRpcOperation(
  * text/binary/too-large discrimination, and a reply that matches none of the three has to refuse
  * so the screen names the failure instead of rendering an empty file.
  */
-export const reviewBranchFileDiffRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.review-branch-file-diff',
-    method: 'git.branchDiff',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: reviewDiffReader
-  })
-)
+export const reviewBranchFileDiffRead = rpcResultOrThrowMessage({
+  name: 'git.review-branch-file-diff',
+  method: 'git.branchDiff',
+  read: reviewDiffReader
+})
 
-export const reviewCommitFileDiffRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.review-commit-file-diff',
-    method: 'git.commitDiff',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: reviewDiffReader
-  })
-)
+export const reviewCommitFileDiffRead = rpcResultOrThrowMessage({
+  name: 'git.review-commit-file-diff',
+  method: 'git.commitDiff',
+  read: reviewDiffReader
+})

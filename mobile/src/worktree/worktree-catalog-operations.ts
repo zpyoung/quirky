@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { retiredWorktreeNamesSchema, worktreeCatalogSchema } from './worktree-catalog-reply-schema'
 
@@ -12,27 +12,19 @@ import { retiredWorktreeNamesSchema, worktreeCatalogSchema } from './worktree-ca
  * the snapshot client admits one the card never sees — and the skip is what carries an absent or
  * null result to each caller's own failure path instead of to a property read on it.
  */
-export const worktreeCatalogRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.catalog-or-skip',
-    method: 'worktree.ps',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worktree-catalog', worktreeCatalogSchema)
-  })
-)
+export const worktreeCatalogRead = rpcResultOrSkip({
+  name: 'worktree.catalog-or-skip',
+  method: 'worktree.ps',
+  read: rpcResultVariant('worktree-catalog', worktreeCatalogSchema)
+})
 
 /**
  * Names already spent in one repo. The payload is unchecked because the call site projects it
  * through `readRetiredNameRegistryForRepo`, which reads a refusal as an empty registry — the
  * behaviour a skip preserves, and not the same thing as the failure a rejection means here.
  */
-export const retiredWorktreeNamesRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.retired-names-or-skip',
-    method: 'worktree.listRetiredNames',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('retired-names', retiredWorktreeNamesSchema)
-  })
-)
+export const retiredWorktreeNamesRead = rpcResultOrSkip({
+  name: 'worktree.retired-names-or-skip',
+  method: 'worktree.listRetiredNames',
+  read: rpcResultVariant('retired-names', retiredWorktreeNamesSchema)
+})

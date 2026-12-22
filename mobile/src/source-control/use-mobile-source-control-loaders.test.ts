@@ -1,8 +1,9 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { describe, expect, it, vi } from 'vitest'
 import type { View } from 'react-native'
 import { createFakeRpcClient } from '../mobile-web-shell/bridge-host-test-fakes'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState, RpcResponse } from '../transport/types'
 import { useMobileSourceControlLoaders } from './use-mobile-source-control-loaders'
@@ -12,52 +13,28 @@ vi.mock('expo-router', async () => {
   return { useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]) }
 })
 
-// The screen-state module these loaders share with the panel pulls the icon set in; none of it is
-// reachable from a hook that renders nothing.
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: vi.fn(),
-  ArrowDownUp: vi.fn(),
-  ArrowUp: vi.fn(),
-  Check: vi.fn(),
-  CloudUpload: vi.fn(),
-  GitBranch: vi.fn(),
-  GitPullRequestArrow: vi.fn(),
-  History: vi.fn(),
-  RefreshCw: vi.fn()
-}))
-
-/**
- * What the branch-compare leg now rests on and nothing else held: the owner's commit verdict is the
- * only thing that decides which of two overlapping compares reaches the screen, the render-phase
- * `reset()` is the only thing that retires a compare when the route identity moves, and the owner's
- * currency probe is the only thing that keeps a superseded attempt off the wire. All three are
- * written as explicit settlement orders rather than timers, so each case states its schedule.
- */
+// Overlapping compares are written as explicit settlement orders, so each case states its schedule.
 
 const WORKTREE = 'repo42::/p'
 const IDENTITY = `host-1:${WORKTREE}`
 
 type PendingCall = { method: string; params: unknown; settle: (reply: RpcResponse) => void }
 
-function success(result: unknown): RpcResponse {
-  return { id: 'call', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
-}
-
-const STATUS_REPLY = success({
+const STATUS_REPLY = rpcOk({
   branch: 'feature',
   head: 'head-oid',
   entries: [{ path: 'src/app.ts', status: 'modified', area: 'unstaged', added: 4, removed: 1 }],
   upstreamStatus: { hasUpstream: true, ahead: 1, behind: 0, upstreamName: 'origin/feature' }
 })
 
-const REPO_LIST_REPLY = success({ repos: [] })
+const REPO_LIST_REPLY = rpcOk({ repos: [] })
 
 function worktreeReply(baseRef: string): RpcResponse {
-  return success({ worktree: { baseRef } })
+  return rpcOk({ worktree: { baseRef } })
 }
 
 function compareReply(baseRef: string): RpcResponse {
-  return success({
+  return rpcOk({
     summary: {
       baseRef,
       baseOid: 'base-oid',
@@ -72,12 +49,10 @@ function compareReply(baseRef: string): RpcResponse {
 }
 
 function fakeClient(calls: PendingCall[]): RpcClient {
-  const sendRequest = (method: string, params?: unknown): Promise<RpcResponse> =>
-    new Promise<RpcResponse>((resolve) => {
-      calls.push({ method, params, settle: resolve })
-    })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these loaders reach `sendRequest` and nothing else on the client; the owner's scope holds the instance by identity without calling it.
-  return { sendRequest } as RpcClient
+  return rpcTestClient(
+    (method, params) =>
+      new Promise<RpcResponse>((resolve) => calls.push({ method, params, settle: resolve }))
+  )
 }
 
 /** Settles the oldest unanswered call for `method`, which is what orders one attempt against another. */
@@ -129,175 +104,128 @@ const IGNORE_ACTION_ERROR = (): void => {}
 const ROOT_NODE = {} as View
 
 describe('useMobileSourceControlLoaders branch compare', () => {
-  let renderer: ReactTestRenderer | null = null
+  type Route = { identityKey: string; worktreeId: string }
+  const route: Route = { identityKey: IDENTITY, worktreeId: WORKTREE }
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  type Loaders = ReturnType<typeof useMobileSourceControlLoaders>
-
-  async function mount(
-    client: RpcClient,
-    read: { loaders: Loaders | null }
-  ): Promise<(identityKey: string, worktreeId: string) => Promise<void>> {
-    function Harness(props: { identityKey: string; worktreeId: string }): null {
-      read.loaders = useMobileSourceControlLoaders({
-        client,
-        connState: 'connected',
-        statusIdentityKey: props.identityKey,
-        worktreeId: props.worktreeId,
-        setActionError: IGNORE_ACTION_ERROR
+  async function mount() {
+    const calls: PendingCall[] = []
+    const client = fakeClient(calls)
+    const hook = await mountHookAsync(
+      ({ identityKey, worktreeId }: Route) =>
+        useMobileSourceControlLoaders({
+          client,
+          connState: 'connected',
+          statusIdentityKey: identityKey,
+          worktreeId,
+          setActionError: IGNORE_ACTION_ERROR
+        }),
+      route
+    )
+    // A forced load starts a second attempt; an unforced one would join the in-flight status.
+    const forceReload = () =>
+      act(async () => {
+        void hook.current.loadStatus({ force: true })
       })
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness, { identityKey: IDENTITY, worktreeId: WORKTREE }))
+    return { calls, hook, forceReload }
+  }
+
+  const readyAgainstMain = {
+    kind: 'ready',
+    result: expect.objectContaining({
+      summary: expect.objectContaining({ baseRef: 'origin/main' })
     })
-    return async (identityKey, worktreeId) => {
-      await act(async () => {
-        renderer?.update(createElement(Harness, { identityKey, worktreeId }))
-      })
-    }
   }
 
   it('lets the newest compare publish and refuses the one it superseded', async () => {
-    const calls: PendingCall[] = []
-    const read: { loaders: Loaders | null } = { loaders: null }
-    await mount(fakeClient(calls), read)
+    const { calls, hook, forceReload } = await mount()
 
-    // First attempt, taken as far as a compare on the wire.
     await settleOldest(calls, 'git.status', STATUS_REPLY)
     await settleBaseRefLookup(calls, 'origin/dev')
     expect(pendingCount(calls, 'git.branchCompare')).toBe(1)
 
-    // Second attempt, started while the first compare is still out. A forced status load is how the
-    // screen reaches a second compare: the unforced one would join the in-flight status instead.
-    await act(async () => {
-      void read.loaders?.loadStatus({ force: true })
-    })
+    // The second attempt starts while the first compare is still out.
+    await forceReload()
     await settleOldest(calls, 'git.status', STATUS_REPLY)
     await settleBaseRefLookup(calls, 'origin/main')
     // Two physical compares, not one: an attempt never shares its predecessor's reply.
     expect(pendingCount(calls, 'git.branchCompare')).toBe(2)
 
     await settleCompare(calls, 'origin/main')
-    expect(read.loaders?.branchCompareState).toEqual({
-      kind: 'ready',
-      result: expect.objectContaining({
-        summary: expect.objectContaining({ baseRef: 'origin/main' })
-      })
-    })
+    expect(hook.current.branchCompareState).toEqual(readyAgainstMain)
 
     // The superseded reply settles last and has nowhere to land.
     await settleCompare(calls, 'origin/dev')
-    expect(read.loaders?.branchCompareState).toEqual({
-      kind: 'ready',
-      result: expect.objectContaining({
-        summary: expect.objectContaining({ baseRef: 'origin/main' })
-      })
-    })
+    expect(hook.current.branchCompareState).toEqual(readyAgainstMain)
   })
 
   it('sends no compare for an attempt superseded while it resolved its base ref', async () => {
-    const calls: PendingCall[] = []
-    const read: { loaders: Loaders | null } = { loaders: null }
-    await mount(fakeClient(calls), read)
+    const { calls, hook, forceReload } = await mount()
 
-    // First attempt, stopped mid base-ref lookup: nothing of it has reached `git.branchCompare` yet.
     await settleOldest(calls, 'git.status', STATUS_REPLY)
     expect(pendingCount(calls, 'worktree.show')).toBe(1)
 
-    // Second attempt supersedes it while that lookup is still out.
-    await act(async () => {
-      void read.loaders?.loadStatus({ force: true })
-    })
+    await forceReload()
     await settleOldest(calls, 'git.status', STATUS_REPLY)
 
-    // The superseded attempt resumes with its base ref in hand and stops on the probe. No compare
-    // has been settled in this case, so what is pending is everything that was ever sent.
+    // The superseded attempt resumes with its base ref in hand and must stop there.
     await settleBaseRefLookup(calls, 'origin/dev')
     expect(pendingCount(calls, 'git.branchCompare')).toBe(0)
 
-    // Exactly one compare on the wire, the live attempt's, which is the request count main sent.
     await settleBaseRefLookup(calls, 'origin/main')
     expect(pendingCount(calls, 'git.branchCompare')).toBe(1)
 
     await settleCompare(calls, 'origin/main')
-    expect(read.loaders?.branchCompareState).toEqual({
-      kind: 'ready',
-      result: expect.objectContaining({
-        summary: expect.objectContaining({ baseRef: 'origin/main' })
-      })
-    })
+    expect(hook.current.branchCompareState).toEqual(readyAgainstMain)
   })
 
   it('sends no compare for an attempt the route detached under', async () => {
-    const calls: PendingCall[] = []
-    const read: { loaders: Loaders | null } = { loaders: null }
-    await mount(fakeClient(calls), read)
-    await act(async () => read.loaders?.setRootRef(ROOT_NODE))
+    const { calls, hook } = await mount()
+    await act(async () => hook.current.setRootRef(ROOT_NODE))
 
     await settleOldest(calls, 'git.status', STATUS_REPLY)
     expect(pendingCount(calls, 'worktree.show')).toBe(1)
 
-    // The route detaches mid base-ref lookup. Dropping the mount latch is not enough on its own:
-    // only the detach's `reset()` retires the attempt, and the probe is what reads that.
-    await act(async () => read.loaders?.setRootRef(null))
+    // Only the detach's reset() retires the attempt; dropping the mount latch is not enough.
+    await act(async () => hook.current.setRootRef(null))
 
     await settleBaseRefLookup(calls, 'origin/dev')
     expect(pendingCount(calls, 'git.branchCompare')).toBe(0)
   })
 
   it('refuses a compare whose route identity moved while it was out', async () => {
-    const calls: PendingCall[] = []
-    const read: { loaders: Loaders | null } = { loaders: null }
-    const rerender = await mount(fakeClient(calls), read)
+    const { calls, hook } = await mount()
 
     await settleOldest(calls, 'git.status', STATUS_REPLY)
     await settleBaseRefLookup(calls, 'origin/dev')
     expect(pendingCount(calls, 'git.branchCompare')).toBe(1)
 
-    // The route is reused for another worktree. Its status load is still out, so no compare has
-    // entered the new scope yet: this is the window the identity check used to own.
-    await rerender('host-1:repo42::/other', 'repo42::/other')
-    expect(read.loaders?.branchCompareState).toEqual({ kind: 'idle' })
+    // The route is reused for another worktree whose status is still out.
+    await hook.rerenderAsync({
+      identityKey: 'host-1:repo42::/other',
+      worktreeId: 'repo42::/other'
+    })
+    expect(hook.current.branchCompareState).toEqual({ kind: 'idle' })
 
     await settleCompare(calls, 'origin/dev')
-    expect(read.loaders?.branchCompareState).toEqual({ kind: 'idle' })
+    expect(hook.current.branchCompareState).toEqual({ kind: 'idle' })
   })
 })
 
 describe('useMobileSourceControlLoaders status on reconnect', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function Harness(props: { client: RpcClient | null; connState: ConnectionState }): null {
-    useMobileSourceControlLoaders({
-      client: props.client,
-      connState: props.connState,
-      statusIdentityKey: IDENTITY,
-      worktreeId: WORKTREE,
-      setActionError: IGNORE_ACTION_ERROR
-    })
-    return null
-  }
-
+  // The page hides the status Retry while unreachable, so the read must come back on its own.
   it('reads status again when the shell reconnects, which is what the missing page Retry relies on', async () => {
-    // The page hides the status Retry while unreachable because nothing there re-dials; the read
-    // has to come back on its own from the client and state the shell's reconnect delivers.
-    await act(async () => {
-      renderer = create(createElement(Harness, { client: null, connState: 'reconnecting' }))
-    })
+    const hook = await mountHookAsync(
+      (props: { client: RpcClient | null; connState: ConnectionState }) =>
+        useMobileSourceControlLoaders({
+          ...props,
+          statusIdentityKey: IDENTITY,
+          worktreeId: WORKTREE,
+          setActionError: IGNORE_ACTION_ERROR
+        }),
+      { client: null, connState: 'reconnecting' }
+    )
     const client = createFakeRpcClient()
-    await act(async () => {
-      renderer?.update(createElement(Harness, { client, connState: 'connected' }))
-    })
+    await hook.rerenderAsync({ client, connState: 'connected' })
     expect(client.requests.map((request) => request.method)).toContain('git.status')
   })
 })

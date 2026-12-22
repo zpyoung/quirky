@@ -36,14 +36,12 @@ function row(overrides: Partial<RuntimeWorktreeAgentRow> = {}): RuntimeWorktreeA
 
 describe('agentDotState', () => {
   it('maps known states through and unknown to idle', () => {
-    expect(agentDotState(row({ state: 'working', updatedAt: 0 }), 0)).toBe('working')
-    expect(
-      agentDotState(row({ state: 'working', workingMode: 'monitoring', updatedAt: 0 }), 0)
-    ).toBe('monitoring')
-    expect(agentDotState(row({ state: 'blocked', updatedAt: 0 }), 0)).toBe('blocked')
-    expect(agentDotState(row({ state: 'waiting', updatedAt: 0 }), 0)).toBe('waiting')
-    expect(agentDotState(row({ state: 'done', updatedAt: 0 }), 0)).toBe('done')
-    expect(agentDotState(row({ state: 'unknown-state' as never }), 0)).toBe('idle')
+    const dot = (overrides: Partial<RuntimeWorktreeAgentRow>) => agentDotState(row(overrides), 0)
+    for (const state of ['working', 'blocked', 'waiting', 'done'] as const) {
+      expect(dot({ state })).toBe(state)
+    }
+    expect(dot({ workingMode: 'monitoring' })).toBe('monitoring')
+    expect(dot({ state: 'unknown-state' as never })).toBe('idle')
   })
 
   it('lets the shared verdict mark win over the row state, label included', () => {
@@ -55,21 +53,17 @@ describe('agentDotState', () => {
 
   it('decays a stale active state to idle, matching desktop', () => {
     const stale = 1_800_001
-    expect(agentDotState(row({ state: 'working', updatedAt: 0, hasLivePty: true }), stale)).toBe(
-      'unverifiable'
-    )
-    expect(agentDotState(row({ state: 'working', updatedAt: 0 }), stale)).toBe('idle')
-    expect(agentDotState(row({ state: 'blocked', updatedAt: 0 }), stale)).toBe('idle')
-    expect(agentDotState(row({ state: 'waiting', updatedAt: 0 }), stale)).toBe('idle')
+    expect(agentDotState(row({ hasLivePty: true }), stale)).toBe('unverifiable')
+    for (const state of ['working', 'blocked', 'waiting'] as const) {
+      expect(agentDotState(row({ state }), stale)).toBe('idle')
+    }
     // …exactly at the threshold it is still fresh (decay is strictly past it).
-    expect(
-      agentDotState(row({ state: 'working', updatedAt: 0 }), AGENT_STATUS_STALE_AFTER_MS)
-    ).toBe('working')
+    expect(agentDotState(row(), AGENT_STATUS_STALE_AFTER_MS)).toBe('working')
     // 'done' never decays, and neither does its verdict.
-    expect(agentDotState(row({ state: 'done', updatedAt: 0 }), stale)).toBe('done')
-    expect(
-      agentDotState(row({ state: 'done', updatedAt: 0, ...mainAgentDone('interruption') }), stale)
-    ).toBe('failed')
+    expect(agentDotState(row({ state: 'done' }), stale)).toBe('done')
+    expect(agentDotState(row({ state: 'done', ...mainAgentDone('interruption') }), stale)).toBe(
+      'failed'
+    )
   })
 
   // The host advances updatedAt for a newer neutral title but keeps the evidence's own time.

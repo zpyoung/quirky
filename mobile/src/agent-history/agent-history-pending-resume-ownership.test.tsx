@@ -5,6 +5,8 @@ import { CreateTerminalTab } from '../../../src/shared/rpc-contract/session-tabs
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState, RpcResponse } from '../transport/types'
 import { createFakeRpcClient } from '../mobile-web-shell/bridge-host-test-fakes'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcOk } from '../test-support/rpc-test-client'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 const state = vi.hoisted(
   (): {
@@ -24,30 +26,12 @@ const state = vi.hoisted(
     session: null
   })
 )
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  RefreshControl: 'RefreshControl',
-  SectionList: 'SectionList',
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  Platform: { OS: 'web', select: (choices: Record<string, unknown>) => choices.web },
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'web', select: (choices: Record<string, unknown>) => choices.web }
+  })
+)
 vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }))
-vi.mock('lucide-react-native', () => ({
-  ArrowDownWideNarrow: 'Icon',
-  ChevronLeft: 'Icon',
-  ListFilter: 'Icon',
-  Play: 'Icon',
-  RefreshCw: 'Icon'
-}))
 const notifications = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), push: vi.fn() }))
 vi.mock('../platform/haptics', () => ({
   triggerError: notifications.error,
@@ -94,7 +78,6 @@ vi.mock('./MobileAgentSessionHistoryList', () => ({
 }))
 import { MobileAgentSessionHistoryPanel } from './MobileAgentSessionHistoryPanel'
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 it.each([
   ['stable', 'metadata'],
   ['generation', 'metadata'],
@@ -168,59 +151,34 @@ it.each([
     }
   ]
   const calls: { method: string; params: unknown; generation: number }[] = []
-  let rejectOptional: (error: Error) => void = () => {}
-  let resolveOptional: (reply: RpcResponse) => void = () => {}
-  const pendingOptional = new Promise<RpcResponse>((resolve, reject) => {
-    rejectOptional = reject
-    resolveOptional = resolve
+  const pendingOptional = deferredPromise<RpcResponse>()
+  const tabCreated = rpcOk({
+    tab: { type: 'terminal', id: 'owned-tab', terminal: 'owned-pty', title: 'Terminal' }
   })
+  const sendAccepted = rpcOk({ send: { accepted: true } })
+  const prepared = rpcOk({ useRealCodexHome: true })
+  const holds = boundary === 'terminal creation' || boundary === 'owned create accepted'
+  const replies: Record<string, RpcResponse | Promise<RpcResponse>> = {
+    'repo.list': rpcOk({
+      repos: [{ id: 'owned-repo', path: '/owned/workspace', connectionId: null }]
+    }),
+    'folderWorkspace.list':
+      boundary === 'metadata' ? pendingOptional.promise : rpcOk({ workspaces: [] }),
+    'aiVault.prepareSessionResume': boundary === 'preparation' ? pendingOptional.promise : prepared,
+    'projectGroup.list': rpcOk({ groups: [] }),
+    'worktree.ps': rpcOk({ worktrees }),
+    'settings.get': rpcOk({}),
+    'session.tabs.createTerminal': holds ? pendingOptional.promise : tabCreated,
+    'terminal.send': boundary === 'accepted send' ? pendingOptional.promise : sendAccepted
+  }
   const sendRequest: RpcClient['sendRequest'] = vi.fn<RpcClient['sendRequest']>(
     async (method, params) => {
       calls.push({ method, params, generation: state.generation })
-      if (method === 'repo.list') {
-        return {
-          id: 'owned-reply',
-          ok: true,
-          result: { repos: [{ id: 'owned-repo', path: '/owned/workspace', connectionId: null }] }
-        }
+      const reply = replies[method]
+      if (!reply) {
+        throw new Error(`Unexpected method ${method}`)
       }
-      if (method === 'folderWorkspace.list') {
-        return boundary === 'metadata'
-          ? pendingOptional
-          : { id: 'owned-reply', ok: true, result: { workspaces: [] } }
-      }
-      if (method === 'aiVault.prepareSessionResume') {
-        return boundary === 'preparation'
-          ? pendingOptional
-          : { id: 'owned-reply', ok: true, result: { useRealCodexHome: true } }
-      }
-      if (method === 'projectGroup.list') {
-        return { id: 'owned-reply', ok: true, result: { groups: [] } }
-      }
-      if (method === 'worktree.ps') {
-        return { id: 'owned-reply', ok: true, result: { worktrees } }
-      }
-      if (method === 'settings.get') {
-        return { id: 'owned-reply', ok: true, result: {} }
-      }
-      if (method === 'session.tabs.createTerminal') {
-        return boundary === 'terminal creation' || boundary === 'owned create accepted'
-          ? pendingOptional
-          : {
-              id: 'owned-reply',
-              ok: true,
-              result: {
-                tab: { type: 'terminal', id: 'owned-tab', terminal: 'owned-pty', title: 'Terminal' }
-              }
-            }
-      }
-      if (method === 'terminal.send') {
-        if (boundary === 'accepted send') {
-          return pendingOptional
-        }
-        return { id: 'owned-reply', ok: true, result: { send: { accepted: true } } }
-      }
-      throw new Error(`Unexpected method ${method}`)
+      return reply
     }
   )
   const client = {
@@ -291,20 +249,14 @@ it.each([
       })
     }
     await act(async () => {
-      if (boundary === 'terminal creation' || boundary === 'owned create accepted') {
-        resolveOptional({
-          id: 'owned-reply',
-          ok: true,
-          result: {
-            tab: { type: 'terminal', id: 'owned-tab', terminal: 'owned-pty', title: 'Terminal' }
-          }
-        })
+      if (holds) {
+        pendingOptional.resolve(tabCreated)
       } else if (boundary === 'accepted send') {
-        resolveOptional({ id: 'owned-reply', ok: true, result: { send: { accepted: true } } })
+        pendingOptional.resolve(sendAccepted)
       } else if (boundary === 'preparation' && !cutover) {
-        resolveOptional({ id: 'owned-reply', ok: true, result: { useRealCodexHome: true } })
+        pendingOptional.resolve(prepared)
       } else {
-        rejectOptional(new Error('client_disconnected'))
+        pendingOptional.reject(new Error('client_disconnected'))
       }
       await resume
     })

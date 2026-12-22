@@ -4,6 +4,7 @@ import type { RpcClient } from '../../transport/rpc-client'
 import type { RpcResponse } from '../../transport/types'
 import { createBridgePortPair } from './bridge-port-pair-test-harness'
 import { createPageClient, INIT } from './bridge-page-client-test-harness'
+import { createFakeRpcClient } from '../bridge-host-test-fakes'
 
 const SERVER = 'runtime:env-1' as const
 
@@ -14,17 +15,7 @@ function recordingShellClient() {
       () =>
         undefined
   )
-  const client: RpcClient = {
-    sendRequest,
-    subscribe,
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 0,
-    onStateChange: () => () => undefined,
-    notifyForeground: () => {},
-    close: () => {}
-  }
+  const client: RpcClient = { ...createFakeRpcClient(), sendRequest, subscribe }
   return { client, sendRequest, subscribe }
 }
 

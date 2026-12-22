@@ -6,15 +6,14 @@ import {
   Text,
   Pressable,
   Linking,
-  ExternalLink,
   TextInput
 } from './mobile-tasks-dependencies'
 import { styles, getGitLabPipelineStatusStyle } from './mobile-tasks-legacy-styles'
+import { GitHubChecksSection } from './mobile-tasks-github-review-sections'
 import {
   taskKindLabel,
   SHOW_MOBILE_DETAIL_LABEL_CHIPS,
   SHOW_MOBILE_DETAIL_REVIEW_PANELS,
-  isFailedGitHubCheck,
   formatDurationSeconds,
   SHOW_MOBILE_LINEAR_DETAIL_TOOLS,
   discussionSummary
@@ -121,55 +120,12 @@ export function renderMobileTasksItemDetailContent(model: ConnectionPresentation
       detailPayload.provider === 'github' &&
       actionItem.provider === 'github' &&
       actionItem.source.type === 'pr' ? (
-        <View style={styles.detailSection}>
-          <View style={styles.detailSectionHeader}>
-            <Text style={styles.detailSectionTitle}>Checks</Text>
-            <View style={styles.inlineActionRow}>
-              <Pressable
-                style={styles.inlineSaveButtonCompact}
-                disabled={mutatingStatus}
-                onPress={() => void refreshGitHubChecks(actionItem)}
-              >
-                <Text style={styles.inlineSaveText}>Refresh</Text>
-              </Pressable>
-              <Pressable
-                style={styles.inlineSaveButtonCompact}
-                disabled={mutatingStatus || !detailPayload.checks.some(isFailedGitHubCheck)}
-                onPress={() => void rerunGitHubChecks(actionItem, true)}
-              >
-                <Text style={styles.inlineSaveText}>Rerun failed</Text>
-              </Pressable>
-              <Pressable
-                style={styles.inlineSaveButtonCompact}
-                disabled={mutatingStatus || detailPayload.checks.length === 0}
-                onPress={() => void rerunGitHubChecks(actionItem, false)}
-              >
-                <Text style={styles.inlineSaveText}>Rerun all</Text>
-              </Pressable>
-            </View>
-          </View>
-          {detailPayload.checks.length === 0 ? (
-            <Text style={styles.detailMuted}>No checks found.</Text>
-          ) : (
-            detailPayload.checks.map((check) => (
-              <Pressable
-                key={`${check.name}:${check.status}:${check.url ?? ''}`}
-                style={styles.fileActionRow}
-                disabled={!check.url}
-                onPress={() => {
-                  if (check.url) {
-                    void Linking.openURL(check.url)
-                  }
-                }}
-              >
-                <Text style={styles.detailLine} numberOfLines={2}>
-                  {check.name} · {check.conclusion ?? check.status}
-                </Text>
-                {check.url ? <ExternalLink size={14} color={colors.textSecondary} /> : null}
-              </Pressable>
-            ))
-          )}
-        </View>
+        <GitHubChecksSection
+          checks={detailPayload.checks}
+          disabled={mutatingStatus}
+          onRefresh={() => void refreshGitHubChecks(actionItem)}
+          onRerun={(failedOnly) => void rerunGitHubChecks(actionItem, failedOnly)}
+        />
       ) : null}
 
       {renderMobileTasksItemFiles(model)}

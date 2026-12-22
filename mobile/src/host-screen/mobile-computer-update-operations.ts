@@ -4,7 +4,7 @@ import {
   AgentCliUpdateRunResultSchema
 } from '../../../src/shared/rpc-contract/agent-cli-update-results'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrow } from '../transport/rpc-operation'
 
 const appSnapshot = z.object({
   appVersion: z.string(),
@@ -33,87 +33,51 @@ const serverUpdate = z.object({
   reason: z.string().optional()
 })
 
-export const desktopAppUpdateStatus = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'updater.mobile-app-status',
-    method: 'updater.getStatus',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-app-updater-snapshot', appSnapshot)
-  })
-)
-export const desktopAppUpdateCheck = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'updater.mobile-app-check',
-    method: 'updater.check',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-app-updater-snapshot', appSnapshot)
-  })
-)
-export const desktopAppUpdateDownload = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'updater.mobile-app-download',
-    method: 'updater.download',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-app-updater-snapshot', appSnapshot)
-  })
-)
-export const desktopAppUpdateInstall = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'updater.mobile-app-install',
-    method: 'updater.install',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-app-updater-install', appInstall)
-  })
-)
-export const desktopAgentUpdatesCheck = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agentCliUpdate.mobile-check',
-    method: 'agentCliUpdate.check',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-agent-updates', AgentCliUpdateCheckResultSchema)
-  })
-)
-export const desktopAgentUpdateRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agentCliUpdate.mobile-update',
-    method: 'agentCliUpdate.run',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-agent-update-result', AgentCliUpdateRunResultSchema)
-  })
-)
-export const desktopManagedServersList = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'managedServer.mobile-list',
-    method: 'managedServer.list',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-managed-servers', serverList)
-  })
-)
-export const desktopManagedServerStatus = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'managedServer.mobile-status',
-    method: 'managedServer.status',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-managed-server-status', serverStatus)
-  })
-)
-export const desktopManagedServerUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'managedServer.mobile-update',
-    method: 'managedServer.update',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-managed-server-update', serverUpdate)
-  })
-)
+export const desktopAppUpdateStatus = rpcResultOrThrow({
+  name: 'updater.mobile-app-status',
+  method: 'updater.getStatus',
+  read: rpcResultVariant('desktop-app-updater-snapshot', appSnapshot)
+})
+export const desktopAppUpdateCheck = rpcResultOrThrow({
+  name: 'updater.mobile-app-check',
+  method: 'updater.check',
+  read: rpcResultVariant('desktop-app-updater-snapshot', appSnapshot)
+})
+export const desktopAppUpdateDownload = rpcResultOrThrow({
+  name: 'updater.mobile-app-download',
+  method: 'updater.download',
+  read: rpcResultVariant('desktop-app-updater-snapshot', appSnapshot)
+})
+export const desktopAppUpdateInstall = rpcResultOrThrow({
+  name: 'updater.mobile-app-install',
+  method: 'updater.install',
+  read: rpcResultVariant('desktop-app-updater-install', appInstall)
+})
+export const desktopAgentUpdatesCheck = rpcResultOrThrow({
+  name: 'agentCliUpdate.mobile-check',
+  method: 'agentCliUpdate.check',
+  read: rpcResultVariant('desktop-agent-updates', AgentCliUpdateCheckResultSchema)
+})
+export const desktopAgentUpdateRun = rpcResultOrThrow({
+  name: 'agentCliUpdate.mobile-update',
+  method: 'agentCliUpdate.run',
+  read: rpcResultVariant('desktop-agent-update-result', AgentCliUpdateRunResultSchema)
+})
+export const desktopManagedServersList = rpcResultOrThrow({
+  name: 'managedServer.mobile-list',
+  method: 'managedServer.list',
+  read: rpcResultVariant('desktop-managed-servers', serverList)
+})
+export const desktopManagedServerStatus = rpcResultOrThrow({
+  name: 'managedServer.mobile-status',
+  method: 'managedServer.status',
+  read: rpcResultVariant('desktop-managed-server-status', serverStatus)
+})
+export const desktopManagedServerUpdate = rpcResultOrThrow({
+  name: 'managedServer.mobile-update',
+  method: 'managedServer.update',
+  read: rpcResultVariant('desktop-managed-server-update', serverUpdate)
+})
 
 export type MobileAppUpdateSnapshot = z.infer<typeof appSnapshot>
 export type MobileManagedServerStatus = z.infer<typeof serverStatus>

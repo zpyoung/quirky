@@ -60,31 +60,38 @@ function ghInfo(over: Partial<HostedReviewInfo> = {}): HostedReviewInfo {
   } as HostedReviewInfo
 }
 
-describe('classifyPrSidebarFailure', () => {
-  it('routes permission/auth messages to blocked', () => {
-    expect(classifyPrSidebarFailure('permission denied')).toBe('blocked')
-    expect(classifyPrSidebarFailure('GitHub account not connected')).toBe('blocked')
-    expect(classifyPrSidebarFailure('HTTP 403 Forbidden')).toBe('blocked')
-    expect(classifyPrSidebarFailure('401 Unauthorized')).toBe('blocked')
-  })
+function deps(over: Partial<PrSidebarLoadDeps> = {}): PrSidebarLoadDeps {
+  return {
+    fetchForBranch: vi.fn(async () => ok<HostedReviewInfo | null>(ghInfo())),
+    fetchWorktreeLinkedPR: vi.fn(async () => null),
+    fetchPRForBranch: vi.fn(async () => ok<PRInfo | null>(PR)),
+    fetchWorkItemDetails: vi.fn(async () => ok<GitHubWorkItemDetails | null>(DETAILS)),
+    fetchPRChecks: vi.fn(async () => ok<PRCheckDetail[]>(CHECKS)),
+    ...over
+  }
+}
 
-  it('routes network/transient messages to error', () => {
-    expect(classifyPrSidebarFailure('network timeout')).toBe('error')
-    expect(classifyPrSidebarFailure('socket hang up')).toBe('error')
+const BRANCH = { worktreeId: 'w', branch: 'feat' }
+const noHostedReview = () => vi.fn(async () => ok<HostedReviewInfo | null>(null))
+
+describe('classifyPrSidebarFailure', () => {
+  it.each([
+    ['permission denied', 'blocked'],
+    ['GitHub account not connected', 'blocked'],
+    ['HTTP 403 Forbidden', 'blocked'],
+    ['401 Unauthorized', 'blocked'],
+    ['network timeout', 'error'],
+    ['socket hang up', 'error']
+  ])('routes %s to %s', (message, route) => {
+    expect(classifyPrSidebarFailure(message)).toBe(route)
   })
 })
 
 describe('loadPrSidebarData', () => {
-  function deps(over: Partial<PrSidebarLoadDeps> = {}): PrSidebarLoadDeps {
-    return {
-      fetchForBranch: vi.fn(async () => ok<HostedReviewInfo | null>(ghInfo())),
-      fetchWorktreeLinkedPR: vi.fn(async () => null),
-      fetchPRForBranch: vi.fn(async () => ok<PRInfo | null>(PR)),
-      fetchWorkItemDetails: vi.fn(async () => ok<GitHubWorkItemDetails | null>(DETAILS)),
-      fetchPRChecks: vi.fn(async () => ok<PRCheckDetail[]>(CHECKS)),
-      ...over
-    }
-  }
+  const readyWith = (pr: PRInfo, checks: PRCheckDetail[], checksError: string | null) => ({
+    kind: 'ready',
+    data: { pr, details: null, checks, checksError }
+  })
 
   it('phase 1 loads pr + checks into ready with details=null (comments deferred)', async () => {
     const d = deps()
@@ -93,10 +100,7 @@ describe('loadPrSidebarData', () => {
       branch: 'feat',
       headSha: 'sha-status'
     })
-    expect(out).toEqual({
-      kind: 'ready',
-      data: { pr: PR, details: null, checks: CHECKS, checksError: null }
-    })
+    expect(out).toEqual(readyWith(PR, CHECKS, null))
     // Details (heavy comments payload) are NOT fetched on the critical path.
     expect(d.fetchWorkItemDetails).not.toHaveBeenCalled()
     // forBranch's PR number is threaded into prForBranch as the linked hint.
@@ -109,54 +113,54 @@ describe('loadPrSidebarData', () => {
     })
   })
 
-  it('passes a null hint when forBranch and the worktree linkedPR are both empty', async () => {
-    const d = deps({ fetchForBranch: vi.fn(async () => ok<HostedReviewInfo | null>(null)) })
-    await loadPrSidebarData(d, { worktreeId: 'w', branch: 'feat' })
-    expect(d.fetchPRForBranch).toHaveBeenCalledWith('w', { branch: 'feat', linkedPRNumber: null })
-  })
-
   it('falls back to the worktree linkedPR when forBranch has no open PR (closed/merged)', async () => {
     const merged = { ...PR, number: 42, state: 'merged' } as unknown as PRInfo
     const d = deps({
-      fetchForBranch: vi.fn(async () => ok<HostedReviewInfo | null>(null)),
+      fetchForBranch: noHostedReview(),
       fetchWorktreeLinkedPR: vi.fn(async () => 42),
       fetchPRForBranch: vi.fn(async () => ok<PRInfo | null>(merged))
     })
-    const out = await loadPrSidebarData(d, { worktreeId: 'w', branch: 'feat' })
+    const out = await loadPrSidebarData(d, BRANCH)
     expect(d.fetchPRForBranch).toHaveBeenCalledWith('w', { branch: 'feat', linkedPRNumber: 42 })
-    expect(out).toEqual({
-      kind: 'ready',
-      data: { pr: merged, details: null, checks: CHECKS, checksError: null }
-    })
+    expect(out).toEqual(readyWith(merged, CHECKS, null))
   })
 
-  it('prefers the forBranch open hint over the worktree linkedPR', async () => {
-    const d = deps({ fetchWorktreeLinkedPR: vi.fn(async () => 42) })
-    await loadPrSidebarData(d, { worktreeId: 'w', branch: 'feat' })
-    expect(d.fetchPRForBranch).toHaveBeenCalledWith('w', { branch: 'feat', linkedPRNumber: 7 })
-  })
-
-  it('does not pass non-GitHub hosted-review hints into the GitHub PR lookup', async () => {
-    const d = deps({
-      fetchForBranch: vi.fn(async () =>
-        ok<HostedReviewInfo | null>(ghInfo({ provider: 'gitlab', number: 99 }))
-      ),
-      fetchWorktreeLinkedPR: vi.fn(async () => null)
-    })
-    await loadPrSidebarData(d, { worktreeId: 'w', branch: 'feat' })
-    expect(d.fetchPRForBranch).toHaveBeenCalledWith('w', { branch: 'feat', linkedPRNumber: null })
+  it.each([
+    [
+      'passes a null hint when forBranch and the worktree linkedPR are both empty',
+      { fetchForBranch: noHostedReview() },
+      null
+    ],
+    [
+      'prefers the forBranch open hint over the worktree linkedPR',
+      { fetchWorktreeLinkedPR: vi.fn(async () => 42) },
+      7
+    ],
+    [
+      'does not pass non-GitHub hosted-review hints into the GitHub PR lookup',
+      {
+        fetchForBranch: vi.fn(async () =>
+          ok<HostedReviewInfo | null>(ghInfo({ provider: 'gitlab', number: 99 }))
+        )
+      },
+      null
+    ]
+  ])('%s', async (_name, over, linkedPRNumber) => {
+    const d = deps(over)
+    await loadPrSidebarData(d, BRANCH)
+    expect(d.fetchPRForBranch).toHaveBeenCalledWith('w', { branch: 'feat', linkedPRNumber })
   })
 
   it('is non-fatal when forBranch errors — prForBranch still resolves', async () => {
     const d = deps({ fetchForBranch: vi.fn(async () => fail<HostedReviewInfo | null>('timeout')) })
-    const out = await loadPrSidebarData(d, { worktreeId: 'w', branch: 'feat' })
+    const out = await loadPrSidebarData(d, BRANCH)
     expect(out.kind).toBe('ready')
   })
 
   it('returns the `none` empty state when the branch has no open/linked PR', async () => {
     const out = await loadPrSidebarData(
       deps({ fetchPRForBranch: vi.fn(async () => ok<PRInfo | null>(null)) }),
-      { worktreeId: 'w', branch: 'feat' }
+      BRANCH
     )
     expect(out).toEqual({ kind: 'none' })
   })
@@ -166,12 +170,9 @@ describe('loadPrSidebarData', () => {
   it('keeps the PR rendered when the checks read fails, carrying the message', async () => {
     const out = await loadPrSidebarData(
       deps({ fetchPRChecks: vi.fn(async () => fail<PRCheckDetail[]>('403 forbidden')) }),
-      { worktreeId: 'w', branch: 'feat' }
+      BRANCH
     )
-    expect(out).toEqual({
-      kind: 'ready',
-      data: { pr: PR, details: null, checks: [], checksError: '403 forbidden' }
-    })
+    expect(out).toEqual(readyWith(PR, [], '403 forbidden'))
   })
 
   // The reply this whole PR is about: a host whose prChecks shape drifted. The reader
@@ -184,15 +185,9 @@ describe('loadPrSidebarData', () => {
       }),
       { worktreeId: 'repo-1::/w', branch: 'feat' }
     )
-    expect(out).toEqual({
-      kind: 'ready',
-      data: {
-        pr: PR,
-        details: null,
-        checks: [],
-        checksError: 'The host sent a reply this app could not read (github.prChecks)'
-      }
-    })
+    expect(out).toEqual(
+      readyWith(PR, [], 'The host sent a reply this app could not read (github.prChecks)')
+    )
     expect(sendRequest).toHaveBeenCalledOnce()
   })
 
@@ -202,41 +197,29 @@ describe('loadPrSidebarData', () => {
         throw new Error('transport closed')
       })
     })
-    const out = await loadPrSidebarData(d, { worktreeId: 'w', branch: 'feat' })
+    const out = await loadPrSidebarData(d, BRANCH)
     expect(out).toEqual({ kind: 'error', message: 'transport closed' })
   })
 })
 
 describe('loadPrSidebarDetails (phase 2)', () => {
-  function deps(over: Partial<PrSidebarLoadDeps> = {}): PrSidebarLoadDeps {
-    return {
-      fetchForBranch: vi.fn(async () => ok<HostedReviewInfo | null>(ghInfo())),
-      fetchWorktreeLinkedPR: vi.fn(async () => null),
-      fetchPRForBranch: vi.fn(async () => ok<PRInfo | null>(PR)),
-      fetchWorkItemDetails: vi.fn(async () => ok<GitHubWorkItemDetails | null>(DETAILS)),
-      fetchPRChecks: vi.fn(async () => ok<PRCheckDetail[]>(CHECKS)),
-      ...over
-    }
-  }
-
   it('returns the fetched details', async () => {
     expect(await loadPrSidebarDetails(deps(), 'w', 7)).toBe(DETAILS)
   })
 
-  it('is non-fatal — a details failure yields null rather than erroring the sidebar', async () => {
-    const d = deps({
-      fetchWorkItemDetails: vi.fn(async () => fail<GitHubWorkItemDetails | null>('network down'))
-    })
-    expect(await loadPrSidebarDetails(d, 'w', 7)).toBeNull()
-  })
-
-  it('is non-fatal when fetchWorkItemDetails rejects (no escaping rejection)', async () => {
-    const d = deps({
-      fetchWorkItemDetails: vi.fn(async () => {
+  it.each([
+    [
+      'is non-fatal — a details failure yields null rather than erroring the sidebar',
+      async () => fail<GitHubWorkItemDetails | null>('network down')
+    ],
+    [
+      'is non-fatal when fetchWorkItemDetails rejects (no escaping rejection)',
+      async () => {
         throw new Error('transport closed')
-      })
-    })
-    expect(await loadPrSidebarDetails(d, 'w', 7)).toBeNull()
+      }
+    ]
+  ])('%s', async (_name, fetchWorkItemDetails) => {
+    expect(await loadPrSidebarDetails(deps({ fetchWorkItemDetails }), 'w', 7)).toBeNull()
   })
 })
 
@@ -248,16 +231,16 @@ describe('shouldApplyResult', () => {
 })
 
 describe('shouldSoftRefreshPrSidebarOnHeadChange', () => {
-  it('restarts ready/none/loading so mid-flight head advances are not stuck', () => {
-    expect(shouldSoftRefreshPrSidebarOnHeadChange('ready')).toBe(true)
-    expect(shouldSoftRefreshPrSidebarOnHeadChange('none')).toBe(true)
-    expect(shouldSoftRefreshPrSidebarOnHeadChange('loading')).toBe(true)
-  })
-
-  it('skips hidden and terminal failures (chip bootstrap / retry own those)', () => {
-    expect(shouldSoftRefreshPrSidebarOnHeadChange('hidden')).toBe(false)
-    expect(shouldSoftRefreshPrSidebarOnHeadChange('error')).toBe(false)
-    expect(shouldSoftRefreshPrSidebarOnHeadChange('blocked')).toBe(false)
+  // Loading restarts so a mid-flight head advance is not stuck; failures belong to retry.
+  it.each([
+    ['ready', true],
+    ['none', true],
+    ['loading', true],
+    ['hidden', false],
+    ['error', false],
+    ['blocked', false]
+  ] as const)('%s state: %s', (kind, refreshes) => {
+    expect(shouldSoftRefreshPrSidebarOnHeadChange(kind)).toBe(refreshes)
   })
 })
 

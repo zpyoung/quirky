@@ -7,92 +7,63 @@ import {
   resolveNewWorktreeAgentSelection
 } from './new-worktree-agent-selection'
 
+const claude = newWorktreeAgentOptionFor('claude')
+const codex = newWorktreeAgentOptionFor('codex')
+const blank = NEW_WORKTREE_BLANK_AGENT
+
+type Selection = Parameters<typeof resolveNewWorktreeAgentSelection>[0]
+
 describe('new worktree agent selection', () => {
-  it('picks the preferred detected agent when there is no user override', () => {
-    const selected = newWorktreeAgentOptionFor('claude')
+  it.each<[string, Partial<Selection>, typeof claude, boolean]>([
+    [
+      'picks the preferred detected agent when there is no user override',
+      {
+        selectedAgent: claude,
+        agentOverridden: false,
+        runtimeSettings: { defaultTuiAgent: 'codex' }
+      },
+      codex,
+      false
+    ],
+    ['keeps an available user override', { selectedAgent: codex }, codex, true],
+    [
+      'clears an unavailable user override after detection completes',
+      { selectedAgent: codex, detectedAgentIds: new Set(['claude']) },
+      claude,
+      false
+    ],
+    [
+      'clears a disabled user override after detection completes',
+      {
+        selectedAgent: codex,
+        runtimeSettings: { defaultTuiAgent: 'claude', disabledTuiAgents: ['codex'] }
+      },
+      claude,
+      false
+    ],
+    [
+      'keeps blank terminal as an explicit override',
+      { selectedAgent: blank, detectedAgentIds: new Set(['claude']) },
+      blank,
+      true
+    ],
+    [
+      'leaves closed modal state untouched',
+      { visible: false, selectedAgent: codex, detectedAgentIds: new Set(['claude']) },
+      codex,
+      true
+    ]
+  ])('%s', (_name, input, selectedAgent, agentOverridden) => {
     const resolved = resolveNewWorktreeAgentSelection({
       visible: true,
-      selectedAgent: selected,
-      agentOverridden: false,
-      runtimeSettings: { defaultTuiAgent: 'codex' },
-      detectedAgentIds: new Set(['claude', 'codex'])
-    })
-
-    expect(resolved).toEqual({
-      selectedAgent: newWorktreeAgentOptionFor('codex'),
-      agentOverridden: false
-    })
-  })
-
-  it('keeps an available user override', () => {
-    const selected = newWorktreeAgentOptionFor('codex')
-    const resolved = resolveNewWorktreeAgentSelection({
-      visible: true,
-      selectedAgent: selected,
+      selectedAgent: claude,
       agentOverridden: true,
       runtimeSettings: { defaultTuiAgent: 'claude' },
-      detectedAgentIds: new Set(['claude', 'codex'])
+      detectedAgentIds: new Set(['claude', 'codex']),
+      ...input
     })
 
-    expect(resolved).toEqual({ selectedAgent: selected, agentOverridden: true })
-  })
-
-  it('clears an unavailable user override after detection completes', () => {
-    const resolved = resolveNewWorktreeAgentSelection({
-      visible: true,
-      selectedAgent: newWorktreeAgentOptionFor('codex'),
-      agentOverridden: true,
-      runtimeSettings: { defaultTuiAgent: 'claude' },
-      detectedAgentIds: new Set(['claude'])
-    })
-
-    expect(resolved).toEqual({
-      selectedAgent: newWorktreeAgentOptionFor('claude'),
-      agentOverridden: false
-    })
-  })
-
-  it('clears a disabled user override after detection completes', () => {
-    const resolved = resolveNewWorktreeAgentSelection({
-      visible: true,
-      selectedAgent: newWorktreeAgentOptionFor('codex'),
-      agentOverridden: true,
-      runtimeSettings: { defaultTuiAgent: 'claude', disabledTuiAgents: ['codex'] },
-      detectedAgentIds: new Set(['claude', 'codex'])
-    })
-
-    expect(resolved).toEqual({
-      selectedAgent: newWorktreeAgentOptionFor('claude'),
-      agentOverridden: false
-    })
-  })
-
-  it('keeps blank terminal as an explicit override', () => {
-    const resolved = resolveNewWorktreeAgentSelection({
-      visible: true,
-      selectedAgent: NEW_WORKTREE_BLANK_AGENT,
-      agentOverridden: true,
-      runtimeSettings: { defaultTuiAgent: 'claude' },
-      detectedAgentIds: new Set(['claude'])
-    })
-
-    expect(resolved).toEqual({
-      selectedAgent: NEW_WORKTREE_BLANK_AGENT,
-      agentOverridden: true
-    })
-  })
-
-  it('leaves closed modal state untouched', () => {
-    const selected = newWorktreeAgentOptionFor('codex')
-    const resolved = resolveNewWorktreeAgentSelection({
-      visible: false,
-      selectedAgent: selected,
-      agentOverridden: true,
-      runtimeSettings: { defaultTuiAgent: 'claude' },
-      detectedAgentIds: new Set(['claude'])
-    })
-
-    expect(resolved).toEqual({ selectedAgent: selected, agentOverridden: true })
+    expect(resolved).toEqual({ selectedAgent, agentOverridden })
   })
 
   it('uses blank when no detected agent is known', () => {

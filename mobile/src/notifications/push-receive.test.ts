@@ -3,7 +3,8 @@ import { AppState } from 'react-native'
 import { setNotificationViewingWorkspace } from './notification-viewing-policy'
 vi.mock('./push-tray-dismissal', () => ({ dismissPresentedPushNotification: vi.fn() }))
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { sha256 } from '@noble/hashes/sha256'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { deviceStorage, HOST_A, HOST_B } from './push-world.test-fixture'
 import { loadHostCatalog } from '../transport/host-store'
 import type { HostCatalogEntry } from '../transport/types'
 import { getNotificationNavigationTarget } from './notification-routing'
@@ -14,6 +15,8 @@ import {
   pushNotificationRouteData,
   resetForegroundPushClaimsForTests
 } from './push-receive'
+import { rememberPushDismissal } from './push-dismissal-watermarks'
+import * as dismissals from './push-dismissal-watermarks'
 
 async function shouldSuppressForegroundPush(data: unknown): Promise<boolean> {
   return !(await foregroundNotificationBehavior({ request: { content: { data } } }))
@@ -22,23 +25,12 @@ async function shouldSuppressForegroundPush(data: unknown): Promise<boolean> {
 
 vi.mock('react-native', () => ({ AppState: { currentState: 'background' } }))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: vi.fn() }))
-const storage = vi.hoisted(() => new Map<string, string>())
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn(async (key: string) => storage.get(key) ?? null),
-    setItem: vi.fn(async (key: string, value: string) => storage.set(key, value))
-  }
-}))
+vi.mock('@react-native-async-storage/async-storage', async () =>
+  (await import('./push-world.test-fixture')).deviceStorageStub()
+)
 
-const publicKeyB64 = Buffer.alloc(32, 1).toString('base64')
-const hostFingerprint = Buffer.from(sha256(Buffer.alloc(32, 1)))
-  .toString('base64url')
-  .slice(0, 16)
+const { publicKeyB64, fingerprint: hostFingerprint } = HOST_A
 const hosts = [{ id: 'host-1', publicKeyB64 }] as unknown as HostCatalogEntry[]
-const otherPublicKeyB64 = Buffer.alloc(32, 2).toString('base64')
-const otherHostFingerprint = Buffer.from(sha256(Buffer.alloc(32, 2)))
-  .toString('base64url')
-  .slice(0, 16)
 
 function apnsData(quirky: Record<string, unknown>): unknown {
   return { aps: { alert: { title: 'Quirky', body: 'Agent needs input' } }, quirky }
@@ -51,12 +43,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   AppState.currentState = 'background'
   setNotificationViewingWorkspace(null)
-  storage.clear()
-  storage.set('quirky:pushServiceNotificationsEnabled', 'true')
+  deviceStorage.clear()
+  deviceStorage.set('quirky:pushServiceNotificationsEnabled', 'true')
   resetForegroundPushClaimsForTests()
   vi.mocked(loadHostCatalog).mockResolvedValue([
     ...hosts,
-    { id: 'host-2', publicKeyB64: otherPublicKeyB64 }
+    { id: 'host-2', publicKeyB64: HOST_B.publicKeyB64 }
   ] as unknown as HostCatalogEntry[])
 })
 
@@ -75,16 +67,13 @@ describe('shouldSuppressForegroundPush', () => {
   })
 
   it('reads flat FCM fields and allows the first native push', async () => {
-    await expect(
-      shouldSuppressForegroundPush(
-        fcmData({
-          hostFingerprint,
-          notificationId: 'agent:one',
-          notificationSeq: 8,
-          notificationEpoch: 'epoch-1'
-        })
-      )
-    ).resolves.toBe(false)
+    const data = fcmData({
+      hostFingerprint,
+      notificationId: 'agent:one',
+      notificationSeq: 8,
+      notificationEpoch: 'epoch-1'
+    })
+    await expect(shouldSuppressForegroundPush(data)).resolves.toBe(false)
   })
 
   it('deduplicates ID-less bells by host, epoch, and valid sequence', async () => {
@@ -103,7 +92,7 @@ describe('shouldSuppressForegroundPush', () => {
       shouldSuppressForegroundPush(bell({ notificationEpoch: 'epoch-2' }))
     ).resolves.toBe(false)
     await expect(
-      shouldSuppressForegroundPush(bell({ hostFingerprint: otherHostFingerprint }))
+      shouldSuppressForegroundPush(bell({ hostFingerprint: HOST_B.fingerprint }))
     ).resolves.toBe(false)
   })
 
@@ -126,7 +115,6 @@ describe('shouldSuppressForegroundPush', () => {
   })
 
   it('suppresses a push after a matching persisted dismissal', async () => {
-    const { rememberPushDismissal } = await import('./push-dismissal-watermarks')
     const payload = {
       hostFingerprint,
       notificationId: 'dismissed',
@@ -137,28 +125,17 @@ describe('shouldSuppressForegroundPush', () => {
     await expect(shouldSuppressForegroundPush(apnsData(payload))).resolves.toBe(true)
   })
 
-  it('fails closed for recognized pushes when suppression checks throw', async () => {
-    const dismissals = await import('./push-dismissal-watermarks')
-    const dismissalSpy = vi
-      .spyOn(dismissals, 'wasPushDismissed')
-      .mockRejectedValueOnce(new Error('dismissal read failed'))
-    await expect(
-      foregroundNotificationBehavior({ request: { content: { data: push() } } })
-    ).resolves.toMatchObject({ shouldShowBanner: false, shouldShowList: false })
-    dismissalSpy.mockRestore()
-  })
-
-  it('keeps unrelated notifications visible when suppression checks throw', async () => {
-    const dismissals = await import('./push-dismissal-watermarks')
-    const dismissalSpy = vi
+  it.each([
+    ['fails closed for recognized pushes', push(), false],
+    ['keeps unrelated notifications visible', { title: 'Other app notification' }, true]
+  ])('%s when suppression checks throw', async (_name, data, shown) => {
+    const spy = vi
       .spyOn(dismissals, 'wasPushDismissed')
       .mockRejectedValue(new Error('dismissal read failed'))
     await expect(
-      foregroundNotificationBehavior({
-        request: { content: { data: { title: 'Other app notification' } } }
-      })
-    ).resolves.toMatchObject({ shouldShowBanner: true, shouldShowList: true })
-    dismissalSpy.mockRestore()
+      foregroundNotificationBehavior({ request: { content: { data } } })
+    ).resolves.toMatchObject({ shouldShowBanner: shown, shouldShowList: shown })
+    spy.mockRestore()
   })
 })
 
@@ -240,21 +217,14 @@ describe('pushNotificationRouteData', () => {
 it('uses one delivery snapshot for sound and viewing even when settings change during host lookup', async () => {
   AppState.currentState = 'active'
   setNotificationViewingWorkspace({ hostId: 'host-1', worktreeId: 'folder' })
-  storage.set(
-    'quirky:notificationDeliveryPreferences',
-    JSON.stringify({
-      sound: false,
-      suppressWhileViewing: false
-    })
-  )
-  vi.mocked(loadHostCatalog).mockImplementationOnce(async () => {
-    storage.set(
+  const store = (on: boolean) =>
+    deviceStorage.set(
       'quirky:notificationDeliveryPreferences',
-      JSON.stringify({
-        sound: true,
-        suppressWhileViewing: true
-      })
+      JSON.stringify({ sound: on, suppressWhileViewing: on })
     )
+  store(false)
+  vi.mocked(loadHostCatalog).mockImplementationOnce(async () => {
+    store(true)
     return hosts
   })
   const behavior = await foregroundNotificationBehavior({
@@ -301,7 +271,6 @@ it('preflight does not consume the final presentation claim and observes later d
   }
   await expect(canPresentForegroundPush(payload)).resolves.toBe(true)
   await expect(shouldSuppressForegroundPush(apnsData(payload))).resolves.toBe(false)
-  const { rememberPushDismissal } = await import('./push-dismissal-watermarks')
   await rememberPushDismissal(payload)
   await expect(canPresentForegroundPush(payload)).resolves.toBe(false)
   await expect(shouldSuppressForegroundPush(apnsData(payload))).resolves.toBe(true)
@@ -318,16 +287,12 @@ it('allows the viewed workspace after backgrounding during eligibility reads', a
   setNotificationViewingWorkspace({ hostId: 'host-1', worktreeId: 'workspace' })
   AppState.currentState = 'active'
   await expect(canPresentForegroundPush(payload)).resolves.toBe(false)
-  let resolveHosts!: (value: HostCatalogEntry[]) => void
-  vi.mocked(loadHostCatalog).mockReturnValueOnce(
-    new Promise((resolve) => {
-      resolveHosts = resolve
-    })
-  )
+  const catalog = deferredPromise<HostCatalogEntry[]>()
+  vi.mocked(loadHostCatalog).mockReturnValueOnce(catalog.promise)
   const eligibility = canPresentForegroundPush(payload)
-  await vi.waitFor(() => expect(resolveHosts).toBeDefined())
+  await vi.waitFor(() => expect(loadHostCatalog).toHaveBeenCalledTimes(2))
   AppState.currentState = 'background'
-  resolveHosts(hosts)
+  catalog.resolve(hosts)
   await expect(eligibility).resolves.toBe(true)
   await expect(shouldSuppressForegroundPush(apnsData(payload))).resolves.toBe(false)
 })

@@ -1,16 +1,14 @@
-import { createElement } from 'react'
 import {
   AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentLaunchOutcome,
   AgentLaunchPromptReceipt
 } from '../../../src/shared/agent-launch-intent'
 import { parsePaneKey } from '../../../src/shared/stable-pane-id'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../transport/types'
 import {
@@ -25,8 +23,8 @@ import {
 } from './pending-session-selection'
 import { NOTES_UNCONFIRMED_MESSAGE, PROMPT_UNCONFIRMED_MESSAGE } from './new-tab-agent-host-launch'
 import { AGENT_PROMPT_NOT_SENT_MESSAGE } from './pr-ai-triage-launch'
+import { createTerminal, terminalCreateScope } from './session-terminal-create.test-fixture'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
-import { useMobileSessionTerminalCreateActions } from './use-mobile-session-terminal-create-actions'
 
 vi.mock('../platform/haptics', () => ({ triggerSuccess: vi.fn(), triggerError: vi.fn() }))
 const { triggerError } = await import('../platform/haptics')
@@ -38,134 +36,49 @@ const LAUNCH_CAPABILITIES = [
 ]
 const RECEIPT = { mode: 'terminal', preferred: 'terminal', reason: 'user_default', detail: 'd' }
 
-function ok(result: unknown): RpcResponse {
-  return { id: 'x', ok: true, result, _meta: { runtimeId: 'r' } }
-}
-
 function launchReply(outcome: AgentLaunchOutcome, prompt?: AgentLaunchPromptReceipt): RpcResponse {
-  return ok({ outcome, worktreeId: 'workspace-1', receipt: RECEIPT, ...(prompt ? { prompt } : {}) })
-}
-
-// A connected client whose only behaviour is the scripted `sendRequest`.
-function requestPortRpcClient(sendRequest: RpcClient['sendRequest']): RpcClient {
-  return {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-}
-
-function scriptedClient(...replies: RpcResponse[]) {
-  let call = 0
-  const sendRequest = vi.fn(async (_method: string, _params?: unknown, _options?: unknown) => {
-    const reply = replies[Math.min(call, replies.length - 1)]!
-    call += 1
-    return reply
-  })
-  return { client: requestPortRpcClient(sendRequest), sendRequest }
-}
-
-function mutableRef<T>(current: T): { current: T } {
-  return { current }
-}
-
-function scope(client: RpcClient, hostCapabilities: string[] = LAUNCH_CAPABILITIES) {
-  return {
+  return rpcOk({
+    outcome,
     worktreeId: 'workspace-1',
-    client,
-    hostCapabilities,
-    connState: 'connected',
-    setTerminals: vi.fn(),
-    terminalsRef: { current: [] },
-    setSessionTabs: vi.fn(),
-    sessionTabsRef: mutableRef<MobileSessionTab[]>([]),
-    defaultTerminalHandlesToLiveInput: vi.fn(),
-    setActiveHandle: vi.fn(),
-    activeSessionTabId: 'existing-tab',
-    activeSessionTabIdRef: mutableRef<string | null>('existing-tab'),
-    setActiveSessionTabId: vi.fn(),
-    setCreating: vi.fn(),
-    creatingTerminalRef: mutableRef<string | null>(null),
-    creatingBrowser: false,
-    creatingMarkdown: false,
-    setCreateError: vi.fn(),
-    deviceTokenRef: { current: null },
-    initializedHandlesRef: { current: new Set<string>() },
-    activeHandleRef: mutableRef<string | null>('existing-terminal'),
-    activeSessionTabTypeRef: { current: 'terminal' },
-    pendingSelectionRef: mutableRef<PendingSessionSelection | null>(null),
-    scheduleDelayedAction: vi.fn(),
-    showToast: vi.fn(),
-    unsubscribeTerminal: vi.fn(),
-    subscribeToTerminal: vi.fn(),
-    fetchSessionTabs: vi.fn(async () => {})
-  }
+    receipt: RECEIPT,
+    ...(prompt ? { prompt } : {})
+  })
 }
 
-let renderer: ReactTestRenderer | undefined
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = undefined
+const TERMINAL_STARTED = launchReply({ kind: 'terminal', handle: 'term_7' })
+const PROMPT_HANDED = launchReply(
+  { kind: 'terminal', handle: 'term_7' },
+  { delivery: 'submit', outcome: 'handed-to-terminal' }
+)
+const PROMPT_DROPPED = launchReply(
+  { kind: 'terminal', handle: 'term_7' },
+  { delivery: 'submit', outcome: 'not-delivered' }
+)
+const PLAIN_TERMINAL_CREATED = rpcOk({
+  tab: { type: 'terminal', id: 'tab-9', terminal: 'term_9', isActive: true }
 })
 
-async function create_(
-  state: ReturnType<typeof scope>,
-  ...args: Parameters<
-    ReturnType<typeof useMobileSessionTerminalCreateActions>['handleCreateTerminal']
-  >
-) {
-  let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-  function Harness() {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope carries every member handleCreateTerminal reads; a missing one throws on use.
-    actions = useMobileSessionTerminalCreateActions(state as never)
-    return null
-  }
-  await act(async () => {
-    renderer = create(createElement(Harness))
-  })
-  await act(async () => {
-    await actions?.handleCreateTerminal(...args)
-  })
+function refusal(code: string, message = code): RpcResponse {
+  return rpcFail(message, code)
 }
 
-async function createOutcome(
-  state: ReturnType<typeof scope>,
-  ...args: Parameters<
-    ReturnType<typeof useMobileSessionTerminalCreateActions>['handleCreateTerminal']
-  >
-) {
-  let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-  function Harness() {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope carries every member handleCreateTerminal reads; a missing one throws on use.
-    actions = useMobileSessionTerminalCreateActions(state as never)
-    return null
-  }
-  await act(async () => {
-    renderer = create(createElement(Harness))
-  })
-  let outcome: Awaited<ReturnType<NonNullable<typeof actions>['handleCreateTerminal']>>
-  await act(async () => {
-    outcome = await actions?.handleCreateTerminal(...args)
-  })
-  return outcome
+type Answer = (method: string, params: unknown) => Promise<RpcResponse>
+
+function launchScope(reply: RpcResponse | Answer, hostCapabilities = LAUNCH_CAPABILITIES) {
+  const answer: Answer = typeof reply === 'function' ? reply : async () => reply
+  return terminalCreateScope(rpcTestClient(answer), hostCapabilities)
 }
 
-function methods(sendRequest: ReturnType<typeof scriptedClient>['sendRequest']): string[] {
-  return sendRequest.mock.calls.map(([method]) => method)
+type LaunchScope = ReturnType<typeof launchScope>
+
+function methods(state: LaunchScope): string[] {
+  return state.client.sendRequest.mock.calls.map(([method]) => method)
 }
 
-function launchParams(sendRequest: ReturnType<typeof scriptedClient>['sendRequest']): unknown {
-  return sendRequest.mock.calls.find(([method]) => method === 'agent.launchReplay')?.[1]
-}
-
-function refusal(code: string): RpcResponse {
-  return { id: 'x', ok: false, error: { code, message: code }, _meta: { runtimeId: 'r' } }
+function launchParams(state: LaunchScope): unknown {
+  return state.client.sendRequest.mock.calls.find(
+    ([method]) => method === 'agent.launchReplay'
+  )?.[1]
 }
 
 /** The reservation a launch sent: its pane halves and session id. */
@@ -205,20 +118,17 @@ function awaitingReply(surface: Record<string, unknown>): unknown {
 
 describe('the + menu', () => {
   it('asks the host to start the agent and waits for its terminal by handle', async () => {
-    const { client, sendRequest } = scriptedClient(
-      launchReply({ kind: 'terminal', handle: 'term_7' })
-    )
-    const state = scope(client)
+    const state = launchScope(TERMINAL_STARTED)
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
-    expect(methods(sendRequest)).toEqual(['agent.launchReplay'])
-    expect(launchParams(sendRequest)).toMatchObject({
+    expect(methods(state)).toEqual(['agent.launchReplay'])
+    expect(launchParams(state)).toMatchObject({
       agent: 'claude',
       target: { kind: 'existing', worktree: 'id:workspace-1' }
     })
-    expect(launchParams(sendRequest)).not.toHaveProperty('prompt')
-    expect(launchParams(sendRequest)).not.toHaveProperty('launchSource')
+    expect(launchParams(state)).not.toHaveProperty('prompt')
+    expect(launchParams(state)).not.toHaveProperty('launchSource')
     expect(state.pendingSelectionRef.current).toEqual(awaitingReply({ handle: 'term_7' }))
     // Read at once: the host published the tab before replying.
     expect(state.fetchSessionTabs).toHaveBeenCalledTimes(1)
@@ -226,10 +136,10 @@ describe('the + menu', () => {
   })
 
   it('asks a host that places tabs to put the new one after the tab the user is on', async () => {
-    const { client, sendRequest } = scriptedClient(
-      launchReply({ kind: 'terminal', handle: 'term_7' })
-    )
-    const state = scope(client, [...LAUNCH_CAPABILITIES, AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY])
+    const state = launchScope(TERMINAL_STARTED, [
+      ...LAUNCH_CAPABILITIES,
+      AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY
+    ])
     state.sessionTabsRef.current = [
       {
         type: 'terminal',
@@ -242,45 +152,42 @@ describe('the + menu', () => {
       }
     ]
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
     // A terminal pane is listed under its parent tab; that is the id the host places by.
-    expect(launchParams(sendRequest)).toMatchObject({ placement: { afterTabId: 'host-tab-1' } })
+    expect(launchParams(state)).toMatchObject({ placement: { afterTabId: 'host-tab-1' } })
   })
 
   it('sends no placement to a host that would not read it', async () => {
-    const { client, sendRequest } = scriptedClient(
-      launchReply({ kind: 'terminal', handle: 'term_7' })
-    )
+    const state = launchScope(TERMINAL_STARTED)
 
-    await create_(scope(client), 'claude')
+    await createTerminal(state, 'claude')
 
-    expect(launchParams(sendRequest)).not.toHaveProperty('placement')
+    expect(launchParams(state)).not.toHaveProperty('placement')
   })
 
   it('waits for a chat by its session id, not a predicted tab id', async () => {
-    const { client } = scriptedClient(
+    const state = launchScope(
       launchReply({ kind: 'structured', sessionId: 'claude_s1', handle: 'h' })
     )
-    const state = scope(client)
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
     expect(state.pendingSelectionRef.current).toEqual(awaitingReply({ sessionId: 'claude_s1' }))
     expect(state.setActiveSessionTabId).not.toHaveBeenCalled()
   })
 
   it('names the pane and chat it will create, and resends the same ids on a replay', async () => {
-    const reply = launchReply({ kind: 'terminal', handle: 'term_7' })
-    const sendRequest = vi.fn(
-      async (_method: string, _params?: unknown, _options?: unknown) => reply
+    const state = launchScope(TERMINAL_STARTED)
+    state.client.sendRequest.mockRejectedValueOnce(
+      markRpcDeliveryUnknown(new Error('response lost'))
     )
-    sendRequest.mockRejectedValueOnce(markRpcDeliveryUnknown(new Error('response lost')))
-    const state = scope(requestPortRpcClient(sendRequest))
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
-    const sends = sendRequest.mock.calls.filter(([method]) => method === 'agent.launchReplay')
+    const sends = state.client.sendRequest.mock.calls.filter(
+      ([method]) => method === 'agent.launchReplay'
+    )
     expect(sends).toHaveLength(2)
     expect(sends[1]![1]).toEqual(sends[0]![1])
     const reserved = sentReservation(sends[0]![1])
@@ -296,15 +203,12 @@ describe('the + menu', () => {
   })
 
   it('reserves a new pane for every tap', async () => {
-    const { client, sendRequest } = scriptedClient(
-      launchReply({ kind: 'terminal', handle: 'term_7' })
-    )
-    const state = scope(client)
+    const state = launchScope(TERMINAL_STARTED)
 
-    await create_(state, 'aider')
-    await create_(state, 'aider')
+    await createTerminal(state, 'aider')
+    await createTerminal(state, 'aider')
 
-    const [first, second] = sendRequest.mock.calls.map(([, params]) => params)
+    const [first, second] = state.client.sendRequest.mock.calls.map(([, params]) => params)
     expect(sentReservation(first).tabId).not.toBe(sentReservation(second).tabId)
     // The host picks the surface, so every launch names a chat; a terminal launch ignores it.
     expect(sentReservation(first).sessionId).toMatch(/^aider_[A-Za-z0-9_]+$/)
@@ -312,8 +216,7 @@ describe('the + menu', () => {
   })
 
   it('confirms a Grok chat by its reserved session once listed, even when the reply is lost', async () => {
-    const state = scope(scriptedClient().client)
-    state.client = requestPortRpcClient(async (_method, params) => {
+    const state = launchScope(async (_method, params) => {
       const { sessionId } = sentReservation(params)
       // The host lists the chat it created, then the answer never arrives.
       state.sessionTabsRef.current = [
@@ -329,17 +232,16 @@ describe('the + menu', () => {
       throw markRpcDeliveryUnknown(new Error('response lost'))
     })
 
-    await create_(state, 'grok', { agentPrompt: 'run the tests' })
+    await createTerminal(state, 'grok', { agentPrompt: 'run the tests' })
 
     expect(state.showToast).toHaveBeenCalledExactlyOnceWith(PROMPT_UNCONFIRMED_MESSAGE, 2400)
     expect(state.setCreateError).not.toHaveBeenCalledWith(AGENT_LAUNCH_UNCONFIRMED_MESSAGE)
   })
 
   it("lands by the reply's ids when an older host ignored the reservation", async () => {
-    const { client } = scriptedClient(launchReply({ kind: 'terminal', handle: 'term_host' }))
-    const state = scope(client)
+    const state = launchScope(launchReply({ kind: 'terminal', handle: 'term_host' }))
 
-    await create_(state, 'aider')
+    await createTerminal(state, 'aider')
 
     const hostMinted: MobileSessionTab = {
       type: 'terminal',
@@ -359,10 +261,9 @@ describe('the + menu', () => {
   it.each(['agent_launch_pane_already_live', 'agent_launch_session_already_exists'])(
     'says plainly that nothing started when the host refuses the reservation (%s)',
     async (code) => {
-      const { client } = scriptedClient(refusal(code))
-      const state = scope(client)
+      const state = launchScope(refusal(code))
 
-      await create_(state, 'claude')
+      await createTerminal(state, 'claude')
 
       expect(state.showToast).toHaveBeenCalledWith(AGENT_LAUNCH_RESERVATION_TAKEN_MESSAGE, 1800)
       expect(state.pendingSelectionRef.current).toBeNull()
@@ -371,49 +272,42 @@ describe('the + menu', () => {
   )
 
   it('never calls a taken reservation a clean failure after a replay: it may be this launch', async () => {
-    const sendRequest = vi.fn(async (_method: string, _params?: unknown, _options?: unknown) =>
-      refusal('agent_launch_pane_already_live')
+    const state = launchScope(refusal('agent_launch_pane_already_live'))
+    state.client.sendRequest.mockRejectedValueOnce(
+      markRpcDeliveryUnknown(new Error('response lost'))
     )
-    sendRequest.mockRejectedValueOnce(markRpcDeliveryUnknown(new Error('response lost')))
-    const state = scope(requestPortRpcClient(sendRequest))
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
     expect(state.showToast).toHaveBeenCalledWith(AGENT_LAUNCH_UNCONFIRMED_MESSAGE, 1800)
   })
 
-  it("keeps today's path on a host without the launch capabilities", async () => {
-    const { client, sendRequest } = scriptedClient(
-      ok({ tab: { type: 'terminal', id: 'tab-9', terminal: 'term_9', isActive: true } })
-    )
+  it.each([
+    [
+      "keeps today's path on a host without the launch capabilities",
+      [],
+      [PLAIN_TERMINAL_CREATED],
+      ['session.tabs.createTerminal']
+    ],
+    [
+      "keeps today's path when the host refuses the first send as unsupported",
+      LAUNCH_CAPABILITIES,
+      [refusal('agent_launch_replay_unsupported', 'no'), PLAIN_TERMINAL_CREATED],
+      ['agent.launchReplay', 'session.tabs.createTerminal']
+    ]
+  ])('%s', async (_name, capabilities, replies, expected) => {
+    const state = terminalCreateScope(rpcTestClient(replies), capabilities)
 
-    await create_(scope(client, []), 'aider')
+    await createTerminal(state, 'aider')
 
-    expect(methods(sendRequest)).toEqual(['session.tabs.createTerminal'])
-  })
-
-  it("keeps today's path when the host refuses the first send as unsupported", async () => {
-    const { client, sendRequest } = scriptedClient(
-      {
-        id: 'x',
-        ok: false,
-        error: { code: 'agent_launch_replay_unsupported', message: 'no' },
-        _meta: { runtimeId: 'r' }
-      },
-      ok({ tab: { type: 'terminal', id: 'tab-9', terminal: 'term_9', isActive: true } })
-    )
-
-    await create_(scope(client), 'aider')
-
-    expect(methods(sendRequest)).toEqual(['agent.launchReplay', 'session.tabs.createTerminal'])
+    expect(methods(state)).toEqual(expected)
   })
 
   it('says nothing when a user closed the tab the launch opened: the tab going is the answer', async () => {
-    const { client } = scriptedClient(refusal('agent_launch_tab_closed'))
-    const state = scope(client)
+    const state = launchScope(refusal('agent_launch_tab_closed'))
     vi.mocked(triggerError).mockClear()
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
     expect(state.showToast).not.toHaveBeenCalled()
     expect(state.setCreateError).not.toHaveBeenCalledWith(expect.stringMatching(/./))
@@ -422,20 +316,13 @@ describe('the + menu', () => {
   })
 
   it("shows the host's refusal even when the session already has tabs", async () => {
-    const { client, sendRequest } = scriptedClient({
-      id: 'x',
-      ok: false,
-      error: {
-        code: 'agent_launch_failed',
-        message: 'Agent claude is disabled. Choose an enabled agent.'
-      },
-      _meta: { runtimeId: 'r' }
-    })
-    const state = scope(client)
+    const state = launchScope(
+      refusal('agent_launch_failed', 'Agent claude is disabled. Choose an enabled agent.')
+    )
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
-    expect(methods(sendRequest)).toEqual(['agent.launchReplay'])
+    expect(methods(state)).toEqual(['agent.launchReplay'])
     expect(state.showToast).toHaveBeenCalledWith(
       'Agent claude is disabled. Choose an enabled agent.',
       1800
@@ -444,20 +331,11 @@ describe('the + menu', () => {
   })
 
   it('never starts a second agent when the outcome is unknown', async () => {
-    const { client, sendRequest } = scriptedClient({
-      id: 'x',
-      ok: false,
-      error: {
-        code: 'agent_session_operation_unknown',
-        message: 'agent_session_operation_unknown'
-      },
-      _meta: { runtimeId: 'r' }
-    })
-    const state = scope(client)
+    const state = launchScope(refusal('agent_session_operation_unknown'))
 
-    await create_(state, 'claude')
+    await createTerminal(state, 'claude')
 
-    expect(methods(sendRequest)).toEqual(['agent.launchReplay'])
+    expect(methods(state)).toEqual(['agent.launchReplay'])
     expect(state.showToast).toHaveBeenCalledWith(
       "Couldn't confirm the agent started. Check the workspace before trying again.",
       1800
@@ -467,29 +345,19 @@ describe('the + menu', () => {
 
 describe('launches that carry a prompt', () => {
   it('sends an agent quick command as the first prompt', async () => {
-    const { client, sendRequest } = scriptedClient(
-      launchReply(
-        { kind: 'terminal', handle: 'term_7' },
-        { delivery: 'submit', outcome: 'handed-to-terminal' }
-      )
-    )
+    const state = launchScope(PROMPT_HANDED)
 
-    await create_(scope(client), 'claude', { agentPrompt: 'run the tests' })
+    await createTerminal(state, 'claude', { agentPrompt: 'run the tests' })
 
-    expect(launchParams(sendRequest)).toMatchObject({
+    expect(launchParams(state)).toMatchObject({
       prompt: { text: 'run the tests', delivery: 'submit' },
       launchSource: 'quick_command'
     })
   })
 
   it('lands on the tab and frees the + lock before a paste-after-start agent replies', async () => {
-    const reply = launchReply(
-      { kind: 'terminal', handle: 'term_7' },
-      { delivery: 'submit', outcome: 'handed-to-terminal' }
-    )
-    const state = scope(scriptedClient(reply).client)
     let landedBeforeReply: PendingSessionSelection | null = null
-    state.client = requestPortRpcClient(async (_method, params) => {
+    const state = launchScope(async (_method, params) => {
       // The host lists the tab as soon as it exists, then waits for the agent to paste into it.
       const pending = state.pendingSelectionRef.current
       const landed = resolveLaunchedSelection(pending, [reservedTab(params, 'term_7')])
@@ -499,10 +367,10 @@ describe('launches that carry a prompt', () => {
       }
       landedBeforeReply = state.pendingSelectionRef.current
       expect(state.creatingTerminalRef.current).toBeNull()
-      return reply
+      return PROMPT_HANDED
     })
 
-    await create_(state, 'aider', { agentPrompt: 'run the tests' })
+    await createTerminal(state, 'aider', { agentPrompt: 'run the tests' })
 
     expect(landedBeforeReply).toEqual(
       expect.objectContaining({ kind: 'terminal', handle: 'term_7' })
@@ -513,38 +381,28 @@ describe('launches that carry a prompt', () => {
   })
 
   it("keeps a second launch's + lock when the first one's reply comes in", async () => {
-    const reply = launchReply(
-      { kind: 'terminal', handle: 'term_7' },
-      { delivery: 'submit', outcome: 'handed-to-terminal' }
-    )
-    const state = scope(scriptedClient(reply).client)
-    state.client = requestPortRpcClient(async () => {
+    const state = launchScope(async () => {
       // The first tab landed and freed the lock; the user started another launch.
       state.creatingTerminalRef.current = 'mobile-create:second'
-      return reply
+      return PROMPT_HANDED
     })
 
-    await create_(state, 'aider', { agentPrompt: 'run the tests' })
+    await createTerminal(state, 'aider', { agentPrompt: 'run the tests' })
 
     expect(state.creatingTerminalRef.current).toBe('mobile-create:second')
     expect(state.setCreating).not.toHaveBeenCalledWith(false)
   })
 
   it('leaves the user on a tab they picked while the prompt was being delivered', async () => {
-    const reply = launchReply(
-      { kind: 'terminal', handle: 'term_7' },
-      { delivery: 'submit', outcome: 'handed-to-terminal' }
-    )
     const userPick: PendingSessionSelection = { kind: 'tab', tabId: 'other-tab' }
-    const state = scope(scriptedClient(reply).client)
-    state.client = requestPortRpcClient(async () => {
+    const state = launchScope(async () => {
       // The user taps another tab before the host replies.
       state.activeSessionTabIdRef.current = 'other-tab'
       state.pendingSelectionRef.current = userPick
-      return reply
+      return PROMPT_HANDED
     })
 
-    await create_(state, 'claude', { agentPrompt: 'run the tests' })
+    await createTerminal(state, 'claude', { agentPrompt: 'run the tests' })
 
     expect(state.pendingSelectionRef.current).toBe(userPick)
     expect(state.fetchSessionTabs).toHaveBeenCalledOnce()
@@ -556,15 +414,14 @@ describe('launches that carry a prompt', () => {
   ])(
     'says only the prompt is in doubt when the reply is lost after the tab landed (%o)',
     async (options, message) => {
-      const state = scope(scriptedClient().client)
       const onPromptSent = vi.fn()
-      state.client = requestPortRpcClient(async (_method, params) => {
+      const state = launchScope(async (_method, params) => {
         // The tab is listed, then the answer never arrives.
         state.sessionTabsRef.current = [reservedTab(params, 'term_7')]
         throw markRpcDeliveryUnknown(new Error('response lost'))
       })
 
-      await create_(state, 'aider', { ...options, onPromptSent })
+      await createTerminal(state, 'aider', { ...options, onPromptSent })
 
       expect(state.showToast).toHaveBeenCalledExactlyOnceWith(message, 2400)
       expect(state.setCreateError).not.toHaveBeenCalledWith(AGENT_LAUNCH_UNCONFIRMED_MESSAGE)
@@ -573,46 +430,33 @@ describe('launches that carry a prompt', () => {
   )
 
   it('says nothing when a bare launch lost its reply after its tab landed', async () => {
-    const state = scope(scriptedClient().client)
-    state.client = requestPortRpcClient(async (_method, params) => {
+    const state = launchScope(async (_method, params) => {
       state.sessionTabsRef.current = [reservedTab(params, 'term_7')]
       throw markRpcDeliveryUnknown(new Error('response lost'))
     })
 
-    await create_(state, 'aider')
+    await createTerminal(state, 'aider')
 
     expect(state.showToast).not.toHaveBeenCalled()
   })
 
   it('marks review notes sent only when the host delivered them', async () => {
-    const { client, sendRequest } = scriptedClient(
-      launchReply(
-        { kind: 'terminal', handle: 'term_7' },
-        { delivery: 'submit', outcome: 'handed-to-terminal' }
-      )
-    )
-    const state = scope(client)
+    const state = launchScope(PROMPT_HANDED)
     const onPromptSent = vi.fn()
 
-    await create_(state, 'codex', { initialPrompt: 'the notes', onPromptSent })
+    await createTerminal(state, 'codex', { initialPrompt: 'the notes', onPromptSent })
 
-    expect(launchParams(sendRequest)).toMatchObject({ launchSource: 'diff_notes_send' })
-    expect(methods(sendRequest)).not.toContain('terminal.send')
+    expect(launchParams(state)).toMatchObject({ launchSource: 'diff_notes_send' })
+    expect(methods(state)).not.toContain('terminal.send')
     expect(onPromptSent).toHaveBeenCalledOnce()
     expect(state.showToast).toHaveBeenCalledWith('Notes sent')
   })
 
   it('keeps review notes unsent when the agent started without them', async () => {
-    const { client } = scriptedClient(
-      launchReply(
-        { kind: 'terminal', handle: 'term_7' },
-        { delivery: 'submit', outcome: 'not-delivered' }
-      )
-    )
-    const state = scope(client)
+    const state = launchScope(PROMPT_DROPPED)
     const onPromptSent = vi.fn()
 
-    await create_(state, 'codex', { initialPrompt: 'the notes', onPromptSent })
+    await createTerminal(state, 'codex', { initialPrompt: 'the notes', onPromptSent })
 
     expect(onPromptSent).not.toHaveBeenCalled()
     expect(state.showToast).toHaveBeenCalledWith(
@@ -622,30 +466,22 @@ describe('launches that carry a prompt', () => {
   })
 
   it('says a quick command prompt was not sent', async () => {
-    const { client } = scriptedClient(
-      launchReply(
-        { kind: 'terminal', handle: 'term_7' },
-        { delivery: 'submit', outcome: 'not-delivered' }
-      )
-    )
-    const state = scope(client)
+    const state = launchScope(PROMPT_DROPPED)
 
-    await create_(state, 'claude', { agentPrompt: 'run the tests' })
+    await createTerminal(state, 'claude', { agentPrompt: 'run the tests' })
 
     expect(state.showToast).toHaveBeenCalledWith(AGENT_PROMPT_NOT_SENT_MESSAGE, 2400)
   })
 
   it('leaves shell-command quick commands on a plain terminal', async () => {
-    const { client, sendRequest } = scriptedClient(
-      ok({ tab: { type: 'terminal', id: 'tab-9', terminal: 'term_9', isActive: true } })
-    )
+    const state = launchScope(PLAIN_TERMINAL_CREATED)
 
-    await create_(scope(client), undefined, {
+    await createTerminal(state, undefined, {
       startupCommand: 'npm test',
       startupCommandDelivery: 'shell-ready'
     })
 
-    expect(methods(sendRequest)).toEqual(['session.tabs.createTerminal'])
+    expect(methods(state)).toEqual(['session.tabs.createTerminal'])
   })
 })
 
@@ -653,87 +489,66 @@ describe('Chat and agent rows on a host that reads the surface', () => {
   const SURFACE_CAPABILITIES = [...LAUNCH_CAPABILITIES, AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY]
 
   it('opens an agent row as a terminal and reserves no chat for it', async () => {
-    const { client, sendRequest } = scriptedClient(
-      launchReply({ kind: 'terminal', handle: 'term_7' })
-    )
+    const state = launchScope(TERMINAL_STARTED, SURFACE_CAPABILITIES)
 
-    await create_(scope(client, SURFACE_CAPABILITIES), 'claude')
+    await createTerminal(state, 'claude')
 
-    expect(launchParams(sendRequest)).toMatchObject({ agent: 'claude', surface: 'terminal' })
-    expect(launchParams(sendRequest)).not.toHaveProperty('sessionId')
+    expect(launchParams(state)).toMatchObject({ agent: 'claude', surface: 'terminal' })
+    expect(launchParams(state)).not.toHaveProperty('sessionId')
   })
 
   it('starts a composed chat on its engine with the first message and the model picks', async () => {
-    const { client, sendRequest } = scriptedClient(
+    const state = launchScope(
       launchReply(
         { kind: 'structured', sessionId: 'claude_s1', handle: 'h' },
         { delivery: 'submit', outcome: 'journaled', messageId: 'm-1' }
-      )
+      ),
+      SURFACE_CAPABILITIES
     )
-    const state = scope(client, SURFACE_CAPABILITIES)
 
-    const outcome = await createOutcome(state, 'claude', {
+    const outcome = await createTerminal(state, 'claude', {
       chat: { prompt: 'fix the flaky test', sessionOptions: { model: 'opus', effort: 'high' } }
     })
 
-    expect(launchParams(sendRequest)).toMatchObject({
+    expect(launchParams(state)).toMatchObject({
       agent: 'claude',
       surface: 'chat',
       prompt: { text: 'fix the flaky test', delivery: 'submit' },
       sessionOptions: { model: 'opus', effort: 'high' }
     })
-    expect(launchParams(sendRequest)).not.toHaveProperty('launchSource')
-    expect(sentReservation(launchParams(sendRequest)).sessionId).toMatch(/^claude_[A-Za-z0-9_]+$/)
+    expect(launchParams(state)).not.toHaveProperty('launchSource')
+    expect(sentReservation(launchParams(state)).sessionId).toMatch(/^claude_[A-Za-z0-9_]+$/)
     expect(state.pendingSelectionRef.current).toEqual(awaitingReply({ sessionId: 'claude_s1' }))
     expect(outcome).toBe('accepted')
   })
 
   it("reports the host's refusal of a chat and keeps the composer open", async () => {
-    const { client } = scriptedClient(refusal('agent_launch_surface_unavailable'))
-    const state = scope(client, SURFACE_CAPABILITIES)
+    const state = launchScope(refusal('agent_launch_surface_unavailable'), SURFACE_CAPABILITIES)
 
-    const outcome = await createOutcome(state, 'claude', { chat: { prompt: 'hi' } })
+    const outcome = await createTerminal(state, 'claude', { chat: { prompt: 'hi' } })
 
     expect(outcome).toBe('reported-failure')
     expect(state.showToast).toHaveBeenCalledWith('agent_launch_surface_unavailable', 1800)
   })
 
-  it('never opens a terminal for a chat when the host cannot take the launch', async () => {
-    const { client, sendRequest } = scriptedClient(ok({}))
+  it.each([
+    ['never opens a terminal for a chat when the host cannot take the launch', []],
+    ['never asks a host that predates the surface to start a chat', LAUNCH_CAPABILITIES]
+  ])('%s', async (_name, capabilities) => {
+    const state = launchScope(rpcOk({}), capabilities)
 
-    const outcome = await createOutcome(scope(client, []), 'claude', { chat: { prompt: 'hi' } })
+    const outcome = await createTerminal(state, 'claude', { chat: { prompt: 'hi' } })
 
-    expect(sendRequest).not.toHaveBeenCalled()
-    expect(outcome).toBe('unavailable')
-  })
-
-  it('never asks a host that predates the surface to start a chat', async () => {
-    const { client, sendRequest } = scriptedClient(ok({}))
-
-    const outcome = await createOutcome(scope(client, LAUNCH_CAPABILITIES), 'claude', {
-      chat: { prompt: 'hi' }
-    })
-
-    expect(sendRequest).not.toHaveBeenCalled()
+    expect(state.client.sendRequest).not.toHaveBeenCalled()
     expect(outcome).toBe('unavailable')
   })
 
   it('reports an unconfirmed chat launch as unknown, so a retry replays it instead of starting again', async () => {
-    const { client, sendRequest } = scriptedClient({
-      id: 'x',
-      ok: false,
-      error: {
-        code: 'agent_session_operation_unknown',
-        message: 'agent_session_operation_unknown'
-      },
-      _meta: { runtimeId: 'r' }
-    })
+    const state = launchScope(refusal('agent_session_operation_unknown'), SURFACE_CAPABILITIES)
 
-    const outcome = await createOutcome(scope(client, SURFACE_CAPABILITIES), 'claude', {
-      chat: { prompt: 'hi' }
-    })
+    const outcome = await createTerminal(state, 'claude', { chat: { prompt: 'hi' } })
 
-    expect(methods(sendRequest)).toEqual(['agent.launchReplay'])
+    expect(methods(state)).toEqual(['agent.launchReplay'])
     expect(outcome).toBe('unknown')
   })
 })

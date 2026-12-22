@@ -14,60 +14,38 @@ function metrics(
   return { cursorY: 0, contentBottomRow: 0, rows: ROWS, altScreen: false, ...overrides }
 }
 
+/** The lift of the standard frame and keyboard for a set of metrics. */
+function liftFor(
+  overrides: Partial<TerminalKeyboardAvoidanceMetrics> | undefined,
+  { keyboardLift = KEYBOARD_LIFT, terminalFrameHeight = FRAME_HEIGHT } = {}
+) {
+  return computeActiveTerminalKeyboardLift({
+    keyboardLift,
+    metrics: overrides && metrics(overrides),
+    terminalFrameHeight
+  })
+}
+
 describe('computeActiveTerminalKeyboardLift', () => {
   it('returns 0 when the keyboard is closed', () => {
-    expect(
-      computeActiveTerminalKeyboardLift({
-        keyboardLift: 0,
-        metrics: metrics({ cursorY: 30, contentBottomRow: 34 }),
-        terminalFrameHeight: FRAME_HEIGHT
-      })
-    ).toBe(0)
+    expect(liftFor({ cursorY: 30, contentBottomRow: 34 }, { keyboardLift: 0 })).toBe(0)
   })
 
   it('falls back to the full lift when metrics are missing', () => {
-    expect(
-      computeActiveTerminalKeyboardLift({
-        keyboardLift: KEYBOARD_LIFT,
-        metrics: undefined,
-        terminalFrameHeight: FRAME_HEIGHT
-      })
-    ).toBe(KEYBOARD_LIFT)
+    expect(liftFor(undefined)).toBe(KEYBOARD_LIFT)
   })
 
   it('falls back to the full lift when rows or frame height are unmeasured', () => {
-    expect(
-      computeActiveTerminalKeyboardLift({
-        keyboardLift: KEYBOARD_LIFT,
-        metrics: metrics({ rows: 0 }),
-        terminalFrameHeight: FRAME_HEIGHT
-      })
-    ).toBe(KEYBOARD_LIFT)
-    expect(
-      computeActiveTerminalKeyboardLift({
-        keyboardLift: KEYBOARD_LIFT,
-        metrics: metrics(),
-        terminalFrameHeight: 0
-      })
-    ).toBe(KEYBOARD_LIFT)
+    expect(liftFor({ rows: 0 })).toBe(KEYBOARD_LIFT)
+    expect(liftFor({}, { terminalFrameHeight: 0 })).toBe(KEYBOARD_LIFT)
   })
 
   it('lifts fully for alt-screen TUIs', () => {
-    expect(
-      computeActiveTerminalKeyboardLift({
-        keyboardLift: KEYBOARD_LIFT,
-        metrics: metrics({ cursorY: 10, contentBottomRow: 10, altScreen: true }),
-        terminalFrameHeight: FRAME_HEIGHT
-      })
-    ).toBe(KEYBOARD_LIFT)
+    expect(liftFor({ cursorY: 10, contentBottomRow: 10, altScreen: true })).toBe(KEYBOARD_LIFT)
   })
 
   it('clears a main-buffer footer while an old payload retains cursor-only behavior', () => {
-    const candidate = computeActiveTerminalKeyboardLift({
-      keyboardLift: KEYBOARD_LIFT,
-      metrics: metrics({ cursorY: 30, contentBottomRow: 34 }),
-      terminalFrameHeight: FRAME_HEIGHT
-    })
+    const candidate = liftFor({ cursorY: 30, contentBottomRow: 34 })
     const oldPayload = parseTerminalKeyboardAvoidanceMetrics({ cursorY: 30, rows: ROWS })
     const cursorOnly = computeActiveTerminalKeyboardLift({
       keyboardLift: KEYBOARD_LIFT,
@@ -78,53 +56,27 @@ describe('computeActiveTerminalKeyboardLift', () => {
   })
 
   it('keeps short output near the top put (no lift)', () => {
-    expect(
-      computeActiveTerminalKeyboardLift({
-        keyboardLift: KEYBOARD_LIFT,
-        metrics: metrics({ cursorY: 2, contentBottomRow: 5 }),
-        terminalFrameHeight: FRAME_HEIGHT
-      })
-    ).toBe(0)
+    expect(liftFor({ cursorY: 2, contentBottomRow: 5 })).toBe(0)
   })
 
   it('matches cursor-clearing behavior for a scrolled shell (prompt at the bottom)', () => {
-    const lift = computeActiveTerminalKeyboardLift({
-      keyboardLift: KEYBOARD_LIFT,
-      metrics: metrics({ cursorY: 38, contentBottomRow: 38 }),
-      terminalFrameHeight: FRAME_HEIGHT
-    })
-    expect(lift).toBe(KEYBOARD_LIFT)
+    expect(liftFor({ cursorY: 38, contentBottomRow: 38 })).toBe(KEYBOARD_LIFT)
   })
 
   it('never exceeds the keyboard lift', () => {
-    const lift = computeActiveTerminalKeyboardLift({
-      keyboardLift: KEYBOARD_LIFT,
-      metrics: metrics({ cursorY: 39, contentBottomRow: 39 }),
-      terminalFrameHeight: FRAME_HEIGHT
-    })
-    expect(lift).toBeLessThanOrEqual(KEYBOARD_LIFT)
+    expect(liftFor({ cursorY: 39, contentBottomRow: 39 })).toBeLessThanOrEqual(KEYBOARD_LIFT)
     // With the drawn row pitch too, and a grid drawn taller than the frame it is lifted in.
-    const taller = computeActiveTerminalKeyboardLift({
-      keyboardLift: KEYBOARD_LIFT,
-      metrics: metrics({ rows: 60, rowPitch: 18, cursorY: 59, contentBottomRow: 59 }),
-      terminalFrameHeight: FRAME_HEIGHT
-    })
-    expect(taller).toBe(KEYBOARD_LIFT)
+    expect(liftFor({ rows: 60, rowPitch: 18, cursorY: 59, contentBottomRow: 59 })).toBe(
+      KEYBOARD_LIFT
+    )
   })
 
   it('uses the platform-adjusted lift proportionally on iOS and Android', () => {
-    const tuiMetrics = metrics({ cursorY: 30, contentBottomRow: 34 })
-    const android = computeActiveTerminalKeyboardLift({
-      keyboardLift: 300,
-      metrics: tuiMetrics,
-      terminalFrameHeight: FRAME_HEIGHT
-    })
-    const ios = computeActiveTerminalKeyboardLift({
-      keyboardLift: 266,
-      metrics: tuiMetrics,
-      terminalFrameHeight: FRAME_HEIGHT
-    })
-    expect({ android, ios }).toEqual({ android: 220, ios: 186 })
+    const tui = { cursorY: 30, contentBottomRow: 34 }
+    expect({
+      android: liftFor(tui, { keyboardLift: 300 }),
+      ios: liftFor(tui, { keyboardLift: 266 })
+    }).toEqual({ android: 220, ios: 186 })
   })
 
   /** Base's arithmetic, kept here as the oracle a covered frame must match to the pixel. */

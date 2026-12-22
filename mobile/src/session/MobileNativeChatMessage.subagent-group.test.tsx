@@ -1,10 +1,9 @@
-// A spawn group's roster row on the phone: drawn from the host's live block, replacing its frozen
-// sentence only when it can draw, outside the settled-tools collapse, and opened by group id from
-// state the transcript holds.
+// A spawn group's roster row on the phone: drawn from the host's live block in place of its frozen
+// sentence, outside the settled-tools collapse, and opened by group id.
 
-import { createElement, type ReactNode } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
@@ -12,45 +11,14 @@ import type {
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
 import { indexNativeChatSubagentDetails } from '../../../src/shared/native-chat-subagent-details'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
+import { mountTree } from '../test-support/mounted-react'
+import { chatMessage, hostNodes } from './mobile-native-chat-message-row.test-fixture'
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
-    React.createElement('Text', props, children)
-  return {
-    Image: 'Image',
-    Platform: { OS: 'ios' },
-    Pressable: 'Pressable',
-    ScrollView: 'ScrollView',
-    Text,
-    View: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
     Animated: { Value: class {}, timing: () => ({ start: vi.fn() }) }
-  }
-})
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
-vi.mock('lucide-react-native', () => ({
-  Bot: 'Bot',
-  Brain: 'Brain',
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight',
-  Eye: 'Eye',
-  FileMinus2: 'FileMinus2',
-  FilePen: 'FilePen',
-  FilePlus2: 'FilePlus2',
-  Folder: 'Folder',
-  Globe: 'Globe',
-  ListChecks: 'ListChecks',
-  MessageSquareMore: 'MessageSquareMore',
-  Pencil: 'Pencil',
-  Plug: 'Plug',
-  Search: 'Search',
-  SquareChevronRight: 'SquareChevronRight',
-  SquareTerminal: 'SquareTerminal',
-  Wrench: 'Wrench'
-}))
+  })
+)
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
@@ -63,16 +31,14 @@ function roster(
   agents: NativeChatSubagentEntry[],
   sentence: string | null = 'Kicked off 2 subagents'
 ): NativeChatMessage {
-  return {
-    id: 'spawn',
-    role: 'system',
-    blocks: [
+  return chatMessage(
+    'system',
+    [
       ...(sentence === null ? [] : [{ type: 'text' as const, text: sentence }]),
       { type: 'subagent-group', groupId: 'group-1', agents }
     ],
-    timestamp: null,
-    source: 'transcript'
-  }
+    { id: 'spawn' }
+  )
 }
 
 const WORKING: NativeChatSubagentEntry[] = [
@@ -94,28 +60,13 @@ function textOf(node: ReactTestInstance): string {
 }
 
 describe('mobile transcript roster row', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function render(
-    message: NativeChatMessage,
-    props: Record<string, unknown> = {}
-  ): ReactTestRenderer {
-    act(() => {
-      renderer = create(createElement(MobileNativeChatMessage, { message, ...props }))
-    })
-    return renderer!
-  }
+  const render = (message: NativeChatMessage, props: Record<string, unknown> = {}) =>
+    mountTree(createElement(MobileNativeChatMessage, { message, ...props }))
 
   const markdown = (tree: ReactTestRenderer): unknown[] =>
-    tree.root.findAll((node) => String(node.type) === 'MobileMarkdown').map((n) => n.props.content)
+    hostNodes(tree.root, 'MobileMarkdown').map((n) => n.props.content)
   // A system row's own words draw as a faint aside, never as the agent's prose.
-  const aside = (tree: ReactTestRenderer): string[] =>
-    tree.root.findAll((node) => String(node.type) === 'Text').map(textOf)
+  const aside = (tree: ReactTestRenderer): string[] => hostNodes(tree.root, 'Text').map(textOf)
   const group = (tree: ReactTestRenderer): ReactTestInstance[] =>
     tree.root.findAll((node) => byTestId(node, 'subagent-group'))
 
@@ -134,8 +85,7 @@ describe('mobile transcript roster row', () => {
 
   it('speaks the header whole, its clock only once the group stops counting', () => {
     const label = (tree: ReactTestRenderer): unknown =>
-      group(tree)[0]!.findAll((node) => String(node.type) === 'Pressable')[0]!.props
-        .accessibilityLabel
+      hostNodes(group(tree)[0]!, 'Pressable')[0]!.props.accessibilityLabel
     expect(label(render(roster(WORKING)))).toBe('Kicked off 2 subagents · 2 working')
     const alerted: NativeChatSubagentEntry[] = [
       ...WORKING,
@@ -146,13 +96,9 @@ describe('mobile transcript roster row', () => {
   })
 
   it('keeps the sentence when there is no group it can draw', () => {
-    const textOnly: NativeChatMessage = {
-      id: 'spawn',
-      role: 'system',
-      blocks: [{ type: 'text', text: 'Ran 2 subagents' }],
-      timestamp: null,
-      source: 'transcript'
-    }
+    const textOnly = chatMessage('system', [{ type: 'text', text: 'Ran 2 subagents' }], {
+      id: 'spawn'
+    })
     expect(aside(render(textOnly))).toEqual(['Ran 2 subagents'])
     const childless = render(roster([], 'Ran 2 subagents'))
     expect(aside(childless)).toEqual(['Ran 2 subagents'])
@@ -178,7 +124,7 @@ describe('mobile transcript roster row', () => {
     const onToggleSubagentGroup = vi.fn()
     const closed = render(roster(FINISHED), { onToggleSubagentGroup })
     expect(closed.root.findAll((node) => byTestId(node, 'subagent-group-entry'))).toEqual([])
-    const header = group(closed)[0]!.findAll((node) => String(node.type) === 'Pressable')[0]!
+    const header = hostNodes(group(closed)[0]!, 'Pressable')[0]!
     act(() => header.props.onPress())
     expect(onToggleSubagentGroup).toHaveBeenCalledWith('group-1')
 
@@ -203,37 +149,26 @@ describe('mobile transcript roster row', () => {
         blocks: [{ type: 'text', text: '**No regressions**' }]
       }
     ])
-    act(() => {
-      renderer = create(
-        createElement(
-          MobileNativeChatSubagentDetailsContext.Provider,
-          { value: details },
-          createElement(MobileNativeChatMessage, {
-            message: roster(FINISHED.slice(0, 1), 'Ran 1 subagent')
-          })
-        )
+    const tree = mountTree(
+      createElement(
+        MobileNativeChatSubagentDetailsContext.Provider,
+        { value: details },
+        createElement(MobileNativeChatMessage, {
+          message: roster(FINISHED.slice(0, 1), 'Ran 1 subagent')
+        })
       )
-    })
-    const single = group(renderer!)[0]!
-    expect(single.findAll((node) => String(node.type) === 'Pressable')).toEqual([])
+    )
+    const single = group(tree)[0]!
+    expect(hostNodes(single, 'Pressable')).toEqual([])
     expect(textOf(single)).toBe('reviewcompleted · 9k · 1m 0sGPT-5.5No regressions')
   })
 })
 
 describe('transcript-held roster disclosure', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   it('opens a group by id and hands the open set to roster rows only', () => {
     const messages = [userMessage('ask'), roster(WORKING)]
-    act(() => {
-      renderer = create(createElement(Harness, { messages, enabled: true, isWorking: false }))
-    })
-    const disclosure = () => renderer!.root.findByType(Result).props.disclosure
+    const tree = mountTree(createElement(Harness, { messages, enabled: true, isWorking: false }))
+    const disclosure = () => tree.root.findByType(Result).props.disclosure
     const rowFor = (index: number) => disclosure().resolveRow(index, messages[index]!)
     expect(rowFor(0).subagentGroupsOpen).toBeUndefined()
     expect(rowFor(1).subagentGroupsOpen?.has('group-1')).toBe(false)

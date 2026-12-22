@@ -1,4 +1,8 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import {
+  bindDeferredRpcOperation,
+  defineRpcOperation,
+  rpcResultOrSkip
+} from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   terminalSendAcceptedSchema,
@@ -46,15 +50,11 @@ export const terminalViewportUpdate = bindDeferredRpcOperation(
  * fixed sentence of its own on any refusal, never the host's: the report is a background write
  * whose only consumer is the retry, so a host message would have nowhere to be shown.
  */
-export const workerTerminalTakeoverReport = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'orchestration.worker-terminal-input-or-skip',
-    method: 'orchestration.workerTerminalUserInput',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worker-terminal-input-reported', terminalWriteUnreadReplySchema)
-  })
-)
+export const workerTerminalTakeoverReport = rpcResultOrSkip({
+  name: 'orchestration.worker-terminal-input-or-skip',
+  method: 'orchestration.workerTerminalUserInput',
+  read: rpcResultVariant('worker-terminal-input-reported', terminalWriteUnreadReplySchema)
+})
 
 /**
  * The terminal menu's buffer clear. A skip rather than a throw because main never looked at the
@@ -62,12 +62,8 @@ export const workerTerminalTakeoverReport = bindDeferredRpcOperation(
  * failure toast, so a refusal telling the user the buffer was cleared is behaviour this preserves
  * rather than repairs.
  */
-export const terminalBufferClear = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'terminal.clear-buffer-or-skip',
-    method: 'terminal.clearBuffer',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('terminal-buffer-cleared', terminalWriteUnreadReplySchema)
-  })
-)
+export const terminalBufferClear = rpcResultOrSkip({
+  name: 'terminal.clear-buffer-or-skip',
+  method: 'terminal.clearBuffer',
+  read: rpcResultVariant('terminal-buffer-cleared', terminalWriteUnreadReplySchema)
+})

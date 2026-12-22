@@ -3,6 +3,8 @@ import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hookMount, performHookAction } from '../test-support/rpc-recording/hook-mount'
 import { mountFixture } from '../test-support/rpc-recording/recorder-fixture-shape'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import type { MarkdownDocState, MobileSessionTab } from './mobile-session-route-types'
 import { useMobileSessionDocumentReaders } from './use-mobile-session-document-readers'
@@ -16,7 +18,6 @@ vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../platform/clipboard', () => ({
   useClipboardWriter: () => ({ writeText: vi.fn() })
 }))
-vi.mock('../platform/haptics', () => ({ triggerSuccess: vi.fn(), triggerError: vi.fn() }))
 
 type ReaderScope = Parameters<typeof useMobileSessionDocumentReaders>[0]
 type ActionsScope = Parameters<typeof useMobileSessionMarkdownActions>[0]
@@ -46,21 +47,10 @@ function initialDocument(): ReadyMarkdown {
 }
 
 function reply(content = '# current desktop', version = 'v2'): RpcResponse {
-  return {
-    id: 'reply',
-    ok: true,
-    result: { tabId: tab.id, content, version, isDirty: false, editable: true },
-    _meta: { runtimeId: 'ssh-host' }
-  }
+  return rpcOk({ tabId: tab.id, content, version, isDirty: false, editable: true })
 }
 
-function deferredReply() {
-  let resolve: (value: RpcResponse) => void = () => {}
-  const promise = new Promise<RpcResponse>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
+const savedReply = () => reply('# cached', 'v1')
 
 const mounted: Array<() => void> = []
 afterEach(() => {
@@ -71,7 +61,7 @@ afterEach(() => {
 
 function mountDocument(
   readReply: () => Promise<RpcResponse>,
-  saveReply: () => Promise<RpcResponse> = async () => reply('# cached', 'v1')
+  saveReply: () => Promise<RpcResponse> = async () => savedReply()
 ) {
   let model:
     | {
@@ -162,8 +152,18 @@ function mountDocument(
   }
 }
 
+function mountHeldDocument() {
+  const pendingRead = deferredPromise<RpcResponse>()
+  const pendingSave = deferredPromise<RpcResponse>()
+  const h = mountDocument(
+    () => pendingRead.promise,
+    () => pendingSave.promise
+  )
+  return { h, pendingRead, pendingSave }
+}
+
 async function finish(
-  pending: ReturnType<typeof deferredReply>,
+  pending: ReturnType<typeof deferredPromise<RpcResponse>>,
   operation: Promise<void>,
   response = reply()
 ) {
@@ -177,7 +177,7 @@ describe('Markdown refresh races through the real reader and edit/save hooks', (
   it.each(['during read', 'same event'])(
     'accepts fresh desktop text after metadata-only stale updates: %s',
     async (timing) => {
-      const pending = deferredReply()
+      const pending = deferredPromise<RpcResponse>()
       const h = mountDocument(() => pending.promise)
       const reading = timing === 'same event' ? h.markStaleAndRead() : h.read()
       h.markStale()
@@ -197,7 +197,7 @@ describe('Markdown refresh races through the real reader and edit/save hooks', (
   )
 
   it('preserves a phone edit followed by undo while a stale-marked read is pending', async () => {
-    const pending = deferredReply()
+    const pending = deferredPromise<RpcResponse>()
     const h = mountDocument(() => pending.promise)
     const reading = h.read()
     h.edit('# phone edit')
@@ -212,17 +212,12 @@ describe('Markdown refresh races through the real reader and edit/save hooks', (
   it.each(['before read', 'after read'])(
     'preserves a save of identical bytes and version begun %s',
     async (timing) => {
-      const pendingRead = deferredReply()
-      const pendingSave = deferredReply()
-      const h = mountDocument(
-        () => pendingRead.promise,
-        () => pendingSave.promise
-      )
+      const { h, pendingRead, pendingSave } = mountHeldDocument()
       const saving = timing === 'before read' ? h.save() : undefined
       const reading = h.read()
       const saveOperation = saving ?? h.save()
       h.markStale()
-      await finish(pendingSave, saveOperation, reply('# cached', 'v1'))
+      await finish(pendingSave, saveOperation, savedReply())
       const saved = h.doc
       await finish(pendingRead, reading)
       expect(h.doc).toBe(saved)
@@ -231,36 +226,21 @@ describe('Markdown refresh races through the real reader and edit/save hooks', (
   )
 
   it('does not replace an in-flight phone save when the read finishes first', async () => {
-    const pendingRead = deferredReply()
-    const pendingSave = deferredReply()
-    const h = mountDocument(
-      () => pendingRead.promise,
-      () => pendingSave.promise
-    )
+    const { h, pendingRead, pendingSave } = mountHeldDocument()
     const reading = h.read()
     const saving = h.save()
     const duringSave = h.doc
     await finish(pendingRead, reading)
     expect(h.doc).toBe(duringSave)
     expect(h.doc).toMatchObject({ saving: true })
-    await finish(pendingSave, saving, reply('# cached', 'v1'))
+    await finish(pendingSave, saving, savedReply())
   })
 
   it('retains the save failure after its request finishes during a read', async () => {
-    const pendingRead = deferredReply()
-    const pendingSave = deferredReply()
-    const h = mountDocument(
-      () => pendingRead.promise,
-      () => pendingSave.promise
-    )
+    const { h, pendingRead, pendingSave } = mountHeldDocument()
     const reading = h.read()
     const saving = h.save()
-    await finish(pendingSave, saving, {
-      id: 'save',
-      ok: false,
-      error: { code: 'runtime_error', message: 'Save refused' },
-      _meta: { runtimeId: 'ssh-host' }
-    })
+    await finish(pendingSave, saving, rpcFail('Save refused', 'runtime_error'))
     const failed = h.doc
     await finish(pendingRead, reading)
     expect(h.doc).toBe(failed)
@@ -268,13 +248,8 @@ describe('Markdown refresh races through the real reader and edit/save hooks', (
   })
 
   it('accepts a fresh read started after a completed save', async () => {
-    const pendingRead = deferredReply()
-    const pendingSave = deferredReply()
-    const h = mountDocument(
-      () => pendingRead.promise,
-      () => pendingSave.promise
-    )
-    await finish(pendingSave, h.save(), reply('# cached', 'v1'))
+    const { h, pendingRead, pendingSave } = mountHeldDocument()
+    await finish(pendingSave, h.save(), savedReply())
     const reading = h.read()
     h.markStale()
     await finish(pendingRead, reading)

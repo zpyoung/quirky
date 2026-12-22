@@ -7,7 +7,7 @@
  * drew whenever it was wide, and so did a page built before `canOwnHostArea`.
  */
 import { useCallback, useContext } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 
 type Renderer = 'native' | 'page' | 'shipped-shell' | 'old-page'
@@ -159,6 +159,7 @@ vi.mock('./page-owns-host-area', async () => {
 })
 
 import HostGroupLayout from '../../app/h/_layout'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { RpcClientProvider } from '../transport/client-context.web'
 import { createFakeBridgePortPair } from './bridge/bridge-port-pair-test-harness'
 import {
@@ -229,28 +230,19 @@ async function sidebarsIn(
   env.height = viewport.height
   env.pathname = options.pathname ?? HOST
   env.hostSession = options.hostSession ?? null
-  const mounted: { tree: ReactTestRenderer | null } = { tree: null }
+  let element = <HostGroupLayout />
   if (renderer === 'page' || renderer === 'old-page') {
     const pair = createFakeBridgePortPair({
       route: { pathname: env.pathname },
       ...(options.ownsHostArea === undefined ? {} : { ownsHostArea: options.ownsHostArea })
     })
     await pair.flush()
-    await act(async () => {
-      mounted.tree = create(
-        <RpcClientProvider client={pair.client}>
-          <HostGroupLayout />
-        </RpcClientProvider>
-      )
-    })
-  } else {
-    await act(async () => {
-      mounted.tree = create(<HostGroupLayout />)
-    })
+    element = <RpcClientProvider client={pair.client}>{element}</RpcClientProvider>
   }
+  const tree = await mountTreeAsync(element)
   await act(async () => {})
-  const count = mounted.tree?.root.findAllByType(HostSidebar).length ?? 0
-  act(() => mounted.tree?.unmount())
+  const count = tree.root.findAllByType(HostSidebar).length
+  act(() => tree.unmount())
   return count
 }
 
@@ -288,13 +280,14 @@ async function countSidebars(
 }
 
 describe('host sidebars on screen, per shell, page and width, on the host route', () => {
+  const everyPairing = (['shipped', 'new'] as const).flatMap((shell) =>
+    (['none', 'undeclared', 'declared'] as const).map((page) => [shell, page] as const)
+  )
   const rows: [Shell, Page, boolean, { native: number; pages: number }][] = [
-    ['shipped', 'none', false, { native: 0, pages: 0 }],
-    ['shipped', 'undeclared', false, { native: 0, pages: 0 }],
-    ['shipped', 'declared', false, { native: 0, pages: 0 }],
-    ['new', 'none', false, { native: 0, pages: 0 }],
-    ['new', 'undeclared', false, { native: 0, pages: 0 }],
-    ['new', 'declared', false, { native: 0, pages: 0 }],
+    ...everyPairing.map(
+      ([shell, page]) =>
+        [shell, page, false, { native: 0, pages: 0 }] satisfies [Shell, Page, boolean, object]
+    ),
     ['shipped', 'none', true, { native: 1, pages: 0 }],
     ['shipped', 'undeclared', true, { native: 1, pages: 0 }],
     ['shipped', 'declared', true, { native: 1, pages: 0 }],

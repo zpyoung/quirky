@@ -3,7 +3,7 @@ import { AppState, View, Text, Pressable, Switch, ScrollView } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect } from 'expo-router'
 import type { NotificationSettingsOperations } from './notification-settings-operations'
-import { ChevronLeft } from 'lucide-react-native'
+import { SettingsScreenHeader } from './SettingsScreenHeader'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -93,17 +93,7 @@ export default function NotificationsScreen({
         paddingBottom: insets.bottom + spacing.xl
       }}
     >
-      <View style={styles.topRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.backButton}
-          onPress={onBack}
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={styles.heading}>Notifications</Text>
-      </View>
+      <SettingsScreenHeader title="Notifications" onBack={onBack} spacing="flush" />
 
       {error && (
         <Text accessibilityRole="alert" style={styles.hint}>
@@ -151,24 +141,6 @@ const styles = themedStyleSheet(() => ({
     flex: 1,
     backgroundColor: colors.bgBase,
     padding: spacing.lg
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.xl
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm
-  },
-  heading: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary
   },
   section: {
     backgroundColor: colors.bgPanel,

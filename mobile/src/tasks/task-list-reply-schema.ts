@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import { salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
-import { prFlag, prText } from '../session/github-pr-entity-reply-schema'
 import { taskMutationEnvelopeSchema } from './task-provider-entity-reply-schema'
+import {
+  salvagedFlag,
+  salvagedNullableFiniteNumber,
+  salvagedNullableText,
+  salvagedText
+} from '../transport/salvaged-reply-fields'
 
 // What the Tasks list reads to fill itself for a provider, plus the write that connects a Linear
 // account. Checked against the handlers in src/main/runtime/rpc/methods/ — linear.ts:25-43 and
@@ -30,18 +35,18 @@ const GITLAB_TODO_STATE = ['pending', 'done'] as const
  * matched.
  */
 export const linearAccountStatusSchema = z.looseObject({
-  connected: prFlag('connected'),
+  connected: salvagedFlag('connected'),
   workspaces: salvagedOptional(
     'workspaces',
     salvagingArray(
       z.looseObject({
         id: z.string(),
-        organizationName: prText('organizationName'),
-        displayName: prText('displayName')
+        organizationName: salvagedText('organizationName'),
+        displayName: salvagedText('displayName')
       })
     )
   ),
-  selectedWorkspaceId: salvagedOptional('selectedWorkspaceId', z.string().nullable()),
+  selectedWorkspaceId: salvagedNullableText('selectedWorkspaceId'),
   activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable())
 })
 
@@ -74,12 +79,12 @@ export const githubWorkItemCountSchema = z.number().finite()
 const gitlabTodoSchema = z.looseObject({
   id: z.number().finite(),
   actionName: z.string(),
-  targetType: prText('targetType'),
-  targetIid: salvagedOptional('targetIid', z.number().finite().nullable()),
-  targetTitle: prText('targetTitle'),
+  targetType: salvagedText('targetType'),
+  targetIid: salvagedNullableFiniteNumber('targetIid'),
+  targetTitle: salvagedText('targetTitle'),
   targetUrl: z.string(),
   projectPath: z.string(),
-  authorUsername: prText('authorUsername'),
+  authorUsername: salvagedText('authorUsername'),
   updatedAt: z.string(),
   state: salvagedOptional('state', z.enum(GITLAB_TODO_STATE))
 })

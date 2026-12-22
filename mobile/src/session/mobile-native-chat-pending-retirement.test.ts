@@ -9,19 +9,19 @@ import {
 
 const NO_IMAGE_ECHOES: ReadonlySet<string> = new Set()
 
-function userTurn(id: string, text: string, timestamp: number): NativeChatMessage {
-  return { id, role: 'user', blocks: [{ type: 'text', text }], timestamp, source: 'transcript' }
-}
-
-function assistantTurn(id: string, text: string, timestamp: number): NativeChatMessage {
-  return {
+function turn(role: 'user' | 'assistant') {
+  return (id: string, text: string, timestamp: number): NativeChatMessage => ({
     id,
-    role: 'assistant',
+    role,
     blocks: [{ type: 'text', text }],
     timestamp,
     source: 'transcript'
-  }
+  })
 }
+
+const userTurn = turn('user')
+const assistantTurn = turn('assistant')
+const READY = assistantTurn('m1', 'ready', 1000)
 
 /** A send captured with `tail` as the last transcript message it could see. */
 function pendingSend(
@@ -41,87 +41,62 @@ function retiredIds(
   return [...selectGluedPendingIds(messages, pending)].sort()
 }
 
+/** Sends `p1`, `p2`, … captured after the same tail. */
+const after = (tail: string, ...texts: string[]) =>
+  texts.map((text, index) => pendingSend(`p${index + 1}`, text, tail))
+
+const remaining = (
+  messages: readonly NativeChatMessage[],
+  pending: MobileNativeChatPendingMessage[],
+  imageEchoes: ReadonlySet<string> = NO_IMAGE_ECHOES
+) => retireLandedMobileNativeChatPending(messages, pending, imageEchoes).map((item) => item.id)
+
 describe('selectGluedPendingIds', () => {
-  it('retires both bubbles when two rapid sends collapse into one user row', () => {
-    const messages = [
-      assistantTurn('m1', 'ready', 1000),
-      userTurn('m2', 'run the tests again', 5000)
+  it.each([
+    [
+      'retires both bubbles when two rapid sends collapse into one user row',
+      'run the tests again',
+      ['run the tests', 'again']
+    ],
+    [
+      'retires a glued row that concatenated with no separator at all',
+      'run the testsagain',
+      ['run the tests', 'again']
+    ],
+    ['retires three collapsed prompts in one row', 'one two three', ['one', 'two', 'three']],
+    [
+      'matches across tab, newline and repeated-space separators',
+      'run the tests\t\n  again',
+      [' run the tests\n', '\tagain ']
+    ],
+    [
+      'matches prompts that themselves contain the separator',
+      'fix the bug and run the tests',
+      ['fix the bug', 'and run the tests']
+    ],
+    [
+      'matches when one pending is a strict prefix of the next',
+      'run run the tests',
+      ['run', 'run the tests']
     ]
-    const pending = [pendingSend('p1', 'run the tests', 'm1'), pendingSend('p2', 'again', 'm1')]
-    expect(retiredIds(messages, pending)).toEqual(['p1', 'p2'])
-  })
-
-  it('retires a glued row that concatenated with no separator at all', () => {
-    const messages = [
-      assistantTurn('m1', 'ready', 1000),
-      userTurn('m2', 'run the testsagain', 5000)
-    ]
-    const pending = [pendingSend('p1', 'run the tests', 'm1'), pendingSend('p2', 'again', 'm1')]
-    expect(retiredIds(messages, pending)).toEqual(['p1', 'p2'])
-  })
-
-  it('retires three collapsed prompts in one row', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'one two three', 5000)]
-    const pending = [
-      pendingSend('p1', 'one', 'm1'),
-      pendingSend('p2', 'two', 'm1'),
-      pendingSend('p3', 'three', 'm1')
-    ]
-    expect(retiredIds(messages, pending)).toEqual(['p1', 'p2', 'p3'])
-  })
-
-  it('matches across tab, newline and repeated-space separators', () => {
-    const messages = [
-      assistantTurn('m1', 'ready', 1000),
-      userTurn('m2', 'run the tests\t\n  again', 5000)
-    ]
-    const pending = [
-      pendingSend('p1', ' run the tests\n', 'm1'),
-      pendingSend('p2', '\tagain ', 'm1')
-    ]
-    expect(retiredIds(messages, pending)).toEqual(['p1', 'p2'])
-  })
-
-  it('matches prompts that themselves contain the separator', () => {
-    const messages = [
-      assistantTurn('m1', 'ready', 1000),
-      userTurn('m2', 'fix the bug and run the tests', 5000)
-    ]
-    const pending = [
-      pendingSend('p1', 'fix the bug', 'm1'),
-      pendingSend('p2', 'and run the tests', 'm1')
-    ]
-    expect(retiredIds(messages, pending)).toEqual(['p1', 'p2'])
-  })
-
-  it('matches when one pending is a strict prefix of the next', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'run run the tests', 5000)]
-    const pending = [pendingSend('p1', 'run', 'm1'), pendingSend('p2', 'run the tests', 'm1')]
-    expect(retiredIds(messages, pending)).toEqual(['p1', 'p2'])
+  ])('%s', (_name, row, texts) => {
+    const messages = [READY, userTurn('m2', row, 5000)]
+    expect(retiredIds(messages, after('m1', ...texts))).toEqual(texts.map((_, i) => `p${i + 1}`))
   })
 
   it('matches identical prompts sent twice and three times', () => {
-    const twice = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'hi hi', 5000)]
-    expect(
-      retiredIds(twice, [pendingSend('p1', 'hi', 'm1', 1), pendingSend('p2', 'hi', 'm1', 2)])
-    ).toEqual(['p1', 'p2'])
-
-    const thrice = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'hi hi hi', 5000)]
-    expect(
-      retiredIds(thrice, [
-        pendingSend('p1', 'hi', 'm1', 1),
-        pendingSend('p2', 'hi', 'm1', 2),
-        pendingSend('p3', 'hi', 'm1', 3)
-      ])
-    ).toEqual(['p1', 'p2', 'p3'])
+    for (const ids of [
+      ['p1', 'p2'],
+      ['p1', 'p2', 'p3']
+    ]) {
+      const messages = [READY, userTurn('m2', ids.map(() => 'hi').join(' '), 5000)]
+      const pending = ids.map((id, index) => pendingSend(id, 'hi', 'm1', index + 1))
+      expect(retiredIds(messages, pending)).toEqual(ids)
+    }
   })
 
   it('retires two separate glued rows against their own runs', () => {
-    const messages = [
-      assistantTurn('m1', 'ready', 1000),
-      userTurn('m2', 'one two', 5000),
-      userTurn('m3', 'three four', 6000)
-    ]
+    const messages = [READY, userTurn('m2', 'one two', 5000), userTurn('m3', 'three four', 6000)]
     const pending = [
       pendingSend('p1', 'one', 'm1'),
       pendingSend('p2', 'two', 'm1'),
@@ -149,24 +124,17 @@ describe('selectGluedPendingIds', () => {
     expect(retiredIds(messages, pending)).toEqual([])
   })
 
-  it('rejects a row the pending run only prefixes', () => {
-    const messages = [
-      assistantTurn('m1', 'ready', 1000),
-      userTurn('m2', 'run the tests again with coverage', 5000)
-    ]
-    const pending = [pendingSend('p1', 'run the tests', 'm1'), pendingSend('p2', 'again', 'm1')]
-    expect(retiredIds(messages, pending)).toEqual([])
-  })
-
-  it('rejects a run that only partly spells the row', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'run the tests', 5000)]
-    const pending = [pendingSend('p1', 'run the tests', 'm1'), pendingSend('p2', 'again', 'm1')]
+  it.each([
+    ['rejects a row the pending run only prefixes', 'run the tests again with coverage'],
     // A lone exact match is an ordinary landing, not glue.
-    expect(retiredIds(messages, pending)).toEqual([])
+    ['rejects a run that only partly spells the row', 'run the tests']
+  ])('%s', (_name, row) => {
+    const messages = [READY, userTurn('m2', row, 5000)]
+    expect(retiredIds(messages, after('m1', 'run the tests', 'again'))).toEqual([])
   })
 
   it('rejects glue when a send in the run cannot resolve its own tail', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'one two', 5000)]
+    const messages = [READY, userTurn('m2', 'one two', 5000)]
     const pending = [pendingSend('p1', 'one', 'm1'), pendingSend('p2', 'two', 'paginated-away')]
     expect(retiredIds(messages, pending)).toEqual([])
   })
@@ -211,35 +179,23 @@ describe('selectGluedPendingIds', () => {
   })
 
   it('skips a caption-less image echo instead of gluing it', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'one two', 5000)]
-    const pending = [
-      pendingSend('p1', '', 'm1'),
-      pendingSend('p2', 'one', 'm1'),
-      pendingSend('p3', 'two', 'm1')
-    ]
-    expect(retiredIds(messages, pending)).toEqual(['p2', 'p3'])
+    const messages = [READY, userTurn('m2', 'one two', 5000)]
+    expect(retiredIds(messages, after('m1', '', 'one', 'two'))).toEqual(['p2', 'p3'])
   })
 
   it('keeps a captioned image echo and its neighbors until the preview is rebound', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'one two', 5000)]
+    const messages = [READY, userTurn('m2', 'one two', 5000)]
     const pending = [
       { ...pendingSend('p1', 'one', 'm1'), images: ['file:///a.png'] },
       pendingSend('p2', 'two', 'm1')
     ]
     expect(retiredIds(messages, pending)).toEqual([])
-    expect(
-      retireLandedMobileNativeChatPending(messages, pending, NO_IMAGE_ECHOES).map((item) => item.id)
-    ).toEqual(['p1', 'p2'])
+    expect(remaining(messages, pending)).toEqual(['p1', 'p2'])
   })
 
   it('retires an image send glued with the text send beside it once its preview rebinds', () => {
-    // Regression: one message typed, images attached, then a second send glued onto the
-    // same input line. The image echo could not match the glued row (its matcher wanted
-    // the whole row to equal the echo), and because an image echo was excluded from the
-    // glue pass it also acted as a barrier — stranding the text send in a run of one,
-    // which `matchGluedRun` rejects. Neither echo could ever retire, so the message
-    // rendered twice over, with the image copy sorting below the reply it preceded.
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'one two', 5000)]
+    // An image echo left out of the glue pass would act as a barrier and strand both sends.
+    const messages = [READY, userTurn('m2', 'one two', 5000)]
     const pending = [
       { ...pendingSend('p1', 'one', 'm1'), images: ['file:///a.png'] },
       pendingSend('p2', 'two', 'm1')
@@ -249,9 +205,7 @@ describe('selectGluedPendingIds', () => {
       'p1',
       'p2'
     ])
-    expect(
-      retireLandedMobileNativeChatPending(messages, pending, rebound).map((item) => item.id)
-    ).toEqual([])
+    expect(remaining(messages, pending, rebound)).toEqual([])
   })
 
   it('still strands nothing when the glued row belongs to an older baseline', () => {
@@ -265,8 +219,8 @@ describe('selectGluedPendingIds', () => {
   })
 
   it('does nothing for a single pending send', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000), userTurn('m2', 'one two', 5000)]
-    expect(retiredIds(messages, [pendingSend('p1', 'one', 'm1')])).toEqual([])
+    const messages = [READY, userTurn('m2', 'one two', 5000)]
+    expect(retiredIds(messages, after('m1', 'one'))).toEqual([])
   })
 
   // The cursor slides past a head that cannot match, so a turn may try several
@@ -300,7 +254,7 @@ describe('selectGluedPendingIds', () => {
 describe('retireLandedMobileNativeChatPending', () => {
   it('retires exact landings by ordinal and glued rows in the same pass', () => {
     const messages = [
-      assistantTurn('m1', 'ready', 1000),
+      READY,
       userTurn('m2', 'standalone', 4000),
       userTurn('m3', 'run the tests again', 5000)
     ]
@@ -309,23 +263,18 @@ describe('retireLandedMobileNativeChatPending', () => {
       pendingSend('p1', 'run the tests', 'm2'),
       pendingSend('p2', 'again', 'm2')
     ]
-    expect(retireLandedMobileNativeChatPending(messages, pending, NO_IMAGE_ECHOES)).toEqual([])
+    expect(remaining(messages, pending)).toEqual([])
   })
 
-  // The drafts effect early-outs on `next === current`; a fresh array on the
-  // no-op path would re-enter it on every transcript frame.
+  // The drafts effect early-outs on `next === current`; a fresh array would re-enter it every frame.
   it('returns the input array itself when nothing retires', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000)]
-    const pending = [pendingSend('p1', 'one', 'm1'), pendingSend('p2', 'two', 'm1')]
-    expect(retireLandedMobileNativeChatPending(messages, pending, NO_IMAGE_ECHOES)).toBe(pending)
+    const pending = after('m1', 'one', 'two')
+    expect(retireLandedMobileNativeChatPending([READY], pending, NO_IMAGE_ECHOES)).toBe(pending)
   })
 
   it('keeps sends whose glue candidate predates them', () => {
     const messages = [userTurn('m1', 'fix the bug', 1000), assistantTurn('m2', 'fixed', 1100)]
-    const pending = [pendingSend('p1', 'fix the', 'm2'), pendingSend('p2', 'bug', 'm2')]
-    expect(
-      retireLandedMobileNativeChatPending(messages, pending, NO_IMAGE_ECHOES).map((item) => item.id)
-    ).toEqual(['p1', 'p2'])
+    expect(remaining(messages, after('m2', 'fix the', 'bug'))).toEqual(['p1', 'p2'])
   })
 
   it('does not glue former neighbors across an exact-landed send', () => {
@@ -334,23 +283,13 @@ describe('retireLandedMobileNativeChatPending', () => {
       userTurn('m1', 'middle', 2000),
       userTurn('m2', 'one two', 3000)
     ]
-    const pending = [
-      pendingSend('p1', 'one', 'm0'),
-      pendingSend('p2', 'middle', 'm0'),
-      pendingSend('p3', 'two', 'm0')
-    ]
-    expect(
-      retireLandedMobileNativeChatPending(messages, pending, NO_IMAGE_ECHOES).map((item) => item.id)
-    ).toEqual(['p1', 'p3'])
+    expect(remaining(messages, after('m0', 'one', 'middle', 'two'))).toEqual(['p1', 'p3'])
   })
 
   it('keeps image echoes until their preview is rebound', () => {
-    const messages = [assistantTurn('m1', 'ready', 1000)]
     const pending = [{ ...pendingSend('p1', 'photo', 'm1'), images: ['file:///a.png'] }]
-    expect(
-      retireLandedMobileNativeChatPending(messages, pending, NO_IMAGE_ECHOES).map((item) => item.id)
-    ).toEqual(['p1'])
-    expect(retireLandedMobileNativeChatPending(messages, pending, new Set(['p1']))).toEqual([])
+    expect(remaining([READY], pending)).toEqual(['p1'])
+    expect(retireLandedMobileNativeChatPending([READY], pending, new Set(['p1']))).toEqual([])
   })
 })
 

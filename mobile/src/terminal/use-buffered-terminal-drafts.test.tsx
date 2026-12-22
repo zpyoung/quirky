@@ -1,155 +1,102 @@
-import { createElement, useRef } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { useRef } from 'react'
+import { act } from 'react-test-renderer'
+import { describe, expect, it } from 'vitest'
 import { resolveRetainedTerminalHandles } from '../session/mobile-terminal-prune-decision'
+import { mountHook } from '../test-support/mounted-react'
 import { useBufferedTerminalDrafts } from './use-buffered-terminal-drafts'
 
 type BufferedDraftHook = ReturnType<typeof useBufferedTerminalDrafts>
+type Send = ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
 
-let currentHook: BufferedDraftHook | null = null
-let renderer: ReactTestRenderer | null = null
-let probeRenderCount = 0
-
-function Probe({ activeHandle }: { readonly activeHandle: string | null }) {
-  probeRenderCount += 1
-  const activeHandleRef = useRef(activeHandle)
-  activeHandleRef.current = activeHandle
-  currentHook = useBufferedTerminalDrafts({ activeHandle, activeHandleRef })
-  return null
-}
-
-function hook(): BufferedDraftHook {
-  if (!currentHook) {
-    throw new Error('Hook probe is not mounted')
+function mountDrafts(activeHandle: string | null = 'terminal') {
+  const mounted = mountHook((handle: string | null) => {
+    const activeHandleRef = useRef(handle)
+    activeHandleRef.current = handle
+    return useBufferedTerminalDrafts({ activeHandle: handle, activeHandleRef })
+  }, activeHandle)
+  return {
+    hook: () => mounted.current,
+    renderCount: () => mounted.renders.length,
+    activate: (handle: string | null) => mounted.rerender(handle),
+    type: (text: string) => act(() => mounted.current.setInput(text))
   }
-  return currentHook
 }
 
-afterEach(() => {
-  act(() => renderer?.unmount())
-  currentHook = null
-  probeRenderCount = 0
-  renderer = null
-})
+const surface = (id: string, terminal: string | null) => ({ id, leafId: 'leaf-1', terminal })
+const TAB = surface('tab-1', 'terminal')
+const OLD = surface('tab-old', 'terminal-old')
+const REMINTED = surface('tab-reminted', 'terminal-new')
 
 describe('useBufferedTerminalDrafts', () => {
   it('does not re-render for an unchanged terminal reconciliation', () => {
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal' }))
-    })
-    const initialRenderCount = probeRenderCount
-    act(() => {
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-1', leafId: 'leaf-1', terminal: 'terminal' }],
-        [{ id: 'tab-1', leafId: 'leaf-1', terminal: 'terminal' }]
-      )
-    })
+    const { hook, renderCount } = mountDrafts()
+    const initialRenderCount = renderCount()
+    act(() => hook().reconcileTerminalTabs([TAB], [TAB]))
 
-    expect(probeRenderCount).toBe(initialRenderCount)
+    expect(renderCount()).toBe(initialRenderCount)
   })
 
   it('does not re-render when terminal-list pruning retains every mapped draft', () => {
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal' }))
-    })
-    act(() => hook().setInput('draft'))
-    act(() => {
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-1', leafId: 'leaf-1', terminal: 'terminal' }],
-        [{ id: 'tab-1', leafId: 'leaf-1', terminal: 'terminal' }]
-      )
-    })
-    const renderCountBeforePrune = probeRenderCount
+    const { hook, renderCount, type } = mountDrafts()
+    type('draft')
+    act(() => hook().reconcileTerminalTabs([TAB], [TAB]))
+    const renderCountBeforePrune = renderCount()
 
     act(() => hook().pruneDrafts(new Set()))
 
-    expect(probeRenderCount).toBe(renderCountBeforePrune)
+    expect(renderCount()).toBe(renderCountBeforePrune)
   })
 
   it('carries an unsent draft through a pending-handle remint', () => {
+    const { hook, activate, type } = mountDrafts('terminal-old')
+    type('keep across reload')
     act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal-old' }))
-    })
-    act(() => hook().setInput('keep across reload'))
-    act(() => {
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-old', leafId: 'leaf-1', terminal: 'terminal-old' }],
-        [{ id: 'tab-old', leafId: 'leaf-1', terminal: null }]
-      )
-      renderer?.update(createElement(Probe, { activeHandle: null }))
+      hook().reconcileTerminalTabs([OLD], [surface('tab-old', null)])
+      activate(null)
     })
     act(() => {
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-old', leafId: 'leaf-1', terminal: null }],
-        [{ id: 'tab-reminted', leafId: 'leaf-1', terminal: 'terminal-new' }]
-      )
-      renderer?.update(createElement(Probe, { activeHandle: 'terminal-new' }))
+      hook().reconcileTerminalTabs([surface('tab-old', null)], [REMINTED])
+      activate('terminal-new')
     })
 
     expect(hook().input).toBe('keep across reload')
   })
 
   it('carries an unsent draft through a transient empty snapshot and handle remint', () => {
+    const { hook, activate, type } = mountDrafts('terminal-old')
+    type('keep through empty snapshot')
     act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal-old' }))
-    })
-    act(() => hook().setInput('keep through empty snapshot'))
-    act(() => {
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-old', leafId: 'leaf-1', terminal: 'terminal-old' }],
-        [],
-        { retainMissingSurfaces: true }
-      )
-      renderer?.update(createElement(Probe, { activeHandle: null }))
+      hook().reconcileTerminalTabs([OLD], [], { retainMissingSurfaces: true })
+      activate(null)
     })
     act(() => {
-      hook().reconcileTerminalTabs(
-        [],
-        [{ id: 'tab-reminted', leafId: 'leaf-1', terminal: 'terminal-new' }]
-      )
-      renderer?.update(createElement(Probe, { activeHandle: 'terminal-new' }))
+      hook().reconcileTerminalTabs([], [REMINTED])
+      activate('terminal-new')
     })
 
     expect(hook().input).toBe('keep through empty snapshot')
   })
 
-  it('restores a rejected send to its reminted terminal surface', () => {
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal-old' }))
-    })
-    act(() => hook().setInput('rejected command'))
-    let send!: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
-    act(() => {
-      send = hook().beginBufferedTerminalDraftSend('terminal-old', hook().input)
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-old', leafId: 'leaf-1', terminal: 'terminal-old' }],
-        [{ id: 'tab-reminted', leafId: 'leaf-1', terminal: 'terminal-new' }]
-      )
-      renderer?.update(createElement(Probe, { activeHandle: 'terminal-new' }))
-    })
-    act(() => hook().restoreRejectedDraft(send))
-
-    expect(hook().input).toBe('rejected command')
-  })
-
-  it('restores a rejected send after a transient empty snapshot remints its surface', () => {
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal-old' }))
-    })
-    act(() => hook().setInput('rejected command'))
-    let send: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
+  it.each([
+    {
+      name: 'restores a rejected send to its reminted terminal surface',
+      remint: (hook: BufferedDraftHook) => hook.reconcileTerminalTabs([OLD], [REMINTED])
+    },
+    {
+      name: 'restores a rejected send after a transient empty snapshot remints its surface',
+      remint: (hook: BufferedDraftHook) => {
+        hook.reconcileTerminalTabs([OLD], [], { retainMissingSurfaces: true })
+        hook.reconcileTerminalTabs([], [REMINTED])
+      }
+    }
+  ])('$name', ({ remint }) => {
+    const { hook, activate, type } = mountDrafts('terminal-old')
+    type('rejected command')
+    let send!: Send
     act(() => {
       send = hook().beginBufferedTerminalDraftSend('terminal-old', hook().input)
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-old', leafId: 'leaf-1', terminal: 'terminal-old' }],
-        [],
-        { retainMissingSurfaces: true }
-      )
-      hook().reconcileTerminalTabs(
-        [],
-        [{ id: 'tab-reminted', leafId: 'leaf-1', terminal: 'terminal-new' }]
-      )
-      renderer?.update(createElement(Probe, { activeHandle: 'terminal-new' }))
+      remint(hook())
+      activate('terminal-new')
     })
     act(() => hook().restoreRejectedDraft(send))
 
@@ -157,37 +104,30 @@ describe('useBufferedTerminalDrafts', () => {
   })
 
   it('keeps mapped drafts during terminal-list gaps but prunes them after confirmed close', () => {
+    const { hook, type } = mountDrafts()
+    type('bounded draft')
     act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal' }))
-    })
-    act(() => hook().setInput('bounded draft'))
-    act(() => {
-      hook().reconcileTerminalTabs(
-        [{ id: 'tab-1', leafId: 'leaf-1', terminal: 'terminal' }],
-        [{ id: 'tab-1', leafId: 'leaf-1', terminal: null }]
-      )
+      hook().reconcileTerminalTabs([TAB], [surface('tab-1', null)])
       hook().pruneDrafts(new Set())
     })
     expect(hook().input).toBe('bounded draft')
 
     act(() => {
-      hook().reconcileTerminalTabs([{ id: 'tab-1', leafId: 'leaf-1', terminal: null }], [])
+      hook().reconcileTerminalTabs([surface('tab-1', null)], [])
       hook().pruneDrafts(new Set())
     })
     expect(hook().input).toBe('')
   })
 
   it('preserves an intentional clear after the optimistic send clear', () => {
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal' }))
-    })
-    act(() => hook().setInput('rejected command'))
-    let send: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
+    const { hook, type } = mountDrafts()
+    type('rejected command')
+    let send!: Send
     act(() => {
       send = hook().beginBufferedTerminalDraftSend('terminal', hook().input)
     })
-    act(() => hook().setInput('new command'))
-    act(() => hook().setInput(''))
+    type('new command')
+    type('')
     expect(hook().settleBufferedTerminalDraftSend(send)).toBe(false)
     act(() => hook().restoreRejectedDraft(send))
 
@@ -195,52 +135,45 @@ describe('useBufferedTerminalDrafts', () => {
   })
 
   it('restores by origin after a tab switch and preserves stable callback identities', () => {
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal-a' }))
-    })
-    const callbacks = {
-      begin: hook().beginBufferedTerminalDraftSend,
-      prune: hook().pruneDrafts,
-      reconcile: hook().reconcileTerminalTabs,
-      reset: hook().resetDrafts,
-      restore: hook().restoreRejectedDraft,
-      setInput: hook().setInput,
-      settle: hook().settleBufferedTerminalDraftSend
-    }
-    act(() => hook().setInput('  echo exact–text  '))
-    let send: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
+    const { hook, activate, type } = mountDrafts('terminal-a')
+    const callbacks = () => [
+      hook().beginBufferedTerminalDraftSend,
+      hook().pruneDrafts,
+      hook().reconcileTerminalTabs,
+      hook().resetDrafts,
+      hook().restoreRejectedDraft,
+      hook().setInput,
+      hook().settleBufferedTerminalDraftSend
+    ]
+    const initialCallbacks = callbacks()
+    type('  echo exact–text  ')
+    let send!: Send
     act(() => {
       send = hook().beginBufferedTerminalDraftSend('terminal-a', hook().input)
-      renderer?.update(createElement(Probe, { activeHandle: 'terminal-b' }))
+      activate('terminal-b')
     })
-    act(() => hook().setInput('new command for B'))
+    type('new command for B')
     act(() => hook().restoreRejectedDraft(send))
-    act(() => renderer?.update(createElement(Probe, { activeHandle: 'terminal-a' })))
+    activate('terminal-a')
 
     expect(hook().input).toBe('  echo exact–text  ')
-    expect(hook().beginBufferedTerminalDraftSend).toBe(callbacks.begin)
-    expect(hook().pruneDrafts).toBe(callbacks.prune)
-    expect(hook().reconcileTerminalTabs).toBe(callbacks.reconcile)
-    expect(hook().resetDrafts).toBe(callbacks.reset)
-    expect(hook().restoreRejectedDraft).toBe(callbacks.restore)
-    expect(hook().setInput).toBe(callbacks.setInput)
-    expect(hook().settleBufferedTerminalDraftSend).toBe(callbacks.settle)
+    for (const [index, callback] of callbacks().entries()) {
+      expect(callback).toBe(initialCallbacks[index])
+    }
   })
 
-  // Why the handle set the session sweep passes matters: terminal.list omits a
-  // chat-covered handle while the desktop graph reloads, so the raw list and the
-  // retained set disagree exactly there, and only the retained set keeps the draft.
+  // terminal.list omits a chat-covered handle while the desktop graph reloads, so only the
+  // retained set keeps the draft there.
+  const listedHandles = new Set(['other-terminal'])
+  const retainedHandles = resolveRetainedTerminalHandles({
+    liveHandles: listedHandles,
+    showNativeChat: true,
+    activeHandle: 'covered-terminal'
+  })
+
   it('keeps a chat-covered draft against the retained set and drops it against the raw list', () => {
-    const listedHandles = new Set(['other-terminal'])
-    const retainedHandles = resolveRetainedTerminalHandles({
-      liveHandles: listedHandles,
-      showNativeChat: true,
-      activeHandle: 'covered-terminal'
-    })
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'covered-terminal' }))
-    })
-    act(() => hook().setInput('half-typed command'))
+    const { hook, type } = mountDrafts('covered-terminal')
+    type('half-typed command')
 
     act(() => hook().pruneDrafts(retainedHandles))
     expect(hook().input).toBe('half-typed command')
@@ -250,52 +183,39 @@ describe('useBufferedTerminalDrafts', () => {
   })
 
   it('keeps a chat-covered pending restoration against the retained set only', () => {
-    const listedHandles = new Set(['other-terminal'])
-    const retainedHandles = resolveRetainedTerminalHandles({
-      liveHandles: listedHandles,
-      showNativeChat: true,
-      activeHandle: 'covered-terminal'
-    })
-    act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'covered-terminal' }))
-    })
-    act(() => hook().setInput('rejected command'))
-    let retainedSend: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
-    act(() => {
-      retainedSend = hook().beginBufferedTerminalDraftSend('covered-terminal', hook().input)
-    })
-    act(() => hook().pruneDrafts(retainedHandles))
-    act(() => hook().restoreRejectedDraft(retainedSend))
+    const { hook, type } = mountDrafts('covered-terminal')
+    type('rejected command')
+    const sendAndRestoreAfterPrune = (handles: ReadonlySet<string>) => {
+      let send!: Send
+      act(() => {
+        send = hook().beginBufferedTerminalDraftSend('covered-terminal', hook().input)
+      })
+      act(() => hook().pruneDrafts(handles))
+      act(() => hook().restoreRejectedDraft(send))
+    }
+
+    sendAndRestoreAfterPrune(retainedHandles)
     expect(hook().input).toBe('rejected command')
 
-    let droppedSend: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
-    act(() => {
-      droppedSend = hook().beginBufferedTerminalDraftSend('covered-terminal', hook().input)
-    })
-    act(() => hook().pruneDrafts(listedHandles))
-    act(() => hook().restoreRejectedDraft(droppedSend))
+    sendAndRestoreAfterPrune(listedHandles)
     expect(hook().input).toBe('')
   })
 
   it('drops ended-handle and route-reset restoration metadata', () => {
+    const { hook, type } = mountDrafts()
+    type('rejected command')
     act(() => {
-      renderer = create(createElement(Probe, { activeHandle: 'terminal' }))
-    })
-    act(() => hook().setInput('rejected command'))
-    let prunedSend: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
-    act(() => {
-      prunedSend = hook().beginBufferedTerminalDraftSend('terminal', hook().input)
-      hook().reconcileTerminalTabs([{ id: 'tab-1', leafId: 'leaf-1', terminal: 'terminal' }], [])
-      hook().restoreRejectedDraft(prunedSend)
+      const send = hook().beginBufferedTerminalDraftSend('terminal', hook().input)
+      hook().reconcileTerminalTabs([TAB], [])
+      hook().restoreRejectedDraft(send)
     })
     expect(hook().input).toBe('')
 
-    act(() => hook().setInput('route draft'))
-    let resetSend: ReturnType<BufferedDraftHook['beginBufferedTerminalDraftSend']>
+    type('route draft')
     act(() => {
-      resetSend = hook().beginBufferedTerminalDraftSend('terminal', hook().input)
+      const send = hook().beginBufferedTerminalDraftSend('terminal', hook().input)
       hook().resetDrafts()
-      hook().restoreRejectedDraft(resetSend)
+      hook().restoreRejectedDraft(send)
     })
     expect(hook().input).toBe('')
   })
