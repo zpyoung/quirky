@@ -30,7 +30,7 @@ const project = {
   'src/shared/clock.test.ts': 'export const now = performance.now()',
   'src/shared/queue.integration.test.ts': 'export const queue = 1'
 }
-const isTest = (file) => /\.test\.ts$/.test(file)
+const isTest = (file) => file.endsWith('.test.ts')
 
 function fingerprints(changes = {}, options = {}) {
   const sources = Object.fromEntries(
