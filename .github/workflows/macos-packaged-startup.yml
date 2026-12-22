@@ -192,8 +192,6 @@ jobs:
           . "$RUNNER_TEMP/measure-build.sh"
           measure_build npm run build:native
       - name: Download the stock JavaScript
-        id: stock-download
-        background: true
         uses: actions/download-artifact@v8
         if: *joins
         with:
@@ -201,8 +199,6 @@ jobs:
           path: ${{ runner.temp }}/stock-javascript
           digest-mismatch: error
       - name: Download the companion JavaScript
-        id: companion-download
-        background: true
         uses: actions/download-artifact@v8
         if: *joins
         with:
@@ -210,8 +206,6 @@ jobs:
           path: ${{ runner.temp }}/companion-javascript
           digest-mismatch: error
       - name: Download the main process with its function names
-        id: named-main-download
-        background: true
         uses: actions/download-artifact@v8
         if: steps.portable.outputs.variant == 'startup'
         with:
@@ -307,7 +301,6 @@ jobs:
           else
             build_startup_package
           fi
-      - wait: [stock-download, companion-download, named-main-download]
       - name: Package the stock control
         id: stock-portable-package
         if: steps.portable.outputs.stock == 'true'
