@@ -160,8 +160,13 @@ export async function findReusableBuild(buildKey, env, request, now = Date.now()
  * cancelled one does not count, so a retry always runs.
  */
 export async function findIdenticalRequest(requestKey, claimId, env, request) {
+  const claim = await request(`actions/artifacts/${claimId}`)
+  // GitHub does not issue artifact IDs in time order, so an ID only breaks a tie.
+  const claimedAt = Date.parse(claim.created_at)
   for (const artifact of await named(`e2e-request-${requestKey}`, request)) {
-    if (artifact.id >= claimId || String(artifact.workflow_run?.id) === env.GITHUB_RUN_ID) {
+    const requestedAt = Date.parse(artifact.created_at)
+    const earlier = requestedAt < claimedAt || (requestedAt === claimedAt && artifact.id < claim.id)
+    if (!earlier || String(artifact.workflow_run?.id) === env.GITHUB_RUN_ID) {
       continue
     }
     const run = await trustedRun(artifact, env, request)
@@ -205,7 +210,12 @@ async function main([command, ...args], env = process.env) {
       `Source \`${sourceSha}\`; ${plan.lanes.length} changed-spec lanes; up to ${parallel} full-suite shards at once.\n`
     )
   } else if (command === 'claim') {
-    const earlier = await findIdenticalRequest(args[0], Number(args[1]), env, request)
+    let earlier = null
+    try {
+      earlier = await findIdenticalRequest(args[0], args[1], env, request)
+    } catch (error) {
+      console.log(`Could not check for an identical request; continuing. ${error}`)
+    }
     if (earlier) {
       const state = earlier.status === 'completed' ? 'already passed' : 'is already running'
       console.log(
@@ -220,7 +230,10 @@ async function main([command, ...args], env = process.env) {
     } catch (error) {
       console.log(`Build lookup failed; building here. ${error}`)
     }
-    publish({ reused: Boolean(build), artifact_id: build?.artifactId ?? '', run_id: build?.runId ?? '' }, env)
+    publish(
+      { reused: Boolean(build), artifact_id: build?.artifactId ?? '', run_id: build?.runId ?? '' },
+      env
+    )
     if (build) {
       appendFileSync(
         env.GITHUB_STEP_SUMMARY,

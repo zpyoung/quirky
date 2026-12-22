@@ -120,7 +120,7 @@ jobs:
           CALLED_WORKFLOW: ${{ inputs.called_workflow }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node config/scripts/ci-e2e-request.mjs plan "$(git -C .e2e-source rev-parse HEAD)" ci-e2e/request.json
-      # Artifact IDs order identical requests that start together.
+      # Creation times order identical requests that start together.
       - uses: actions/upload-artifact@v7
         id: claim
         if: steps.plan.outputs.request_key != ''

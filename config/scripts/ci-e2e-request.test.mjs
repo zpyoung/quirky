@@ -158,7 +158,13 @@ it('reuses only a complete, unexpired build from this repository’s own manual 
 })
 
 it('stops only for an earlier identical request that runs or passed', async () => {
-  const find = (item, run) => findIdenticalRequest('key', 60, env, api(item, run))
+  const claim = { id: 60, created_at: '2026-12-22T12:38:56Z' }
+  const find = (item, run) => {
+    const list = api({ created_at: '2026-12-22T12:38:34Z', ...item }, run)
+    return findIdenticalRequest('key', '60', env, async (path) =>
+      path === 'actions/artifacts/60' ? claim : list(path)
+    )
+  }
   const name = 'e2e-request-key'
   const running = { ...trusted, status: 'in_progress', conclusion: null }
   expect((await find(artifact(name), running)).id).toBe(7)
@@ -166,7 +172,13 @@ it('stops only for an earlier identical request that runs or passed', async () =
   for (const conclusion of ['failure', 'cancelled', 'timed_out']) {
     expect(await find(artifact(name), { ...trusted, conclusion }), conclusion).toBeNull()
   }
-  expect(await find(artifact(name, { id: 61 }), running)).toBeNull()
+  expect((await find(artifact(name, { id: 61 }), running)).id).toBe(7)
+  const { created_at } = claim
+  expect((await find(artifact(name, { id: 59, created_at }), running)).id).toBe(7)
+  expect(await find(artifact(name, { id: 61, created_at }), running)).toBeNull()
+  expect(
+    await find(artifact(name, { id: 59, created_at: '2026-12-22T12:39:00Z' }), running)
+  ).toBeNull()
   expect(
     await find(
       artifact(name, { workflow_run: { id: 99, repository_id: 5, head_repository_id: 5 } }),
