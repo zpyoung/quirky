@@ -22,7 +22,7 @@ import {
   fingerprintPluginConsent,
   hasInstructionalPluginContributions
 } from '../../shared/plugins/plugin-consent-fingerprint'
-import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
+import { validateDiscoveredPluginArtifacts } from './plugin-artifact-validation'
 import { readPluginManifestText } from './plugin-manifest-file'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import { developmentIdentity, readPluginReady, snapshotPluginBuild } from './plugin-dev-build'
@@ -155,7 +155,7 @@ async function readManifestDir(
       isDev
     }
   }
-  const artifacts = await validateDeclaredPluginArtifacts(rootDir, manifest)
+  const artifacts = await validateDiscoveredPluginArtifacts(rootDir, manifest)
   if (!artifacts.ok) {
     return {
       pluginKey,

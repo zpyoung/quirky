@@ -235,9 +235,15 @@ Quirky asks again when any of these change:
 - the path the command resolves to
 - the contents of a `./` program bundled in the plugin
 
-It doesn't ask when you upgrade a program that stays at the same path, or when a plugin
-update changes the title, icon, label, supported range or install command. A linked folder
-and an installed copy are approved separately.
+Each installed update moves a bundled program, so Quirky asks about that agent again after
+every update. For a linked folder the path stays the same, and only a changed program asks.
+
+It doesn't ask when you upgrade a program on the `PATH` that stays at the same path, or when
+an update changes that agent's title, icon, label, supported range or install command. A
+linked folder and an installed copy are approved separately.
+
+The dialog shows only the chat command when `version.args` is one plain flag: `--version`,
+`-v`, `-V` or `version`. Any other version check is shown as a second command.
 
 Approval and version are checked again before each chat starts. If the program is missing
 or its version is unsupported, the chat doesn't start and Quirky shows the install command.

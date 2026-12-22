@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { chmod, mkdir, symlink, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rm, symlink, truncate, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,6 +21,8 @@ import {
   isInvalidDiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from './plugin-discovery'
+import { inspectPluginInstallTree, installStagedPluginTree } from './plugin-install-staging'
+import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from './plugin-artifact-validation'
 
 const KEY = 'lab.pibolt'
 
@@ -53,11 +55,17 @@ async function install(version: string): Promise<void> {
   await symlink(real, join(bin, 'pi-bolt'))
 }
 
-type Parts = { command?: string; args?: string[]; view?: boolean; worker?: boolean }
+type Parts = {
+  command?: string
+  args?: string[]
+  versionArgs?: string[]
+  view?: boolean
+  worker?: boolean
+}
 
 async function plugin(
   root: string,
-  { command = 'pi-bolt', args = [], view = false, worker = false }: Parts = {}
+  { command = 'pi-bolt', args = [], versionArgs, view = false, worker = false }: Parts = {}
 ): Promise<ValidDiscoveredPlugin> {
   const manifest = pluginManifestSchema.parse({
     manifestVersion: 1,
@@ -79,7 +87,7 @@ async function plugin(
           driver: 'pi-rpc',
           command,
           args,
-          version: { label: 'Pi-Bolt', supported: '>=1.5.0' }
+          version: { args: versionArgs, label: 'Pi-Bolt', supported: '>=1.5.0' }
         }
       ],
       ...(view
@@ -223,22 +231,102 @@ describe('plugin agent approvals', () => {
     await expect(h.decide()).rejects.toThrow('plugin_approval_unavailable')
   })
 
-  it('asks again when a bundled program changes, not when only its folder does', async () => {
-    const bundled = async (version: string, body: string) => {
-      const root = join(dir, version)
-      await write(join(root, 'run'), body, 0o755)
-      return plugin(root, { command: './run' })
-    }
-    const h = harness(await bundled('v1', 'one'))
+  async function bundledPlugin(folder: string, body: string) {
+    const root = join(dir, folder)
+    await write(join(root, 'run'), body, 0o755)
+    return plugin(root, { command: './run' })
+  }
+
+  it('asks again when a bundled program changes or moves', async () => {
+    const h = harness(await bundledPlugin('v1', 'one'))
     await h.decide()
 
-    h.replace(await bundled('v2', 'one'))
+    h.replace(await bundledPlugin('v1', 'one'))
+    expect(await h.row()).toMatchObject({ state: 'approved' })
+    h.replace(await bundledPlugin('v1', 'two'))
+    expect(await h.row()).toMatchObject({ state: 'changed' })
+    h.replace(await bundledPlugin('v2', 'one'))
     expect(await h.row()).toMatchObject({
-      state: 'approved',
+      state: 'changed',
       agent: { resolvedPath: join(dir, 'v2', 'run') }
     })
-    h.replace(await bundled('v3', 'two'))
+    expect(h.approvals.approvedAgents()).toMatchObject([{ problem: 'changed' }])
+  })
+
+  it("asks once per program for a linked folder's builds, which each move", async () => {
+    const linked = async (build: string, body: string) => ({
+      ...(await bundledPlugin(build, body)),
+      isDev: true,
+      devPath: join(dir, 'source'),
+      grantKey: 'dev.source'
+    })
+    const h = harness(await linked('b1', 'one'))
+    await h.decide()
+
+    h.replace(await linked('b2', 'one'))
+    expect(await h.row()).toMatchObject({
+      state: 'approved',
+      agent: { resolvedPath: join(dir, 'b2', 'run') }
+    })
+    h.replace(await linked('b3', 'two'))
     expect(await h.row()).toMatchObject({ state: 'changed' })
+  })
+
+  it.for(['--version', '-v', '-V', 'version'])(
+    'adds no version check to the review for the plain flag %s',
+    async (flag) => {
+      await install('1.5.0')
+      const h = harness(await plugin(join(dir, 'v1'), { versionArgs: [flag] }))
+      expect((await h.row()).agent).not.toHaveProperty('versionCommandLine')
+    }
+  )
+
+  it.for<string[]>([[], ['-e', 'run()'], ['--version', '--json'], ['--Version']])(
+    'shows the version check that is more than a plain flag: %j',
+    async (versionArgs) => {
+      await install('1.5.0')
+      const h = harness(await plugin(join(dir, 'v1'), { versionArgs }))
+      expect(await h.row()).toMatchObject({
+        agent: { versionCommandLine: ['pi-bolt', ...versionArgs] }
+      })
+    }
+  )
+
+  it('shows the earlier version check when it is all that changed', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1')))
+    await h.decide()
+
+    h.replace(await plugin(join(dir, 'v2'), { versionArgs: ['-e', 'run()'] }))
+    const changed = await h.row()
+    expect(changed).toMatchObject({
+      state: 'changed',
+      agent: {
+        versionCommandLine: ['pi-bolt', '-e', 'run()'],
+        previousVersionCommandLine: ['pi-bolt', '--version']
+      }
+    })
+    expect(changed.agent).not.toHaveProperty('previousCommandLine')
+    await h.decide()
+
+    h.replace(await plugin(join(dir, 'v3')))
+    expect(await h.row()).toMatchObject({
+      agent: {
+        versionCommandLine: ['pi-bolt', '--version'],
+        previousVersionCommandLine: ['pi-bolt', '-e', 'run()']
+      }
+    })
+  })
+
+  it('leaves the version check out when only the arguments of a plain one changed', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1')))
+    await h.decide()
+
+    h.replace(await plugin(join(dir, 'v2'), { args: ['--yolo'] }))
+    const { agent } = await h.row()
+    expect(agent).not.toHaveProperty('versionCommandLine')
+    expect(agent).not.toHaveProperty('previousVersionCommandLine')
   })
 
   it('keeps an agent listed, but unstartable, until a re-read plugin has been read', async () => {
@@ -433,5 +521,102 @@ describe('plugin chat view approvals', () => {
     await write(join(root, 'view/index.mjs'), 'export default 1')
     h.setState('disabled')
     await expect(read('view/index.mjs')).resolves.toBeNull()
+  })
+})
+
+describe('a discovered plugin whose chat view files cannot be used', () => {
+  const hostVersion = '1.4.0'
+
+  async function source(): Promise<string> {
+    const root = join(dir, 'source')
+    await write(join(root, 'view/index.mjs'), 'export default 1')
+    const { manifest } = await plugin(root, { view: true })
+    await write(join(root, 'quirky-plugin.json'), JSON.stringify(manifest))
+    return root
+  }
+
+  async function installed(): Promise<string> {
+    const pluginsDir = join(dir, 'installed')
+    const stagingDir = await source()
+    const result = await installStagedPluginTree({
+      pluginsDir,
+      stagingDir,
+      hostVersion,
+      source: { kind: 'local-path', path: stagingDir },
+      resolvedCommit: null
+    })
+    if (!result.ok) {
+      throw new Error(result.error)
+    }
+    // The first discovery settles the publication, which proves the whole tree while it is intact.
+    await discover()
+    return join(pluginsDir, result.pluginKey, result.contentHash)
+  }
+
+  async function discover(devPluginPaths: string[] = []) {
+    const [found] = await discoverPlugins({
+      pluginsDir: join(dir, 'installed'),
+      devPluginPaths,
+      hostVersion
+    })
+    if (!found) {
+      throw new Error('the plugin was not discovered')
+    }
+    return found
+  }
+
+  async function expectAgentWithoutView(devPluginPaths?: string[]): Promise<void> {
+    await install('1.5.0')
+    const found = await discover(devPluginPaths)
+    if (isInvalidDiscoveredPlugin(found)) {
+      throw new Error(found.error)
+    }
+    const h = harness(found)
+    expect(await h.row('view')).toMatchObject({ fingerprint: null, problem: 'files-missing' })
+    await expect(h.decide('agent')).resolves.toMatchObject({ state: 'approved' })
+    expect(h.approvals.approvedAgents()[0]).not.toHaveProperty('problem')
+  }
+
+  const breakages: [string, (entry: string) => Promise<void>][] = [
+    ['missing', (entry) => rm(entry)],
+    ['oversized', (entry) => truncate(entry, PLUGIN_PANEL_ENTRY_MAX_BYTES + 1)],
+    [
+      'not a file',
+      async (entry) => {
+        await rm(entry)
+        await mkdir(entry)
+      }
+    ]
+  ]
+
+  it.for(breakages)('keeps the agent of an install with a %s view', async ([, damage]) => {
+    const root = await installed()
+    await damage(join(root, 'view/index.mjs'))
+    await expectAgentWithoutView()
+  })
+
+  it.for(breakages)('keeps the agent of a linked folder with a %s view', async ([, damage]) => {
+    const root = await source()
+    await damage(join(root, 'view/index.mjs'))
+    await expectAgentWithoutView([root])
+  })
+
+  it('still refuses to install one', async () => {
+    const root = await source()
+    await rm(join(root, 'view/index.mjs'))
+    await expect(inspectPluginInstallTree({ rootDir: root, hostVersion })).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining('view/index.mjs')
+    })
+  })
+
+  it('refuses the whole plugin when a view leaves its folder', async () => {
+    const entry = join(await installed(), 'view/index.mjs')
+    await rm(entry)
+    await symlink(await write(join(dir, 'outside.mjs'), 'export default 2'), entry)
+
+    expect(await discover()).toMatchObject({
+      error: expect.stringContaining('resolves outside the plugin directory')
+    })
   })
 })

@@ -71,7 +71,9 @@ function needsBaseConsent(plugin: PluginHostListEntry | undefined): boolean {
 
 function changedNote(row: PluginApprovalRow): string | null {
   // Why: a different command has its own old-and-new comparison.
-  return row.state === 'changed' && !row.agent?.previousCommandLine
+  return row.state === 'changed' &&
+    !row.agent?.previousCommandLine &&
+    !row.agent?.previousVersionCommandLine
     ? translate(
         'auto.components.settings.PluginApproval.changedNote',
         'This changed since you last decided. Review it again.'

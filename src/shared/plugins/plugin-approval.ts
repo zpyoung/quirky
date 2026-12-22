@@ -38,6 +38,9 @@ export const pluginApprovalRowSchema = z.object({
       commandLine: z.array(z.string()),
       resolvedPath: z.string().nullable(),
       previousCommandLine: z.array(z.string()).optional(),
+      /** Set when the version check is more than a plain flag, or differs from the one decided on. */
+      versionCommandLine: z.array(z.string()).optional(),
+      previousVersionCommandLine: z.array(z.string()).optional(),
       fullAccess: z.boolean(),
       install: pluginAgentInstallSchema.optional(),
       sharedFolder: z.string().optional()
@@ -69,7 +72,8 @@ export const pluginApprovalOutcomeSchema = z.discriminatedUnion('kind', [
 export const pluginApprovalRecordSchema = z.object({
   decision: z.enum(['approved', 'declined']),
   fingerprint: z.string().min(1),
-  commandLine: z.array(z.string()).optional()
+  commandLine: z.array(z.string()).optional(),
+  versionCommandLine: z.array(z.string()).optional()
 })
 
 export const pluginViewOffSchema = z.object({

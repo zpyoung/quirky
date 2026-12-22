@@ -1,6 +1,6 @@
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runProcess } from '@quirky/process-host'
 import { PluginWorkflows } from '../main/plugins/plugin-workflows'
@@ -8,7 +8,7 @@ import { PluginWorkflowClient } from '../main/plugins/plugin-workflow-client'
 import { PluginWorkflowStore } from '../main/plugins/plugin-workflow-store'
 import { pluginManifestSchema } from '../shared/plugins/plugin-manifest'
 import { expect, it, vi } from 'vitest'
-import { buildPlugin, createPlugin, packPlugin } from './plugin-build'
+import { buildPlugin, createPlugin, packPlugin, watchPlugin } from './plugin-build'
 import { readPluginReady } from '../main/plugins/plugin-dev-build'
 import { discoverPlugins, isInvalidDiscoveredPlugin } from '../main/plugins/plugin-discovery'
 import { PluginContentVerifier } from '../main/plugins/plugin-content-integrity'
@@ -393,5 +393,79 @@ it('builds a standalone scaffold and leaves its last complete marker intact afte
     )
   } finally {
     await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('rebuilds a project with no sources when a declared program or icon changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'quirky-watch-'))
+  const put = async (path: string, content: string) => {
+    await mkdir(dirname(join(root, path)), { recursive: true })
+    await writeFile(join(root, path), content)
+  }
+  const declare = (command: string) =>
+    put(
+      'quirky-plugin.json',
+      JSON.stringify({
+        manifestVersion: 1,
+        pluginApi: 2,
+        id: 'watched',
+        publisher: 'lab',
+        name: 'Watched',
+        version: '1.0.0',
+        engines: { quirky: '>=1.0.0' },
+        requires: { agentHarness: 1 },
+        capabilities: [{ kind: 'agentHarness:run' }],
+        contributes: {
+          agentHarnesses: [
+            {
+              id: 'agent',
+              title: 'Agent',
+              icon: 'art/icon.svg',
+              driver: 'acp',
+              command,
+              args: [],
+              version: { label: 'Agent', supported: '>=1.0.0' }
+            }
+          ]
+        }
+      })
+    )
+  const built = async (path: string) => {
+    const marker = await readPluginReady(root)
+    return readFile(join(root, '.quirky', 'builds', marker!.hash, path), 'utf8')
+  }
+  const rebuiltWith = (path: string, content: string) =>
+    vi.waitFor(async () => expect(await built(path)).toBe(content), {
+      timeout: 10_000,
+      interval: 50
+    })
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  let stop = () => {}
+  let watching: Promise<void> | undefined
+  try {
+    await declare('./bin/agent')
+    await put('bin/agent', 'one')
+    await put('art/icon.svg', '<svg/>')
+    watching = watchPlugin(root, '2026.1212.0', new Promise<void>((done) => (stop = done)))
+    await rebuiltWith('bin/agent', 'one')
+
+    await put('bin/agent', 'two')
+    await rebuiltWith('bin/agent', 'two')
+    await put('art/icon.svg', '<svg id="next"/>')
+    await rebuiltWith('art/icon.svg', '<svg id="next"/>')
+
+    // Declared before it exists, so its arrival is what completes the build.
+    await declare('./tools/next/agent')
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled(), { timeout: 10_000 })
+    await put('tools/next/agent', 'three')
+    await rebuiltWith('tools/next/agent', 'three')
+    await put('tools/next/agent', 'four')
+    await rebuiltWith('tools/next/agent', 'four')
+  } finally {
+    stop()
+    await watching
+    vi.restoreAllMocks()
+    await rm(root, { recursive: true, force: true })
   }
 })

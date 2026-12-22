@@ -43,6 +43,16 @@ describe('removePluginApprovalSettings', () => {
 })
 
 describe('normalizePluginApprovals', () => {
+  it('reads an approval with or without the version check it was given for', () => {
+    const stored = {
+      'lab.kept': {
+        'agent:a': { ...approved, commandLine: ['a'] },
+        'agent:b': { ...approved, commandLine: ['b'], versionCommandLine: ['b', '-v'] }
+      }
+    }
+    expect(normalizePluginApprovals(stored)).toEqual(stored)
+  })
+
   it.for([
     ...notRecords,
     { 'lab.kept': null },
