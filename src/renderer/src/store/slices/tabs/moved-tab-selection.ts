@@ -72,6 +72,9 @@ export function withMovedTabSelections(
       dropMovedTabSelection(intent)
       taken.push(intent)
       next = { ...next, ...selected }
+    } else {
+      // The frame's own change of selection (a workspace's first tabs) is not the user's choice.
+      intent.selection = tabSelectionKey({ ...before, ...next }, intent.worktreeId)
     }
   }
   return { patch: next, taken }

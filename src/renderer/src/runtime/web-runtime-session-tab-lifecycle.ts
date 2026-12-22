@@ -21,6 +21,7 @@ import { appPairedTerminalTabCloseIntentStore } from './paired-terminal-tab-clos
 import {
   clearWebSessionFocusIntent,
   clearWebSessionFocusIntentIfMatches,
+  noteWebSessionTabPick,
   recordWebSessionFocusIntent
 } from './web-session-focus-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
@@ -47,6 +48,7 @@ export async function activateWebRuntimeSessionTab(args: {
   /** The local tab visible at the gesture; later navigation away cancels the deferred focus. */
   expectedCurrentLocalTabId?: string | null
 }): Promise<boolean> {
+  noteWebSessionTabPick(args.worktreeId)
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
   // activating that pane on the managed server would start a second shell there that no tab shows.
   // A click names no leaf, so the pane on screen does; the server would otherwise pick the first.

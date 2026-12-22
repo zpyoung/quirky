@@ -15,7 +15,7 @@ import { runRemoteAgentSessionLaunch } from './remote-agent-session-launch'
 import { unwrapRuntimeRpcResult } from './runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import { resolveWebRuntimeSessionEnvironmentId } from './web-runtime-session-workspace-routing'
-import { recordWebSessionFocusIntent } from './web-session-focus-intent'
+import { recordWebSessionFocusIntent, webSessionTabPickCount } from './web-session-focus-intent'
 import {
   forgetWebSessionTerminalPlacement,
   recordWebSessionTerminalPlacement,
@@ -80,6 +80,7 @@ export async function createWebRuntimeSessionTerminalResult(
       }
     }
   }
+  const tabPicksAtCreate = webSessionTabPickCount(args.worktreeId)
   let hostCreated = false
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
@@ -248,7 +249,12 @@ export async function createWebRuntimeSessionTerminalResult(
         groupId: args.targetGroupId
       })
     }
-    if (args.activate !== false && createdTabId && matchesWebSessionIntentOwner(intentOwner)) {
+    if (
+      args.activate !== false &&
+      createdTabId &&
+      webSessionTabPickCount(args.worktreeId) === tabPicksAtCreate &&
+      matchesWebSessionIntentOwner(intentOwner)
+    ) {
       // Why: record focus intent so the reconcile follows the snapshot's active
       // tab to THIS new terminal, instead of sticky-keeping the prior tab.
       recordWebSessionFocusIntent(intentOwner, args.worktreeId, createdTabId, createdLeafId)
