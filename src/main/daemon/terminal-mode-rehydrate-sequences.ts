@@ -1,6 +1,33 @@
 import type { TerminalModes } from './types'
 import { RESET_GRAPHIC_RENDITION } from '../../shared/terminal-mode-reset-profiles'
 
+const MOUSE_TRACKING_SEQUENCES = {
+  none: [],
+  x10: ['\x1b[?9h'],
+  vt200: ['\x1b[?1000h'],
+  drag: ['\x1b[?1002h'],
+  any: ['\x1b[?1003h']
+} as const satisfies Record<NonNullable<TerminalModes['mouseTrackingMode']>, readonly string[]>
+
+function activeMouseTracking(modes: TerminalModes): keyof typeof MOUSE_TRACKING_SEQUENCES {
+  return modes.mouseTracking ? (modes.mouseTrackingMode ?? 'vt200') : 'none'
+}
+
+/**
+ * Why: mobile alt-screen scroll gestures need xterm's mouse mode restored from cold snapshots;
+ * OpenCode/OpenTUI enables scrollable panes this way. xterm tracks the protocol and the SGR
+ * encoding as independent modes, so the encoding is kept even when reporting is off.
+ */
+export function buildMouseModeSequences(modes: TerminalModes): string[] {
+  const seqs: string[] = [...MOUSE_TRACKING_SEQUENCES[activeMouseTracking(modes)]]
+  if (modes.sgrMousePixelsMode) {
+    seqs.push('\x1b[?1016h')
+  } else if (modes.sgrMouseMode) {
+    seqs.push('\x1b[?1006h')
+  }
+  return seqs
+}
+
 // Why no kitty flags here: renderers re-assert the snapshot's kitty flags
 // (carried beside the payload) in their replay epilogue, after these screen
 // switches. A re-seeded emulator uses modes.kittyKeyboardFlags directly.
@@ -22,32 +49,8 @@ export function buildRehydrateSequences(modes: TerminalModes): string {
   if (modes.modifyOtherKeys !== undefined) {
     seqs.push(`\x1b[>4;${modes.modifyOtherKeys}m`)
   }
-  // Why: mobile alt-screen scroll gestures need xterm's mouse mode restored
-  // from cold snapshots; OpenCode/OpenTUI enables scrollable panes this way.
-  const trackingMode = modes.mouseTracking ? (modes.mouseTrackingMode ?? 'vt200') : 'none'
-  switch (trackingMode) {
-    case 'x10':
-      seqs.push('\x1b[?9h')
-      break
-    case 'vt200':
-      seqs.push('\x1b[?1000h')
-      break
-    case 'drag':
-      seqs.push('\x1b[?1002h')
-      break
-    case 'any':
-      seqs.push('\x1b[?1003h')
-      break
-    case 'none':
-      break
-  }
-  // Why: xterm tracks the mouse protocol and SGR encoding as independent
-  // modes, so snapshots must preserve the encoding even when reporting is off.
-  if (modes.sgrMousePixelsMode) {
-    seqs.push('\x1b[?1016h')
-  } else if (modes.sgrMouseMode) {
-    seqs.push('\x1b[?1006h')
-  } else if (trackingMode !== 'none') {
+  seqs.push(...buildMouseModeSequences(modes))
+  if (activeMouseTracking(modes) !== 'none' && !modes.sgrMousePixelsMode && !modes.sgrMouseMode) {
     // Why: states the default encoding, so a replay reader never has to guess it.
     seqs.push('\x1b[?1006l')
   }

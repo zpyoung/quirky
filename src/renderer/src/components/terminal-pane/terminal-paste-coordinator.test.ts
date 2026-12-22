@@ -8,12 +8,8 @@ import {
 } from './terminal-bracketed-paste'
 import { createRedactedPasteExecutionDiagnostic } from './terminal-paste-diagnostics'
 import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
-import { chunkTerminalPastePlan, iterateTerminalPastePlanChunks } from './terminal-paste-chunks'
-import {
-  createTerminalPastePayload,
-  planTerminalPaste,
-  planTerminalPasteWithYield
-} from './terminal-paste-coordinator'
+import { iterateTerminalPastePlanChunks } from './terminal-paste-chunks'
+import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
 import {
   executeTerminalPastePlan,
   getTerminalPasteOperationTimeoutMs
@@ -43,7 +39,7 @@ function terminalTarget(overrides: Partial<TerminalPasteTarget> = {}): TerminalP
 }
 
 function bracketedChunkedPlan() {
-  return planTerminalPaste({
+  return planTerminalPasteWithYield({
     text: '0123456789abcdef',
     source: 'keyboard',
     target: terminalTarget(),
@@ -106,18 +102,17 @@ const RUNTIME_MATRIX: { name: string; runtime: TerminalPasteRuntime }[] = [
 ]
 
 describe('terminal paste coordinator', () => {
-  it('builds payload metadata without logging clipboard content', () => {
+  it('builds payload metadata without logging clipboard content', async () => {
     const secret = 'token=sk-live-secret\r\nemoji=👩‍💻\nansi=\x1b[31m'
-    const payload = createTerminalPastePayload({ text: secret, source: 'keyboard' })
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: secret,
       source: 'keyboard',
       target: terminalTarget()
     })
 
-    expect(payload.byteLength).toBeGreaterThan(secret.length)
-    expect(payload.lineCount).toBe(3)
-    expect(payload.hasControlSequences).toBe(true)
+    expect(plan.payload.byteLength).toBeGreaterThan(secret.length)
+    expect(plan.payload.lineCount).toBe(3)
+    expect(plan.payload.hasControlSequences).toBe(true)
     expect(plan.redactedDiagnostic).toContain('content=redacted')
     expect(plan.redactedDiagnostic).toContain('runtime=local:win32')
     expect(plan.redactedDiagnostic).not.toContain('sk-live-secret')
@@ -127,7 +122,7 @@ describe('terminal paste coordinator', () => {
   it('keeps small text on the xterm paste path', async () => {
     const pasteText = vi.fn()
     const writePty = vi.fn()
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: 'printf "hello"',
       source: 'keyboard',
       target: terminalTarget()
@@ -147,7 +142,7 @@ describe('terminal paste coordinator', () => {
 
   it('forces small Windows multiline paste through bracketed terminal input', async () => {
     const pasteText = vi.fn()
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: 'one\r\ntwo',
       source: 'keyboard',
       target: terminalTarget(),
@@ -168,7 +163,7 @@ describe('terminal paste coordinator', () => {
     const writePty = vi.fn<(data: string) => boolean>(() => true)
     const yieldToEventLoop = vi.fn(async () => {})
     const text = 'path with spaces && unicode 👩‍💻\n'.repeat(6)
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text,
       source: 'context-menu',
       target: terminalTarget({
@@ -199,7 +194,7 @@ describe('terminal paste coordinator', () => {
 
   it('bracket-wraps large terminal-mode paste once with xterm newline semantics', async () => {
     const text = 'alpha\r\nbeta\nbefore\x1b[201~after'
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text,
       source: 'keyboard',
       target: terminalTarget(),
@@ -207,7 +202,7 @@ describe('terminal paste coordinator', () => {
       maxDirectBytes: 8,
       maxChunkBytes: 5
     })
-    const chunks = chunkTerminalPastePlan(plan)
+    const chunks = [...iterateTerminalPastePlanChunks(plan)]
 
     expect(chunks[0]).toBe(BRACKETED_PASTE_START)
     expect(chunks.at(-1)).toBe(BRACKETED_PASTE_END)
@@ -215,10 +210,10 @@ describe('terminal paste coordinator', () => {
     expect(chunks.slice(1, -1).join('')).not.toContain('\x1b[201~')
   })
 
-  it('normalizes forced multiline chunked paste line endings like xterm native paste', () => {
+  it('normalizes forced multiline chunked paste line endings like xterm native paste', async () => {
     // Why: 4-byte chunks would split this CRLF pair ('abc\r' | '\ndef'), so the
     // pre-chunk normalization is what keeps the LF half away from ConPTY.
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: 'abc\r\ndef\nghi',
       source: 'keyboard',
       target: terminalTarget(),
@@ -226,7 +221,7 @@ describe('terminal paste coordinator', () => {
       maxDirectBytes: 4,
       maxChunkBytes: 4
     })
-    const chunks = chunkTerminalPastePlan(plan)
+    const chunks = [...iterateTerminalPastePlanChunks(plan)]
 
     expect(plan.mode).toBe('chunked')
     expect(plan.newlinePolicy).toBe('terminal-cr')
@@ -236,8 +231,8 @@ describe('terminal paste coordinator', () => {
     expect(chunks.join('')).not.toContain('\n')
   })
 
-  it('streams large Windows input-record paste with atomic modified Enter newlines', () => {
-    const plan = planTerminalPaste({
+  it('streams large Windows input-record paste with atomic modified Enter newlines', async () => {
+    const plan = await planTerminalPasteWithYield({
       text: '\nabc\r\ndef\x1b[201~ghi',
       source: 'keyboard',
       target: terminalTarget(),
@@ -246,7 +241,7 @@ describe('terminal paste coordinator', () => {
       maxDirectBytes: 4,
       maxChunkBytes: 4
     })
-    const chunks = chunkTerminalPastePlan(plan)
+    const chunks = [...iterateTerminalPastePlanChunks(plan)]
 
     expect(plan.mode).toBe('chunked')
     expect(plan.bracketed).toBe(false)
@@ -256,8 +251,8 @@ describe('terminal paste coordinator', () => {
     expect(chunks).not.toContain('\x1b[201~')
   })
 
-  it('accounts for modified-Enter expansion before choosing bounded chunks', () => {
-    const plan = planTerminalPaste({
+  it('accounts for modified-Enter expansion before choosing bounded chunks', async () => {
+    const plan = await planTerminalPasteWithYield({
       text: '\n\n\n\n',
       source: 'keyboard',
       target: terminalTarget(),
@@ -267,11 +262,11 @@ describe('terminal paste coordinator', () => {
     })
 
     expect(plan.mode).toBe('chunked')
-    expect(chunkTerminalPastePlan(plan).join('')).toBe('\x1b\r\x1b\r\x1b\r\x1b\r')
+    expect([...iterateTerminalPastePlanChunks(plan)].join('')).toBe('\x1b\r\x1b\r\x1b\r\x1b\r')
   })
 
-  it('counts CRLF by its exact encoded size at paste limits', () => {
-    const altEnter = planTerminalPaste({
+  it('counts CRLF by its exact encoded size at paste limits', async () => {
+    const altEnter = await planTerminalPasteWithYield({
       text: 'a\r\n',
       source: 'keyboard',
       target: terminalTarget(),
@@ -279,7 +274,7 @@ describe('terminal paste coordinator', () => {
       maxDirectBytes: 3,
       maxBytes: 3
     })
-    const csiU = planTerminalPaste({
+    const csiU = await planTerminalPasteWithYield({
       text: 'a\r\n',
       source: 'keyboard',
       target: terminalTarget(),
@@ -289,14 +284,14 @@ describe('terminal paste coordinator', () => {
     })
 
     expect(altEnter.mode).toBe('windows-input-record')
-    expect(chunkTerminalPastePlan(altEnter).join('')).toBe('a\x1b\r')
+    expect([...iterateTerminalPastePlanChunks(altEnter)].join('')).toBe('a\x1b\r')
     expect(csiU.mode).toBe('windows-input-record')
-    expect(chunkTerminalPastePlan(csiU).join('')).toBe('a\x1b[13;2u')
+    expect([...iterateTerminalPastePlanChunks(csiU)].join('')).toBe('a\x1b[13;2u')
   })
 
-  it('chunks escape-heavy bracketed paste without per-character string sanitizer scans', () => {
+  it('chunks escape-heavy bracketed paste without per-character string sanitizer scans', async () => {
     const text = Array.from({ length: 64 }, (_value, index) => `part-${index}\x1b[201~`).join('')
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text,
       source: 'keyboard',
       target: terminalTarget(),
@@ -307,7 +302,7 @@ describe('terminal paste coordinator', () => {
     const includesSpy = vi.spyOn(String.prototype, 'includes')
     const replaceAllSpy = vi.spyOn(String.prototype, 'replaceAll')
 
-    const chunks = chunkTerminalPastePlan(plan)
+    const chunks = [...iterateTerminalPastePlanChunks(plan)]
     const includesCallCount = includesSpy.mock.calls.length
     const replaceAllCallCount = replaceAllSpy.mock.calls.length
     includesSpy.mockRestore()
@@ -321,21 +316,9 @@ describe('terminal paste coordinator', () => {
     expect(replaceAllCallCount).toBe(0)
   })
 
-  it('keeps the array chunk wrapper aligned with lazy chunk iteration', () => {
-    const plan = planTerminalPaste({
-      text: 'ab😀cd',
-      source: 'keyboard',
-      target: terminalTarget(),
-      maxDirectBytes: 4,
-      maxChunkBytes: 4
-    })
-
-    expect(chunkTerminalPastePlan(plan)).toEqual([...iterateTerminalPastePlanChunks(plan)])
-  })
-
-  it('applies terminal newline semantics to shared corpus payloads while chunking', () => {
+  it('applies terminal newline semantics to shared corpus payloads while chunking', async () => {
     for (const { hasRichText = false, name, text } of PASTE_PAYLOAD_CORPUS) {
-      const plan = planTerminalPaste({
+      const plan = await planTerminalPasteWithYield({
         hasRichText,
         text,
         source: 'keyboard',
@@ -343,7 +326,7 @@ describe('terminal paste coordinator', () => {
         maxDirectBytes: 0,
         maxChunkBytes: 7
       })
-      const chunks = chunkTerminalPastePlan(plan)
+      const chunks = [...iterateTerminalPastePlanChunks(plan)]
 
       expect(plan.mode, name).toBe('chunked')
       expect(plan.payload.hasRichText, name).toBe(hasRichText)
@@ -358,12 +341,12 @@ describe('terminal paste coordinator', () => {
     }
   })
 
-  it('bracket-wraps shared non-control corpus payloads with terminal newline semantics', () => {
+  it('bracket-wraps shared non-control corpus payloads with terminal newline semantics', async () => {
     for (const { expected, hasRichText = false, name, text } of PASTE_PAYLOAD_CORPUS) {
       if (expected.hasControlSequences) {
         continue
       }
-      const plan = planTerminalPaste({
+      const plan = await planTerminalPasteWithYield({
         hasRichText,
         text,
         source: 'keyboard',
@@ -372,7 +355,7 @@ describe('terminal paste coordinator', () => {
         maxDirectBytes: 0,
         maxChunkBytes: 7
       })
-      const chunks = chunkTerminalPastePlan(plan)
+      const chunks = [...iterateTerminalPastePlanChunks(plan)]
 
       expect(plan.mode, name).toBe('chunked')
       expect(plan.bracketed, name).toBe(true)
@@ -396,7 +379,7 @@ describe('terminal paste coordinator', () => {
 
     for (const { name, runtime } of RUNTIME_MATRIX) {
       const writePty = vi.fn<(data: string) => boolean>(() => true)
-      const plan = planTerminalPaste({
+      const plan = await planTerminalPasteWithYield({
         text,
         source: 'keyboard',
         target: terminalTarget({ runtime }),
@@ -422,9 +405,9 @@ describe('terminal paste coordinator', () => {
     }
   })
 
-  it('uses a longer paste safety timeout for network-backed terminal runtimes', () => {
+  it('uses a longer paste safety timeout for network-backed terminal runtimes', async () => {
     for (const { name, runtime } of RUNTIME_MATRIX) {
-      const plan = planTerminalPaste({
+      const plan = await planTerminalPasteWithYield({
         text: 'echo timeout-policy',
         source: 'keyboard',
         target: terminalTarget({ runtime })
@@ -438,9 +421,9 @@ describe('terminal paste coordinator', () => {
     }
   })
 
-  it('does not split astral Unicode when it starts a new terminal chunk', () => {
+  it('does not split astral Unicode when it starts a new terminal chunk', async () => {
     const text = `ab${getPastePayloadCorpusText('Unicode')}cd`
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text,
       source: 'keyboard',
       target: terminalTarget(),
@@ -448,7 +431,7 @@ describe('terminal paste coordinator', () => {
       maxChunkBytes: 4
     })
 
-    expect(chunkTerminalPastePlan(plan).join('')).toBe(text)
+    expect([...iterateTerminalPastePlanChunks(plan)].join('')).toBe(text)
   })
 
   it('yields during accepted large terminal paste planning before chunk execution', async () => {
@@ -472,7 +455,7 @@ describe('terminal paste coordinator', () => {
 
   it('does not scan remaining large chunks after the first PTY write fails', async () => {
     const text = 'x'.repeat(128)
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text,
       source: 'keyboard',
       target: terminalTarget(),
@@ -497,7 +480,7 @@ describe('terminal paste coordinator', () => {
   it('cancels before writing when the target changed during async clipboard read', async () => {
     const pasteText = vi.fn()
     const writePty = vi.fn()
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: 'stale target',
       source: 'paste-event',
       target: terminalTarget()
@@ -520,7 +503,7 @@ describe('terminal paste coordinator', () => {
       writable = false
       return true
     })
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: '0123456789abcdef',
       source: 'middle-click',
       target: terminalTarget(),
@@ -542,7 +525,7 @@ describe('terminal paste coordinator', () => {
 
   it('adds redacted execution outcome, reason, chunks, and duration to diagnostics', async () => {
     const secret = 'secret-token-123456'
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: secret,
       source: 'keyboard',
       target: terminalTarget(),
@@ -574,9 +557,9 @@ describe('terminal paste coordinator', () => {
     expect(result.diagnostic).not.toContain(secret)
   })
 
-  it('redacts unsafe diagnostic reasons instead of echoing arbitrary text', () => {
+  it('redacts unsafe diagnostic reasons instead of echoing arbitrary text', async () => {
     const secret = 'secret-token-from-exception'
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: 'safe payload',
       source: 'keyboard',
       target: terminalTarget()
@@ -600,7 +583,7 @@ describe('terminal paste coordinator', () => {
   it('cancels direct paste when the paste operation exceeds the safety timeout', async () => {
     vi.useFakeTimers()
     try {
-      const plan = planTerminalPaste({
+      const plan = await planTerminalPasteWithYield({
         text: 'small direct paste',
         source: 'keyboard',
         target: terminalTarget()
@@ -628,7 +611,7 @@ describe('terminal paste coordinator', () => {
   it('cancels chunked PTY paste when a write exceeds the safety timeout', async () => {
     vi.useFakeTimers()
     try {
-      const plan = planTerminalPaste({
+      const plan = await planTerminalPasteWithYield({
         text: '0123456789abcdef',
         source: 'keyboard',
         target: terminalTarget(),
@@ -663,7 +646,7 @@ describe('terminal paste coordinator', () => {
   it('stops chunking when the target becomes stale between writes', async () => {
     let current = true
     const writePty = vi.fn<(data: string) => boolean>(() => true)
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: '0123456789abcdef',
       source: 'keyboard',
       target: terminalTarget(),
@@ -688,7 +671,7 @@ describe('terminal paste coordinator', () => {
   it('closes an opened bracketed paste when stale focus cancels before payload chunks', async () => {
     let current = true
     const writePty = vi.fn<(data: string) => boolean>(() => true)
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: '0123456789abcdef',
       source: 'keyboard',
       target: terminalTarget(),
@@ -721,7 +704,7 @@ describe('terminal paste coordinator', () => {
       return data === BRACKETED_PASTE_START
     })
 
-    const result = await executeTerminalPastePlan(bracketedChunkedPlan(), {
+    const result = await executeTerminalPastePlan(await bracketedChunkedPlan(), {
       pasteText: vi.fn(),
       writePty,
       isTargetCurrent: () => true,
@@ -742,7 +725,7 @@ describe('terminal paste coordinator', () => {
         return data === BRACKETED_PASTE_START ? true : new Promise<boolean>(() => {})
       })
 
-      const execution = executeTerminalPastePlan(bracketedChunkedPlan(), {
+      const execution = executeTerminalPastePlan(await bracketedChunkedPlan(), {
         pasteText: vi.fn(),
         writePty,
         isTargetCurrent: () => true,
@@ -774,7 +757,7 @@ describe('terminal paste coordinator', () => {
         return data === BRACKETED_PASTE_END ? new Promise<boolean>(() => {}) : true
       })
 
-      const execution = executeTerminalPastePlan(bracketedChunkedPlan(), {
+      const execution = executeTerminalPastePlan(await bracketedChunkedPlan(), {
         pasteText: vi.fn(),
         writePty,
         isTargetCurrent: () => current,
@@ -803,7 +786,7 @@ describe('terminal paste coordinator', () => {
     let writable = true
     const writes: string[] = []
 
-    const result = await executeTerminalPastePlan(bracketedChunkedPlan(), {
+    const result = await executeTerminalPastePlan(await bracketedChunkedPlan(), {
       pasteText: vi.fn(),
       writePty: (data) => {
         writes.push(data)
@@ -830,7 +813,7 @@ describe('terminal paste coordinator', () => {
     })
 
     await expect(
-      executeTerminalPastePlan(bracketedChunkedPlan(), {
+      executeTerminalPastePlan(await bracketedChunkedPlan(), {
         pasteText: vi.fn(),
         writePty,
         isTargetCurrent: () => true,
@@ -842,7 +825,7 @@ describe('terminal paste coordinator', () => {
   })
 
   it('rejects oversized payloads before touching xterm or the PTY', async () => {
-    const plan = planTerminalPaste({
+    const plan = await planTerminalPasteWithYield({
       text: 'x'.repeat(12),
       source: 'programmatic',
       target: terminalTarget(),

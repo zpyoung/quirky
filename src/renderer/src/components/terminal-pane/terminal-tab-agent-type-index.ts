@@ -27,6 +27,22 @@ function reuseRecordIfEqual(
   return nextKeys.every((key) => previous[key] === next[key]) ? previous : next
 }
 
+/** The first agent recorded for a pane wins, so statuses are indexed before foreground processes. */
+function indexPaneAgent(
+  byTabId: Map<string, Record<string, AgentType>>,
+  paneKey: string,
+  agent: AgentType
+): void {
+  const separator = paneKey.indexOf(':')
+  if (separator <= 0) {
+    return
+  }
+  const tabId = paneKey.slice(0, separator)
+  const byLeaf = byTabId.get(tabId) ?? {}
+  byLeaf[paneKey.slice(separator + 1)] ??= agent
+  byTabId.set(tabId, byLeaf)
+}
+
 export function createTerminalTabAgentTypeSelector(
   dependencies: SelectorDependencies = {}
 ): (
@@ -49,35 +65,13 @@ export function createTerminalTabAgentTypeSelector(
         if (!entry.agentType) {
           continue
         }
-        const separator = paneKey.indexOf(':')
-        if (separator <= 0) {
-          continue
-        }
-        const entryTabId = paneKey.slice(0, separator)
-        const leafId = paneKey.slice(separator + 1)
-        const byLeaf = nextByTabId.get(entryTabId)
-        if (byLeaf) {
-          byLeaf[leafId] = entry.agentType
-        } else {
-          nextByTabId.set(entryTabId, { [leafId]: entry.agentType })
-        }
+        indexPaneAgent(nextByTabId, paneKey, entry.agentType)
       }
       for (const [paneKey, entry] of Object.entries(foreground)) {
         if (!entry.agent || entry.shellForeground || entry.routingRevoked) {
           continue
         }
-        const separator = paneKey.indexOf(':')
-        if (separator <= 0) {
-          continue
-        }
-        const entryTabId = paneKey.slice(0, separator)
-        const leafId = paneKey.slice(separator + 1)
-        const byLeaf = nextByTabId.get(entryTabId)
-        if (byLeaf) {
-          byLeaf[leafId] ??= entry.agent
-        } else {
-          nextByTabId.set(entryTabId, { [leafId]: entry.agent })
-        }
+        indexPaneAgent(nextByTabId, paneKey, entry.agent)
       }
 
       const stabilizedByTabId = new Map<string, TerminalTabAgentTypesByLeaf>()

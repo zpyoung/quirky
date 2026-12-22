@@ -7,11 +7,11 @@ import {
   wrapTerminalBracketedPasteText
 } from './terminal-bracketed-paste'
 import { executeTerminalPastePlan } from './terminal-paste-executor'
-import { planTerminalPaste } from './terminal-paste-coordinator'
+import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
 import { runTerminalPtyInputTransaction } from './terminal-pty-input-transaction'
 
 function chunkedWindowsPaste() {
-  return planTerminalPaste({
+  return planTerminalPasteWithYield({
     text: 'user-line-1\nuser-line-2',
     source: 'keyboard',
     target: {
@@ -51,7 +51,7 @@ describe('terminal paste operation ordering', () => {
       return true
     }
 
-    const userPasteResult = await executeTerminalPastePlan(chunkedWindowsPaste(), {
+    const userPasteResult = await executeTerminalPastePlan(await chunkedWindowsPaste(), {
       pasteText: () => {},
       writePty,
       yieldToEventLoop: async () => {
@@ -99,7 +99,7 @@ describe('terminal paste operation ordering', () => {
     )
     await opened
 
-    const user = executeTerminalPastePlan(chunkedWindowsPaste(), {
+    const user = executeTerminalPastePlan(await chunkedWindowsPaste(), {
       pasteText: () => {},
       writePty: async (data) => {
         writes.push({ owner: 'user', data })

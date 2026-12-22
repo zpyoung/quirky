@@ -4,10 +4,7 @@ import {
   TERMINAL_PASTE_DIRECT_MAX_BYTES,
   TERMINAL_PASTE_MAX_BYTES
 } from './terminal-paste-limits'
-import {
-  measureTerminalPastePayloadMetadata,
-  measureTerminalPastePayloadMetadataWithYield
-} from './terminal-paste-payload-metadata'
+import { measurePastePayloadMetadataWithYield } from '@/lib/paste-payload-metadata'
 import type {
   TerminalPastePayload,
   TerminalPastePlan,
@@ -28,61 +25,8 @@ type PlanTerminalPasteArgs = {
   maxDirectBytes?: number
   maxChunkBytes?: number
   maxBytes?: number
-}
-
-type PlanTerminalPasteWithYieldArgs = PlanTerminalPasteArgs & {
   measureYieldAfterCodeUnits?: number
   yieldToEventLoop?: () => Promise<void>
-}
-
-export function createTerminalPastePayload({
-  text,
-  source,
-  hasRichText = false,
-  maxBytes
-}: {
-  text: string
-  source: TerminalPasteSource
-  hasRichText?: boolean
-  maxBytes?: number
-}): TerminalPastePayload {
-  const metadata = measureTerminalPastePayloadMetadata(text, { stopAfterBytes: maxBytes })
-  return {
-    plainText: text,
-    source,
-    byteLength: metadata.byteLength,
-    lineCount: metadata.lineCount,
-    hasRichText,
-    hasControlSequences: metadata.hasControlSequences,
-    lineEndingByteLength: metadata.lineEndingByteLength
-  }
-}
-
-export function planTerminalPaste({
-  text,
-  source,
-  target,
-  forceBracketedPaste = false,
-  forceBracketedPasteForMultiline = false,
-  windowsInputRecordNewline,
-  terminalBracketedPasteMode = false,
-  hasRichText = false,
-  maxDirectBytes = TERMINAL_PASTE_DIRECT_MAX_BYTES,
-  maxChunkBytes = TERMINAL_PASTE_CHUNK_MAX_BYTES,
-  maxBytes = TERMINAL_PASTE_MAX_BYTES
-}: PlanTerminalPasteArgs): TerminalPastePlan {
-  const payload = createTerminalPastePayload({ text, source, hasRichText, maxBytes })
-  return buildTerminalPastePlan({
-    forceBracketedPaste,
-    forceBracketedPasteForMultiline,
-    windowsInputRecordNewline,
-    maxBytes,
-    maxChunkBytes,
-    maxDirectBytes,
-    payload,
-    target,
-    terminalBracketedPasteMode
-  })
 }
 
 export async function planTerminalPasteWithYield({
@@ -99,8 +43,8 @@ export async function planTerminalPasteWithYield({
   maxBytes = TERMINAL_PASTE_MAX_BYTES,
   measureYieldAfterCodeUnits,
   yieldToEventLoop
-}: PlanTerminalPasteWithYieldArgs): Promise<TerminalPastePlan> {
-  const metadata = await measureTerminalPastePayloadMetadataWithYield(text, {
+}: PlanTerminalPasteArgs): Promise<TerminalPastePlan> {
+  const metadata = await measurePastePayloadMetadataWithYield(text, {
     stopAfterBytes: maxBytes,
     yieldAfterCodeUnits: measureYieldAfterCodeUnits,
     yieldToEventLoop
@@ -114,40 +58,6 @@ export async function planTerminalPasteWithYield({
     hasControlSequences: metadata.hasControlSequences,
     lineEndingByteLength: metadata.lineEndingByteLength
   }
-  return buildTerminalPastePlan({
-    forceBracketedPaste,
-    forceBracketedPasteForMultiline,
-    windowsInputRecordNewline,
-    maxBytes,
-    maxChunkBytes,
-    maxDirectBytes,
-    payload,
-    target,
-    terminalBracketedPasteMode
-  })
-}
-
-function buildTerminalPastePlan({
-  payload,
-  target,
-  forceBracketedPaste,
-  forceBracketedPasteForMultiline,
-  windowsInputRecordNewline,
-  terminalBracketedPasteMode,
-  maxDirectBytes,
-  maxChunkBytes,
-  maxBytes
-}: {
-  payload: TerminalPastePayload
-  target: TerminalPasteTarget
-  forceBracketedPaste: boolean
-  forceBracketedPasteForMultiline: boolean
-  windowsInputRecordNewline?: WindowsInputRecordNewline
-  terminalBracketedPasteMode: boolean
-  maxDirectBytes: number
-  maxChunkBytes: number
-  maxBytes: number
-}): TerminalPastePlan {
   const effectiveWindowsInputRecordNewline =
     !forceBracketedPaste && payload.lineCount > 1 ? windowsInputRecordNewline : undefined
   const plannedByteLength = effectiveWindowsInputRecordNewline
