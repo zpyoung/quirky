@@ -5,7 +5,8 @@
 set -uo pipefail
 jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
 failures=0
-for ((poll = 0; poll < 240; poll++)); do
+# about 10 minutes: ubuntu-slim jobs are killed at 15, and every run shares one hourly API quota
+for ((poll = 0; poll < 30; poll++)); do
   if states="$(gh api "$jobs" --jq '.jobs[] | select(.status == "in_progress" or .status == "completed") | .name')"; then
     queued=0
     for job in "$@"; do
@@ -21,6 +22,6 @@ for ((poll = 0; poll < 240; poll++)); do
     echo '::warning::Could not read job states; starting macOS without waiting for the bundles.'
     exit 0
   fi
-  sleep 5
+  sleep "$((poll < 12 ? 5 : 30))"
 done
-echo '::warning::Bundles are still queued after 20 minutes; starting macOS anyway.'
+echo '::warning::Bundles are still queued after 10 minutes; starting macOS anyway.'
