@@ -234,7 +234,12 @@ export function createBrowserPageWebviewGuestSession({
       liveWebContentsId === null || registeredWebContentsIds.get(browserTabId) !== liveWebContentsId
     if (queuedAnnotationViewportBridgeSync) {
       void registerGuest(liveWebContentsId).then((registered) => {
-        if (!ownsGuest(liveWebContentsId)) {
+        // why: an unreadable id owns nothing yet, but still has to start validation retries
+        const superseded =
+          liveWebContentsId === null
+            ? guestRecovery.isDisposed() || webviewRef.current !== webview
+            : !ownsGuest(liveWebContentsId)
+        if (superseded) {
           return
         }
         const completedRecovery = guestRecovery.finish()
