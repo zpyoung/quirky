@@ -64,12 +64,20 @@ async function setup(projectKey: string) {
       ])
       .parse(await invoke('tools.dispatch', context, { method: 'call', projectKey, name, input }))
   }
-  return { scopes, context, invoke, call }
+  return { scopes, context, invoke, call, catalog }
 }
 
 it('lets the avatar apply, inspect and stop a pipeline on an existing workstream without bypassing stage approval', async () => {
   const projectKey = 'project:avatar'
-  const { scopes, call, context, invoke } = await setup(projectKey)
+  const { scopes, call, context, invoke, catalog } = await setup(projectKey)
+  const applyTool = catalog.tools.find((tool) => tool.name === 'runs_apply')
+  expect(applyTool?.description).toMatch(/scopeId.*workstream's id/)
+  const scopeParameter = z
+    .object({ description: z.string() })
+    .parse(applyTool?.inputSchema.properties.scopeId)
+  expect(scopeParameter.description).toMatch(/workstream's id.*workstreams_list.*workstreams_show/)
+  expect(scopeParameter.description).toMatch(/not a workspace id/)
+  expect(catalog.skill.instructions).toMatch(/workstream's id as scopeId to runs_apply/)
   scopes.seedScope({
     scopeId: 'ws-checkout',
     projectKey,

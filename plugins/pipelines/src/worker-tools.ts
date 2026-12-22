@@ -55,13 +55,18 @@ export const PIPELINE_TOOL_DEFINITIONS = [
   },
   {
     name: 'runs_apply',
-    description: 'Apply a pipeline to an active workstream scope. Reuse operationId when retrying.',
+    description:
+      "Apply a pipeline to an active workstream. Set scopeId to the workstream's id. Reuse operationId when retrying.",
     inputSchema: {
       type: 'object',
       required: ['operationId', 'scopeId', 'pipelineId'],
       properties: {
         operationId: { type: 'string' },
-        scopeId: { type: 'string' },
+        scopeId: {
+          type: 'string',
+          description:
+            "The workstream's id from quirky.workstreams workstreams_list or workstreams_show, not a workspace id."
+        },
         pipelineId: { type: 'string' }
       }
     }
@@ -140,7 +145,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          'Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs.'
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS
     }
