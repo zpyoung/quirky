@@ -108,7 +108,7 @@ export function TurnChangesTab({
         ? 'no-review'
         : review.viewOnly
   const canRevert = body !== null && !viewOnly && capability === 'supported'
-  const patchesGone = Object.values(view.patches).some(
+  const patchesGone = [...view.patches.values()].some(
     (patch) => patch.state === 'unavailable' && patch.reason === 'gone'
   )
   const somethingReverted = reverted.size > 0
@@ -120,7 +120,7 @@ export function TurnChangesTab({
     }
     const read = useTurnChangesTabStore.getState().views[tabId]?.patches
     for (const file of files) {
-      if (file.status === 'modified' && !read?.[file.path]) {
+      if (file.status === 'modified' && !read?.has(file.path)) {
         void loadTurnFilePatch(tabId, source, file.path)
       }
     }

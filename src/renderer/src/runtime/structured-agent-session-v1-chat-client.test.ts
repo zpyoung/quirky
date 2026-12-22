@@ -109,15 +109,27 @@ describe('revertStructuredAgentSessionTurn', () => {
     ).resolves.toEqual({ ok: false, reason: 'write-failed', differs: ['a.ts'] })
   })
 
-  it('reads an envelope refusal or an unreadable reply as failed, never as a write failure', async () => {
-    answerRevert({ ok: false, refusal: { code: 'stale-fence', message: 'stale' } })
+  it('reads a refusal the host spelled out as failed', async () => {
+    answerRevert({ ok: false, refusal: { code: 'agent_session_conflict', message: 'held' } })
     await expect(
       revertStructuredAgentSessionTurn(target, 'session-1', 't1', [...targets])
     ).resolves.toEqual({ ok: false, reason: 'failed' })
-    answerRevert({ ok: false })
+  })
+
+  it.each([
+    ['nothing', undefined],
+    ['no reason', { ok: false }],
+    ['no outcomes', { ok: true }],
+    ['an unreadable value', { ok: true, replayed: false, fence: 4, value: { nonsense: true } }],
+    [
+      'a refusal that says the outcome is unknown',
+      { ok: false, refusal: { code: 'agent_session_operation_unknown', message: 'lost' } }
+    ]
+  ])('leaves the outcome unconfirmed when the host answers with %s', async (_case, reply) => {
+    answerRevert(reply)
     await expect(
       revertStructuredAgentSessionTurn(target, 'session-1', 't1', [...targets])
-    ).resolves.toEqual({ ok: false, reason: 'failed' })
+    ).resolves.toEqual({ ok: false, reason: 'unconfirmed' })
   })
 
   it('says the outcome is unconfirmed once the request may have reached the host', async () => {

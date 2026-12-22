@@ -12,7 +12,7 @@ export type TurnFilePatch =
   | { state: 'unavailable'; reason: 'gone' | 'not-git' | 'failed' }
 
 /** Chosen hunk ids by file path. */
-export type TurnHunkSelection = Record<string, readonly string[]>
+export type TurnHunkSelection = ReadonlyMap<string, readonly string[]>
 
 export function isBinaryPatch(patch: string): boolean {
   return /^(Binary files .* differ|GIT binary patch)$/m.test(patch)
@@ -40,7 +40,7 @@ export function selectionTargets(
   selection: TurnHunkSelection,
   reverted: ReadonlySet<string>
 ): TurnRevertTarget[] {
-  return Object.entries(selection).flatMap(([path, ids]) => {
+  return [...selection].flatMap(([path, ids]) => {
     const hunkIds = ids.filter((id) => !reverted.has(id))
     return hunkIds.length > 0 ? [{ kind: 'hunks', path, hunkIds }] : []
   })
@@ -65,14 +65,14 @@ export type SelectAllState = {
 
 export function selectAllState(
   files: readonly TurnChangesFile[],
-  patches: Record<string, TurnFilePatch>,
+  patches: ReadonlyMap<string, TurnFilePatch>,
   selection: TurnHunkSelection,
   reverted: ReadonlySet<string>
 ): SelectAllState {
   const modified = files.filter((file) => file.status === 'modified')
-  const ids = modified.flatMap((file) => revertibleHunkIds(patches[file.path], reverted))
-  const read = modified.every((file) => patches[file.path]?.state === 'ready')
-  const selected = new Set(Object.values(selection).flat())
+  const ids = modified.flatMap((file) => revertibleHunkIds(patches.get(file.path), reverted))
+  const read = modified.every((file) => patches.get(file.path)?.state === 'ready')
+  const selected = new Set([...selection.values()].flat())
   return {
     total: read ? ids.length : null,
     allSelected: read && ids.length > 0 && ids.every((id) => selected.has(id)),
@@ -84,7 +84,7 @@ export function selectAllState(
  *  `everything` is false while any file holds a change that can't be counted. */
 export function revertedProgress(
   files: readonly TurnChangesFile[],
-  patches: Record<string, TurnFilePatch>,
+  patches: ReadonlyMap<string, TurnFilePatch>,
   reverted: ReadonlySet<string>
 ): { reverted: number; total: number; everything: boolean } | null {
   let done = 0
@@ -96,7 +96,7 @@ export function revertedProgress(
       done += isWholeFileReverted(file, reverted) ? 1 : 0
       continue
     }
-    const patch = patches[file.path]
+    const patch = patches.get(file.path)
     if (patch?.state !== 'ready') {
       return null
     }

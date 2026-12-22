@@ -28,7 +28,7 @@ function OverlapVersions({
   view: TurnChangesTabView
   current: string
 }): React.JSX.Element {
-  const patch = view.patches[path]
+  const patch = view.patches.get(path)
   const asked = new Set(
     view.outcome?.targets.flatMap((target) =>
       target.kind === 'hunks' && target.path === path ? target.hunkIds : []
@@ -139,7 +139,7 @@ function PatchBody({
           path={path}
           hunk={hunk}
           selectable={hunksSelectable}
-          selected={view.selected[path]?.includes(hunk.id) === true}
+          selected={view.selected.get(path)?.includes(hunk.id) === true}
           reverted={reverted.has(hunk.id)}
           onToggle={onToggle}
         />
@@ -183,7 +183,7 @@ export function TurnChangesFileSection({
   }, [path, source, tabId])
   // A failed read stays on screen until Retry, so coming into view only starts a first read.
   const loadOnce = useCallback(() => {
-    if (!useTurnChangesTabStore.getState().views[tabId]?.patches[path]) {
+    if (!useTurnChangesTabStore.getState().views[tabId]?.patches.has(path)) {
       load()
     }
   }, [load, path, tabId])
@@ -248,7 +248,7 @@ export function TurnChangesFileSection({
       )}
       <PatchBody
         path={path}
-        patch={view.patches[path]}
+        patch={view.patches.get(path)}
         hunksSelectable={canRevert && status === 'modified'}
         view={view}
         reverted={reverted}
