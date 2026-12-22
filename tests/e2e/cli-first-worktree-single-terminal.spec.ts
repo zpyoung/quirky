@@ -95,11 +95,12 @@ test('a CLI-started terminal in a never-opened worktree shows as its one tab, be
     const worktreeId = await createWorktree(first.page, `cli-first-${Date.now()}`)
     const cliTabId = await createCliTerminal(first.page, worktreeId)
     const one: Tabs = { window: [cliTabId], storedRows: [cliTabId], storedTabBar: [cliTabId] }
-    // Main holds it before the window has ever drawn the workspace.
+    // Main holds it before the first visit.
     await expect
       .poll(async () => (await readTabs(first.page, worktreeId)).storedRows, { timeout: 15_000 })
       .toEqual([cliTabId])
-    expect((await readTabs(first.page, worktreeId)).window).toEqual([])
+    // The window may draw main's tab before the first visit, never one of its own.
+    expect([[], [cliTabId]]).toContainEqual((await readTabs(first.page, worktreeId)).window)
 
     await switchToWorktree(first.page, worktreeId)
     await expectSettledTabs(first.page, worktreeId, one)

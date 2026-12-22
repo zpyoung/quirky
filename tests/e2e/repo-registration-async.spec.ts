@@ -77,11 +77,9 @@ test('registration resolves nested and linked paths to one existing project', as
     linkedPath
   )
   expect('repo' in linked && linked.repo.id).toBe(result.ids[0])
-  const missing = await quirkyPage.evaluate(
-    async (path) => window.api.repos.add({ path }),
-    join(root, 'missing')
-  )
-  expect('error' in missing).toBe(true)
+  await expect(
+    quirkyPage.evaluate(async (path) => window.api.repos.add({ path }), join(root, 'missing'))
+  ).rejects.toThrow('Not a valid git repository')
   expect(
     await quirkyPage.evaluate(async () => (await window.api.repos.list()).map((repo) => repo.id))
   ).toEqual(result.persistedIds)

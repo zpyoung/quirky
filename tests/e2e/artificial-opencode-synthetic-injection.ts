@@ -68,7 +68,11 @@ export async function startSyntheticOpenCodeInjection({
                   syntheticOpenCodeFrameSource(paneIndex, frame)
                 )
                 if (!injected) {
-                  state.errorMessage = `no PTY data injector registered for pane key ${paneKey}`
+                  const mounted = Array.from(
+                    document.querySelectorAll<HTMLElement>('.pane[data-leaf-id]'),
+                    (pane) => `${pane.dataset.leafId}=${pane.dataset.ptyId ?? 'unbound'}`
+                  )
+                  state.errorMessage = `no PTY data injector registered for pane key ${paneKey}; mounted panes: ${mounted.join(', ')}`
                   return
                 }
               } catch (error) {
