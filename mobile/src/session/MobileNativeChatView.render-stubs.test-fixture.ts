@@ -27,10 +27,10 @@ const pageScroller = vi.hoisted(() => {
   }
 })
 
-export async function scrollingReactNativeStub() {
+export async function reactNativeStub() {
   const React = await import('react')
-  const { reactNativeStub } = await import('../test-support/native-module-stubs')
-  return reactNativeStub({
+  const stubs = await import('../test-support/native-module-stubs')
+  return stubs.reactNativeStub({
     FlatList: React.forwardRef((props, ref) => {
       const handle = { scrollToEnd, scrollToOffset, getScrollableNode: () => pageScroller }
       React.useImperativeHandle(ref, () => handle, [])
@@ -50,6 +50,8 @@ export async function scrollingReactNativeStub() {
     })
   })
 }
+
+export { gestureHandlerStub } from '../test-support/native-module-stubs'
 
 export async function composerStub() {
   const React = await import('react')

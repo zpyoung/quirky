@@ -12,7 +12,7 @@ import {
 // The view suites share these: a suite that imports this file gets them, and adds only its own.
 vi.mock('react-native', async () => {
   const stubs = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return stubs.scrollingReactNativeStub()
+  return stubs.reactNativeStub()
 })
 vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
 vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
@@ -26,7 +26,6 @@ vi.mock('./MobileNativeChatComposer', async () => {
 })
 
 export type Overrides = {
-  turnJournal?: Parameters<typeof MobileNativeChatView>[0]['turnJournal']
   messages?: Parameters<typeof MobileNativeChatView>[0]['messages']
   folded?: Parameters<typeof MobileNativeChatView>[0]['folded']
   streaming?: string | null
@@ -35,6 +34,7 @@ export type Overrides = {
   inputLockReason?: 'disconnected' | 'waiting' | null
   onSend?: (text: string) => Promise<boolean>
   pending?: Parameters<typeof MobileNativeChatView>[0]['pending']
+  turnJournal?: Parameters<typeof MobileNativeChatView>[0]['turnJournal']
   structuredActivityUi?: boolean
   turnIndicator?: Parameters<typeof MobileNativeChatView>[0]['turnIndicator']
   agentWorking?: boolean
