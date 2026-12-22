@@ -99,14 +99,14 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings, rerun =
   if (requestedRepeat > 1 && !general.length) {
     throw new Error('repeat_each applies only to specs in the changed-spec lane')
   }
-  const managedSpecs = hosts ? JSON.stringify(hosts.managed_specs) : testFiles
+  const full = testFiles === ''
+  const managedSpecs = full ? '' : JSON.stringify(hosts ? hosts.managed_specs : specs)
   const requestedShards =
     env.MANAGED_SSH_SHARDS && env.MANAGED_SSH_SHARDS !== 'auto'
       ? env.MANAGED_SSH_SHARDS
       : (rerun?.managed_ssh_shards ?? 'auto')
   const sshShards =
     requestedShards !== 'auto' ? JSON.parse(requestedShards) : managedSshShards(managedSpecs)
-  const full = testFiles === ''
   const routes = hosts
     ? {
         network: hosts.network,
