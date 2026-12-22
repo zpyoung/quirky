@@ -215,12 +215,16 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
         deferred.sleepEpoch === sleepEpoch &&
         sameSleepingCapture(sleeping, deferred.record)
       )
+      const boundPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]
       const shouldMaterializePendingTerminal =
         publicTab?.type === 'terminal' &&
         publicTab.status !== 'ready' &&
         // A user who already asked to wake this exact conversation can retry at automatic pace.
         (!automatic ||
-          ((!parked || mayRetryParkedPane) && !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
+          ((!parked || mayRetryParkedPane) &&
+            !this.isWorktreeTerminalSleepHeld(worktreeId) &&
+            // Why: the exit of a stop still being verified reaches clients first; a reconnect must not undo it.
+            !(boundPtyId && this.intentionalPtyStops.isReversibleStopInFlight(boundPtyId)))) &&
         // Why: a launch's early tab is listed before its agent spawns; that launch's spawn fills it.
         !isAgentLaunchRunningIn(worktreeId, {
           kind: 'pane',
