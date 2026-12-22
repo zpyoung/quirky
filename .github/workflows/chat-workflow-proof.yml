@@ -8,6 +8,8 @@ on:
       - 'tests/e2e/helpers/workflow-delivery.ts'
       - 'config/plugin-projects.json'
       - 'config/scripts/check-workflow-extraction.mjs'
+      - '.github/workflows/release-javascript.yml'
+      - '.github/scripts/await-run-artifact.sh'
       - 'plugins/**'
   push:
     branches: [main]
@@ -24,6 +26,27 @@ concurrency:
   group: workflow-release-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  # A failed-only rerun has no artifact for its attempt, so every rerun builds on the Mac.
+  stock-javascript:
+    if: &portable >-
+      ${{ github.run_attempt == '1' && github.event_name == 'pull_request' &&
+      github.event.pull_request.draft != true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'feature/plugin-only-') }}
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+      part: stock
+      expose_store: true
+
+  companion-javascript:
+    if: *portable
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+      part: companion
+      expose_store: true
+
   packaged:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
@@ -51,18 +74,87 @@ jobs:
             fi
           fi
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
+      - name: Choose where the JavaScript is built
+        id: build
+        env:
+          PORTABLE: *portable
+          FROZEN_RUN: ${{ steps.host.outputs.run }}
+        run: |
+          if [ -n "$FROZEN_RUN" ]; then
+            javascript=frozen
+          # Heads that predate the wait script still build here.
+          elif [ "$PORTABLE" = true ] && [ -f .github/scripts/await-run-artifact.sh ]; then
+            javascript=linux
+          else
+            javascript=mac
+          fi
+          echo "javascript=$javascript" | tee -a "$GITHUB_OUTPUT"
+      # The runner's own Node, Swift and Rust are enough, so this overlaps the dependency install.
+      - name: Build native helpers
+        id: native
+        background: true
+        if: &portable-host steps.build.outputs.javascript == 'linux'
+        run: npm run build:native
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
           cache-electron-package: 'true'
+      # Only the mobile web bundle needs these.
       - uses: ./.github/actions/install-mobile-dependencies
+        if: steps.build.outputs.javascript == 'mac'
+      - name: Build the release on this Mac
+        if: steps.build.outputs.javascript == 'mac'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_EXPOSE_STORE: 'true'
+        run: pnpm run build:release
+      - wait: native
+      - name: Verify the native helpers
+        id: verify-native
+        background: true
+        if: *portable-host
+        run: pnpm run verify:computer-native
+      - name: Wait for the stock JavaScript
+        if: *portable-host
+        timeout-minutes: 20
+        env: &artifact-reader
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/await-run-artifact.sh 'stock-javascript / bundle' "stock-javascript-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/download-artifact@v8
+        if: *portable-host
+        with:
+          name: stock-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stock-javascript
+          digest-mismatch: error
+      - name: Wait for the local module companion
+        if: *portable-host
+        timeout-minutes: 20
+        env: *artifact-reader
+        run: bash .github/scripts/await-run-artifact.sh 'companion-javascript / bundle' "companion-javascript-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/download-artifact@v8
+        if: *portable-host
+        with:
+          name: companion-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/companion-javascript
+          digest-mismatch: error
+      - name: Join the JavaScript built on Linux
+        if: *portable-host
+        env:
+          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          QUIRKY_RELEASE_JAVASCRIPT_PART: stock
+          QUIRKY_SKIP_MODULE_COMPANION: '1'
+          VITE_EXPOSE_STORE: 'true'
+        run: |
+          node config/scripts/release-javascript-artifact.mjs restore \
+            "$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript"
+          pnpm run verify:built-skills-cli
       - name: Freeze a private package and its matching author kit
         if: ${{ !steps.host.outputs.run }}
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           VITE_EXPOSE_STORE: 'true'
         run: |
-          pnpm run build:release
           node config/scripts/pinned-node-downloads.mjs darwin-arm64
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --mac dir --arm64 --publish never -c.mac.identity=- \
@@ -72,11 +164,13 @@ jobs:
           cp -R plugins "$RUNNER_TEMP/frozen/original"
           tar -cf "$RUNNER_TEMP/frozen/host.tar" out/cli out/shared out/package.json out/main out/packages out/plugins -C "$RUNNER_TEMP/package/mac-arm64" Quirky.app
           (cd "$RUNNER_TEMP/frozen" && shasum -a 256 host.tar | tee host.sha256)
+      - wait: verify-native
       - uses: actions/upload-artifact@v7
         if: ${{ !steps.host.outputs.run }}
         with:
           name: frozen-chat-host
           path: ${{ runner.temp }}/frozen
+          compression-level: 1
           retention-days: 14
       - uses: actions/download-artifact@v8
         if: steps.host.outputs.run

@@ -120,6 +120,10 @@ export function releaseJavascriptConfiguration(root, env = process.env) {
       'Startup bundle requires the local module companion'
     )
   }
+  const exposeStore = env.VITE_EXPOSE_STORE === 'true'
+  if (exposeStore) {
+    assert(part, 'Only a CI package part may expose the renderer store')
+  }
   // omitted rather than false so ordinary builds keep their exact manifest configuration
   return {
     sourceSha,
@@ -127,7 +131,8 @@ export function releaseJavascriptConfiguration(root, env = process.env) {
     packageManager,
     identity,
     ...(mainKeepNames && { mainKeepNames }),
-    ...(part && { part })
+    ...(part && { part }),
+    ...(exposeStore && { exposeStore })
   }
 }
 

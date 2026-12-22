@@ -271,6 +271,20 @@ describe('release JavaScript configuration', () => {
     })
   })
 
+  it('lets only package parts expose the renderer store, and records it', () => {
+    const { root, env, devEnv, stockEnv, companionEnv } = startupConfigurationFixture()
+    for (const partEnv of [stockEnv, companionEnv]) {
+      expect(
+        releaseJavascriptConfiguration(root, { ...partEnv, VITE_EXPOSE_STORE: 'true' })
+      ).toStrictEqual({ ...releaseJavascriptConfiguration(root, partEnv), exposeStore: true })
+    }
+    for (const completeEnv of [env, devEnv]) {
+      expect(() =>
+        releaseJavascriptConfiguration(root, { ...completeEnv, VITE_EXPOSE_STORE: 'true' })
+      ).toThrow('Only a CI package part may expose the renderer store')
+    }
+  })
+
   it.each([
     ['stock', { QUIRKY_SKIP_MODULE_COMPANION: '' }, 'Only the stock part skips'],
     ['companion', { QUIRKY_SKIP_MODULE_COMPANION: '1' }, 'Only the stock part skips'],

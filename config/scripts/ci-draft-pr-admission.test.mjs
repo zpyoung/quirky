@@ -128,22 +128,22 @@ it('keeps PR compiler checks out of the full benchmark and isolates a manual tim
 
 const packagedStartup = workflows.find(({ file }) => file === 'macos-packaged-startup.yml').workflow
 
-function portableJavascriptBuilds(job) {
-  const condition = compileAggregateExpression(packagedStartup.jobs[job].if, [
-    'github',
-    'needs',
-    'inputs'
-  ])
+const chatProof = workflows.find(({ file }) => file === 'chat-workflow-proof.yml').workflow
+
+function portableJavascriptBuilds(job, workflow = packagedStartup) {
+  const condition = compileAggregateExpression(workflow.jobs[job].if, ['github', 'needs', 'inputs'])
   return ({
     event = 'pull_request',
     draft = false,
     head = 'zpyoung/quirky',
     attempt = '1',
+    branch = 'zpyoung/change',
     inputs = {}
   } = {}) =>
     condition({
       github: {
         event_name: event,
+        head_ref: event === 'pull_request' ? branch : '',
         repository: 'zpyoung/quirky',
         run_attempt: attempt,
         event:
@@ -183,6 +183,20 @@ it.each(['stock-javascript', 'companion-javascript'])(
     expect(manual('current', false)).toBe('false')
     expect(manual('control', true)).toBe('false')
     expect(manual('parallel', false)).toBe('false')
+  }
+)
+
+it.each(['stock-javascript', 'companion-javascript'])(
+  'builds the chat proof %s on Linux only when the Mac job will package it',
+  (job) => {
+    const builds = portableJavascriptBuilds(job, chatProof)
+    expect(builds()).toBe('true')
+    expect(builds({ draft: true })).toBe('false')
+    expect(builds({ head: 'contributor/quirky' })).toBe('false')
+    expect(builds({ attempt: '2' })).toBe('false')
+    expect(builds({ branch: 'feature/plugin-only-tracker' })).toBe('false')
+    expect(builds({ event: 'push' })).toBe('false')
+    expect(builds({ event: 'workflow_dispatch' })).toBe('false')
   }
 )
 

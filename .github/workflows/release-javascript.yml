@@ -18,6 +18,10 @@ on:
         description: Retain main-process function names for watchdog sampling in a stock part
         type: boolean
         default: false
+      expose_store:
+        description: Expose renderer state to E2E tests in a stock or companion part
+        type: boolean
+        default: false
       runner:
         type: string
         default: ubuntu-latest
@@ -90,8 +94,9 @@ jobs:
           QUIRKY_CLI_BUILD_COMPILER: ${{ inputs.dev_build && 'tsrs' || 'bun' }}
           QUIRKY_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.part != '') && 'dev' || '' }}
-          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.part != '' && github.sha || '' }}
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.part != '' && inputs.ref || '' }}
           QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.keep_main_names && '1' || '' }}
+          VITE_EXPOSE_STORE: ${{ inputs.expose_store && 'true' || '' }}
           QUIRKY_RELEASE_JAVASCRIPT_PART: ${{ inputs.part }}
           QUIRKY_SKIP_MODULE_COMPANION: ${{ inputs.part == 'stock' && '1' || '' }}
         run: |
