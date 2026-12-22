@@ -23,6 +23,8 @@ const LIST_SETTINGS = [
   'disabledPlugins'
 ] as const
 
+const inPluginRecovery = (): boolean => process.env.QUIRKY_PLUGIN_RECOVERY === '1'
+
 /** Serves approved view files. Registered before the plugin service exists, so it asks each time. */
 export function installPluginViewProtocolHandler(service: () => PluginService | null): void {
   protocol.handle(PLUGIN_VIEW_SCHEME, (request) =>
@@ -50,10 +52,7 @@ function removeOffEntries(store: Store, viewKeys: readonly string[]): void {
  *  paired host can't supply a view and a paired device can't turn one on. */
 export function registerPluginChatViewHandlers(store: Store, pluginService: PluginService): void {
   const list = async (): Promise<PluginChatViewListEntry[]> => {
-    if (
-      process.env.QUIRKY_PLUGIN_RECOVERY === '1' ||
-      store.getSettings().chatPluginEnabled === false
-    ) {
+    if (inPluginRecovery() || store.getSettings().chatPluginEnabled === false) {
       return []
     }
     await pluginService.whenReady()
@@ -76,6 +75,7 @@ export function registerPluginChatViewHandlers(store: Store, pluginService: Plug
   }
 
   ipcMain.handle('plugins:chatViews', list)
+  ipcMain.handle('plugins:chatViewsInRecovery', inPluginRecovery)
   ipcMain.handle('plugins:setMountedChatViews', (event, args: unknown) => {
     setMountedPluginViews(event.sender.id, pluginChatViewMountsSchema.parse(args))
   })

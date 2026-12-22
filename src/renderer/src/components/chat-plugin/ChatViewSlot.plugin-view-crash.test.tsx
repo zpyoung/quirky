@@ -176,10 +176,22 @@ const stopButton = (): HTMLElement | null => {
   return composer ? within(composer).queryByRole('button', { name: 'Stop' }) : null
 }
 
+let unreadable = false
+// The window subscribes once, so the first listener is the one every test drives.
+let viewsChanged = (): void => {}
+
 function offerViews(): void {
   const plugins = {
-    chatViews: async () => [ENTRY],
-    onChatViewsChanged: () => () => {},
+    chatViews: async () => {
+      if (unreadable) {
+        throw new Error('the list broke')
+      }
+      return [ENTRY]
+    },
+    onChatViewsChanged: (listener: () => void) => {
+      viewsChanged = listener
+      return () => {}
+    },
     setMountedChatViews: async () => {}
   }
   const bridge = window.api
@@ -200,11 +212,13 @@ let restoreLayout: () => void
 
 beforeEach(() => {
   broken = false
+  unreadable = false
   localStorage.clear()
   setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
   restoreLayout = layOutTranscripts()
   mocks.importView.mockResolvedValue({ chatViewKit: 1, ChatView: PluginView })
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   fakeHost.start({
     items: JOURNAL,
     page: { working: true, latestTurn: { itemId: 'turn-4', observedAt: 1, turn: RUNNING } }
@@ -271,6 +285,46 @@ describe('a plugin view that crashes', () => {
       'Try the clock fix'
     )
     expect(chatRoot().dataset.nativeChatWorking).toBe('true')
+    await waitFor(() => expect(stopButton()).not.toBeNull())
+    expect(fakeHost.calls('agentSession.cancel')).toEqual([])
+  })
+})
+
+describe('a plugin view that can no longer be checked', () => {
+  it('leaves the draft and the running turn to the built-in Chat', async () => {
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <ChatViewSlot
+            surface="tab"
+            tabId="tab-2"
+            sessionId="unchecked-1"
+            target={{ kind: 'local' }}
+            agent="codex"
+            isVisible
+            isFocusedGroup
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+    const root = () => document.querySelector<HTMLElement>('[data-chat-view-surface]')!
+    await waitFor(() => expect(root().dataset.pluginChatView).toBe(KEY))
+    await screen.findByText('still on it')
+    await waitFor(() => expect(stopButton()).not.toBeNull())
+    act(() => {
+      editor().dispatch({
+        changes: { from: 0, insert: 'Try the clock fix' },
+        userEvent: 'input.type'
+      })
+    })
+
+    unreadable = true
+    await act(async () => viewsChanged())
+
+    await waitFor(() => expect(root().dataset.pluginChatView).toBeUndefined())
+    await screen.findByText('still on it')
+    expect(screen.getByText(/Pi-Bolt’s view couldn’t be checked/)).toBeTruthy()
+    expect(editor().state.doc.toString()).toBe('Try the clock fix')
     await waitFor(() => expect(stopButton()).not.toBeNull())
     expect(fakeHost.calls('agentSession.cancel')).toEqual([])
   })

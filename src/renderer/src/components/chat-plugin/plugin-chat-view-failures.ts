@@ -14,8 +14,9 @@ const listeners = new Set<() => void>()
 let version = 0
 
 const crashKey = (sessionId: string, viewKey: string): string => `${sessionId}\0${viewKey}`
+// recovery is the whole window's state, so dismissing it once quiets every chat
 const noticeKey = (sessionId: string, notice: PluginChatViewNoticeState): string =>
-  `${sessionId}\0${notice.entry.viewKey}\0${notice.reason}`
+  notice.reason === 'recovery' ? notice.reason : `${sessionId}\0${notice.viewKey}\0${notice.reason}`
 
 function publish(): void {
   version += 1
@@ -75,6 +76,15 @@ export function dismissPluginChatViewNotice(
 ): void {
   dismissed.add(noticeKey(sessionId, notice))
   publish()
+}
+
+/** Forgets what a chat dismissed once a view draws it, so a later failure is said again. */
+export function forgetPluginChatViewDismissals(sessionId: string): void {
+  for (const key of dismissed) {
+    if (key.startsWith(`${sessionId}\0`)) {
+      dismissed.delete(key)
+    }
+  }
 }
 
 export function isPluginChatViewNoticeDismissed(

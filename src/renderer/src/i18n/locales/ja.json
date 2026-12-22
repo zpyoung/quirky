@@ -12867,7 +12867,8 @@
           "plugin": "プラグイン",
           "viewFor": "{{agent}}のチャットビュー",
           "pluginOption": "{{title}}（プラグイン）",
-          "others": "Avatarとペアリング済みのスマートフォンは、常に独自のビューを使います。"
+          "others": "Avatarとペアリング済みのスマートフォンは、常に独自のビューを使います。",
+          "onComputer": "{{computer}}上"
         }
       },
       "right": {
@@ -20268,7 +20269,12 @@
         "froze": "{{name}}のチャットビューを開いている間にウィンドウが応答しなくなったため、Quirkyはそのビューをオフにしました。",
         "crashedWindow": "{{name}}のチャットビューを開いている間にウィンドウが停止したため、Quirkyはそのビューをオフにしました。",
         "thisChatBuiltIn": "{{cause}}。そのため、このチャットは組み込みビューを使います。",
-        "theseChatsBuiltIn": "{{cause}}。そのため、これらのチャットは組み込みビューを使います。"
+        "theseChatsBuiltIn": "{{cause}}。そのため、これらのチャットは組み込みビューを使います。",
+        "removed": "{{name}}のビューはもうインストールされていません",
+        "chosenViewRemoved": "選択したビューはもうインストールされていません",
+        "unchecked": "{{name}}のビューを確認できませんでした",
+        "viewsUnchecked": "チャットビューを確認できませんでした",
+        "recovery": "Quirkyはプラグイン復旧モードのため、チャットは組み込みビューを使います。"
       }
     }
   },

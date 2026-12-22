@@ -14101,7 +14101,8 @@
           "plugin": "plugin",
           "viewFor": "Chat view for {{agent}}",
           "pluginOption": "{{title}} (plugin)",
-          "others": "Avatar and paired phones always use their own views."
+          "others": "Avatar and paired phones always use their own views.",
+          "onComputer": "on {{computer}}"
         }
       },
       "right": {
@@ -22904,7 +22905,12 @@
         "froze": "The window froze while {{name}}’s chat view was open, so Quirky turned that view off.",
         "crashedWindow": "The window stopped while {{name}}’s chat view was open, so Quirky turned that view off.",
         "thisChatBuiltIn": "{{cause}}, so this chat uses the built-in view.",
-        "theseChatsBuiltIn": "{{cause}}, so these chats use the built-in view."
+        "theseChatsBuiltIn": "{{cause}}, so these chats use the built-in view.",
+        "removed": "{{name}}’s view is no longer installed",
+        "chosenViewRemoved": "The chosen view is no longer installed",
+        "unchecked": "{{name}}’s view couldn’t be checked",
+        "viewsUnchecked": "Chat views couldn’t be checked",
+        "recovery": "Quirky is in plugin recovery mode, so chats use the built-in view."
       }
     },
     "chatViewKit": {

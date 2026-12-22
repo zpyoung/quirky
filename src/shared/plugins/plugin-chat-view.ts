@@ -39,6 +39,8 @@ export type PluginChatViewUnavailableReason =
   | 'files-missing'
   | 'froze'
   | 'crashed-window'
+  /** Only the window says this one, when it can't read the list again. */
+  | 'unchecked'
 
 /** One chat view a plugin on this computer declares, and whether the window may load it. */
 export type PluginChatViewListEntry = {

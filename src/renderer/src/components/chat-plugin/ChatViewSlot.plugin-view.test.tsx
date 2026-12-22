@@ -69,6 +69,7 @@ const ENTRY: PluginChatViewListEntry = {
 }
 
 let views: PluginChatViewListEntry[]
+let unreadable = false
 let announce: () => void
 let crash = false
 
@@ -104,6 +105,7 @@ beforeEach(() => {
   localStorage.clear()
   views = [ENTRY]
   crash = false
+  unreadable = false
   mocks.settings = {}
   mocks.liveAgent = null
   mocks.calls = []
@@ -113,7 +115,12 @@ beforeEach(() => {
   })
   Reflect.set(window, 'api', {
     plugins: {
-      chatViews: async () => views,
+      chatViews: async () => {
+        if (unreadable) {
+          throw new Error('the list broke')
+        }
+        return views
+      },
       onChatViewsChanged: (listener: () => void) => {
         announce = listener
         return () => {}
@@ -125,6 +132,7 @@ beforeEach(() => {
     }
   })
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 
 afterEach(() => {
@@ -221,5 +229,133 @@ describe('a chat slot with a plugin view', () => {
     await screen.findByTestId('built-in')
     expect(mocks.importView).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /^View:/ })).toBeNull()
+  })
+})
+
+const noticeText = (): string => screen.getByRole('status').textContent ?? ''
+
+async function refresh(): Promise<void> {
+  await act(async () => announce())
+}
+
+describe('a chosen view that is gone', () => {
+  it('says so for an agent setting nothing can name, and follows no other view', async () => {
+    mocks.settings = { chatViewByAgent: { [AGENT]: 'lab.gone/board' } }
+    await open()
+
+    await screen.findByTestId('built-in')
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'The chosen view is no longer installed, so this chat uses the built-in view.'
+    )
+    expect(mocks.importView).not.toHaveBeenCalled()
+  })
+
+  it('names a removed plugin, can be dismissed, and returns with a reinstall', async () => {
+    mocks.settings = { chatViewByAgent: { claude: KEY } }
+    await open({ agent: 'claude' })
+    await screen.findByTestId('plugin-view')
+
+    views = []
+    await refresh()
+
+    await screen.findByTestId('built-in')
+    expect(noticeText()).toContain('Pi-Bolt’s view is no longer installed')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('status')).toBeNull()
+
+    views = [ENTRY]
+    await refresh()
+    await screen.findByTestId('plugin-view')
+
+    views = []
+    await refresh()
+    expect(noticeText()).toContain('Pi-Bolt’s view is no longer installed')
+  })
+
+  it('drops the notice once another view is chosen', async () => {
+    mocks.settings = { chatViewByAgent: { claude: 'lab.gone/board' } }
+    const chat = await open({ agent: 'claude' })
+    await screen.findByRole('status')
+
+    mocks.settings = { chatViewByAgent: { claude: KEY } }
+    chat.again()
+
+    await screen.findByTestId('plugin-view')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('a list of views that cannot be read', () => {
+  it('unmounts the view after a failed refresh, and restores it on Try again', async () => {
+    await open()
+    await screen.findByTestId('plugin-view')
+
+    unreadable = true
+    await refresh()
+
+    await screen.findByTestId('built-in')
+    expect(screen.queryByTestId('plugin-view')).toBeNull()
+    expect(noticeText()).toContain(
+      'Pi-Bolt’s view couldn’t be checked, so this chat uses the built-in view.'
+    )
+    expect(mocks.calls.at(-1)).toBe('mounted:')
+
+    unreadable = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await screen.findByTestId('plugin-view')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('says so when the first read fails, and reads again by itself', async () => {
+    unreadable = true
+    await open()
+
+    await screen.findByTestId('built-in')
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Chat views couldn’t be checked, so this chat uses the built-in view.'
+    )
+
+    unreadable = false
+    await screen.findByTestId('plugin-view', {}, { timeout: 3000 })
+  })
+})
+
+const RECOVERY_TEXT = 'Quirky is in plugin recovery mode, so chats use the built-in view.'
+const CHOICES_KEY = 'quirky.chat.pluginViewChoice.v1'
+
+describe('a chat in plugin recovery mode', () => {
+  it('says so once, keeps the choice, and does not read the list again', async () => {
+    mocks.settings = { chatViewByAgent: { claude: KEY } }
+    views = []
+    const chatViews = vi.fn(async () => views)
+    Object.assign(window.api.plugins, { chatViews, chatViewsInRecovery: async () => true })
+    const chat = await open({ agent: 'claude' })
+
+    await screen.findByTestId('built-in')
+    expect((await screen.findByRole('status')).textContent).toContain(RECOVERY_TEXT)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    chat.unmount()
+    await open({ agent: 'claude', sessionId: 'session-2' })
+    await screen.findByTestId('built-in')
+
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(chatViews).toHaveBeenCalledTimes(1)
+    expect(mocks.settings).toEqual({ chatViewByAgent: { claude: KEY } })
+  })
+})
+
+describe('a chat’s own choice of a view that is gone', () => {
+  it('can be changed to the built-in view when no view is left', async () => {
+    localStorage.setItem(CHOICES_KEY, JSON.stringify([['session-1', KEY]]))
+    views = []
+    await open({ agent: 'claude' })
+    await screen.findByRole('status')
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'View: Built-in' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Built-in, for this chat' }))
+
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    expect(localStorage.getItem(CHOICES_KEY)).toContain('builtin')
   })
 })

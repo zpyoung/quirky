@@ -12862,7 +12862,8 @@
           "plugin": "plugin",
           "viewFor": "Vista de chat para {{agent}}",
           "pluginOption": "{{title}} (plugin)",
-          "others": "Avatar y los teléfonos emparejados siempre usan sus propias vistas."
+          "others": "Avatar y los teléfonos emparejados siempre usan sus propias vistas.",
+          "onComputer": "en {{computer}}"
         }
       },
       "right": {
@@ -20269,7 +20270,12 @@
         "froze": "La ventana se bloqueó mientras la vista de chat de {{name}} estaba abierta, así que Quirky desactivó esa vista.",
         "crashedWindow": "La ventana se cerró inesperadamente mientras la vista de chat de {{name}} estaba abierta, así que Quirky desactivó esa vista.",
         "thisChatBuiltIn": "{{cause}}, así que este chat usa la vista integrada.",
-        "theseChatsBuiltIn": "{{cause}}, así que estos chats usan la vista integrada."
+        "theseChatsBuiltIn": "{{cause}}, así que estos chats usan la vista integrada.",
+        "removed": "La vista de {{name}} ya no está instalada",
+        "chosenViewRemoved": "La vista elegida ya no está instalada",
+        "unchecked": "No se pudo comprobar la vista de {{name}}",
+        "viewsUnchecked": "No se pudieron comprobar las vistas de chat",
+        "recovery": "Quirky está en modo de recuperación de plugins, así que los chats usan la vista integrada."
       }
     }
   },

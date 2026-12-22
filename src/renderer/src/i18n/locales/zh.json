@@ -12867,7 +12867,8 @@
           "plugin": "插件",
           "viewFor": "{{agent}} 的聊天视图",
           "pluginOption": "{{title}}（插件）",
-          "others": "Avatar 和已配对的手机始终使用各自的视图。"
+          "others": "Avatar 和已配对的手机始终使用各自的视图。",
+          "onComputer": "位于 {{computer}}"
         }
       },
       "right": {
@@ -20268,7 +20269,12 @@
         "froze": "打开 {{name}} 的聊天视图时窗口无响应，因此 Quirky 关闭了该视图。",
         "crashedWindow": "打开 {{name}} 的聊天视图时窗口意外停止，因此 Quirky 关闭了该视图。",
         "thisChatBuiltIn": "{{cause}}，因此此聊天使用内置视图。",
-        "theseChatsBuiltIn": "{{cause}}，因此这些聊天使用内置视图。"
+        "theseChatsBuiltIn": "{{cause}}，因此这些聊天使用内置视图。",
+        "removed": "{{name}} 的视图已不再安装",
+        "chosenViewRemoved": "所选视图已不再安装",
+        "unchecked": "无法检查 {{name}} 的视图",
+        "viewsUnchecked": "无法检查聊天视图",
+        "recovery": "Quirky 处于插件恢复模式，因此聊天使用内置视图。"
       }
     }
   },
