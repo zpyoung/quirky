@@ -2,8 +2,8 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { ensureTerminalVisible, getActiveWorktreeId, switchToWorktree } from './helpers/store'
 import {
-  getTerminalContent,
   readPaneIdentitySnapshot,
+  resolveActiveTabId,
   splitActiveTerminalPane,
   UUID_RE,
   waitForActiveTerminalManager,
@@ -152,19 +152,57 @@ async function waitForActiveWorktreePaneLoad(
   return snapshot
 }
 
-export async function waitForMarkerLatency(
+/**
+ * Types `char` and returns the milliseconds until `marker` is parsed into the active terminal.
+ * The arrival is stamped by the renderer, so the time excludes the round trips needed to read it.
+ */
+export async function typeAndMeasureEchoLatency(
   page: Page,
+  char: string,
   marker: string,
   timeoutMs: number
 ): Promise<number> {
-  const start = performance.now()
-  while (performance.now() - start < timeoutMs) {
-    if ((await getTerminalContent(page, 12_000)).includes(marker)) {
-      return performance.now() - start
-    }
-    await page.waitForTimeout(5)
-  }
-  throw new Error(`Timed out waiting for terminal marker ${marker}`)
+  const tabId = await resolveActiveTabId(page)
+  const watcher = await page.evaluateHandle(
+    ({ tabId, marker, timeoutMs }) => {
+      const terminal = tabId
+        ? window.__paneManagers?.get(tabId)?.getActivePane()?.terminal
+        : undefined
+      if (!terminal) {
+        throw new Error('No active terminal pane to watch')
+      }
+      const hasMarker = (): boolean => {
+        const buffer = terminal.buffer.active
+        let text = ''
+        for (let row = Math.max(0, buffer.baseY - terminal.rows); row < buffer.length; row += 1) {
+          const line = buffer.getLine(row)
+          text += `${line?.isWrapped ? '' : '\n'}${line?.translateToString(true) ?? ''}`
+        }
+        return text.includes(marker)
+      }
+      const echoedAt = new Promise<number>((resolve, reject) => {
+        const parsed = terminal.onWriteParsed(() => {
+          if (hasMarker()) {
+            clearTimeout(timeout)
+            parsed.dispose()
+            resolve(Date.now())
+          }
+        })
+        const timeout = setTimeout(() => {
+          parsed.dispose()
+          reject(new Error(`Timed out waiting for terminal marker ${marker}`))
+        }, timeoutMs)
+      })
+      return { echoedAt }
+    },
+    { tabId, marker, timeoutMs }
+  )
+  // Date.now on both sides: the node and renderer performance clocks have different origins
+  const sentAt = Date.now()
+  await page.keyboard.type(char)
+  const echoedAt = await watcher.evaluate(({ echoedAt }) => echoedAt)
+  await watcher.dispose()
+  return echoedAt - sentAt
 }
 
 export async function getTerminalContentForPtyId(
