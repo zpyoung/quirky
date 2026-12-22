@@ -262,8 +262,8 @@ export function openDetectedFilePath(
       return
     }
 
-    // Host grants are usable by the editor only; a browser preview would read without the grant.
-    if (isHtmlFilePath(mappedFilePath) && hostGrant === null) {
+    // Why: the preview asks the host for its own grant; a host that grants read-only may refuse that.
+    if (isHtmlFilePath(mappedFilePath) && !hostGrant?.readOnly) {
       if (deps.openInSourceGroup) {
         refuseExplicitNonEditorRoute()
         return
