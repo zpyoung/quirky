@@ -272,7 +272,8 @@ test('links a persisted Pipeline run with one acquisition and one milestone from
 }) => {
   const { frame, click } = await reviewPipeline(page, true)
   await click('Approve start')
-  await expect(frame.getByText('quirky.pipelines working')).toBeVisible({ timeout: 15000 })
+  const details = frame.getByRole('region', { name: 'Issue details' })
+  await expect(details.getByText('quirky.pipelines working')).toBeVisible({ timeout: 15000 })
   await click('Start work…')
   await expect(frame.getByRole('heading', { name: 'Start work on ARC-41' })).toBeVisible()
   await expect(frame.getByRole('heading', { name: 'Workstream or pipeline' })).toHaveCount(0)
