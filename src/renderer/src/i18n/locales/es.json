@@ -345,12 +345,7 @@
       },
       "menuBarIcon": {
         "title": "Mostrar icono en la barra de menús",
-        "description": "Mantén un acceso directo de Quirky e indicador de actividad en la barra de menús de macOS.",
-        "keyword": {
-          "menuBar": "barra de menús",
-          "statusItem": "elemento de estado",
-          "activity": "actividad"
-        }
+        "description": "Mantén un acceso directo de Quirky e indicador de actividad en la barra de menús de macOS."
       },
       "chat": {
         "title": "Chat",
@@ -9594,15 +9589,7 @@
             "zcodeUsageDescription": "Muestre el uso de cuota del plan de codificación ZCode en la barra de estado.",
             "zcode": "código z",
             "zai": "zai",
-            "glm": "glm",
-            "tray": {
-              "tray": "bandeja",
-              "system": "bandeja del sistema",
-              "minimize": "minimizar",
-              "close": "cerca",
-              "notification": "área de notificaciones",
-              "background": "fondo"
-            }
+            "glm": "glm"
           }
         },
         "auto": {
@@ -10742,9 +10729,7 @@
               "664789b73a": "auto",
               "c38c18be15": "selección",
               "797fdfe4ca": "seleccionar",
-              "3bdc84f059": "Copiar al seleccionar",
-              "zellij": "zellij",
-              "grok": "asimilar"
+              "3bdc84f059": "Copiar al seleccionar"
             }
           },
           "search": {
@@ -19394,7 +19379,6 @@
           "days": "días",
           "delete": "eliminar",
           "diskSpace": "espacio en disco",
-          "envFile": ".env",
           "history": "historial",
           "inactiveDescription": "Sin actividad durante un número de días.",
           "manual": "manual",

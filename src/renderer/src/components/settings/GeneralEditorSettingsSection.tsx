@@ -12,17 +12,25 @@ import { Label } from '../ui/label'
 import { SearchableSetting } from './SearchableSetting'
 import { SettingsGroup } from './SettingsGroup'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
-import { CollapseUnchangedRegionsSetting } from './CollapseUnchangedRegionsSetting'
-import { SettingsSegmentedControl, SettingsSwitchRow } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
-import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
+import {
+  CollapseUnchangedRegionsRow,
+  DiffDefaultViewRow,
+  DiffFileTreeRow,
+  DiffShowWhitespaceRow,
+  DiffWordWrapRow,
+  EditorAutoSaveRow,
+  EditorEndOfLineRow,
+  EditorFormatOnSaveRow,
+  EditorInsertFinalNewlineRow,
+  EditorMinimapEnabledRow,
+  EditorWordWrapRow,
+  InlineGitBlameRow,
+  MarkdownReviewToolsEnabledRow,
+  RichMarkdownSpellcheckRow
+} from './editor-setting-rows'
 import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
-import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
-import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorFontFamilySetting } from './EditorFontFamilySetting'
-import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
-import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
-import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
 import {
   createAutoSaveDelayDraftState,
   resolveAutoSaveDelayDraftState,
@@ -99,35 +107,11 @@ export function GeneralEditorSettingsSection({
           'Configure how Quirky persists file edits.'
         )}
       >
-        <EditorFormatOnSaveSetting settings={settings} updateSettings={updateSettings} />
-        <EditorInsertFinalNewlineSetting settings={settings} updateSettings={updateSettings} />
-        <EditorEndOfLineSetting settings={settings} updateSettings={updateSettings} />
+        <EditorFormatOnSaveRow settings={settings} updateSettings={updateSettings} />
+        <EditorInsertFinalNewlineRow settings={settings} updateSettings={updateSettings} />
+        <EditorEndOfLineRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          id={GENERAL_SETTING_ANCHORS.autoSave}
-          title={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.0df2e4fd12',
-            'Auto Save Files'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.70bb30feb1',
-            'Save editor and editable diff changes automatically after a short pause.'
-          )}
-          keywords={['autosave', 'save']}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.0df2e4fd12',
-              'Auto Save Files'
-            )}
-            description={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.70bb30feb1',
-              'Save editor and editable diff changes automatically after a short pause.'
-            )}
-            checked={settings.editorAutoSave}
-            onChange={() => updateSettings({ editorAutoSave: !settings.editorAutoSave })}
-          />
-        </SearchableSetting>
+        <EditorAutoSaveRow settings={settings} updateSettings={updateSettings} />
 
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.autoSaveDelay}
@@ -193,263 +177,31 @@ export function GeneralEditorSettingsSection({
           />
         </div>
 
-        <div id={GENERAL_SETTING_ANCHORS.editorWrap} className="scroll-mt-6">
-          <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
-        </div>
+        <EditorWordWrapRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          title={translate('editor.gitBlame.inlineTitle', 'Inline git blame')}
-          description={translate(
-            'editor.gitBlame.inlineDescription',
-            'Show who last changed the cursor line next to the code.'
-          )}
-          keywords={['git', 'blame', 'author', 'commit']}
-        >
-          <SettingsSwitchRow
-            label={translate('editor.gitBlame.inlineTitle', 'Inline git blame')}
-            description={translate(
-              'editor.gitBlame.inlineDescription',
-              'Show who last changed the cursor line next to the code.'
-            )}
-            checked={settings.inlineGitBlame === true}
-            onChange={() => updateSettings({ inlineGitBlame: !settings.inlineGitBlame })}
-          />
-        </SearchableSetting>
+        <InlineGitBlameRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          id={GENERAL_SETTING_ANCHORS.minimap}
-          title={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9',
-            'Minimap'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.51161d1647',
-            'Show the minimap overview when editing a file.'
-          )}
-          keywords={['minimap', 'overview', 'code', 'scroll']}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9',
-              'Minimap'
-            )}
-            description={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.51161d1647',
-              'Show the minimap overview when editing a file.'
-            )}
-            checked={settings.editorMinimapEnabled}
-            onChange={() =>
-              updateSettings({ editorMinimapEnabled: !settings.editorMinimapEnabled })
-            }
-          />
-        </SearchableSetting>
+        <EditorMinimapEnabledRow settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
 
       <SettingsGroup title={translate('settings.general.editor.diffsTitle', 'Diffs')}>
-        <SearchableSetting
-          id={GENERAL_SETTING_ANCHORS.diffView}
-          title={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.7311f67ee7',
-            'Default Diff View'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.b492397d34',
-            'Preferred presentation format for showing git diffs by default.'
-          )}
-          keywords={['diff', 'view', 'inline', 'side-by-side', 'split']}
-          className="flex items-center justify-between gap-4 py-2"
-        >
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <Label>
-              {translate(
-                'auto.components.settings.GeneralEditorSettingsSection.7311f67ee7',
-                'Default Diff View'
-              )}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {translate(
-                'auto.components.settings.GeneralEditorSettingsSection.b492397d34',
-                'Preferred presentation format for showing git diffs by default.'
-              )}
-            </p>
-          </div>
-          <SettingsSegmentedControl
-            ariaLabel={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.7311f67ee7',
-              'Default Diff View'
-            )}
-            value={settings.diffDefaultView}
-            onChange={(option) => updateSettings({ diffDefaultView: option })}
-            options={[
-              {
-                value: 'inline',
-                label: translate(
-                  'auto.components.settings.GeneralEditorSettingsSection.05b6df93b3',
-                  'Inline'
-                )
-              },
-              {
-                value: 'side-by-side',
-                label: translate(
-                  'auto.components.settings.GeneralEditorSettingsSection.12cbc0d0d6',
-                  'Side-by-side'
-                )
-              }
-            ]}
-          />
-        </SearchableSetting>
+        <DiffDefaultViewRow settings={settings} updateSettings={updateSettings} />
 
-        <div id={GENERAL_SETTING_ANCHORS.diffWhitespace} className="scroll-mt-6">
-          <DiffShowWhitespaceSetting settings={settings} updateSettings={updateSettings} />
-        </div>
+        <DiffShowWhitespaceRow settings={settings} updateSettings={updateSettings} />
 
-        <div id={GENERAL_SETTING_ANCHORS.collapseUnchanged} className="scroll-mt-6">
-          <CollapseUnchangedRegionsSetting settings={settings} updateSettings={updateSettings} />
-        </div>
+        <CollapseUnchangedRegionsRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          id={GENERAL_SETTING_ANCHORS.diffWrap}
-          title={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.8f1afdfbd8',
-            'Diff Word Wrap'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',
-            'Wrap long lines in diff editors instead of requiring horizontal scrolling.'
-          )}
-          keywords={['diff', 'word wrap', 'wrap', 'markdown', 'long lines']}
-          className="flex items-center justify-between gap-4 py-2"
-        >
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <Label>
-              {translate(
-                'auto.components.settings.GeneralEditorSettingsSection.8f1afdfbd8',
-                'Diff Word Wrap'
-              )}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {translate(
-                'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',
-                'Wrap long lines in diff editors instead of requiring horizontal scrolling.'
-              )}
-            </p>
-          </div>
-          <SettingsSegmentedControl
-            ariaLabel={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.8f1afdfbd8',
-              'Diff Word Wrap'
-            )}
-            value={settings.diffWordWrap ? 'on' : 'off'}
-            onChange={(option) => updateSettings({ diffWordWrap: option === 'on' })}
-            options={[
-              {
-                value: 'off',
-                label: translate(
-                  'auto.components.settings.GeneralEditorSettingsSection.bf16ef0af2',
-                  'Off'
-                )
-              },
-              {
-                value: 'on',
-                label: translate(
-                  'auto.components.settings.GeneralEditorSettingsSection.3f6892f307',
-                  'On'
-                )
-              }
-            ]}
-          />
-        </SearchableSetting>
+        <DiffWordWrapRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          id={GENERAL_SETTING_ANCHORS.diffTree}
-          title={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.1de48ad940',
-            'Default Diff File Tree'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.1b87897af9',
-            'Show or hide the file tree when opening combined diff views.'
-          )}
-          keywords={['diff', 'tree', 'file tree', 'combined diff', 'sidebar']}
-          className="flex items-center justify-between gap-4 py-2"
-        >
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <Label>
-              {translate(
-                'auto.components.settings.GeneralEditorSettingsSection.1de48ad940',
-                'Default Diff File Tree'
-              )}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {translate(
-                'auto.components.settings.GeneralEditorSettingsSection.1b87897af9',
-                'Show or hide the file tree when opening combined diff views.'
-              )}
-            </p>
-          </div>
-          <SettingsSegmentedControl
-            ariaLabel={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.1de48ad940',
-              'Default Diff File Tree'
-            )}
-            value={settings.combinedDiffFileTreeVisibleByDefault ? 'shown' : 'hidden'}
-            onChange={(option) =>
-              updateSettings({ combinedDiffFileTreeVisibleByDefault: option === 'shown' })
-            }
-            options={[
-              {
-                value: 'shown',
-                label: translate(
-                  'auto.components.settings.GeneralEditorSettingsSection.73a09aad63',
-                  'Shown'
-                )
-              },
-              {
-                value: 'hidden',
-                label: translate(
-                  'auto.components.settings.GeneralEditorSettingsSection.5a1ea6eaa2',
-                  'Hidden'
-                )
-              }
-            ]}
-          />
-        </SearchableSetting>
+        <DiffFileTreeRow settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
 
       <SettingsGroup title={translate('settings.general.editor.markdownTitle', 'Markdown')}>
         <MarkdownDefaultViewSetting settings={settings} />
 
-        <div id={GENERAL_SETTING_ANCHORS.spellcheck} className="scroll-mt-6">
-          <RichMarkdownSpellcheckSetting settings={settings} updateSettings={updateSettings} />
-        </div>
+        <RichMarkdownSpellcheckRow settings={settings} updateSettings={updateSettings} />
 
-        <SearchableSetting
-          id={GENERAL_SETTING_ANCHORS.reviewNotes}
-          title={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.4edc104f0f',
-            'Markdown Review Notes'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.5f02e6fb21',
-            'Show local markdown review note controls in markdown files.'
-          )}
-          keywords={['markdown', 'review', 'notes', 'annotations', 'agents']}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.4edc104f0f',
-              'Markdown Review Notes'
-            )}
-            description={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.f80603d293',
-              'Show markdown note controls in every markdown view and include markdown notes in agent handoff actions.'
-            )}
-            checked={settings.markdownReviewToolsEnabled}
-            onChange={() =>
-              updateSettings({ markdownReviewToolsEnabled: !settings.markdownReviewToolsEnabled })
-            }
-          />
-        </SearchableSetting>
+        <MarkdownReviewToolsEnabledRow settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
     </div>
   )

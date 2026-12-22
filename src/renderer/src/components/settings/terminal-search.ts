@@ -27,8 +27,7 @@ import {
   getTerminalWindowSearchEntries
 } from './terminal-window-setup-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 
 export {
   getTerminalAdvancedTypographySearchEntries,
@@ -106,62 +105,26 @@ export function getTerminalPaneSearchEntries(platform: {
     ...getTerminalPaneInteractionSearchEntries(),
     ...(!isWindowsTerminalHost
       ? [
-          {
-            title: translate(
-              'auto.components.settings.terminal.search.1733ccd3e9',
-              'Terminal shell'
-            ),
-            description: translate(
-              'auto.components.settings.terminal.search.3de504994c',
+          catalogEntry('auto.components.settings.terminal.search.', {
+            title: ['1733ccd3e9', 'Terminal shell'],
+            description: [
+              '3de504994c',
               'Shell and arguments used for new local interactive terminal panes'
-            ),
-            keywords: [
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.ddd5efe113',
-                'shell'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.f66a7cf715',
-                'terminal'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.454df22a5e',
-                'fish'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.d26257a80d',
-                'zsh'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.bf09070e31',
-                'bash'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.7c3ede6f12',
-                'nushell'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.5304b12d5c',
-                'arguments'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.36ba1a1357',
-                'args'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.50ba80b6dd',
-                'login'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.d9e29543a1',
-                'wrapper'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.d31ed1ac1c',
-                'rcfile'
-              )
-            ]
-          }
+            ],
+            keywords: {
+              ddd5efe113: 'shell',
+              f66a7cf715: 'terminal',
+              '454df22a5e': 'fish',
+              d26257a80d: 'zsh',
+              bf09070e31: 'bash',
+              '7c3ede6f12': 'nushell',
+              '5304b12d5c': 'arguments',
+              '36ba1a1357': 'args',
+              '50ba80b6dd': 'login',
+              d9e29543a1: 'wrapper',
+              d31ed1ac1c: 'rcfile'
+            }
+          })
         ]
       : []),
     ...getTerminalRightClickToPasteSearchEntry(),

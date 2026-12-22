@@ -1,21 +1,17 @@
 import { Bot } from 'lucide-react'
-import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/lib/settings-navigation-types'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalog } from './settings-search-catalog'
 
-export const getAvatarSettingsSearchEntries = createLocalizedCatalog(() => [
+export const getAvatarSettingsSearchEntries = catalog('components.avatar.settings.', [
   {
-    title: translate('components.avatar.settings.title', 'Avatar'),
-    description: translate(
-      'components.avatar.settings.description',
-      'One always-on agent chat into everything running in Quirky.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('components.avatar.settings.keywordAvatar', 'avatar'),
-      ...translateSearchKeyword('components.avatar.settings.keywordAssistant', 'assistant'),
-      ...translateSearchKeyword('components.avatar.settings.keywordEngine', 'engine')
-    ]
+    title: ['title', 'Avatar'],
+    description: ['description', 'One always-on agent chat into everything running in Quirky.'],
+    keywords: {
+      keywordAvatar: 'avatar',
+      keywordAssistant: 'assistant',
+      keywordEngine: 'engine'
+    }
   }
 ])
 

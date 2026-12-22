@@ -466,12 +466,7 @@
       },
       "menuBarIcon": {
         "title": "Afficher l'icône dans la barre de menus",
-        "description": "Garder un raccourci Quirky et un indicateur d'activité dans la barre de menus macOS.",
-        "keyword": {
-          "menuBar": "barre de menu",
-          "statusItem": "élément de statut",
-          "activity": "activité"
-        }
+        "description": "Garder un raccourci Quirky et un indicateur d'activité dans la barre de menus macOS."
       },
       "chat": {
         "title": "Chat",
@@ -9755,14 +9750,6 @@
             "c5b9f8d1e3": "xai",
             "usagePercentageDisplayTitle": "Pourcentages d'utilisation",
             "usagePercentageDisplayDescription": "Choisissez si les limites des fournisseurs affichent le pourcentage utilisé ou restant.",
-            "tray": {
-              "tray": "plateau",
-              "system": "barre d'état système",
-              "minimize": "minimiser",
-              "close": "fermer",
-              "notification": "zone de notification",
-              "background": "arrière-plan"
-            },
             "cursor": {
               "description": "Afficher l'utilisation mensuelle du forfait Cursor à partir de la connexion Cursor sur cet ordinateur.",
               "kw": {
@@ -10911,9 +10898,7 @@
               "664789b73a": "auto",
               "c38c18be15": "sélection",
               "797fdfe4ca": "sélectionner",
-              "3bdc84f059": "Copie à la sélection",
-              "zellij": "zellige",
-              "grok": "grok"
+              "3bdc84f059": "Copie à la sélection"
             }
           },
           "search": {
@@ -19580,7 +19565,6 @@
           "days": "jours",
           "delete": "supprimer",
           "diskSpace": "espace disque",
-          "envFile": ".env",
           "history": "historique",
           "inactiveDescription": "Aucune activité depuis un certain nombre de jours.",
           "manual": "manuel",

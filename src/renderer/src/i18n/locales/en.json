@@ -835,12 +835,7 @@
       },
       "menuBarIcon": {
         "title": "Show Menu Bar Icon",
-        "description": "Keep an Quirky shortcut and activity indicator in the macOS menu bar.",
-        "keyword": {
-          "menuBar": "menu bar",
-          "statusItem": "status item",
-          "activity": "activity"
-        }
+        "description": "Keep an Quirky shortcut and activity indicator in the macOS menu bar."
       },
       "chat": {
         "title": "Chat",
@@ -10742,14 +10737,6 @@
             "zcode": "zcode",
             "zai": "zai",
             "glm": "glm",
-            "tray": {
-              "tray": "tray",
-              "system": "system tray",
-              "minimize": "minimize",
-              "close": "close",
-              "notification": "notification area",
-              "background": "background"
-            },
             "cursor": {
               "title": "Cursor Usage",
               "description": "Show monthly Cursor plan usage from the Cursor sign-in on this computer.",
@@ -11926,9 +11913,7 @@
               "664789b73a": "auto",
               "c38c18be15": "selection",
               "797fdfe4ca": "select",
-              "3bdc84f059": "Copy on Select",
-              "zellij": "zellij",
-              "grok": "grok"
+              "3bdc84f059": "Copy on Select"
             }
           },
           "search": {
@@ -21146,7 +21131,6 @@
           "days": "days",
           "delete": "delete",
           "diskSpace": "disk space",
-          "envFile": ".env",
           "history": "history",
           "inactiveDescription": "No activity for a number of days.",
           "manual": "manual",

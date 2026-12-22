@@ -10,6 +10,7 @@ import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
 const LOCALIZATION_CALL_NAMES = new Set(['t', 'translate'])
+const SEARCH_CATALOG_CALL_NAMES = new Set(['catalog', 'catalogEntry'])
 const CLASS_PROPERTY_NAMES = new Set(['className', 'classNames'])
 // Why: the children of these elements are CSS or code, never copy a translator should see.
 const NON_COPY_JSX_ELEMENTS = new Set(['style', 'script'])
@@ -157,11 +158,21 @@ function stringParts(node) {
 }
 
 function isInsideLocalizationCall(node) {
+  // Search catalogs key every fallback; a bare title or description there is still unlocalized copy.
+  const keywordMap = ts.isPropertyAssignment(node.parent) ? node.parent.parent.parent : undefined
+  const isKeyedFallback =
+    ts.isArrayLiteralExpression(node.parent) ||
+    (keywordMap &&
+      ts.isPropertyAssignment(keywordMap) &&
+      propertyNameText(keywordMap.name) === 'keywords')
   let current = node.parent
   while (current) {
     if (ts.isCallExpression(current)) {
-      const name = expressionNameText(current.expression)
-      if (name && LOCALIZATION_CALL_NAMES.has(name.split('.').at(-1) ?? name)) {
+      const name = expressionNameText(current.expression)?.split('.').at(-1)
+      if (
+        LOCALIZATION_CALL_NAMES.has(name) ||
+        (isKeyedFallback && SEARCH_CATALOG_CALL_NAMES.has(name))
+      ) {
         return true
       }
     }

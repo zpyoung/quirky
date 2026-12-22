@@ -345,12 +345,7 @@
       },
       "menuBarIcon": {
         "title": "メニューバーアイコンを表示",
-        "description": "macOS メニューバーに Quirky のショートカットとアクティビティインジケーターを表示します。",
-        "keyword": {
-          "menuBar": "メニューバー",
-          "statusItem": "ステータスアイテム",
-          "activity": "活動"
-        }
+        "description": "macOS メニューバーに Quirky のショートカットとアクティビティインジケーターを表示します。"
       },
       "chat": {
         "title": "チャット",
@@ -9610,14 +9605,6 @@
             "c5b9f8d1e3": "xai",
             "usagePercentageDisplayTitle": "使用率",
             "usagePercentageDisplayDescription": "プロバイダーの制限を使用済みまたは残りの割合で表示するかを選択します。",
-            "tray": {
-              "tray": "トレイ",
-              "system": "システムトレイ",
-              "minimize": "最小化する",
-              "close": "近い",
-              "notification": "通知領域",
-              "background": "背景"
-            },
             "cursor": {
               "description": "このコンピュータの Cursor サインインから月間 Cursor プラン使用状況を表示します。",
               "kw": {
@@ -10769,9 +10756,7 @@
               "664789b73a": "自動",
               "c38c18be15": "選択",
               "797fdfe4ca": "選択する",
-              "3bdc84f059": "選択時にコピー",
-              "zellij": "ゼリジ",
-              "grok": "グロク"
+              "3bdc84f059": "選択時にコピー"
             }
           },
           "search": {
@@ -19448,7 +19433,6 @@
           "days": "日",
           "delete": "削除",
           "diskSpace": "ディスク容量",
-          "envFile": ".env",
           "history": "履歴",
           "inactiveDescription": "一定の日数アクティビティがありません。",
           "manual": "手動",

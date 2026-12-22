@@ -2,7 +2,38 @@ import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { useDetectedOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { translate } from '@/i18n/i18n'
 import { SearchableSetting } from './SearchableSetting'
-import { SettingsRow, SettingsSegmentedControl, SettingsSwitchRow } from './SettingsFormControls'
+import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
+import { catalogEntry } from './settings-search-catalog'
+import { switchRow } from './settings-row-schema'
+
+const TerminalJISYenToBackslashRow = switchRow({
+  copy: () =>
+    catalogEntry('auto.components.settings.TerminalPane.', {
+      title: ['19f4935159', 'JIS Yen (¥) to Backslash (\\\\)'],
+      description: [
+        '1c337bef4a',
+        'Controls whether pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
+      ],
+      extraKeywords: [
+        'terminal',
+        'yen',
+        'backslash',
+        'japanese',
+        'keyboard',
+        'mac',
+        'macos',
+        'jis',
+        'intl'
+      ]
+    }),
+  rowDescription: () =>
+    translate(
+      'auto.components.settings.TerminalPane.4263e940e0',
+      'Pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
+    ),
+  read: (settings) => settings.terminalJISYenToBackslash ?? false,
+  write: (terminalJISYenToBackslash) => ({ terminalJISYenToBackslash })
+})
 
 type TerminalMacKeyboardSectionProps = {
   settings: GlobalSettings
@@ -123,44 +154,7 @@ export function TerminalMacKeyboardSection({
         />
       </SearchableSetting>
 
-      <SearchableSetting
-        title={translate(
-          'auto.components.settings.TerminalPane.19f4935159',
-          'JIS Yen (¥) to Backslash (\\\\)'
-        )}
-        description={translate(
-          'auto.components.settings.TerminalPane.1c337bef4a',
-          'Controls whether pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
-        )}
-        keywords={[
-          'terminal',
-          'yen',
-          'backslash',
-          'japanese',
-          'keyboard',
-          'mac',
-          'macos',
-          'jis',
-          'intl'
-        ]}
-      >
-        <SettingsSwitchRow
-          label={translate(
-            'auto.components.settings.TerminalPane.19f4935159',
-            'JIS Yen (¥) to Backslash (\\\\)'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalPane.4263e940e0',
-            'Pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
-          )}
-          checked={settings.terminalJISYenToBackslash ?? false}
-          onChange={() =>
-            updateSettings({
-              terminalJISYenToBackslash: !settings.terminalJISYenToBackslash
-            })
-          }
-        />
-      </SearchableSetting>
+      <TerminalJISYenToBackslashRow settings={settings} updateSettings={updateSettings} />
     </>
   )
 }

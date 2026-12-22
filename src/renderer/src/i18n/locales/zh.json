@@ -345,12 +345,7 @@
       },
       "menuBarIcon": {
         "title": "显示菜单栏图标",
-        "description": "在 macOS 菜单栏中保留 Quirky 快捷方式和活动指示器。",
-        "keyword": {
-          "menuBar": "菜单栏",
-          "statusItem": "状态项",
-          "activity": "活动"
-        }
+        "description": "在 macOS 菜单栏中保留 Quirky 快捷方式和活动指示器。"
       },
       "chat": {
         "title": "聊天",
@@ -9573,14 +9568,6 @@
             "c5b9f8d1e3": "xai",
             "usagePercentageDisplayTitle": "用量百分比",
             "usagePercentageDisplayDescription": "选择以已用或剩余百分比显示提供商限额。",
-            "tray": {
-              "tray": "托盘",
-              "system": "系统托盘",
-              "minimize": "最小化",
-              "close": "关闭",
-              "notification": "通知区",
-              "background": "背景"
-            },
             "cursor": {
               "description": "显示来自此电脑上 Cursor 登录的每月 Cursor 套餐用量。",
               "kw": {
@@ -10732,9 +10719,7 @@
               "664789b73a": "自动",
               "c38c18be15": "选择",
               "797fdfe4ca": "选择",
-              "3bdc84f059": "选择时复制",
-              "zellij": "泽利杰",
-              "grok": "格罗克"
+              "3bdc84f059": "选择时复制"
             }
           },
           "search": {
@@ -19448,7 +19433,6 @@
           "days": "天",
           "delete": "删除",
           "diskSpace": "磁盘空间",
-          "envFile": ".env",
           "history": "历史记录",
           "inactiveDescription": "若干天没有活动",
           "manual": "手动",

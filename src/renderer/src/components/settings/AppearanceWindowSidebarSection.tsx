@@ -15,17 +15,23 @@ import {
 import { useAvailableStatusBarToggles } from '../status-bar/use-available-status-bar-toggles'
 import {
   getLayoutEntries,
-  getFollowSymlinkedDirectoriesEntry,
   getSidebarEntries,
   getStatusBarToggles,
   getUsagePercentageDisplayEntry
 } from './appearance-search'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
-import { SidebarSectionSeparatorSetting } from './fork-sidebar-section-separator/SidebarSectionSeparatorSetting'
+import {
+  AutomationsButtonRow,
+  FollowSymlinkedDirectoriesRow,
+  GitIgnoredFilesRow,
+  MobileButtonRow,
+  PinnedWorktreesInGroupsRow,
+  SidebarSectionSeparatorRow,
+  TasksButtonRow
+} from './appearance-setting-rows'
 import {
   getLeftSidebarAppearanceEntry,
-  getShowPinnedWorktreesInGroupsEntry,
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { translate } from '@/i18n/i18n'
@@ -82,7 +88,6 @@ export function AppearanceWindowSidebarSection({
   const workspaceCardLayoutEntry = getWorkspaceCardLayoutEntry()
   const showWorkspaceCardLayout = settings.experimentalNewWorktreeCardStyle !== true
   const layoutEntries = getLayoutEntries()
-  const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry()
   const statusBarTitle = translate(
     'auto.components.settings.AppearancePane.3e4175e5c6',
     'Status Bar'
@@ -129,7 +134,7 @@ export function AppearanceWindowSidebarSection({
           <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
         </SearchableSetting>
 
-        <SidebarSectionSeparatorSetting
+        <SidebarSectionSeparatorRow
           settings={settings}
           updateSettings={updateSettings}
           forceVisible={forceVisiblePrimary}
@@ -252,102 +257,13 @@ export function AppearanceWindowSidebarSection({
                     </SearchableSetting>
                   ) : null}
 
-                  <SearchableSetting
-                    title={translate(
-                      'auto.components.settings.AppearancePane.cf81907069',
-                      'Show Tasks Button'
-                    )}
-                    description={sidebarEntries[0]?.description}
-                    keywords={sidebarEntries[0]?.keywords ?? ['tasks', 'sidebar', 'button']}
-                  >
-                    <SettingsSwitchRow
-                      label={translate(
-                        'auto.components.settings.AppearancePane.cf81907069',
-                        'Show Tasks Button'
-                      )}
-                      checked={settings.showTasksButton !== false}
-                      onChange={() =>
-                        updateSettings({ showTasksButton: !(settings.showTasksButton !== false) })
-                      }
-                    />
-                  </SearchableSetting>
+                  <TasksButtonRow settings={settings} updateSettings={updateSettings} />
 
-                  <SearchableSetting
-                    title={translate(
-                      'auto.components.settings.AppearancePane.511f270ebb',
-                      'Show Automations Button'
-                    )}
-                    description={sidebarEntries[1]?.description}
-                    keywords={
-                      sidebarEntries[1]?.keywords ?? ['automations', 'automation', 'schedule']
-                    }
-                  >
-                    <SettingsSwitchRow
-                      label={translate(
-                        'auto.components.settings.AppearancePane.511f270ebb',
-                        'Show Automations Button'
-                      )}
-                      checked={settings.showAutomationsButton !== false}
-                      onChange={() =>
-                        updateSettings({
-                          showAutomationsButton: !(settings.showAutomationsButton !== false)
-                        })
-                      }
-                    />
-                  </SearchableSetting>
+                  <AutomationsButtonRow settings={settings} updateSettings={updateSettings} />
 
-                  <SearchableSetting
-                    title={translate(
-                      'auto.components.settings.AppearancePane.9da1020447',
-                      'Show Quirky Mobile Button'
-                    )}
-                    description={sidebarEntries[2]?.description}
-                    keywords={sidebarEntries[2]?.keywords ?? ['mobile', 'phone', 'sidebar']}
-                  >
-                    <SettingsSwitchRow
-                      label={translate(
-                        'auto.components.settings.AppearancePane.9da1020447',
-                        'Show Quirky Mobile Button'
-                      )}
-                      // Why: clarify where the shortcut still lives after hiding it, so users
-                      // don't think the feature is gone.
-                      description={translate(
-                        'auto.components.settings.AppearancePane.61d842eca0',
-                        'Show the Quirky Mobile shortcut in the sidebar. It remains available from Toolbox.'
-                      )}
-                      checked={settings.showMobileButton !== false}
-                      onChange={() =>
-                        updateSettings({ showMobileButton: !(settings.showMobileButton !== false) })
-                      }
-                    />
-                  </SearchableSetting>
+                  <MobileButtonRow settings={settings} updateSettings={updateSettings} />
 
-                  <SearchableSetting
-                    title={getShowPinnedWorktreesInGroupsEntry().title}
-                    description={getShowPinnedWorktreesInGroupsEntry().description}
-                    keywords={getShowPinnedWorktreesInGroupsEntry().keywords}
-                  >
-                    <SettingsSwitchRow
-                      label={translate(
-                        'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.title',
-                        'Also show pinned worktrees in their original lists'
-                      )}
-                      // Why: pinned worktrees show only in Pinned by default; this opt-in
-                      // keeps them in Pinned and also re-lists them in their natural groups.
-                      description={translate(
-                        'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.description',
-                        'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
-                      )}
-                      checked={settings.showPinnedWorktreesInGroups === true}
-                      onChange={() =>
-                        updateSettings({
-                          showPinnedWorktreesInGroups: !(
-                            settings.showPinnedWorktreesInGroups === true
-                          )
-                        })
-                      }
-                    />
-                  </SearchableSetting>
+                  <PinnedWorktreesInGroupsRow settings={settings} updateSettings={updateSettings} />
                 </div>
               </div>
             ) : null}
@@ -361,48 +277,11 @@ export function AppearanceWindowSidebarSection({
                   )}
                 />
                 <div className="ml-4 divide-y divide-border/40">
-                  <SearchableSetting
-                    title={
-                      layoutEntries[0]?.title ??
-                      translate(
-                        'auto.components.settings.AppearancePane.0fafabcf35',
-                        'Show Git-Ignored Files'
-                      )
-                    }
-                    description={layoutEntries[0]?.description}
-                    keywords={layoutEntries[0]?.keywords ?? ['git', 'gitignore', 'ignored']}
-                  >
-                    <SettingsSwitchRow
-                      label={translate(
-                        'auto.components.settings.AppearancePane.0fafabcf35',
-                        'Show Git-Ignored Files'
-                      )}
-                      // Why: define what "git-ignored" matches; the location (file explorer)
-                      // is obvious from the section header.
-                      description={translate(
-                        'auto.components.settings.AppearancePane.gitIgnoredGlossary',
-                        'Files matched by .gitignore.'
-                      )}
-                      checked={settings.showGitIgnoredFiles ?? true}
-                      onChange={() =>
-                        updateSettings({
-                          showGitIgnoredFiles: !(settings.showGitIgnoredFiles ?? true)
-                        })
-                      }
-                    />
-                  </SearchableSetting>
-                  <SearchableSetting {...followSymlinkEntry}>
-                    <SettingsSwitchRow
-                      label={followSymlinkEntry.title}
-                      description={followSymlinkEntry.description}
-                      checked={settings.followSymlinkedDirectories ?? false}
-                      onChange={() =>
-                        updateSettings({
-                          followSymlinkedDirectories: !settings.followSymlinkedDirectories
-                        })
-                      }
-                    />
-                  </SearchableSetting>
+                  <GitIgnoredFilesRow settings={settings} updateSettings={updateSettings} />
+                  <FollowSymlinkedDirectoriesRow
+                    settings={settings}
+                    updateSettings={updateSettings}
+                  />
                 </div>
               </div>
             ) : null}
