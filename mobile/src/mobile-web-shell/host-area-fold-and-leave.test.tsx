@@ -135,7 +135,10 @@ async function hopFromSession(viewport: { width: number; height: number }, href:
   await showPage(DETAIL, { name: 'navigate', href })
 }
 
-afterEach(harness.unmountRenderedScreens)
+afterEach(() => {
+  harness.unmountRenderedScreens()
+  vi.clearAllMocks()
+})
 
 beforeEach(() => {
   harness.resetScreenDependencies(dependencies)
