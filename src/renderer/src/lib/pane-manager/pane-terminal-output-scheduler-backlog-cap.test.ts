@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  createForegroundTerminal,
-  createTerminal,
-  loadScheduler
-} from './pane-terminal-output-scheduler-test-harness'
+import { createTerminal, loadScheduler } from './pane-terminal-output-scheduler-test-harness'
 
 vi.mock('@/lib/e2e-config', () => ({
   e2eConfig: { exposeStore: true }
@@ -118,25 +114,6 @@ describe('pane terminal output scheduler', () => {
     vi.advanceTimersByTime(0)
     output = terminal.write.mock.calls.map(([data]) => data).join('')
     expect(output).toContain('Quirky skipped a burst of terminal output')
-  })
-
-  it('caps a held/coalesced foreground backlog as well', async () => {
-    vi.useFakeTimers()
-    const { writeTerminalOutput } = await loadScheduler()
-    const terminal = createForegroundTerminal()
-    const chunk = 'y'.repeat(512 * 1024)
-
-    // holdForeground engages the synchronized-output hold — the branch a
-    // flooding TUI in sync mode exercises.
-    for (let i = 0; i < 5; i++) {
-      writeTerminalOutput(terminal, chunk, { foreground: true, holdForeground: true })
-    }
-
-    vi.advanceTimersByTime(1_000)
-
-    const output = terminal.write.mock.calls.map(([data]) => data).join('')
-    expect(output).toContain('Quirky skipped a burst of terminal output')
-    expect(output).not.toContain('y'.repeat(1024))
   })
 
   it('caps hidden backlog chunk count even when each chunk is tiny', async () => {

@@ -2,16 +2,11 @@ import type { GitPushTarget, GitWorktreeInfo } from '../../shared/worktree/types
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
-import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import {
   resolveWorktreeRemovalHome,
   type WorktreeRemovalRoute
 } from '../worktree-removal-execution-host-route'
-import {
-  getLocalWorktreePathAccess,
-  removeLocalWorktreePath,
-  toLocalWorktreeRuntimePath
-} from '../local-worktree-filesystem'
+import { getLocalWorktreePathAccess, removeLocalWorktreePath } from '../local-worktree-filesystem'
 import { cleanupUnusedWorktreePushTargetRemote } from '../ipc/worktree-remote'
 import { getEffectiveHooks } from '../hooks'
 import {
@@ -38,7 +33,6 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   allowUnverifiedPtyStop: boolean
   /** One resolved host for the whole removal. */
   route: WorktreeRemovalRoute
-  localOptions: LocalProjectWorktreeGitOptions
   store: RuntimeStore
   acquireWatcherRemoval: (path: string) => Promise<RemovalGate>
   stopPtys: (worktreeId: string, allow: boolean) => Promise<void>
@@ -48,12 +42,12 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   const removalHome = resolveWorktreeRemovalHome(route)
   let canCleanOrphanedDirectory = false
   if (canCleanupUnregisteredQuirkyWorktreeDirectory({ meta: removedMeta })) {
-    const access = getLocalWorktreePathAccess(args.localOptions)
+    const access = getLocalWorktreePathAccess()
     canCleanOrphanedDirectory =
       !isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome) &&
       (await canSafelyRemoveOrphanedWorktreeDirectory(
-        toLocalWorktreeRuntimePath(target.path, args.localOptions),
-        toLocalWorktreeRuntimePath(repo.path, args.localOptions),
+        target.path,
+        repo.path,
         removalHome,
         access.statPath,
         access.readPath
@@ -70,7 +64,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
       ? { archiveHookSkipped: { reason: 'not-attempted' } }
       : {}
   }
-  if (await isLocalRuntimeWorktreePathMissing(target.path, args.localOptions)) {
+  if (await isLocalRuntimeWorktreePathMissing(target.path)) {
     if (!args.force && !removedMeta) {
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
@@ -90,7 +84,7 @@ async function deleteUnregisteredDirectory(
   let completed = false
   try {
     await args.stopPtys(args.target.id, args.allowUnverifiedPtyStop)
-    await removeLocalWorktreePath(args.target.path, args.localOptions)
+    await removeLocalWorktreePath(args.target.path)
     completed = true
   } finally {
     await gate.finish(completed)
@@ -105,7 +99,6 @@ async function cleanupPushTarget(
     args.repo.path,
     args.target.id,
     args.removedPushTarget,
-    args.store,
-    args.localOptions
+    args.store
   )
 }

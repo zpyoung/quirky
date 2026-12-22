@@ -36,7 +36,7 @@ function hostInstallingAfterFirstCapture(name: string) {
   roots.push(root)
   const profileBin = join(root, 'profile-bin')
   mkdirSync(profileBin)
-  const program = join(profileBin, process.platform === 'win32' ? `${name}.cmd` : name)
+  const program = join(profileBin, name)
   writeFileSync(program, '#!/bin/sh\nexit 0\n')
   chmodSync(program, 0o755)
   let served = '/usr/bin'

@@ -168,7 +168,7 @@ describe('document preview external-link confirmation', () => {
   it.each([
     ['Mac', false, false, false, false, false, true],
     ['Mac', true, false, true, false, true, true],
-    ['Windows', true, false, false, true, true, true],
+    ['Linux', true, false, false, true, true, true],
     ['Linux', false, true, false, true, true, false],
     ['Mac', true, false, true, false, false, false],
     ['Mac', true, false, false, false, true, false]

@@ -1,7 +1,7 @@
 import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { dedupeInFlightRun } from '../in-flight-run-dedupe'
 import { resolveCodexCommand } from '../codex-cli/command'
-import { getManagedCommand, getManagedScriptPath } from './codex-hook-definition'
+import { getManagedCommand } from './codex-hook-definition'
 import {
   deriveCodexHookHashes,
   fingerprintCodex,
@@ -119,7 +119,7 @@ function remember(codexPath: string, known: KnownAnswer): CodexHookAnswer {
 export async function resolveCodexHookAnswer(): Promise<CodexHookAnswer> {
   // Why wait for PATH: before it is hydrated, the codex a pane runs may not be found yet.
   await appPathReady
-  return lookupCodexHookAnswer(resolveCodexCommand(), getManagedCommand(getManagedScriptPath()))
+  return lookupCodexHookAnswer(resolveCodexCommand(), getManagedCommand())
 }
 
 /** For status, without asking: this process's answer for the binary on PATH when it has hashes, else what the memo holds. */
@@ -129,7 +129,7 @@ export function readKnownCodexHookAnswer(): CodexHookAnswer | null {
   if (fingerprint === null) {
     return codexNotFound(codexPath)
   }
-  const command = getManagedCommand(getManagedScriptPath())
+  const command = getManagedCommand()
   const known = answers.get(codexBinaryKey(codexPath))
   const current =
     known?.fingerprint === fingerprint && known.command === command ? known.answer : null

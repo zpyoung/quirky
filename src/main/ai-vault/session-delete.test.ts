@@ -42,7 +42,6 @@ function baseArgs(filePath: string) {
 describe('deleteAiVaultSessionFile', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Default: not a WSL UNC path, so the fs-guard branch runs.
   })
 
   it('trashes a regular file whose realpath matches the resolved path', async () => {

@@ -25,7 +25,7 @@ export function linkCodexSessionFile(sourcePath: string, targetPath: string): bo
   try {
     // Why fallback: hardlinks keep sessions visible to Codex resume, but can
     // fail across volumes. A symlink is still better than a diverging copy.
-    symlinkSync(sourcePath, targetPath, process.platform === 'win32' ? 'file' : undefined)
+    symlinkSync(sourcePath, targetPath, undefined)
     return true
   } catch (error) {
     console.warn('[codex-session-bridge] Failed to link Codex session:', sourcePath, error)

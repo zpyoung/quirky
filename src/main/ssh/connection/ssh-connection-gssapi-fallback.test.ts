@@ -185,7 +185,7 @@ describe('SshConnection', () => {
 
   it('keeps prompting for credentials when the GSSAPI fallback probe fails', async () => {
     // Why: identityAgent 'none' makes resolveAgentSocket return undefined on
-    // every platform (SSH_AUTH_SOCK='' alone leaves the Windows agent pipe), so
+    // every platform, so
     // ssh2's first connect carries any default key directly and the agent
     // fallback retry never consumes the second ssh2Mock.connectSequence entry —
     // deterministic on dev machines with both ~/.ssh/id_* and a live agent.

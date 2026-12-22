@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status'
-import { getDefaultSettings } from '../../../../shared/constants'
 import { createTestStore, makeTab, makeWorktree, seedStore } from './store-test-helpers'
 import { getOrphanTerminalIds } from './terminal-orphan-helpers'
 import { createStoreCascadesMockApi } from './store-cascades-test-harness'
@@ -225,342 +224,39 @@ describe('setActiveWorktree', () => {
     )
   })
 
-  it('stamps the Windows default shell onto new terminal tabs', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
-    })
-    try {
-      const store = createTestStore()
-      const wt = 'repo1::/path/wt1'
+  it('drops explicit local shell selections for SSH terminal tabs', () => {
+    const store = createTestStore()
+    const wt = 'remote-repo::/path/wt1'
 
-      seedStore(store, {
-        settings: { ...getDefaultSettings('/tmp'), terminalWindowsShell: 'cmd.exe' },
-        worktreesByRepo: {
-          repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
+    seedStore(store, {
+      repos: [
+        {
+          id: 'remote-repo',
+          path: '/remote/repo',
+          displayName: 'Remote Repo',
+          badgeColor: '#000',
+          addedAt: 0,
+          connectionId: 'ssh-1'
         }
-      })
-
-      const terminal = store.getState().createTab(wt)
-      expect(terminal.shellOverride).toBe('cmd.exe')
-
-      store.setState({
-        settings: { ...store.getState().settings!, terminalWindowsShell: 'powershell.exe' }
-      })
-      expect(store.getState().tabsByWorktree[wt][0].shellOverride).toBe('cmd.exe')
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
-  })
-
-  it('stamps host shell metadata when project runtime overrides stale WSL defaults', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
-    })
-    try {
-      const store = createTestStore()
-      const wt = 'repo1::C:\\repo'
-
-      seedStore(store, {
-        settings: {
-          ...getDefaultSettings('/tmp'),
-          terminalWindowsShell: 'wsl.exe',
-          terminalWindowsWslDistro: 'Debian'
-        },
-        projects: [
+      ],
+      sshConnectionStates: new Map([
+        [
+          'ssh-1',
           {
-            id: 'project-1',
-            displayName: 'Project',
-            badgeColor: '#000',
-            sourceRepoIds: ['repo1'],
-            localWindowsRuntimePreference: { kind: 'windows-host' },
-            createdAt: 0,
-            updatedAt: 0
+            targetId: 'ssh-1',
+            status: 'connected',
+            error: null,
+            reconnectAttempt: 0,
+            remotePlatform: 'linux'
           }
-        ],
-        worktreesByRepo: {
-          repo1: [
-            makeWorktree({
-              id: wt,
-              repoId: 'repo1',
-              projectId: 'project-1',
-              path: 'C:\\repo'
-            })
-          ]
-        }
-      })
-
-      const terminal = store.getState().createTab(wt, undefined, 'wsl.exe')
-      expect(terminal.shellOverride).toBe('powershell.exe')
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
-  })
-
-  it('stamps WSL shell metadata when project runtime overrides host defaults', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
+        ]
+      ]),
+      worktreesByRepo: {
+        'remote-repo': [makeWorktree({ id: wt, repoId: 'remote-repo', path: '/path/wt1' })]
+      }
     })
-    try {
-      const store = createTestStore()
-      const wt = 'repo1::C:\\repo'
 
-      seedStore(store, {
-        settings: { ...getDefaultSettings('/tmp'), terminalWindowsShell: 'powershell.exe' },
-        projects: [
-          {
-            id: 'project-1',
-            displayName: 'Project',
-            badgeColor: '#000',
-            sourceRepoIds: ['repo1'],
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-            createdAt: 0,
-            updatedAt: 0
-          }
-        ],
-        worktreesByRepo: {
-          repo1: [
-            makeWorktree({
-              id: wt,
-              repoId: 'repo1',
-              projectId: 'project-1',
-              path: 'C:\\repo'
-            })
-          ]
-        }
-      })
-
-      const terminal = store.getState().createTab(wt, undefined, 'cmd.exe')
-      expect(terminal.shellOverride).toBe('wsl.exe')
-
-      const hostTerminal = store
-        .getState()
-        .createTab(wt, undefined, 'powershell.exe', { forceHostRuntime: true })
-      expect(hostTerminal).toMatchObject({
-        shellOverride: 'powershell.exe',
-        forceHostRuntime: true
-      })
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
-  })
-
-  it('uses WSL as the default shell for WSL worktree terminals on Windows', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
-    })
-    try {
-      const store = createTestStore()
-      const wt = 'repo1::/wsl/path'
-
-      seedStore(store, {
-        settings: { ...getDefaultSettings('/tmp'), terminalWindowsShell: 'powershell.exe' },
-        worktreesByRepo: {
-          repo1: [
-            makeWorktree({
-              id: wt,
-              repoId: 'repo1',
-              path: '\\\\wsl.localhost\\Ubuntu\\home\\jin\\repo'
-            })
-          ]
-        }
-      })
-
-      const terminal = store.getState().createTab(wt)
-      expect(terminal.shellOverride).toBe('wsl.exe')
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
-  })
-
-  it('does not stamp local Windows shell icons onto SSH terminal tabs', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
-    })
-    try {
-      const store = createTestStore()
-      const wt = 'remote-repo::/path/wt1'
-
-      seedStore(store, {
-        repos: [
-          {
-            id: 'remote-repo',
-            path: '/remote/repo',
-            displayName: 'Remote Repo',
-            badgeColor: '#000',
-            addedAt: 0,
-            connectionId: 'ssh-1'
-          }
-        ],
-        settings: { ...getDefaultSettings('/tmp'), terminalWindowsShell: 'wsl.exe' },
-        worktreesByRepo: {
-          'remote-repo': [makeWorktree({ id: wt, repoId: 'remote-repo', path: '/path/wt1' })]
-        }
-      })
-
-      const terminal = store.getState().createTab(wt, undefined, 'cmd.exe')
-      expect(terminal.shellOverride).toBeUndefined()
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
-  })
-
-  it('preserves explicit Windows shell selections for Windows SSH terminal tabs', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
-    })
-    try {
-      const store = createTestStore()
-      const wt = 'remote-repo::/path/wt1'
-
-      seedStore(store, {
-        repos: [
-          {
-            id: 'remote-repo',
-            path: '/remote/repo',
-            displayName: 'Remote Repo',
-            badgeColor: '#000',
-            addedAt: 0,
-            connectionId: 'ssh-1'
-          }
-        ],
-        sshConnectionStates: new Map([
-          [
-            'ssh-1',
-            {
-              targetId: 'ssh-1',
-              status: 'connected',
-              error: null,
-              reconnectAttempt: 0,
-              remotePlatform: 'win32'
-            }
-          ]
-        ]),
-        settings: { ...getDefaultSettings('/tmp'), terminalWindowsShell: 'wsl.exe' },
-        worktreesByRepo: {
-          'remote-repo': [makeWorktree({ id: wt, repoId: 'remote-repo', path: '/path/wt1' })]
-        }
-      })
-
-      const terminal = store.getState().createTab(wt, undefined, 'cmd.exe')
-      expect(terminal.shellOverride).toBe('cmd.exe')
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
-  })
-
-  it('drops explicit Windows shell selections for non-Windows SSH terminal tabs', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
-    })
-    try {
-      const store = createTestStore()
-      const wt = 'remote-repo::/path/wt1'
-
-      seedStore(store, {
-        repos: [
-          {
-            id: 'remote-repo',
-            path: '/remote/repo',
-            displayName: 'Remote Repo',
-            badgeColor: '#000',
-            addedAt: 0,
-            connectionId: 'ssh-1'
-          }
-        ],
-        sshConnectionStates: new Map([
-          [
-            'ssh-1',
-            {
-              targetId: 'ssh-1',
-              status: 'connected',
-              error: null,
-              reconnectAttempt: 0,
-              remotePlatform: 'linux'
-            }
-          ]
-        ]),
-        settings: { ...getDefaultSettings('/tmp'), terminalWindowsShell: 'wsl.exe' },
-        worktreesByRepo: {
-          'remote-repo': [makeWorktree({ id: wt, repoId: 'remote-repo', path: '/path/wt1' })]
-        }
-      })
-
-      const terminal = store.getState().createTab(wt, undefined, 'cmd.exe')
-      expect(terminal.shellOverride).toBeUndefined()
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
-  })
-
-  it('does not offer Git Bash as a local shell override for SSH terminal tabs', () => {
-    const originalNavigator = globalThis.navigator
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      configurable: true
-    })
-    try {
-      const store = createTestStore()
-      const wt = 'remote-repo::/path/wt1'
-
-      seedStore(store, {
-        repos: [
-          {
-            id: 'remote-repo',
-            path: '/remote/repo',
-            displayName: 'Remote Repo',
-            badgeColor: '#000',
-            addedAt: 0,
-            connectionId: 'ssh-1'
-          }
-        ],
-        settings: { ...getDefaultSettings('/tmp'), terminalWindowsShell: 'git-bash' },
-        worktreesByRepo: {
-          'remote-repo': [makeWorktree({ id: wt, repoId: 'remote-repo', path: '/path/wt1' })]
-        }
-      })
-
-      const terminal = store.getState().createTab(wt, undefined, 'git-bash')
-      expect(terminal.shellOverride).toBeUndefined()
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true
-      })
-    }
+    const terminal = store.getState().createTab(wt, undefined, 'zsh')
+    expect(terminal.shellOverride).toBeUndefined()
   })
 })

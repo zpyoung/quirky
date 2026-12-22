@@ -9,10 +9,7 @@ import type { MiniMaxCredentialsStatus } from '../../shared/minimax-credentials-
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
-  add: (args?: {
-    runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
-  }) => Promise<CodexRateLimitAccountsState>
+  add: (args?: { runtime?: 'host' | 'wsl' }) => Promise<CodexRateLimitAccountsState>
   cancelPendingLogin: () => Promise<boolean>
   /** Sign-in link of the login waiting on a browser, or null when none is. */
   getPendingLoginUrl: () => Promise<string | null>
@@ -26,7 +23,6 @@ export type CodexAccountsApi = {
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
   }) => Promise<CodexRateLimitAccountsState>
   /** Live PTYs whose baked CODEX_HOME still points at a deselected account. */
   listStalePanes: (args: { ptyIds: string[] }) => Promise<
@@ -46,7 +42,6 @@ export type ClaudeAccountsApi = {
   list: () => Promise<ClaudeRateLimitAccountsState>
   add: (args?: {
     runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
     /** Copy the sign-in link instead of opening the default browser. */
     copyLink?: boolean
   }) => Promise<ClaudeRateLimitAccountsState>
@@ -61,7 +56,6 @@ export type ClaudeAccountsApi = {
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
   }) => Promise<ClaudeRateLimitAccountsState>
 }
 

@@ -3,16 +3,12 @@ import {
   buildAgentDraftLaunchPlan,
   buildAgentResumeStartupPlan,
   buildAgentStartupPlan,
-  buildShellCommandFromArgv,
   planAgentCliArgsSuffix
 } from './tui-agent-startup'
 import { TUI_AGENT_CONFIG } from './tui-agent-config'
 import { normalizeTuiAgentArgsRecord, resolveTuiAgentLaunchArgs } from './tui-agent-launch-defaults'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
-import {
-  unwrapPosixShellScript,
-  unwrapPowerShellScript
-} from './tui-agent-startup-script.test-fixture'
+import { unwrapPosixShellScript } from './tui-agent-startup-script.test-fixture'
 
 describe('draft prefill teardown ordering (#14975)', () => {
   // Why pinned: the teardown mutates the calling shell, so it must reference
@@ -35,15 +31,12 @@ describe('draft prefill teardown ordering (#14975)', () => {
 })
 
 describe('tui agent startup plans', () => {
-  it.each(['powershell', 'cmd'] as const)(
-    'keeps the established invalid-quote error on %s',
-    (shell) => {
-      expect(planAgentCliArgsSuffix('--model "unterminated', shell)).toEqual({
-        ok: false,
-        error: 'CLI arguments are invalid: Unclosed quote in command template.'
-      })
-    }
-  )
+  it('keeps the established invalid-quote error', () => {
+    expect(planAgentCliArgsSuffix('--model "unterminated')).toEqual({
+      ok: false,
+      error: 'CLI arguments are invalid: Unclosed quote in command template.'
+    })
+  })
 
   // Structured native chat stopped reading the configured arguments; a terminal launch must
   // still spell every token of them, in order, exactly as the user wrote them.
@@ -74,48 +67,6 @@ describe('tui agent startup plans', () => {
     expect(plan?.launchCommand).toBe("claude -- 'fix Bob'\"'\"'s branch'")
   })
 
-  it('uses PowerShell quoting by default when the target shell is Windows', () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'claude',
-      prompt: 'fix Bob\'s "quoted" branch',
-      cmdOverrides: {},
-      platform: 'win32'
-    })
-
-    expect(plan?.launchCommand).toBe("claude '--' 'fix Bob''s \"quoted\" branch'")
-  })
-
-  // Why: a typed line break submits early, and PowerShell 5.1 without PSReadLine then hangs at `>>`.
-  it('keeps a multi-line PowerShell launch on one physical line', () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'claude',
-      prompt: 'first line\nsecond $line',
-      cmdOverrides: {},
-      platform: 'win32'
-    })
-
-    expect(plan?.launchCommand).not.toMatch(/[\r\n]/)
-    expect(plan?.launchCommand).toBe('claude \'--\' "first line`nsecond `$line"')
-  })
-
-  it('invokes fully quoted argv commands in PowerShell', () => {
-    expect(buildShellCommandFromArgv(['codex', 'resume', 's1'], 'powershell')).toBe(
-      "& 'codex' 'resume' 's1'"
-    )
-  })
-
-  it('uses cmd escaping when requested explicitly', () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'claude',
-      prompt: 'fix "quoted" & %PATH%',
-      cmdOverrides: {},
-      platform: 'win32',
-      shell: 'cmd'
-    })
-
-    expect(plan?.launchCommand).toBe('claude -- "fix ^"quoted^" ^& ^%PATH^%"')
-  })
-
   it('terminates Grok options before a flag-shaped POSIX prompt', () => {
     const plan = buildAgentStartupPlan({
       agent: 'grok',
@@ -127,27 +78,15 @@ describe('tui agent startup plans', () => {
     expect(plan?.launchCommand).toBe("grok -- '--version'")
   })
 
-  it('terminates Grok options before a flag-shaped PowerShell prompt', () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'grok',
-      prompt: '-h',
-      cmdOverrides: {},
-      platform: 'win32'
-    })
-
-    expect(plan?.launchCommand).toBe("grok '--' '-h'")
-  })
-
-  it('terminates Grok options before a subcommand-shaped cmd prompt', () => {
+  it('terminates Grok options before a subcommand-shaped prompt', () => {
     const plan = buildAgentStartupPlan({
       agent: 'grok',
       prompt: 'help',
       cmdOverrides: {},
-      platform: 'win32',
-      shell: 'cmd'
+      platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe('grok -- "help"')
+    expect(plan?.launchCommand).toBe("grok -- 'help'")
   })
 
   it('places the Grok prompt separator after configured agent arguments', () => {
@@ -156,10 +95,10 @@ describe('tui agent startup plans', () => {
       prompt: '--version',
       cmdOverrides: {},
       agentArgs: '--always-approve',
-      platform: 'win32'
+      platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe("grok '--always-approve' '--' '--version'")
+    expect(plan?.launchCommand).toBe("grok '--always-approve' -- '--version'")
   })
 
   it('does not add the Grok prompt separator to other argv agents', () => {
@@ -173,46 +112,30 @@ describe('tui agent startup plans', () => {
     expect(plan?.launchCommand).toBe("openclaude '--version'")
   })
 
-  it.each([
-    { platform: 'linux' as const, shell: 'posix' as const },
-    { platform: 'win32' as const, shell: 'powershell' as const },
-    { platform: 'win32' as const, shell: 'cmd' as const }
-  ])('delivers multiline Hermes queries through a child-only expansion on $shell', (testCase) => {
+  it('delivers multiline Hermes queries through a child-only expansion', () => {
     const prompt = 'first line\nsecond "quoted" line with %PATH%'
     const plan = buildAgentStartupPlan({
       agent: 'hermes',
       prompt,
       cmdOverrides: {},
       agentArgs: '--yolo',
-      platform: testCase.platform,
-      shell: testCase.shell
+      platform: 'linux'
     })
 
     expect(plan?.launchCommand).not.toContain(prompt)
     expect(plan?.followupPrompt).toBeNull()
     expect(plan?.launchConfig.agentCommand).toMatch(/^hermes --tui .?--yolo.?$/)
     expect(plan?.env?.QUIRKY_HERMES_STARTUP_QUERY).toBe(prompt)
-    const script =
-      testCase.shell === 'posix'
-        ? unwrapPosixShellScript(plan?.launchCommand)
-        : unwrapPowerShellScript(plan?.launchCommand)
+    const script = unwrapPosixShellScript(plan?.launchCommand)
     expect(script).toContain("'hermes' 'chat'")
     expect(script).toContain('--query=')
-    expect(testCase.shell === 'posix' ? plan?.launchCommand : script).toContain(
-      'QUIRKY_HERMES_STARTUP_QUERY'
-    )
+    expect(plan?.launchCommand).toContain('QUIRKY_HERMES_STARTUP_QUERY')
     expect(script).toContain("'--yolo' '--tui'")
-    expect(script).toContain(
-      testCase.shell === 'posix'
-        ? '--query=${__quirky_hermes_startup_query}'
-        : 'Remove-Item Env:QUIRKY_HERMES_STARTUP_QUERY'
-    )
-    if (testCase.shell === 'posix') {
-      expect(plan?.launchCommand).toContain('unset QUIRKY_HERMES_STARTUP_QUERY')
-    }
+    expect(script).toContain('--query=${__quirky_hermes_startup_query}')
+    expect(plan?.launchCommand).toContain('unset QUIRKY_HERMES_STARTUP_QUERY')
   })
 
-  it('uses a sh invocation that POSIX-host PowerShell can parse', () => {
+  it('uses a sh invocation that survives outer quoting', () => {
     const plan = buildAgentStartupPlan({
       agent: 'hermes',
       prompt: 'run it',
@@ -225,7 +148,7 @@ describe('tui agent startup plans', () => {
     // Why parse rather than string-match: the octal escapes must survive the
     // OUTER quoting to reach the inner sh, and portable quoting emits a
     // backslash as `"\\"` rather than leaving it inside a single-quoted run.
-    const tokens = tokenizeStartupCommand(plan?.launchCommand ?? '', 'posix')
+    const tokens = tokenizeStartupCommand(plan?.launchCommand ?? '')
     expect(tokens.ok && tokens.tokens.at(-1)).toMatch(/\\0[0-7]{3}/)
   })
 
@@ -300,21 +223,6 @@ describe('tui agent startup plans', () => {
     expect(plan?.launchCommand).toBe('quirky claude-teams')
   })
 
-  it('keeps the Windows quirky.cmd shim for Claude Agent Teams on SSH remotes', () => {
-    // Why: the Windows remote shim is also `quirky.cmd`, matching the local
-    // win32 override, so remoteness must not alter the Windows command.
-    const plan = buildAgentStartupPlan({
-      agent: 'claude-agent-teams',
-      prompt: '',
-      cmdOverrides: {},
-      platform: 'win32',
-      isRemote: true,
-      allowEmptyPromptLaunch: true
-    })
-
-    expect(plan?.launchCommand).toBe('quirky.cmd claude-teams')
-  })
-
   it('keeps the Linux quirky-ide wrapper for local (non-remote) Claude Agent Teams', () => {
     // Why: the `quirky-ide` rename is still required for a local Linux desktop
     // install (avoids shadowing the GNOME Quirky screen reader), so an explicit
@@ -386,11 +294,7 @@ describe('tui agent startup plans', () => {
     ['yolo', 'linux', 'posix', undefined, "muse --trust-workspace '--yolo'"],
     ['manual', 'linux', 'posix', { muse: '' }, 'muse --trust-workspace'],
     ['yolo', 'darwin', 'posix', undefined, "muse --trust-workspace '--yolo'"],
-    ['manual', 'darwin', 'posix', { muse: '' }, 'muse --trust-workspace'],
-    ['yolo', 'win32', 'powershell', undefined, "muse --trust-workspace '--yolo'"],
-    ['manual', 'win32', 'powershell', { muse: '' }, 'muse --trust-workspace'],
-    ['yolo', 'win32', 'cmd', undefined, 'muse --trust-workspace "--yolo"'],
-    ['manual', 'win32', 'cmd', { muse: '' }, 'muse --trust-workspace']
+    ['manual', 'darwin', 'posix', { muse: '' }, 'muse --trust-workspace']
   ] as const)(
     'launches Muse in %s mode on %s/%s before delivering its prompt',
     (_, platform, shell, defaults, command) => {
@@ -446,52 +350,6 @@ describe('tui agent startup plans', () => {
     })
 
     expect(plan?.launchCommand).toBe("codex --profile work -- 'fix it'")
-  })
-
-  it('builds Windows resume plans that PowerShell can invoke', () => {
-    const plan = buildAgentResumeStartupPlan({
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 's1' },
-      cmdOverrides: {},
-      platform: 'win32'
-    })
-
-    expect(plan?.launchCommand).toBe("codex 'resume' 's1'")
-    expect(plan?.startupCommandDelivery).toBe('shell-ready')
-  })
-
-  it('quotes Windows resume argv for cmd.exe when shell is cmd', () => {
-    const plan = buildAgentResumeStartupPlan({
-      agent: 'grok',
-      providerSession: { key: 'session_id', id: '019fc272-80fa-7a91-80a2-9c461ef1a9da' },
-      cmdOverrides: {},
-      agentArgs: '--permission-mode bypassPermissions',
-      platform: 'win32',
-      shell: 'cmd'
-    })
-
-    // Why: cmd.exe treats single quotes as literal characters. Resume must use
-    // double quotes (or unquoted tokens) so the CLI receives clean argv.
-    expect(plan?.launchCommand).toBe(
-      'grok "--permission-mode" "bypassPermissions" "--resume" "019fc272-80fa-7a91-80a2-9c461ef1a9da"'
-    )
-  })
-
-  it('keeps cmd-quoted agentCommand aligned with cmd resume suffix', () => {
-    const plan = buildAgentResumeStartupPlan({
-      agent: 'grok',
-      providerSession: { key: 'session_id', id: '019fc272-80fa-7a91-80a2-9c461ef1a9da' },
-      cmdOverrides: {},
-      agentCommand: 'grok "--permission-mode" "bypassPermissions"',
-      platform: 'win32',
-      shell: 'cmd'
-    })
-
-    // Regression: agentCommand from a prior cmd launch + PowerShell-default resume
-    // suffix produced mixed quoting and broke reboot restore on cmd.exe tabs.
-    expect(plan?.launchCommand).toBe(
-      'grok "--permission-mode" "bypassPermissions" "--resume" "019fc272-80fa-7a91-80a2-9c461ef1a9da"'
-    )
   })
 
   it('honors command overrides when building POSIX resume plans', () => {
@@ -552,18 +410,6 @@ describe('tui agent startup plans', () => {
     expect(plan?.launchCommand).toBe(
       "claude '--model' 'sonnet' '--add-dir' 'path with spaces' -- 'fix it'"
     )
-  })
-
-  it('uses PowerShell quoting for CLI arguments on Windows', () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'claude',
-      prompt: 'fix it',
-      cmdOverrides: {},
-      agentArgs: '--model sonnet --name "Bob\'s"',
-      platform: 'win32'
-    })
-
-    expect(plan?.launchCommand).toBe("claude '--model' 'sonnet' '--name' 'Bob''s' '--' 'fix it'")
   })
 
   it('carries agent launch environment defaults into startup plans', () => {
@@ -686,27 +532,6 @@ describe('tui agent startup plans', () => {
     expect(plan?.launchCommand).toBe("cn '--allow' '*'")
   })
 
-  it('clears draft environment variables with the target shell syntax', () => {
-    expect(
-      buildAgentDraftLaunchPlan({
-        agent: 'pi',
-        draft: 'https://github.com/acme/repo/issues/42',
-        cmdOverrides: {},
-        platform: 'win32'
-      })?.launchCommand
-    ).toBe('pi; Remove-Item Env:QUIRKY_PI_PREFILL -ErrorAction SilentlyContinue')
-
-    expect(
-      buildAgentDraftLaunchPlan({
-        agent: 'pi',
-        draft: 'https://github.com/acme/repo/issues/42',
-        cmdOverrides: {},
-        platform: 'win32',
-        shell: 'cmd'
-      })?.launchCommand
-    ).toBe('pi & set "QUIRKY_PI_PREFILL="')
-  })
-
   it('returns an OMP draft plan with QUIRKY_OMP_PREFILL (OMP-scoped, not Pi-shared)', () => {
     // Why: OMP owns its own managed prefill extension and env var.
     // quirky-prefill.ts reads QUIRKY_OMP_PREFILL for OMP launches — see
@@ -724,28 +549,6 @@ describe('tui agent startup plans', () => {
     expect(plan?.env).toEqual({ QUIRKY_OMP_PREFILL: 'fix the omp regression' })
     expect(plan?.expectedProcess).toBe('omp')
     expect(plan?.launchConfig.agentCommand).toBe('omp')
-  })
-
-  it('returns null for oversized Windows flag drafts so callers paste after ready', () => {
-    expect(
-      buildAgentDraftLaunchPlan({
-        agent: 'claude',
-        draft: 'x'.repeat(25_000),
-        cmdOverrides: {},
-        platform: 'win32'
-      })
-    ).toBeNull()
-  })
-
-  it('returns null for oversized Windows env-var drafts so callers paste after ready', () => {
-    expect(
-      buildAgentDraftLaunchPlan({
-        agent: 'pi',
-        draft: 'x'.repeat(25_000),
-        cmdOverrides: {},
-        platform: 'win32'
-      })
-    ).toBeNull()
   })
 
   it('launches Rovo Dev as an acli subcommand and types the prompt after start', () => {

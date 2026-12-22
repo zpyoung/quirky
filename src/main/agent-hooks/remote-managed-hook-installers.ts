@@ -24,7 +24,7 @@ import { zcodeHookService } from '../zcode/hook-service'
 import { openClaudeHookService } from '../openclaude/hook-service'
 
 export type RemoteManagedHookInstallOptions = {
-  /** Explicit CODEX_HOME dir for redirected runtimes (for example WSL's managed runtime home). */
+  /** Explicit CODEX_HOME dir for redirected runtimes. */
   codexHomeDir?: string
   /** Skip the trust write when a redirected runtime config is seeded by the launch path. */
   deferTrustUntilConfigToml?: boolean

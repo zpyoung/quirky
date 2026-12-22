@@ -5,7 +5,6 @@ import { getAppIconPath } from '../app-icon'
 import { browserManager } from '../browser/browser-manager'
 import { getBrowserClientHostId } from '../browser/browser-client-host-id'
 import { formatBrowserClientHostIdArgument } from '../../shared/browser-client-host-id-argument'
-import { markSystemSessionEnding } from '../crash-reporting/expected-teardown-state'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
 import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId } from '../ipc/ui'
 import {
@@ -39,7 +38,6 @@ import {
 } from './main-window-visual-lifecycle'
 import { installMainWindowWebviewSecurity } from './main-window-webview-security'
 import { rectHasVisibleAreaOnAnyDisplay } from './window-bounds-validation'
-import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session-runtime-end-record'
 
 export { WINDOW_QUIT_RENDERER_ACK_TIMEOUT_MS }
 
@@ -100,12 +98,6 @@ export function createMainWindow(
     // Guests forward only keydown, so Hold's release can't reach the renderer; the page keeps the key then.
     return voice?.enabled === true && voice.dictationMode !== 'hold'
   })
-  const blur = settings?.windowBackgroundBlur ?? false
-  // Why: only Windows acrylic is ever visible; macOS vibrancy+transparent sat behind our opaque background yet
-  // forced per-frame WindowServer alpha compositing (#8482). Applies at creation only, so it needs a restart.
-  const platformBlurOptions =
-    blur && process.platform === 'win32' ? { backgroundMaterial: 'acrylic' as const } : {}
-
   const mainWindow = new BrowserWindow({
     width: savedBounds?.width ?? defaultBounds.width,
     height: savedBounds?.height ?? defaultBounds.height,
@@ -114,18 +106,13 @@ export function createMainWindow(
     minHeight: MIN_HEIGHT,
     title: opts?.title ?? 'Quirky',
     show: false,
-    // Why: macOS swallows the app-activating click by default, so clicking back into Quirky needed a second click (Windows/Linux already deliver it).
+    // Why: macOS swallows the app-activating click by default, so clicking back into Quirky needed a second click (Linux already delivers it).
     acceptFirstMouse: true,
-    // Why: auto-hide the Windows/Linux menu bar to save a row (Alt reveals it); macOS uses the system menu bar anyway.
+    // Why: auto-hide the Linux menu bar to save a row (Alt reveals it); macOS uses the system menu bar anyway.
     autoHideMenuBar: true,
     backgroundColor: resolveWindowBackground(settings, nativeTheme.shouldUseDarkColors),
-    // Why: macOS 'hiddenInset' keeps native traffic lights in our custom titlebar; Windows 'hidden' removes the OS title bar so it doesn't double up.
-    titleBarStyle:
-      process.platform === 'darwin'
-        ? 'hiddenInset'
-        : process.platform === 'win32'
-          ? 'hidden'
-          : undefined,
+    // Why: macOS 'hiddenInset' keeps native traffic lights in our custom titlebar.
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : undefined,
     // Why: Linux ignores titleBarStyle 'hidden'; frame:false drops the native frame so we don't get a double title bar (renderer draws its own).
     ...(process.platform === 'linux' ? { frame: false } : {}),
     // Why: initial position for 1x zoom; syncTrafficLightPosition() adjusts on zoom change.
@@ -138,7 +125,6 @@ export function createMainWindow(
         }
       : {}),
     icon: getAppIconPath(settings?.appIcon),
-    ...platformBlurOptions,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
@@ -160,22 +146,6 @@ export function createMainWindow(
   )
   // Why: native paste fallback is privileged IPC; only the top-level renderer may request it.
   setTrustedUIRendererWebContentsId(rendererWebContentsId)
-
-  // Unlike query-session-end, session-end cannot be canceled before this signal is recorded.
-  if (process.platform === 'win32') {
-    mainWindow.on('session-end', (event) => {
-      markSystemSessionEnding()
-      // Why: killed/exit-1 tree kills look identical from a user task-kill and an
-      // OS shutdown; this is the only positive OS-shutdown signal bundles get.
-      recordDurableCrashBreadcrumb('system_session_end', {
-        reasons: Array.isArray(event?.reasons)
-          ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
-          : ''
-      })
-      // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
-      recordAgentSessionRuntimeEnd('quit')
-    })
-  }
 
   if (process.platform === 'darwin') {
     // Why: preserve hidden-window power savings; stable native sizing and frame-only invalidation

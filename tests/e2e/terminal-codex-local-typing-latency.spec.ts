@@ -201,7 +201,6 @@ test.describe('local Codex terminal typing latency', () => {
       process.env.QUIRKY_E2E_REAL_CODEX !== '1',
       'Set QUIRKY_E2E_REAL_CODEX=1 to exercise the locally installed Codex TUI'
     )
-    test.skip(process.platform === 'win32', 'local Codex command is POSIX-shell oriented')
 
     const homeDir = process.env.HOME ?? ''
     const codexSource = path.join(homeDir, 'projects', 'codex')

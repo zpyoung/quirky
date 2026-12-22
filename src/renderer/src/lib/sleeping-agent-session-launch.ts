@@ -4,12 +4,10 @@ import { buildAgentResumeStartupPlan } from '@/lib/tui-agent-startup'
 import { persistAgentLaunchTabOrder } from '@/lib/launch-agent-tab-order'
 import {
   resolveSshHostReportedPlatform,
-  resolveAgentResumeLaunchTarget,
-  type AgentResumeLaunchTarget
+  resolveAgentResumeLaunchPlatform
 } from '@/lib/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/resolve-owner'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
 import { resolveResumeLaunchRecipe } from '../../../shared/tui-agent-launch-defaults'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session-resume'
 import { translate } from '@/i18n/i18n'
@@ -27,18 +25,14 @@ export type ResumeSleepingAgentSessionsOptions = {
   onSessionLaunched?: (tabId: string) => void
 }
 
-function getResumeLaunchTarget(worktreeId: string): AgentResumeLaunchTarget {
+function getResumeLaunchPlatform(worktreeId: string): NodeJS.Platform {
   const state = useAppStore.getState()
   const worktree = state.getKnownWorktreeById(worktreeId)
   const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : null
-  // The resume tab is created without a shell override, so the global Windows shell wins.
   const executionHostId = getExecutionHostIdForWorktree(state, worktreeId)
-  return resolveAgentResumeLaunchTarget({
-    projectRuntime: getLocalProjectExecutionRuntimeContext(state, worktreeId),
+  return resolveAgentResumeLaunchPlatform({
     connectionId: repo?.connectionId,
     executionHostId,
-    worktreePath: worktree?.path,
-    terminalWindowsShell: state.settings?.terminalWindowsShell,
     remotePlatform: resolveSshHostReportedPlatform(
       state,
       executionHostId,
@@ -55,14 +49,13 @@ export function launchSleepingAgentSession(
 ): boolean {
   const state = useAppStore.getState()
   const launchConfig = record.launchConfig
-  const resumeTarget = getResumeLaunchTarget(record.worktreeId)
+  const resumePlatform = getResumeLaunchPlatform(record.worktreeId)
   const startupPlan = buildAgentResumeStartupPlan({
     agent: record.agent,
     providerSession: record.providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
     ...resolveResumeLaunchRecipe(launchConfig),
-    platform: resumeTarget.platform,
-    shell: resumeTarget.shell,
+    platform: resumePlatform,
     launchCwd: state.getKnownWorktreeById(record.worktreeId)?.path
   })
   if (!startupPlan) {

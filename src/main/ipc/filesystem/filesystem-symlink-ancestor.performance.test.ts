@@ -1,4 +1,4 @@
-// Guards STA-18472 (PR #49343): a WSL tab folder only needs to know whether a link exists, so its probe stops at the first one.
+// Guards STA-18472 (PR #49343): a tab folder only needs to know whether a link exists, so its probe stops at the first one.
 import { basename, join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 

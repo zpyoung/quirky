@@ -88,7 +88,7 @@ describe('readOpenCodeBinderSessions', () => {
     expect(() => readOpenCodeBinderSessions(dbPath, START)).toThrow()
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'throws when an existing database is behind an inaccessible directory',
     () => {
       writeSessions('session', [{ id: 'ses_a', createdAtMs: 100 }])

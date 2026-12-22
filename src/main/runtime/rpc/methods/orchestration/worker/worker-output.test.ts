@@ -114,38 +114,6 @@ describe('exact orchestration worker output', () => {
     })
   })
 
-  it('keeps WSL relay provenance on the guarded local transcript path', async () => {
-    providerSession = {
-      ...providerSession!,
-      connectionId: 'wsl:Ubuntu',
-      wslDistro: 'Ubuntu'
-    }
-
-    const result = await read()
-
-    expect(result).toMatchObject({
-      source: 'transcript',
-      provider: 'codex',
-      transcript: {
-        messages: [{ id: 'a', blocks: [{ type: 'text', text: 'worker A only' }] }]
-      }
-    })
-  })
-
-  it('falls back safely when a WSL session lacks an attested distro', async () => {
-    providerSession = {
-      ...providerSession!,
-      connectionId: 'wsl:Ubuntu'
-    }
-
-    await expect(read()).resolves.toMatchObject({
-      source: 'terminal',
-      fallbackReason: 'remote_capability_unavailable',
-      sourceExact: false,
-      contentComplete: false
-    })
-  })
-
   it('marks clipped transcript content incomplete without dropping its cursor', async () => {
     await writeFile(transcriptA, `${codexMessage('a', 'x'.repeat(5_000))}\n`)
 

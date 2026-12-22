@@ -22,13 +22,20 @@ import {
   type PickerModeRow
 } from '../../../../shared/native-chat-picker-rules'
 import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import type { AgentLaunchPick } from './AgentLaunchPicker'
 import type { LaunchModelState } from './agent-launch-picker-models'
 import { translate } from '@/i18n/i18n'
 
-export function LaunchPickerIcon({ agent, engine }: Pick<AgentLaunchPick, 'agent' | 'engine'>) {
+export function LaunchPickerIcon({
+  agent,
+  engine,
+  executionHostId
+}: Pick<AgentLaunchPick, 'agent' | 'engine'> & { executionHostId?: string }) {
   return agent === 'chat' ? (
-    <ChatProviderIcon engine={engine} />
+    <ChatProviderIcon engine={engine} executionHostId={executionHostId} />
   ) : agent === 'custom' || agent === null ? (
     <Terminal className="size-3.5" aria-hidden />
   ) : (
@@ -39,15 +46,17 @@ export function LaunchPickerIcon({ agent, engine }: Pick<AgentLaunchPick, 'agent
 export function LaunchPickerSummary({
   pick,
   details,
-  label
+  label,
+  executionHostId
 }: {
   pick: AgentLaunchPick
   details: readonly (string | undefined)[]
   label: string
+  executionHostId: string
 }) {
   return (
     <>
-      <LaunchPickerIcon agent={pick.agent} engine={pick.engine} />
+      <LaunchPickerIcon agent={pick.agent} engine={pick.engine} executionHostId={executionHostId} />
       <span className="shrink-0">{label}</span>
       <span className="@container flex min-w-0 flex-1 items-center gap-1 text-muted-foreground">
         {details[0] && (
@@ -376,14 +385,18 @@ export function LaunchPermissionsMenu({
 }
 
 export function launchPickerAgentLabel(agent: AgentLaunchPick['agent']): string {
-  switch (agent) {
-    case 'chat':
-      return 'Chat'
-    case 'custom':
-      return 'Custom command'
-    case null:
-      return 'Blank Terminal'
-    default:
-      return getAgentLabel(agent)
+  if (agent === 'chat') {
+    return 'Chat'
   }
+  if (agent === 'custom') {
+    return 'Custom command'
+  }
+  return agent === null ? 'Blank Terminal' : getAgentLabel(agent)
+}
+
+/** An agent's name; a plugin's agent is named as `executionHostId` lists it. */
+export function launchPickerEngineLabel(agent: StructuredAgentId, executionHostId: string): string {
+  return isTuiAgent(agent)
+    ? launchPickerAgentLabel(agent)
+    : structuredAgentLabel(agent, executionHostId)
 }

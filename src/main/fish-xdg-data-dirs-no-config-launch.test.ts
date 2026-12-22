@@ -58,7 +58,7 @@ function localEnv(terminalShellArgs: string[]): Record<string, string> {
   return env
 }
 
-describe.skipIf(process.platform === 'win32').each([
+describe.each([
   ['daemon', daemonEnv],
   ['local', localEnv]
 ])('%s fish spawn', (_name, launchEnv) => {

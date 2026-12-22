@@ -33,8 +33,6 @@ import type { RuntimeTerminalListResult } from '../../src/shared/runtime-termina
 import type { RuntimeWorktreePsSummary } from '../../src/shared/runtime-worktree-contracts'
 import { buildMobileAiVaultResumeLaunch } from '../../mobile/src/session/ai-vault-resume-launch'
 
-test.skip(process.platform === 'win32', 'the fake agents are POSIX shell scripts')
-
 type FakeAgent = 'claude' | 'codex'
 type ListedTerminal = RuntimeTerminalListResult['terminals'][number]
 
@@ -83,10 +81,7 @@ function writeFakeAgent(dir: string, agent: FakeAgent, sessionId: string, cwd: s
   const transcriptPath = path.join(dir, `${agent}-${sessionId}.jsonl`)
   writeFileSync(transcriptPath, transcriptLines(agent, sessionId, cwd))
   const hookScript = path.join(dir, `${agent}-hook.sh`)
-  writeFileSync(
-    hookScript,
-    agent === 'codex' ? getCodexManagedScript('posix') : getClaudeManagedScript('posix')
-  )
+  writeFileSync(hookScript, agent === 'codex' ? getCodexManagedScript() : getClaudeManagedScript())
   chmodSync(hookScript, 0o755)
   const event = (name: string, extra: Record<string, unknown>) =>
     JSON.stringify({

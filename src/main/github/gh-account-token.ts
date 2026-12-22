@@ -9,7 +9,6 @@ import {
   createGhLogicalLifetime,
   type GhCaptureLifetimeHooks
 } from '../git/command-runner/gh-capture-lifetime'
-import { addWslEnvKeys } from '../../shared/wsl-env'
 import {
   ghTokenEnvVarForHost,
   normalizeGhAccountBinding,
@@ -48,8 +47,8 @@ type TokenProbe = {
 }
 const tokenProbes = new Map<string, TokenProbe>()
 
-function tokenCacheKey(binding: GhAccountBinding, target: GhCapabilityTarget): string {
-  return `${getGhExecutionHostKey(target)}\0${binding.host}\0${binding.user}`
+function tokenCacheKey(binding: GhAccountBinding): string {
+  return `${getGhExecutionHostKey()}\0${binding.host}\0${binding.user}`
 }
 
 function isTransientTokenResolveFailure(error: unknown): boolean {
@@ -141,7 +140,7 @@ export async function resolveGhAccountToken(
   }
 
   pruneTokenCache(nowMs)
-  const key = tokenCacheKey(binding, normalizedTarget)
+  const key = tokenCacheKey(binding)
   const cached = tokenCache.get(key)
   if (cached && cached.expiresAt > nowMs) {
     if (cached.kind === 'positive') {
@@ -196,7 +195,6 @@ async function readGhAccountToken(
       ['auth', 'token', '--user', binding.user, '--hostname', binding.host],
       {
         cwd: target.cwd,
-        wslDistro: target.wslDistro,
         timeout: TOKEN_RESOLVE_TIMEOUT_MS,
         env: resolveEnv
       },
@@ -250,13 +248,11 @@ export function stripAmbientGhTokenEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEn
   return next
 }
 
-/** Builds the gh child env with the bound token, registering it in WSLENV when the child runs under wsl.exe. */
+/** Builds the gh child env with the bound token. */
 export function buildBoundGhChildEnv(args: {
   baseEnv?: NodeJS.ProcessEnv
   binding: GhAccountBinding
   token: string
-  /** When true, register token + GH_PROMPT_DISABLED in WSLENV for wsl.exe. */
-  forWsl?: boolean
 }): NodeJS.ProcessEnv {
   const binding = normalizeGhAccountBinding(args.binding)
   if (!binding) {
@@ -266,9 +262,6 @@ export function buildBoundGhChildEnv(args: {
   const env = stripAmbientGhTokenEnv(args.baseEnv ?? process.env)
   env.GH_PROMPT_DISABLED = env.GH_PROMPT_DISABLED ?? '1'
   env[tokenVar] = args.token
-  if (args.forWsl) {
-    addWslEnvKeys(env, [tokenVar, 'GH_PROMPT_DISABLED'])
-  }
   return env
 }
 

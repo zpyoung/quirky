@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
-import { gitExecFileAsync, gitSpawnAfterWindowsEnvironmentReady } from './runner'
+import { gitExecFileAsync, gitSpawnWithNetworkPolicy } from './runner'
 
 let root = ''
 let repo = ''
@@ -85,7 +85,7 @@ describe('network SSH configuration with real Git', () => {
 
   it('honors configured global SSH wrappers for streaming clones from a folder', async () => {
     await git(['config', '--global', 'core.sshCommand', sshCommand('clone identity')])
-    const child = await gitSpawnAfterWindowsEnvironmentReady(
+    const child = await gitSpawnWithNetworkPolicy(
       ['clone', 'ssh://example.invalid/repository', 'clone'],
       { cwd: root, env, stdio: 'pipe' }
     )

@@ -168,8 +168,7 @@ describe('Codex session options through the host catalog store', () => {
     const fingerprint = agentModelCatalogFingerprint({
       agent: 'codex',
       accountHomeVariable: 'CODEX_HOME',
-      accountHomePath: '/homes/a',
-      wslDistro: null
+      accountHomePath: '/homes/a'
     })
     const hungProbe = vi.fn<AgentModelCatalogProbe>(() => new Promise<never>(() => {}))
     const service = createAgentModelCatalogService({

@@ -107,8 +107,7 @@ describe('OpenCode ACP launch resolution', () => {
         env: launch.env,
         envToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...launch.envToDelete]
       },
-      {},
-      'darwin'
+      {}
     ).env
     expect(child).toMatchObject(userEnv)
   })
@@ -125,8 +124,7 @@ describe('OpenCode ACP launch resolution', () => {
         env: launch.env,
         envToDelete: launch.envToDelete
       },
-      inheritedEnv,
-      'darwin'
+      inheritedEnv
     ).env
     expect(child.OPENCODE_DB).toBeUndefined()
     expect(child.OPENCODE_AUTH_CONTENT).toBeUndefined()
@@ -160,8 +158,7 @@ describe('OpenCode ACP launch resolution', () => {
         env: launch.env,
         envToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...launch.envToDelete]
       },
-      inheritedEnv,
-      'darwin'
+      inheritedEnv
     ).env
     expect(Object.keys(child).filter((key) => key.startsWith('QUIRKY_OPENCODE_'))).toEqual([])
     expect(child.OPENCODE_CONFIG_DIR).toBe('/home/user/.config/opencode-mine')
@@ -180,8 +177,7 @@ describe('OpenCode ACP launch resolution', () => {
         env: launch.env,
         envToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...launch.envToDelete]
       },
-      inheritedEnv,
-      'darwin'
+      inheritedEnv
     ).env
     expect(child.OPENCODE_CONFIG_DIR).toBeUndefined()
     expect(child.QUIRKY_OPENCODE_CONFIG_DIR).toBeUndefined()

@@ -8,11 +8,9 @@ import {
   isTerminalWritePipelineCertifiedDead,
   settleTerminalWriteStallWatch
 } from './terminal-write-pipeline-health'
-import { removeTransientCursorShowSequences } from './pane-terminal-cursor-sequencing'
 import { takeQueuedChunk } from './pane-terminal-output-queue-chunks'
 import { noteTerminalWebglAtlasOutput } from './terminal-webgl-atlas-memory-rebuild'
 import { recordTerminalOutputQueueDebugPressure as recordQueueDebugPressure } from './pane-terminal-output-scheduler-debug'
-import { clearForegroundRelease } from './pane-terminal-foreground-queue-state'
 import {
   BACKGROUND_CHUNK_CHARS,
   discardTerminalOutput,
@@ -127,25 +125,18 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
   try {
     queuedWrite.beforeWrite?.(queuedWrite.data)
     const writeAccepted = queuedWrite.foreground
-      ? writeForegroundTerminalChunk(
-          entry.terminal,
-          queuedWrite.stripTransientCursorShows
-            ? removeTransientCursorShowSequences(queuedWrite.data)
-            : queuedWrite.data,
-          {
-            forceViewportRefresh: queuedWrite.forceForegroundRefresh,
-            followupViewportRefresh: queuedWrite.followupForegroundRefresh,
-            shouldRefreshViewportSynchronously: queuedWrite.shouldRefreshForegroundSynchronously,
-            onParsed: composeParsedCallback(
-              entry.terminal,
-              queuedWrite.onParsed,
-              ackCreditsParsed,
-              pacer,
-              queuedWrite.data
-            ),
-            onWriteFailure: composeWriteFailureCallback(entry.terminal, ackCreditsParsed)
-          }
-        )
+      ? writeForegroundTerminalChunk(entry.terminal, queuedWrite.data, {
+          forceViewportRefresh: queuedWrite.forceForegroundRefresh,
+          shouldRefreshViewportSynchronously: queuedWrite.shouldRefreshForegroundSynchronously,
+          onParsed: composeParsedCallback(
+            entry.terminal,
+            queuedWrite.onParsed,
+            ackCreditsParsed,
+            pacer,
+            queuedWrite.data
+          ),
+          onWriteFailure: composeWriteFailureCallback(entry.terminal, ackCreditsParsed)
+        })
       : writeBackgroundTerminalChunk(
           entry.terminal,
           queuedWrite.data,
@@ -164,7 +155,6 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
       entry.chunks.length = 0
       entry.chunkIndex = 0
       entry.queuedChars = 0
-      clearForegroundRelease(entry)
       recordQueueDebugPressure()
       return null
     }
@@ -176,7 +166,6 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
     entry.chunks.length = 0
     entry.chunkIndex = 0
     entry.queuedChars = 0
-    clearForegroundRelease(entry)
     recordQueueDebugPressure()
     return null
   }

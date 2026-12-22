@@ -185,8 +185,7 @@ export async function uploadDirectory(
   }
   const run = (async (): Promise<void> => {
     try {
-      // Why resolve the root: entries are compared by realpath, so a root under a symlink, junction or
-      // Windows 8.3 short name (RUNNER~1 in TEMP) would otherwise reject every entry as escaped.
+      // Why resolve the root: entries are compared by realpath, so a root under a symlink would otherwise reject every entry as escaped.
       const rootRealPath = await realpath(root)
       await uploadDirectoryWithinRoot(sftp, localDir, remoteDir, rootRealPath, {
         ...options,

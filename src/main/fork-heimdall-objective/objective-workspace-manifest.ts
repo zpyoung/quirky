@@ -1,9 +1,8 @@
 import { createReadStream } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, readlink, readdir } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 import { requireLocalRuntimeFileRoute } from '../runtime/files/file-target'
 import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
 import { computeGitWorktreeContentDigest } from './git-worktree-content-digest'
@@ -52,10 +51,9 @@ function parseNulPaths(stdout: string): string[] {
   return fields
 }
 
-function isExcludedGitPath(path: string, caseInsensitive: boolean): boolean {
+function isExcludedGitPath(path: string): boolean {
   const root = path.split('/', 1)[0]
-  const normalized = caseInsensitive ? root.toLowerCase() : root
-  return normalized === '.git' || normalized === '.quirky'
+  return root === '.git' || root === '.quirky'
 }
 
 type GitCommand = (args: string[]) => Promise<{ stdout: string; stderr: string }>
@@ -126,13 +124,11 @@ async function gitManifest(target: ObjectiveWorkspaceTarget) {
     runGit(['ls-files', '--deleted', '-z', '--']),
     runGit(['ls-files', '--stage', '-z', '--'])
   ])
-  const caseInsensitive =
-    resolveLeasePathFlavor(target.executionHostId, target.workspacePath) === win32
   const deletedPaths = new Set(parseNulPaths(deleted.stdout))
   const indexByPath = parseGitIndexIdentities(staged.stdout)
   requireLocalRuntimeFileRoute(target)
   const paths = [...new Set(parseNulPaths(listed.stdout))]
-    .filter((path) => !deletedPaths.has(path) && !isExcludedGitPath(path, caseInsensitive))
+    .filter((path) => !deletedPaths.has(path) && !isExcludedGitPath(path))
     .sort()
   const modeEvidence = await gitPathModeEvidence(runGit, paths)
   return await mapWithConcurrency(
@@ -148,14 +144,8 @@ async function gitManifest(target: ObjectiveWorkspaceTarget) {
   )
 }
 
-function validateChildName(name: string, windowsPaths: boolean): void {
-  if (
-    !name ||
-    name === '.' ||
-    name === '..' ||
-    name.includes('/') ||
-    (windowsPaths && name.includes('\\'))
-  ) {
+function validateChildName(name: string): void {
+  if (!name || name === '.' || name === '..' || name.includes('/')) {
     throw new Error('Filesystem provider returned an invalid directory entry')
   }
 }
@@ -183,8 +173,6 @@ function candidateFromStat(absolutePath: string, path: string, stat: ObservedSta
 }
 
 async function listFolderCandidates(target: ObjectiveWorkspaceTarget): Promise<FileCandidate[]> {
-  const flavor = resolveLeasePathFlavor(target.executionHostId, target.workspacePath)
-  const windowsPaths = flavor === win32
   const directories = [{ absolutePath: target.workspacePath, relativePath: '' }]
   const files: FileCandidate[] = []
   while (directories.length > 0) {
@@ -198,14 +186,14 @@ async function listFolderCandidates(target: ObjectiveWorkspaceTarget): Promise<F
         }))
     )
     for (const child of children) {
-      validateChildName(child.name, windowsPaths)
+      validateChildName(child.name)
       const relativePath = directory.relativePath
         ? posix.join(directory.relativePath, child.name)
         : child.name
-      if ((windowsPaths ? relativePath.toLowerCase() : relativePath) === '.quirky') {
+      if (relativePath === '.quirky') {
         continue
       }
-      const absolutePath = flavor.join(directory.absolutePath, child.name)
+      const absolutePath = posix.join(directory.absolutePath, child.name)
       const rawStat: ObservedStat = await lstat(absolutePath).then((stat) => ({
         type: stat.isDirectory()
           ? 'directory'

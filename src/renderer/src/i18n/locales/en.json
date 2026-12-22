@@ -709,7 +709,8 @@
         "antigravityDescription": "Runtime for Antigravity chats on this host.",
         "antigravityNotSignedIn": "Not signed in. Chats need an Antigravity sign-in, separate from your agy terminal account.",
         "antigravityAccount": "Account",
-        "antigravitySignInNeeded": "Chats need an Antigravity sign-in, separate from your agy terminal account."
+        "antigravitySignInNeeded": "Chats need an Antigravity sign-in, separate from your agy terminal account.",
+        "fromPlugin": "From the {{value0}} plugin"
       },
       "newChatEngine": {
         "title": "New chats start on",
@@ -1313,9 +1314,6 @@
   "tray": {
     "openQuirky": "Open Quirky",
     "quit": "Quit",
-    "minimizeNotice": {
-      "body": "Quirky is still running in the system tray"
-    },
     "activityWaiting": "Quirky - activity waiting",
     "activityWaitingSuffix": "activity waiting"
   },
@@ -1634,8 +1632,6 @@
           "2dcd706774": "Project also exists in another profile",
           "presenceProfileOverflow": "{{names}} +{{count}} more",
           "removeProjectFailed": "Failed to remove project",
-          "wslFilesystemBoundaryTitle": "This project is stored on a Windows drive",
-          "wslFilesystemBoundaryDescription": "Git for this project runs in {{distro}}, which reaches Windows drives over the WSL filesystem bridge. Expect git to be roughly 20x slower than it would be on a copy stored inside {{distro}}.",
           "moveToGroupOtherHost": "Could not move project to group",
           "moveToGroupOtherHostDesc": "The computer this project runs on does not have this group. A project can only join groups saved on its own computer.",
           "pendingRemovalRefused": "The server kept a project you removed while it was offline",
@@ -2026,12 +2022,6 @@
             "unavailable": "Quirky cannot verify this folder right now. Check the runtime or SSH connection and try again."
           }
         }
-      },
-      "projectSkillRuntime": {
-        "wslUnavailable": "Project runtime needs WSL before this skill can be installed.",
-        "distroRequired": "Select a WSL distro for this project before installing this skill.",
-        "distroMissing": "The selected WSL distro is unavailable. Choose an available distro or switch this project to Windows.",
-        "wslDefault": "WSL default"
       },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "Failed to wake ephemeral VM workspace"
@@ -3615,11 +3605,6 @@
         "d5253b54af": "error",
         "7ffc08506e": "check",
         "522df222b9": "spinner",
-        "e944c2de43": "Update Verification Blocked",
-        "5b309b19f3": "Update Wasn't Installed",
-        "092f09fc14": "The installer's publisher doesn't match Quirky, so we stopped the update. Don't install this download; check official releases for a corrected version.",
-        "c9ff9b9ec2": "Check official releases",
-        "a05992a26b": "The signature check couldn't run — usually because antivirus software blocked it. Retry the download, or get the installer from our official releases.",
         "5194358929": "Hide details",
         "8bc9e17d8f": "Show details",
         "8cf17b10af": "Local Build Error",
@@ -3727,9 +3712,7 @@
             "8a7f6bf5dc": "Failed to copy",
             "224c9d0ae8": "Copied to clipboard",
             "891a7d4616": "Unset for this shell",
-            "fd17b3019f": "Unset (PowerShell, persistent)",
-            "ae43542893": "Find where it’s set",
-            "df636f5886": "Check if it’s set (PowerShell)"
+            "ae43542893": "Find where it’s set"
           },
           "ProjectCell": {
             "4b5b871da8": "No labels in this repo.",
@@ -4468,8 +4451,6 @@
             "hostTerminalCap": "The host is already running as many terminals as Quirky allows. Close a terminal you no longer need, then try again."
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "Git Bash console limit reached",
-            "capacityDetail": "Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.",
             "failedTitle": "Terminal exited",
             "failedDetail": "The shell process ended with exit code {{code}}. Its output is preserved.",
             "close": "Close",
@@ -4682,9 +4663,6 @@
             "title": "Sleeping — click to resume",
             "resume": "Resume",
             "resumeAutomaticRestores": "Resume automatic restores"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "Turn on"
           }
         }
       },
@@ -4758,7 +4736,6 @@
             "8dea9b5cdf": "No enabled agents",
             "needsServerUpdate": "Update Quirky on this server to list this workspace’s agents",
             "hostUnreachable": "Can’t reach this workspace’s host to list its agents",
-            "chatNotInWsl": "No chat in WSL",
             "chatNotOnHost": "No chat on this host",
             "chatCheckFailed": "Couldn’t check chat availability",
             "chatLoading": "Checking chat support…",
@@ -4814,10 +4791,7 @@
             "b426bb2615": "Go to Mobile Emulator",
             "4833fb2cbe": "New Browser Tab",
             "d364f3c8d4": "New Terminal",
-            "7c1313d237": "New Terminal:",
-            "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMD Prompt",
             "2148f65e04": "PowerShell",
             "ab589350e5": "Could not build launch command for {{value0}}.",
             "7a9b4af2af": "Scroll tabs left",
@@ -4865,8 +4839,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "Git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "Git"
             }
           },
           "tab": {
@@ -5080,7 +5053,6 @@
             "codexAccountDetailsUnavailable": "Account details unavailable",
             "pollClaudeUsage": "Poll Claude usage on this device",
             "saveClaudePollingFailed": "Could not save the Claude polling setting.",
-            "38b5647724": "Codex usage runtime",
             "ba55303942": "Open Codex details and account switcher",
             "4dff061aab": "·",
             "2483c60695": "···",
@@ -5090,10 +5062,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5h",
             "a79c64f87e": "Fable",
-            "c98ea88392": "No other accounts",
             "9332ba8684": "Switch to",
             "d450654fa2": "Claude Account",
-            "11e2354daf": "Claude usage runtime",
             "3dd7ddfae1": "Open Claude details and account switcher",
             "59c6e7b4e0": "Visible sessions restart now. Others restart when their worktree becomes active.",
             "c676918adc": "System default",
@@ -6308,11 +6278,7 @@
           "addRemoteHostTooltip": "Choose SSH for a machine you can log into, or remote server for an Quirky server.",
           "addSshHostDetail": "Use an existing machine over SSH.",
           "addRemoteServerDetail": "Pair with Quirky running on another computer.",
-          "addRemoteHostDetail": "SSH host or Quirky server",
-          "addWslHost": "Add WSL distro",
-          "addWslHostDetail": "Run an Quirky server inside a WSL 2 distro. Experimental.",
-          "addRemoteHostDetailWithWsl": "SSH host, Quirky server, or WSL distro",
-          "turnOnWslHosts": "Turn on"
+          "addRemoteHostDetail": "SSH host or Quirky server"
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Scanning repositories. Click to stop.",
@@ -7044,8 +7010,7 @@
           "0bed8727db": "It may have been moved or deleted. Refresh workspaces or remove it from Quirky.",
           "3921d3d9a5": "Workspace folder was not found.",
           "f387af445b": "Workspace path is not a valid local path.",
-          "3ec372b664": "file-manager",
-          "wsl": "WSL"
+          "3ec372b664": "file-manager"
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "Unread:",
@@ -7170,9 +7135,7 @@
               "740e8d0d46": "Use Add Project for host paths",
               "e344666fb8": "Server runtime active",
               "d0f8943f8b": "Preparing the project add flow",
-              "18d3cf40e9": "Checking folder",
-              "wslFolder": "Drop a WSL folder to add project",
-              "wslFolderDescription": "Folders under \\\\wsl.localhost"
+              "18d3cf40e9": "Checking folder"
             }
           }
         },
@@ -7216,9 +7179,7 @@
           "451a4638db": "Drop a folder to add it as a project.",
           "5ccb56c7be": "Use Add Project to enter a host path.",
           "849ef13dc0": "Local folder drops are unavailable for server runtimes.",
-          "c0315153d1": "Drop one folder at a time.",
-          "windowsDriveOnWslHost": "Folders on a Windows drive stay on this computer, not in {{value0}}.",
-          "windowsDriveOnWslHostDescription": "Git in WSL is slow on Windows drives. Switch the host to this computer to add it, or drop a folder from \\\\wsl.localhost\\{{value0}}."
+          "c0315153d1": "Drop one folder at a time."
         },
         "workspace": {
           "status": {
@@ -7342,16 +7303,12 @@
           "terminalAria": "Linear agent skill installer terminal",
           "successTitle": "Linear ticket access is ready",
           "successDescription": "Agents can now read and update linked Linear tickets from this workspace.",
-          "successDescriptionWsl": "WSL agents can now use linked Linear tickets from this workspace.",
           "successDescriptionRemote": "Host agents can now use linked Linear tickets. Remote agent environments may still need their own setup.",
           "successStatus": "Linear ticket access ready",
           "done": "Done",
-          "wslCopy": "Install it for WSL agent handoffs from linked Linear work.",
-          "wslLabel": "WSL default",
           "toastMissingSkill": "Linear skill is missing",
           "toastInstallSkillDescription": "Install the Linear skill to enable your agents to read and edit Linear tasks through the Quirky CLI.",
-          "toastRemoteDescription": "{{value0}} Remote agent environments may need their own setup.",
-          "toastWslDescription": "{{value0}} This setup runs in the selected WSL agent runtime."
+          "toastRemoteDescription": "{{value0}} Remote agent environments may need their own setup."
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "Failed to connect to project.",
@@ -7423,8 +7380,7 @@
           "3b7e4a1c96": "Hide external worktrees"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "SSH connection failed.",
-          "wslConnectionFailed": "Couldn’t start the WSL host."
+          "connectionFailed": "SSH connection failed."
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "Host or SSH config alias is required.",
@@ -7675,19 +7631,6 @@
           "add": "Add host",
           "refresh": "Refresh"
         },
-        "wslHostRowStatus": {
-          "connecting": "Starting",
-          "reconnecting": "Reconnecting",
-          "distroStopped": "Distro stopped",
-          "unverifiable": "Can’t verify",
-          "idle": "Idle",
-          "failed": "Failed to start",
-          "kind": "WSL distro",
-          "turnedOff": "WSL hosts are turned off in Settings → Experimental",
-          "turnedOffShort": "Turned off in Settings → Experimental",
-          "serverFilesMissing": "This build of Quirky can’t run WSL hosts (server files missing).",
-          "serverFilesMissingShort": "This build can’t run WSL hosts"
-        },
         "wslHostRemoval": {
           "partial": "The host was removed, but something in the distro is still running: {{value0}}"
         },
@@ -7804,13 +7747,13 @@
           "dbdb0b0bd8": "Workspace ID override",
           "d70a5287a4": "Optional workspace ID override if the automatic lookup fails.",
           "02cb127710": "OpenCode Go Workspace ID",
-          "7ce0e1907c": "). Find it in your browser's DevTools → Network → any opencode.ai request → Cookie header. OpenCode Go auth is web-based and shared across Windows and WSL terminals.",
+          "7ce0e1907c": "). Find it in your browser's DevTools → Network → any opencode.ai request → Cookie header. OpenCode Go auth is web-based and shared across terminals.",
           "8951c5309f": "auth=Fe26.2**…",
           "338820326a": ") or the full cookie header (e.g.",
           "922b51e02d": "Fe26.2**…",
           "0023cc336e": "Paste either the raw token value (e.g.",
           "a7e38affcd": "Fe26.2**… token or auth=Fe26.2**… header",
-          "d5267cce63": "). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across Windows and WSL terminals.",
+          "d5267cce63": "). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across terminals.",
           "62ab430f94": "Paste the full Cookie header from your browser's DevTools → Network → any opencode.ai request, including __Host-console_session (e.g.",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "67e3c33670": "OpenCode Go session cookie",
@@ -7851,14 +7794,6 @@
           "f921d32606": "Claude account updated.",
           "5bf8764953": "Codex account update failed.",
           "9baf45d071": "This device",
-          "2358ac71d2": "WSL default",
-          "ad47a33f72": "Loading WSL",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "Account location",
-          "0b4591ff93": "Choose which local environment to inspect and where new managed Claude and Codex accounts are added.",
-          "0c67a2a1aa": "WSL is not available on this machine.",
-          "2cd197025c": "Choose whether provider accounts are inspected and added in {{value0}} or WSL.",
-          "f54b4fbd71": "Account Location",
           "9107406589": "Could not load Claude accounts.",
           "b8c2905c2b": "Could not load Codex accounts.",
           "fd62f37c24": "Codex reported this {{value0}} login is out of date.",
@@ -8053,8 +7988,6 @@
         "AppearancePane": {
           "3057983501": "Unassigned",
           "872af9556e": "System Tray",
-          "2edf606c46": "Minimize to Tray on Close",
-          "b707773a0d": "When enabled, closing the window keeps Quirky running in the system tray instead of quitting.",
           "0cd9b8228f": "Choose the app icon shown in the Dock and window switcher.",
           "ca1590d42f": "App Icon",
           "61d842eca0": "Show the Quirky Mobile shortcut in the sidebar. It remains available from Toolbox.",
@@ -8288,7 +8221,6 @@
           "installFailureUnknownReason": "Quirky could not finish CLI registration and reported no reason.",
           "installFailureConflictRemedy": "Remove {{value0}} and register again if it is no longer needed.",
           "6f894ef9c2": "Show in Finder",
-          "cbe55e4d48": "Show in Explorer",
           "9fd4023db0": "Show in File Manager"
         },
         "CliSkillRuntimeSetup": {
@@ -8297,7 +8229,6 @@
           "0ed08febc5": "Failed to register the WSL shell command.",
           "3728a94fb6": "WSL shell command needs attention",
           "775a4cfbb8": "WSL shell command registration is unavailable",
-          "c47127f222": "WSL default",
           "0c9f3cf9da": "Choose where Quirky checks and installs global agent skills.",
           "f00d6aa9b5": "WSL is not available on this machine.",
           "7c776ff9d8": "wsl",
@@ -8698,7 +8629,7 @@
           "c46cdbbd4e": "Network",
           "nodeDistMirrorLabel": "Node.js Download Mirror",
           "nodeDistMirrorPlaceholder": "https://mirror.example.com/nodejs/dist",
-          "nodeDistMirrorDescription": "Optional. A copy of nodejs.org/dist that Quirky uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Quirky expects.",
+          "nodeDistMirrorDescription": "Optional. A copy of nodejs.org/dist that Quirky uses first when it installs Node on SSH servers. Each file is still checked against the release Quirky expects.",
           "configureProxy": "Configure proxy"
         },
         "GeneralPane": {
@@ -10435,14 +10366,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "Optional account switching for Claude while preserving shared chat context.",
             "75682e1b62": "Claude Accounts",
-            "e02c136ad0": "auth",
-            "9f70aa706c": "provider",
-            "488a7e9206": "linux",
-            "0b4d948eb5": "wsl",
-            "bdbd1e668e": "windows",
-            "593720c17f": "location",
-            "b84a5b0c8a": "Choose whether provider accounts are inspected and added on this device or in WSL.",
-            "d09fb5ca92": "Account Location",
             "733f9e2a93": "MiniMax Usage",
             "f8374c3151": "Configure MiniMax usage tracking. Pick the overseas or China endpoint, then paste a session cookie or save an API key that works on either host.",
             "f4a8c2e1b7": "Grok (xAI) Usage",
@@ -10506,13 +10429,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "installed",
-            "719f53350c": "path",
-            "839e82c81f": "detect",
             "f622b8eb2a": "linux",
-            "d608654c03": "wsl",
-            "77c02fa3c3": "windows",
-            "d2952dfd74": "location",
             "96ba2373b6": "agent",
             "cbdd7f3b9e": "Choose whether installed agents are detected on this device or in WSL.",
             "ef804b7337": "Agent Location",
@@ -10565,11 +10482,6 @@
             "a79d266f71": "session",
             "afbf35be68": "stable session",
             "agentPermissions": "Agent Permissions",
-            "agentRuntime": "Agent Runtime",
-            "agentRuntimeDescription": "Choose whether agents are detected and launched on Windows or in WSL by default.",
-            "runtime": "runtime",
-            "agentLocation": "agent location",
-            "installedAgentsWsl": "installed agents in wsl",
             "permission": "permission",
             "permissions": "permissions",
             "yolo": "yolo",
@@ -10584,8 +10496,6 @@
         },
         "appearance": {
           "search": {
-            "9a115966d3": "Minimize to Tray on Close",
-            "4d5b9427b5": "When enabled, closing the window keeps Quirky running in the system tray instead of quitting.",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
             "e5bc35d59e": "window",
@@ -10744,10 +10654,6 @@
             "glm": "glm",
             "tray": {
               "tray": "tray",
-              "system": "system tray",
-              "minimize": "minimize",
-              "close": "close",
-              "notification": "notification area",
               "background": "background"
             },
             "cursor": {
@@ -11269,8 +11175,6 @@
             "4c95d08fa2": "Workspace Directory",
             "161a86a9da": "Confirm before closing pinned tabs",
             "8e593f04fc": "Show a confirmation dialog before a pinned tab is closed.",
-            "defaultProjectRuntime": "Default Project Runtime",
-            "defaultProjectRuntimeDescription": "Choose the runtime inherited by local Windows projects.",
             "d2d2d929c0": "Rich Markdown Spellcheck",
             "4497e2e2bb": "Show browser spelling underlines and suggestions while editing rich Markdown.",
             "e61157e926": "Editor Word Wrap",
@@ -11289,12 +11193,6 @@
             "a51d23f4a1": "spell check",
             "641358460a": "spelling",
             "d755962089": "red underline",
-            "projectRuntime": "project runtime",
-            "runtime": "runtime",
-            "windowsHost": "windows host",
-            "wsl": "wsl",
-            "distro": "distro",
-            "execution": "execution",
             "externalKeyword": "external",
             "visibility": "visibility",
             "sidebar": "sidebar",
@@ -11785,7 +11683,6 @@
             "keepForkUpToDate": "Keep Fork Up to Date",
             "keepForkUpToDateDescription": "Safely fast-forward this fork from upstream.",
             "projectRuntime": "Project Runtime",
-            "projectRuntimeDescription": "Choose whether this project runs on Windows or WSL.",
             "githubAccount": "GitHub Account",
             "githubAccountDescription": "Bind a keyring gh login for this project’s GitHub API calls.",
             "githubAccountKeyword": "github account",
@@ -11804,14 +11701,7 @@
             "fastForward": "fast-forward",
             "behindUpstream": "behind upstream",
             "origin": "origin",
-            "defaultBranch": "default branch",
-            "runtime": "runtime",
-            "execution": "execution",
-            "windowsHost": "windows host",
-            "wsl": "wsl",
-            "distro": "distro",
-            "agentRuntime": "agent runtime",
-            "skillRuntime": "skill runtime"
+            "defaultBranch": "default branch"
           }
         },
         "runtime": {
@@ -12300,10 +12190,8 @@
           "95d3031db2": "Keeps this computer and display awake while agents are working. Lid-close behavior follows this device's power settings.",
           "a42f6fbdd8": "Keeps this computer and display awake while agents are working. Quirky also asks this device to stay awake when the lid is closed, subject to its power policy.",
           "modeTitle": "Keep computer awake",
-          "modeDescriptionWindows": "Choose On, Agent, or Off. Agent mode stays awake while agents are working; lid-close behavior follows this device's power settings.",
           "modeDescriptionMac": "Choose On, Agent, or Off. Agent mode prevents idle sleep while agents work, so long runs finish with the lid open. Closing the lid still puts this Mac to sleep.",
           "modeDescriptionDefault": "Choose On, Agent, or Off. Agent mode stays awake while agents are working. Quirky also asks this device to stay awake when the lid is closed, subject to its power policy.",
-          "lidNoteWindows": "Lid-close behavior follows this device's power settings.",
           "lidNoteMac": "Prevents idle sleep with the lid open; closing the lid still puts this Mac to sleep.",
           "lidNoteDefault": "Quirky also asks this device to stay awake when the lid is closed, subject to its power policy."
         },
@@ -12496,9 +12384,6 @@
           "wsl": "WSL",
           "selectDistro": "Select distro",
           "runtimeChangeHelp": "Runtime changes apply to new terminals, agent checks, and skill discovery for this project. Existing terminals keep their current runtime.",
-          "wslUnavailable": "WSL is not available. Switch this project to Windows or repair WSL.",
-          "distroMissing": "{{value0}} is not installed in WSL. Choose an installed distro or switch this project to Windows.",
-          "distroRequired": "Choose a WSL distro or switch this project to Windows.",
           "inheritedWsl": "No project override. General settings select {{value0}} via WSL.",
           "projectWsl": "This project runs in {{value0}} via WSL.",
           "inheritedWindows": "No project override. General settings select Windows.",
@@ -12546,16 +12431,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "Localhost Worktree Labels",
           "1db3c8b983": "Open workspace ports as worktree-specific Quirky localhost URLs so browser tabs are easier to tell apart."
-        },
-        "AgentRuntimeSetting": {
-          "label": "Agent runtime",
-          "wsl": "WSL",
-          "loadingWsl": "Loading WSL",
-          "selectDistro": "Select distro",
-          "windowsDescription": "Detect and launch agents on Windows for projects that do not override their runtime.",
-          "wslUnavailable": "WSL is not available on this machine.",
-          "distroRequired": "Choose a WSL distro before projects can inherit WSL.",
-          "wslDescription": "Detect and launch agents in {{value0}} via WSL for projects that do not override their runtime."
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "Emulator SDKs",
@@ -12907,7 +12782,9 @@
             "service": "Run its declared background programs on your computer and talk to them",
             "browserOpen": "Open web pages in browser tabs in Quirky",
             "shellOpenExternal": "Open links in your default browser or other apps",
-            "projectVisibility": "Hide or show projects on this host"
+            "projectVisibility": "Hide or show projects on this host",
+            "agentHarnessRun": "Add a chat agent that runs a program on this computer, once you allow it",
+            "chatViewAppCode": "Add a chat view that runs as Quirky app code with full access, once you allow it"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "serviceEnv": "Receive these environment variables",
@@ -13170,7 +13047,10 @@
             "install": "install plugin",
             "permissions": "plugin permissions",
             "logs": "plugin logs",
-            "development": "development plugins"
+            "development": "development plugins",
+            "chatViews": "Chat views",
+            "chatViewsDescription": "Choose which view draws each agent’s chat tabs.",
+            "chatView": "chat view"
           }
         },
         "LinearAgentSkillGuide": {
@@ -14032,6 +13912,88 @@
           "saveFailed": "Could not save project access.",
           "cancel": "Cancel",
           "save": "Save"
+          },
+        "PluginApproval": {
+          "agentChangedTitle": "{{value0}} wants to run a different command",
+          "agentRow": "Agent: {{value0}}",
+          "agentTitle": "Allow {{value0}} to run an agent?",
+          "allowAgent": "Allow agent",
+          "allowNewCommand": "Allow new command",
+          "allowView": "Allow view",
+          "allowed": "Allowed",
+          "alreadyAllowed": "You already allowed this.",
+          "alsoUses": "It also uses",
+          "baseConsent": "{{value0}} also needs to be enabled in Plugins before this takes effect.",
+          "before": "Before: {{value0}}",
+          "bundled": "bundled with Quirky",
+          "changed": "Changed",
+          "changedNote": "This changed since you last decided. Review it again.",
+          "close": "Close",
+          "command": "It will start this program",
+          "declined": "Declined",
+          "errorFailed": "Your choice wasn’t saved. Try again.",
+          "errorGone": "Your choice wasn’t saved because the plugin was turned off, removed or no longer declares this.",
+          "errorStale": "Your choice wasn’t saved because the plugin changed while this was open. Review it again.",
+          "errorUnavailable": "Your choice wasn’t saved because this can’t be allowed right now.",
+          "foundAt": "Found at {{value0}}. Quirky asks again if this command changes.",
+          "fromFolder": "installed from a local folder",
+          "fromGit": "installed from a Git repository",
+          "fromLinkedFolder": "run from a folder you linked",
+          "fromMarketplace": "installed from a marketplace",
+          "fullAccess": "Full access to this Mac.",
+          "fullAccessDetail": "{{value0}} runs tools without asking first, as Pi does. Quirky can’t limit what it reads, changes or sends.",
+          "install": "Install it yourself, then review again",
+          "keepDisabled": "Keep disabled",
+          "loadFailed": "Could not load plugin approvals.",
+          "newCommand": "New command",
+          "newVersionCommand": "New version check command",
+          "piFolder": "Your Pi folder, {{value0}}: sign-ins, settings, extensions and sessions.",
+          "processAccess": "{{value0}} asks before using tools as its permission mode says. It is still a program running as you, so Quirky can’t limit what it reads, changes or sends.",
+          "programMissing": "Quirky couldn’t find this program on this Mac, so it can’t be allowed yet.",
+          "review": "Review",
+          "reviewLabel": "Review {{value0}}",
+          "stopAllowing": "Stop allowing",
+          "subtitle": "{{value0}} plugin {{value1}}",
+          "useBuiltin": "Use built-in view",
+          "versionCommand": "To check its version, it will run",
+          "viewAcknowledgement": "I trust this plugin to run as Quirky app code",
+          "viewAppCode": "This code runs as part of the Quirky app.",
+          "viewAppCodeDetail": "It isn’t sandboxed. It can read every open chat and workspace, and do anything Quirky can do on this Mac. Only allow it if you trust the author as much as you trust Quirky.",
+          "viewAsksAgain": "Quirky asks again if the view’s code changes.",
+          "viewBundledReact": "This view bundles its own copy of React, so it can’t run. {{value0}} will use the built-in view until the plugin is fixed.",
+          "viewFilesMissing": "This view’s files are missing or unreadable. {{value0}} will use the built-in view until the plugin is fixed.",
+          "viewLinked": "You linked this folder yourself, so Quirky asks once. Anyone who can write to it can change the code that runs.",
+          "viewRow": "Chat view: {{value0}}",
+          "viewScopeAgents": "{{value0}} chat tabs on this Mac.",
+          "viewScopeChosen": "Chat tabs you choose it for, on this Mac.",
+          "viewScopeOthers": "Avatar and your phone keep their own views. You can change this in Settings.",
+          "viewSeparate": "This is separate from the agent, which works in Quirky’s built-in chat view.",
+          "viewTitle": "Let {{value0}} draw its own chats?",
+          "viewWhere": "Where it shows",
+          "waiting": "Waiting",
+          "viewKitNeeded": "This view needs chat-view@{{value0}}. This Quirky has chat-view@{{value1}}. {{value2}} will use the built-in view until you update Quirky."
+        },
+        "PluginStopChatsDialog": {
+          "title": "Stop running chats?",
+          "description": "These chats have a turn running, which this stops. You can still read them.",
+          "untitled": "Untitled chat",
+          "keep": "Keep running",
+          "stopAndTurnOff": "Stop and turn off",
+          "stopAndRemove": "Stop and remove",
+          "stopAndUnlink": "Stop and unlink",
+          "stopAndDisallow": "Stop and disallow"
+        },
+        "PluginChatViews": {
+          "ownView": "Uses its own view unless you change it",
+          "title": "Chat views",
+          "description": "Choose which view draws each agent’s chat tabs on this Mac, including chats on remote hosts.",
+          "empty": "No plugin on this Mac adds a chat view. Every chat uses the built-in one.",
+          "browse": "Browse plugins",
+          "plugin": "plugin",
+          "viewFor": "Chat view for {{agent}}",
+          "pluginOption": "{{title}} (plugin)",
+          "others": "Avatar and paired phones always use their own views.",
+          "onComputer": "on {{computer}}"
         }
       },
       "right": {
@@ -15712,9 +15674,7 @@
           "a5e5da02f7": "integrations",
           "35bbaf5ae0": "notifications",
           "984338477a": "theme",
-          "c47e1bd149": "agent",
-          "windowsTerminalTitle": "Set Windows terminal defaults",
-          "windowsTerminalSubtitle": "Choose the DEFAULT Shell for new panes and how right-click behaves in the terminal."
+          "c47e1bd149": "agent"
         },
         "OnboardingFooter": {
           "ba58547306": "Back",
@@ -15936,7 +15896,6 @@
           "qrGeneratePrompt": "Generate a pairing code to continue",
           "pairingCodeReady": "Pairing code ready",
           "pairThisMac": "Pair this Mac.",
-          "pairThisPc": "Pair this PC.",
           "pairThisComputer": "Pair this computer.",
           "androidHelp": {
             "guide": "Install guide"
@@ -19312,8 +19271,7 @@
             "hostOnly": "Cursor sign-in details are only readable on the computer running Quirky."
           },
           "accounts": {
-            "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Quirky.",
-            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the system default is only available in the desktop app."
+            "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Quirky."
           }
         }
       },
@@ -19633,7 +19591,6 @@
         "stepTooltip": {
           "agent": "Default Agent",
           "theme": "Appearance",
-          "windowsTerminal": "Windows Terminal",
           "notifications": "Notifications",
           "integrations": "Integrations"
         },
@@ -20476,7 +20433,6 @@
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
-      "explicitChatWsl": "Chat is not available in WSL. Open the agent in a terminal instead.",
       "explicitChatSsh": "Chat is not available over SSH. Open the agent in a terminal instead.",
       "explicitChatUnavailable": "This workspace cannot run the chat. Check the agent installation or open it in a terminal.",
       "structuredSessionHostDeclined": "Opened {{value0}} in a terminal",
@@ -22253,7 +22209,8 @@
         "pingFrom": "Ping from @@{{handle}}",
         "replyFrom": "Reply from @@{{handle}}",
         "peerWaiting": "{{agent}} is waiting for 1 peer",
-        "peersWaiting": "{{agent}} is waiting for {{n}} peers"
+        "peersWaiting": "{{agent}} is waiting for {{n}} peers",
+        "continuedOnItsOwn": "{{agent}} continued on its own"
       },
       "session": {
         "switchBackgroundSubagent": "Subagent",
@@ -22341,6 +22298,36 @@
         "refusedConflict": "That changed in the meantime. Try again.",
         "refusedUnavailable": "Couldn't reach consults on this host.",
         "notStarted": "This chat is still starting. Try again once it has opened."
+      },
+      "pluginAgent": {
+        "approval": "{{agent}} needs your approval on {{host}} before it can run.",
+        "approvalSummary": "needs your approval",
+        "askingModels": "Asking {{agent}} for its models…",
+        "checkAgain": "Check again",
+        "checking": "checking…",
+        "continue": "Continue with another agent",
+        "copied": "Copied",
+        "copy": "Copy",
+        "installNote": "The plugin supplied this command. Quirky doesn’t run it for you.",
+        "installTitle": "Install {{agent}} on {{host}}",
+        "noModels": "no models yet",
+        "notInstalled": "{{agent}} isn’t installed on {{host}}.",
+        "notInstalledSummary": "not installed on {{host}}",
+        "off": "The {{agent}} plugin is off or removed on {{host}}.",
+        "offSummary": "its plugin is off",
+        "openPlugins": "Open Plugins",
+        "remoteCopy": "{{host}} has its own copy of the plugin and {{agent}}.",
+        "review": "Review in Plugins",
+        "signedOut": "{{agent}} has no signed-in provider. Sign in to {{agent}} in a terminal, then check again.",
+        "stillReadable": "You can still read this chat.",
+        "tag": "plugin",
+        "turnOn": "Turn on plugin",
+        "unknownVersion": "This version of {{agent}} on {{host}} isn’t supported.",
+        "unknownVersionSummary": "this version isn’t supported",
+        "updateTitle": "Update {{agent}}",
+        "version": "{{agent}} {{version}} on {{host}} isn’t supported; this plugin needs {{supported}}.",
+        "versionRange": "{{from}} up to, but not including, {{to}}",
+        "versionSummary": "version {{version}} isn’t supported"
       }
     },
     "tab-bar": {
@@ -22780,7 +22767,40 @@
         "checking": "Checking whether your last message reached the agent…",
         "accepted": "Your last message reached the agent.",
         "absent": "The agent didn’t receive your last message. Send it again when you’re ready."
+      },
+      "pluginView": {
+        "menu": "View: {{name}}",
+        "builtIn": "Built-in",
+        "builtInForChat": "Built-in, for this chat",
+        "chooseForAgent": "Choose for all {{agent}} chats…",
+        "tryAgain": "Try again",
+        "review": "Review",
+        "turnOn": "Turn view on",
+        "details": "Details",
+        "opening": "Opening {{name}}’s chat view…",
+        "loadError": "{{name}}’s view couldn’t load",
+        "needsNewerQuirky": "{{name}}’s view needs a newer Quirky",
+        "bundledReact": "{{name}}’s view bundles its own copy of React",
+        "filesMissing": "{{name}}’s view is missing files",
+        "notAllowed": "{{name}}’s view isn’t allowed yet",
+        "declined": "You didn’t allow {{name}}’s view",
+        "changed": "{{name}}’s view changed since you allowed it",
+        "pluginOff": "The {{name}} plugin is off",
+        "crashed": "{{name}}’s chat view stopped working, so this chat moved to the built-in view. Nothing was lost.",
+        "froze": "The window froze while {{name}}’s chat view was open, so Quirky turned that view off.",
+        "crashedWindow": "The window stopped while {{name}}’s chat view was open, so Quirky turned that view off.",
+        "thisChatBuiltIn": "{{cause}}, so this chat uses the built-in view.",
+        "theseChatsBuiltIn": "{{cause}}, so these chats use the built-in view.",
+        "removed": "{{name}}’s view is no longer installed",
+        "chosenViewRemoved": "The chosen view is no longer installed",
+        "unchecked": "{{name}}’s view couldn’t be checked",
+        "viewsUnchecked": "Chat views couldn’t be checked",
+        "recovery": "Quirky is in plugin recovery mode, so chats use the built-in view."
       }
+    },
+    "chatViewKit": {
+      "optionOn": "On",
+      "optionOff": "Off"
     }
   },
   "dashboardPopout": {
@@ -23243,9 +23263,6 @@
     "title": "Quirky keeps failing to load",
     "stalledMessage": "The app window stopped responding while reloading after a crash.",
     "crashLoopMessage": "The app window crashed repeatedly and stopped reloading automatically.",
-    "lowCommitMessage": "Windows is out of memory.",
-    "lowCommitDetail": "Windows has only {{availableMB}} MB of memory left for apps, so the window ran out of memory again after reloading.",
-    "lowCommitAdvice": "Free memory by closing unused apps or Quirky workspaces, or increase the Windows page file size, then click Reload.",
     "tryAgain": "Try Again",
     "launchFailedMessage": "Quirky couldn't start the process that draws its window.",
     "launchFailedDetail": "Quirky retried {{recoveryCount}} times without success.",
@@ -23371,10 +23388,6 @@
       "title": "Quirky now runs Codex without its shared server",
       "description": "This makes agent status more reliable. You can turn it back on in Settings.",
       "openSettings": "Open Settings"
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Codex in Quirky now uses ~/.codex",
-      "description": "Codex may ask again to trust folders or approve commands. Re-add any MCP servers you added only in Quirky."
     },
     "codexSharedServerBanner": {
       "title": "This Codex is sharing a server with your other Codex tabs",
@@ -23714,7 +23727,7 @@
       }
     },
     "managedData": {
-      "description": "Add accounts by running this command in a terminal on the Quirky host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.",
+      "description": "Add accounts by running this command in a terminal on the Quirky host. Selection applies to new explicit agent launches on that host; direct SSH relay launches use their own credentials.",
       "copied": "Copied",
       "add": "Copy add account command",
       "refresh": "Refresh accounts",

@@ -4,7 +4,6 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readZcodeV2PlanCredential } from '../../../src/main/zcode/zcode-v2-plan-credentials'
 import {
-  areSameHomePath,
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
 } from './electron-home-isolation'
@@ -92,10 +91,6 @@ describe('createElectronHomeIsolation', () => {
         realHome: '/real/home'
       })
     ).toThrow(/quirkyAppExtraEnv\.QUIRKY_E2E_USER_DATA_DIR/)
-  })
-
-  it('compares Windows home paths case-insensitively', () => {
-    expect(areSameHomePath('C:\\Users\\Alice', 'c:\\users\\alice', 'win32')).toBe(true)
   })
 
   it.each(['launchEnv', 'extraEnv'] as const)(

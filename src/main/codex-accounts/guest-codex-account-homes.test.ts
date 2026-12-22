@@ -8,7 +8,7 @@ import {
   resolveGuestCodexAccountHome
 } from './guest-codex-account-homes'
 
-describe.skipIf(process.platform === 'win32')('guest Codex account homes', () => {
+describe('guest Codex account homes', () => {
   let home: string
   let root: string
 

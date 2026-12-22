@@ -33,10 +33,7 @@ import {
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { activeDaemonEndpoint } from './daemon-endpoint-generation'
 
-type MacDaemonLaunchOptions = Omit<
-  DaemonChildSpawnOptions,
-  'forkEntryPath' | 'relocatedExecPath'
-> & {
+type MacDaemonLaunchOptions = DaemonChildSpawnOptions & {
   runtimeDir: string
 }
 

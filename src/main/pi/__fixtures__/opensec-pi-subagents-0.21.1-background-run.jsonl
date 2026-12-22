@@ -1,0 +1,9 @@
+{"dir":"out","raw":"{\"type\":\"agent_start\"}"}
+{"dir":"out","raw":"{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":\"audit in the background\"}}"}
+{"dir":"out","raw":"{\"type\":\"tool_execution_start\",\"toolCallId\":\"call_agent_1\",\"toolName\":\"Agent\",\"args\":{\"description\":\"Audit the parser\",\"subagent_type\":\"general-purpose\",\"prompt\":\"audit\",\"run_in_background\":true}}"}
+{"dir":"out","raw":"{\"type\":\"tool_execution_end\",\"toolCallId\":\"call_agent_1\",\"toolName\":\"Agent\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Agent started in background.\"}],\"details\":{\"displayName\":\"Agent\",\"description\":\"Audit the parser\",\"subagentType\":\"general-purpose\",\"toolUses\":0,\"tokens\":\"\",\"durationMs\":0,\"status\":\"background\",\"agentId\":\"agent-1a2b\"}},\"isError\":false}"}
+{"dir":"out","raw":"{\"type\":\"agent_settled\"}"}
+{"dir":"out","raw":"{\"type\":\"agent_start\"}"}
+{"dir":"out","raw":"{\"type\":\"message_start\",\"message\":{\"role\":\"custom\",\"customType\":\"subagent-notification\",\"content\":\"<task-notification></task-notification>\",\"display\":true,\"details\":{\"id\":\"agent-1a2b\",\"description\":\"Audit the parser\",\"status\":\"completed\",\"toolUses\":3,\"turnCount\":2,\"totalTokens\":33800,\"totalCost\":0,\"durationMs\":4200,\"resultPreview\":\"No issues.\"},\"timestamp\":1797887486000}}"}
+{"dir":"out","raw":"{\"type\":\"message_end\",\"message\":{\"role\":\"custom\",\"customType\":\"subagent-notification\",\"content\":\"<task-notification></task-notification>\",\"display\":true,\"details\":{\"id\":\"agent-1a2b\",\"description\":\"Audit the parser\",\"status\":\"completed\",\"toolUses\":3,\"turnCount\":2,\"totalTokens\":33800,\"totalCost\":0,\"durationMs\":4200,\"resultPreview\":\"No issues.\"},\"timestamp\":1797887486000}}"}
+{"dir":"out","raw":"{\"type\":\"agent_settled\"}"}

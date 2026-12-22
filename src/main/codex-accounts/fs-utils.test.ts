@@ -12,10 +12,8 @@ import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  copyFileWithWindowsRetry,
   recoverInterruptedGuardedFileOperation,
   removeFileAtomicallyIfUnchanged,
-  renameFileWithWindowsRetry,
   writeFileAtomically,
   writeFileAtomicallyIfUnchanged
 } from './fs-utils'
@@ -29,10 +27,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...actual, linkSync: fsMock.linkSync, renameSync: fsMock.renameSync }
 })
 
-const originalPlatform = process.platform
-
 afterEach(() => {
-  Object.defineProperty(process, 'platform', { value: originalPlatform })
   vi.restoreAllMocks()
 })
 
@@ -76,10 +71,6 @@ describe('writeFileAtomically', () => {
   })
 
   it('applies the mode option to the written file', () => {
-    if (process.platform === 'win32') {
-      return
-    }
-
     setup()
     try {
       const target = join(dir, 'secret.json')
@@ -122,26 +113,6 @@ describe('writeFileAtomically', () => {
       writeFileSync(target, 'concurrent')
       expect(writeFileAtomicallyIfUnchanged(target, 'next', 'stale-write')).toBe(false)
       expect(readFileSync(target, 'utf-8')).toBe('concurrent')
-    } finally {
-      cleanup()
-    }
-  })
-
-  it('validates the generation moved after a Windows rename retry', () => {
-    setup()
-    try {
-      const target = join(dir, 'guarded.toml')
-      writeFileSync(target, 'baseline')
-      Object.defineProperty(process, 'platform', { value: 'win32' })
-      fsMock.renameSync.mockClear()
-      fsMock.renameSync.mockImplementationOnce(() => {
-        writeFileSync(target, 'concurrent')
-        throw Object.assign(new Error('busy'), { code: 'EBUSY' })
-      })
-
-      expect(writeFileAtomicallyIfUnchanged(target, 'baseline', 'stale-write')).toBe(false)
-      expect(readFileSync(target, 'utf-8')).toBe('concurrent')
-      expect(fsMock.renameSync).toHaveBeenCalledTimes(2)
     } finally {
       cleanup()
     }
@@ -315,53 +286,6 @@ describe('writeFileAtomically', () => {
 
       expect(removeFileAtomicallyIfUnchanged(target, 'baseline')).toBe(false)
       expect(readFileSync(target, 'utf-8')).toBe('concurrent')
-    } finally {
-      cleanup()
-    }
-  })
-})
-
-describe('retrying file operations', () => {
-  let dir: string
-
-  function setup(): string {
-    dir = mkdtempSync(join(tmpdir(), 'quirky-fs-utils-'))
-    return dir
-  }
-
-  function cleanup(): void {
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-
-  it('renames a file through the retry wrapper', () => {
-    setup()
-    try {
-      const source = join(dir, 'source.txt')
-      const target = join(dir, 'target.txt')
-      writeFileSync(source, 'data', 'utf-8')
-
-      renameFileWithWindowsRetry(source, target)
-
-      expect(existsSync(source)).toBe(false)
-      expect(readFileSync(target, 'utf-8')).toBe('data')
-    } finally {
-      cleanup()
-    }
-  })
-
-  it('copies a file through the retry wrapper', () => {
-    setup()
-    try {
-      const source = join(dir, 'source.txt')
-      const target = join(dir, 'target.txt')
-      writeFileSync(source, 'data', 'utf-8')
-
-      copyFileWithWindowsRetry(source, target)
-
-      expect(readFileSync(source, 'utf-8')).toBe('data')
-      expect(readFileSync(target, 'utf-8')).toBe('data')
     } finally {
       cleanup()
     }

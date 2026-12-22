@@ -92,13 +92,6 @@ const RENAME_SAMPLES: Record<string, WorktreeFolderRenameInput> = {
     platform: 'darwin',
     isRemote: true
   },
-  'win32 never moves folders': {
-    repoId: 'repo1',
-    oldWorktreePath: '/ws/cunner',
-    newPath: '/ws/spinner',
-    platform: 'win32',
-    isRemote: false
-  },
   'empty destination': {
     repoId: 'repo1',
     oldWorktreePath: '/ws/cunner',

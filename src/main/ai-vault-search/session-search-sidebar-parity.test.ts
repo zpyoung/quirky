@@ -42,9 +42,9 @@ const SESSIONS: Fixture[] = [
   },
   {
     id: 4,
-    cwd: 'C:\\Work\\Quirky\\App',
-    filePath: 'C:\\Users\\Ada\\.claude\\four.jsonl',
-    text: 'harbor windows lane'
+    cwd: '/srv/Work/Quirky/App',
+    filePath: '/home/Ada/.claude/four.jsonl',
+    text: 'harbor build lane'
   },
   // A space in the path, which is what a quoted operator value exists for.
   {

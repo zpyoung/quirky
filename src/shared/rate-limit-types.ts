@@ -142,6 +142,7 @@ export type CodexRateLimitResetResult = {
 
 export type RateLimitRuntimeTarget = {
   runtime: 'host' | 'wsl'
+  /** Always null here; released clients require the key. */
   wslDistro: string | null
 }
 

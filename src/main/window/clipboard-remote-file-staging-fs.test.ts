@@ -59,7 +59,7 @@ describe('remote clipboard staging filesystem contract', () => {
     const outsideDirectory = join(tempRoot, 'outside')
     const stagingRoot = getRemoteClipboardStagingRoot(tempRoot)
     await mkdir(outsideDirectory)
-    await symlink(outsideDirectory, stagingRoot, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(outsideDirectory, stagingRoot, 'dir')
 
     await expect(
       createRemoteClipboardTransferDirectory(

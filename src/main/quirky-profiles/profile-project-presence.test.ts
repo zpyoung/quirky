@@ -84,16 +84,16 @@ describe('profile project presence', () => {
 
   it('finds matching projects in other profiles while excluding the active profile', async () => {
     writeProfileState('personal', [
-      makeRepo({ id: 'personal-repo', path: 'C:\\Code\\Quirky', displayName: 'Personal Quirky' })
+      makeRepo({ id: 'personal-repo', path: '/Code/Quirky', displayName: 'Personal Quirky' })
     ])
     writeProfileState('work', [
-      makeRepo({ id: 'work-repo', path: 'C:\\Code\\Quirky', displayName: 'Work Quirky' })
+      makeRepo({ id: 'work-repo', path: '/Code/Quirky', displayName: 'Work Quirky' })
     ])
 
     const { findQuirkyProfileProjectsByPath } = await loadPresenceModule()
     const result = findQuirkyProfileProjectsByPath(
       {
-        path: 'c:/code/quirky/',
+        path: '/Code//Quirky/',
         executionHostId: 'local',
         excludeProfileId: 'personal'
       },

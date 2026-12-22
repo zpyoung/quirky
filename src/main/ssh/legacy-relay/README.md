@@ -11,8 +11,7 @@ nobody is prompted.
 
 - The host converts to quirkyd even while relay terminals run. Converting stops nothing; the
   journal records those leases as `bridgedPtyIds`.
-- The bridge runs each of this target's relays' own `relay.js --connect` (POSIX sockets and
-  Windows pipes) and takes the terminal-owner role, never from a client still attached. It never
+- The bridge runs each of this target's relays' own `relay.js --connect` (POSIX sockets) and takes the terminal-owner role, never from a client still attached. It never
   deploys, starts, stops or deletes a relay.
 - Leased panes the relay lists reattach in their old tabs through
   `renderer/.../legacy-relay-bridge-transport.ts`.

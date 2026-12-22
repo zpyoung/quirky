@@ -8,8 +8,6 @@ export type RendererRecoveryPromptFailure = RecoveryExhaustionCause
 export type RendererRecoveryPromptDeps = {
   recentRecoveryCount: number
   failure?: RendererRecoveryPromptFailure
-  /** Shown with failure 'low-commit'. */
-  availableCommitMB?: number
   isQuitting: () => boolean
   /** Re-checks spawn headroom so a launch-failed prompt can name the process limit. */
   probeLaunchCapacity?: () => Promise<RendererLaunchProbeResult>
@@ -23,7 +21,6 @@ export async function presentRendererRecoveryPrompt(
 ): Promise<void> {
   const stalled = deps.failure === 'reload-stalled'
   const launchFailed = deps.failure === 'launch-failed'
-  const lowCommit = deps.failure === 'low-commit'
   if (deps.isQuitting()) {
     return
   }
@@ -40,9 +37,7 @@ export async function presentRendererRecoveryPrompt(
   ]
   const content = launchFailed
     ? describeLaunchFailure(deps.recentRecoveryCount, launchProbe)
-    : lowCommit
-      ? describeLowCommit(deps.availableCommitMB ?? 0)
-      : describeRendererCrash(stalled, deps.recentRecoveryCount)
+    : describeRendererCrash(stalled, deps.recentRecoveryCount)
   const { response } = await deps.showMessageBox({
     type: 'error',
     buttons,
@@ -60,22 +55,6 @@ export async function presentRendererRecoveryPrompt(
 }
 
 type PromptContent = { message: string; detail: string }
-
-function describeLowCommit(availableMB: number): PromptContent {
-  const recoveryDetail = translateMain(
-    'rendererRecovery.lowCommitDetail',
-    'Windows has only {{availableMB}} MB of memory left for apps, so the window ran out of memory again after reloading.',
-    { availableMB }
-  )
-  const advice = translateMain(
-    'rendererRecovery.lowCommitAdvice',
-    'Free memory by closing unused apps or Quirky workspaces, or increase the Windows page file size, then click Reload.'
-  )
-  return {
-    message: translateMain('rendererRecovery.lowCommitMessage', 'Windows is out of memory.'),
-    detail: `${recoveryDetail}\n\n${advice}`
-  }
-}
 
 function describeLaunchFailure(
   attempts: number,

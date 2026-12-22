@@ -101,7 +101,8 @@ export function mobileNativeChatComposerPlaceholder(
   lockReason: MobileNativeChatInputLockReason | null,
   /** While stopping: whether a message sent now is queued, or sent for the host to hold. */
   afterStop?: 'queue' | 'send',
-  agent?: string | null
+  agent?: string | null,
+  pluginName?: string | null
 ): string {
   if (lockReason === 'disconnected') {
     return 'Reconnecting…'
@@ -114,6 +115,6 @@ export function mobileNativeChatComposerPlaceholder(
       ? NATIVE_CHAT_TURN_STATUS_COPY.queueAfterStop
       : NATIVE_CHAT_TURN_STATUS_COPY.sendAfterStop
   }
-  const name = agent ? tuiAgentDisplayName(agent) : null
+  const name = pluginName ?? (agent ? tuiAgentDisplayName(agent) : null)
   return name ? `Message ${name}` : 'Message, @files, /commands'
 }

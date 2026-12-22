@@ -6,8 +6,6 @@ const BLANKS = /[^\S\r\n]+/y
 const WORD_PIECE = /[^\s&|;"'<>]+|[<>]&|&>|[<>]/y
 const SEPARATOR = /&&|\|\||[&|;]|\r\n|\r|\n/y
 const LINE_BREAKS = new Set(['\r\n', '\r', '\n'])
-// POSIX `\`, PowerShell `` ` `` and cmd `^` before a line break continue the command.
-const CONTINUATION_MARKS = new Set(['\\', '`', '^'])
 
 type ShellToken = { word: string; continuesLine: boolean } | { separator: string }
 
@@ -57,7 +55,7 @@ function* shellTokens(text: string): Generator<ShellToken> {
       if (WORD_PIECE.test(text)) {
         pieces.push(text.slice(index, WORD_PIECE.lastIndex))
         index = WORD_PIECE.lastIndex
-        continuesLine = CONTINUATION_MARKS.has(text[index - 1]!)
+        continuesLine = text[index - 1] === '\\'
       } else if (quote === '"' || quote === "'") {
         const close = index < unclosedFrom[quote] ? closingQuote(text, index) : -1
         if (close === -1) {
@@ -102,21 +100,10 @@ export function commandName(word: string): string {
 }
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
-const LAUNCHERS = new Set([
-  'env',
-  'exec',
-  'command',
-  'sudo',
-  'nohup',
-  'time',
-  'npx',
-  'bunx',
-  'wsl',
-  'wsl.exe'
-])
+const LAUNCHERS = new Set(['env', 'exec', 'command', 'sudo', 'nohup', 'time', 'npx', 'bunx'])
 
 /** The index of the program a command runs: its first word past `VAR=x` prefixes and launchers
- *  (`env`, `exec`, `command`, `sudo`, `nohup`, `time`, `npx`, `bunx`, `pnpm dlx`, `wsl --`) with their
+ *  (`env`, `exec`, `command`, `sudo`, `nohup`, `time`, `npx`, `bunx`, `pnpm dlx`) with their
  *  options; -1 if none. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launched = false

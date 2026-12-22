@@ -267,7 +267,6 @@ export function resetFilesystemIpcMocks(): void {
     }
   ])
   trashItemMock.mockResolvedValue(undefined)
-  // Default: not a WSL UNC path, so deletePath falls through to shell.trashItem.
   showSaveDialogMock.mockResolvedValue({ canceled: true })
   showOpenDialogMock.mockResolvedValue({ canceled: true, filePaths: [] })
   fromWebContentsMock.mockReturnValue(null)

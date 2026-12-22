@@ -1,5 +1,5 @@
 import { OMP_DRAFT_LAUNCH_PREFIX } from './omp-draft-launch'
-import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
+import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 
 export const QUIRKY_OMP_FRESH_CONFIG_ENV = 'QUIRKY_OMP_FRESH_CONFIG'
 export const OMP_FRESH_CONFIG_FILENAME = 'fresh-session.yml'
@@ -26,8 +26,8 @@ const SWITCH_FLAGS = new Set(['--no-extensions', '--no-skills', '--no-prompt-tem
 const CMD_FRESH_CONFIG_FOR = 'for %! in (.) do @'
 
 /** Apply fresh intent to one launch command, never the saved resume configuration. */
-export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, suffix = ''): string {
-  const parsed = tokenizeStartupCommand(command, shell)
+export function withFreshOmpLaunch(command: string, suffix = ''): string {
+  const parsed = tokenizeStartupCommand(command)
   if (!parsed.ok || parsed.spans.some((span) => span.divergesFromShell)) {
     return command + suffix
   }
@@ -48,25 +48,10 @@ export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, su
       return command + suffix
     }
   }
-  const path =
-    shell === 'cmd'
-      ? `"%~$${QUIRKY_OMP_FRESH_CONFIG_ENV}:!"`
-      : shell === 'powershell'
-        ? `"$env:${QUIRKY_OMP_FRESH_CONFIG_ENV}"`
-        : `"$${QUIRKY_OMP_FRESH_CONFIG_ENV}"`
+  const path = `"$${QUIRKY_OMP_FRESH_CONFIG_ENV}"`
   const launch = `${command} --config ${path}${suffix}`
   const error =
     'Quirky: fresh OMP settings are unavailable on this host. Restart the terminal after updating Quirky.'
-  if (shell === 'powershell') {
-    return `if (${path} -and (Test-Path -LiteralPath ${path} -PathType Leaf)) { ${launch} } else { $global:LASTEXITCODE = 1; Write-Error '${error}' }`
-  }
-  if (shell === 'cmd') {
-    // Why %~$NAME:! over %NAME%: it reads the variable by name (path if it exists, else empty), so
-    // the guard also works when the line arrived inside another variable, where %NAME% stays
-    // literal. `%!` is substituted across the whole body, so only `%!` or `%~…!` text changes:
-    // the quoter writes a prompt's `!` as `^!` in quotes; a raw OMP command override could form it.
-    return `${CMD_FRESH_CONFIG_FOR}if exist ${path} (if not exist "${path.slice(1, -1)}\\*" (${launch}) else (echo ${error} 1>&2 & verify invalid 2>nul)) else (echo ${error} 1>&2 & verify invalid 2>nul)`
-  }
   const available = `printenv ${QUIRKY_OMP_FRESH_CONFIG_ENV} >/dev/null && test -f ${path}`
   // && is supported by bash, zsh, and fish; invoking directly preserves shell aliases/functions.
   return `${available} || printf '%s\\n' '${error}' >&2; ${available} && ${launch}`

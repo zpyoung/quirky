@@ -42,19 +42,7 @@ it.each(['/native/repo\\root', '/ssh/repo\\root'])(
   }
 )
 
-it.each(['C:\\repo', '\\\\server\\share\\repo'])(
-  'preserves Windows separator compatibility under %s',
-  (root) => {
-    expect(joinWorktreeRelativePath(root, normalizeRuntimeRelativePath('a\\b.txt', root))).toBe(
-      `${root}\\a\\b.txt`
-    )
-    expect(
-      normalizeQuickOpenRgLine(`${root}\\a\\b.txt`, { kind: 'absolute', rootPath: root })
-    ).toBe('a/b.txt')
-  }
-)
-
-describe.skipIf(process.platform === 'win32')('real POSIX filename collision', () => {
+describe.skipIf(false)('real POSIX filename collision', () => {
   it('opens both literal-backslash and nested files without changing identity', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'quirky-rg-path-'))
     const root = join(parent, 'repo\\root')

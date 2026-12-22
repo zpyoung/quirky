@@ -17,11 +17,7 @@ import {
   spawnedPtyEnv,
   store
 } from '../quirky-runtime-test-fixtures.spec'
-import {
-  buildJcodeRuntimeDir,
-  JCODE_RUNTIME_DIR_ENV_KEY,
-  shouldInjectJcodeRuntimeDir
-} from '../../../shared/jcode-runtime-dir'
+import { buildJcodeRuntimeDir, JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/jcode-runtime-dir'
 
 describe('QuirkyRuntimeService', () => {
   it('creates visible terminal sessions without asking the renderer to focus a tab', async () => {
@@ -85,13 +81,9 @@ describe('QuirkyRuntimeService', () => {
     expect(spawnedEnv.QUIRKY_AGENT_LAUNCH_TOKEN).toMatch(UUID_RE)
     // Why: the runtime spawn path must stamp the per-pane jcode runtime dir
     // exactly like the renderer pty:spawn path (unix platforms only).
-    if (shouldInjectJcodeRuntimeDir(process.platform)) {
-      expect(spawnedEnv[JCODE_RUNTIME_DIR_ENV_KEY]).toBe(
-        buildJcodeRuntimeDir(spawnedEnv.QUIRKY_PANE_KEY)
-      )
-    } else {
-      expect(spawnedEnv[JCODE_RUNTIME_DIR_ENV_KEY]).toBeUndefined()
-    }
+    expect(spawnedEnv[JCODE_RUNTIME_DIR_ENV_KEY]).toBe(
+      buildJcodeRuntimeDir(spawnedEnv.QUIRKY_PANE_KEY)
+    )
     expect(revealTerminalSession).toHaveBeenCalledWith(TEST_WORKTREE_ID, {
       ptyId: 'pty-bg',
       title: 'worker',
@@ -106,37 +98,6 @@ describe('QuirkyRuntimeService', () => {
     })
   })
 
-  it('asks the pty controller for the requested shell instead of a startup command', async () => {
-    const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    try {
-      const spawn = vi.fn().mockResolvedValue({ id: 'pty-shell' })
-      const runtime = new QuirkyRuntimeService(store)
-      runtime.setPtyController({
-        spawn,
-        write: () => true,
-        kill: () => true,
-        getForegroundProcess: async () => null
-      })
-      runtime.attachWindow(1)
-      runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
-
-      await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, {
-        shellOverride: 'cmd.exe',
-        title: 'win shell'
-      })
-
-      // The defect this pins: a caller asking for cmd could only pass it as `command`, which the
-      // provider types into whatever shell it spawned — so the pty stayed the default shell and
-      // leaving cmd dropped the handle back onto a prompt the caller never asked for.
-      expect(spawn).toHaveBeenCalledWith(
-        expect.objectContaining({ shellOverride: 'cmd.exe', command: undefined })
-      )
-    } finally {
-      Object.defineProperty(process, 'platform', hostPlatform)
-    }
-  })
-
   it('refuses a requested shell the execution host cannot apply instead of spawning its default', async () => {
     const spawn = vi.fn().mockResolvedValue({ id: 'pty-unreachable-shell' })
     const runtime = new QuirkyRuntimeService(store)
@@ -149,61 +110,10 @@ describe('QuirkyRuntimeService', () => {
     runtime.attachWindow(1)
     runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
 
-    // Host platform here is POSIX, which has no Windows shell to pick.
     await expect(
       runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, { shellOverride: 'cmd.exe' })
     ).rejects.toThrow(/--shell cmd\.exe names a Windows shell/)
     expect(spawn).not.toHaveBeenCalled()
-  })
-
-  it('quotes the agent startup command for the requested shell, not the host default', async () => {
-    const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    try {
-      const spawn = vi.fn().mockResolvedValue({ id: 'pty-shell-quoting' })
-      const runtime = new QuirkyRuntimeService({
-        ...store,
-        getSettings: () => ({
-          ...store.getSettings(),
-          disabledTuiAgents: [],
-          terminalWindowsShell: 'powershell.exe',
-          agentCmdOverrides: {},
-          agentDefaultArgs: { claude: '--dangerously-skip-permissions' },
-          agentDefaultEnv: {}
-        })
-      })
-      runtime.setPtyController({
-        spawn,
-        write: () => true,
-        kill: () => true,
-        getForegroundProcess: async () => null
-      })
-      runtime.attachWindow(1)
-      runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
-
-      await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, { command: 'claude' })
-      await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, {
-        command: 'claude',
-        shellOverride: 'cmd.exe'
-      })
-
-      // The setting alone still quotes for PowerShell; the requested shell is the one that will
-      // read the command, so it owns the quoting family. PowerShell quoting typed into cmd is a
-      // syntax error at the prompt.
-      expect(spawn).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({ command: "claude '--dangerously-skip-permissions'" })
-      )
-      expect(spawn).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          shellOverride: 'cmd.exe',
-          command: 'claude "--dangerously-skip-permissions"'
-        })
-      )
-    } finally {
-      Object.defineProperty(process, 'platform', hostPlatform)
-    }
   })
 
   it('refuses a requested shell with no workspace instead of creating a default-shell tab', async () => {
@@ -372,8 +282,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: controllerHandle,
           title: 'Coordinator',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ])
     runtime.setPtyController({
@@ -491,7 +400,6 @@ describe('QuirkyRuntimeService', () => {
         worktreeId: string
         cwd: string
         title: string
-        wslDistro: null
       }[]
     >()
     const newInventory =
@@ -540,8 +448,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle: 'term_new_process',
         worktreeId: TEST_WORKTREE_ID,
         cwd: TEST_WORKTREE_PATH,
-        title: 'Replacement',
-        wslDistro: null
+        title: 'Replacement'
       }
     ])
     await expect(currentRefresh).resolves.not.toBeNull()
@@ -552,8 +459,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle: 'term_old_process',
         worktreeId: TEST_WORKTREE_ID,
         cwd: TEST_WORKTREE_PATH,
-        title: 'Retained coordinator',
-        wslDistro: null
+        title: 'Retained coordinator'
       }
     ])
     await expect(staleRefresh).resolves.toBeNull()
@@ -584,8 +490,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_moved',
           title: 'Moved',
           cwd: '/tmp/worktree-b',
-          worktreeId: secondWorktreeId,
-          wslDistro: null
+          worktreeId: secondWorktreeId
         },
         {
           id: 'pty-second',
@@ -593,8 +498,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_second',
           title: 'Second',
           cwd: '/tmp/worktree-b',
-          worktreeId: secondWorktreeId,
-          wslDistro: null
+          worktreeId: secondWorktreeId
         }
       ]
     })

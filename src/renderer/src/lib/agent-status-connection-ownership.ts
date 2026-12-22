@@ -59,7 +59,7 @@ export function resolveAgentStatusConnectionRouting(args: {
   }
 
   // Why: app-wide SSH and remote-runtime PTY IDs are namespaced; a remaining
-  // concrete PTY is authoritative local/WSL ownership, never an SSH guess.
+  // concrete PTY is authoritative local ownership, never an SSH guess.
   if (typeof expectedConnectionId === 'string') {
     return undefined
   }

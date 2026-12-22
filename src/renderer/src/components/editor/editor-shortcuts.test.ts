@@ -74,8 +74,7 @@ afterEach(() => {
 describe('installEditorFindShortcut', () => {
   it.each([
     { label: 'macOS', platform: 'darwin' as const, modifier: { metaKey: true } },
-    { label: 'Linux', platform: 'linux' as const, modifier: { ctrlKey: true } },
-    { label: 'Windows', platform: 'win32' as const, modifier: { ctrlKey: true } }
+    { label: 'Linux', platform: 'linux' as const, modifier: { ctrlKey: true } }
   ])('matches logical f on physical KeyU for $label', ({ platform, modifier }) => {
     shortcutState.platform = platform
     const fixture = createShortcutFixture()

@@ -179,7 +179,7 @@ function TerminalContextMenuItems({
   canCopyAgentSessionId,
   onCopyAgentSessionId
 }: TerminalContextMenuProps): React.JSX.Element {
-  // Why: one primary binding prevents Windows/Linux shortcut labels from forcing row wraps.
+  // Why: one primary binding prevents Linux shortcut labels from forcing row wraps.
   const shortcuts = useMemo(
     () => ({
       copy: formatPrimaryShortcutLabel('terminal.copySelection', keybindings),

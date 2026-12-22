@@ -1,10 +1,6 @@
 import { getUpdateInstallBlockGuidance } from './update-install-block-guidance'
 import type { UpdateStatus } from '../../../../../shared/update-status-types'
 import type { UpdateErrorCardModel } from '../../UpdateErrorCardContent'
-import {
-  isWindowsSignatureCheckUnavailableFailure,
-  isWindowsSignatureMismatchFailure
-} from '../../../../../shared/updater-windows-signature-check'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/release-channel'
 import { translate } from '@/i18n/i18n'
 import { isHttp2ProtocolError } from './update-card-visibility'
@@ -116,34 +112,6 @@ export function buildUpdateCardErrorModel({
         pendingLabel: 'Restarting...',
         isPending: compatibilityRelaunching,
         onClick: onEnableHttp1Compatibility
-      }
-    }
-  }
-  if (isWindowsSignatureMismatchFailure(status.message)) {
-    return {
-      variant: 'security',
-      title: translate('auto.components.UpdateCard.5b309b19f3', "Update Wasn't Installed"),
-      summary: translate(
-        'auto.components.UpdateCard.092f09fc14',
-        "The installer's publisher doesn't match Quirky, so we stopped the update. Don't install this download; check official releases for a corrected version."
-      ),
-      detail: status.message,
-      releaseUrl: getReleaseNotesUrlForVersion(null),
-      manualLabel: translate('auto.components.UpdateCard.c9ff9b9ec2', 'Check official releases')
-    }
-  }
-  if (isWindowsSignatureCheckUnavailableFailure(status.message)) {
-    return {
-      title: translate('auto.components.UpdateCard.e944c2de43', 'Update Verification Blocked'),
-      summary: translate(
-        'auto.components.UpdateCard.a05992a26b',
-        "The signature check couldn't run — usually because antivirus software blocked it. Retry the download, or get the installer from our official releases."
-      ),
-      detail: status.message,
-      releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
-      primaryAction: {
-        label: translate('auto.components.UpdateCard.48565a32bc', 'Retry Download'),
-        onClick: onRetryDownload
       }
     }
   }

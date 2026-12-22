@@ -22,7 +22,7 @@ type ResolveGitHubPrStartPointArgs = {
   isCrossRepository?: boolean
   issueSourcePreference?: IssueSourcePreference
   connectionId?: string | null
-  localGitOptions?: { wslDistro?: string; ghAccount?: GhAccountBinding }
+  localGitOptions?: { ghAccount?: GhAccountBinding }
   gitExec: GitExec
   fetchRemoteTrackingRef: (remote: string, branch: string) => Promise<void>
   // Why: returns the durable local ref the fetch wrote so resolve can rev-parse

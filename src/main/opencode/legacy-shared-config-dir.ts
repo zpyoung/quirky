@@ -27,7 +27,7 @@ export function isOpenCodeLegacySharedConfigDir(
 
 function normalizeConfigPath(path: string): string {
   const resolved = resolve(path)
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+  return resolved
 }
 
 export const OPENCODE_CONFIG_DIR_ENV_KEYS = [

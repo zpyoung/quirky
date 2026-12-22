@@ -1,11 +1,6 @@
 import { spawnProcess } from '@quirky/process-host'
 import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
-import {
-  buildWindowsHostInteractiveLoginSpawn,
-  type WindowsHostInteractiveLoginSpawn
-} from '../../shared/windows-interactive-login-spawn'
 import { resolveClaudeCommand } from '../codex-cli/command'
-import { buildWindowsCommandInvocation } from './windows-command-invocation'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
@@ -13,9 +8,7 @@ const CLAUDE_AUTH_DENIED_PATTERN =
   /\baccess_denied\b|authorization (?:request )?(?:was )?denied|sign-?in (?:was )?denied|login (?:was )?denied/i
 
 export type ClaudeCommandConfig = {
-  windowsPath: string
-  linuxPath: string | null
-  wslDistro: string | null
+  configDir: string
 }
 
 export type ClaudeCommandOptions = {
@@ -28,49 +21,28 @@ export type ClaudeCommandOptions = {
 
 export function runClaudeCommandProcess(
   args: string[],
-  configDir: ClaudeCommandConfig,
+  config: ClaudeCommandConfig,
   timeoutMs: number,
   options?: ClaudeCommandOptions
 ): Promise<string> {
   return new Promise((resolvePromise, rejectPromise) => {
-    const isWindowsHostInteractiveLogin =
-      process.platform === 'win32' &&
-      configDir.linuxPath === null &&
-      configDir.wslDistro === null &&
-      args[0] === 'auth' &&
-      args[1] === 'login'
-    // Why lazy: the WSL branch runs `claude` inside the distro, so resolving a
-    // host binary there would be wasted filesystem probing for a path never used.
-    let cachedHostClaudeCommand: string | null = null
-    const hostClaudeCommand = (): string => (cachedHostClaudeCommand ??= resolveClaudeCommand())
-    // The native login needs its own visible console, so it runs behind a
-    // start /wait wrapper that relays the real login PID back for termination.
-    const interactiveLogin = isWindowsHostInteractiveLogin
-      ? buildWindowsHostInteractiveLoginSpawn(hostClaudeCommand(), args)
-      : null
-    const spawnConfig = resolveClaudeInvocation(
-      args,
-      configDir,
-      interactiveLogin,
-      hostClaudeCommand,
-      options?.browser
-    )
+    const claudeCommand = resolveClaudeCommand()
     const child = spawnProcess({
-      program: spawnConfig.command,
-      args: spawnConfig.args,
-      env: spawnConfig.env,
+      program: claudeCommand,
+      args,
+      env: withCliRuntimeOnPath(claudeCommand, {
+        ...process.env,
+        ...claudeConfigDirEnv(config.configDir, options?.browser)
+      }),
       // Why: Claude's browser auth can bind its callback lifetime to stdin.
       // Keeping stdin open prevents hidden managed-login runs from tearing down
       // the local callback server before the browser returns.
-      stdio: interactiveLogin
-        ? interactiveLogin.stdio
-        : [options?.keepStdinOpen ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-      detached: process.platform !== 'win32',
-      windowsVerbatimArguments: spawnConfig.windowsVerbatimArguments
+      stdio: [options?.keepStdinOpen ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      detached: true
     })
     const stdout = child.stdout
     const stderr = child.stderr
-    if (!interactiveLogin && (!stdout || !stderr)) {
+    if (!stdout || !stderr) {
       if (options?.keepStdinOpen) {
         child.stdin?.destroy()
       }
@@ -78,13 +50,7 @@ export function runClaudeCommandProcess(
       rejectPromise(new Error('Claude command failed to open output streams.'))
       return
     }
-    const completesOnExit =
-      process.platform === 'win32' &&
-      configDir.linuxPath === null &&
-      configDir.wslDistro === null &&
-      args[0] === 'auth' &&
-      args[1] === 'login'
-    const completionEvent = completesOnExit ? 'exit' : 'close'
+    const completionEvent = 'close'
     let settled = false
     let output = ''
     let timeout: ReturnType<typeof setTimeout> | null = null
@@ -115,13 +81,8 @@ export function runClaudeCommandProcess(
       child.off('error', onError)
       child.off(completionEvent, onDone)
       options?.signal?.removeEventListener('abort', onAbort)
-      interactiveLogin?.cleanup?.()
       if (options?.keepStdinOpen) {
         child.stdin?.destroy()
-      }
-      if (completesOnExit) {
-        stdout?.destroy()
-        stderr?.destroy()
       }
     }
     const settle = (callback: () => void): void => {
@@ -137,7 +98,7 @@ export function runClaudeCommandProcess(
         return
       }
       terminationPending = true
-      terminateClaudeProcess(child, interactiveLogin, afterKill)
+      terminateClaudeProcess(child, afterKill)
     }
     const appendOutput = (chunk: Buffer): void => {
       output = `${output}${chunk.toString()}`
@@ -200,53 +161,9 @@ export function runClaudeCommandProcess(
   })
 }
 
-type ClaudeSpawnConfig = {
-  command: string
-  args: string[]
-  env: NodeJS.ProcessEnv
-  windowsVerbatimArguments: boolean
-}
-
 // Why only this variable: account terminals set just CLAUDE_CONFIG_DIR, so Claude keys the login the same way.
 function claudeConfigDirEnv(configDir: string, browser: string | undefined): NodeJS.ProcessEnv {
   return browser
     ? { CLAUDE_CONFIG_DIR: configDir, BROWSER: browser }
     : { CLAUDE_CONFIG_DIR: configDir }
-}
-
-function resolveClaudeInvocation(
-  args: string[],
-  configDir: ClaudeCommandConfig,
-  interactiveLogin: WindowsHostInteractiveLoginSpawn | null,
-  hostClaudeCommand: () => string,
-  browser: string | undefined
-): ClaudeSpawnConfig {
-  const spawnConfig = interactiveLogin
-    ? {
-        command: interactiveLogin.command,
-        args: interactiveLogin.args,
-        env: withCliRuntimeOnPath(hostClaudeCommand(), {
-          ...process.env,
-          ...claudeConfigDirEnv(configDir.windowsPath, browser)
-        }),
-        windowsVerbatimArguments: false
-      }
-    : process.platform === 'win32'
-      ? {
-          ...buildWindowsCommandInvocation(hostClaudeCommand(), args),
-          env: withCliRuntimeOnPath(hostClaudeCommand(), {
-            ...process.env,
-            ...claudeConfigDirEnv(configDir.windowsPath, browser)
-          })
-        }
-      : {
-          command: hostClaudeCommand(),
-          args,
-          env: withCliRuntimeOnPath(hostClaudeCommand(), {
-            ...process.env,
-            ...claudeConfigDirEnv(configDir.windowsPath, browser)
-          }),
-          windowsVerbatimArguments: false
-        }
-  return spawnConfig
 }

@@ -75,14 +75,13 @@ describe('terminal copy shortcut', () => {
       altKey: false,
       shiftKey: false
     }
-    expect(resolveTerminalShortcutAction(chord, true, 'false', 0, false, keybindings)).toBeNull()
+    expect(resolveTerminalShortcutAction(chord, true, 'false', 0, keybindings)).toBeNull()
     expect(
       resolveTerminalShortcutAction(
         { ...chord, shiftKey: true, repeat: true },
         true,
         'false',
         0,
-        false,
         keybindings
       )
     ).toEqual({ type: 'copySelection' })

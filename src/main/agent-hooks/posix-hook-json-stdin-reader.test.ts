@@ -101,7 +101,7 @@ async function resolveDefaultPathPython(): Promise<boolean> {
   }
 }
 
-const hasPython = process.platform === 'win32' ? false : await resolveDefaultPathPython()
+const hasPython = await resolveDefaultPathPython()
 
 describe('POSIX hook JSON stdin reader shape', () => {
   // Why: the Python program is carried in a single-quoted shell assignment, so one
@@ -118,7 +118,7 @@ describe('POSIX hook JSON stdin reader shape', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('POSIX hook JSON stdin reader', () => {
+describe('POSIX hook JSON stdin reader', () => {
   // Why skipped rather than failed: without an interpreter the chain falls back to
   // `cat`, whose read-to-EOF genuinely cannot return while the writer holds the pipe.
   const itWithPython = it.skipIf(!hasPython)

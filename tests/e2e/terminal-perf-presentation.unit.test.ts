@@ -15,7 +15,7 @@ describe('terminal perf window presentation', () => {
     DISPLAY: ':99'
   }
 
-  it.each(['darwin', 'linux', 'win32'])('keeps ordinary %s runs hidden', (platform) => {
+  it.each(['darwin', 'linux'])('keeps ordinary %s runs hidden', (platform) => {
     expect(shouldPresentTerminalPerfWindow({}, platform)).toBe(false)
     expect(
       shouldPresentTerminalPerfWindow(
@@ -29,8 +29,8 @@ describe('terminal perf window presentation', () => {
     expect(shouldPresentTerminalPerfWindow(isolatedDisplay, 'linux')).toBe(true)
   })
 
-  it.each(['darwin', 'win32'])('rejects visible diagnostics on %s', (platform) => {
-    expect(() => shouldPresentTerminalPerfWindow(isolatedDisplay, platform)).toThrow('isolated')
+  it('rejects visible diagnostics on darwin', () => {
+    expect(() => shouldPresentTerminalPerfWindow(isolatedDisplay, 'darwin')).toThrow('isolated')
   })
 
   it.each([

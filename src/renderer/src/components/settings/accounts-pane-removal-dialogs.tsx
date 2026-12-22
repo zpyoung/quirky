@@ -12,25 +12,25 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
-import type { AccountsPaneSectionModel, RemoveAccountTarget } from './accounts-pane-types'
+import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function renderAccountsRemovalDialogs(
   model: AccountsPaneSectionModel,
-  removeCodexTarget: RemoveAccountTarget | null,
-  removeClaudeTarget: RemoveAccountTarget | null
+  removeCodexAccountId: string | null,
+  removeClaudeAccountId: string | null
 ): React.JSX.Element {
   const {
     runClaudeAccountAction,
     runCodexAccountAction,
-    setRemoveClaudeTarget,
-    setRemoveCodexTarget,
+    setRemoveClaudeAccountId,
+    setRemoveCodexAccountId,
     accountOwner
   } = model
   return (
     <>
       <Dialog
-        open={removeCodexTarget !== null}
-        onOpenChange={(open) => !open && setRemoveCodexTarget(null)}
+        open={removeCodexAccountId !== null}
+        onOpenChange={(open) => !open && setRemoveCodexAccountId(null)}
       >
         <DialogContent showCloseButton={false}>
           <DialogHeader>
@@ -48,21 +48,19 @@ export function renderAccountsRemovalDialogs(
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoveCodexTarget(null)}>
+            <Button variant="outline" onClick={() => setRemoveCodexAccountId(null)}>
               {translate('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
             </Button>
             <Button
               variant="destructive"
               onClick={() => {
-                const target = removeCodexTarget
-                if (!target) {
+                const accountId = removeCodexAccountId
+                if (!accountId) {
                   return
                 }
-                setRemoveCodexTarget(null)
-                void runCodexAccountAction(
-                  `remove:${target.id}`,
-                  () => removeCodexProviderAccount(accountOwner, target.id),
-                  target.runtime
+                setRemoveCodexAccountId(null)
+                void runCodexAccountAction(`remove:${accountId}`, () =>
+                  removeCodexProviderAccount(accountOwner, accountId)
                 )
               }}
             >
@@ -72,8 +70,8 @@ export function renderAccountsRemovalDialogs(
         </DialogContent>
       </Dialog>
       <Dialog
-        open={removeClaudeTarget !== null}
-        onOpenChange={(open) => !open && setRemoveClaudeTarget(null)}
+        open={removeClaudeAccountId !== null}
+        onOpenChange={(open) => !open && setRemoveClaudeAccountId(null)}
       >
         <DialogContent showCloseButton={false}>
           <DialogHeader>
@@ -91,21 +89,19 @@ export function renderAccountsRemovalDialogs(
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoveClaudeTarget(null)}>
+            <Button variant="outline" onClick={() => setRemoveClaudeAccountId(null)}>
               {translate('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
             </Button>
             <Button
               variant="destructive"
               onClick={() => {
-                const target = removeClaudeTarget
-                if (!target) {
+                const accountId = removeClaudeAccountId
+                if (!accountId) {
                   return
                 }
-                setRemoveClaudeTarget(null)
-                void runClaudeAccountAction(
-                  `remove:${target.id}`,
-                  () => removeClaudeProviderAccount(accountOwner, target.id),
-                  target.runtime
+                setRemoveClaudeAccountId(null)
+                void runClaudeAccountAction(`remove:${accountId}`, () =>
+                  removeClaudeProviderAccount(accountOwner, accountId)
                 )
               }}
             >

@@ -2,10 +2,9 @@
  * Per-runtime cache for `gh auth token --user` support (gh ≥ 2.40).
  *
  * Why: binding creation must not offer accounts when the execution host's gh
- * is too old; probe once per local/WSL runtime and recheck after fallbacks.
+ * is too old; probe once per execution host and recheck after fallbacks.
  */
 import { ghExecFileAsync } from '../git/runner'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import type { GhMultiAccountCapability } from '../../shared/github/auth-types'
 import {
   createGhLogicalLifetime,
@@ -14,7 +13,6 @@ import {
 
 export type GhCapabilityTarget = {
   cwd?: string
-  wslDistro?: string
 }
 
 const CAPABILITY_UNSUPPORTED_RETRY_MS = 30 * 60_000
@@ -35,20 +33,13 @@ const probesByExecutionHost = new Map<string, CapabilityProbe>()
 /** Bumped on invalidate so in-flight probes cannot commit stale results. */
 const generationByExecutionHost = new Map<string, number>()
 
-/** Infers the WSL distro from a UNC `cwd` so capability and token probes run on the same host they are cached under. */
 export function normalizeGhCapabilityTarget(target: GhCapabilityTarget = {}): GhCapabilityTarget {
-  const wslDistro =
-    target.wslDistro ?? (target.cwd ? parseWslUncPath(target.cwd)?.distro : undefined)
-  return {
-    ...(target.cwd ? { cwd: target.cwd } : {}),
-    ...(wslDistro ? { wslDistro } : {})
-  }
+  return target.cwd ? { cwd: target.cwd } : {}
 }
 
-/** Cache key isolating native, per-distro WSL, and SSH capability state from each other. */
-export function getGhExecutionHostKey(target: GhCapabilityTarget = {}): string {
-  const normalized = normalizeGhCapabilityTarget(target)
-  return normalized.wslDistro ? `wsl:${normalized.wslDistro}` : 'local'
+/** Cache key isolating each execution host's capability state. */
+export function getGhExecutionHostKey(): string {
+  return 'local'
 }
 
 function isNarrowMultiAccountUnsupported(error: unknown): boolean {
@@ -75,7 +66,6 @@ async function probeMultiAccountCapability(
       ['auth', 'token', '--help'],
       {
         cwd: normalized.cwd,
-        wslDistro: normalized.wslDistro,
         timeout: CAPABILITY_PROBE_TIMEOUT_MS,
         env: {
           ...process.env,
@@ -101,7 +91,7 @@ export async function getGhMultiAccountCapability(
   hooks?: GhCaptureLifetimeHooks
 ): Promise<GhMultiAccountCapability> {
   const normalized = normalizeGhCapabilityTarget(target)
-  const key = getGhExecutionHostKey(normalized)
+  const key = getGhExecutionHostKey()
   const cached = capabilityByExecutionHost.get(key)
   if (cached && nowMs < cached.retryAfterMs) {
     return cached.value
@@ -167,7 +157,7 @@ export function invalidateGhMultiAccountCapability(target?: GhCapabilityTarget):
     }
     return
   }
-  const key = getGhExecutionHostKey(target)
+  const key = getGhExecutionHostKey()
   capabilityByExecutionHost.delete(key)
   probesByExecutionHost.delete(key)
   generationByExecutionHost.set(key, (generationByExecutionHost.get(key) ?? 0) + 1)

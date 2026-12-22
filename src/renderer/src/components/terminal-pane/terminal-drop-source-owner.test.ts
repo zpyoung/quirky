@@ -17,9 +17,6 @@ vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.state } }))
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 vi.mock('@/lib/connection-context', () => ({ getConnectionId: () => null }))
 vi.mock('./terminal-drop-worktree-path', () => ({ resolveTerminalDropWorktreePath: () => '/repo' }))
-vi.mock('./terminal-drop-shell', () => ({
-  resolveTerminalDropTargetShell: () => ({ kind: 'posix' })
-}))
 vi.mock('./terminal-drop-path-writer', () => ({
   writeTerminalDropPathsToCapturedTarget: mocks.write
 }))

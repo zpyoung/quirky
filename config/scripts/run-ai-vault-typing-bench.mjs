@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 
-const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx'
+const npxCommand = 'npx'
 const knobByFlag = {
   '--iterations': 'QUIRKY_AI_VAULT_BENCH_ITERATIONS',
   '--sessions': 'QUIRKY_AI_VAULT_BENCH_SESSIONS',

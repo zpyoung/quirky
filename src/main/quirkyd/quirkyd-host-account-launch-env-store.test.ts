@@ -24,7 +24,6 @@ describe('quirkyd host account launch env store', () => {
   it('round-trips what the desktop pushed', () => {
     const dir = userData()
     const launchEnv = {
-      wslDistro: 'Ubuntu',
       claude: { CLAUDE_CONFIG_DIR: '/home/u/.quirky/claude/a' },
       terminal: { CODEX_HOME: '/home/u/.quirky/codex/b' }
     }
@@ -39,7 +38,7 @@ describe('quirkyd host account launch env store', () => {
     expect(readQuirkydHostAccountLaunchEnv(dir)).toBeNull()
     writeFileSync(
       join(dir, 'host-account-launch-env.json'),
-      JSON.stringify({ wslDistro: 'Ubuntu', claude: { PATH: '/evil' }, terminal: {} })
+      JSON.stringify({ claude: { PATH: '/evil' }, terminal: {} })
     )
     expect(readQuirkydHostAccountLaunchEnv(dir)).toBeNull()
   })

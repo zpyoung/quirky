@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from './server'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../shared/agent-status-types'
 import { selectFreshExplicitAgentStatus } from '../runtime/runtime-hook-agent-row-selection'
-import { wslHookRelayConnectionId } from '../../shared/wsl-hook-relay-contract'
 import { seedLegacyAgentStatusForTests } from '../../shared/agent-hook-listener/listener-state'
 
 const PANE_KEY = 'tab-handle:33333333-3333-4333-8333-333333333333'
@@ -121,35 +120,6 @@ describe('the terminal handle a status row is stamped with', () => {
       (server as unknown as { paneKeyByTerminalHandle: Map<string, string> })
         .paneKeyByTerminalHandle
     ).toEqual(new Map())
-  })
-
-  it('preserves a local WSL terminal join only for its exact relay distro', () => {
-    const server = new AgentHookServer()
-    const worktreeId = String.raw`repo::\\wsl.localhost\Ubuntu\home\user\repo`
-    ingest(server, { worktreeId })
-
-    server.ingestRemote(
-      {
-        paneKey: PANE_KEY,
-        tabId: 'tab-handle',
-        worktreeId,
-        providerSession: { key: 'session_id', id: 'wsl-session' },
-        payload: { state: 'working', prompt: 'ship it', agentType: 'codex' }
-      },
-      wslHookRelayConnectionId('Ubuntu')
-    )
-    expect(server.getStatusSnapshot()[0]).toMatchObject({ terminalHandle: HANDLE })
-
-    server.ingestRemote(
-      {
-        paneKey: PANE_KEY,
-        tabId: 'tab-handle',
-        worktreeId,
-        payload: { state: 'done', prompt: 'wrong distro', agentType: 'codex' }
-      },
-      wslHookRelayConnectionId('Debian')
-    )
-    expect(server.getStatusSnapshot()[0]).not.toHaveProperty('terminalHandle')
   })
 
   it('renews duplicate OSC evidence without publishing another semantic row', () => {

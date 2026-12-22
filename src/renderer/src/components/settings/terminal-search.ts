@@ -21,7 +21,7 @@ import {
   getTerminalRenderingSearchEntries,
   getTerminalTypographySearchEntries
 } from './terminal-typography-search'
-import { getTerminalRightClickToPasteSearchEntry } from './terminal-windows-search'
+import { getTerminalRightClickToPasteSearchEntry } from './terminal-right-click-paste-search'
 import {
   getManageSessionsSearchEntries,
   getTerminalWindowSearchEntries
@@ -92,78 +92,39 @@ export function getTerminalAppearanceSearchEntries(
     : getTerminalAppearanceSearchEntriesWithoutImports()
 }
 
-export function getTerminalPaneSearchEntries(platform: {
-  isWindows: boolean
-  isWindowsTerminalHost?: boolean
-  isMac: boolean
-}): SettingsSearchEntry[] {
-  const isWindowsTerminalHost = platform.isWindowsTerminalHost ?? platform.isWindows
+export function getTerminalPaneSearchEntries(platform: { isMac: boolean }): SettingsSearchEntry[] {
   // Why: the settings search index must mirror the visible controls. Keeping
   // platform-only controls out of other platforms' search results prevents
   // users from landing on an option the UI intentionally hides.
   return [
     ...getTerminalRenderingSearchEntries(),
     ...getTerminalPaneInteractionSearchEntries(),
-    ...(!isWindowsTerminalHost
-      ? [
-          {
-            title: translate(
-              'auto.components.settings.terminal.search.1733ccd3e9',
-              'Terminal shell'
-            ),
-            description: translate(
-              'auto.components.settings.terminal.search.3de504994c',
-              'Shell and arguments used for new local interactive terminal panes'
-            ),
-            keywords: [
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.ddd5efe113',
-                'shell'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.f66a7cf715',
-                'terminal'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.454df22a5e',
-                'fish'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.d26257a80d',
-                'zsh'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.bf09070e31',
-                'bash'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.7c3ede6f12',
-                'nushell'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.5304b12d5c',
-                'arguments'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.36ba1a1357',
-                'args'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.50ba80b6dd',
-                'login'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.d9e29543a1',
-                'wrapper'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.terminal.search.d31ed1ac1c',
-                'rcfile'
-              )
-            ]
-          }
-        ]
-      : []),
+    {
+      title: translate('auto.components.settings.terminal.search.1733ccd3e9', 'Terminal shell'),
+      description: translate(
+        'auto.components.settings.terminal.search.3de504994c',
+        'Shell and arguments used for new local interactive terminal panes'
+      ),
+      keywords: [
+        ...translateSearchKeyword('auto.components.settings.terminal.search.ddd5efe113', 'shell'),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.search.f66a7cf715',
+          'terminal'
+        ),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.454df22a5e', 'fish'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.d26257a80d', 'zsh'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.bf09070e31', 'bash'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.7c3ede6f12', 'nushell'),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.search.5304b12d5c',
+          'arguments'
+        ),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.36ba1a1357', 'args'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.50ba80b6dd', 'login'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.d9e29543a1', 'wrapper'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.d31ed1ac1c', 'rcfile')
+      ]
+    },
     ...getTerminalRightClickToPasteSearchEntry(),
     ...getManageSessionsSearchEntries(),
     ...getTerminalAdvancedSearchEntries(),

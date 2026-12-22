@@ -84,7 +84,7 @@ describe('ensureMacPressAndHoldDefault', () => {
   })
 
   describe('platform guard', () => {
-    for (const platform of ['win32', 'linux'] as const) {
+    for (const platform of ['linux'] as const) {
       it(`does nothing at all on ${platform}`, () => {
         const probe = vi.fn(() => 'unset' as const)
         const readRecord = vi.fn(() => null)

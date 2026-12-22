@@ -70,7 +70,7 @@ describe('CodexCredentialAbsenceGrace', () => {
   })
 
   it('keeps a permission-denied read inside the grace window before it turns durable', () => {
-    if (process.platform === 'win32' || process.getuid?.() === 0) {
+    if (process.getuid?.() === 0) {
       return
     }
     const grace = new CodexCredentialAbsenceGrace()

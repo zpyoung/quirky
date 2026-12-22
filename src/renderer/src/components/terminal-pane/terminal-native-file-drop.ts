@@ -3,7 +3,6 @@ import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { importExternalPathsToRuntime } from '@/runtime/runtime-file-import-client'
 import { translate } from '@/i18n/i18n'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
 import type { PtyTransport } from './pty-transport-types'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 import {
@@ -17,23 +16,16 @@ import {
   type captureTerminalDropTarget,
   getCurrentTerminalDropTransport
 } from './terminal-drop-target'
-import {
-  getTerminalTargetShellForWorktreePath,
-  isTerminalDropWindowsPathLike,
-  resolveTerminalDropTargetShell
-} from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
 import { joinRuntimeTerminalDropDir } from './terminal-drop-worktree-path'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
-import { toLocalWslDropPath } from './terminal-drop-local-wsl'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 
 export async function deliverNativeTerminalFileDrop(
   args: NativeDropFlowArgs & {
     owner: ReturnType<typeof captureTerminalDropTransportOwner>
     worktreeId: string
-    localWslDrop: boolean
   }
 ): Promise<void> {
   const {
@@ -45,8 +37,7 @@ export async function deliverNativeTerminalFileDrop(
     dataPaths,
     dropTarget,
     owner,
-    worktreePath,
-    localWslDrop
+    worktreePath
   } = args
   if (owner?.runtimeEnvironmentId) {
     await uploadRuntimeDropPaths({
@@ -74,24 +65,17 @@ export async function deliverNativeTerminalFileDrop(
     )
     return
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: null,
-    worktreePath,
-    connectionId
-  })
   const isRemote = connectionId !== null
 
   if (!isRemote) {
     await pasteLocalDropPaths({
       dataPaths,
       dropTarget,
-      localWslDrop,
       manager,
       paneTransports,
       pane,
       assertCurrent: owner?.assertCurrent,
       tabId,
-      targetShell: localWslDrop ? 'posix' : targetShell,
       worktreePath
     })
     return
@@ -106,7 +90,6 @@ export async function deliverNativeTerminalFileDrop(
     paneTransports,
     pane,
     tabId,
-    targetShell,
     worktreePath
   })
 }
@@ -131,7 +114,6 @@ async function uploadRuntimeDropPaths(
     worktreeId: string
   }
 ): Promise<void> {
-  const targetShell = getTerminalTargetShellForWorktreePath(args.worktreePath)
   const destinationDir = joinRuntimeTerminalDropDir(args.worktreePath)
   const pending = toast.loading(
     translate(
@@ -157,12 +139,8 @@ async function uploadRuntimeDropPaths(
       { assertCurrent: args.assertCurrent, nameExtensionlessImages: true }
     )
     const imported = results.filter((result) => result.status === 'imported')
-    const importedPaths = imported.map((result) =>
-      isTerminalDropWindowsPathLike(args.worktreePath)
-        ? result.destPath.replace(/\//g, '\\')
-        : result.destPath
-    )
-    await pasteResolvedDropPaths({ ...args, paths: importedPaths, uploaded: true, targetShell })
+    const importedPaths = imported.map((result) => result.destPath)
+    await pasteResolvedDropPaths({ ...args, paths: importedPaths, uploaded: true })
     reportTerminalDropUploadSkipsAndFailures(
       results.filter((result) => result.status === 'skipped'),
       results.filter((result) => result.status === 'failed')
@@ -174,37 +152,18 @@ async function uploadRuntimeDropPaths(
   }
 }
 
-async function pasteLocalDropPaths(
-  args: NativeDropFlowArgs & { localWslDrop: boolean; targetShell: 'posix' | 'windows' }
-): Promise<void> {
-  // Why: local WSL worktrees run POSIX shells despite a Windows host, so
-  // dropped paths must use the distro-aware resolver before terminal paste.
-  if (isWslUncPath(args.worktreePath)) {
-    try {
-      const { resolvedPaths, skipped, failed } = await window.api.fs.resolveDroppedPathsForAgent({
-        paths: args.dataPaths,
-        worktreePath: args.worktreePath
-      })
-      await pasteResolvedDropPaths({ ...args, paths: resolvedPaths, targetShell: 'posix' })
-      reportTerminalDropUploadSkipsAndFailures(skipped, failed)
-    } catch (err) {
-      toast.error(extractIpcErrorMessage(err, 'Failed to resolve dropped files.'))
-    }
-    return
-  }
-
-  // Why: non-WSL local drops stay reference-in-place. Trailing space
+async function pasteLocalDropPaths(args: NativeDropFlowArgs): Promise<void> {
+  // Why: local drops stay reference-in-place. Trailing space
   // separates multiple paths, matching standard drag-and-drop UX.
   await pasteResolvedDropPaths({
     ...args,
-    paths: args.localWslDrop ? args.dataPaths.map(toLocalWslDropPath) : args.dataPaths,
-    targetShell: args.targetShell,
-    previewPaths: args.localWslDrop ? [] : args.dataPaths
+    paths: args.dataPaths,
+    previewPaths: args.dataPaths
   })
 }
 
 async function uploadRemoteDropPaths(
-  args: NativeDropFlowArgs & { connectionId: string; targetShell: 'posix' | 'windows' }
+  args: NativeDropFlowArgs & { connectionId: string }
 ): Promise<void> {
   const pending = toast.loading(
     translate(
@@ -225,8 +184,7 @@ async function uploadRemoteDropPaths(
     await pasteResolvedDropPaths({
       ...args,
       paths: resolvedPaths,
-      uploaded: true,
-      targetShell: args.targetShell
+      uploaded: true
     })
     reportTerminalDropUploadSkipsAndFailures(skipped, failed)
   } catch (err) {
@@ -241,7 +199,6 @@ async function pasteResolvedDropPaths(
     paths: string[]
     uploaded?: boolean
     previewPaths?: readonly string[]
-    targetShell: 'posix' | 'windows'
   }
 ): Promise<void> {
   args.assertCurrent?.()
@@ -257,8 +214,7 @@ async function pasteResolvedDropPaths(
     dropTarget: args.dropTarget,
     manager: args.manager,
     paneTransports: args.paneTransports,
-    paths: args.paths,
-    targetShell: args.targetShell
+    paths: args.paths
   })
   if (args.uploaded && writeResult.failureReason === 'target-stale') {
     const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.root ?? null

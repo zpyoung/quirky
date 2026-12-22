@@ -227,7 +227,8 @@
         "antigravityAccount": "계정",
         "antigravitySignInNeeded": "채팅에는 터미널 agy 계정과 별개인 Antigravity 로그인이 필요합니다.",
         "description": "채팅 선택기에 표시할 엔진입니다. 각 에이전트 자체 행이 여는 대상은 바뀌지 않습니다.",
-        "toggleLabel": "채팅에서 {{value0}} 제공"
+        "toggleLabel": "채팅에서 {{value0}} 제공",
+        "fromPlugin": "{{value0}} 플러그인 제공"
       },
       "newChatEngine": {
         "title": "새 채팅 시작 엔진",
@@ -535,9 +536,6 @@
   "tray": {
     "openQuirky": "Quirky 열기",
     "quit": "종료",
-    "minimizeNotice": {
-      "body": "Quirky가 시스템 트레이에서 계속 실행 중입니다"
-    },
     "activityWaiting": "Quirky - 활동 대기 중",
     "activityWaitingSuffix": "activity waiting"
   },
@@ -847,8 +845,6 @@
           "2dcd706774": "프로젝트가 다른 프로필에도 있습니다",
           "presenceProfileOverflow": "{{names}} 외 {{count}}개",
           "removeProjectFailed": "프로젝트를 삭제하지 못했습니다.",
-          "wslFilesystemBoundaryTitle": "이 프로젝트는 Windows 드라이브에 저장되어 있습니다.",
-          "wslFilesystemBoundaryDescription": "이 프로젝트의 Git은 WSL 파일 시스템 브리지를 통해 Windows 드라이브에 연결되는 {{distro}}에서 실행됩니다. git은 {{distro}}에 저장된 복사본에 비해 약 20배 느릴 것으로 예상됩니다.",
           "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
           "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 참여할 수 있습니다.",
           "pendingRemovalRefused": "오프라인 중에 삭제한 프로젝트를 서버가 유지했습니다",
@@ -1239,12 +1235,6 @@
             "unavailable": "Quirky가 지금 이 폴더를 확인할 수 없습니다. 런타임 또는 SSH 연결을 확인한 후 다시 시도하세요."
           }
         }
-      },
-      "projectSkillRuntime": {
-        "wslUnavailable": "이 스킬을 설치하려면 프로젝트 런타임에 WSL이 필요합니다.",
-        "distroRequired": "이 스킬을 설치하기 전에 프로젝트의 WSL 배포판을 선택하세요.",
-        "distroMissing": "선택한 WSL 배포판을 사용할 수 없습니다. 사용 가능한 배포판을 선택하거나 이 프로젝트를 Windows로 전환하세요.",
-        "wslDefault": "WSL 기본값"
       },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "임시 VM 워크트리 활성화 실패"
@@ -2729,11 +2719,6 @@
         "d5253b54af": "오류",
         "7ffc08506e": "확인",
         "522df222b9": "스피너",
-        "e944c2de43": "업데이트 확인이 차단됨",
-        "5b309b19f3": "업데이트가 설치되지 않음",
-        "092f09fc14": "설치 프로그램의 게시자가 Quirky와 일치하지 않아 업데이트를 중지했습니다. 이 다운로드를 설치하지 마세요. 수정된 버전은 공식 릴리스를 확인하세요.",
-        "c9ff9b9ec2": "공식 릴리스 확인",
-        "a05992a26b": "서명 확인을 실행할 수 없었습니다. 일반적으로 바이러스 백신 소프트웨어가 차단했기 때문입니다. 다운로드를 다시 시도하거나 공식 릴리스에서 설치 프로그램을 받으세요.",
         "5194358929": "세부 정보 숨기기",
         "8bc9e17d8f": "세부 정보 표시",
         "8cf17b10af": "로컬 빌드 오류",
@@ -2841,9 +2826,7 @@
             "8a7f6bf5dc": "복사하지 못했습니다.",
             "224c9d0ae8": "클립보드에 복사됨",
             "891a7d4616": "이 셸에 대해 설정되지 않음",
-            "fd17b3019f": "설정되지 않음(PowerShell, 영구)",
-            "ae43542893": "설정된 위치 찾기",
-            "df636f5886": "설정되어 있는지 확인하세요(PowerShell)."
+            "ae43542893": "설정된 위치 찾기"
           },
           "ProjectCell": {
             "4b5b871da8": "이 repo에는 라벨이 없습니다.",
@@ -3581,8 +3564,6 @@
             "ownerHostMismatch": "이 터미널의 저장된 세션은 다른 호스트 연결에 속해 있어 Quirky가 여기에서 다시 연결할 수 없습니다. 계속하려면 새 터미널을 여세요."
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "Git Bash 콘솔 한도에 도달했습니다",
-            "capacityDetail": "Git Bash가 128개 콘솔 한도에 도달했습니다. 사용하지 않는 Git Bash 터미널을 닫은 후 이 터미널을 다시 시작하세요.",
             "failedTitle": "터미널이 종료되었습니다",
             "failedDetail": "셸 프로세스가 종료 코드 {{code}}로 끝났습니다. 출력은 보존됩니다.",
             "close": "닫기",
@@ -3792,9 +3773,6 @@
             "title": "슬립 중 — 클릭하여 재개",
             "resume": "재개",
             "resumeAutomaticRestores": "자동 복원 재개"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "켜기"
           }
         }
       },
@@ -3918,10 +3896,7 @@
             "b426bb2615": "모바일 에뮬레이터로 이동",
             "4833fb2cbe": "새 브라우저 탭",
             "d364f3c8d4": "새로운 Terminal",
-            "7c1313d237": "새로운 Terminal:",
-            "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMD 프롬프트",
             "2148f65e04": "PowerShell",
             "ab589350e5": "{{value0}}에 대한 실행 명령을 작성할 수 없습니다.",
             "7a9b4af2af": "탭을 왼쪽으로 스크롤",
@@ -3969,8 +3944,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "Git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "Git"
             }
           },
           "tab": {
@@ -4185,7 +4159,6 @@
             "75ded02687": "계정 관리…",
             "ff0fbe9311": "활성",
             "7657e3db9c": "Codex 계정",
-            "38b5647724": "Codex 사용 런타임",
             "ba55303942": "Codex 세부정보 및 계정 전환 도구 열기",
             "4dff061aab": "·",
             "2483c60695": "···",
@@ -4195,10 +4168,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5h",
             "a79c64f87e": "Fable",
-            "c98ea88392": "다른 계정 없음",
             "9332ba8684": "다음으로 전환",
             "d450654fa2": "Claude 계정",
-            "11e2354daf": "Claude 사용 런타임",
             "3dd7ddfae1": "Claude 세부정보 및 계정 전환 도구 열기",
             "59c6e7b4e0": "보이는 세션은 지금 다시 시작됩니다. 나머지는 해당 작업 트리가 활성화될 때 다시 시작됩니다.",
             "c676918adc": "시스템 기본값",
@@ -6062,7 +6033,6 @@
           "pathLaunchFailedDetail": "이 컴퓨터에 구성된 편집기 명령을 확인하세요.",
           "pathNotFound": "파일 또는 폴더를 찾을 수 없습니다. 이동되었거나 삭제되었을 수 있습니다.",
           "pathInvalid": "경로가 유효한 로컬 경로가 아닙니다.",
-          "wsl": "WSL",
           "remoteEditorHint": "VS Code, Cursor, Zed만 SSH 호스트의 폴더를 열 수 있습니다."
         },
         "WorktreeTitleInlineRename": {
@@ -6213,9 +6183,7 @@
               "740e8d0d46": "서버 경로는 프로젝트 추가를 사용하세요",
               "e344666fb8": "서버 런타임 활성",
               "d0f8943f8b": "프로젝트 추가 흐름 준비",
-              "18d3cf40e9": "폴더 확인 중",
-              "wslFolder": "프로젝트를 추가하려면 WSL 폴더를 드롭하세요",
-              "wslFolderDescription": "\\\\wsl.localhost 아래의 폴더"
+              "18d3cf40e9": "폴더 확인 중"
             }
           }
         },
@@ -6256,9 +6224,7 @@
           "451a4638db": "폴더를 끌어서 프로젝트로 추가하세요.",
           "5ccb56c7be": "프로젝트 추가를 사용하여 서버 경로를 입력하세요.",
           "849ef13dc0": "서버 런타임에서는 로컬 폴더 드롭을 사용할 수 없습니다.",
-          "c0315153d1": "한 번에 폴더 하나만 드롭하세요.",
-          "windowsDriveOnWslHost": "Windows 드라이브의 폴더는 {{value0}}이(가) 아니라 이 컴퓨터에 남습니다.",
-          "windowsDriveOnWslHostDescription": "WSL의 Git은 Windows 드라이브에서 느립니다. 추가하려면 호스트를 이 컴퓨터로 전환하거나 \\\\wsl.localhost\\{{value0}}에서 폴더를 드롭하세요."
+          "c0315153d1": "한 번에 폴더 하나만 드롭하세요."
         },
         "workspace": {
           "status": {
@@ -6359,16 +6325,12 @@
           "terminalAria": "Linear agent 스킬 설치 terminal",
           "successTitle": "Linear 티켓 접근이 준비되었습니다",
           "successDescription": "이제 agents가 이 워크스페이스에서 연결된 Linear 티켓을 읽고 업데이트할 수 있습니다.",
-          "successDescriptionWsl": "이제 WSL agents가 이 워크스페이스에서 연결된 Linear 티켓을 사용할 수 있습니다.",
           "successDescriptionRemote": "이제 호스트 agents가 연결된 Linear 티켓을 사용할 수 있습니다. 원격 agent 환경에는 자체 설정이 여전히 필요할 수 있습니다.",
           "successStatus": "Linear 티켓 접근 준비됨",
           "done": "완료",
-          "wslCopy": "연결된 Linear 작업에서 WSL agent 인계를 위해 설치합니다.",
-          "wslLabel": "WSL 기본값",
           "toastMissingSkill": "Linear 스킬이 없습니다",
           "toastInstallSkillDescription": "Linear 스킬을 설치하여 agents가 Quirky CLI를 통해 Linear 작업을 읽고 편집할 수 있게 하세요.",
-          "toastRemoteDescription": "{{value0}} 원격 agent 환경에는 자체 설정이 필요할 수 있습니다.",
-          "toastWslDescription": "{{value0}} 이 설정은 선택한 WSL agent 런타임에서 실행됩니다."
+          "toastRemoteDescription": "{{value0}} 원격 agent 환경에는 자체 설정이 필요할 수 있습니다."
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "프로젝트에 연결하지 못했습니다.",
@@ -6398,11 +6360,7 @@
           "addRemoteHostTooltip": "로그인할 수 있는 시스템의 경우 SSH를 선택하고 Quirky 서버의 경우 원격 서버를 선택합니다.",
           "addSshHostDetail": "SSH를 통해 기존 머신을 사용합니다.",
           "addRemoteServerDetail": "다른 컴퓨터에서 실행 중인 Quirky와 페어링합니다.",
-          "addRemoteHostDetail": "SSH 호스트 또는 Quirky 서버",
-          "addWslHost": "WSL 배포판 추가",
-          "addWslHostDetail": "WSL 2 배포판 안에서 Quirky 서버를 실행합니다. 실험적.",
-          "addRemoteHostDetailWithWsl": "SSH 호스트, Quirky 서버 또는 WSL 배포판",
-          "turnOnWslHosts": "켜기"
+          "addRemoteHostDetail": "SSH 호스트 또는 Quirky 서버"
         },
         "sidebarHostOptions": {
           "3e102f111c": "모든 호스트",
@@ -6509,8 +6467,7 @@
           "3b7e4a1c96": "외부 워크트리 숨기기"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "SSH 연결에 실패했습니다.",
-          "wslConnectionFailed": "WSL 호스트를 시작하지 못했습니다."
+          "connectionFailed": "SSH 연결에 실패했습니다."
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "호스트 또는 SSH 구성 별칭이 필요합니다.",
@@ -6735,19 +6692,6 @@
           "add": "호스트 추가",
           "refresh": "새로고침"
         },
-        "wslHostRowStatus": {
-          "connecting": "시작 중",
-          "reconnecting": "다시 연결 중",
-          "distroStopped": "배포판 중지됨",
-          "unverifiable": "확인할 수 없음",
-          "idle": "유휴",
-          "failed": "시작 실패",
-          "kind": "WSL 배포판",
-          "turnedOff": "WSL 호스트는 설정 → 실험적에서 꺼져 있습니다",
-          "turnedOffShort": "설정 → 실험적에서 꺼짐",
-          "serverFilesMissing": "이 Quirky 빌드에서는 WSL 호스트를 실행할 수 없습니다(서버 파일 누락).",
-          "serverFilesMissingShort": "이 빌드에서는 WSL 호스트를 실행할 수 없음"
-        },
         "wslHostRemoval": {
           "partial": "호스트는 제거되었지만 배포판에서 아직 실행 중인 항목이 있습니다: {{value0}}"
         },
@@ -6885,14 +6829,6 @@
           "f921d32606": "Claude 계정이 업데이트되었습니다.",
           "5bf8764953": "Codex 계정 업데이트에 실패했습니다.",
           "9baf45d071": "이 기기",
-          "2358ac71d2": "WSL 기본값",
-          "ad47a33f72": "WSL 로드 중",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "계정 위치",
-          "0b4591ff93": "검사할 로컬 환경과 새로운 관리 Claude 및 Codex 계정이 추가되는 위치를 선택하세요.",
-          "0c67a2a1aa": "이 컴퓨터에서는 WSL을 사용할 수 없습니다.",
-          "2cd197025c": "{{value0}} 또는 WSL에서 공급자 계정을 검사하고 추가할지 선택합니다.",
-          "f54b4fbd71": "계정 위치",
           "9107406589": "Claude 계정을 로드할 수 없습니다.",
           "b8c2905c2b": "Codex 계정을 로드할 수 없습니다.",
           "fd62f37c24": "Codex는 이 {{value0}} 로그인이 오래되었다고 보고했습니다.",
@@ -6957,7 +6893,7 @@
           "codexConfigSyncBlankSource": "{{value0}}이(가) 비어 있어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화 폴더의 다운로드가 끝나는 동안에는 정상입니다.",
           "codexConfigSyncManagedHomeUnavailable": "현재 Quirky가 이 계정의 Codex 파일을 읽을 수 없어 설정이 동기화되지 않을 수 있습니다. 바이러스 백신이나 백업 도구가 파일을 잠시 잠근 경우가 많으며, 일반적으로 자동으로 해결됩니다.",
           "codexConfigSyncUnreadableSource": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요.",
-          "d5267cce63": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다.",
+          "d5267cce63": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 터미널 간에 공유됩니다.",
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
@@ -7091,8 +7027,6 @@
         "AppearancePane": {
           "3057983501": "할당되지 않음",
           "872af9556e": "시스템 트레이",
-          "2edf606c46": "닫을 때 트레이로 최소화",
-          "b707773a0d": "활성화하면 창을 닫아도 Quirky가 종료되지 않고 시스템 트레이에서 계속 실행됩니다.",
           "0cd9b8228f": "Dock 및 창 전환기에 표시된 앱 아이콘을 선택합니다.",
           "ca1590d42f": "앱 아이콘",
           "61d842eca0": "사이드바에 Quirky Mobile 바로가기를 표시합니다. 도구 상자에서는 계속 사용할 수 있습니다.",
@@ -7322,7 +7256,6 @@
           "8a9b784c60": "오래됨",
           "d363e5929b": "CLI 등록 확인 중…",
           "6f894ef9c2": "Finder에서 보기",
-          "cbe55e4d48": "탐색기에서 보기",
           "9fd4023db0": "파일 관리자에서 보기",
           "installFailureUnknownReason": "Quirky가 CLI 등록을 완료하지 못했고 이유를 보고하지 않았습니다.",
           "installFailureConflictRemedy": "{{value0}}이(가) 더 이상 필요하지 않다면 제거한 뒤 다시 등록하세요.",
@@ -7334,7 +7267,6 @@
           "0ed08febc5": "WSL 셸 명령을 등록하지 못했습니다.",
           "3728a94fb6": "WSL 셸 명령에 주의가 필요함",
           "775a4cfbb8": "WSL 셸 명령 등록을 사용할 수 없습니다.",
-          "c47127f222": "WSL 기본값",
           "0c9f3cf9da": "Quirky가 글로벌 agent 스킬을 확인하고 설치하는 위치를 선택합니다.",
           "f00d6aa9b5": "이 컴퓨터에서는 WSL을 사용할 수 없습니다.",
           "7c776ff9d8": "wsl",
@@ -9275,14 +9207,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "공유 채팅 컨텍스트를 유지하면서 Claude의 선택적 계정 전환.",
             "75682e1b62": "Claude 계정",
-            "e02c136ad0": "인증",
-            "9f70aa706c": "공급자",
-            "488a7e9206": "리눅스",
-            "0b4d948eb5": "wsl",
-            "bdbd1e668e": "Windows",
-            "593720c17f": "위치",
-            "b84a5b0c8a": "이 기기 또는 WSL에서 공급자 계정을 검사하고 추가할지 선택합니다.",
-            "d09fb5ca92": "계정 위치",
             "733f9e2a93": "MiniMax 사용량",
             "f8374c3151": "MiniMax 사용량 추적을 설정합니다. 해외 또는 중국 엔드포인트를 선택한 다음, 세션 쿠키를 붙여넣거나 두 호스트 모두에서 작동하는 API 키를 저장하세요.",
             "f4a8c2e1b7": "Grok(xAI) 사용량",
@@ -9346,13 +9270,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "설치됨",
-            "719f53350c": "경로",
-            "839e82c81f": "감지",
             "f622b8eb2a": "리눅스",
-            "d608654c03": "wsl",
-            "77c02fa3c3": "Windows",
-            "d2952dfd74": "위치",
             "96ba2373b6": "에이전트",
             "cbdd7f3b9e": "설치된 agents가 이 기기에서 감지되는지 아니면 WSL에서 감지되는지 선택합니다.",
             "ef804b7337": "Agent 위치",
@@ -9400,11 +9318,6 @@
             "a79d266f71": "세션",
             "afbf35be68": "안정적인 세션",
             "agentPermissions": "에이전트 권한",
-            "agentRuntime": "에이전트 런타임",
-            "agentRuntimeDescription": "기본적으로 Windows 또는 WSL에서 agents를 감지하고 시작할지 선택합니다.",
-            "runtime": "런타임",
-            "agentLocation": "에이전트 위치",
-            "installedAgentsWsl": "WSL에 설치된 에이전트",
             "permission": "허가",
             "permissions": "권한",
             "yolo": "욜로",
@@ -9539,8 +9452,6 @@
               "background": "배경",
               "tint": "색조"
             },
-            "9a115966d3": "닫을 때 트레이로 최소화",
-            "4d5b9427b5": "활성화하면 창을 닫아도 Quirky가 종료되지 않고 시스템 트레이에서 계속 실행됩니다.",
             "workspaceCardLayout": {
               "title": "워크스페이스 카드 레이아웃",
               "description": "워크스페이스 카드는 컴팩트 또는 상세 레이아웃을 사용할 수 있습니다.",
@@ -9575,10 +9486,6 @@
             "usagePercentageDisplayDescription": "공급자 한도를 사용한 비율 또는 남은 비율로 표시할지 선택합니다.",
             "tray": {
               "tray": "쟁반",
-              "system": "시스템 트레이",
-              "minimize": "최소화하다",
-              "close": "닫다",
-              "notification": "알림 영역",
               "background": "배경"
             },
             "cursor": {
@@ -10078,8 +9985,6 @@
             "4c95d08fa2": "워크스페이스 디렉터리",
             "161a86a9da": "고정된 탭을 닫기 전에 확인",
             "8e593f04fc": "고정된 탭을 닫기 전에 확인 대화상자를 표시합니다.",
-            "defaultProjectRuntime": "기본 프로젝트 런타임",
-            "defaultProjectRuntimeDescription": "로컬 Windows 프로젝트가 상속할 런타임을 선택합니다.",
             "d2d2d929c0": "리치 Markdown 맞춤법 검사",
             "4497e2e2bb": "리치 Markdown을 편집하는 동안 브라우저 맞춤법 밑줄과 제안을 표시합니다.",
             "e61157e926": "편집기 자동 줄 바꿈",
@@ -10105,12 +10010,6 @@
             "a51d23f4a1": "맞춤법 검사",
             "641358460a": "철자",
             "d755962089": "빨간색 밑줄",
-            "projectRuntime": "프로젝트 런타임",
-            "runtime": "런타임",
-            "windowsHost": "윈도우 호스트",
-            "wsl": "wsl",
-            "distro": "배포판",
-            "execution": "실행",
             "externalKeyword": "외부",
             "visibility": "표시 여부",
             "sidebar": "사이드바",
@@ -10585,7 +10484,6 @@
             "keepForkUpToDate": "포크를 최신 상태로 유지",
             "keepForkUpToDateDescription": "이 포크를 upstream에서 안전하게 fast-forward합니다.",
             "projectRuntime": "프로젝트 런타임",
-            "projectRuntimeDescription": "이 프로젝트를 Windows에서 실행할지 WSL에서 실행할지 선택합니다.",
             "githubAccount": "GitHub 계정",
             "githubAccountDescription": "이 프로젝트의 GitHub API 호출에 키링 gh 로그인을 바인딩합니다.",
             "githubAccountKeyword": "GitHub 계정",
@@ -10607,14 +10505,7 @@
             "fastForward": "빨리감기",
             "behindUpstream": "업스트림보다 뒤처짐",
             "origin": "origin",
-            "defaultBranch": "기본 브랜치",
-            "runtime": "런타임",
-            "execution": "실행",
-            "windowsHost": "윈도우 호스트",
-            "wsl": "wsl",
-            "distro": "배포판",
-            "agentRuntime": "에이전트 런타임",
-            "skillRuntime": "스킬 런타임"
+            "defaultBranch": "기본 브랜치"
           }
         },
         "runtime": {
@@ -11091,11 +10982,9 @@
           "95d3031db2": "agents가 작업하는 동안 이 컴퓨터와 디스플레이를 깨어 있게 유지합니다. 뚜껑을 닫을 때의 동작은 이 기기의 전원 설정을 따릅니다.",
           "a42f6fbdd8": "agents가 작업하는 동안 이 컴퓨터와 디스플레이를 깨어 있게 유지합니다. Quirky는 전원 정책에 따라 뚜껑이 닫혀 있을 때도 이 기기를 깨어 있게 유지하도록 요청합니다.",
           "modeTitle": "컴퓨터 절전 방지",
-          "modeDescriptionWindows": "켜짐, 에이전트 또는 꺼짐을 선택합니다. 에이전트 모드는 에이전트가 작업하는 동안 활성 상태를 유지합니다. 덮개 닫힘 동작은 이 기기의 전원 설정을 따릅니다.",
           "modeDescriptionMac": "켜짐, 에이전트 또는 꺼짐을 선택합니다. 에이전트 모드는 에이전트가 작업하는 동안 유휴 절전을 방지하므로 덮개를 연 상태로 긴 작업을 완료할 수 있습니다. 덮개를 닫으면 이 Mac이 절전 모드로 전환됩니다.",
           "modeDescriptionDefault": "켜짐, 에이전트 또는 꺼짐을 선택합니다. 에이전트 모드는 에이전트가 작업하는 동안 활성 상태를 유지합니다. Quirky는 또한 전원 정책에 따라 덮개가 닫혀 있을 때 이 기기가 활성 상태를 유지하도록 요청합니다.",
           "lidNoteMac": "덮개를 연 상태에서는 유휴 절전을 방지합니다. 덮개를 닫으면 이 Mac이 절전 모드로 전환됩니다.",
-          "lidNoteWindows": "뚜껑 닫기 동작은 이 장치의 전원 설정을 따릅니다.",
           "lidNoteDefault": "Quirky는 또한 전원 정책에 따라 뚜껑을 닫을 때 이 장치를 깨어 있도록 요청합니다."
         },
         "AgentAwakeSetting": {
@@ -11366,9 +11255,6 @@
           "wsl": "WSL",
           "selectDistro": "배포판 선택",
           "runtimeChangeHelp": "런타임 변경은 이 프로젝트의 새 터미널, 에이전트 확인 및 스킬 탐색에 적용됩니다. 기존 터미널은 현재 런타임을 유지합니다.",
-          "wslUnavailable": "WSL을 사용할 수 없습니다. 이 프로젝트를 Windows로 전환하거나 WSL을 복구하세요.",
-          "distroMissing": "{{value0}}이(가) WSL에 설치되어 있지 않습니다. 설치된 배포판을 선택하거나 이 프로젝트를 Windows로 전환하세요.",
-          "distroRequired": "WSL 배포판을 선택하거나 이 프로젝트를 Windows로 전환하세요.",
           "inheritedWsl": "프로젝트 재정의가 없습니다. 일반 설정에서 WSL을 통해 {{value0}}을(를) 선택합니다.",
           "projectWsl": "이 프로젝트는 WSL을 통해 {{value0}}에서 실행됩니다.",
           "inheritedWindows": "프로젝트 재정의가 없습니다. 일반 설정에서 Windows를 선택합니다.",
@@ -11416,16 +11302,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "로컬호스트 작업 트리 레이블",
           "1db3c8b983": "브라우저 탭을 더 쉽게 구분할 수 있도록 작업 트리별 Quirky 로컬 호스트 URL로 워크스페이스 포트를 엽니다."
-        },
-        "AgentRuntimeSetting": {
-          "label": "에이전트 런타임",
-          "wsl": "WSL",
-          "loadingWsl": "WSL 로드 중",
-          "selectDistro": "배포판 선택",
-          "windowsDescription": "런타임을 재정의하지 않는 프로젝트에 대해 Windows에서 agents를 감지하고 시작합니다.",
-          "wslUnavailable": "이 컴퓨터에서는 WSL을 사용할 수 없습니다.",
-          "distroRequired": "프로젝트가 WSL을 상속하려면 먼저 WSL 배포판을 선택하세요.",
-          "wslDescription": "런타임을 재정의하지 않는 프로젝트에 대해 WSL을 통해 {{value0}}에서 agents를 감지하고 시작합니다."
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "에뮬레이터 SDK",
@@ -11759,7 +11635,9 @@
             "storage": "플러그인 자체 저장소 폴더에 데이터 저장",
             "secrets": "플러그인 자체 암호화 금고에 비밀 저장 및 읽기",
             "eventsSubscribe": "워크트리가 생성되거나 제거되고 에이전트 상태가 변경될 때 알림 받기",
-            "settingsOwn": "플러그인 자체 설정 읽기 및 변경"
+            "settingsOwn": "플러그인 자체 설정 읽기 및 변경",
+            "agentHarnessRun": "허용하면 이 컴퓨터에서 프로그램을 실행하는 채팅 에이전트를 추가합니다",
+            "chatViewAppCode": "허용하면 Quirky 앱 코드로 전체 액세스 권한을 갖고 실행되는 채팅 보기를 추가합니다"
           },
           "decisionFailed": "권한 결정을 저장할 수 없습니다. 다시 시도하세요."
         },
@@ -12002,7 +11880,10 @@
             "install": "플러그인 설치",
             "permissions": "플러그인 권한",
             "logs": "플러그인 로그",
-            "development": "개발 플러그인"
+            "development": "개발 플러그인",
+            "chatViews": "채팅 보기",
+            "chatViewsDescription": "각 에이전트의 채팅 탭을 그릴 보기를 선택하세요.",
+            "chatView": "채팅 보기"
           }
         },
         "LinearAgentSkillGuide": {
@@ -12798,6 +12679,88 @@
           "saveFailed": "프로젝트 액세스를 저장할 수 없습니다.",
           "cancel": "취소",
           "save": "저장"
+          },
+        "PluginApproval": {
+          "agentChangedTitle": "{{value0}}이(가) 다른 명령을 실행하려고 합니다",
+          "agentRow": "에이전트: {{value0}}",
+          "agentTitle": "{{value0}}이(가) 에이전트를 실행하도록 허용할까요?",
+          "allowAgent": "에이전트 허용",
+          "allowNewCommand": "새 명령 허용",
+          "allowView": "보기 허용",
+          "allowed": "허용됨",
+          "alreadyAllowed": "이미 허용한 항목입니다.",
+          "alsoUses": "다음 항목도 사용합니다",
+          "baseConsent": "적용하려면 플러그인에서 {{value0}}도 활성화해야 합니다.",
+          "before": "이전: {{value0}}",
+          "bundled": "Quirky에 포함됨",
+          "changed": "변경됨",
+          "changedNote": "마지막으로 결정한 이후 변경되었습니다. 다시 검토하세요.",
+          "close": "닫기",
+          "command": "다음 프로그램을 시작합니다",
+          "declined": "거부됨",
+          "errorFailed": "선택 내용이 저장되지 않았습니다. 다시 시도하세요.",
+          "errorGone": "플러그인이 꺼졌거나 제거되었거나 더 이상 이 항목을 선언하지 않아 선택 내용이 저장되지 않았습니다.",
+          "errorStale": "이 창이 열려 있는 동안 플러그인이 변경되어 선택 내용이 저장되지 않았습니다. 다시 검토하세요.",
+          "errorUnavailable": "지금은 허용할 수 없어 선택 내용이 저장되지 않았습니다.",
+          "foundAt": "{{value0}}에서 찾았습니다. 이 명령이 바뀌면 Quirky가 다시 묻습니다.",
+          "fromFolder": "로컬 폴더에서 설치됨",
+          "fromGit": "Git 저장소에서 설치됨",
+          "fromLinkedFolder": "연결한 폴더에서 실행됨",
+          "fromMarketplace": "마켓플레이스에서 설치됨",
+          "fullAccess": "이 Mac에 대한 전체 액세스.",
+          "fullAccessDetail": "{{value0}}은(는) Pi처럼 먼저 묻지 않고 도구를 실행합니다. Quirky는 읽거나 변경하거나 전송하는 내용을 제한할 수 없습니다.",
+          "install": "직접 설치한 후 다시 검토하세요",
+          "keepDisabled": "비활성 상태 유지",
+          "loadFailed": "플러그인 승인 정보를 불러올 수 없습니다.",
+          "newCommand": "새 명령",
+          "newVersionCommand": "새 버전 확인 명령",
+          "piFolder": "Pi 폴더 {{value0}}: 로그인 정보, 설정, 확장, 세션.",
+          "processAccess": "{{value0}}은(는) 권한 모드에 따라 도구를 사용하기 전에 묻습니다. 그래도 사용자 권한으로 실행되는 프로그램이므로 Quirky는 읽거나 변경하거나 전송하는 내용을 제한할 수 없습니다.",
+          "programMissing": "이 Mac에서 이 프로그램을 찾지 못해 아직 허용할 수 없습니다.",
+          "review": "검토",
+          "reviewLabel": "{{value0}} 검토",
+          "stopAllowing": "허용 중지",
+          "subtitle": "{{value0}} 플러그인 {{value1}}",
+          "useBuiltin": "기본 제공 보기 사용",
+          "versionCommand": "버전을 확인하기 위해 다음 명령을 실행합니다",
+          "viewAcknowledgement": "이 플러그인이 Quirky 앱 코드로 실행되는 것을 신뢰합니다",
+          "viewAppCode": "이 코드는 Quirky 앱의 일부로 실행됩니다.",
+          "viewAppCodeDetail": "샌드박스 처리되지 않습니다. 열려 있는 모든 채팅과 워크스페이스를 읽고, 이 Mac에서 Quirky가 할 수 있는 모든 작업을 할 수 있습니다. Quirky만큼 작성자를 신뢰할 때만 허용하세요.",
+          "viewAsksAgain": "보기의 코드가 바뀌면 Quirky가 다시 묻습니다.",
+          "viewBundledReact": "이 보기는 자체 React 사본을 포함하고 있어 실행할 수 없습니다. 플러그인이 수정될 때까지 {{value0}}은(는) 기본 제공 보기를 사용합니다.",
+          "viewFilesMissing": "이 보기의 파일이 없거나 읽을 수 없습니다. 플러그인이 수정될 때까지 {{value0}}은(는) 기본 제공 보기를 사용합니다.",
+          "viewLinked": "직접 연결한 폴더이므로 Quirky는 한 번만 묻습니다. 이 폴더에 쓸 수 있는 사람은 누구나 실행되는 코드를 바꿀 수 있습니다.",
+          "viewRow": "채팅 보기: {{value0}}",
+          "viewScopeAgents": "이 Mac의 {{value0}} 채팅 탭.",
+          "viewScopeChosen": "이 Mac에서 이 보기를 선택한 채팅 탭.",
+          "viewScopeOthers": "Avatar와 휴대전화는 각자의 보기를 유지합니다. 설정에서 변경할 수 있습니다.",
+          "viewSeparate": "이는 에이전트와 별개이며, 에이전트는 Quirky의 기본 제공 채팅 보기에서 작동합니다.",
+          "viewTitle": "{{value0}}이(가) 자체 채팅을 그리도록 할까요?",
+          "viewWhere": "표시 위치",
+          "waiting": "대기 중",
+          "viewKitNeeded": "이 보기에는 chat-view@{{value0}}이(가) 필요합니다. 현재 Quirky에는 chat-view@{{value1}}이(가) 있습니다. Quirky를 업데이트할 때까지 {{value2}}은(는) 기본 제공 보기를 사용합니다."
+        },
+        "PluginStopChatsDialog": {
+          "title": "실행 중인 채팅을 중지할까요?",
+          "description": "이 채팅들은 턴이 실행 중이며 이 작업으로 중지됩니다. 채팅은 계속 읽을 수 있습니다.",
+          "untitled": "제목 없는 채팅",
+          "keep": "계속 실행",
+          "stopAndTurnOff": "중지하고 끄기",
+          "stopAndRemove": "중지하고 제거",
+          "stopAndUnlink": "중지하고 연결 해제",
+          "stopAndDisallow": "중지하고 허용 해제"
+        },
+        "PluginChatViews": {
+          "ownView": "변경하지 않으면 자체 보기를 사용합니다",
+          "title": "채팅 보기",
+          "description": "이 Mac에서 각 에이전트의 채팅 탭을 그릴 보기를 선택하세요. 원격 호스트의 채팅도 포함됩니다.",
+          "empty": "이 Mac에는 채팅 보기를 추가하는 플러그인이 없습니다. 모든 채팅이 기본 제공 보기를 사용합니다.",
+          "browse": "플러그인 둘러보기",
+          "plugin": "플러그인",
+          "viewFor": "{{agent}}의 채팅 보기",
+          "pluginOption": "{{title}}(플러그인)",
+          "others": "Avatar와 페어링된 휴대전화는 항상 각자의 보기를 사용합니다.",
+          "onComputer": "{{computer}}에 있음"
         }
       },
       "right": {
@@ -14451,9 +14414,7 @@
           "a5e5da02f7": "연동",
           "35bbaf5ae0": "알림",
           "984338477a": "테마",
-          "c47e1bd149": "agent",
-          "windowsTerminalTitle": "Windows terminal 기본값 설정",
-          "windowsTerminalSubtitle": "새 창에서 사용할 기본 셸과 terminal에서 오른쪽 클릭이 동작하는 방식을 선택하세요."
+          "c47e1bd149": "agent"
         },
         "OnboardingFooter": {
           "ba58547306": "뒤로",
@@ -14675,7 +14636,6 @@
           "qrGeneratePrompt": "계속하려면 페어링 코드를 생성하세요.",
           "pairingCodeReady": "페어링 코드 준비됨",
           "pairThisMac": "이 Mac을 페어링하세요.",
-          "pairThisPc": "이 PC를 페어링하세요.",
           "pairThisComputer": "이 컴퓨터를 페어링하십시오.",
           "androidHelp": {
             "guide": "설치 가이드"
@@ -17826,8 +17786,7 @@
             "hostOnly": "Cursor 로그인 정보는 Quirky가 실행 중인 컴퓨터에서만 읽을 수 있습니다."
           },
           "accounts": {
-            "signInHostOnly": "계정을 추가하거나 다시 로그인하는 것은 Quirky가 실행 중인 컴퓨터의 데스크톱 앱에서만 사용할 수 있습니다.",
-            "claudeWslDefaultUnavailable": "WSL 계정을 시스템 기본값으로 다시 전환하는 작업은 데스크톱 앱에서만 사용할 수 있습니다."
+            "signInHostOnly": "계정을 추가하거나 다시 로그인하는 것은 Quirky가 실행 중인 컴퓨터의 데스크톱 앱에서만 사용할 수 있습니다."
           }
         }
       },
@@ -18031,7 +17990,6 @@
         "stepTooltip": {
           "agent": "기본 Agent",
           "theme": "테마",
-          "windowsTerminal": "Windows 터미널",
           "notifications": "알림",
           "integrations": "연동"
         },
@@ -20134,7 +20092,38 @@
       },
       "turn": {
         "peerWaiting": "{{agent}}이(가) 피어 1명을 기다리는 중",
-        "peersWaiting": "{{agent}}이(가) 피어 {{n}}명을 기다리는 중"
+        "peersWaiting": "{{agent}}이(가) 피어 {{n}}명을 기다리는 중",
+        "continuedOnItsOwn": "{{agent}}이(가) 스스로 계속했습니다"
+      },
+      "pluginAgent": {
+        "approval": "{{agent}}을(를) 실행하려면 {{host}}에서 승인해야 합니다.",
+        "approvalSummary": "승인 필요",
+        "askingModels": "{{agent}}에 모델을 요청하는 중…",
+        "checkAgain": "다시 확인",
+        "checking": "확인 중…",
+        "continue": "다른 에이전트로 계속",
+        "copied": "복사됨",
+        "copy": "복사",
+        "installNote": "이 명령은 플러그인이 제공했습니다. Quirky가 대신 실행하지 않습니다.",
+        "installTitle": "{{host}}에 {{agent}} 설치",
+        "noModels": "아직 모델 없음",
+        "notInstalled": "{{agent}}이(가) {{host}}에 설치되어 있지 않습니다.",
+        "notInstalledSummary": "{{host}}에 설치되지 않음",
+        "off": "{{host}}에서 {{agent}} 플러그인이 꺼졌거나 제거되었습니다.",
+        "offSummary": "플러그인이 꺼짐",
+        "openPlugins": "플러그인 열기",
+        "remoteCopy": "{{host}}에는 플러그인과 {{agent}}의 자체 사본이 있습니다.",
+        "review": "플러그인에서 검토",
+        "signedOut": "{{agent}}에 로그인된 제공업체가 없습니다. 터미널에서 {{agent}}에 로그인한 후 다시 확인하세요.",
+        "stillReadable": "이 채팅은 계속 읽을 수 있습니다.",
+        "tag": "플러그인",
+        "turnOn": "플러그인 켜기",
+        "unknownVersion": "{{host}}의 이 {{agent}} 버전은 지원되지 않습니다.",
+        "unknownVersionSummary": "지원되지 않는 버전",
+        "updateTitle": "{{agent}} 업데이트",
+        "version": "{{host}}의 {{agent}} {{version}}은(는) 지원되지 않습니다. 이 플러그인에는 {{supported}}이(가) 필요합니다.",
+        "versionRange": "{{from}} 이상 {{to}} 미만",
+        "versionSummary": "{{version}} 버전은 지원되지 않음"
       }
     },
     "terminalPaneHeader": {
@@ -20152,6 +20141,41 @@
         "timedOut": "정리가 너무 오래 걸렸습니다. 들린 그대로 입력했습니다."
       },
       "stoppedAfterSilenceSeconds": "{{seconds}}초 동안 조용해서 중지했습니다"
+    },
+    "chatViewKit": {
+      "optionOn": "켜짐",
+      "optionOff": "꺼짐"
+    },
+    "chatPlugin": {
+      "pluginView": {
+        "menu": "보기: {{name}}",
+        "builtIn": "기본 제공",
+        "builtInForChat": "이 채팅은 기본 제공 보기 사용",
+        "chooseForAgent": "모든 {{agent}} 채팅에 사용할 보기 선택…",
+        "tryAgain": "다시 시도",
+        "review": "검토",
+        "turnOn": "보기 켜기",
+        "details": "세부 정보",
+        "opening": "{{name}}의 채팅 보기를 여는 중…",
+        "loadError": "{{name}}의 보기를 불러오지 못했습니다",
+        "needsNewerQuirky": "{{name}}의 보기에는 더 최신 버전의 Quirky가 필요합니다",
+        "bundledReact": "{{name}}의 보기에 자체 React 사본이 포함되어 있습니다",
+        "filesMissing": "{{name}}의 보기에 파일이 누락되었습니다",
+        "notAllowed": "{{name}}의 보기가 아직 허용되지 않았습니다",
+        "declined": "{{name}}의 보기를 허용하지 않았습니다",
+        "changed": "{{name}}의 보기가 허용한 이후 변경되었습니다",
+        "pluginOff": "{{name}} 플러그인이 꺼져 있습니다",
+        "crashed": "{{name}}의 채팅 보기가 작동을 멈춰 이 채팅이 기본 제공 보기로 전환되었습니다. 손실된 내용은 없습니다.",
+        "froze": "{{name}}의 채팅 보기가 열려 있는 동안 창이 응답하지 않아 Quirky가 해당 보기를 껐습니다.",
+        "crashedWindow": "{{name}}의 채팅 보기가 열려 있는 동안 창이 중지되어 Quirky가 해당 보기를 껐습니다.",
+        "thisChatBuiltIn": "{{cause}}. 그래서 이 채팅은 기본 제공 보기를 사용합니다.",
+        "theseChatsBuiltIn": "{{cause}}. 그래서 이 채팅들은 기본 제공 보기를 사용합니다.",
+        "removed": "{{name}}의 보기가 더 이상 설치되어 있지 않습니다",
+        "chosenViewRemoved": "선택한 보기가 더 이상 설치되어 있지 않습니다",
+        "unchecked": "{{name}}의 보기를 확인할 수 없습니다",
+        "viewsUnchecked": "채팅 보기를 확인할 수 없습니다",
+        "recovery": "Quirky가 플러그인 복구 모드이므로 채팅은 기본 제공 보기를 사용합니다."
+      }
     }
   },
   "dashboardPopout": {
@@ -20588,10 +20612,7 @@
     "launchFailedMessage": "Quirky가 창을 그리는 프로세스를 시작하지 못했습니다.",
     "launchFailedDetail": "Quirky가 {{recoveryCount}}번 다시 시도했지만 성공하지 못했습니다.",
     "processLimitDetail": "사용자 계정이 프로세스 수 한도에 도달하여 시스템이 새 프로세스 생성을 거부했습니다. 폭주한 터미널, 개발 서버 또는 에이전트가 원인인 경우가 많습니다. 일부를 종료한 다음 다시 시도를 클릭하세요.",
-    "launchFailedGenericDetail": "시스템이 시작을 거부했습니다. 메모리를 확보하거나 다른 앱을 종료한 다음 다시 시도를 클릭하세요. 계속 발생하면 Quirky를 다시 설치하세요.",
-    "lowCommitMessage": "Windows의 메모리가 부족합니다.",
-    "lowCommitDetail": "Windows에는 앱용 메모리가 {{availableMB}} MB밖에 남아 있지 않으므로 다시 로드한 후 다시 메모리가 부족합니다.",
-    "lowCommitAdvice": "사용하지 않는 앱이나 QUIRKY 워크스페이스를 닫거나 Windows 페이지 파일 크기를 늘려 메모리를 확보한 다음 다시 로드 를 클릭합니다."
+    "launchFailedGenericDetail": "시스템이 시작을 거부했습니다. 메모리를 확보하거나 다른 앱을 종료한 다음 다시 시도를 클릭하세요. 계속 발생하면 Quirky를 다시 설치하세요."
   },
   "sessionSearch": {
     "panel": {
@@ -20792,7 +20813,7 @@
       "description": "WSL의 Quirky가 업데이트될 때까지 해당 에이전트는 배포판의 기본 Claude 및 Codex 계정을 사용합니다."
     },
     "managedData": {
-      "description": "Quirky 호스트의 터미널에서 이 명령을 실행하여 계정을 추가하세요. 선택은 해당 호스트에서 새로 시작하는 에이전트에 적용됩니다. 직접 SSH 연결과 Windows에서 호스팅하는 WSL은 자체 자격 증명을 사용합니다.",
+      "description": "Quirky 호스트의 터미널에서 이 명령을 실행하여 계정을 추가하세요. 선택은 해당 호스트에서 새로 시작하는 에이전트에 적용됩니다. 직접 SSH 연결은 자체 자격 증명을 사용합니다.",
       "copied": "복사됨",
       "add": "계정 추가 명령 복사",
       "refresh": "계정 새로 고침",
@@ -20886,10 +20907,6 @@
       "title": "QUIRKY는 이제 공유 서버 없이 CODEX를 실행합니다",
       "description": "이를 통해 에이전트 상태를 더욱 안정적으로 유지할 수 있습니다. 설정에서 다시 켤 수 있습니다.",
       "openSettings": "설정 열기 "
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Quirky의 Codex는 이제 ~/.codex를 사용합니다",
-      "description": "Codex는 폴더를 신뢰하거나 명령을 승인하도록 다시 요청할 수 있습니다. QUIRKY에서만 추가한 MCP 서버를 다시 추가합니다."
     },
     "codexSharedServerBanner": {
       "title": "이 Codex는 다른 Codex 탭과 서버를 공유합니다",

@@ -35,21 +35,6 @@ describe('getGlabKnownHosts', () => {
     expect(glabExecFileAsyncMock).toHaveBeenCalledWith(['auth', 'status'], LOCAL_PROBE_OPTIONS)
   })
 
-  it('preserves WSL and background admission on the cold auth-status probe', async () => {
-    glabExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: '' })
-
-    await getGlabKnownHosts(undefined, {
-      wslDistro: 'Ubuntu',
-      admissionTier: 'background'
-    })
-
-    expect(glabExecFileAsyncMock).toHaveBeenCalledWith(['auth', 'status'], {
-      ...LOCAL_PROBE_OPTIONS,
-      wslDistro: 'Ubuntu',
-      admissionTier: 'background'
-    })
-  })
-
   it('falls back to default when glab auth status fails', async () => {
     glabExecFileAsyncMock.mockRejectedValueOnce(new Error('glab not authenticated'))
 
@@ -85,35 +70,26 @@ describe('getGlabKnownHosts', () => {
     expect(results[0]).toEqual(['gitlab.com', 'gitlab.concurrent.test'])
   })
 
-  it('keeps simultaneous native, WSL distro, and connection probes isolated', async () => {
+  it('keeps simultaneous native and connection probes isolated', async () => {
     glabExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: 'Logged in to ubuntu.test as user\n', stderr: '' })
-      .mockResolvedValueOnce({ stdout: 'Logged in to debian.test as user\n', stderr: '' })
       .mockResolvedValueOnce({ stdout: 'Logged in to native.test as user\n', stderr: '' })
       .mockResolvedValueOnce({ stdout: 'Logged in to ssh.test as user\n', stderr: '' })
 
-    const [ubuntu, ubuntuAgain, debian, native, ssh] = await Promise.all([
-      getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' }),
-      getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' }),
-      getGlabKnownHosts(undefined, { wslDistro: 'Debian' }),
+    const [native, nativeAgain, ssh] = await Promise.all([
+      getGlabKnownHosts(),
       getGlabKnownHosts(),
       getGlabKnownHosts('conn-1')
     ])
 
-    expect(ubuntuAgain).toBe(ubuntu)
-    expect(ubuntu).toEqual(['gitlab.com', 'ubuntu.test'])
-    expect(debian).toEqual(['gitlab.com', 'debian.test'])
+    expect(nativeAgain).toBe(native)
     expect(native).toEqual(['gitlab.com', 'native.test'])
     expect(ssh).toEqual(['gitlab.com', 'ssh.test'])
-    expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(4)
-    expect(glabExecFileAsyncMock).toHaveBeenNthCalledWith(1, ['auth', 'status'], {
-      ...LOCAL_PROBE_OPTIONS,
-      wslDistro: 'Ubuntu'
-    })
-    expect(glabExecFileAsyncMock).toHaveBeenNthCalledWith(2, ['auth', 'status'], {
-      ...LOCAL_PROBE_OPTIONS,
-      wslDistro: 'Debian'
-    })
+    expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(2)
+    expect(glabExecFileAsyncMock).toHaveBeenNthCalledWith(
+      1,
+      ['auth', 'status'],
+      LOCAL_PROBE_OPTIONS
+    )
   })
 
   it('preserves a native auth refresh while an older native probe is in flight', async () => {
@@ -150,17 +126,12 @@ describe('getGlabKnownHosts', () => {
     await expect(getGlabKnownHosts()).resolves.toEqual(['gitlab.com', 'gitlab.refreshed.test'])
   })
 
-  it('keeps a remembered native host out of WSL and SSH caches', async () => {
+  it('keeps a remembered native host out of SSH caches', async () => {
     glabExecFileAsyncMock
       .mockResolvedValueOnce({ stdout: 'Logged in to native.test as user\n', stderr: '' })
-      .mockResolvedValueOnce({ stdout: 'Logged in to wsl.test as user\n', stderr: '' })
       .mockResolvedValueOnce({ stdout: 'Logged in to ssh.test as user\n', stderr: '' })
 
-    await Promise.all([
-      getGlabKnownHosts(),
-      getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' }),
-      getGlabKnownHosts('conn-1')
-    ])
+    await Promise.all([getGlabKnownHosts(), getGlabKnownHosts('conn-1')])
     rememberGlabKnownHost('gitlab.refreshed.test')
 
     await expect(getGlabKnownHosts()).resolves.toEqual([
@@ -168,29 +139,17 @@ describe('getGlabKnownHosts', () => {
       'native.test',
       'gitlab.refreshed.test'
     ])
-    await expect(getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' })).resolves.toEqual([
-      'gitlab.com',
-      'wsl.test'
-    ])
     await expect(getGlabKnownHosts('conn-1')).resolves.toEqual(['gitlab.com', 'ssh.test'])
   })
 
   it('batch-normalizes and deduplicates hosts in first-seen order per execution context', async () => {
     rememberGlabKnownHosts([' Native-B.test ', 'native-a.test', 'NATIVE-B.TEST'])
-    rememberGlabKnownHosts(['WSL-B.test', ' wsl-a.test ', 'wsl-b.test'], undefined, {
-      wslDistro: 'Ubuntu'
-    })
     rememberGlabKnownHosts(['SSH-B.test', 'ssh-a.test', ' ssh-b.test '], 'conn-batch')
 
     await expect(getGlabKnownHosts()).resolves.toEqual([
       'gitlab.com',
       'native-b.test',
       'native-a.test'
-    ])
-    await expect(getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' })).resolves.toEqual([
-      'gitlab.com',
-      'wsl-b.test',
-      'wsl-a.test'
     ])
     await expect(getGlabKnownHosts('conn-batch')).resolves.toEqual([
       'gitlab.com',
@@ -270,20 +229,17 @@ describe('getGlabKnownHosts', () => {
       )
       .mockResolvedValueOnce({ stdout: 'Logged in to recovered.test as user\n', stderr: '' })
 
-    const first = getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' })
-    const concurrent = getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' })
+    const first = getGlabKnownHosts()
+    const concurrent = getGlabKnownHosts()
     expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(1)
-    rejectProbe(new Error('wsl.exe timed out.'))
+    rejectProbe(new Error('glab timed out.'))
 
     await expect(Promise.all([first, concurrent])).resolves.toEqual([
       ['gitlab.com'],
       ['gitlab.com']
     ])
     clock.mockReturnValue(1_000 + KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS)
-    await expect(getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' })).resolves.toEqual([
-      'gitlab.com',
-      'recovered.test'
-    ])
+    await expect(getGlabKnownHosts()).resolves.toEqual(['gitlab.com', 'recovered.test'])
     expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(2)
   })
 })

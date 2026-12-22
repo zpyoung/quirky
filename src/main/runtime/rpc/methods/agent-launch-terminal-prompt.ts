@@ -17,7 +17,7 @@
  * writer: it frames the text as a bracketed paste so multi-line and special-character content is
  * not read as keystrokes, serializes concurrent submissions per PTY, pins the lifecycle generation
  * so a respawn cannot inherit the previous incarnation's text, and applies the per-agent submit
- * timing. It routes to local, WSL and SSH transports alike. Orchestration's worker dispatch
+ * timing. It routes to local and SSH transports alike. Orchestration's worker dispatch
  * delivers a preamble through exactly this pair of calls.
  */
 
@@ -102,8 +102,6 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   /** False for a reused terminal, whose agent was already running before this launch. */
   freshLaunch: boolean
   text: string
-  /** See `createLaunchedAgentWriteGuard`; default `refuse`. */
-  unprovableHost?: 'refuse' | 'write-unless-shell'
   clock?: ReadinessClock
 }): Promise<boolean> {
   if (args.text.trim().length === 0) {
@@ -111,9 +109,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   }
   // Before the paste and again before Enter, for a reused pane too: a ready signal can come from a
   // shell whose agent exited, so only a read that finds the agent in front lets the text through.
-  const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
-    unprovableHost: args.unprovableHost
-  })
+  const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent)
   try {
     const wait = await waitThroughBlockingPrompts(
       args.runtime,

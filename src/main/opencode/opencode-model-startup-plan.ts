@@ -23,7 +23,6 @@ import {
 type StartupScope = {
   inputs: AgentStartupPlanInputs
   cwd: string
-  isWsl?: boolean
   hostIdentity?: string
   signal?: AbortSignal
 }
@@ -54,7 +53,6 @@ export async function prepareOpenCodeModelStartupInputs(
       ([key, value]) => key !== 'model' && value !== undefined
     ) ||
     inputs.isRemote ||
-    options.isWsl ||
     inputs.platform !== process.platform ||
     options.signal?.aborted
   ) {

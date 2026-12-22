@@ -1,22 +1,15 @@
 // moveWorktree: relocating a checkout via `git worktree move`.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const {
-  gitExecFileAsyncMock,
-  gitExecFileSyncMock,
-  translateWslOutputPathsMock,
-  detectSparseCheckoutMock
-} = vi.hoisted(() => ({
+const { gitExecFileAsyncMock, gitExecFileSyncMock, detectSparseCheckoutMock } = vi.hoisted(() => ({
   gitExecFileAsyncMock: vi.fn(),
   gitExecFileSyncMock: vi.fn(),
-  translateWslOutputPathsMock: vi.fn((output: string) => output),
   detectSparseCheckoutMock: vi.fn()
 }))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 vi.mock('./worktree-sparse-state', () => ({

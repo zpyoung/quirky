@@ -4,7 +4,7 @@
  * coalesced and capped before POSTing to Quirky's agent-hook server. The
  * un-throttled plugin re-posted the full accumulated reply per streamed
  * append — O(n²) bytes per turn — which saturated Quirky's main + renderer
- * event loops on Windows and froze the UI mid-reply.
+ * event loops and froze the UI mid-reply.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

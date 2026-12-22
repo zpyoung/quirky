@@ -4,29 +4,21 @@ vi.mock('../../shared/git-worktree-admin', () => ({
 }))
 
 import type * as FsPromises from 'node:fs/promises'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as keyedQueue from '../cli/keyed-promise-queue'
 
-const {
-  gitExecFileAsyncMock,
-  gitExecFileSyncMock,
-  translateWslOutputPathsMock,
-  statMock,
-  readFileMock,
-  resolveGitDirMock
-} = vi.hoisted(() => ({
-  gitExecFileAsyncMock: vi.fn(),
-  gitExecFileSyncMock: vi.fn(),
-  translateWslOutputPathsMock: vi.fn((output: string) => output),
-  statMock: vi.fn(),
-  readFileMock: vi.fn(),
-  resolveGitDirMock: vi.fn()
-}))
+const { gitExecFileAsyncMock, gitExecFileSyncMock, statMock, readFileMock, resolveGitDirMock } =
+  vi.hoisted(() => ({
+    gitExecFileAsyncMock: vi.fn(),
+    gitExecFileSyncMock: vi.fn(),
+    statMock: vi.fn(),
+    readFileMock: vi.fn(),
+    resolveGitDirMock: vi.fn()
+  }))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 vi.mock('./status', () => ({
@@ -69,16 +61,8 @@ const preserved = {
 }
 const getGitCalls = createGitCallReader(gitExecFileAsyncMock)
 
-// Why: removal argv carries core.longpaths on Windows; pin a non-Windows default for exact argv.
-let platformSpy: MockInstance<() => NodeJS.Platform>
-
 beforeEach(() => {
   resetWorktreeRemovalState()
-  platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-})
-
-afterEach(() => {
-  platformSpy.mockRestore()
 })
 
 describe('removeWorktree', () => {
@@ -86,7 +70,6 @@ describe('removeWorktree', () => {
     resetWorktreeGitMocks({
       gitExecFileAsyncMock,
       gitExecFileSyncMock,
-      translateWslOutputPathsMock,
       statMock,
       readFileMock,
       resolveGitDirMock

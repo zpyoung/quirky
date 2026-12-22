@@ -76,22 +76,9 @@ describe('checkNativeBuildDirArtifacts', () => {
   it('requires spawn-helper on macOS only', () => {
     const dir = makePackage()
     writeFileSync(path.join(dir, 'pty.node'), '')
-    expect(checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'linux', arch: 'x64' })).toBe(
-      null
+    expect(checkNativeBuildDirArtifacts(dir, { platform: 'linux' })).toBe(null)
+    expect(checkNativeBuildDirArtifacts(dir, { platform: 'darwin' })).toMatch(
+      /spawn-helper is missing/
     )
-    expect(
-      checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'darwin', arch: 'arm64' })
-    ).toMatch(/spawn-helper is missing/)
-  })
-
-  it('rejects a Windows addon built for another arch', () => {
-    const dir = makePackage()
-    mkdirSync(path.join(dir, 'conpty'))
-    for (const file of ['conpty.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe']) {
-      writeFileSync(path.join(dir, file), 'not-a-pe')
-    }
-    expect(
-      checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'win32', arch: 'arm64' })
-    ).toMatch(/not arm64/)
   })
 })

@@ -2,16 +2,11 @@
  * Waiting for a launched quirkyd's readiness line on the host, not across SSH.
  *
  * The client used to re-read the readiness file every 500 ms, one exec each, for up to three
- * minutes. A burst of short-lived processes under sshd is itself an EDR signal on Windows
- * (docs/reference/windows-edr-posture.md). One exec now waits host-side for a complete line, an
+ * minutes, a burst of short-lived processes under sshd. One exec now waits host-side for a complete line, an
  * oversized file, or its own bounded deadline.
  */
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 import {
   QUIRKYD_LAUNCH_MACHINE_COMMAND,
   QUIRKYD_PID_FILENAME,
@@ -20,16 +15,7 @@ import {
   QUIRKYD_READINESS_MAX_BYTES,
   POSIX_NO_SUCH_PROCESS_CASE
 } from './quirkyd-remote-host-support'
-import {
-  parseQuirkydReadinessOutput,
-  readQuirkydReadinessCommand,
-  type QuirkydReadinessParse
-} from './quirkyd-remote-launch'
-import {
-  quirkydWindowsSlotOpCommand,
-  readQuirkydWindowsEncodedAnswer
-} from './quirkyd-remote-windows-node'
-import { QUIRKYD_WINDOWS_READINESS_MARKER } from '../host-state/quirkyd-windows-host-script'
+import { parseQuirkydReadinessOutput, type QuirkydReadinessParse } from './quirkyd-remote-launch'
 
 /** Under the 30 s exec timeout, so one wait never reads as an unanswered host. */
 export const QUIRKYD_READINESS_WAIT_MAX_SECONDS = 20
@@ -38,17 +24,11 @@ export const QUIRKYD_READINESS_WAIT_MAX_SECONDS = 20
 const QUIRKYD_LAUNCH_EXITED_MARKER = 'QUIRKYD_LAUNCH_EXITED'
 
 /** Settles on a newline (a finished line) or more than the cap; both are final for the parser. */
-function posixReadinessWaitCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string,
-  waitSeconds: number
-): string {
-  const file = quotePosixShell(joinRemotePath(host, remoteInstallDir, QUIRKYD_READINESS_FILENAME))
+function posixReadinessWaitCommand(remoteInstallDir: string, waitSeconds: number): string {
+  const file = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_READINESS_FILENAME))
   const read = `head -c ${QUIRKYD_READINESS_MAX_BYTES + 1} ${file} 2>/dev/null`
-  const pidFile = quotePosixShell(joinRemotePath(host, remoteInstallDir, QUIRKYD_PID_FILENAME))
-  const pidMachine = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_PID_MACHINE_FILENAME)
-  )
+  const pidFile = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_PID_FILENAME))
+  const pidMachine = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_PID_MACHINE_FILENAME))
   return [
     // Why: a start refused at once (#32177) otherwise reads as pending until the client's deadline.
     // Proven exit only: no PID, a denied probe or a reused PID keeps waiting. A PID is evidence
@@ -76,52 +56,23 @@ function posixReadinessWaitCommand(
   ].join(' ')
 }
 
-export function quirkydReadinessWaitCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string,
-  waitSeconds: number
-): string {
+export function quirkydReadinessWaitCommand(remoteInstallDir: string, waitSeconds: number): string {
   const seconds = Math.max(0, Math.min(QUIRKYD_READINESS_WAIT_MAX_SECONDS, Math.ceil(waitSeconds)))
-  if (!isWindowsRemoteHost(host)) {
-    return posixReadinessWaitCommand(host, remoteInstallDir, seconds)
-  }
-  return quirkydWindowsSlotOpCommand(host, remoteInstallDir, 'readiness-wait', [
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_READINESS_FILENAME),
-    String(QUIRKYD_READINESS_MAX_BYTES),
-    String(seconds)
-  ])
+  return posixReadinessWaitCommand(remoteInstallDir, seconds)
 }
 
 /** What the readiness file held when the host stopped waiting; `pending` if still unfinished. */
-export function parseQuirkydReadinessWaitOutput(
-  host: RemoteHostPlatform,
-  output: string
-): QuirkydReadinessParse {
-  return parseQuirkydReadinessOutput(
-    isWindowsRemoteHost(host)
-      ? (readQuirkydWindowsEncodedAnswer(output, QUIRKYD_WINDOWS_READINESS_MARKER) ?? '')
-      : withoutLaunchExitedMarker(output)
-  )
+export function parseQuirkydReadinessWaitOutput(output: string): QuirkydReadinessParse {
+  return parseQuirkydReadinessOutput(withoutLaunchExitedMarker(output))
 }
 
 /** The host proved the launched process gone while its readiness was still unwritten. */
-export function quirkydLaunchExitedDuringWait(host: RemoteHostPlatform, output: string): boolean {
-  return !isWindowsRemoteHost(host) && output.startsWith(`${QUIRKYD_LAUNCH_EXITED_MARKER}\n`)
+export function quirkydLaunchExitedDuringWait(output: string): boolean {
+  return output.startsWith(`${QUIRKYD_LAUNCH_EXITED_MARKER}\n`)
 }
 
 function withoutLaunchExitedMarker(output: string): string {
   return output.startsWith(`${QUIRKYD_LAUNCH_EXITED_MARKER}\n`)
     ? output.slice(QUIRKYD_LAUNCH_EXITED_MARKER.length + 1)
     : output
-}
-
-/** Reads the readiness line as it stands; parse with `parseQuirkydReadinessWaitOutput`. */
-export function readQuirkydReadinessNowCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string
-): string {
-  // Why: Windows has no `head`; its host script's wait op with no wait reads the same bytes.
-  return isWindowsRemoteHost(host)
-    ? quirkydReadinessWaitCommand(host, remoteInstallDir, 0)
-    : readQuirkydReadinessCommand(host, remoteInstallDir)
 }

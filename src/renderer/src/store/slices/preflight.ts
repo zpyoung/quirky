@@ -1,15 +1,11 @@
 import type { StateCreator } from 'zustand'
-import type { PreflightRuntimeContext, PreflightStatus } from '../../../../preload/api-types'
+import type { PreflightStatus } from '../../../../preload/api-types'
 import type { AppState } from '../types'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { defaultScopeHost } from '@/lib/default-creation-host'
 import { getActiveWorkspaceOwnerTarget } from '@/lib/resolved-worktree-execution-host'
-import {
-  getLocalPreflightContext,
-  localPreflightContextKey,
-  type LocalPreflightContext
-} from '@/lib/local-preflight-context'
+import { getLocalPreflightContext, localPreflightContextKey } from '@/lib/local-preflight-context'
 
 /** The host a preflight answer came from, and whether it follows the focused workspace. */
 export type PreflightStatusHost = { target: RuntimeClientTarget; followsWorkspace: boolean }
@@ -32,24 +28,6 @@ let latestPreflightRequestId = 0
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Failed to check integrations.'
-}
-
-function buildPreflightArgs(
-  force: boolean,
-  context: LocalPreflightContext
-): (PreflightRuntimeContext & { force?: boolean }) | undefined {
-  const wslDistro = context?.wslDistro
-  const wslDefault = context?.wslDefault === true
-  const projectRuntime = context?.projectRuntime
-  if (!force && !wslDistro && !wslDefault && !projectRuntime) {
-    return undefined
-  }
-  return {
-    ...(force ? { force: true } : {}),
-    ...(projectRuntime ? { projectRuntime } : {}),
-    ...(wslDistro ? { wslDistro } : {}),
-    ...(wslDefault ? { wslDefault: true } : {})
-  }
 }
 
 export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice> = (set, get) => ({
@@ -94,7 +72,6 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const workspaceTarget = getActiveWorkspaceOwnerTarget(get())
     const runtimeTarget = workspaceTarget ?? defaultScopeHost(get().settings)
     const statusHost = { target: runtimeTarget, followsWorkspace: workspaceTarget !== null }
-    const preflightArgs = buildPreflightArgs(force, context)
     // a background re-ask keeps the shown answer; only a Re-check or a new context shows checking
     const revalidating =
       !force && !contextChanged && get().preflightStatus !== null && !get().preflightStatusError
@@ -111,7 +88,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
       runtimeTarget.kind === 'environment'
         ? callRuntimeRpc<PreflightStatus>(runtimeTarget, 'preflight.check', force ? { force } : {})
         : localPreflightCheck
-          ? localPreflightCheck(preflightArgs)
+          ? localPreflightCheck(force ? { force } : undefined)
           : Promise.reject(new Error('Desktop preflight API is unavailable.'))
     )
       .then((status) => {

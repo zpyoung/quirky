@@ -2,6 +2,11 @@ import type { RefinementCtx } from 'zod'
 import type { PluginSlot } from './plugin-manifest'
 import { isPluginCommandAliasActionId } from './plugin-command-actions'
 import { getKeybindingConflictIdentity } from '../keybindings'
+import {
+  validatePluginAgentDeclarations,
+  type PluginAgentHarness,
+  type PluginChatViewContribution
+} from './plugin-agent-manifest'
 
 type IdentifiedContribution = { id: string }
 type PathContribution = { path: string }
@@ -196,6 +201,8 @@ export function validateApi2HostContracts(
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
       slots?: PluginSlot[]
+      agentHarnesses?: PluginAgentHarness[]
+      chatViews?: PluginChatViewContribution[]
     }
   },
   has: (kind: string) => boolean,
@@ -231,6 +238,7 @@ export function validateApi2HostContracts(
   if (manifest.requires?.['profile.setup'] && !manifest.profileSetup) {
     reject('profile.setup@1 requires a setup entry')
   }
+  validatePluginAgentDeclarations(manifest, has, reject)
   const { commands, panelCommands, slots } = manifest.contributes
   if (
     commands.some((command) => command.presentation) !==

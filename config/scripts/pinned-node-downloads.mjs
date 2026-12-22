@@ -1,11 +1,10 @@
-// Hash-verified downloads of the pinned Node's build inputs (headers, node.lib) and executable.
+// Hash-verified downloads of the pinned Node's build inputs (headers) and executable.
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
   NODE_RUNTIME_PIN,
   isNodeRuntimeTarget,
-  isWindowsServerTarget,
   nodeRuntimeAsset,
   nodeRuntimeExecutablePath,
   nodeRuntimeHeadersUrl,
@@ -34,9 +33,7 @@ export async function copyPinnedNodeExecutable(source, destination, sha256) {
     rmSync(destination, { force: true })
     throw new Error(`Node executable changed while copying ${source}`)
   }
-  if (process.platform !== 'win32') {
-    chmodSync(destination, 0o755)
-  }
+  chmodSync(destination, 0o755)
   return true
 }
 
@@ -66,12 +63,7 @@ export async function fetchPinnedFile({ url, destination, sha256 }) {
   }
 }
 
-/**
- * A node-gyp `--nodedir` for `target`, built from the pinned headers tarball.
- *
- * Why per target: on Windows node-gyp links `<nodedir>/Release/node.lib`, which differs by
- * arch and is not in the headers tarball.
- */
+/** A node-gyp `--nodedir` for `target`, built from the pinned headers tarball. */
 export async function preparePinnedNodeDir({ target, workDir, cacheDir = pinnedNodeCacheDir() }) {
   if (!isNodeRuntimeTarget(target)) {
     throw new Error(`The Node runtime pin has no asset for ${target}`)
@@ -85,16 +77,6 @@ export async function preparePinnedNodeDir({ target, workDir, cacheDir = pinnedN
   rmSync(workDir, { recursive: true, force: true })
   extract(tarball, workDir, `node-v${version}/include`)
   const nodeDir = join(workDir, `node-v${version}`)
-  if (isWindowsServerTarget(target)) {
-    const lib = NODE_RUNTIME_PIN.windowsImportLibs[target]
-    const cached = await fetchPinnedFile({
-      url: nodeRuntimeReleaseUrl('official', lib.file, version),
-      destination: join(cacheDir, `node-v${version}-${lib.file.replace('/', '-')}`),
-      sha256: lib.sha256
-    })
-    mkdirSync(join(nodeDir, 'Release'), { recursive: true })
-    copyFileSync(cached, join(nodeDir, 'Release', 'node.lib'))
-  }
   return nodeDir
 }
 
@@ -104,7 +86,7 @@ export async function ensurePinnedNodeExecutable({ target, cacheDir = pinnedNode
   if (!asset) {
     throw new Error(`The Node runtime pin has no asset for ${target}`)
   }
-  const member = nodeRuntimeExecutablePath(target, asset.archive)
+  const member = nodeRuntimeExecutablePath(asset.archive)
   const executable = join(cacheDir, member)
   if (existsSync(executable) && (await sha256File(executable)) === asset.executableSha256) {
     return executable
@@ -123,9 +105,7 @@ export async function ensurePinnedNodeExecutable({ target, cacheDir = pinnedNode
   if (actual !== asset.executableSha256) {
     throw new Error(`${member} hashed ${actual}, but the pin expects ${asset.executableSha256}`)
   }
-  if (process.platform !== 'win32') {
-    chmodSync(executable, 0o755)
-  }
+  chmodSync(executable, 0o755)
   return executable
 }
 

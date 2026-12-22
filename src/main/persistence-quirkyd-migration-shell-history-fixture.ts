@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { QuirkydMigrationBlobDescriptor } from '../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { QuirkydMigrationManifest } from '../shared/quirkyd-migration/quirkyd-migration-manifest'
 import { folderWorkspaceKey } from '../shared/workspace-scope'
 import { getQuirkydMigrationReceivedBlobPath } from './persistence/migrating-quirkyd-catalog/quirkyd-migration-blob-staging'
-import { buildWslMoveShellHistoryBlobs } from './persistence/moving-wsl-projects/wsl-move-shell-history-blobs'
 import { commitStagedQuirkydMigrationCatalogDurably } from './runtime/quirkyd-migration-catalog-import'
 import { getHistoryRoot } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
@@ -19,30 +18,6 @@ export const FOLDER_KEY = folderWorkspaceKey(FOLDER_WORKSPACE.id)
 export const ZSH = ': 1700000000:0;make test\n'
 export const BASH = 'git status\n'
 
-// What the desktop sends for the moved worktree: its source ids already equal the host's here.
-export async function encodedHistories(
-  desktopHistory: string,
-  files: { worktreeId: string; file: string; content: string }[]
-): Promise<EncodedBlob[]> {
-  for (const { worktreeId, file, content } of files) {
-    const directory = join(desktopHistory, hashWorktreeId(worktreeId))
-    mkdirSync(directory, { recursive: true })
-    writeFileSync(join(directory, file), content)
-  }
-  const ids = [...new Set(files.map((entry) => entry.worktreeId))]
-  const blobs = await buildWslMoveShellHistoryBlobs({
-    distro: 'Ubuntu',
-    historyRoot: desktopHistory,
-    worktrees: ids.map((id) => ({ sourceWorktreeId: id, destinationWorktreeId: id }))
-  })
-  return Promise.all(
-    blobs.descriptors.map(async (descriptor) => ({
-      descriptor,
-      bytes: await blobs.source.readChunk(descriptor, 0, descriptor.byteLength)
-    }))
-  )
-}
-
 export function rawBlob(key: string, bytes: Buffer): EncodedBlob {
   return {
     bytes,
@@ -53,6 +28,30 @@ export function rawBlob(key: string, bytes: Buffer): EncodedBlob {
       byteLength: bytes.length
     }
   }
+}
+
+export function shellHistoryHeader(
+  worktreeId: string,
+  options: { loginShell?: boolean } = {}
+): Buffer {
+  const header = { version: 1, worktreeId, ...(options.loginShell ? { loginShell: true } : {}) }
+  return Buffer.from(`${JSON.stringify(header)}\n`)
+}
+
+// One blob per worktree and shell, as a sender builds them; a lone bash file is flagged `loginShell`.
+export function encodedHistories(
+  files: { worktreeId: string; file: string; content: string }[]
+): EncodedBlob[] {
+  return files.map(({ worktreeId, file, content }) => {
+    const shell = file.replace('_history', '')
+    const loginShell =
+      shell === 'bash' &&
+      !files.some((other) => other.worktreeId === worktreeId && other.file === 'zsh_history')
+    return rawBlob(
+      `${hashWorktreeId(worktreeId)}-${shell}`,
+      Buffer.concat([shellHistoryHeader(worktreeId, { loginShell }), Buffer.from(content)])
+    )
+  })
 }
 
 export function stage(store: Store, input: QuirkydMigrationManifest, blobs: EncodedBlob[]): void {

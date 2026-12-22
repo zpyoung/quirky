@@ -155,13 +155,8 @@ export abstract class QuirkyRuntimeWithRecordAgentPromptLifecycleState extends Q
         this.disposeHeadlessTerminal(ptyId)
       }
       this.providerModeTrackersByPtyId.delete(ptyId)
-      this.wslDistroByPtyId.delete(ptyId)
       this.terminalCwdByPtyId.delete(ptyId)
       this.terminalFileUriHostnameByPtyId.delete(ptyId)
-      const pty = this.ptysById.get(ptyId)
-      if (pty) {
-        pty.wslDistro = null
-      }
       if (replacesExistingRuntimeGeneration && postSpawnSequence === 0) {
         // The replaced process's live facet says nothing about its successor.
         this.clearLiveProgramStatusFacet(ptyId)

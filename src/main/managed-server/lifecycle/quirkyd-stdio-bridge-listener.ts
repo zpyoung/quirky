@@ -4,9 +4,7 @@
  * of the host transport the channels run over.
  */
 import { createServer, type Socket } from 'node:net'
-import type { QuirkydStdioBridgeMode } from './quirkyd-stdio-bridge-script'
 import {
-  QuirkydStdioBridgeBase64Encoder,
   QuirkydStdioBridgeDecoder,
   type QuirkydStdioBridgeSignal
 } from './quirkyd-stdio-bridge-stream'
@@ -27,10 +25,7 @@ export const QUIRKYD_STDIO_BRIDGE_MAX_CHANNELS = 8
 export const QUIRKYD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
 
 /** Opens one bridge channel for one accepted socket; a rejection just drops that socket. */
-export type QuirkydStdioBridgeChannelFactory = () => Promise<{
-  channel: RemoteCommandChannel
-  mode: QuirkydStdioBridgeMode
-}>
+export type QuirkydStdioBridgeChannelFactory = () => Promise<RemoteCommandChannel>
 
 export async function listenQuirkydStdioBridge(
   options: PortForwardStartOptions,
@@ -62,15 +57,14 @@ export async function listenQuirkydStdioBridge(
       return
     }
     open += 1
-    let opened: Awaited<ReturnType<QuirkydStdioBridgeChannelFactory>>
+    let channel: RemoteCommandChannel
     try {
-      opened = await openChannel()
+      channel = await openChannel()
     } catch {
       socket.destroy()
       release()
       return
     }
-    const { channel, mode } = opened
     channel.once('close', release)
     if (closed || socket.destroyed) {
       closeChannel(channel)
@@ -78,7 +72,7 @@ export async function listenQuirkydStdioBridge(
     }
     channels.add(channel)
     channel.once('close', () => channels.delete(channel))
-    pipeSocketThroughBridge(socket, channel, mode)
+    pipeSocketThroughBridge(socket, channel)
   }
 
   const server = createServer({ noDelay: true }, (socket) => {
@@ -133,12 +127,8 @@ export async function listenQuirkydStdioBridge(
   return { entry, close, dispose: () => void close() }
 }
 
-function pipeSocketThroughBridge(
-  socket: Socket,
-  channel: RemoteCommandChannel,
-  mode: QuirkydStdioBridgeMode
-): void {
-  const decoder = new QuirkydStdioBridgeDecoder(mode)
+function pipeSocketThroughBridge(socket: Socket, channel: RemoteCommandChannel): void {
+  const decoder = new QuirkydStdioBridgeDecoder()
   // A refused dial is what the forward's failed channel open is: the socket just closes.
   decoder.once('signal', (signal: QuirkydStdioBridgeSignal) => {
     if (signal !== 'ready') {
@@ -151,11 +141,7 @@ function pipeSocketThroughBridge(
     closeChannel(channel)
   })
   channel.pipe(decoder).pipe(socket)
-  if (mode === 'base64') {
-    socket.pipe(new QuirkydStdioBridgeBase64Encoder()).pipe(channel)
-  } else {
-    socket.pipe(channel)
-  }
+  socket.pipe(channel)
   channel.stderr.resume()
   channel.on('error', () => socket.destroy())
   channel.on('close', () => {

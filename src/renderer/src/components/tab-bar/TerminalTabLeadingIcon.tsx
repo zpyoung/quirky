@@ -16,6 +16,8 @@ type TerminalTabLeadingIconProps = {
   agent: TerminalAgent | null
   /** Set for a chat tab: the Chat glyph with the engine as a badge replaces the agent's own icon. */
   chat?: ChatIdentity
+  /** The chat's host, which decides how a plugin's engine is drawn. */
+  executionHostId?: string
   activityStatus: TerminalTabActivityStatus
   shell: TerminalTab['shellOverride']
   showUnreadActivity: boolean
@@ -27,6 +29,7 @@ type TerminalTabLeadingIconProps = {
 type TerminalTabAgentIdentityIconProps = {
   agent: TerminalAgent | null
   chat?: ChatIdentity
+  executionHostId?: string
   isActive: boolean
   className?: string
 }
@@ -35,6 +38,7 @@ type TerminalTabAgentIdentityIconProps = {
 function TerminalTabAgentIdentityIcon({
   agent,
   chat,
+  executionHostId,
   isActive,
   className
 }: TerminalTabAgentIdentityIconProps): React.JSX.Element {
@@ -45,7 +49,7 @@ function TerminalTabAgentIdentityIcon({
       aria-hidden
     >
       {chat ? (
-        <ChatProviderIcon engine={chat.engine} size={12} />
+        <ChatProviderIcon engine={chat.engine} executionHostId={executionHostId} size={12} />
       ) : (
         <AgentIcon agent={agent} size={12} />
       )}
@@ -57,6 +61,7 @@ function TerminalTabAgentIdentityIcon({
 export function TerminalTabLeadingIcon({
   agent,
   chat,
+  executionHostId,
   activityStatus,
   shell,
   showUnreadActivity,
@@ -75,7 +80,12 @@ export function TerminalTabLeadingIcon({
       >
         <FilledBellIcon className="size-3 text-status-warning-foreground drop-shadow-sm" />
         {agent || chat ? (
-          <TerminalTabAgentIdentityIcon agent={agent} chat={chat} isActive={isActive} />
+          <TerminalTabAgentIdentityIcon
+            agent={agent}
+            chat={chat}
+            executionHostId={executionHostId}
+            isActive={isActive}
+          />
         ) : null}
       </span>
     )
@@ -96,7 +106,12 @@ export function TerminalTabLeadingIcon({
         {/* Why: status and identity answer different questions. Keep the agent
             logo beside the state glyph so parallel tabs remain scannable. */}
         {agent || chat ? (
-          <TerminalTabAgentIdentityIcon agent={agent} chat={chat} isActive={isActive} />
+          <TerminalTabAgentIdentityIcon
+            agent={agent}
+            chat={chat}
+            executionHostId={executionHostId}
+            isActive={isActive}
+          />
         ) : null}
       </span>
     )
@@ -107,21 +122,20 @@ export function TerminalTabLeadingIcon({
       <TerminalTabAgentIdentityIcon
         agent={agent}
         chat={chat}
+        executionHostId={executionHostId}
         isActive={isActive}
         className="mr-1 shrink-0"
       />
     )
   }
 
-  // Why: ShellIcon renders a colored brand-style tile for PowerShell, CMD,
-  // Git Bash, and WSL while retaining the generic terminal fallback elsewhere.
   return (
     <span
       className={`mr-1 inline-flex shrink-0 ${isActive ? '' : 'opacity-70'}`}
       data-shell-icon={shell ?? 'generic'}
       aria-hidden
     >
-      <ShellIcon shell={shell} size={12} />
+      <ShellIcon size={12} />
     </span>
   )
 }

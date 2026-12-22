@@ -84,7 +84,6 @@ export function launchQuirkyApp(): void {
       userDataPath
     )
     spawnDetached(overrideExecutable, pinned.args, {
-      ...getExecutableSpawnOptions(overrideExecutable),
       env: pinned.env
     })
     return
@@ -272,7 +271,6 @@ function spawnElectronServe(
   if (handoffPath) {
     childEnv[SERVE_UPDATE_HANDOFF_PATH_ENV] = handoffPath
   }
-  // Why process-host: it encodes a Windows `.cmd`/`.bat` executable's arguments instead of a raw shell.
   const spec: ProcessSpec = {
     program: executable,
     args: childArgs,
@@ -330,8 +328,4 @@ function spawnElectronServe(
     }
     throw error
   })
-}
-
-function getExecutableSpawnOptions(executable: string): Pick<SpawnOptions, 'shell'> {
-  return process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable) ? { shell: true } : {}
 }

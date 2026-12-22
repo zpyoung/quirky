@@ -57,7 +57,6 @@ describe('useFileExplorerTree paged folders', () => {
       await result.current.refreshDir('/repo')
     })
     expect(readDirectoryMock).toHaveBeenLastCalledWith('wt-1', '/repo', '/repo', {
-      wakeWslDistro: undefined,
       paged: true,
       minEntries: 4
     })

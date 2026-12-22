@@ -14,10 +14,7 @@ type CodexResetDialog = { title: string; message: string }
 function describeScope(snapshot: AccountsSnapshot, scope: CodexResetCreditExpectedScope): string {
   const account = snapshot.codex.accounts.find((candidate) => candidate.id === scope.accountId)
   const identity = account?.email ?? 'the selected managed account'
-  if (scope.target.runtime === 'host') {
-    return `${identity} on the host`
-  }
-  return `${identity} on WSL ${scope.target.wslDistro}`
+  return `${identity} on the host`
 }
 
 export function useCodexResetCreditAction({

@@ -1,6 +1,5 @@
 import { parseExecutionHostId } from '../../../../shared/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../shared/runtime-host-status'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
 import { getConnectionIdFromState } from '@/lib/connection-context'
 import {
   getExecutionHostIdForWorktree,
@@ -9,7 +8,6 @@ import {
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/runtime-terminal-stream'
 import type { AppState } from '@/store/types'
 import type { PtyTransport } from './pty-transport-types'
-import { isWslShellOverride } from './terminal-paste-runtime'
 
 type TerminalInputHostPlatformState = Pick<
   AppState,
@@ -53,7 +51,7 @@ export function resolveTerminalInputHostPlatform(args: {
       ? getConnectionIdFromState(args.state, args.worktreeId)
       : transportConnectionId
   if (connectionId) {
-    // Why: only an SSH-owner report may enable Windows-specific input encoding; client OS is unrelated.
+    // Why: only the SSH owner's report names that host's OS; the client OS is unrelated.
     return args.state.sshConnectionStates.get(connectionId)?.remotePlatform ?? 'linux'
   }
 
@@ -73,7 +71,7 @@ export function resolveTerminalInputHostPlatform(args: {
   }
   if (runtimeEnvironmentId) {
     // Why last-verified: the host's platform is a fact about the host, and falling back to the
-    // client's silently re-points every keystroke and path at the wrong conventions -- a Windows
+    // client's silently re-points every keystroke and path at the wrong conventions -- a Linux
     // host driven from a Mac. See docs/reference/ssh-execution-boundary.md.
     return (
       lastVerifiedRuntimeStatus(args.state.runtimeStatusByEnvironmentId.get(runtimeEnvironmentId))
@@ -82,10 +80,7 @@ export function resolveTerminalInputHostPlatform(args: {
   }
   const localSessionMetadata = args.transport?.getLocalSessionMetadata?.()
   if (ptyId !== null && localSessionMetadata != null) {
-    const isWslSession =
-      isWslUncPath(localSessionMetadata.cwd ?? '') ||
-      isWslShellOverride(localSessionMetadata.shellOverride)
-    return args.clientPlatform === 'win32' && isWslSession ? 'linux' : args.clientPlatform
+    return args.clientPlatform
   }
 
   const host = parseExecutionHostId(getExecutionHostIdForWorktree(args.state, args.worktreeId))

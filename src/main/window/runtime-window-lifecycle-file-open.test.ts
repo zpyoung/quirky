@@ -144,3 +144,14 @@ it('lets the replacement renderer answer while a closed window has a pending req
     vi.useRealTimers()
   }
 })
+
+describe('runtime notifier plugin approval', () => {
+  it('asks the renderer without showing or focusing the window', () => {
+    // The window stub has no show or focus, so calling either would throw.
+    const { notifier, send } = attachNotifier()
+    const request = { pluginKey: 'lab.pibolt', subject: { kind: 'agent', id: 'pi-bolt' } } as const
+
+    notifier.openPluginApproval?.(request)
+    expect(send).toHaveBeenCalledWith('ui:openPluginApproval', request)
+  })
+})

@@ -10,9 +10,8 @@ import type {
   WorkerThreadChildSpec
 } from './worker-thread-child-process-protocol'
 
-// Why (#27362): libuv creates processes inline on the calling loop, and on
-// Windows CreateProcessW can spend seconds in code integrity hashing a large,
-// uncached binary. Spawning from a worker thread keeps that off the UI loop.
+// Why (#27362): libuv creates processes inline on the calling loop, and a launch
+// can take seconds. Spawning from a worker thread keeps that off the UI loop.
 // Like the port-scan worker (#11161) this fails closed rather than spawning
 // in-process when no worker can be started.
 

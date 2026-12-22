@@ -1,21 +1,13 @@
 // Resume-command construction for Agent Session History rows: turns a scanned
-// session into the shell line that re-enters it, quoted for the target platform
-// and (when known) the live tab's shell.
-import { quoteCmdDoubleQuoted } from './shell-argument-quoting'
+// session into the shell line that re-enters it.
+
 import {
   isAntigravityReferenceSession,
   antigravityTranscriptReferencePrompt
 } from './antigravity-session-origin'
 import { normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
 import { TUI_AGENT_CONFIG } from './tui-agent-config'
-import {
-  clearEnvCommand,
-  commandSeparator,
-  isPosixStartupShell,
-  quoteStartupArg,
-  type AgentStartupShell,
-  withoutEnvCommand
-} from './tui-agent-startup-shell'
+import { quoteStartupArg, withoutEnvCommand } from './tui-agent-startup-shell'
 import type { AiVaultAgent, AiVaultSession } from './ai-vault-types'
 import { hermesStateDbProfileArgs } from './hermes-state-db-path'
 
@@ -27,11 +19,9 @@ export function buildAiVaultResumeCommand(args: {
   commandOverride?: string | null
   codexHome?: string | null
   resumeFilePath?: string | null
-  shell?: AgentStartupShell
   clearEnvNames?: readonly string[]
 }): string {
-  const { agent, sessionId, cwd, platform, commandOverride, codexHome, resumeFilePath, shell } =
-    args
+  const { agent, sessionId, cwd, platform, commandOverride, codexHome, resumeFilePath } = args
   const baseCommand = commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent)
   const profileArgs = agent === 'hermes' ? hermesStateDbProfileArgs(resumeFilePath) : []
   const profileCommand = profileArgs.length
@@ -39,23 +29,18 @@ export function buildAiVaultResumeCommand(args: {
     : baseCommand
   // Why: OMP's and Prime Agent's `--resume` accept an absolute transcript path,
   // which resolves regardless of which session-dir root (custom
-  // OMP_CODING_AGENT_DIR / PRIME_AGENT_CODING_AGENT_DIR / WSL home) the file was
+  // OMP_CODING_AGENT_DIR / PRIME_AGENT_CODING_AGENT_DIR) the file was
   // discovered under, where an id-prefix lookup scoped to the default store
   // would miss it. Falls back to the id if no path is known.
   const resumeTarget =
     (agent === 'omp' || agent === 'prime-agent') && resumeFilePath?.trim()
       ? resumeFilePath.trim()
       : sessionId
-  const sessionArg =
-    shell === 'cmd'
-      ? quoteCmdDoubleQuoted(resumeTarget)
-      : shell
-        ? quoteStartupArg(resumeTarget, shell)
-        : quoteShellArg(resumeTarget, platform)
+  const sessionArg = quoteStartupArg(resumeTarget)
   const referencePath = normalizeAiVaultResumeFilePath(resumeFilePath ?? undefined, platform)
   const resumeCommand =
     isAntigravityReferenceSession({ agent, filePath: referencePath }) && referencePath
-      ? `${baseCommand} --prompt-interactive ${quoteResumeArg(antigravityTranscriptReferencePrompt(referencePath), platform, shell)}`
+      ? `${baseCommand} --prompt-interactive ${quoteStartupArg(antigravityTranscriptReferencePrompt(referencePath))}`
       : buildAgentResumeInvocation(agent, profileCommand, sessionArg)
 
   return buildAiVaultResumeShellCommand({
@@ -63,7 +48,6 @@ export function buildAiVaultResumeCommand(args: {
     cwd,
     platform,
     codexHome,
-    shell,
     clearEnvNames: args.clearEnvNames
   })
 }
@@ -77,26 +61,8 @@ export function buildAiVaultResumeShellCommand(args: {
    *  itself, never on the whole `cd …; agent` chain — `cd` is a shell builtin
    *  that `env` cannot run, and a child `cd` would not move the agent anyway. */
   clearEnvNames?: readonly string[]
-  // Why: the QUEUED resume command is typed into the live tab shell, so its
-  // cd/env prefix must match that shell. Shell-less persisted commands keep the
-  // legacy self-contained `cmd /d /s /c` wrapper.
-  shell?: AgentStartupShell
 }): string {
-  const { cwd, platform, codexHome, shell, clearEnvNames } = args
-
-  // Why: shell-aware commands are parsed by a known running shell, while
-  // shell-less persisted commands keep the legacy self-contained cmd wrapper.
-  // PowerShell routes here whatever the platform: it is the shell, not the
-  // host, that decides which grammar the line has to be written in.
-  if (shell === 'powershell' || (platform === 'win32' && shell && shell !== 'cmd')) {
-    return buildResumeShellCommandForShell({
-      resumeCommand: args.resumeCommand,
-      cwd,
-      codexHome: codexHome?.trim() || null,
-      shell,
-      clearEnvNames
-    })
-  }
+  const { cwd, codexHome, clearEnvNames } = args
 
   const resolvedCodexHome = codexHome?.trim() || null
   // Why filter: the prefix and the removal name the same variable, and `env -u`
@@ -106,85 +72,21 @@ export function buildAiVaultResumeShellCommand(args: {
   const clearNames = resolvedCodexHome
     ? clearEnvNames?.filter((name) => name !== 'CODEX_HOME')
     : clearEnvNames
-  // Why the two placements differ: `set -u` aborts on the unbound `$fish_pid`
-  // the POSIX clear statement has to test, so there it must not precede the
-  // agent — `env -u` carries the removal on the agent itself. cmd has no such
-  // hazard, and keeping its clear ahead of the `cd` preserves `cd … && agent`,
-  // so a failed `cd` still cannot run the agent in the wrong directory.
-  // Keyed on the shell, not the platform: the shell is what picks the grammar.
-  const dialect = shell ?? (platform === 'win32' ? 'cmd' : 'posix')
-  const clearsOnAgent = clearNames?.length && isPosixStartupShell(dialect)
-  const resumeCommand = `${codexHomeEnvPrefix(resolvedCodexHome, platform, shell)}${
-    clearsOnAgent ? withoutEnvCommand(clearNames, args.resumeCommand, dialect) : args.resumeCommand
+  // Why `env -u` on the agent itself: a clear statement ahead of it has to test the
+  // unbound `$fish_pid`, which `set -u` aborts on.
+  const resumeCommand = `${codexHomeEnvPrefix(resolvedCodexHome)}${
+    clearNames?.length ? withoutEnvCommand(clearNames, args.resumeCommand) : args.resumeCommand
   }`
-  const clearPrefix =
-    clearNames?.length && !clearsOnAgent
-      ? `${clearEnvCommand(clearNames, dialect)}${commandSeparator(dialect)}`
-      : ''
-  if (platform === 'win32' && shell === 'cmd') {
-    // Why: an interactive cmd splits the doubled quotes required by a nested
-    // `cmd /s /c` wrapper, so queued commands must use direct cmd syntax.
-    return `${clearPrefix}${cwd ? `cd /d ${quoteCmdDoubleQuoted(cwd)} && ${resumeCommand}` : resumeCommand}`
-  }
   if (!cwd) {
-    return `${clearPrefix}${resumeCommand}`
+    return resumeCommand
   }
 
-  if (platform === 'win32') {
-    const inner = `${clearPrefix}cd /d ${quoteCmdDoubleQuoted(cwd)} && ${resumeCommand}`
-    return `cmd /d /s /c ${quoteCmdDoubleQuoted(inner)}`
-  }
-
-  return `${changeDirectoryIfPresent(quoteResumeArg(cwd, platform, shell))}${resumeCommand}`
+  return `${changeDirectoryIfPresent(quoteStartupArg(cwd))}${resumeCommand}`
 }
 
 // a moved or deleted session folder falls back to the pane's own folder instead of blocking the resume
 function changeDirectoryIfPresent(quotedCwd: string): string {
   return `cd ${quotedCwd} 2>/dev/null; `
-}
-
-function buildResumeShellCommandForShell(args: {
-  resumeCommand: string
-  cwd: string | null
-  codexHome: string | null
-  shell: Exclude<AgentStartupShell, 'cmd'>
-  clearEnvNames?: readonly string[]
-}): string {
-  const { cwd, codexHome, shell, clearEnvNames } = args
-  if (isPosixStartupShell(shell)) {
-    // Why: git-bash on a Windows host runs a POSIX shell, so reuse the same
-    // inline-env + `cd '<cwd>'` prefix as the non-Windows path.
-    const envPrefix = codexHome ? `CODEX_HOME=${quoteStartupArg(codexHome, shell)} ` : ''
-    // Why filter: see the twin in buildAiVaultResumeShellCommand — `env -u`
-    // would strip the home the prefix just set.
-    const clearNames = codexHome
-      ? clearEnvNames?.filter((name) => name !== 'CODEX_HOME')
-      : clearEnvNames
-    const command = `${envPrefix}${
-      clearNames?.length
-        ? withoutEnvCommand(clearNames, args.resumeCommand, shell)
-        : args.resumeCommand
-    }`
-    return cwd ? `${changeDirectoryIfPresent(quoteStartupArg(cwd, shell))}${command}` : command
-  }
-
-  const separator = commandSeparator(shell)
-  const segments: string[] = []
-  // Why ahead of Set-Location: PowerShell has no `set -u` expansion hazard, so
-  // the removal keeps its original leading position.
-  if (clearEnvNames?.length) {
-    segments.push(clearEnvCommand(clearEnvNames, shell))
-  }
-  if (cwd) {
-    segments.push(
-      `Set-Location -LiteralPath ${quoteStartupArg(cwd, shell)} -ErrorAction SilentlyContinue`
-    )
-  }
-  if (codexHome) {
-    segments.push(`$env:CODEX_HOME=${quoteStartupArg(codexHome, shell)}`)
-  }
-  segments.push(args.resumeCommand)
-  return segments.join(separator)
 }
 
 // Why: a bare real-home resume carries no CODEX_HOME prefix, so every surface
@@ -267,35 +169,10 @@ function buildAgentResumeInvocation(
   }
 }
 
-function codexHomeEnvPrefix(
-  codexHome: string | null,
-  platform: NodeJS.Platform,
-  shell?: AgentStartupShell
-): string {
+function codexHomeEnvPrefix(codexHome: string | null): string {
   if (!codexHome) {
     return ''
   }
-  if (platform === 'win32') {
-    return `set ${quoteCmdDoubleQuoted(`CODEX_HOME=${codexHome}`)} && `
-  }
   // fish accepts the `NAME=value cmd` prefix (3.1+), but not sh's quoting.
-  return `CODEX_HOME=${quoteResumeArg(codexHome, platform, shell)} `
-}
-
-/** Quotes for the live shell when one is known, else for the platform's default. */
-function quoteResumeArg(
-  value: string,
-  platform: NodeJS.Platform,
-  shell?: AgentStartupShell
-): string {
-  return shell ? quoteStartupArg(value, shell) : quoteShellArg(value, platform)
-}
-
-/** Why not the sh `'\''` idiom here: this is the same resume command the shell
- *  branch above builds, and fish reads that idiom differently — it would halve
- *  backslashes in a path and reject a trailing one. Deferring to
- *  `quoteStartupArg` keeps one spelling regardless of whether a caller happened
- *  to pass a shell. */
-function quoteShellArg(value: string, platform: NodeJS.Platform): string {
-  return platform === 'win32' ? quoteCmdDoubleQuoted(value) : quoteStartupArg(value, 'posix')
+  return `CODEX_HOME=${quoteStartupArg(codexHome)} `
 }

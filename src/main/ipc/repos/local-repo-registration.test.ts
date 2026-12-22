@@ -13,7 +13,7 @@ vi.mock('../../worktree-root-preparation', () => ({
   prepareLocalWorktreeRootForRepo: vi.fn().mockResolvedValue(undefined)
 }))
 
-const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+const dirLinkType = 'dir'
 
 function createStore(repos: Repo[]): Store {
   const store = {

@@ -63,7 +63,6 @@ export async function readClaudeDiffPanelPreference(
       CLAUDE_CODE_CUSTOM_OAUTH_URL: process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL
     },
     homeDir: home,
-    style: (input.platform ?? process.platform) === 'win32' ? 'win32' : 'posix',
     exists: existsSync
   })
   return asBoolean(store?.open) ?? asBoolean((await readJsonObject(globalConfig))?.diffSidebarOpen)

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 import { readContainedPluginArtifactText } from './plugin-artifact-validation'
-import { hashPluginTree } from './plugin-content-hash'
+import { copyPluginFileModes, hashPluginTree } from './plugin-content-hash'
 import { copyPluginTree } from './plugin-install-staging'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
@@ -65,6 +65,7 @@ export async function snapshotPluginBuild(input: {
       if (!cached.ok || cached.hash !== before.hash) {
         throw new Error('cached build integrity check failed')
       }
+      await copyPluginFileModes(source, path)
       return { path, hash: before.hash }
     }
     const stage = await mkdtemp(join(cache, '.stage-'))

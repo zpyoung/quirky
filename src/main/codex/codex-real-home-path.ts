@@ -63,5 +63,5 @@ function getLaunchEnvValue(
 
 function normalizePathForComparison(value: string): string {
   const normalized = resolve(value)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }

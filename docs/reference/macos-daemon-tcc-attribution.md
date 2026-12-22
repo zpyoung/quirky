@@ -41,7 +41,7 @@ So a packaged macOS GUI app starts its daemon from a private copy that the updat
   not installed through SMAppService names the app it belongs to for Local Network access.
   Readiness is the normal authenticated handshake, fenced by the launch nonce.
 
-Node servers, SSH hosts, unpackaged builds, Linux and Windows keep the fork launcher. Adopting an
+Node servers, SSH hosts, unpackaged builds and Linux keep the fork launcher. Adopting an
 existing daemon never copies.
 
 Only Developer ID builds exercise the helper path in practice. An ad hoc app requirement is tied

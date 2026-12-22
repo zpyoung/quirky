@@ -5,7 +5,7 @@ import { forceKillPosixPtyProcessGroups } from './posix-pty-process-groups'
 
 type TaggedProcess = { pid: number; pgid: number }
 
-const itOnPosix = process.platform === 'win32' ? it.skip : it
+const itOnPosix = it
 
 function findTaggedProcesses(token: string): TaggedProcess[] {
   const output = execFileSync('ps', ['-axo', 'pid=,pgid=,state=,command='], {

@@ -79,7 +79,6 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   session: '--session <id>        Snapshot namespace for a related computer-use workflow',
   setup: '--setup run|skip|inherit Setup policy for repo-defined setup hooks',
   surface: '--surface chat|terminal Start the agent as a chat or in a terminal',
-  shell: '--shell <shell>        Windows shell the terminal itself runs as',
   terminal: '--terminal <handle>  Runtime-issued terminal handle',
   text: '--text <text>          Text payload to send or type',
   'text-stdin': '--text-stdin          Read text payload from stdin',

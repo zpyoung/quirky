@@ -16,7 +16,7 @@ import {
 } from './ssh-relay-endpoint-incumbent'
 import { RELAY_DAEMON_SERVICE_ENTRY_FILENAMES } from '../relay-install-artifacts'
 
-const posixOnly = process.platform === 'win32' ? describe.skip : describe
+const posixOnly = describe
 
 const FAKE_RELAY_SOURCE = `
 const net = require('net')

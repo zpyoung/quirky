@@ -94,9 +94,6 @@ describe('doctorEphemeralVmRecipe', () => {
   })
 
   it('warns (not fails) when a script exists but is not executable on POSIX', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const repo = makeRepo({
       'create.sh': { mode: 0o644 },
       'destroy.sh': { mode: 0o755 }

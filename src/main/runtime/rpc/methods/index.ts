@@ -73,6 +73,7 @@ import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-agent-
 import { STRUCTURED_AGENT_SESSION_VISUAL_METHODS } from './structured-agent-session-visual'
 import { STRUCTURED_AGENT_SESSION_READ_SKILL_FILE_METHODS } from './structured-agent-session-read-skill-file'
 import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-agent-session-agents'
+import { STRUCTURED_AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHODS } from './structured-agent-session-subagent-transcript'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 import { LEDGER_METHODS } from './ledger'
@@ -143,6 +144,7 @@ const RPC_METHOD_GROUPS = [
   STRUCTURED_AGENT_SESSION_VISUAL_METHODS,
   STRUCTURED_AGENT_SESSION_READ_SKILL_FILE_METHODS,
   STRUCTURED_AGENT_SESSION_AGENTS_METHODS,
+  STRUCTURED_AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHODS,
   MANAGED_RUNTIME_INSTALL_METHODS,
   AGENT_CLI_UPDATE_METHODS,
   AGENT_LAUNCH_METHODS,

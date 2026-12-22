@@ -12,10 +12,6 @@ import { detectSkillsCliUpdateAgentKeys } from '../../shared/skills-cli-agent-de
 import { resolveCliCommand } from '../codex-cli/command'
 import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
 import { killWithDescendantSweep } from '../pty-descendant-termination'
-import {
-  getSpawnArgsForWindows,
-  WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL
-} from '../../shared/windows-batch-spawn'
 
 // Why: `skills add` prints ANSI colour and \r + erase-line progress. We show
 // this log verbatim to the user but never parse it — `add` has no --json, so
@@ -30,8 +26,7 @@ const MAX_OUTPUT_CHARS = 32_000
 // still reads as live when the user has it expanded.
 const OUTPUT_FLUSH_MS = 100
 
-// Strictly above the sweep's own transitive worst case (~1s on POSIX; 3s identity
-// query + 5s taskkill on Windows). A backstop that ties its own bound would fire
+// Strictly above the sweep's own transitive worst case (~1s). A backstop that ties its own bound would fire
 // while a slow-but-healthy sweep is still working.
 export const CANCEL_RELEASE_TIMEOUT_MS = 12_000
 
@@ -45,8 +40,6 @@ export type SkillUpdateRunnerDeps = {
   /** Returns the subset of `names` that did not land, re-read from disk. */
   rescanOutdatedNames?: (names: string[]) => Promise<string[]>
   killTree?: (pid: number, killRoot: () => void) => Promise<void>
-  /** Injected so the Windows cmd.exe rail is reachable off Windows. */
-  buildSpawnArgs?: typeof getSpawnArgsForWindows
   now?: () => number
   onState?: (run: SkillUpdateRun) => void
 }
@@ -116,40 +109,15 @@ export class SkillUpdateRunner {
       })
     ]
 
-    let spawnCmd: string
-    let spawnArgs: string[]
-    try {
-      const buildSpawnArgs = this.deps.buildSpawnArgs ?? getSpawnArgsForWindows
-      ;({ spawnCmd, spawnArgs } = buildSpawnArgs(npxCommand, npxArgs))
-    } catch {
-      // Why: the names are already canonical here, so this is the cmd.exe rail
-      // rejecting the resolved npx *path*. Publishing the failure keeps the dialog
-      // honest; a bare `started: false` would leave the button dead and silent.
-      this.runToken += 1
-      this.settling = false
-      this.publish({
-        state: 'error',
-        names: canonicalNames,
-        finishedAt: this.deps.now(),
-        output: '',
-        failedNames: canonicalNames,
-        message:
-          `Could not run ${npxCommand} safely from this location: its path contains one of ` +
-          `${WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL}, which cmd.exe would reinterpret.`
-      })
-      return { started: false, reason: 'unsafe-command-path' }
-    }
-
     const startedAt = this.deps.now()
     const token = ++this.runToken
     this.settling = false
     this.publish({ state: 'running', names: canonicalNames, startedAt, output: '' })
 
-    const child = spawnProcess(spawnCmd, spawnArgs, {
+    const child = spawnProcess(npxCommand, npxArgs, {
       // Why: stdin ignored keeps `process.stdin.isTTY` falsy in the child, which
       // is the second half of the CLI's non-interactive gate.
       stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
       // Why: npx is an `#!/usr/bin/env node` script — without its own node ahead of
       // PATH it loads under whatever version leads, and a native dep dies on ABI.
       env: withCliRuntimeOnPath(npxCommand, { ...process.env, ...SKILLS_CLI_ENV_OVERRIDES })
@@ -265,9 +233,8 @@ export class SkillUpdateRunner {
       return
     }
 
-    // Why: `npx` is a wrapper — on POSIX the `skills` process it execs is a
-    // child, and on Windows the shim runs under cmd.exe. Killing only the direct
-    // child leaves the process that is actually writing to the global skill
+    // Why: `npx` is a wrapper — the `skills` process it execs is a child. Killing
+    // only the direct child leaves the process that is actually writing to the global skill
     // homes alive.
     this.killing = true
     let hasReleased = false

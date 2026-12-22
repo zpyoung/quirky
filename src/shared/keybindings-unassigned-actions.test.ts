@@ -37,7 +37,6 @@ describe('keybindings', () => {
     expect(setTitle?.searchKeywords).toContain('set title')
     expect(getEffectiveKeybindingsForAction('terminal.setTitle', 'darwin')).toEqual([])
     expect(getEffectiveKeybindingsForAction('terminal.setTitle', 'linux')).toEqual([])
-    expect(getEffectiveKeybindingsForAction('terminal.setTitle', 'win32')).toEqual([])
 
     expect(clearTitle?.title).toBe('Clear Pane Title')
     expect(clearTitle?.group).toBe('Terminal Panes')
@@ -45,7 +44,6 @@ describe('keybindings', () => {
     expect(clearTitle?.searchKeywords).toContain('remove title')
     expect(getEffectiveKeybindingsForAction('terminal.clearPaneTitle', 'darwin')).toEqual([])
     expect(getEffectiveKeybindingsForAction('terminal.clearPaneTitle', 'linux')).toEqual([])
-    expect(getEffectiveKeybindingsForAction('terminal.clearPaneTitle', 'win32')).toEqual([])
     expect(
       keybindingMatchesAction(
         'terminal.clearPaneTitle',
@@ -70,9 +68,6 @@ describe('keybindings', () => {
       'Mod+Shift+Backspace'
     ])
     expect(getEffectiveKeybindingsForAction('workspace.delete', 'linux')).toEqual([
-      'Mod+Shift+Backspace'
-    ])
-    expect(getEffectiveKeybindingsForAction('workspace.delete', 'win32')).toEqual([
       'Mod+Shift+Backspace'
     ])
     expect(keybindingMatchesAction('workspace.delete', binding, 'linux')).toBe(true)
@@ -116,7 +111,7 @@ describe('keybindings', () => {
   })
 
   it('keeps the agent dashboard toggle unassigned until users customize it', () => {
-    const platforms: readonly KeybindingPlatform[] = ['darwin', 'linux', 'win32']
+    const platforms: readonly KeybindingPlatform[] = ['darwin', 'linux']
 
     for (const platform of platforms) {
       expect(getEffectiveKeybindingsForAction('dashboard.toggle', platform)).toEqual([])
@@ -148,7 +143,7 @@ describe('keybindings', () => {
   })
 
   it('keeps the quick commands menu toggle unassigned until users customize it', () => {
-    const platforms: readonly KeybindingPlatform[] = ['darwin', 'linux', 'win32']
+    const platforms: readonly KeybindingPlatform[] = ['darwin', 'linux']
 
     for (const platform of platforms) {
       expect(getEffectiveKeybindingsForAction('tab.openQuickCommandsMenu', platform)).toEqual([])
@@ -196,9 +191,6 @@ describe('keybindings', () => {
     expect(getEffectiveKeybindingsForAction('sidebar.sleepingWorkspaces.toggle', 'linux')).toEqual(
       []
     )
-    expect(getEffectiveKeybindingsForAction('sidebar.sleepingWorkspaces.toggle', 'win32')).toEqual(
-      []
-    )
     expect(keybindingMatchesAction('sidebar.sleepingWorkspaces.toggle', binding, 'linux')).toBe(
       false
     )
@@ -225,7 +217,7 @@ describe('keybindings', () => {
       shift: false
     }
 
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       expect(getEffectiveKeybindingsForAction('sidebar.childWorkspaces.toggle', platform)).toEqual(
         []
       )
@@ -246,7 +238,7 @@ describe('keybindings', () => {
   })
 
   it('leaves floating workspace minimize unassigned because floating terminal toggle owns show and hide', () => {
-    const platforms: readonly KeybindingPlatform[] = ['darwin', 'linux', 'win32']
+    const platforms: readonly KeybindingPlatform[] = ['darwin', 'linux']
     const minimizeAction = 'floatingWorkspace.minimize' as KeybindingActionId
 
     for (const platform of platforms) {

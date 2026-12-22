@@ -74,9 +74,9 @@ describe('agent-browser orphan sweep', () => {
   })
 
   // Why: without a socket dir Quirky derived itself, `session list` can reach daemons another Quirky
-  // profile owns (Windows named pipes, or an inherited AGENT_BROWSER_SOCKET_DIR). Idle timeout bounds those.
+  // profile owns (an inherited AGENT_BROWSER_SOCKET_DIR). Idle timeout bounds those.
   it.each([
-    ['no socket directory at all', { PATH: 'C:\\Windows' }],
+    ['no socket directory at all', { PATH: '/usr/bin' }],
     ['a socket directory Quirky inherited', { AGENT_BROWSER_SOCKET_DIR: '/tmp/shared-ab' }]
   ])('does not enumerate with %s', async (_label, env) => {
     respond(['quirky-tab-aaa'])

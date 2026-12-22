@@ -33,10 +33,9 @@ function terminalTarget(overrides: Partial<TerminalPasteTarget> = {}): TerminalP
     leafId: 'leaf-1',
     ptyId: 'pty-1',
     runtime: {
-      platform: 'win32',
-      runtimeKey: 'local:win32',
-      kind: 'local',
-      isWindowsConpty: true
+      platform: 'darwin',
+      runtimeKey: 'local:darwin',
+      kind: 'local'
     },
     ...overrides
   }
@@ -62,31 +61,6 @@ function getPastePayloadCorpusText(name: string): string {
 }
 
 const RUNTIME_MATRIX: { name: string; runtime: TerminalPasteRuntime }[] = [
-  {
-    name: 'Windows host',
-    runtime: {
-      platform: 'win32',
-      runtimeKey: 'local:win32',
-      kind: 'local',
-      isWindowsConpty: true
-    }
-  },
-  {
-    name: 'WSL selected distro',
-    runtime: {
-      platform: 'linux',
-      runtimeKey: 'wsl:Ubuntu-24.04',
-      kind: 'wsl'
-    }
-  },
-  {
-    name: 'Windows remote runtime',
-    runtime: {
-      platform: 'win32',
-      runtimeKey: 'remote-runtime:win32',
-      kind: 'remote-runtime'
-    }
-  },
   {
     name: 'macOS local',
     runtime: {
@@ -119,7 +93,7 @@ describe('terminal paste coordinator', () => {
     expect(payload.lineCount).toBe(3)
     expect(payload.hasControlSequences).toBe(true)
     expect(plan.redactedDiagnostic).toContain('content=redacted')
-    expect(plan.redactedDiagnostic).toContain('runtime=local:win32')
+    expect(plan.redactedDiagnostic).toContain('runtime=local:darwin')
     expect(plan.redactedDiagnostic).not.toContain('sk-live-secret')
     expect(plan.redactedDiagnostic).not.toContain(secret)
   })
@@ -145,7 +119,7 @@ describe('terminal paste coordinator', () => {
     expect(writePty).not.toHaveBeenCalled()
   })
 
-  it('forces small Windows multiline paste through bracketed terminal input', async () => {
+  it('forces small multiline paste through bracketed terminal input', async () => {
     const pasteText = vi.fn()
     const plan = planTerminalPaste({
       text: 'one\r\ntwo',
@@ -217,7 +191,7 @@ describe('terminal paste coordinator', () => {
 
   it('normalizes forced multiline chunked paste line endings like xterm native paste', () => {
     // Why: 4-byte chunks would split this CRLF pair ('abc\r' | '\ndef'), so the
-    // pre-chunk normalization is what keeps the LF half away from ConPTY.
+    // pre-chunk normalization is what keeps the LF half away from the PTY.
     const plan = planTerminalPaste({
       text: 'abc\r\ndef\nghi',
       source: 'keyboard',
@@ -234,64 +208,6 @@ describe('terminal paste coordinator', () => {
     expect(chunks.at(-1)).toBe(BRACKETED_PASTE_END)
     expect(chunks.slice(1, -1).join('')).toBe('abc\rdef\rghi')
     expect(chunks.join('')).not.toContain('\n')
-  })
-
-  it('streams large Windows input-record paste with atomic modified Enter newlines', () => {
-    const plan = planTerminalPaste({
-      text: '\nabc\r\ndef\x1b[201~ghi',
-      source: 'keyboard',
-      target: terminalTarget(),
-      windowsInputRecordNewline: 'alt-enter',
-      terminalBracketedPasteMode: true,
-      maxDirectBytes: 4,
-      maxChunkBytes: 4
-    })
-    const chunks = chunkTerminalPastePlan(plan)
-
-    expect(plan.mode).toBe('chunked')
-    expect(plan.bracketed).toBe(false)
-    expect(plan.newlinePolicy).toBe('windows-input-record')
-    expect(chunks.join('')).toBe('\x1b\rabc\x1b\rdef␛[201~ghi')
-    expect(chunks).not.toContain('\x1b[200~')
-    expect(chunks).not.toContain('\x1b[201~')
-  })
-
-  it('accounts for modified-Enter expansion before choosing bounded chunks', () => {
-    const plan = planTerminalPaste({
-      text: '\n\n\n\n',
-      source: 'keyboard',
-      target: terminalTarget(),
-      windowsInputRecordNewline: 'alt-enter',
-      maxDirectBytes: 6,
-      maxBytes: 16
-    })
-
-    expect(plan.mode).toBe('chunked')
-    expect(chunkTerminalPastePlan(plan).join('')).toBe('\x1b\r\x1b\r\x1b\r\x1b\r')
-  })
-
-  it('counts CRLF by its exact encoded size at paste limits', () => {
-    const altEnter = planTerminalPaste({
-      text: 'a\r\n',
-      source: 'keyboard',
-      target: terminalTarget(),
-      windowsInputRecordNewline: 'alt-enter',
-      maxDirectBytes: 3,
-      maxBytes: 3
-    })
-    const csiU = planTerminalPaste({
-      text: 'a\r\n',
-      source: 'keyboard',
-      target: terminalTarget(),
-      windowsInputRecordNewline: 'csi-u',
-      maxDirectBytes: 8,
-      maxBytes: 8
-    })
-
-    expect(altEnter.mode).toBe('windows-input-record')
-    expect(chunkTerminalPastePlan(altEnter).join('')).toBe('a\x1b\r')
-    expect(csiU.mode).toBe('windows-input-record')
-    expect(chunkTerminalPastePlan(csiU).join('')).toBe('a\x1b[13;2u')
   })
 
   it('chunks escape-heavy bracketed paste without per-character string sanitizer scans', () => {

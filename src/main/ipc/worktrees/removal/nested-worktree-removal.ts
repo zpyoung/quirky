@@ -4,7 +4,6 @@ import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import { listWorktreesStrict } from '../../../git/worktree'
-import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveWorktreeRemovalHomeForHost } from '../../../worktree-removal-execution-host-route'
 import {
@@ -16,7 +15,6 @@ import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
 
 export async function previewNestedWorktreeRemoval(
-  context: WorktreeIpcContext,
   repo: Repo,
   worktreePath: string,
   hostId: ExecutionHostId
@@ -28,10 +26,7 @@ export async function previewNestedWorktreeRemoval(
   if (repo.connectionId) {
     throw new SshHostNotServedError(repo.connectionId)
   }
-  const worktrees = await listWorktreesStrict(
-    repo.path,
-    getLocalProjectWorktreeGitOptions(context.store, repo)
-  )
+  const worktrees = await listWorktreesStrict(repo.path)
   return getNestedWorktreeRemovalPlan({
     repoPath: repo.path,
     worktreePath,
@@ -48,11 +43,11 @@ export async function removeApprovedNestedWorktrees(args: {
   removalArgs: RemoveWorktreeArgs
   remove: (args: RemoveWorktreeArgs) => Promise<RemoveWorktreeResult>
 }): Promise<NonNullable<RemoveWorktreeResult['nestedPreservedBranches']>> {
-  const { context, repo, worktreePath, hostId, removalArgs, remove } = args
+  const { repo, worktreePath, hostId, removalArgs, remove } = args
   if (!removalArgs.force || !removalArgs.approvedNestedWorktrees) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
   }
-  const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
+  const plan = await previewNestedWorktreeRemoval(repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
   const preserved: NonNullable<RemoveWorktreeResult['nestedPreservedBranches']> = []
   for (const child of plan.slice(0, -1)) {

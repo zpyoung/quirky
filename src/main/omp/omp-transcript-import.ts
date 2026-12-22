@@ -10,7 +10,7 @@ import { assertAdoptedSourceIdentity } from '../native-chat/agent-session-journa
 function sessionsRoot(accountHomePath: string, launchEnv: NodeJS.ProcessEnv) {
   return resolveOmpSessionsDir({
     env: { ...launchEnv, PI_CODING_AGENT_DIR: accountHomePath },
-    homeDir: (process.platform === 'win32' ? launchEnv.USERPROFILE : launchEnv.HOME) || homedir()
+    homeDir: launchEnv.HOME || homedir()
   })
 }
 
@@ -30,7 +30,7 @@ export const OMP_TRANSCRIPT_IMPORT = directoryTranscriptImport({
       sessionsDir: store,
       sessionId: providerSessionId,
       cwd: workspaceCwd,
-      homeDir: (process.platform === 'win32' ? launchEnv.USERPROFILE : launchEnv.HOME) || homedir(),
+      homeDir: launchEnv.HOME || homedir(),
       env: launchEnv,
       strictErrors
     })

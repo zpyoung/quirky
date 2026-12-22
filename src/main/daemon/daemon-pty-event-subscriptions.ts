@@ -66,7 +66,6 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.periodicDeadlineWarnedSessionIds.clear()
     this.nonFinalAdmissionDeniedSessionIds.clear()
     this.coldRestoreCache.clear()
-    this.wslDistrosBySessionId.clear()
     this.pausedProducerSessionIds.clear()
     this.producerResumesOwedOnReconnect.clear()
     this.auditObservationListeners.length = 0
@@ -208,7 +207,6 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.dirtySessionVersions.clear()
     this.lastFullCheckpointAt.clear()
     this.coldRestoreCache.clear()
-    this.wslDistrosBySessionId.clear()
     // Why: the detached daemon keeps these PTYs alive for warm reattach; a leftover pause would stall shells for a failsafe window.
     for (const id of this.pausedProducerSessionIds) {
       this.client.notify('resumePty', { sessionId: id })

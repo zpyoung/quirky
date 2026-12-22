@@ -47,28 +47,21 @@ export function parseAgentSessionAttachmentStorePath(
 // A root preceded by one of these is the tail of some other, longer path.
 const PATH_CHARACTER = /[\w.~\\/-]/
 
-function normalizedRoot(root: string, platform: NodeJS.Platform): string {
-  const forward = root.replace(/\\/g, '/')
-  return platform === 'win32' ? forward.toLowerCase() : forward
-}
-
 /**
  * The uploads of this host's store a message body names, in image paths and file references in its
  * text alike. Only a path that starts with this host's exact store root counts: matched on the
  * decoded body by `<store root>/<upload id>`, so quoting or a file name with spaces cannot hide one,
- * and Windows paths match with either separator and in any case. Any other mention of a store
+ * Any other mention of a store
  * path (another server's, a `~` form, a bare name) is only text.
  */
 export function agentSessionAttachmentReferences(
   root: string,
-  body: AgentJournalMessageItem,
-  platform: NodeJS.Platform = process.platform
+  body: AgentJournalMessageItem
 ): Set<string> {
   const uploadIds = new Set<string>()
-  const ownRoot = normalizedRoot(root, platform)
   const pattern = new RegExp(
-    `${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/](${UPLOAD_ID_SOURCE})(?![0-9a-z-])`,
-    platform === 'win32' ? 'gi' : 'g'
+    `${AGENT_SESSION_ATTACHMENTS_DIR_NAME}/(${UPLOAD_ID_SOURCE})(?![0-9a-z-])`,
+    'g'
   )
   for (const block of body.blocks) {
     const text =
@@ -84,7 +77,7 @@ export function agentSessionAttachmentReferences(
         uploadId &&
         rootStart >= 0 &&
         !PATH_CHARACTER.test(text.charAt(rootStart - 1)) &&
-        normalizedRoot(text.slice(rootStart, rootEnd), platform) === ownRoot
+        text.slice(rootStart, rootEnd) === root
       ) {
         uploadIds.add(uploadId)
       }

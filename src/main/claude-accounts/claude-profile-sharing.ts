@@ -16,8 +16,7 @@ import type { ClaudeProfileSurfaceOutcome } from './claude-profile-report'
 
 export function linkClaudeProfileDirectory(
   source: string,
-  target: string,
-  platform: NodeJS.Platform
+  target: string
 ): ClaudeProfileSurfaceOutcome {
   let canonical: string
   try {
@@ -53,7 +52,7 @@ export function linkClaudeProfileDirectory(
   }
   mkdirSync(dirname(target), { recursive: true })
   // Why: link the path itself so a user who re-points their own link is followed.
-  symlinkSync(source, target, platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(source, target, 'dir')
   return 'linked'
 }
 

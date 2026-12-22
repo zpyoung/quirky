@@ -17,7 +17,7 @@ describe('sweepOrphanedRuntimeSockets', () => {
   const SYNTHETIC_OWN_PID = 1
   const KNOWN_DEAD_PID = 99999999
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'sweeps dead-pid sockets while retaining own, alive, and non-matching entries',
     () => {
       const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-sweep-'))
@@ -81,7 +81,7 @@ describe('sweepOrphanedRuntimeSockets', () => {
     expect(socketName).toBe('o-99-rt.sock')
   })
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'keeps the socket path within the macOS sun_path limit for a long userData path',
     () => {
       const userDataPath = `/Users/someone/${'x'.repeat(130)}/userdata`

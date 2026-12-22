@@ -1,13 +1,11 @@
 import { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import type { Repo } from '../../../shared/repo-types'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import type { RuntimeWorktreeScanCache, RuntimeWorktreeScanRefresh } from '../quirky-runtime-core'
 import { resolveWorktreeScanCacheTtlMs } from '../runtime-worktree-scan-cache'
 import {
   WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
   WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
 } from '../quirky-runtime-postlude'
-import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../project-runtime-git-options'
 import { withTimeoutResult } from '../runtime-async-boundaries'
 import { readRepoWorktreeAdminFingerprint } from '../repo-worktree-admin-fingerprint'
 import type { RuntimeWorktreeScanResult } from '../repo-worktree-resolution-scan'
@@ -44,19 +42,17 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
    */
   protected async refreshRepoWorktreeScan(
     repo: Repo,
-    projectRuntime: ProjectExecutionRuntimeResolution | undefined,
     cached: RuntimeWorktreeScanCache | null
   ): Promise<RuntimeWorktreeScanRefresh> {
     const scannedAt = Date.now()
-    // SSH and WSL-routed repos run Git off-host, so a local admin-dir read cannot describe them.
+    // SSH repos run Git off-host, so a local admin-dir read cannot describe them.
     // Resolve the execution host rather than reading `connectionId`: a row stamped only
     // `executionHostId: 'ssh:*'` is just as off-host, and fingerprinting it stats client paths.
     const fingerprintCapable =
       !getRepoSshConnectionId(repo) &&
       // Why: a repo whose scan TTL already reaches the reconciliation interval can never reuse a
       // fingerprint, so reading one would be pure work. Agent-scratch roots are that case today.
-      resolveWorktreeScanCacheTtlMs(repo) < WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS &&
-      !getLocalProjectWorktreeGitOptionsForRuntime(repo, projectRuntime).wslDistro
+      resolveWorktreeScanCacheTtlMs(repo) < WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
     // Why issue it before the scan: a change landing while the scan runs must not be stamped as
     // already-observed, or the next probe would mask it until the reconciliation deadline.
     const probe = fingerprintCapable ? this.startRepoWorktreeAdminFingerprintProbe(repo) : null
@@ -91,8 +87,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       if (!probed.ok) {
         warnFingerprintUnknownOnce(repo.id, 'probe expired')
         return (
-          reuseCached() ??
-          (await this.scanRepoWorktreesForRefresh(repo, projectRuntime, null, scannedAt, cached))
+          reuseCached() ?? (await this.scanRepoWorktreesForRefresh(repo, null, scannedAt, cached))
         )
       }
       // A known fingerprint that matches proves nothing changed; null means the repo cannot be
@@ -108,7 +103,6 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     }
     return await this.scanRepoWorktreesForRefresh(
       repo,
-      projectRuntime,
       probe === 'in-flight' ? null : probe,
       scannedAt,
       cached
@@ -117,12 +111,11 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
 
   private async scanRepoWorktreesForRefresh(
     repo: Repo,
-    projectRuntime: ProjectExecutionRuntimeResolution | undefined,
     probe: Promise<string | null> | null,
     scannedAt: number,
     cached: RuntimeWorktreeScanCache | null
   ): Promise<RuntimeWorktreeScanRefresh> {
-    const scan = await this.listRepoWorktreesForResolutionUncached(repo, projectRuntime)
+    const scan = await this.listRepoWorktreesForResolutionUncached(repo)
     const result = dropRepeatedWorktreeRows(
       !scan.ok && scan.worktrees.length === 0
         ? {
@@ -156,18 +149,14 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
   }
 
   protected async listRepoWorktreesForResolutionUncached(
-    repo: Repo,
-    projectRuntime: ProjectExecutionRuntimeResolution | undefined
+    repo: Repo
   ): Promise<RuntimeWorktreeScanResult> {
     // Why not `repo.connectionId`: SSH ownership has two spellings, and a repo carrying only
     // `executionHostId: 'ssh:*'` would otherwise be scanned on the client against a remote path —
     // `git worktree list` then reports nothing, so the remote worktrees never resolve at all.
     const sshConnectionId = getRepoSshConnectionId(repo)
     if (!sshConnectionId) {
-      return await scanLocalRepoWorktreesForResolution(
-        repo.path,
-        getLocalProjectWorktreeGitOptionsForRuntime(repo, projectRuntime)
-      )
+      return await scanLocalRepoWorktreesForResolution(repo.path)
     }
     // Why: this process serves no SSH git, so an SSH repo answers from its stored rows.
     return {

@@ -135,28 +135,25 @@ describe('shallow watcher subscription', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves a literal backslash in an included filename',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-shallow-watcher-'))
-      const events: string[] = []
-      const subscription = startShallowDirectoryWatcher(
-        root,
-        ['plugin\\name'],
-        (nextEvents) => events.push(...nextEvents.map((event) => event.path)),
-        (error) => {
-          throw error
-        }
-      )
-      try {
-        emit(root, 'plugin\\name')
-        expect(events).toEqual([join(root, 'plugin\\name')])
-      } finally {
-        await subscription.unsubscribe()
-        await rm(root, { recursive: true, force: true })
+  it('preserves a literal backslash in an included filename', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-shallow-watcher-'))
+    const events: string[] = []
+    const subscription = startShallowDirectoryWatcher(
+      root,
+      ['plugin\\name'],
+      (nextEvents) => events.push(...nextEvents.map((event) => event.path)),
+      (error) => {
+        throw error
       }
+    )
+    try {
+      emit(root, 'plugin\\name')
+      expect(events).toEqual([join(root, 'plugin\\name')])
+    } finally {
+      await subscription.unsubscribe()
+      await rm(root, { recursive: true, force: true })
     }
-  )
+  })
 
   it('rebinds a nested directory that is replaced, which leaves fs.watch deaf', async () => {
     const root = await mkdtemp(join(tmpdir(), 'quirky-shallow-watcher-'))

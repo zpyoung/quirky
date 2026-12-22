@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RuntimeServerEnvironmentCommands } from './runtime-server-environment-commands'
 
-const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+const dirLinkType = 'dir'
 
 describe('RuntimeServerEnvironmentCommands.browseDirectory', () => {
   let root: string
@@ -17,7 +17,7 @@ describe('RuntimeServerEnvironmentCommands.browseDirectory', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'lists a symlinked directory as a directory and keeps broken links and loops as files',
     async () => {
       await mkdir(join(root, 'real-dir'))

@@ -1,13 +1,12 @@
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import { resolveStructuredNativeChatSupport } from '../../../shared/structured-native-chat-launch-route'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { WorkspaceLaunchKind } from '../../../shared/workspace-launch-kind'
 import type { NativeChatLaunchPromptDelivery } from '@/lib/native-chat-launch-prompt-delivery'
 
 export type AgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
 
 export type AgentLaunchRoutingInput = {
-  agent: TuiAgent
+  agent: StructuredAgentId
   /** The only way a launch becomes a chat: the caller asked for one. */
   requestedSurface?: 'chat' | 'terminal'
   executionHostId: string
@@ -16,7 +15,6 @@ export type AgentLaunchRoutingInput = {
   /** What this client advertises to a paired host. */
   clientCapabilities?: readonly string[]
   workspaceKind?: WorkspaceLaunchKind
-  projectRuntime?: ProjectExecutionRuntimeResolution | null
   promptDelivery?: NativeChatLaunchPromptDelivery
   launchText?: string
   nativeChatTranscriptIsLocalReadable?: boolean
@@ -43,7 +41,6 @@ export function structuredAgentLaunchSupport(input: Omit<AgentLaunchRoutingInput
     hostCapabilities: input.hostCapabilities,
     ...(input.clientCapabilities ? { clientCapabilities: input.clientCapabilities } : {}),
     workspaceKind: input.workspaceKind,
-    projectRuntime: input.projectRuntime,
     startsOutsideWorkspaceRoot: input.startsOutsideWorkspaceRoot,
     ...(input.hostStructuredAgents ? { hostStructuredAgents: input.hostStructuredAgents } : {})
   })

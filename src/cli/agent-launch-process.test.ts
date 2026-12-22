@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
@@ -20,8 +19,7 @@ it('real CLI processes carry surface choices and refuse invalid or unsupported p
     .parse(JSON.parse(readFileSync(manifest, 'utf8')))
   const program = join(dirname(manifest), bin.bun)
   const root = mkdtempSync(join(tmpdir(), 'quirky-launch-process-'))
-  const endpoint =
-    process.platform === 'win32' ? `\\\\.\\pipe\\launch-${randomUUID()}` : join(root, 'rpc')
+  const endpoint = join(root, 'rpc')
   const requests: { method: string; params: Record<string, unknown> }[] = []
   let capabilities: readonly string[] = AGENT_LAUNCH_RUNTIME_CAPABILITIES
   const server = createServer((socket) => {
@@ -65,7 +63,7 @@ it('real CLI processes carry surface choices and refuse invalid or unsupported p
         pid: process.pid,
         startedAt: 1,
         authToken: 'fixture-token',
-        transports: [{ kind: process.platform === 'win32' ? 'named-pipe' : 'unix', endpoint }]
+        transports: [{ kind: 'unix', endpoint }]
       })
     )
     const env = {

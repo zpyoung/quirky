@@ -46,7 +46,7 @@ function requireManager(platform: NodeJS.Platform): void {
   if (!resolveServeServiceManager(platform)) {
     throw new RuntimeClientError(
       'unsupported_platform',
-      '`quirky serve service` is not available on Windows yet. Run `quirky serve` under a service wrapper of your own.'
+      '`quirky serve service` is not available on this platform. Run `quirky serve` under a service wrapper of your own.'
     )
   }
 }

@@ -16,8 +16,7 @@ import { ghExecFileWithScopeAsync } from './git/runner'
  */
 
 const TOKEN_RESOLVE_TIMEOUT_MS = 5_000
-// Why one TTL for hits and misses: a miss re-spawns gh — through wsl.exe on a
-// Windows box without a native gh — so a short miss TTL would make the picker
+// Why one TTL for hits and misses: a miss re-spawns gh, so a short miss TTL would make the picker
 // slower for exactly the users who can never get a token.
 const TOKEN_TTL_MS = 5 * 60_000
 

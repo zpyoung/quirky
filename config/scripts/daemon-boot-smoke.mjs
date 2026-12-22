@@ -46,11 +46,6 @@ function readProtocolVersion() {
 }
 
 function makeSocketPath(userDataDir) {
-  // Why: Windows AF_UNIX-style IPC uses named pipes; POSIX uses a filesystem
-  // socket kept under the scratch userData dir so cleanup removes it.
-  if (process.platform === 'win32') {
-    return `\\\\.\\pipe\\quirky-daemon-smoke-${process.pid}-${randomUUID()}`
-  }
   return join(userDataDir, 'daemon.sock')
 }
 
@@ -238,10 +233,7 @@ async function main() {
       throw new Error('daemon readiness did not publish the expected PID ownership record')
     }
     log('PID ownership record matches the ready daemon')
-    const endpointPublished =
-      process.platform === 'win32'
-        ? (await probeEndpoint(socketPath)) === 'connected'
-        : existsSync(socketPath)
+    const endpointPublished = existsSync(socketPath)
     if (!endpointPublished) {
       throw new Error('daemon did not publish its endpoint at the canonical socket path')
     }
@@ -287,7 +279,7 @@ async function main() {
     // Why not "the entry is gone": a departing daemon deliberately leaves its endpoint behind
     // for the next publisher to replace in one rename. What must be true is that nothing
     // answers there any more.
-    if (process.platform !== 'win32' && (await probeEndpoint(socketPath)) === 'connected') {
+    if ((await probeEndpoint(socketPath)) === 'connected') {
       throw new Error('daemon still answers its endpoint after shutdown')
     }
     // The private bind name is consumed by the publish, and nothing sweeps the runtime dir any

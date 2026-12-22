@@ -23,7 +23,6 @@ export type RuntimeLocalWorktreeCreateBase = {
 export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   repoPath: string
   baseBranch: string
-  localWorktreeGitOptions: LocalGitExecOptions
   allowLocalBaseFallback: boolean
   resolveRemoteTrackingBase: (
     repoPath: string,
@@ -42,15 +41,15 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   ) => Promise<RemoteFetchResult>
   timing: WorktreeCreateTimingRecorder
 }): Promise<RuntimeLocalWorktreeCreateBase> {
-  const { repoPath, baseBranch, localWorktreeGitOptions: options } = args
-  const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
+  const { repoPath, baseBranch } = args
+  const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch)
   if (!remoteTrackingBase) {
-    const hasBase = await hasLocalWorktreeBaseRef(repoPath, baseBranch, options)
+    const hasBase = await hasLocalWorktreeBaseRef(repoPath, baseBranch)
     return { baseBranch, remoteTrackingBase: null, deferredRefresh: hasBase ? null : 'origin' }
   }
   const [hadRemoteRef, hasNamedLocalBaseRef] = await Promise.all([
-    args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options),
-    hasLocalWorktreeBaseRef(repoPath, baseBranch, options)
+    args.hasRemoteTrackingRef(repoPath, remoteTrackingBase),
+    hasLocalWorktreeBaseRef(repoPath, baseBranch)
   ])
   if (hadRemoteRef) {
     return { baseBranch, remoteTrackingBase, deferredRefresh: 'tracking_ref' }
@@ -61,14 +60,14 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     return { baseBranch, remoteTrackingBase: null, deferredRefresh: null }
   }
   const refresh = await args.timing.time('refresh_base_ref', () =>
-    args.refreshRemoteTrackingBase(repoPath, remoteTrackingBase, options)
+    args.refreshRemoteTrackingBase(repoPath, remoteTrackingBase)
   )
   if (!refresh.ok) {
     // Why: fetch first so an online create still gets the fresh remote base; only when that fails
     // (offline) does the local branch the remote names beat failing the create, and the result says so.
     if (
       args.allowLocalBaseFallback &&
-      (await hasLocalWorktreeBaseRef(repoPath, remoteTrackingBase.branch, options))
+      (await hasLocalWorktreeBaseRef(repoPath, remoteTrackingBase.branch))
     ) {
       return {
         baseBranch: remoteTrackingBase.branch,
@@ -81,7 +80,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
       `Could not refresh base ref "${baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
     )
   }
-  if (!(await args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options))) {
+  if (!(await args.hasRemoteTrackingRef(repoPath, remoteTrackingBase))) {
     throw new Error(`Base ref "${baseBranch}" was not found after fetching.`)
   }
   return { baseBranch, remoteTrackingBase, deferredRefresh: null }

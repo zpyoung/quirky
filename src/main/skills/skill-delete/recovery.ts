@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises'
-import { join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { readNodeFileWithinLimit } from '../../../shared/node-bounded-file-reader'
 import {
   SKILL_DELETE_PLACEMENT_KINDS,
@@ -30,9 +30,9 @@ export type SkillDeleteJournalMove = {
  * feature exists — so replay is validated by containment and placement shape
  * instead of a receipt digest.
  *
- * `wslDistro` and `allowedRoots` are not extras: at startup there is no target,
- * no workspace, and no repo list to resolve either from, so a journal that
- * omits them cannot be replayed on WSL and cannot be validated at all.
+ * `allowedRoots` is not an extra: at startup there is no target, no workspace,
+ * and no repo list to resolve it from, so a journal that omits it cannot be
+ * validated at all.
  */
 export type SkillDeleteJournalV1 = {
   schemaVersion: 1
@@ -44,10 +44,7 @@ export type SkillDeleteJournalV1 = {
    * scanner cross-checks against the file name.
    */
   canonicalPath: string
-  /** Set when the files live in a WSL distro, so startup recovery can rebuild
-   *  the guest filesystem with no target, workspace, or repo list to resolve
-   *  from. Every path above is already in the spelling that filesystem takes. */
-  wslDistro: string | null
+
   allowedRoots: string[]
   movedCount: number
   moves: SkillDeleteJournalMove[]
@@ -70,14 +67,10 @@ function validMove(move: unknown, journal: SkillDeleteJournalV1): move is SkillD
     return false
   }
   const semantics = nativeSkillPathSemantics()
-  const api = semantics.sep === '\\' ? pathWin32 : pathPosix
   // A sibling rename by construction: same parent, hidden name, our marker.
   return (
-    api.dirname(candidate.sourcePath) === api.dirname(candidate.stagedPath) &&
-    isSkillDeleteStagedName(
-      api.basename(candidate.sourcePath),
-      api.basename(candidate.stagedPath)
-    ) &&
+    dirname(candidate.sourcePath) === dirname(candidate.stagedPath) &&
+    isSkillDeleteStagedName(basename(candidate.sourcePath), basename(candidate.stagedPath)) &&
     journal.allowedRoots.some((root) => skillPathInside(root, candidate.sourcePath!, semantics))
   )
 }
@@ -92,7 +85,6 @@ function isDeleteJournal(value: unknown, canonicalPath: string): value is SkillD
     journal.operation !== 'delete' ||
     journal.canonicalPath !== canonicalPath ||
     (journal.phase !== 'prepared' && journal.phase !== 'staging' && journal.phase !== 'staged') ||
-    (typeof journal.wslDistro !== 'string' && journal.wslDistro !== null) ||
     !Array.isArray(journal.allowedRoots) ||
     !journal.allowedRoots.every((root) => typeof root === 'string') ||
     !Array.isArray(journal.moves) ||

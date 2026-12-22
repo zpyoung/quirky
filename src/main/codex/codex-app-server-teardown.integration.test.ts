@@ -87,7 +87,7 @@ async function cleanupServer(server: RunningServer): Promise<void> {
   }
 }
 
-describe.runIf(process.platform !== 'win32')('Codex app-server process teardown', () => {
+describe('Codex app-server process teardown', () => {
   it('reaps the forced-close descendant in 40 consecutive launches', async () => {
     const running: RunningServer[] = []
     try {

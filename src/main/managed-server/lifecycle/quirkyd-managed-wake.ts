@@ -172,8 +172,7 @@ const interruptedWakes = new Map<string, string>()
 
 function wakeOwnerPath(options: QuirkydSlotOptions): string {
   return joinRemotePath(
-    options.host,
-    quirkydActivationFenceLockDir(options.host, options.remoteHome),
+    quirkydActivationFenceLockDir(options.remoteHome),
     QUIRKYD_FENCE_OWNER_FILENAME
   )
 }

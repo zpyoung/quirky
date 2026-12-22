@@ -1,19 +1,9 @@
-import {
-  buildWindowsAgentHookPostCommand,
-  wrapPosixHookCommand,
-  buildWindowsHookPowerShellCommand,
-  wrapWindowsPowerShellEncodedCommand
-} from '../agent-hooks/installer-utils'
+import { wrapPosixHookCommand } from '../agent-hooks/installer-utils'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
-import {
-  buildPosixGrokReplayGuardLines,
-  buildWindowsGrokReplayGuardLines
-} from '../agent-hooks/grok-replay-guard'
+import { buildPosixGrokReplayGuardLines } from '../agent-hooks/grok-replay-guard'
 import { quoteStartupArg } from '../../shared/tui-agent-startup-shell'
 import { getCursorHookResponse, type CursorEvent } from './hook-events'
 
@@ -29,40 +19,11 @@ export function getPosixManagedCommand(scriptPath: string, eventName: CursorEven
 }
 
 export function getManagedCommand(scriptPath: string, eventName: CursorEvent): string {
-  if (process.platform !== 'win32') {
-    // Cursor uses the login shell; keep the POSIX guard inside sh with portable argument quoting.
-    return `/bin/sh -c ${quoteStartupArg(getPosixManagedCommand(scriptPath, eventName), 'posix')}`
-  }
-  const response = getCursorHookResponse(eventName)
-  const command = buildWindowsHookPowerShellCommand(
-    scriptPath,
-    { [CURSOR_HOOK_RESPONSE_ENV]: response },
-    { fallbackStdout: response }
-  )
-  // PowerShell 5.1 defaults to the ANSI code page when translating hook stdin.
-  return wrapWindowsPowerShellEncodedCommand(
-    `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${command}`
-  )
+  // Cursor uses the login shell; keep the POSIX guard inside sh with portable argument quoting.
+  return `/bin/sh -c ${quoteStartupArg(getPosixManagedCommand(scriptPath, eventName))}`
 }
 
-export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      // Why: Cursor permission hooks fail closed on empty/invalid stdout (#15462).
-      `if defined ${CURSOR_HOOK_RESPONSE_ENV} (echo %${CURSOR_HOOK_RESPONSE_ENV}%) else (echo {})`,
-      // Why: source current endpoint coordinates for PTYs surviving an Quirky restart.
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      ...buildWindowsGrokReplayGuardLines(),
-      buildWindowsAgentHookPostCommand('cursor'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+export function getManagedScript(): string {
   return [
     '#!/bin/sh',
     // Why: Cursor permission hooks fail closed on empty/invalid stdout (#15462).

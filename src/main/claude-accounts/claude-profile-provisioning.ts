@@ -243,7 +243,6 @@ export async function provisionClaudeProfile(args: {
   userConfigDir?: string
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileReport> {
-  const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
   const report = createClaudeProfileReport()
   // Why only for ~/.claude: Claude also loads it as a parent folder's memory for projects under
@@ -264,7 +263,7 @@ export async function provisionClaudeProfile(args: {
       // Why stat, not lstat: a linked entry is shared as what it points at.
       const entry = statSync(source, { throwIfNoEntry: false })
       if (entry?.isDirectory()) {
-        return linkClaudeProfileDirectory(source, target, platform)
+        return linkClaudeProfileDirectory(source, target)
       }
       if (!entry?.isFile()) {
         return 'absent'
@@ -285,7 +284,6 @@ export async function provisionClaudeProfile(args: {
     resolveClaudeGlobalConfigFile({
       env: { CLAUDE_CONFIG_DIR: configDir },
       homeDir: args.userHome,
-      style: platform === 'win32' ? 'win32' : 'posix',
       exists: existsSync
     })
   await runClaudeProfileSurface(report, '.claude.json', () =>

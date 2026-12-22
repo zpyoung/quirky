@@ -115,8 +115,7 @@ describe('AiVaultVirtualRow resume command actions', () => {
         ...cliSession,
         agent: 'antigravity',
         title: 'IDE reference on another host',
-        filePath:
-          '//wsl.localhost/Debian/home/example/.gemini/antigravity-ide/brain/id/transcript_full.jsonl'
+        filePath: '/home/example/.gemini/antigravity-ide/brain/id/transcript_full.jsonl'
       },
       true
     )

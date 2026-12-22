@@ -15,7 +15,7 @@ export function deriveAgentStatusStoreRunAliasIndex(
     for (const session of parent.run.providerSessions) {
       const key = serializeAgentStatusProviderAliasKey({
         executionHostId: parent.subject.executionHostId,
-        wslDistro: parent.subject.wslDistro,
+        wslDistro: null,
         workspaceId: parent.subject.workspaceId,
         workspaceKind: parent.subject.workspaceKind,
         provider: session.provider,

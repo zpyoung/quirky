@@ -47,11 +47,6 @@ const FILE_URL_TAP_CASES: FileTapResolverCase[] = [
     expected: { pathText: '/tmp/report:8:2', line: null, column: null }
   },
   {
-    name: 'Windows drive path with hash line',
-    uri: 'file:///C:/repo/src/app.ts#L4',
-    expected: { pathText: 'C:/repo/src/app.ts', line: 4, column: null }
-  },
-  {
     name: 'host-qualified POSIX authority is preserved',
     uri: 'file://remote-host/tmp/result.json#L12',
     expected: { pathText: '//remote-host/tmp/result.json', line: 12, column: null }
@@ -67,7 +62,7 @@ const FILE_URL_TAP_CASES: FileTapResolverCase[] = [
     expected: { pathText: '/tmp/result.json', line: 12, column: null }
   },
   {
-    name: 'UNC authority is preserved',
+    name: 'remote authority is preserved',
     uri: 'file://server/share/repo/app.ts#L12',
     expected: { pathText: '//server/share/repo/app.ts', line: 12, column: null }
   },

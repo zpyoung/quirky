@@ -79,7 +79,6 @@ export async function getGitHubApiRepositoryForRemote(
     repoPath,
     remoteName,
     connectionId,
-    localGitOptions,
     requireVerifiedSshProbe
   )
   const now = Date.now()

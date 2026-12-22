@@ -52,20 +52,6 @@ export function inspectProcessLiveness(pid: number): ProcessLivenessVerdict {
   }
 }
 
-export function mergeProcessLivenessVerdict(
-  current: ProcessLivenessVerdict | undefined,
-  next: ProcessLivenessVerdict
-): ProcessLivenessVerdict {
-  switch (next.status) {
-    case 'live':
-      return next
-    case 'unverifiable':
-      return current?.status === 'live' ? current : next
-    case 'exited':
-      return current ?? next
-  }
-}
-
 export async function readLinuxStat(pid: number): Promise<LinuxStatEvidence> {
   try {
     return { status: 'present', value: await readFile(`/proc/${pid}/stat`, 'utf8') }
@@ -177,8 +163,7 @@ async function runInspectionCommand(
   const { stdout } = await execFileAsync(file, args, {
     encoding: 'utf8',
     env: psLocaleEnvironment(),
-    timeout: timeoutMs,
-    windowsHide: true
+    timeout: timeoutMs
   })
   return stdout
 }

@@ -1,3 +1,7 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
+import { readFile } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type {
@@ -10,13 +14,6 @@ import {
   CLAUDE_TASK_NOTIFICATION_MARKER,
   readClaudeTaskNotification
 } from '../../shared/claude-task-notification-text'
-import {
-  openTranscriptReadStream,
-  wslGatedReaddir,
-  wslGatedReadFile,
-  wslGatedStat
-} from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import { recordSessionScanIssue } from './session-scan-issues'
 import { sessionIdFromFileName, sessionSortTime } from './session-scanner-accumulator'
 import { parseClaudeSessionFile } from './session-scanner-primary-parsers'
@@ -37,12 +34,8 @@ import {
 // treated as no longer running (its status stays unknown rather than stale).
 const SUBAGENT_RUNNING_RECENCY_MS = 5 * 60_000
 // Match the main scanner's deliberate parse batching (SESSION_PARSE_CONCURRENCY):
-// opening every subagent read stream at once stalls over SSH/WSL UNC paths.
+// opening every subagent read stream at once stalls over SSH and slow mounts.
 const SUBAGENT_PARSE_CONCURRENCY = 8
-// 'scan', not 'exact', even though a user expands this on demand: it is bulk
-// directory work feeding the same parsers as the main scan, and the exact lane
-// stays reserved for live transcript probes.
-const SUBAGENT_FS_PRIORITY = 'scan'
 
 const TOOL_USE_RESULT_MARKER = '"toolUseResult"'
 // A sync-Task toolUseResult sets a status only when it carries an agentId. Tool
@@ -82,13 +75,8 @@ export async function listClaudeSubagentSessions(args: {
 
   let entries
   try {
-    entries = await wslGatedReaddir(subagentsDir, SUBAGENT_FS_PRIORITY)
-  } catch (err) {
-    // A gate refusal is a stalled distro, not a session without subagents —
-    // report it so the panel offers a retry instead of showing an empty list.
-    if (err instanceof WslTranscriptFsError) {
-      recordSessionScanIssue(issues, { agent: 'claude', path: subagentsDir, message: err.message })
-    }
+    entries = await readdir(subagentsDir, { withFileTypes: true })
+  } catch {
     return { sessions: [], issues }
   }
 
@@ -146,7 +134,7 @@ async function parseSubagentTranscript(args: {
   issues: AiVaultScanIssue[]
 }): Promise<AiVaultSession | null> {
   try {
-    const fileStat = await wslGatedStat(args.filePath, SUBAGENT_FS_PRIORITY)
+    const fileStat = await stat(args.filePath)
     const session = await parseClaudeSessionFile(
       {
         path: args.filePath,
@@ -207,11 +195,7 @@ function resolveSubagentStatus(args: {
 // 'async_launched', notification 'running') are superseded by terminal ones.
 async function collectSubagentTaskStatuses(parentFilePath: string): Promise<Map<string, string>> {
   const statuses = new Map<string, string>()
-  const input = openTranscriptReadStream(
-    parentFilePath,
-    { encoding: 'utf-8' },
-    SUBAGENT_FS_PRIORITY
-  )
+  const input = openTranscriptReadStream(parentFilePath, { encoding: 'utf-8' })
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {
     for await (const line of lines) {
@@ -255,7 +239,7 @@ async function collectSubagentTaskStatuses(parentFilePath: string): Promise<Map<
     // A missing/unreadable parent transcript degrades to recency-only status.
   } finally {
     // readline.close() leaves the underlying stream open; destroy it so a
-    // mid-read failure cannot leak the gated transcript handle.
+    // mid-read failure cannot leak the transcript handle.
     lines.close()
     input.destroy()
   }
@@ -295,7 +279,7 @@ function taskNotificationBlockText(block: unknown): string {
 async function readSubagentMeta(transcriptPath: string): Promise<ClaudeSubagentMeta> {
   const metaPath = `${transcriptPath.slice(0, -extname(transcriptPath).length)}.meta.json`
   try {
-    const raw = await wslGatedReadFile(metaPath, 'utf-8', SUBAGENT_FS_PRIORITY)
+    const raw = await readFile(metaPath, 'utf-8')
     const record = asRecord(JSON.parse(raw) as unknown)
     return {
       description: normalizeTitleText(extractString(record?.description) ?? ''),

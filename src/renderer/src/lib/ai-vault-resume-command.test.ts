@@ -8,14 +8,12 @@ import {
 import { dropDeletedRemoteResumeCwd } from './ai-vault-session-resume-preparation'
 
 vi.mock('@/lib/new-workspace', () => ({
-  CLIENT_PLATFORM: 'win32'
+  CLIENT_PLATFORM: 'darwin'
 }))
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
-
-type RuntimePreference = { kind: 'windows-host' } | { kind: 'wsl'; distro: string }
 
 type AiVaultResumeCommandState = Pick<
   AppState,
@@ -29,29 +27,20 @@ type AiVaultResumeCommandState = Pick<
   | 'worktreesByRepo'
 >
 
-function makeState(args: {
-  worktreePath: string
-  localWindowsRuntimePreference?: RuntimePreference
-  terminalWindowsShell?: string
-}): AiVaultResumeCommandState {
+function makeState(args: { worktreePath: string }): AiVaultResumeCommandState {
   return {
     activeRepoId: 'repo-1',
     activeWorktreeId: 'repo-1::worktree-1',
     folderWorkspaces: [],
     projectGroups: [],
-    repos: [{ id: 'repo-1', path: 'C:\\Users\\alice\\repo' }],
+    repos: [{ id: 'repo-1', path: '/Users/alice/repo' }],
     projects: [
       {
         id: 'repo-1',
-        sourceRepoIds: ['repo-1'],
-        ...(args.localWindowsRuntimePreference
-          ? { localWindowsRuntimePreference: args.localWindowsRuntimePreference }
-          : {})
+        sourceRepoIds: ['repo-1']
       }
     ],
     settings: {
-      localWindowsRuntimeDefault: { kind: 'windows-host' },
-      ...(args.terminalWindowsShell ? { terminalWindowsShell: args.terminalWindowsShell } : {}),
       agentDefaultArgs: { claude: '', codex: '' },
       agentDefaultEnv: { claude: {}, codex: {} }
     },
@@ -78,8 +67,7 @@ describe('ai vault resume command runtime', () => {
     'starts a fresh IDE reference on %s with model and environment preserved',
     (executionHostId) => {
       const state = makeState({
-        worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\example\\project',
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+        worktreePath: '/home/example/project'
       })
       if (executionHostId !== 'local') {
         state.repos = state.repos.map((repo) => ({ ...repo, executionHostId }))
@@ -94,7 +82,7 @@ describe('ai vault resume command runtime', () => {
         resumeCommand: 'agy --conversation ide-id',
         filePath:
           executionHostId === 'local'
-            ? '\\\\wsl.localhost\\Ubuntu\\home\\example\\.gemini\\antigravity-ide\\brain\\ide-id\\.system_generated\\logs\\transcript_full.jsonl'
+            ? '/Users/example/.gemini/antigravity-ide/brain/ide-id/.system_generated/logs/transcript_full.jsonl'
             : '/home/example/.gemini/antigravity-ide/brain/ide-id/.system_generated/logs/transcript_full.jsonl'
       }
       if (!state.settings) {
@@ -105,7 +93,6 @@ describe('ai vault resume command runtime', () => {
       const startup = buildAiVaultResumeStartupForWorktree({ state, session })
       expect(startup.command).toContain('--prompt-interactive')
       expect(startup.command).not.toContain('--conversation')
-      expect(startup.command).not.toContain('wsl.localhost')
       expect(startup.command).toContain('--model')
       expect(startup.command).toContain('claude-sonnet-4-6')
       expect(startup.env).toMatchObject({ AGY_CLI_HIDE_ACCOUNT_INFO: '1' })
@@ -115,11 +102,9 @@ describe('ai vault resume command runtime', () => {
     }
   )
 
-  it('repro: queues a host-runtime resume without configured-WSL shell syntax', () => {
+  it('queues a local resume in the session folder', () => {
     const state = makeState({
-      worktreePath: 'C:\\Users\\alice\\repo',
-      localWindowsRuntimePreference: { kind: 'windows-host' },
-      terminalWindowsShell: 'wsl.exe'
+      worktreePath: '/Users/alice/repo'
     })
 
     expect(
@@ -129,216 +114,19 @@ describe('ai vault resume command runtime', () => {
         session: {
           agent: 'claude',
           sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
+          cwd: '/Users/alice/repo',
           codexHome: null
         }
       })
     ).toMatchObject({
       command: "claude '--resume' 'session one'",
-      cwd: 'C:\\Users\\alice\\repo'
+      cwd: '/Users/alice/repo'
     })
-  })
-
-  it('queues a PowerShell-valid command for the default Windows shell', () => {
-    // Why: the queued command is typed into the live tab shell (default
-    // PowerShell), which mis-parses the cmd `""`-doubled wrapper (#6152).
-    const state = makeState({ worktreePath: 'C:\\Users\\alice\\repo' })
-
-    expect(
-      buildQueuedAiVaultResumeCommand({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'claude',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe("claude '--resume' 'session one'")
-  })
-
-  it('queues direct cmd syntax when the configured Windows shell is cmd.exe', () => {
-    const state = makeState({
-      worktreePath: 'C:\\Users\\alice\\repo',
-      terminalWindowsShell: 'cmd.exe'
-    })
-
-    expect(
-      buildQueuedAiVaultResumeCommand({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'claude',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe('claude "--resume" "session one"')
-  })
-
-  it('queues a POSIX command for the Git Bash Windows shell', () => {
-    const state = makeState({
-      worktreePath: 'C:\\Users\\alice\\repo',
-      terminalWindowsShell: 'git-bash'
-    })
-
-    expect(
-      buildQueuedAiVaultResumeCommand({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'claude',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe("claude '--resume' 'session one'")
-  })
-
-  it('follows the live Windows shell for Cursor resume', () => {
-    const state = makeState({ worktreePath: 'C:\\Users\\alice\\repo' })
-
-    expect(
-      buildQueuedAiVaultResumeCommand({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'cursor',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe("cursor-agent '--yolo' '--resume' 'session one'")
-  })
-
-  it('queues a PowerShell-valid local OMP resume by absolute transcript path', () => {
-    // Regression: local rebuilds must forward session.filePath so OMP resumes by
-    // path, and queued Windows commands must match the live tab shell.
-    const state = makeState({ worktreePath: 'C:\\Users\\alice\\repo' })
-
-    const command = buildQueuedAiVaultResumeCommand({
-      state,
-      worktreeId: 'repo-1::worktree-1',
-      session: {
-        agent: 'omp',
-        sessionId: '019f27cd-4268-7000-96e7-62f42a55c144',
-        filePath: 'C:\\Users\\alice\\.omp\\agent\\sessions\\repo\\sess.jsonl',
-        cwd: 'C:\\Users\\alice\\repo',
-        codexHome: null
-      }
-    })
-
-    expect(command).toBe("omp --resume 'C:\\Users\\alice\\.omp\\agent\\sessions\\repo\\sess.jsonl'")
-    expect(command).not.toContain('019f27cd-4268-7000-96e7-62f42a55c144')
-  })
-
-  it('queues a direct local OMP resume when cmd.exe is configured', () => {
-    const state = makeState({
-      worktreePath: 'C:\\Users\\alice\\repo',
-      terminalWindowsShell: 'cmd.exe'
-    })
-
-    expect(
-      buildQueuedAiVaultResumeCommand({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'omp',
-          sessionId: '019f27cd-4268-7000-96e7-62f42a55c144',
-          filePath: 'C:\\Users\\alice\\.omp\\agent\\sessions\\repo\\sess.jsonl',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe('omp --resume "C:\\Users\\alice\\.omp\\agent\\sessions\\repo\\sess.jsonl"')
-  })
-
-  it('copies syntax that matches the configured cmd shell', () => {
-    const state = makeState({
-      worktreePath: 'C:\\Users\\alice\\repo',
-      terminalWindowsShell: 'cmd.exe'
-    })
-
-    expect(
-      buildAiVaultResumeCopyCommandForWorktree({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'claude',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe('cd /d "C:\\Users\\alice\\repo" && claude "--resume" "session one"')
-  })
-
-  it('copies syntax that matches the configured PowerShell shell', () => {
-    const state = makeState({ worktreePath: 'C:\\Users\\alice\\repo' })
-
-    expect(
-      buildAiVaultResumeCopyCommandForWorktree({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'claude',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe(
-      "Set-Location -LiteralPath 'C:\\Users\\alice\\repo' -ErrorAction SilentlyContinue; claude '--resume' 'session one'"
-    )
-  })
-
-  it('copies a real-home Codex command that clears inherited homes in PowerShell', () => {
-    const state = makeState({ worktreePath: 'C:\\Users\\alice\\repo' })
-
-    expect(
-      buildAiVaultResumeCopyCommandForWorktree({
-        state,
-        session: {
-          agent: 'codex',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe(
-      "Remove-Item Env:CODEX_HOME -ErrorAction SilentlyContinue; Remove-Item Env:QUIRKY_CODEX_HOME -ErrorAction SilentlyContinue; Set-Location -LiteralPath 'C:\\Users\\alice\\repo' -ErrorAction SilentlyContinue; codex '-c' 'tui.resume_cwd=current' 'resume' 'session one'"
-    )
-  })
-
-  it('copies a real-home Codex command that clears inherited homes in cmd', () => {
-    const state = makeState({
-      worktreePath: 'C:\\Users\\alice\\repo',
-      terminalWindowsShell: 'cmd.exe'
-    })
-
-    expect(
-      buildAiVaultResumeCopyCommandForWorktree({
-        state,
-        session: {
-          agent: 'codex',
-          sessionId: 'session one',
-          cwd: 'C:\\Users\\alice\\repo',
-          codexHome: null
-        }
-      })
-    ).toBe(
-      'set "CODEX_HOME=" & set "QUIRKY_CODEX_HOME=" & cd /d "C:\\Users\\alice\\repo" && codex "-c" "tui.resume_cwd=current" "resume" "session one"'
-    )
   })
 
   it('copies a real-home Codex command that clears inherited homes in POSIX shells', () => {
     const state = makeState({
-      worktreePath: '/home/alice/repo',
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      worktreePath: '/home/alice/repo'
     })
 
     expect(
@@ -358,8 +146,7 @@ describe('ai vault resume command runtime', () => {
 
   it('keeps copied custom-home Codex commands pinned to that home', () => {
     const state = makeState({
-      worktreePath: '/home/alice/repo',
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      worktreePath: '/home/alice/repo'
     })
 
     const command = buildAiVaultResumeCopyCommandForWorktree({
@@ -380,8 +167,7 @@ describe('ai vault resume command runtime', () => {
 
   it('uses configured agent defaults for resumable session history entries', () => {
     const state = makeState({
-      worktreePath: 'C:\\Users\\alice\\repo',
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      worktreePath: '/Users/alice/repo'
     })
     state.settings = {
       ...state.settings,
@@ -413,73 +199,27 @@ describe('ai vault resume command runtime', () => {
     })
   })
 
-  it('converts WSL UNC Codex homes before building Linux resume commands', () => {
-    const state = makeState({
-      worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\repo'
+  // Why: these agents resume by transcript path rather than session id (#24408).
+  it.each(['omp', 'pi', 'prime-agent'] as const)('resumes %s by its transcript path', (agent) => {
+    const state = makeState({ worktreePath: '/home/alice/repo' })
+    const filePath = '/home/alice/.pi/agent/sessions/--home-alice-repo--/2026_sess.jsonl'
+    const startup = buildAiVaultResumeStartupForWorktree({
+      state,
+      worktreeId: 'repo-1::worktree-1',
+      session: {
+        agent,
+        sessionId: 'sess',
+        filePath,
+        cwd: '/home/alice/repo',
+        codexHome: null
+      }
     })
 
-    expect(
-      buildQueuedAiVaultResumeCommand({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'codex',
-          sessionId: 'session one',
-          cwd: '/home/alice/repo',
-          codexHome: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.codex'
-        }
-      })
-    ).toBe(
-      "CODEX_HOME='/home/alice/.codex' codex '-c' 'tui.resume_cwd=current' 'resume' 'session one'"
-    )
-  })
-
-  it('converts WSL UNC OMP transcript paths before building Linux resume commands', () => {
-    const state = makeState({
-      worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\repo'
-    })
-
-    expect(
-      buildQueuedAiVaultResumeCommand({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent: 'omp',
-          sessionId: '019f27cd-4268-7000-96e7-62f42a55c144',
-          filePath:
-            '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.omp\\agent\\sessions\\repo\\sess.jsonl',
-          cwd: '/home/alice/repo',
-          codexHome: null
-        }
-      })
-    ).toBe("omp --resume '/home/alice/.omp/agent/sessions/repo/sess.jsonl'")
-  })
-
-  // #24408: Pi resumes by transcript path, and the shell it runs in is inside WSL.
-  it.each(['pi', 'prime-agent'] as const)(
-    'gives %s the Linux transcript path when resuming into WSL',
-    (agent) => {
-      const state = makeState({
-        worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\repo'
-      })
-      const linuxPath = '/home/alice/.pi/agent/sessions/--home-alice-repo--/2026_sess.jsonl'
-      const startup = buildAiVaultResumeStartupForWorktree({
-        state,
-        worktreeId: 'repo-1::worktree-1',
-        session: {
-          agent,
-          sessionId: 'sess',
-          filePath: `\\\\wsl.localhost\\Ubuntu${linuxPath.replaceAll('/', '\\')}`,
-          cwd: '/home/alice/repo',
-          codexHome: null
-        }
-      })
-
-      expect(startup.command).toContain(linuxPath)
-      expect(startup.command).not.toContain('wsl.localhost')
-      expect(startup.providerSession).toMatchObject({ transcriptPath: linuxPath })
+    expect(startup.command).toContain(filePath)
+    if (agent !== 'omp') {
+      expect(startup.providerSession).toMatchObject({ transcriptPath: filePath })
     }
-  )
+  })
 
   it('deletes inherited Codex homes when resuming a real-home session', () => {
     const state = makeState({ worktreePath: '/home/alice/repo' })
@@ -626,8 +366,7 @@ describe('ai vault resume command runtime', () => {
 
   it('rebuilds overridden remote commands with the recorded remote host platform', () => {
     const state = makeState({
-      worktreePath: '/home/alice/repo',
-      terminalWindowsShell: 'cmd.exe'
+      worktreePath: '/home/alice/repo'
     })
     state.repos = [{ id: 'repo-1', path: '/home/alice/repo', connectionId: 'ssh-1' }] as never
 
@@ -639,16 +378,15 @@ describe('ai vault resume command runtime', () => {
         session: {
           agent: 'codex',
           sessionId: 'session one',
-          cwd: 'C:/Users/alice/repo',
-          codexHome: 'C:/Users/alice/.codex',
-          executionHostId: 'ssh:win-box',
-          executionHostPlatform: 'win32',
-          resumeCommand:
-            'cmd /d /s /c "cd /d ""C:/Users/alice/repo"" && set ""CODEX_HOME=C:/Users/alice/.codex"" && codex resume ""session one"""'
+          cwd: '/home/alice/repo',
+          codexHome: '/home/alice/.codex',
+          executionHostId: 'ssh:dev-box',
+          executionHostPlatform: 'linux',
+          resumeCommand: "CODEX_HOME='/home/alice/.codex' codex resume 'session one'"
         }
       })
     ).toBe(
-      "$env:CODEX_HOME='C:/Users/alice/.codex'; my-codex '-c' 'tui.resume_cwd=current' 'resume' 'session one'"
+      "CODEX_HOME='/home/alice/.codex' my-codex '-c' 'tui.resume_cwd=current' 'resume' 'session one'"
     )
   })
 

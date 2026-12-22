@@ -37,9 +37,9 @@ describe('orchestration federation lifecycle settlement', () => {
     ackAttempts = 0
     transport = {
       resolve: () => ({
-        environmentId: 'environment_windows',
-        name: 'windows',
-        peerFingerprint: 'windows_peer_fingerprint'
+        environmentId: 'environment_linux',
+        name: 'linux',
+        peerFingerprint: 'linux_peer_fingerprint'
       }),
       call: async (_selector, method, params, _timeoutMs, envelope) => {
         if (method === 'status.get') {
@@ -87,12 +87,12 @@ describe('orchestration federation lifecycle settlement', () => {
   function configureWorkerRuntime(): void {
     vi.spyOn(workerRuntime, 'validateOrchestrationAgentLauncher').mockImplementation(() => {})
     vi.spyOn(workerRuntime, 'showRepo').mockResolvedValue({
-      id: 'windows-repo',
+      id: 'linux-repo',
       kind: 'git'
     } as never)
     vi.spyOn(workerRuntime, 'createManagedWorktree').mockResolvedValue({
-      worktree: { id: 'repo::windows-worktree', repoId: 'repo' },
-      startupTerminal: { spawned: true, handle: 'term_windows_worker' },
+      worktree: { id: 'repo::linux-worktree', repoId: 'repo' },
+      startupTerminal: { spawned: true, handle: 'term_linux_worker' },
       setupReceipt: {
         requested: 'run',
         hookFound: true,
@@ -101,12 +101,12 @@ describe('orchestration federation lifecycle settlement', () => {
       }
     } as never)
     vi.spyOn(workerRuntime, 'listTerminals').mockResolvedValue({
-      terminals: [{ handle: 'term_windows_worker', title: 'Codex' }],
+      terminals: [{ handle: 'term_linux_worker', title: 'Codex' }],
       totalCount: 1,
       truncated: false
     } as never)
     vi.spyOn(workerRuntime, 'waitForTerminal').mockResolvedValue({
-      handle: 'term_windows_worker',
+      handle: 'term_linux_worker',
       condition: 'tui-idle',
       satisfied: true,
       status: 'running',
@@ -115,12 +115,10 @@ describe('orchestration federation lifecycle settlement', () => {
     vi.spyOn(workerRuntime, 'getTerminalPaneKey').mockReturnValue(
       'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
     )
-    vi.spyOn(workerRuntime, 'getTerminalProcessIncarnation').mockReturnValue(
-      'windows_runtime:pty:1'
-    )
+    vi.spyOn(workerRuntime, 'getTerminalProcessIncarnation').mockReturnValue('linux_runtime:pty:1')
     vi.spyOn(workerRuntime, 'getTerminalOrchestrationCliCommand').mockReturnValue('quirky')
     vi.spyOn(workerRuntime, 'sendTerminalAgentPrompt').mockResolvedValue({
-      handle: 'term_windows_worker',
+      handle: 'term_linux_worker',
       accepted: true,
       bytesWritten: 1
     })
@@ -128,11 +126,11 @@ describe('orchestration federation lifecycle settlement', () => {
 
   function createHomeTask() {
     const run = homeDb.createRun({
-      objective: 'Mac to Windows',
+      objective: 'Mac to Linux',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     })
-    return homeDb.createTask({ spec: 'Audit Windows behavior', runId: run.id })
+    return homeDb.createTask({ spec: 'Audit Linux behavior', runId: run.id })
   }
 
   function restartHomeRuntime(): void {
@@ -162,7 +160,7 @@ describe('orchestration federation lifecycle settlement', () => {
       orchestrationRequestId: 'waiting_worker_done_request',
       method: 'orchestration.send',
       params: {
-        from: 'term_windows_worker',
+        from: 'term_linux_worker',
         subject: 'Done',
         type: 'worker_done',
         payload: JSON.stringify({
@@ -197,7 +195,7 @@ describe('orchestration federation lifecycle settlement', () => {
         orchestrationRequestId: requestId,
         method: 'orchestration.send',
         params: {
-          from: 'term_windows_worker',
+          from: 'term_linux_worker',
           subject: 'Done',
           type: 'worker_done',
           payload: JSON.stringify({ taskId, dispatchId, outcome })
@@ -455,9 +453,9 @@ describe('orchestration federation lifecycle settlement', () => {
       workerDb.prepareRemoteAttachmentAuthority({
         dispatchId,
         paneKey: 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        processIncarnation: 'windows_runtime:pty:1',
+        processIncarnation: 'linux_runtime:pty:1',
         worktreeId: 'repo::persisted-worker',
-        terminalHandle: 'term_windows_worker',
+        terminalHandle: 'term_linux_worker',
         setupState: 'completed',
         effects: []
       })
@@ -471,7 +469,7 @@ describe('orchestration federation lifecycle settlement', () => {
         orchestrationRequestId: `persisted_protocol_${protocolVersion}_completion_request`,
         method: 'orchestration.send',
         params: {
-          from: 'term_windows_worker',
+          from: 'term_linux_worker',
           subject: 'Done after update',
           type: 'worker_done',
           payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
@@ -664,7 +662,7 @@ describe('orchestration federation lifecycle settlement', () => {
         orchestrationRequestId: 'aborted_worker_done_request',
         method: 'orchestration.send',
         params: {
-          from: 'term_windows_worker',
+          from: 'term_linux_worker',
           subject: 'Done',
           type: 'worker_done',
           payload: JSON.stringify({

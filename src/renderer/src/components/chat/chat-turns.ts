@@ -1,18 +1,17 @@
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem,
-  AgentJournalTurnLifecycle
+  AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarChatBlock } from '../avatar/blocks/avatar-chat-block'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
+import { closeTurnsFromRecords, moveAfterAgentTurn, type TurnRecord } from './chat-turn-records'
 
 export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
   body: Extract<AgentJournalItemBody, { kind: K }>
@@ -34,7 +33,8 @@ export type ChatBlock =
   | { type: 'plan'; item: RenderItemOf<'plan'> }
   | { type: 'visual'; item: RenderItemOf<'visual'> }
   | { type: 'plugin-workflow'; item: RenderItemOf<'plugin-workflow'> }
-  | { type: 'agents'; agentIds: string[] }
+  /** `namedBy`: the message rows that named them, kept only for a plugin's view. */
+  | { type: 'agents'; agentIds: string[]; namedBy?: AgentJournalRenderItem[] }
   | { type: 'mode'; item: RenderItemOf<'mode'> }
   | { type: 'fork'; item: RenderItemOf<'fork'> }
   | { type: 'switch'; item: RenderItemOf<'switch'> }
@@ -89,6 +89,10 @@ export type ChatTurn = {
   recordRunning: boolean
   /** The host's turn id from the turn's record, or null when the turn has no record. */
   turnId: string | null
+  /** The agent opened this turn itself, with no message of the person's. */
+  startedByAgent?: true
+  /** Rows of the turn that draw nothing here, kept only for a plugin's view. */
+  unlisted?: AgentJournalRenderItem[]
 }
 
 function isKind<K extends AgentJournalItemBody['kind']>(
@@ -125,28 +129,6 @@ const noCounter = (): number => 0
 const versionOf = (item: AgentJournalRenderItem): number =>
   item.body.kind === 'plan' || item.body.kind === 'visual' ? item.body.version : 0
 
-function endOf(record: AgentJournalTurnLifecycle): ChatTurnEnd | null {
-  if (record.state === 'running') {
-    return null
-  }
-  const verdict = agentTurnVerdict({ state: record.state, outcome: record.outcome ?? null })
-  const start = record.startedAt ?? record.requestedAt
-  const durationMs =
-    record.durationMs ??
-    (record.completedAt !== undefined && start !== undefined
-      ? Math.max(0, record.completedAt - start)
-      : undefined)
-  const state: ChatTurnEnd['state'] =
-    verdict === 'interruption' || verdict === 'unconfirmed'
-      ? 'interrupted'
-      : verdict === 'failure'
-        ? 'failed'
-        : verdict === 'cancellation' || verdict === 'superseded'
-          ? 'stopped'
-          : 'done'
-  return { state, ...(durationMs === undefined ? {} : { durationMs }) }
-}
-
 function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
   const block: Extract<ChatBlock, { type: 'agents' }> = { type: 'agents', agentIds: [] }
   draft.turn.blocks.push(block)
@@ -182,17 +164,20 @@ function textOf(blocks: readonly NativeChatBlock[]): string {
  */
 export function projectChatTurns(
   items: readonly AgentJournalRenderItem[],
-  options: { sessionAgent: string }
+  options: {
+    sessionAgent: string
+    /** A plugin's view also asks where the rows it adds belong; the built-in Chat doesn't. */
+    view?: { unlisted(item: AgentJournalRenderItem): boolean }
+  }
 ): ChatTurn[] {
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
   const draftByUserItem = new Map<string, Draft>()
-  const turnRecords: {
-    itemId: string
-    record: AgentJournalTurnLifecycle
-    fallback: Draft | undefined
-  }[] = []
+  const turnRecords: TurnRecord<Draft>[] = []
+  // Turns the agent started, by record: their rows stay with them when a message arrives mid-turn.
+  const agentTurns = new Map<string, Draft>()
   const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
+  const unlistedRows: { draft: Draft | undefined; item: AgentJournalRenderItem }[] = []
   const calls = new Map<
     string,
     { item: RenderItemOf<'tool-call'>; list: RenderItemOf<'tool-call'>[] }
@@ -235,7 +220,12 @@ export function projectChatTurns(
     }
     return draft
   }
-  const current = (first: AgentJournalRenderItem): Draft => drafts.at(-1) ?? open(first, null)
+  const held = (item: AgentJournalRenderItem): Draft | undefined => {
+    const scope = item.turnScope
+    const own = scope?.kind === 'turn' ? agentTurns.get(scope.turnItemId) : undefined
+    return own ?? drafts.at(-1)
+  }
+  const current = (first: AgentJournalRenderItem): Draft => held(first) ?? open(first, null)
 
   // a later write of a held identity replaces the item where its first write drew
   const revise = (
@@ -289,6 +279,13 @@ export function projectChatTurns(
     const record = readAgentJournalTurn(body)
     if (record) {
       if (root) {
+        if (record.startedBy === 'agent') {
+          const draft = open(item, null)
+          draft.turn.startedByAgent = true
+          agentTurns.set(item.itemId, draft)
+        } else {
+          moveAfterAgentTurn(drafts, record, draftByUserItem)
+        }
         turnRecords.push({ itemId: item.itemId, record, fallback: drafts.at(-1) })
         lastLeadSequence = Math.max(lastLeadSequence, item.sequence)
       }
@@ -307,6 +304,9 @@ export function projectChatTurns(
             if (!draft.agents.agentIds.includes(entry.id)) {
               draft.agents.agentIds.push(entry.id)
             }
+          }
+          if (options.view && !draft.agents.namedBy?.includes(item)) {
+            ;(draft.agents.namedBy ??= []).push(item)
           }
         }
       }
@@ -489,6 +489,8 @@ export function projectChatTurns(
       current(item).turn.blocks.push(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }
       )
+    } else if (options.view?.unlisted(item)) {
+      unlistedRows.push({ draft: held(item), item })
     }
   }
 
@@ -496,22 +498,17 @@ export function projectChatTurns(
     stackPeerCardsInFinishOrder(draft.turn.blocks)
   }
   markPausedOwnerConsults(peerCards, lastLeadSequence)
-  const draftByTurnItem = new Map<string, Draft>()
-  for (const { itemId, record, fallback } of turnRecords) {
-    const draft =
-      (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
-    if (draft) {
-      draftByTurnItem.set(itemId, draft)
-      draft.turn.end = endOf(record)
-      draft.turn.recordRunning = record.state === 'running'
-      draft.turn.turnId = record.turnId
-      draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
-    }
-  }
+  const draftByTurnItem = closeTurnsFromRecords(turnRecords, draftByUserItem)
+  const scoped = (item: AgentJournalRenderItem): Draft | undefined =>
+    item.turnScope?.kind === 'turn' ? draftByTurnItem.get(item.turnScope.turnItemId) : undefined
   for (const { draft, item } of reviewBlocks) {
-    const scope = item.turnScope
-    const owner = scope?.kind === 'turn' ? (draftByTurnItem.get(scope.turnItemId) ?? draft) : draft
-    owner.turn.blocks.push({ type: 'status', item })
+    ;(scoped(item) ?? draft).turn.blocks.push({ type: 'status', item })
+  }
+  for (const { draft, item } of unlistedRows) {
+    const turn = (scoped(item) ?? draft)?.turn
+    if (turn) {
+      ;(turn.unlisted ??= []).push(item)
+    }
   }
   return drafts.map(({ turn, switchesBefore }, index) => ({
     ...turn,

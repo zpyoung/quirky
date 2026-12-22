@@ -2,6 +2,7 @@ import { memo, useCallback, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
 import { Turn } from './Turn'
+import type { ChatTurnRows } from './chat-turn-rows'
 
 /**
  * The turns of a chat, oldest first. It holds which settled turns the reader has opened, so a
@@ -9,10 +10,13 @@ import { Turn } from './Turn'
  */
 export const ChatTurnList = memo(function ChatTurnList({
   turns,
-  isWorking
+  isWorking,
+  rows
 }: {
   turns: readonly ChatTurn[]
   isWorking: boolean
+  /** What a plugin's view draws differently. */
+  rows?: ChatTurnRows
 }): React.JSX.Element {
   const [openedTurns, setOpenedTurns] = useState<ReadonlySet<string>>(() => new Set())
   const toggleTurn = useCallback((key: string) => {
@@ -39,6 +43,7 @@ export const ChatTurnList = memo(function ChatTurnList({
           isWorking={isWorking}
           expanded={openedTurns.has(turn.key)}
           onToggle={toggleTurn}
+          rows={rows}
         />
       ))}
     </div>

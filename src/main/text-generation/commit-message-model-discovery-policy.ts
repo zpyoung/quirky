@@ -1,5 +1,4 @@
 import { buildClaudeModelListArgs } from '../../shared/claude-model-list-probe'
-import type { CommandTemplateBackslash } from '../../shared/commit-message-prompt'
 import type { CommitMessagePlan } from '../../shared/commit-message-plan'
 import { planAgentBinary } from '../../shared/commit-message-plan'
 import type { AgentModelProbeSpec } from '../../shared/agent-model-probe-spec'
@@ -76,14 +75,13 @@ export function finalizeModelDiscoveryOutput(
 export function planModelDiscovery(
   spec: AgentModelProbeSpec,
   agentCommandOverride?: string,
-  backslash: CommandTemplateBackslash = 'escape',
   strictMcp = true
 ): { ok: true; plan: CommitMessagePlan } | { ok: false; error: string } {
   const modelDiscovery = spec.modelDiscovery
   if (!modelDiscovery) {
     return { ok: false, error: `${spec.label} does not support dynamic model discovery.` }
   }
-  const command = planAgentBinary(modelDiscovery.binary, agentCommandOverride, backslash)
+  const command = planAgentBinary(modelDiscovery.binary, agentCommandOverride)
   if (!command.ok) {
     return command
   }

@@ -1,7 +1,6 @@
 'use strict'
 
 const { existsSync, realpathSync } = require('node:fs')
-const { release } = require('node:os')
 const { join, relative, isAbsolute } = require('node:path')
 const { assertAppleSiliconTarget } = require('./macos-arm64.cjs')
 
@@ -11,18 +10,17 @@ const { assertAppleSiliconTarget } = require('./macos-arm64.cjs')
  * pnpm's global virtual store gives every worktree the same physical package dir, so an
  * in-place `build/Release` rebuild in one worktree replaces the binary another is running.
  * A shared package instead gets one immutable `build/<entry>` per ABI, published atomically
- * and never rebuilt. The patched loaders (config/patches/node-pty@1.1.0.patch and
- * @vscode__windows-process-tree@0.8.0.patch) try that dir before build/Release, and must
- * compute the same name -- `native-build-entry.test.mjs` holds them to it.
+ * and never rebuilt. The patched loader (config/patches/node-pty@1.1.0.patch) tries that dir
+ * before build/Release, and must compute the same name -- `native-build-entry.test.mjs` holds
+ * it to it.
  */
 
 const ENTRY_PREFIX = 'quirky-'
 
 /** How each shared native package is built and which runtime its binary is tied to. */
 const NATIVE_BUILD_PACKAGES = {
-  // Both are node-addon-api (N-API): one binary loads in Node and Electron alike.
-  'node-pty': { abi: 'napi' },
-  '@vscode/windows-process-tree': { abi: 'napi' }
+  // node-addon-api (N-API): one binary loads in Node and Electron alike.
+  'node-pty': { abi: 'napi' }
 }
 
 /**
@@ -53,15 +51,6 @@ function nativeBuildEntryDir(packageDir, moduleName, target) {
 function loadedNativeBuildDir(packageDir, moduleName, target) {
   const entryDir = nativeBuildEntryDir(packageDir, moduleName, target)
   return existsSync(entryDir) ? entryDir : join(packageDir, 'build', 'Release')
-}
-
-/** node-pty's own choice: ConPTY from Windows build 18309, winpty below it. */
-function nodePtyNativeModuleName(platform = process.platform, osRelease = release()) {
-  if (platform !== 'win32') {
-    return 'pty'
-  }
-  const match = /(\d+)\.(\d+)\.(\d+)/.exec(osRelease)
-  return match && Number.parseInt(match[3], 10) >= 18309 ? 'conpty' : 'pty'
 }
 
 /** Every published, staging and quarantined entry name, for packaging to strip. */
@@ -109,11 +98,6 @@ function resolveNativePackageDir(moduleName, projectDir) {
 /** The files a node-pty source build must leave in whichever dir the loader reads. */
 function nodePtyBuildArtifactPaths(nodePtyDir, platform = process.platform) {
   const buildDir = loadedNativeBuildDir(nodePtyDir, 'node-pty')
-  if (platform === 'win32') {
-    return ['conpty.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe'].map((file) =>
-      join(buildDir, file)
-    )
-  }
   // Why: node-pty only builds spawn-helper on macOS; Linux builds only pty.node.
   return ['pty.node', ...(platform === 'darwin' ? ['spawn-helper'] : [])].map((file) =>
     join(buildDir, file)
@@ -125,8 +109,7 @@ function isSourceBuildDir(nativeDir) {
   if (typeof nativeDir !== 'string') {
     return false
   }
-  const dir = nativeDir.replace(/\\/g, '/')
-  return dir.includes('build/Release/') || dir.includes(`build/${ENTRY_PREFIX}`)
+  return nativeDir.includes('build/Release/') || nativeDir.includes(`build/${ENTRY_PREFIX}`)
 }
 
 module.exports = {
@@ -140,6 +123,5 @@ module.exports = {
   nativeBuildEntryDir,
   nativeBuildEntryName,
   nodePtyBuildArtifactPaths,
-  nodePtyNativeModuleName,
   resolveNativePackageDir
 }

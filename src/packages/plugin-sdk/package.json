@@ -4,12 +4,18 @@
   "files": [
     "*.js",
     "*.css",
-    "*.d.ts"
+    "*.d.ts",
+    "examples"
   ],
   "type": "module",
   "exports": {
     ".": "./worker.js",
     "./worker": "./worker.js",
+    "./chat-view": {
+      "types": "./chat-view.d.ts",
+      "quirky-source": "./chat-view.js",
+      "default": "./chat-view.js"
+    },
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
     "./test": "./test.js"

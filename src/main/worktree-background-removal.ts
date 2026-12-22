@@ -4,7 +4,6 @@ import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { normalizeLocalBranchRef } from './git/worktree-operation-options'
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './ipc/watcher-removal-gate'
 import { runWorktreeChangeInvalidators } from './ipc/worktree-change-invalidators'
-import { parseWslPath } from './wsl'
 import {
   readWorktreeRemovalRecords,
   type WorktreeRemovalFailure,
@@ -127,14 +126,6 @@ export async function finishAcceptedWorktreeRemoval<T extends RemoveWorktreeResu
   const { removing, ...acceptance } = accepted
   const pending = removing ? waitForPendingWorktreeRemoval(worktreeId, hostId) : undefined
   return pending ? { ...acceptance, ...(await pending) } : acceptance
-}
-
-/** WSL checkouts still delete inline, as before; moving them off the request is a follow-up. */
-export function removesInBackground(
-  worktreePath: string,
-  options: { wslDistro?: string }
-): boolean {
-  return !options.wslDistro && !parseWslPath(worktreePath)
 }
 
 /**

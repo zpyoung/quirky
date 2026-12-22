@@ -21,6 +21,7 @@ import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 
 type FloatingTerminalWindowControlsProps = {
   maximized: boolean
@@ -65,7 +66,7 @@ export function FloatingTerminalWindowControls({
     : null
 
   const launchDefaultChat = useCallback(
-    (engine?: TuiAgent, launchOverrides?: AgentLaunchOverrides) => {
+    (engine?: StructuredAgentId, launchOverrides?: AgentLaunchOverrides) => {
       const request: LaunchChatInNewTabArgs = {
         worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
         ...(engine ? { engine } : {}),

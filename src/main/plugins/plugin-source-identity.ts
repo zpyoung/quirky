@@ -4,6 +4,15 @@ import type { PluginInstallSource } from '../../shared/plugins/plugin-install-lo
 import { developmentIdentity } from './plugin-dev-build'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from './plugin-discovery'
 import { currentProjectGrants, type ProjectGrantsSource } from './plugin-project-scopes'
+const UNSCOPED_CONTRACTS = [
+  'commands',
+  'storage',
+  'services',
+  'chat.workflows',
+  'panels.shortcuts',
+  'agentHarness',
+  'chatView'
+]
 export function installedNamespace(source: PluginInstallSource) {
   const namespace =
     source.kind === 'git'
@@ -35,10 +44,8 @@ export function authorizeSource(
       plugin.projectScopes = [...new Set(keys)].sort()
     }
     const scoped =
-      Object.keys(requires ?? {}).find(
-        (key) =>
-          !['commands', 'storage', 'services', 'chat.workflows', 'panels.shortcuts'].includes(key)
-      ) ?? (contributes.exports?.length ? 'exports' : null)
+      Object.keys(requires ?? {}).find((key) => !UNSCOPED_CONTRACTS.includes(key)) ??
+      (contributes.exports?.length ? 'exports' : null)
     if (plugin.projectScopes) {
       plugin.projectId = `scope:${createHash('sha256').update(JSON.stringify(plugin.projectScopes)).digest('hex')}`
     } else if (scoped && !options.projectId) {

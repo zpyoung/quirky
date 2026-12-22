@@ -18,9 +18,7 @@ function relativeBucket(root: string, cwd: string, prefix: string): string | nul
 }
 
 function launchTempDir(env: NodeJS.ProcessEnv): string {
-  return process.platform === 'win32'
-    ? env.TEMP || env.TMP || join(env.SystemRoot || env.windir || 'C:\\Windows', 'temp')
-    : env.TMPDIR || env.TMP || env.TEMP || '/tmp'
+  return env.TMPDIR || env.TMP || env.TEMP || '/tmp'
 }
 
 /** OMP's current and migrated cwd buckets, derived without enumerating other workspaces. */

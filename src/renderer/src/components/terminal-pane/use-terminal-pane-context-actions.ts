@@ -15,7 +15,6 @@ export function useTerminalPaneContextActions(controller: TerminalPaneCloseContr
     closeRenameSession,
     containerRef,
     cwd,
-    forceBracketedMultilineTextPaste,
     handleClearPaneTitleShortcut,
     handleRequestClosePane,
     handleStartRename,
@@ -158,7 +157,6 @@ export function useTerminalPaneContextActions(controller: TerminalPaneCloseContr
     onPasteError: setTerminalError,
     onAgentSessionForkReady: setAgentSessionFork,
     onAgentSessionContinuationReady: setAgentSessionContinuation,
-    forceBracketedMultilineTextPaste,
     rightClickToPaste
   })
   const {

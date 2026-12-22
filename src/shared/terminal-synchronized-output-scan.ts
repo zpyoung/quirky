@@ -5,8 +5,7 @@
  * terminal-protocol contract rather than a renderer concern. xterm stops
  * repainting while the latch is open and force-flushes only after a 1000ms
  * timeout, so whichever side of the PTY relay last touched a pane's bytes has
- * to know whether it left a frame open — main's drop paths included, not just
- * the renderer's foreground coalescer.
+ * to know whether it left a frame open — main's drop paths included.
  */
 export const SYNCHRONIZED_OUTPUT_START_SEQUENCE = '\x1b[?2026h'
 export const SYNCHRONIZED_OUTPUT_END_SEQUENCE = '\x1b[?2026l'
@@ -23,9 +22,8 @@ export type SynchronizedOutputScan = {
 }
 
 // Why the carried tail: a PTY relay can split \x1b[?2026l across chunks; scanning the raw
-// chunk alone left the foreground DEC 2026 latch stuck open so every later chunk was
-// held instead of coalesced, freezing the visible pane (#8754).
-export function scanSynchronizedOutput(
+// chunk alone leaves the DEC 2026 latch stuck open, freezing a visible pane (#8754).
+function scanSynchronizedOutput(
   data: string,
   markerTail: string,
   wasActive: boolean

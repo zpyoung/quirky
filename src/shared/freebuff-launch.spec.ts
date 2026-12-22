@@ -4,7 +4,7 @@ import { isExpectedAgentProcess, recognizeAgentProcess } from './agent-process-r
 import { pickTuiAgent } from './tui-agent-selection'
 
 describe('Freebuff terminal launches', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'delivers task text through the interactive terminal on %s',
     (platform) => {
       const prompt = '--help\nFix "quoted" paths and $HOME handling'

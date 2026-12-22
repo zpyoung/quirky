@@ -13,7 +13,7 @@ const REPO_REF_CACHE_MAX_ENTRIES = 512
 /**
  * Why: "not this provider" only holds until someone edits the repo's remotes —
  * and a repo first probed before it had any remote answers that way too.
- * Nothing here watches `.git/config`, and a watcher cannot cover the SSH and WSL
+ * Nothing here watches `.git/config`, and a watcher cannot cover the SSH
  * runtimes this cache also serves, so negatives expire instead: one probe per
  * repo per interval is what lets a remote added mid-session be picked up without
  * a restart. Positives stay, as they did before.
@@ -23,7 +23,6 @@ export const NEGATIVE_ENTRY_TTL_MS = 5 * 60_000
 type CachedRepoRef<Ref> = { value: Ref | null; expiresAt: number }
 
 export type RemoteRefLocalGitOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
@@ -79,7 +78,6 @@ export function createRemoteRefProbeCache<Ref>(
         {
           repoPath,
           connectionId,
-          ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
           ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
         },
         remoteName
@@ -103,7 +101,7 @@ export function createRemoteRefProbeCache<Ref>(
 
   return {
     async get(repoPath, remoteName, connectionId, localGitOptions = {}) {
-      const runtimeKey = connectionId || `local:${localGitOptions.wslDistro ?? 'host'}`
+      const runtimeKey = connectionId || 'local:host'
       const cacheKey = `${runtimeKey}\0${repoPath}\0${remoteName}`
       const cached = repoRefCache.get(cacheKey)
       if (cached) {

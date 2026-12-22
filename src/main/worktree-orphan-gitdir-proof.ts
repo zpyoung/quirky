@@ -1,6 +1,5 @@
-import { type posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 
-type PathOps = typeof posix
 export type StatPath = (path: string) => Promise<unknown>
 export type ReadPath = (path: string) => Promise<unknown>
 
@@ -8,7 +7,6 @@ export async function gitFileProvesOrphanedWorktreeDirectory(args: {
   gitFilePath: string
   worktreePath: string
   repoPath: string
-  pathOps: PathOps
   statPath: StatPath
   readPath: ReadPath
 }): Promise<boolean> {
@@ -23,7 +21,6 @@ export async function gitFileProvesOrphanedWorktreeDirectory(args: {
           gitFileContents,
           args.worktreePath,
           args.repoPath,
-          args.pathOps,
           args.statPath,
           args.readPath
         )
@@ -59,49 +56,43 @@ function readFileResultToText(result: unknown): string | null {
   return remoteRead.content
 }
 
-function resolveGitdirPath(gitdirPath: string, basePath: string, pathOps: PathOps): string {
-  return pathOps.isAbsolute(gitdirPath)
-    ? pathOps.resolve(gitdirPath)
-    : pathOps.resolve(basePath, gitdirPath)
+function resolveGitdirPath(gitdirPath: string, basePath: string): string {
+  return posix.isAbsolute(gitdirPath)
+    ? posix.resolve(gitdirPath)
+    : posix.resolve(basePath, gitdirPath)
 }
 
-function areResolvedPathsEqual(leftPath: string, rightPath: string, pathOps: PathOps): boolean {
-  const left = pathOps.normalize(pathOps.resolve(leftPath))
-  const right = pathOps.normalize(pathOps.resolve(rightPath))
-  return pathOps === win32 ? left.toLowerCase() === right.toLowerCase() : left === right
+function areResolvedPathsEqual(leftPath: string, rightPath: string): boolean {
+  const left = posix.normalize(posix.resolve(leftPath))
+  const right = posix.normalize(posix.resolve(rightPath))
+  return left === right
 }
 
 async function resolveRepoWorktreesPath(
   repoPath: string,
-  pathOps: PathOps,
   statPath: StatPath,
   readPath: ReadPath
 ): Promise<string | null> {
-  const repoGitPath = pathOps.join(repoPath, '.git')
+  const repoGitPath = posix.join(repoPath, '.git')
   try {
     const repoGitEntry = await statPath(repoGitPath)
     if (!isGitFileStat(repoGitEntry)) {
-      return pathOps.resolve(repoPath, '.git', 'worktrees')
+      return posix.resolve(repoPath, '.git', 'worktrees')
     }
     const repoGitContents = readFileResultToText(await readPath(repoGitPath))
     const repoGitdirPath = repoGitContents ? parseGitdirPath(repoGitContents) : null
     if (!repoGitdirPath) {
       return null
     }
-    const resolvedRepoGitdirPath = resolveGitdirPath(repoGitdirPath, repoPath, pathOps)
-    const parentPath = pathOps.dirname(resolvedRepoGitdirPath)
+    const resolvedRepoGitdirPath = resolveGitdirPath(repoGitdirPath, repoPath)
+    const parentPath = posix.dirname(resolvedRepoGitdirPath)
     if (
-      pathOps.basename(parentPath) === 'worktrees' &&
-      (await repoGitdirIsLinkedWorktreeAdminEntry(
-        resolvedRepoGitdirPath,
-        repoPath,
-        pathOps,
-        readPath
-      ))
+      posix.basename(parentPath) === 'worktrees' &&
+      (await repoGitdirIsLinkedWorktreeAdminEntry(resolvedRepoGitdirPath, repoPath, readPath))
     ) {
       return parentPath
     }
-    return pathOps.join(resolvedRepoGitdirPath, 'worktrees')
+    return posix.join(resolvedRepoGitdirPath, 'worktrees')
   } catch {
     return null
   }
@@ -110,21 +101,20 @@ async function resolveRepoWorktreesPath(
 async function repoGitdirIsLinkedWorktreeAdminEntry(
   resolvedRepoGitdirPath: string,
   repoPath: string,
-  pathOps: PathOps,
   readPath: ReadPath
 ): Promise<boolean> {
-  const adminGitdirPath = pathOps.join(resolvedRepoGitdirPath, 'gitdir')
+  const adminGitdirPath = posix.join(resolvedRepoGitdirPath, 'gitdir')
   try {
     const adminGitdirContents = readFileResultToText(await readPath(adminGitdirPath))
     const repoGitPath = adminGitdirContents ? parseFirstLinePath(adminGitdirContents) : null
     if (!repoGitPath) {
       return false
     }
-    const resolvedRepoGitPath = resolveGitdirPath(repoGitPath, resolvedRepoGitdirPath, pathOps)
-    const resolvedExpectedGitPath = pathOps.resolve(repoPath, '.git')
+    const resolvedRepoGitPath = resolveGitdirPath(repoGitPath, resolvedRepoGitdirPath)
+    const resolvedExpectedGitPath = posix.resolve(repoPath, '.git')
     // Why: a separate git dir can live under a directory named `worktrees`;
     // only the admin backlink proves the repo path is itself a linked worktree.
-    return areResolvedPathsEqual(resolvedRepoGitPath, resolvedExpectedGitPath, pathOps)
+    return areResolvedPathsEqual(resolvedRepoGitPath, resolvedExpectedGitPath)
   } catch {
     return false
   }
@@ -134,7 +124,6 @@ async function gitFilePointsAtRepoWorktree(
   contents: string,
   worktreePath: string,
   repoPath: string,
-  pathOps: PathOps,
   statPath: StatPath,
   readPath: ReadPath
 ): Promise<boolean> {
@@ -142,41 +131,36 @@ async function gitFilePointsAtRepoWorktree(
   if (!gitdirPath) {
     return false
   }
-  const resolvedGitdirPath = resolveGitdirPath(gitdirPath, worktreePath, pathOps)
-  const repoWorktreesPath = await resolveRepoWorktreesPath(repoPath, pathOps, statPath, readPath)
-  if (!repoWorktreesPath || !containsPath(repoWorktreesPath, resolvedGitdirPath, pathOps)) {
+  const resolvedGitdirPath = resolveGitdirPath(gitdirPath, worktreePath)
+  const repoWorktreesPath = await resolveRepoWorktreesPath(repoPath, statPath, readPath)
+  if (!repoWorktreesPath || !containsPath(repoWorktreesPath, resolvedGitdirPath)) {
     return false
   }
-  const relativeGitdirPath = pathOps.relative(repoWorktreesPath, resolvedGitdirPath)
-  if (relativeGitdirPath === '' || relativeGitdirPath.includes(pathOps.sep)) {
+  const relativeGitdirPath = posix.relative(repoWorktreesPath, resolvedGitdirPath)
+  if (relativeGitdirPath === '' || relativeGitdirPath.includes(posix.sep)) {
     return false
   }
-  return adminGitdirPointsAtCandidate(resolvedGitdirPath, worktreePath, pathOps, statPath, readPath)
+  return adminGitdirPointsAtCandidate(resolvedGitdirPath, worktreePath, statPath, readPath)
 }
 
 async function adminGitdirPointsAtCandidate(
   resolvedGitdirPath: string,
   worktreePath: string,
-  pathOps: PathOps,
   statPath: StatPath,
   readPath: ReadPath
 ): Promise<boolean> {
-  const adminGitdirPath = pathOps.join(resolvedGitdirPath, 'gitdir')
+  const adminGitdirPath = posix.join(resolvedGitdirPath, 'gitdir')
   try {
     const adminGitdirContents = readFileResultToText(await readPath(adminGitdirPath))
     const candidateGitPath = adminGitdirContents ? parseFirstLinePath(adminGitdirContents) : null
     if (!candidateGitPath) {
       return false
     }
-    const resolvedCandidateGitPath = resolveGitdirPath(
-      candidateGitPath,
-      resolvedGitdirPath,
-      pathOps
-    )
-    const resolvedExpectedGitPath = pathOps.resolve(worktreePath, '.git')
+    const resolvedCandidateGitPath = resolveGitdirPath(candidateGitPath, resolvedGitdirPath)
+    const resolvedExpectedGitPath = posix.resolve(worktreePath, '.git')
     // Why: copied .git files can target another worktree's admin entry; only
     // Git's back-reference proves that entry still belongs to this candidate.
-    return areResolvedPathsEqual(resolvedCandidateGitPath, resolvedExpectedGitPath, pathOps)
+    return areResolvedPathsEqual(resolvedCandidateGitPath, resolvedExpectedGitPath)
   } catch (error) {
     if (!isMissingPathError(error)) {
       return false
@@ -190,15 +174,15 @@ async function adminGitdirPointsAtCandidate(
   }
 }
 
-function containsPath(parentPath: string, childPath: string, pathOps: PathOps): boolean {
-  const relativePath = pathOps.relative(parentPath, childPath)
+function containsPath(parentPath: string, childPath: string): boolean {
+  const relativePath = posix.relative(parentPath, childPath)
   // Why: `..name` is a valid child name; only `..` and `../...` escape.
   return (
     relativePath === '' ||
     (!!relativePath &&
       relativePath !== '..' &&
-      !relativePath.startsWith(`..${pathOps.sep}`) &&
-      !pathOps.isAbsolute(relativePath))
+      !relativePath.startsWith('../') &&
+      !posix.isAbsolute(relativePath))
   )
 }
 

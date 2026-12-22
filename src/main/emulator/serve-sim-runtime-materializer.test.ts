@@ -39,8 +39,7 @@ async function createBundledServeSimPackage(root: string): Promise<string> {
 }
 
 function symlinkDir(target: string, path: string): void {
-  // 'junction' lets Windows create the link without symlink privilege; POSIX ignores it.
-  symlinkSync(target, path, 'junction')
+  symlinkSync(target, path)
 }
 
 describe('materializeServeSimRuntime', () => {
@@ -76,10 +75,8 @@ describe('materializeServeSimRuntime', () => {
     expect(await readFile(dylibPath)).toEqual(DYLIB_CONTENT)
     expect(clearQuarantine).toHaveBeenCalledTimes(1)
     expect(clearQuarantine).toHaveBeenCalledWith(expect.stringContaining('.staging-1.2.3-'))
-    if (process.platform !== 'win32') {
-      const helper = join(materialized!, 'dist', 'simcam', 'serve-sim-camera-helper')
-      expect(((await stat(helper)).mode & 0o111) !== 0).toBe(true)
-    }
+    const helper = join(materialized!, 'dist', 'simcam', 'serve-sim-camera-helper')
+    expect(((await stat(helper)).mode & 0o111) !== 0).toBe(true)
   })
 
   it('returns the existing runtime without re-copying', async () => {

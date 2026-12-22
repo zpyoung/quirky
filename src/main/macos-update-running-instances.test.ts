@@ -59,7 +59,7 @@ describe('macOS update running instances', () => {
     expect(runProcessMock).not.toHaveBeenCalled()
   })
 
-  it.each(['linux', 'win32'])('does not probe on %s', async (platform) => {
+  it.each(['linux'])('does not probe on %s', async (platform) => {
     vi.stubGlobal('process', { ...process, platform })
     try {
       expect(await getMacUpdateRunningInstances(executable)).toEqual([])

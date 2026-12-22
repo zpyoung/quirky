@@ -71,7 +71,7 @@ describe('firesNativePasteEvent', () => {
     expect(firesNativePasteEvent(makeKeyEvent({ key: 'v', metaKey: true }), true)).toBe(true)
   })
 
-  it('recognizes the default native paste chords on Windows/Linux', () => {
+  it('recognizes the default native paste chords on Linux', () => {
     expect(firesNativePasteEvent(makeKeyEvent({ key: 'v', ctrlKey: true }), false)).toBe(true)
     // Ctrl+Shift+V is the default terminal paste and still dispatches a native event.
     expect(
@@ -91,7 +91,7 @@ describe('firesNativePasteEvent', () => {
     // must stay consumed so it is not encoded to the PTY as a control char.
     expect(firesNativePasteEvent(makeKeyEvent({ key: 'y', ctrlKey: true }), false)).toBe(false)
     expect(firesNativePasteEvent(makeKeyEvent({ key: 'd', ctrlKey: true }), false)).toBe(false)
-    // Cmd+V does not fire a native paste event on Windows/Linux.
+    // Cmd+V does not fire a native paste event on Linux.
     expect(firesNativePasteEvent(makeKeyEvent({ key: 'v', metaKey: true }), false)).toBe(false)
     // Ctrl+V does not fire a native paste event on macOS (readline quote-insert).
     expect(firesNativePasteEvent(makeKeyEvent({ key: 'v', ctrlKey: true }), true)).toBe(false)

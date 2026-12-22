@@ -59,7 +59,7 @@ describe('selectLinuxKeyringBackend', () => {
   })
 
   // macOS and Windows have no --password-store concept; the probe must never spawn there.
-  it.each(['darwin', 'win32'] as const)('does nothing at all on %s', (platform) => {
+  it.each(['darwin'] as const)('does nothing at all on %s', (platform) => {
     withEnvAndPlatform(platform, HYPRLAND, () => {
       expect(appendSwitch).not.toHaveBeenCalled()
       expect(probeSecretServiceCollection).not.toHaveBeenCalled()

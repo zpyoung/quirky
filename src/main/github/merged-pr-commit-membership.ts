@@ -71,7 +71,7 @@ export async function isCommitPartOfMergedPR(args: {
   }
   // Why blocked stays unknown: hiding a transient branch match is safe, but
   // callers must not clear a durable linked PR when the probe never ran.
-  if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(args.ownerRepo, 'core').blocked) {
     return 'unknown'
   }
   try {
@@ -82,14 +82,14 @@ export async function isCommitPartOfMergedPR(args: {
     // found (contained) or a short page proves absence (not-contained); only the
     // pathological all-full case up to the cap stays 'unknown'.
     for (let page = 1; page <= COMMIT_PULLS_MAX_PAGES; page += 1) {
-      if (page > 1 && repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
+      if (page > 1 && repositoryRateLimitGuard(args.ownerRepo, 'core').blocked) {
         membershipCache.set(cacheKey, {
           value: 'unknown',
           expiresAt: now + MEMBERSHIP_ERROR_TTL_MS
         })
         return 'unknown'
       }
-      noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
+      noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1)
       const { stdout } = await ghExecFileAsync(
         [
           'api',

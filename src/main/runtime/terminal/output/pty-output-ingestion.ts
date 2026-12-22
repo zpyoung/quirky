@@ -57,8 +57,6 @@ export abstract class QuirkyRuntimeWithOnPtyData extends QuirkyRuntimeWithPrepar
         | 'title'
         | 'connectionId'
         | 'runtimeSessionOwned'
-        | 'isWsl'
-        | 'wslDistro'
         | 'incarnationId'
         | 'agentSessionOwners'
       >

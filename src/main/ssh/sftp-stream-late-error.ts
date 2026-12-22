@@ -86,11 +86,7 @@ export function isSandboxedSftpNamespaceError(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === SSH_FX_NO_SUCH_FILE
 }
 
-/**
- * POSIX hosts fall back to exec-channel stdin when SFTP is sandboxed (ssh-relay-install-transfers).
- * A Windows host over bundled ssh2 has no such fallback, so there it is a clean failure with an
- * actionable message, not a degraded mode.
- */
+/** An actionable message for a host whose SFTP subsystem sees a different filesystem. */
 export function describeSandboxedSftpFailure(error: unknown, remotePath: string): Error {
   const detail = error instanceof Error ? error.message : String(error)
   return Object.assign(

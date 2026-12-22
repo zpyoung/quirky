@@ -11,9 +11,8 @@ import type {
   AiVaultSessionResumePreparation
 } from '../../shared/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
-import { structuredAgentRuntimeMetadata } from '../runtime/structured-agent-runtime-metadata'
+import { structuredAgentRosterMetadata } from '../runtime/structured-agent-roster'
 import { readPiSessionHeader } from '../pi/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from './session-list-result-validation'
@@ -66,8 +65,7 @@ export function isStructuredChatCliForkSourceCurrent(
   return Boolean(
     record &&
     record.location.workspaceId === workspaceId &&
-    record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-    record.location.wslDistro === null
+    record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
   )
 }
 
@@ -78,7 +76,7 @@ export async function prepareStructuredChatCliFork(
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const host = getStructuredAgentSessionHost()
   const record = host?.deps.store.getRecord(args.sourceChat.sessionId)
-  const metadata = record && structuredAgentRuntimeMetadata(record.provider)
+  const metadata = record && structuredAgentRosterMetadata(record.provider)
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)
   if (
     !host ||
@@ -87,7 +85,6 @@ export async function prepareStructuredChatCliFork(
     !head ||
     record.location.workspaceId !== args.sourceChat.workspaceId ||
     record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    record.location.wslDistro !== null ||
     // A typed locator has no CODEX_HOME path; forking would silently use the default account.
     (record.provider === 'codex' && !isLegacyAgentSessionAccountHome(record.accountHome)) ||
     !isAiVaultAgent(record.provider) ||
@@ -105,7 +102,7 @@ export async function prepareStructuredChatCliFork(
   const agent = record.provider
   const cwd =
     (await host.deps.resolveWorkspacePath?.(record.location.workspaceId)) || record.launchDirectory
-  if (!cwd || !isAbsolute(cwd) || isWslUncPath(cwd)) {
+  if (!cwd || !isAbsolute(cwd)) {
     throw new Error('The chat workspace is unavailable on this host.')
   }
   const providerSessionId = metadata.sessionHistory.rowSessionId(head)
@@ -140,7 +137,7 @@ export async function prepareStructuredChatCliFork(
   let filePath: string | null
   if (importer.handleNamesTranscript) {
     filePath = head.handle.nativeId
-    if (head.handle.transport !== 'jsonl-rpc' || !isAbsolute(filePath) || isWslUncPath(filePath)) {
+    if (head.handle.transport !== 'jsonl-rpc' || !isAbsolute(filePath)) {
       throw new Error('The chat has no valid saved session file.')
     }
     const header = await readPiSessionHeader(filePath)
@@ -153,7 +150,7 @@ export async function prepareStructuredChatCliFork(
       ? await importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
       : null
   }
-  if (!filePath || !isAbsolute(filePath) || isWslUncPath(filePath)) {
+  if (!filePath || !isAbsolute(filePath)) {
     throw new Error('This chat has no saved conversation to copy.')
   }
   const saved = await stat(filePath)

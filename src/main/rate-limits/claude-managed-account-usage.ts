@@ -8,26 +8,21 @@ import { makeClaudeUsageResult } from './claude-usage-result'
 export type InactiveClaudeAccount = {
   id: string
   managedAuthRuntime?: 'host' | 'wsl'
-  wslDistro?: string | null
-  wslLinuxAuthPath?: string | null
 }
 
 export async function fetchInactiveClaudeAccountUsage(
   account: InactiveClaudeAccount,
   options: ClaudeManagedAccountUsageOptions = {}
 ): Promise<ProviderRateLimits> {
-  if (account.managedAuthRuntime !== 'wsl') {
-    // Why the router: a covered account's usage is System default's, as its launches are.
-    const authPreparation = getClaudeProfileRouter()?.accountUsagePreparation(account.id)
-    return authPreparation
-      ? fetchActiveClaudeRateLimits({
-          signal: options.signal,
-          authPreparation,
-          networkProxySettings: options.networkProxySettings
-        })
-      : signInAgain()
-  }
-  return signInAgain()
+  // Why the router: a covered account's usage is System default's, as its launches are.
+  const authPreparation = getClaudeProfileRouter()?.accountUsagePreparation(account.id)
+  return authPreparation
+    ? fetchActiveClaudeRateLimits({
+        signal: options.signal,
+        authPreparation,
+        networkProxySettings: options.networkProxySettings
+      })
+    : signInAgain()
 }
 
 function signInAgain(): ProviderRateLimits {

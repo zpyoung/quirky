@@ -32,17 +32,15 @@ describe('execution-host native credential authority', () => {
         'changed during selection'
       )
       expect(readFileSync(path, 'utf8')).toBe(credential('b'))
-      if (process.platform !== 'win32') {
-        expect(statSync(path).mode & 0o077).toBe(0)
-        chmodSync(path, 0o644)
-        await expect(backend.read()).rejects.toThrow('read safely')
-      }
+      expect(statSync(path).mode & 0o077).toBe(0)
+      chmodSync(path, 0o644)
+      await expect(backend.read()).rejects.toThrow('read safely')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   })
 
-  it.each(['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION', 'WSL_DISTRO_NAME', 'WSL_INTEROP'])(
+  it.each(['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION'])(
     'uses the owning-host file bypass detector %s',
     (key) => {
       expect(isAntigravityFileStorageHost({ [key]: 'present' })).toBe(true)
@@ -50,35 +48,17 @@ describe('execution-host native credential authority', () => {
     }
   )
 
-  it('recognizes WSL kernel evidence and never guesses file mode from Linux alone', () => {
-    expect(isAntigravityFileStorageHost({}, '6.6-microsoft-standard-WSL2')).toBe(true)
-    expect(isAntigravityFileStorageHost({}, '6.8-linux')).toBe(false)
+  it('never guesses file mode from the platform alone', () => {
+    expect(isAntigravityFileStorageHost({})).toBe(false)
   })
 
-  it('refuses Windows file bypass until private ACL protection is verified', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('SSH_CLIENT', 'task-host')
+  it('capability-refuses unverified native linux without mutating client credentials', () => {
+    for (const key of ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION']) {
+      vi.stubEnv(key, '')
+    }
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     expect(() => createAntigravityHostCredentialBackend('/task-home')).toThrow(
-      'private file permissions need a verified adapter'
+      'not supported on this host yet'
     )
   })
-
-  it.each(['win32', 'linux'] as const)(
-    'capability-refuses unverified native %s without mutating client credentials',
-    (platform) => {
-      for (const key of [
-        'SSH_TTY',
-        'SSH_CLIENT',
-        'SSH_CONNECTION',
-        'WSL_DISTRO_NAME',
-        'WSL_INTEROP'
-      ]) {
-        vi.stubEnv(key, '')
-      }
-      vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
-      expect(() => createAntigravityHostCredentialBackend('/task-home')).toThrow(
-        'not supported on this host yet'
-      )
-    }
-  )
 })

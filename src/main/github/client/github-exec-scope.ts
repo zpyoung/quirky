@@ -1,4 +1,4 @@
-import type { LocalGitExecOptions, OwnerRepo } from '../gh-utils'
+import type { OwnerRepo } from '../gh-utils'
 import {
   hasHostedReviewLocalGitOptions,
   getHostedReviewLocalGitOptions
@@ -16,11 +16,8 @@ export function hostedReviewLocalGitOptionArgs(
   return hasHostedReviewLocalGitOptions(options) ? [getHostedReviewLocalGitOptions(options)] : []
 }
 
-export function githubPRStackExecutionScope(
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): string {
-  return connectionId ? `ssh:${connectionId}` : `local:${localGitOptions.wslDistro ?? 'host'}`
+export function githubPRStackExecutionScope(connectionId?: string | null): string {
+  return connectionId ? `ssh:${connectionId}` : 'local:host'
 }
 
 export function sameOwnerRepo(left: OwnerRepo | null, right: OwnerRepo | null): boolean {

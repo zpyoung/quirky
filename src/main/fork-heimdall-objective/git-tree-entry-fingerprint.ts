@@ -15,7 +15,6 @@ export type TreeEntryFingerprintRequest = {
   runGit: ObjectiveGitCommand
   treeOid: string
   repositoryPrefix: string
-  caseInsensitivePaths: boolean
   gitlink: GitlinkFingerprint
 }
 
@@ -30,19 +29,13 @@ export const recordedGitlinkFingerprint: GitlinkFingerprint = async (_path, comm
 export function workingGitlinkFingerprint(
   target: ObjectiveWorkspaceTarget,
   runGit: ObjectiveGitCommand,
-  repositoryPrefix: string,
-  caseInsensitivePaths: boolean
+  repositoryPrefix: string
 ): GitlinkFingerprint {
   return async (path, commitOid) => {
     const nestedRunGit: ObjectiveGitCommand = (args) => runGit(['-C', path, ...args])
     const nestedPrefix = repositoryPrefix ? posix.join(repositoryPrefix, path) : path
     try {
-      return `submodule\0${await computeGitRepositoryIdentity(
-        target,
-        nestedRunGit,
-        nestedPrefix,
-        caseInsensitivePaths
-      )}`
+      return `submodule\0${await computeGitRepositoryIdentity(target, nestedRunGit, nestedPrefix)}`
     } catch {
       return `submodule-uninitialized\0${commitOid}`
     }
@@ -81,10 +74,7 @@ async function collectEntries(
   into: Map<string, string>
 ): Promise<void> {
   for (const entry of entries) {
-    if (
-      entry.type === 'tree' ||
-      isObjectiveMetadataPath(entry.path, request.caseInsensitivePaths)
-    ) {
+    if (entry.type === 'tree' || isObjectiveMetadataPath(entry.path)) {
       continue
     }
     into.set(
@@ -132,8 +122,7 @@ export async function listAllTreeEntryFingerprints(
   await collectEntries(request, topLevel, listed)
 
   const subtrees = topLevel.filter(
-    (entry) =>
-      entry.type === 'tree' && !isObjectiveMetadataPath(entry.path, request.caseInsensitivePaths)
+    (entry) => entry.type === 'tree' && !isObjectiveMetadataPath(entry.path)
   )
   const nested = await mapWithConcurrency(subtrees, TREE_LISTING_CONCURRENCY, async (entry) =>
     parseTreeEntries(

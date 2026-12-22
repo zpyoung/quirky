@@ -49,9 +49,7 @@ const VALID_SCENARIOS = new Set(['mixed', 'managed-only', 'codex-lb'])
 function samePath(left, right) {
   const normalizedLeft = path.resolve(left)
   const normalizedRight = path.resolve(right)
-  return process.platform === 'win32'
-    ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
-    : normalizedLeft === normalizedRight
+  return normalizedLeft === normalizedRight
 }
 
 function isWithin(candidate, parent) {

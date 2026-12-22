@@ -1,10 +1,6 @@
 import { withDurableRuntimeStore } from '../runtime-durable-store-fixture'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  QuirkyRuntimeService,
-  getDefaultWorkspaceSession,
-  setPlatform
-} from '../quirky-runtime-test-mocks.spec'
+import { QuirkyRuntimeService, getDefaultWorkspaceSession } from '../quirky-runtime-test-mocks.spec'
 import type { OrchestrationDb } from '../orchestration/db'
 import type { WorkspaceSessionState } from '../quirky-runtime-test-mocks.spec'
 import {
@@ -71,8 +67,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle: 'term_ssh_legacy',
         title: 'SSH legacy worker',
         cwd: TEST_WORKTREE_PATH,
-        worktreeId: TEST_WORKTREE_ID,
-        wslDistro: null
+        worktreeId: TEST_WORKTREE_ID
       }
     ])
     const serializeProviderBuffer = vi.fn().mockResolvedValue(null)
@@ -179,129 +174,6 @@ describe('QuirkyRuntimeService', () => {
     expect(serializeBuffer).toHaveBeenCalledOnce()
   })
 
-  it('refuses a cross-distro WSL worker and adopts it after exact host ownership matches', async () => {
-    setPlatform('win32')
-    const workerPaneKey = `legacy-wsl-worker:${HEADLESS_LEAF_ID}`
-    const incarnationId = '88888888-8888-4888-8888-888888888888'
-    let observedDistro = 'Debian'
-    const session: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [TEST_WORKTREE_ID]: [] },
-      sleepingAgentSessionsByPaneKey: {
-        [workerPaneKey]: {
-          paneKey: workerPaneKey,
-          tabId: 'legacy-wsl-worker',
-          worktreeId: TEST_WORKTREE_ID,
-          agent: 'codex',
-          providerSession: { key: 'session_id', id: 'legacy-wsl-codex-session' },
-          prompt: 'continue',
-          state: 'working',
-          capturedAt: 1,
-          updatedAt: 1,
-          origin: 'live'
-        }
-      }
-    }
-    const { runtimeStore, getSession } = makeRuntimeStoreWithWorkspaceSession(session)
-    const runtime = new QuirkyRuntimeService(
-      withDurableRuntimeStore({
-        ...runtimeStore,
-        getProjects: () => [
-          {
-            id: 'project-wsl',
-            displayName: 'repo',
-            badgeColor: 'blue',
-            sourceRepoIds: [TEST_REPO_ID],
-            localWindowsRuntimePreference: { kind: 'wsl' as const, distro: 'Ubuntu' },
-            createdAt: 0,
-            updatedAt: 0
-          }
-        ],
-        getSettings: () => ({
-          ...store.getSettings(),
-          localWindowsRuntimeDefault: { kind: 'windows-host' as const }
-        }),
-        flushOrThrow: vi.fn()
-      }),
-      undefined,
-      { canRecoverPersistentLocalPtys: () => true }
-    )
-    runtime.setOrchestrationDb({
-      listLegacyWorkerTerminalRecoveryRows: () => [
-        {
-          dispatch_id: 'dispatch-wsl',
-          task_id: 'task-wsl',
-          dispatch_status: 'completed',
-          contract_version: 0,
-          assignee_handle: 'term_wsl_legacy',
-          assignee_pane_key: workerPaneKey,
-          process_incarnation: `pty-wsl-legacy:${incarnationId}`,
-          worker_state: 'ready',
-          worktree_id: TEST_WORKTREE_ID,
-          agent_terminal_handle: 'term_wsl_legacy'
-        }
-      ]
-    } as unknown as OrchestrationDb)
-    // Declares the scope parameter so mock.calls keeps it — the runtime passes a deadline
-    // alongside it, and a bare `async () =>` would type the call tuple as empty.
-    const listProcesses = vi.fn(async (_connectionId?: string | null) => [
-      {
-        id: 'pty-wsl-legacy',
-        incarnationId,
-        terminalHandle: 'term_wsl_legacy',
-        title: 'WSL legacy worker',
-        cwd: TEST_WORKTREE_PATH,
-        worktreeId: TEST_WORKTREE_ID,
-        wslDistro: observedDistro
-      }
-    ])
-    runtime.setPtyController({
-      write: vi.fn(() => true),
-      kill: vi.fn(() => true),
-      getForegroundProcess: async () => null,
-      hasPty: (ptyId) => ptyId === 'pty-wsl-legacy',
-      listProcesses
-    })
-    const revealTerminalSession = vi.fn().mockImplementation(() =>
-      publishLegacyWorkerReveal(runtime, {
-        worktreeId: TEST_WORKTREE_ID,
-        tabId: 'legacy-wsl-worker',
-        leafId: HEADLESS_LEAF_ID,
-        ptyId: 'pty-wsl-legacy'
-      })
-    )
-    runtime.setNotifier({ revealTerminalSession } as never)
-
-    await expect(
-      runtime.reconcileLegacyWorkerTerminals({ materializeRenderer: true })
-    ).resolves.toMatchObject({
-      adoptedDispatchIds: [],
-      exitedDispatchIds: [],
-      deferredDispatchIds: ['dispatch-wsl']
-    })
-    expect(getSession().sleepingAgentSessionsByPaneKey?.[workerPaneKey]).toBeDefined()
-    expect(revealTerminalSession).not.toHaveBeenCalled()
-
-    observedDistro = 'Ubuntu'
-    await expect(
-      runtime.reconcileLegacyWorkerTerminals({ materializeRenderer: true })
-    ).resolves.toMatchObject({
-      adoptedDispatchIds: ['dispatch-wsl'],
-      exitedDispatchIds: [],
-      deferredDispatchIds: []
-    })
-    expect(getSession().sleepingAgentSessionsByPaneKey?.[workerPaneKey]).toBeUndefined()
-    expect(revealTerminalSession).toHaveBeenCalledOnce()
-    expect(listProcesses).toHaveBeenCalledTimes(5)
-    expect(listProcesses.mock.calls.map((call) => call[0])).toEqual([
-      'local',
-      'local',
-      'local',
-      'local',
-      'local'
-    ])
-  })
-
   it('restores orphan pane and group topology without replacing a newer host-owned tab', async () => {
     // Pane ids are unique in a partition; the newer tab's pane has its own.
     const newerLeafId = '44444444-4444-4444-8444-444444444444'
@@ -359,8 +231,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_new',
           title: 'Terminal 3',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         },
         {
           id: 'pty-agent',
@@ -368,8 +239,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_agent',
           title: 'Claude',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         },
         {
           id: 'pty-setup',
@@ -377,8 +247,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_setup',
           title: 'Setup',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         },
         {
           id: 'pty-shell',
@@ -386,8 +255,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_shell',
           title: 'Shell',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })
@@ -540,8 +408,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_alias',
           title: 'Alias shell',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })

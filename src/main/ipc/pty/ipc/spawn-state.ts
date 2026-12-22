@@ -30,7 +30,6 @@ export type PtyIpcSpawnState = {
   spawnRequestedAt: number
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   cwd: string | undefined
-  prevalidatedCwd: string | undefined
   requestedCwd: string | undefined
   correctStartupCwd?: string
   startupCwdFallback: StartupCwdFallback | undefined
@@ -61,13 +60,11 @@ export type PtyIpcSpawnState = {
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   terminalRuntimeOptions: {
     shellOverride?: string
-    terminalWindowsWslDistro?: string | null
   }
   isDaemonHostSpawn: boolean
   isMintedSessionId: boolean
   effectiveSessionId: string | undefined
   effectiveSessionAppId: string | undefined
-  expectedWslDistro: string | null
   baseEnv: Record<string, string> | undefined
   effectiveLaunchConfig: SleepingAgentLaunchConfig | undefined
   preAllocatedHandle: string | null
@@ -86,7 +83,6 @@ export type PtyIpcSpawnState = {
   validatedPaneKey: string | null
   validatedLeafId: string | null
   effectiveShellOverride: string | undefined
-  nativeWindowsConptySpawn: boolean
   codexSelectionTarget: CodexAccountSelectionTarget
   codexResumeLaunch: CodexResumeLaunch
   launchCommand: string | undefined
@@ -119,7 +115,6 @@ export function createPtyIpcSpawnState(
     spawnRequestedAt: Date.now(),
     reattachedCodexHomeRoutes: new Map(),
     cwd: undefined,
-    prevalidatedCwd: undefined,
     requestedCwd: undefined,
     startupCwdFallback: undefined,
     earlyStablePaneOwner: null,
@@ -148,7 +143,6 @@ export function createPtyIpcSpawnState(
     isMintedSessionId: false,
     effectiveSessionId: undefined,
     effectiveSessionAppId: undefined,
-    expectedWslDistro: null,
     baseEnv: undefined,
     effectiveLaunchConfig: undefined,
     preAllocatedHandle: null,
@@ -166,7 +160,6 @@ export function createPtyIpcSpawnState(
     validatedPaneKey: null,
     validatedLeafId: null,
     effectiveShellOverride: undefined,
-    nativeWindowsConptySpawn: false,
     codexSelectionTarget: { runtime: 'host' },
     codexResumeLaunch: noCodexResumeLaunch(undefined),
     launchCommand: undefined,

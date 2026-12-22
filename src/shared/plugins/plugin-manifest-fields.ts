@@ -202,6 +202,8 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['jobs', 1],
   ['schedules', 1],
   ['agents', 1],
+  ['agentHarness', 1],
+  ['chatView', 1],
   ['requests', 1],
   ['requests.dependencies', 1],
   ['availability', 1],

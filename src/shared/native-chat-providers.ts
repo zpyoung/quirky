@@ -3,12 +3,15 @@
  * Settings displays unchosen non-built-ins from this computer's native installation inventory.
  */
 
-import { isAgentSessionHandleProvider } from './agent-session-provider-handle'
+import {
+  isAgentSessionHandleProvider,
+  type StructuredAgentId
+} from './agent-session-provider-handle'
 import type { GlobalSettings } from './global-settings-types'
-import type { TuiAgent } from './tui-agent'
+import { isPluginAgentId } from './plugins/plugin-agent-id'
 import { isTuiAgent } from './tui-agent-config'
 
-export type NativeChatProviderChoices = Partial<Record<TuiAgent, boolean>>
+export type NativeChatProviderChoices = Partial<Record<StructuredAgentId, boolean>>
 
 export type NativeChatProviderSettings = Pick<GlobalSettings, 'nativeChatProviders'>
 
@@ -18,7 +21,7 @@ export function normalizeNativeChatProviderChoices(value: unknown): NativeChatPr
     return choices
   }
   for (const [agent, on] of Object.entries(value)) {
-    if (isTuiAgent(agent) && typeof on === 'boolean') {
+    if ((isTuiAgent(agent) || isPluginAgentId(agent)) && typeof on === 'boolean') {
       choices[agent] = on
     }
   }
@@ -28,18 +31,22 @@ export function normalizeNativeChatProviderChoices(value: unknown): NativeChatPr
 /** The switch's displayed value, independent of launch feasibility. */
 export function isNativeChatProviderDisplayedOn(
   settings: Partial<NativeChatProviderSettings> | null | undefined,
-  agent: TuiAgent,
-  installedHere: readonly TuiAgent[] | null
+  agent: StructuredAgentId,
+  installedHere: readonly string[] | null
 ): boolean {
+  const choices: NativeChatProviderChoices = settings?.nativeChatProviders ?? {}
+  // A plugin's agent was approved to be used, and no CLI detection speaks for it.
   return (
-    settings?.nativeChatProviders?.[agent] ??
-    (isAgentSessionHandleProvider(agent) || installedHere?.includes(agent) === true)
+    choices[agent] ??
+    (isAgentSessionHandleProvider(agent) ||
+      isPluginAgentId(agent) ||
+      installedHere?.includes(agent) === true)
   )
 }
 
 export function buildNativeChatProviderUpdate(
   settings: Partial<NativeChatProviderSettings> | null | undefined,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   on: boolean
 ): Pick<GlobalSettings, 'nativeChatProviders'> {
   return {

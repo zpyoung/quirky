@@ -93,17 +93,6 @@ describe('resolveKnownWorktreeRootPathLink', () => {
     expect(resolveKnownWorktreeRootPathLink('/repo/feature', nextState)?.id).toBe('wt-2')
   })
 
-  it('matches Windows paths across native and resolved separator styles', () => {
-    const state = createState({
-      repo: [{ id: 'wt-1', path: 'C:\\Users\\Alice\\Repo' }]
-    })
-
-    expect(resolveKnownWorktreeRootPathLink('C:\\Users\\Alice\\Repo\\', state)?.id).toBe('wt-1')
-    expect(resolveKnownWorktreeRootPathLink('C:/Users/Alice/Repo', state)?.id).toBe('wt-1')
-    expect(resolveKnownWorktreeRootPathLink('C:\\Users\\Alice\\Repo\\src', state)).toBeNull()
-    expect(resolveKnownWorktreeRootPathLink('C:/Users/Alice/Repo/src', state)).toBeNull()
-  })
-
   it('matches Windows and UNC roots case-insensitively without changing POSIX matching', () => {
     const state = createState({
       repo: [

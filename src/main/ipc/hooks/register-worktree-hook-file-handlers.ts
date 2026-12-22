@@ -1,5 +1,4 @@
 import { getStoredRepoSshConnectionId } from '../../repo-execution-host'
-import { getLocalProjectWorktreeGitOptions } from '../../project-runtime-git-options'
 import { ipcMain } from 'electron'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { isFolderRepo } from '../../../shared/repo-kind'
@@ -7,7 +6,6 @@ import { joinWorktreeRelativePath } from '../../runtime/runtime-relative-paths'
 import { readIssueCommandWithTrust, writeIssueCommand } from '../../issue-command-file'
 import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
-import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 /** Route private command overrides to the owning host without changing shared hook settings. */
 export function registerWorktreeHookFileHandlers(context: WorktreeIpcContext): void {
@@ -39,9 +37,7 @@ export function registerWorktreeHookFileHandlers(context: WorktreeIpcContext): v
           source: 'none' as const
         }
       }
-      return readIssueCommandWithTrust(repo.path, () =>
-        getLocalProjectWorktreeGitOptions(store, repo)
-      )
+      return readIssueCommandWithTrust(repo.path)
     }
   )
 
@@ -52,13 +48,10 @@ export function registerWorktreeHookFileHandlers(context: WorktreeIpcContext): v
       if (!repo || isFolderRepo(repo)) {
         return
       }
-      assertWslMoveRepoWritable(store, repo)
       if (getStoredRepoSshConnectionId(repo)) {
         throw new Error('Remote filesystem unavailable. Reconnect the SSH target before retrying.')
       }
-      await writeIssueCommand(repo.path, args.content, () =>
-        getLocalProjectWorktreeGitOptions(store, repo)
-      )
+      await writeIssueCommand(repo.path, args.content)
     }
   )
 }

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 
 const rawExtraArgs = process.argv.slice(2)
 const extraArgs = rawExtraArgs[0] === '--' ? rawExtraArgs.slice(1) : rawExtraArgs
-const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
+const pnpm = 'pnpm'
 const env = {
   ...process.env,
   QUIRKY_E2E_WEB_CLIENT: '1'
@@ -12,7 +12,7 @@ const env = {
 const spawnOptions = {
   stdio: 'inherit',
   env,
-  shell: process.platform === 'win32'
+  shell: false
 }
 
 const runtime = spawnSync(pnpm, ['run', 'ensure:electron-runtime'], spawnOptions)

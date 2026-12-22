@@ -44,7 +44,7 @@ const ownedPidRows = async (pids) => {
   }
   return result.stdout.trim()
 }
-it.skipIf(!binary || process.platform === 'win32')(
+it.skipIf(!binary)(
   'observes actual OMP under production owned-PTY closure policy',
   async () => {
     const fixtures = join(process.cwd(), '.bench-fixtures')

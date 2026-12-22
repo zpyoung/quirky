@@ -67,11 +67,11 @@ export async function getPRMetadata(
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
   }
-  if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(repository, 'core').blocked) {
     return { body: '' }
   }
   try {
-    noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
+    noteRepositoryRateLimitSpend(repository, 'core', 1)
     const { stdout } = await ghExecFileAsync(
       [
         'api',
@@ -126,11 +126,11 @@ export async function getPRFiles(
   try {
     const data: RESTPRFile[] = []
     for (let page = 1; data.length < MAX_PR_FILES; page += 1) {
-      if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
+      if (repositoryRateLimitGuard(repository, 'core').blocked) {
         return null
       }
       const pageSuffix = page === 1 ? '' : `&page=${page}`
-      noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
+      noteRepositoryRateLimitSpend(repository, 'core', 1)
       const { stdout } = await ghExecFileAsync(
         [
           'api',

@@ -4,9 +4,7 @@ import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 describe('Kiro cold restore', () => {
   it.each([
     ['darwin', 'posix', "kiro-cli chat --tui '--trust-all-tools' '--resume-id' 'session-1'"],
-    ['linux', 'posix', "kiro-cli chat --tui '--trust-all-tools' '--resume-id' 'session-1'"],
-    ['win32', 'powershell', "kiro-cli chat --tui '--trust-all-tools' '--resume-id' 'session-1'"],
-    ['win32', 'cmd', 'kiro-cli chat --tui "--trust-all-tools" "--resume-id" "session-1"']
+    ['linux', 'posix', "kiro-cli chat --tui '--trust-all-tools' '--resume-id' 'session-1'"]
   ] as const)('appends only the resume selector on %s/%s', (platform, shell, expected) => {
     const plan = buildAgentResumeStartupPlan({
       agent: 'kiro',

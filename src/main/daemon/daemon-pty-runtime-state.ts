@@ -113,7 +113,6 @@ export abstract class DaemonPtyRuntimeState {
   protected writeUnavailableListeners: ((payload: { id: string }) => void)[] = []
   protected removeEventListener: (() => void) | null = null
   protected initialCwds = new Map<string, string>()
-  protected wslDistrosBySessionId = new Map<string, string>()
   protected sleepShellCwds = new Map<string, string>()
   protected killedSessionTombstones = new Map<string, number>()
   protected sleepRestoreSessionIds = new Set<string>()
@@ -161,8 +160,7 @@ export abstract class DaemonPtyRuntimeState {
   protected abstract observeAuditFailure(
     trigger: Exclude<DaemonAuditTrigger, 'inventory_answered'>,
     exactIncarnation?: ExactDaemonIncarnation | null,
-    additionalEvidenceSources?: readonly DaemonEvidenceSource[],
-    endpointGoneProof?: 'windows_named_pipe_missing'
+    additionalEvidenceSources?: readonly DaemonEvidenceSource[]
   ): void
   protected abstract clearSessionAwaitingDaemonRecovery(sessionId: string): void
   protected abstract stopCheckpointTimerIfIdle(): void
@@ -204,7 +202,6 @@ export abstract class DaemonPtyRuntimeState {
       }
     }
     this.initialCwds.delete(sessionId)
-    this.wslDistrosBySessionId.delete(sessionId)
     this.sessionIncarnations.delete(sessionId)
   }
 
@@ -219,7 +216,7 @@ export abstract class DaemonPtyRuntimeState {
       provider: 'local-daemon',
       endpoint: opts.socketPath,
       tokenPath: opts.tokenPath,
-      endpointKind: process.platform === 'win32' ? 'windows-named-pipe' : 'unix-socket',
+      endpointKind: 'unix-socket',
       profileScope: opts.profileScope ?? ''
     }
     this.client = new DaemonClient({

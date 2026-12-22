@@ -1,6 +1,5 @@
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { getMacosFullDiskAccessStatus } from '../macos-full-disk-access-status'
-import { ptySpawnHealthPlatformCoverage } from './daemon-health-identity'
 import { checkDaemonAsyncIo } from './daemon-async-io-probe'
 import type { DaemonFileLog } from './daemon-file-log'
 
@@ -54,7 +53,7 @@ export class DaemonHealthRequests {
         return { status: await getMacosFullDiskAccessStatus() }
       case 'ptySpawnHealth':
         await this.ptySpawnHealthCheck()
-        return { healthy: true, coverage: ptySpawnHealthPlatformCoverage() }
+        return { healthy: true, coverage: 'pty-spawn' }
       case 'asyncIoHealth': {
         const health = await checkDaemonAsyncIo()
         const stalled = health.state === 'stalled'

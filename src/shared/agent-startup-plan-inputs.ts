@@ -2,19 +2,14 @@ import type { GlobalSettings } from './global-settings-types'
 import type { SessionOptionValue } from './native-chat-session-options'
 import type { TuiAgent } from './tui-agent'
 import { resolveTuiAgentLaunchArgs, resolveTuiAgentLaunchEnv } from './tui-agent-launch-defaults'
-import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
+import type { AgentStartupShell } from './tui-agent-startup-shell'
 import { hasExtraAgentArgs, mergeExtraAgentArgs } from './automation-extra-agent-args'
-import { resolveLocalWindowsAgentStartupShell } from './windows-terminal-shell'
 
 /** The settings slice a launch reads; hosts pass their whole `GlobalSettings` row. */
 export type AgentStartupSettings = Partial<
   Pick<
     GlobalSettings,
-    | 'agentCmdOverrides'
-    | 'agentDefaultArgs'
-    | 'agentDefaultEnv'
-    | 'terminalWindowsShell'
-    | 'agentLaunchDefaults'
+    'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'agentLaunchDefaults'
   >
 >
 
@@ -70,19 +65,13 @@ export function resolveAgentStartupPlanInputs(args: {
     args.agentArgs !== undefined
       ? args.agentArgs
       : resolveTuiAgentLaunchArgs(agent, settings.agentDefaultArgs)
-  const shell =
-    args.shell ??
-    resolveLocalWindowsAgentStartupShell({
-      platform,
-      isRemote,
-      terminalWindowsShell: settings.terminalWindowsShell
-    })
+  const shell = args.shell ?? undefined
   if (hasExtraAgentArgs(args.extraAgentArgs)) {
     const merged = mergeExtraAgentArgs({
       agent,
       defaultArgs: agentArgs,
       extraAgentArgs: args.extraAgentArgs,
-      shell: resolveStartupShell(platform, shell)
+      shell: shell ?? 'posix'
     })
     if (!merged.ok) {
       throw new Error(merged.error)

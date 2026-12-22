@@ -73,5 +73,4 @@ export type AntigravityChatSignInStatus = {
 
 export type AntigravityAccountTarget = {
   runtime: 'host' | 'wsl'
-  wslDistro?: string | null
 }

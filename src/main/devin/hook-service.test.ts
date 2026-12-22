@@ -18,7 +18,6 @@ vi.mock('os', async () => {
 
 import { DevinHookService } from './hook-service'
 import {
-  applyDevinManagedHooks,
   getDevinConfigPath,
   getDevinManagedCommand,
   getDevinManagedScriptPath
@@ -161,56 +160,6 @@ describe('DevinHookService', () => {
     expect(status.detail).toContain('claude')
   })
 
-  it('uses a cmd.exe wrapper for managed hook command on Windows', () => {
-    const previous = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    try {
-      const scriptPath = 'C:\\Users\\Ada Lovelace\\.quirky\\agent-hooks\\devin-hook.cmd'
-      const command = getDevinManagedCommand(scriptPath)
-      const encoded = command.match(/ -EncodedCommand (\S+)$/)?.[1]
-      expect(encoded).toBeDefined()
-      const decoded = Buffer.from(encoded!, 'base64').toString('utf16le')
-      expect(decoded).toContain(`Test-Path -LiteralPath '${scriptPath}' -PathType Leaf`)
-      expect(decoded).toContain('[Console]::In.ReadToEnd() | Out-Null')
-    } finally {
-      Object.defineProperty(process, 'platform', { value: previous })
-    }
-  })
-
-  it('registers a forward-slash cmd path on Windows and replaces the legacy backslash entry', () => {
-    const previous = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    try {
-      const scriptPath = 'C:\\Users\\ada\\.quirky\\agent-hooks\\devin-hook.cmd'
-      const command = getDevinManagedCommand(scriptPath)
-      // Why: Git Bash strips backslashes from a bare path; forward slashes survive every host.
-      expect(command).toBe('C:/Users/ada/.quirky/agent-hooks/devin-hook.cmd')
-      // A UNC home is cmd-safe but has no drive letter, so it keeps the encoded launcher.
-      expect(
-        getDevinManagedCommand('\\\\server\\share\\ada\\.quirky\\agent-hooks\\devin-hook.cmd')
-      ).toMatch(/ -EncodedCommand \S+$/)
-
-      const next = applyDevinManagedHooks(
-        {
-          hooks: {
-            Stop: [
-              { hooks: [{ type: 'command', command: scriptPath }] },
-              { hooks: [{ type: 'command', command: 'C:\\tools\\user-hook.cmd' }] }
-            ]
-          }
-        },
-        command,
-        'devin-hook.cmd'
-      )
-      expect(next.hooks?.Stop?.flatMap((definition) => definition.hooks ?? [])).toEqual([
-        { type: 'command', command: 'C:\\tools\\user-hook.cmd' },
-        expect.objectContaining({ command })
-      ])
-    } finally {
-      Object.defineProperty(process, 'platform', { value: previous })
-    }
-  })
-
   it('reports not_installed when Devin config has no managed hooks', () => {
     const configPath = getDevinConfigPath()
     mkdirSync(dirname(configPath), { recursive: true })
@@ -265,28 +214,5 @@ describe('DevinHookService', () => {
     expect(status.detail).toContain('SessionStart')
     expect(status.detail).toContain('PostCompaction')
     expect(status.detail).toContain('SessionEnd')
-  })
-
-  it('uses APPDATA on Windows for Devin config path', () => {
-    const previous = process.platform
-    const previousAppData = process.env.APPDATA
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    try {
-      process.env.APPDATA = 'C:\\Users\\test\\AppData\\Roaming'
-      expect(getDevinConfigPath()).toBe(
-        join('C:\\Users\\test\\AppData\\Roaming', 'devin', 'config.json')
-      )
-
-      // Fallback when APPDATA is unset
-      delete process.env.APPDATA
-      expect(getDevinConfigPath()).toBe(join(homeDir, 'AppData', 'Roaming', 'devin', 'config.json'))
-    } finally {
-      Object.defineProperty(process, 'platform', { value: previous })
-      if (previousAppData !== undefined) {
-        process.env.APPDATA = previousAppData
-      } else {
-        delete process.env.APPDATA
-      }
-    }
   })
 })

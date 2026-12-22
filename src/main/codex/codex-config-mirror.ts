@@ -9,7 +9,6 @@ import {
 import { getQuirkyManagedCodexHomePath, getSystemCodexHomePath } from './codex-home-paths'
 import { rewriteRelativePathConfigValues } from './codex-config-path-reference-rewrite'
 import { normalizeDeprecatedCodexHookFeatureFlag } from './config-toml-deprecated-hook-flag'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import {
   promoteCodexRuntimeSettingsToSystem,
   snapshotCodexRuntimeSettingsBaseline,
@@ -88,7 +87,7 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
   if (mirrorResult.status === 'skipped-missing-source') {
     // Why: advancing an existing baseline would mark the unmirrored runtime
     // change as promoted, so it could never retry once the source reappears.
-    // A runtime home seeded outside the mirror (WSL, per-account) has no
+    // A runtime home seeded outside the mirror (per-account) has no
     // baseline at all, and promotion stays inert until one exists — bootstrap
     // it, since nothing is promotable yet and so nothing can be stranded.
     if (!readCodexSettingsBaseline(homes.runtimeHomePath)) {
@@ -226,7 +225,7 @@ type CodexConfigMirrorResult =
     }
 
 function syncSystemConfigIntoManagedCodexHomeUnsafe(
-  { runtimeHomePath, systemHomePath, systemConfigDir }: CodexSettingsPromotionHomes,
+  { runtimeHomePath, systemHomePath }: CodexSettingsPromotionHomes,
   promotionPlan: CodexSettingsPromotionPlan
 ): CodexConfigMirrorResult {
   const systemConfigPath = join(systemHomePath, 'config.toml')
@@ -265,7 +264,7 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
         }
   }
 
-  const sourceConfigDir = resolveCodexConfigMirrorSourceDirectory(systemHomePath, systemConfigDir)
+  const sourceConfigDir = resolveCodexConfigMirrorSourceDirectory(systemHomePath)
   if (!runtimeConfigExists) {
     const freshRuntimeConfig = applyCodexDaemonSocketGuard(
       prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, sourceConfigDir),
@@ -309,15 +308,8 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
   }
 }
 
-export function resolveCodexConfigMirrorSourceDirectory(
-  systemHomePath: string,
-  systemConfigDir?: string
-): string {
-  return (
-    systemConfigDir ??
-    parseWslUncPath(systemHomePath)?.linuxPath ??
-    dirname(join(systemHomePath, 'config.toml'))
-  )
+export function resolveCodexConfigMirrorSourceDirectory(systemHomePath: string): string {
+  return dirname(join(systemHomePath, 'config.toml'))
 }
 
 function prepareSystemConfigForRuntimeMirror(config: string, systemConfigDir: string): string {
@@ -328,8 +320,6 @@ function prepareSystemConfigForRuntimeMirror(config: string, systemConfigDir: st
 }
 
 // Why: install re-keys ~/.codex user-hook trust; plugin and project hook trust carries as-is.
-// Also seeds WSL runtime homes, where systemConfigDir must be the Linux-side
-// ~/.codex the config resolves against inside the distro.
 export function prepareSystemConfigForFreshRuntimeMirror(
   config: string,
   systemConfigDir: string

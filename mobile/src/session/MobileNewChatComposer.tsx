@@ -1,16 +1,25 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-type-label'
+import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { MobileAgentIcon } from '../components/MobileAgentIcon'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { colors, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import type { TuiAgent } from '../../../src/shared/tui-agent'
 import type { RpcClient } from '../transport/rpc-client'
-import type { MobileNewTabChatOption } from './mobile-new-tab-agent-options'
+import { useHostDescriptor } from '../transport/host-descriptor-store'
+import { MobilePluginAgentTag } from './MobilePluginAgentTag'
+import { MobilePluginAgentUnavailableNotice } from './MobilePluginAgentUnavailableNotice'
+import { mobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
+import { useMobileChatHostName } from './mobile-chat-host-name'
+import { useMobileHostAgentFeed } from './use-mobile-host-agent-feed'
+import { MobileHostIdContext, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
+import { mobilePluginAgentName } from './mobile-host-agent-directory'
+import { openChatEngines, type MobileNewTabChatOption } from './mobile-new-tab-agent-options'
 import {
   attemptForSubmission,
   attemptHeldAfter,
@@ -34,11 +43,13 @@ type SendOutcome =
 export type MobileNewChatComposerProps = {
   /** The Chat entry as it was tapped; null while the composer is closed. */
   start: MobileNewTabChatOption | null
+  /** The host lists plugin agents, so the choices follow its list while the composer is open. */
+  pluginAgentsSupported?: boolean
   client: RpcClient | null
   worktreeId: string
   onClose: () => void
   /** Starts the chat. Nothing exists before this runs. */
-  onSend: (engine: TuiAgent, launch: NewTabChatLaunch) => Promise<SendOutcome>
+  onSend: (engine: string, launch: NewTabChatLaunch) => Promise<SendOutcome>
 }
 
 /** The screen before a chat exists: engine, model and effort are picked here, and Send starts it. */
@@ -58,6 +69,7 @@ export function MobileNewChatComposer(props: MobileNewChatComposerProps) {
 
 function NewChatComposerBody({
   start,
+  pluginAgentsSupported,
   client,
   worktreeId,
   onClose,
@@ -76,7 +88,33 @@ function NewChatComposerBody({
     engine,
     ...(start.model ? { startModel: start.model } : {})
   })
-  const canSend = engine !== null && message.trim().length > 0 && !sending
+  const t = useMobileTranslation()
+  const hostId = useContext(MobileHostIdContext)
+  const hostName = useMobileChatHostName(
+    useHostDescriptor(hostId ?? undefined)?.machineName ?? 'this host'
+  )
+  const agentHostId = useMobileScreenAgentHostId()
+  const hostAgents = useMobileHostAgentFeed(
+    client,
+    hostId,
+    pluginAgentsSupported === true || start.pluginAgents !== undefined
+  )
+  const engines = openChatEngines(start, hostAgents?.agents, engine)
+  // The live list's name, else the one the Chat entry was read with; undefined for a built-in.
+  const pluginName = (agent: string): string | undefined =>
+    isPluginAgentId(agent)
+      ? (hostAgents?.agents?.get(agent)?.displayName ??
+        start.pluginAgents?.find((plugin) => plugin.agent === agent)?.name ??
+        mobilePluginAgentName(agent, agentHostId) ??
+        agent)
+      : undefined
+  const unavailable = mobilePluginAgentUnavailable({
+    agent: engine,
+    name: (engine && pluginName(engine)) || (engine ?? ''),
+    hostName,
+    snapshot: hostAgents
+  })
+  const canSend = engine !== null && message.trim().length > 0 && !sending && unavailable === null
 
   async function send(): Promise<void> {
     if (engine === null || !canSend) {
@@ -117,14 +155,15 @@ function NewChatComposerBody({
         ) : (
           <>
             <ChipRow label="Engine">
-              {start.engines.map((candidate) => (
+              {engines.map((candidate) => (
                 <Chip
                   key={candidate}
                   selected={candidate === engine}
                   disabled={sending}
                   onPress={() => setEngine(candidate)}
-                  label={formatAgentTypeLabel(candidate)}
+                  label={pluginName(candidate) ?? formatAgentTypeLabel(candidate)}
                   icon={<MobileAgentIcon agentId={candidate} size={14} />}
+                  tag={pluginName(candidate) ? <MobilePluginAgentTag /> : null}
                 />
               ))}
             </ChipRow>
@@ -143,6 +182,12 @@ function NewChatComposerBody({
           </>
         )}
       </ScrollView>
+      {engines.some(isPluginAgentId) ? (
+        <Text style={styles.viewNote}>
+          {t('session.pluginAgent.viewNote', 'Custom chat views only show on the desktop.')}
+        </Text>
+      ) : null}
+      {unavailable ? <MobilePluginAgentUnavailableNotice unavailable={unavailable} /> : null}
       <TextInput
         style={styles.input}
         value={message}
@@ -230,12 +275,14 @@ function ChipRow({ label, children }: { label: string; children: React.ReactNode
 function Chip({
   label,
   icon,
+  tag,
   selected,
   disabled,
   onPress
 }: {
   label: string
   icon?: React.ReactNode
+  tag?: React.ReactNode
   selected: boolean
   disabled: boolean
   onPress: () => void
@@ -255,6 +302,7 @@ function Chip({
     >
       {icon}
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+      {tag}
     </Pressable>
   )
 }
@@ -275,6 +323,11 @@ const styles = themedStyleSheet(() => ({
   scroll: {
     flexGrow: 0,
     maxHeight: 260
+  },
+  viewNote: {
+    fontSize: 12,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.xs
   },
   noEngine: {
     fontSize: 13,

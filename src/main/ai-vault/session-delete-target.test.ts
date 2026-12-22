@@ -295,18 +295,6 @@ describe('validateAiVaultSessionDeleteTarget', () => {
     expect(result.allowed).toBe(true)
   })
 
-  it('allows a gemini file under a WSL-expanded root', () => {
-    const wslHome = join('/tmp', 'quirky-ai-vault-delete-fixture-wsl-home')
-    const result = validateAiVaultSessionDeleteTarget({
-      agent: 'gemini',
-      filePath: join(wslHome, '.gemini', 'tmp', 'project-a', 'session-1.json'),
-      executionHostId: 'local',
-      wslHomeDirs: [wslHome],
-      rootOptions: { geminiSessionsDir: GEMINI_ROOT }
-    })
-    expect(result.allowed).toBe(true)
-  })
-
   // A stateDir that already ends in `agents` must not be doubled to
   // `agents/agents`; openClawAgentsRootDir uses it as-is.
   it('allows an openclaw path whose stateDir already ends in agents', () => {
@@ -365,24 +353,6 @@ describe('directory-shaped agents', () => {
     expect(
       result.allowed && result.removals.some((removal) => removal.path.includes('file-history'))
     ).toBe(false)
-  })
-
-  it("pairs a WSL-home claude session with that distro's session-env, not the local one", () => {
-    const wslHome = join('/tmp', 'quirky-wsl-home')
-    const filePath = join(wslHome, '.claude', 'projects', '-proj', 'sess-2.jsonl')
-    const result = validateAiVaultSessionDeleteTarget({
-      agent: 'claude',
-      filePath,
-      executionHostId: 'local',
-      wslHomeDirs: [wslHome],
-      rootOptions: { claudeProjectsDir: CLAUDE_ROOT }
-    })
-
-    expect(result.allowed && result.removals[1]).toEqual({
-      path: join(wslHome, '.claude', 'session-env', 'sess-2'),
-      kind: 'directory',
-      roots: [join(wslHome, '.claude', 'session-env')]
-    })
   })
 
   it('refuses a transcript whose stem would resolve to the project dir itself', () => {

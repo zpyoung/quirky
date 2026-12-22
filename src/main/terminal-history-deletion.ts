@@ -9,7 +9,7 @@ import { hashWorktreeId } from './terminal-history-id'
 
 const pendingHistoryTreeRemovals = new Map<string, Promise<void>>()
 export const MAX_PENDING_HISTORY_TREE_REMOVALS = 64
-// Why: a tombstone that fails once (Windows EBUSY under AV) would otherwise sit on disk for the whole
+// Why: a tombstone that fails once (a briefly held handle) would otherwise sit on disk for the whole
 // desktop session — only the next launch re-queues it. Bounded so a genuinely stuck tree stops retrying.
 export const HISTORY_TREE_REMOVAL_RETRY_DELAYS_MS = [30_000, 120_000]
 const historyTreeRemovalAttempts = new Map<string, number>()

@@ -46,7 +46,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   return {
     ...actual,
-    // Why: some volumes (RAM disks, subst and network drives, WSL UNC) fail realpath outright.
+    // Why: some volumes (RAM disks, network drives) fail realpath outright.
     realpath: async (path: string) => {
       if (path === realpathFailure.path) {
         throw Object.assign(new Error(`EIO: i/o error, realpath '${path}'`), { code: 'EIO' })
@@ -82,7 +82,7 @@ vi.mock('./local-regular-file-read', async (importOriginal) => {
         throw fileRead.openError
       }
       if (filePath === fileRead.hangPath) {
-        // A read stuck on a dead network or WSL mount.
+        // A read stuck on a dead network mount.
         await new Promise(() => undefined)
       }
       const opened = await actual.openLocalRegularFile(filePath)
@@ -374,7 +374,7 @@ describe('local provider guarded write', () => {
   })
 
   // Why: creating symlinks needs elevated rights on Windows runners.
-  it.skipIf(process.platform === 'win32').each([
+  it.each([
     ['a symlink', (target: string, alias: string) => symlink(target, alias)],
     ['a hardlink', (target: string, alias: string) => link(target, alias)]
   ])(
@@ -467,95 +467,83 @@ describe('local provider guarded write', () => {
     expect(await readFile(filePath, 'utf8')).toBe('created')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'lets only one save create a missing file reached through a dangling symlink',
-    async () => {
-      const target = join(base, 'target.ts')
-      const link = join(base, 'link.ts')
-      await symlink(target, link)
-      const createIfMissing = {
+  it('lets only one save create a missing file reached through a dangling symlink', async () => {
+    const target = join(base, 'target.ts')
+    const link = join(base, 'link.ts')
+    await symlink(target, link)
+    const createIfMissing = {
+      expectedSignature: getDiskBaselineSignature('original'),
+      allowMissing: true
+    }
+
+    const results = await Promise.all([
+      provider().writeFileWithDiskPrecondition(target, 'through target', createIfMissing),
+      provider().writeFileWithDiskPrecondition(link, 'through link', createIfMissing)
+    ])
+
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+  })
+
+  it('lets only one save create a missing file at the end of a 20-link dangling chain', async () => {
+    const target = join(base, 'target.ts')
+    let previous = target
+    for (let index = 0; index < 20; index += 1) {
+      const link = join(base, `link-${index}.ts`)
+      await symlink(previous, link)
+      previous = link
+    }
+    const createIfMissing = {
+      expectedSignature: getDiskBaselineSignature('original'),
+      allowMissing: true
+    }
+
+    const results = await Promise.all([
+      provider().writeFileWithDiskPrecondition(target, 'through target', createIfMissing),
+      provider().writeFileWithDiskPrecondition(previous, 'through chain', createIfMissing)
+    ])
+
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+  })
+
+  it('refuses a guarded save through a symlink loop instead of failing', async () => {
+    const a = join(base, 'a.ts')
+    const b = join(base, 'b.ts')
+    await symlink(b, a)
+    await symlink(a, b)
+
+    await expect(
+      provider().writeFileWithDiskPrecondition(a, 'edited', {
         expectedSignature: getDiskBaselineSignature('original'),
         allowMissing: true
-      }
+      })
+    ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
+  })
 
-      const results = await Promise.all([
-        provider().writeFileWithDiskPrecondition(target, 'through target', createIfMissing),
-        provider().writeFileWithDiskPrecondition(link, 'through link', createIfMissing)
-      ])
-
-      expect(results.filter((result) => result.ok)).toHaveLength(1)
+  it('resolves a relative dangling link from its real folder, not the symlinked path to it', async () => {
+    // base/alias -> base/real/sub, and sub/link.ts -> ../target.ts, so the target is base/real/target.ts.
+    await mkdir(join(base, 'real', 'sub'), { recursive: true })
+    await symlink(join(base, 'real', 'sub'), join(base, 'alias'))
+    await symlink('../target.ts', join(base, 'real', 'sub', 'link.ts'))
+    const createIfMissing = {
+      expectedSignature: getDiskBaselineSignature('original'),
+      allowMissing: true
     }
-  )
 
-  it.skipIf(process.platform === 'win32')(
-    'lets only one save create a missing file at the end of a 20-link dangling chain',
-    async () => {
-      const target = join(base, 'target.ts')
-      let previous = target
-      for (let index = 0; index < 20; index += 1) {
-        const link = join(base, `link-${index}.ts`)
-        await symlink(previous, link)
-        previous = link
-      }
-      const createIfMissing = {
-        expectedSignature: getDiskBaselineSignature('original'),
-        allowMissing: true
-      }
+    const results = await Promise.all([
+      provider().writeFileWithDiskPrecondition(
+        join(base, 'alias', 'link.ts'),
+        'through alias',
+        createIfMissing
+      ),
+      provider().writeFileWithDiskPrecondition(
+        join(base, 'real', 'target.ts'),
+        'through target',
+        createIfMissing
+      )
+    ])
 
-      const results = await Promise.all([
-        provider().writeFileWithDiskPrecondition(target, 'through target', createIfMissing),
-        provider().writeFileWithDiskPrecondition(previous, 'through chain', createIfMissing)
-      ])
-
-      expect(results.filter((result) => result.ok)).toHaveLength(1)
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'refuses a guarded save through a symlink loop instead of failing',
-    async () => {
-      const a = join(base, 'a.ts')
-      const b = join(base, 'b.ts')
-      await symlink(b, a)
-      await symlink(a, b)
-
-      await expect(
-        provider().writeFileWithDiskPrecondition(a, 'edited', {
-          expectedSignature: getDiskBaselineSignature('original'),
-          allowMissing: true
-        })
-      ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'resolves a relative dangling link from its real folder, not the symlinked path to it',
-    async () => {
-      // base/alias -> base/real/sub, and sub/link.ts -> ../target.ts, so the target is base/real/target.ts.
-      await mkdir(join(base, 'real', 'sub'), { recursive: true })
-      await symlink(join(base, 'real', 'sub'), join(base, 'alias'))
-      await symlink('../target.ts', join(base, 'real', 'sub', 'link.ts'))
-      const createIfMissing = {
-        expectedSignature: getDiskBaselineSignature('original'),
-        allowMissing: true
-      }
-
-      const results = await Promise.all([
-        provider().writeFileWithDiskPrecondition(
-          join(base, 'alias', 'link.ts'),
-          'through alias',
-          createIfMissing
-        ),
-        provider().writeFileWithDiskPrecondition(
-          join(base, 'real', 'target.ts'),
-          'through target',
-          createIfMissing
-        )
-      ])
-
-      expect(results.filter((result) => result.ok)).toHaveLength(1)
-    }
-  )
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+  })
 
   it('does not hold up a save to another file in the folder behind a stuck read', async () => {
     const stuck = join(base, 'stuck.ts')

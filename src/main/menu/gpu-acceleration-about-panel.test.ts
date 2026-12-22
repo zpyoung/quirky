@@ -13,17 +13,11 @@ describe('GPU acceleration About panel', () => {
     ['unavailable', 'Unavailable'],
     ['undefined', 'Status unavailable']
   ])('describes Chromium compositing status %s', (gpu_compositing, expected) => {
-    expect(describeGpuAcceleration({ gpu_compositing }, false)).toBe(expected)
-  })
-
-  it('gives Safe Graphics Mode precedence over Chromium status', () => {
-    expect(describeGpuAcceleration({ gpu_compositing: 'enabled' }, true)).toBe(
-      'Disabled (Safe Graphics Mode)'
-    )
+    expect(describeGpuAcceleration({ gpu_compositing })).toBe(expected)
   })
 
   it('reports status as unavailable until Chromium publishes GPU information', () => {
-    expect(describeGpuAcceleration(null, false)).toBe('Status unavailable')
+    expect(describeGpuAcceleration(null)).toBe('Status unavailable')
   })
 
   it('uses the Linux-visible copyright field', () => {
@@ -32,7 +26,6 @@ describe('GPU acceleration About panel', () => {
         appName: 'Quirky',
         appVersion: '1.2.3',
         platform: 'linux',
-        gpuFallbackActive: false,
         gpuFeatureStatus: { gpu_compositing: 'enabled' }
       })
     ).toEqual({
@@ -42,19 +35,18 @@ describe('GPU acceleration About panel', () => {
     })
   })
 
-  it.each(['darwin', 'win32'] satisfies NodeJS.Platform[])('uses credits on %s', (platform) => {
+  it('uses credits on darwin', () => {
     expect(
       createGpuAccelerationAboutPanelOptions({
         appName: 'Quirky',
         appVersion: '1.2.3',
-        platform,
-        gpuFallbackActive: true,
+        platform: 'darwin',
         gpuFeatureStatus: null
       })
     ).toEqual({
       applicationName: 'Quirky',
       applicationVersion: '1.2.3',
-      credits: 'GPU acceleration: Disabled (Safe Graphics Mode)'
+      credits: 'GPU acceleration: Status unavailable'
     })
   })
 })

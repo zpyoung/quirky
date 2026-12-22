@@ -12,9 +12,6 @@ function pairDeviceHeading(): string {
   if (ua.includes('Mac')) {
     return translate('auto.components.mobile.MobileHero.pairThisMac', 'Pair this Mac.')
   }
-  if (ua.includes('Windows')) {
-    return translate('auto.components.mobile.MobileHero.pairThisPc', 'Pair this PC.')
-  }
   return translate('auto.components.mobile.MobileHero.pairThisComputer', 'Pair this computer.')
 }
 

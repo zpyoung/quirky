@@ -90,9 +90,7 @@ export function admitSshConnectionState(
     ...(typeof input.supportsFolderDownload === 'boolean'
       ? { supportsFolderDownload: input.supportsFolderDownload }
       : {}),
-    ...(input.remotePlatform === 'linux' ||
-    input.remotePlatform === 'darwin' ||
-    input.remotePlatform === 'win32'
+    ...(input.remotePlatform === 'linux' || input.remotePlatform === 'darwin'
       ? { remotePlatform: input.remotePlatform }
       : {}),
     ...admitSshPlainSshMode(input.plainSsh),

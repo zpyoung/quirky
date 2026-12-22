@@ -26,9 +26,7 @@ export function readBootIdentity(now: number = Date.now()): BootIdentity {
       bootId = null
     }
   }
-  // Why null on Windows: Fast Startup keeps the uptime counter across a shutdown, so boot
-  // time cannot tell a new boot from the same one; an unknown boot never pauses.
-  return { bootTimeMs: process.platform === 'win32' ? null : now - uptime() * 1000, bootId }
+  return { bootTimeMs: now - uptime() * 1000, bootId }
 }
 
 function readPreviousMarker(path: string): AutomaticWorkRunMarkerFile | null {

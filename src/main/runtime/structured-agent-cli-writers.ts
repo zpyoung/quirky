@@ -20,7 +20,7 @@ import {
 
 export type CliWriterPane = { ptyId: string; incarnationId: PtyIncarnationId; identity: string }
 type CliWriterCoordinates = { paneKey: string; worktreeId?: string }
-/** `pane` is null when the PTY can't be inspected: remote, WSL, disconnected or unresolvable. */
+/** `pane` is null when the PTY can't be inspected: remote, disconnected or unresolvable. */
 export type CliWriterTerminal = { pane: CliWriterPane | null }
 /** A conversation one PTY execution reported; `process` is the agent the hooks last proved. */
 export type CliWriterConversation = {

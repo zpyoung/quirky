@@ -329,17 +329,6 @@ describe('buildConnectConfig', () => {
     ).toBe('/tmp/agent.sock')
   })
 
-  it('uses the Windows OpenSSH agent pipe when no environment socket is available on Windows', () => {
-    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    delete process.env.SSH_AUTH_SOCK
-
-    try {
-      expect(resolveAgentSocket(makeTarget(), null)).toBe('\\\\.\\pipe\\openssh-ssh-agent')
-    } finally {
-      platformSpy.mockRestore()
-    }
-  })
-
   it('wraps agent auth with IdentityFile filtering when IdentitiesOnly is enabled', () => {
     mockReadFileSync.mockImplementation((path: unknown) => {
       if (String(path) === '/home/user/.ssh/work_key.pub') {
@@ -442,17 +431,6 @@ describe('buildConnectConfig', () => {
     expect(config.privateKey).toEqual(Buffer.from('/home/user/.ssh/current'))
     expect(mockReadFileSync).toHaveBeenCalledWith('/home/user/.ssh/current')
   })
-
-  it('expands Windows-style target.identityFile before reading private key', () => {
-    mockReadFileSync.mockReturnValue(Buffer.from('key'))
-    const config = buildConnectConfig(makeTarget({ identityFile: '~\\.ssh\\custom' }), null, {
-      includeAgent: false,
-      includePrivateKey: true
-    })
-    expect(config.privateKey).toEqual(Buffer.from('key'))
-    expect(mockReadFileSync).toHaveBeenCalledWith(testHomePath('.ssh', 'custom'))
-  })
-
   it('includes unencrypted resolved identityFile auth when an agent is available', () => {
     vi.spyOn(utils, 'parseKey').mockReturnValue({
       isPrivateKey: () => true

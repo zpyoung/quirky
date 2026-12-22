@@ -81,7 +81,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   }
 
   // Why: modifier-click update checks are hidden power-user affordances.
-  // Extracted so the macOS app-menu entry and Windows/Linux Help entry share
+  // Extracted so the macOS app-menu entry and Linux Help entry share
   // identical RC/perf channel routing.
   const checkForUpdatesClick: Electron.MenuItemConstructorOptions['click'] = (
     _menuItem,
@@ -135,7 +135,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
 
   // Why: the macOS app-menu (named after the app) is mandatory on darwin and
   // owns hide/hideOthers/unhide/services/quit roles that only make sense in
-  // the system menu bar. On Windows/Linux that menu would render as a
+  // the system menu bar. On Linux that menu would render as a
   // redundant "Quirky" entry with roles that don't apply, so we omit it there
   // and distribute its items across File / Help instead.
   const macAppMenu: Electron.MenuItemConstructorOptions = {
@@ -157,7 +157,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
 
   const fileMenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.file', 'File'),
-    // Why: on Windows/Linux there is no app-named menu, so Settings and
+    // Why: on Linux there is no app-named menu, so Settings and
     // Quit live under File — matching the common platform convention and
     // keeping all user-facing actions reachable from the in-window menu bar.
     submenu: [settingsItem, { type: 'separator' }, createAppMenuQuitItem(options.onQuit)]

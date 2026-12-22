@@ -57,7 +57,6 @@ export class StructuredAgentSessionStatusOwnership {
     return (
       this.landed.has(sessionId) &&
       subject?.executionHostId === location.executionHostId &&
-      subject.wslDistro === location.wslDistro &&
       subject.workspaceId === location.workspaceId &&
       subject.workspaceKind === location.workspaceKind
     )

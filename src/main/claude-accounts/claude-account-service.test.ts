@@ -12,7 +12,6 @@ import {
 } from './claude-account-selection'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { describeClaudeProfile } from './claude-profile-paths'
-import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 import { ClaudeAccountService } from './service'
 
 const roots: string[] = []
@@ -24,7 +23,6 @@ function account(id: string, extra: Partial<ClaudeManagedAccount> = {}): ClaudeM
     email: `${id}@example.test`,
     managedAuthPath: '',
     managedAuthRuntime: 'host',
-    wslDistro: null,
     authMethod: 'subscription-oauth',
     createdAt: 1,
     updatedAt: 1,
@@ -59,7 +57,7 @@ function fixture(accounts: ClaudeManagedAccount[] = [account('a'), account('b')]
       copiedLoginIntoSystemDefault: () => existsSync(join(root, 'claude-runtime-auth')),
       coveredBySystemDefault: (id: string) => covered.has(id)
     },
-    syncForCurrentSelection: vi.fn(async (_target?: ClaudeAccountSelectionTarget) => {}),
+    syncForCurrentSelection: vi.fn(async () => {}),
     publishAll: vi.fn(async () => {}),
     prepareAccountFolder: vi.fn(async (id: string) => {
       mkdirSync(home(id), { recursive: true })
@@ -100,8 +98,8 @@ function newId(f: ReturnType<typeof fixture>): string {
 }
 
 // Why rename: the stand-in hands its link over whole; a direct write lets the poller read it empty.
-function handOverClaudeSignInLink(windowsPath: string, link: string): void {
-  const helperPath = join(windowsPath, '.quirky-sign-in-browser')
+function handOverClaudeSignInLink(configDir: string, link: string): void {
+  const helperPath = join(configDir, '.quirky-sign-in-browser')
   writeFileSync(`${helperPath}.tmp`, link)
   renameSync(`${helperPath}.tmp`, `${helperPath}.link`)
 }
@@ -111,24 +109,14 @@ describe('ClaudeAccountService', () => {
     const f = fixture([
       account('a'),
       account('b'),
-      account('old-wsl', {
-        managedAuthRuntime: 'wsl',
-        wslDistro: 'Ubuntu',
-        wslLinuxAuthPath: '/home/u/.local/share/quirky/claude-accounts/old-wsl/auth'
-      }),
-      account('new-wsl', {
-        managedAuthRuntime: 'wsl',
-        wslDistro: 'Ubuntu',
-        wslLinuxAuthPath: '/home/u/.local/share/quirky/claude-profiles/new-wsl/home'
-      })
+      account('saved-wsl', { managedAuthRuntime: 'wsl' })
     ])
     f.signIn('a', 'now-a@example.test')
     const byId = new Map(f.service.listAccounts().accounts.map((row) => [row.id, row]))
     expect(byId.get('a')).toMatchObject({ email: 'now-a@example.test' })
     expect(byId.get('a')?.needsSignIn).toBeUndefined()
     expect(byId.get('b')).toMatchObject({ email: 'b@example.test', needsSignIn: true })
-    expect(byId.get('old-wsl')).toMatchObject({ needsSignIn: true })
-    expect(byId.get('new-wsl')?.needsSignIn).toBeUndefined()
+    expect(byId.get('saved-wsl')).toMatchObject({ needsSignIn: true })
   })
 
   it('asks no sign-in of an account System default runs, and lets it be selected', async () => {
@@ -180,9 +168,7 @@ describe('ClaudeAccountService', () => {
     const begun = await f.service.beginSignIn({ runtime: 'host' })
     f.signIn(begun.accountId, 'B@example.test')
     await expect(f.service.finishSignIn(begun)).rejects.toThrow('already added')
-    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith(begun.accountId, {
-      runtime: 'host'
-    })
+    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith(begun.accountId)
     expect(f.settings().claudeManagedAccounts).toHaveLength(2)
   })
 
@@ -283,10 +269,10 @@ describe('ClaudeAccountService', () => {
     const f = fixture()
     f.runLogin.mockImplementationOnce(async (_args, config) => {
       f.signIn(newId(f), 'new@example.test')
-      expect(config).toEqual({ windowsPath: f.home(newId(f)), linuxPath: null, wslDistro: null })
+      expect(config).toEqual({ configDir: f.home(newId(f)) })
       return ''
     })
-    await f.service.addAccount({ runtime: 'host' })
+    await f.service.addAccount()
     expect(f.runLogin).toHaveBeenCalledWith(
       ['auth', 'login', '--claudeai'],
       expect.anything(),
@@ -305,35 +291,32 @@ describe('ClaudeAccountService', () => {
     const f = fixture()
     f.runLogin.mockImplementationOnce(async (_args, config, _timeoutMs, options) => {
       expect(options?.browser).toBeUndefined()
-      expect(existsSync(join(config.windowsPath, '.quirky-sign-in-browser'))).toBe(false)
+      expect(existsSync(join(config.configDir, '.quirky-sign-in-browser'))).toBe(false)
       f.signIn(newId(f), 'new@example.test')
       return ''
     })
-    await f.service.addAccount({ runtime: 'host' })
+    await f.service.addAccount()
     expect(f.runLogin).toHaveBeenCalledTimes(1)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'hands the link Claude gives BROWSER to Settings when asked to copy it',
-    async () => {
-      const LINK =
-        'https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fcallback'
-      const f = fixture()
-      let copied: string | null = null
-      f.runLogin.mockImplementationOnce(async (_args, config) => {
-        // Stands in for Claude running BROWSER, then finishing once the browser signs in.
-        handOverClaudeSignInLink(config.windowsPath, LINK)
-        await vi.waitFor(() => expect(copied).toBe(LINK))
-        f.signIn(newId(f), 'new@example.test')
-        return ''
-      })
-      const adding = f.service.addAccount({ runtime: 'host' }, true)
-      copied = await f.service.waitForSignInLink()
-      await adding
-      expect(existsSync(join(f.home(newId(f)), '.quirky-sign-in-browser'))).toBe(false)
-      await expect(f.service.waitForSignInLink()).resolves.toBeNull()
-    }
-  )
+  it('hands the link Claude gives BROWSER to Settings when asked to copy it', async () => {
+    const LINK =
+      'https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fcallback'
+    const f = fixture()
+    let copied: string | null = null
+    f.runLogin.mockImplementationOnce(async (_args, config) => {
+      // Stands in for Claude running BROWSER, then finishing once the browser signs in.
+      handOverClaudeSignInLink(config.configDir, LINK)
+      await vi.waitFor(() => expect(copied).toBe(LINK))
+      f.signIn(newId(f), 'new@example.test')
+      return ''
+    })
+    const adding = f.service.addAccount(true)
+    copied = await f.service.waitForSignInLink()
+    await adding
+    expect(existsSync(join(f.home(newId(f)), '.quirky-sign-in-browser'))).toBe(false)
+    await expect(f.service.waitForSignInLink()).resolves.toBeNull()
+  })
 
   it('fails a copy-link sign-in it cannot catch, rather than opening a browser', async () => {
     const f = fixture()
@@ -342,30 +325,27 @@ describe('ClaudeAccountService', () => {
       configDir: join(f.root, id, 'missing'),
       readPath: join(f.root, id, 'missing')
     }))
-    const adding = f.service.addAccount({ runtime: 'host' }, true)
+    const adding = f.service.addAccount(true)
     await expect(f.service.waitForSignInLink()).resolves.toBeNull()
     await expect(adding).rejects.toThrow('Claude sign-in failed. Please try again.')
     expect(f.runLogin).not.toHaveBeenCalled()
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'ends a copy-link sign-in when Claude hands BROWSER something other than a sign-in link',
-    async () => {
-      const f = fixture()
-      f.runLogin.mockImplementationOnce(
-        (_args, _config, _timeoutMs, options) =>
-          new Promise((_resolve, reject) => {
-            writeFileSync(`${options!.browser}.link`, 'https://example.test/not-a-sign-in')
-            options?.signal?.addEventListener('abort', () =>
-              reject(new Error('Claude sign-in was cancelled.'))
-            )
-          })
-      )
-      const adding = f.service.addAccount({ runtime: 'host' }, true)
-      await expect(f.service.waitForSignInLink()).resolves.toBeNull()
-      await expect(adding).rejects.toThrow('Claude sign-in failed. Please try again.')
-    }
-  )
+  it('ends a copy-link sign-in when Claude hands BROWSER something other than a sign-in link', async () => {
+    const f = fixture()
+    f.runLogin.mockImplementationOnce(
+      (_args, _config, _timeoutMs, options) =>
+        new Promise((_resolve, reject) => {
+          writeFileSync(`${options!.browser}.link`, 'https://example.test/not-a-sign-in')
+          options?.signal?.addEventListener('abort', () =>
+            reject(new Error('Claude sign-in was cancelled.'))
+          )
+        })
+    )
+    const adding = f.service.addAccount(true)
+    await expect(f.service.waitForSignInLink()).resolves.toBeNull()
+    await expect(adding).rejects.toThrow('Claude sign-in failed. Please try again.')
+  })
 
   it('reports no link when a copy-link sign-in ends before Claude hands one over', async () => {
     const f = fixture()
@@ -373,53 +353,6 @@ describe('ClaudeAccountService', () => {
     const adding = f.service.reauthenticateAccount('b', true)
     await expect(f.service.waitForSignInLink()).resolves.toBeNull()
     await expect(adding).rejects.toThrow('cancelled')
-  })
-
-  it('opens the link of a WSL sign-in through the desktop opener', async () => {
-    const LINK =
-      'https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fcallback'
-    const f = fixture()
-    const opened: string[] = []
-    f.service.setWslSignInLinkOpener((link) => opened.push(link))
-    f.runtimeAuth.prepareAccountFolder.mockImplementation(async (id: string) => {
-      mkdirSync(f.home(id), { recursive: true })
-      return { configDir: `/home/u/claude-profiles/${id}/home`, readPath: f.home(id) }
-    })
-    f.runLogin.mockImplementationOnce(async (_args, config, _timeoutMs, options) => {
-      expect(options?.browser).toBe(
-        `/home/u/claude-profiles/${newId(f)}/home/.quirky-sign-in-browser`
-      )
-      handOverClaudeSignInLink(config.windowsPath, LINK)
-      await vi.waitFor(() => expect(opened).toEqual([LINK]))
-      f.signIn(newId(f), 'wsl@example.test')
-      return ''
-    })
-    await f.service.addAccount({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(opened).toEqual([LINK])
-  })
-
-  it('runs a WSL login against the guest folder', async () => {
-    const f = fixture()
-    f.runtimeAuth.prepareAccountFolder.mockImplementation(async (id: string) => {
-      mkdirSync(f.home(id), { recursive: true })
-      return { configDir: `/home/u/claude-profiles/${id}/home`, readPath: f.home(id) }
-    })
-    f.runLogin.mockImplementationOnce(async (_args, config) => {
-      f.signIn(newId(f), 'wsl@example.test')
-      expect(config).toEqual({
-        windowsPath: f.home(newId(f)),
-        linuxPath: `/home/u/claude-profiles/${newId(f)}/home`,
-        wslDistro: 'Ubuntu'
-      })
-      return ''
-    })
-    await f.service.addAccount({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(f.settings().claudeManagedAccounts.at(-1)).toMatchObject({
-      email: 'wsl@example.test',
-      managedAuthRuntime: 'wsl',
-      wslDistro: 'Ubuntu',
-      wslLinuxAuthPath: `/home/u/claude-profiles/${newId(f)}/home`
-    })
   })
 
   it('leaves no row or folder when the hidden login is cancelled', async () => {
@@ -432,23 +365,21 @@ describe('ClaudeAccountService', () => {
           )
         )
     )
-    const adding = f.service.addAccount({ runtime: 'host' })
+    const adding = f.service.addAccount()
     await vi.waitFor(() => expect(f.runLogin).toHaveBeenCalled())
     expect(f.service.cancelPendingLogin()).toBe(true)
     await expect(adding).rejects.toThrow('Claude sign-in was cancelled.')
     expect(f.service.cancelPendingLogin()).toBe(false)
     expect(f.settings().claudeManagedAccounts).toHaveLength(2)
-    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith(newId(f), { runtime: 'host' })
+    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith(newId(f))
     expect(existsSync(join(f.root, newId(f)))).toBe(false)
   })
 
   it('leaves no row or folder when the hidden login times out or finds no login', async () => {
     const f = fixture()
     f.runLogin.mockRejectedValueOnce(new Error('Claude sign-in took too long to finish.'))
-    await expect(f.service.addAccount({ runtime: 'host' })).rejects.toThrow('took too long')
-    await expect(f.service.addAccount({ runtime: 'host' })).rejects.toThrow(
-      'could not resolve the account email'
-    )
+    await expect(f.service.addAccount()).rejects.toThrow('took too long')
+    await expect(f.service.addAccount()).rejects.toThrow('could not resolve the account email')
     expect(f.settings().claudeManagedAccounts).toHaveLength(2)
     expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledTimes(2)
   })
@@ -459,9 +390,7 @@ describe('ClaudeAccountService', () => {
       f.signIn(newId(f), 'B@example.test')
       return ''
     })
-    await expect(f.service.addAccount({ runtime: 'host' })).rejects.toThrow(
-      'This Claude account is already added.'
-    )
+    await expect(f.service.addAccount()).rejects.toThrow('This Claude account is already added.')
     expect(f.settings().claudeManagedAccounts).toHaveLength(2)
     expect(existsSync(join(f.root, newId(f)))).toBe(false)
   })
@@ -469,12 +398,12 @@ describe('ClaudeAccountService', () => {
   it('signs a saved account in again inside its own folder and keeps it on failure', async () => {
     const f = fixture()
     f.runLogin.mockImplementationOnce(async (_args, config) => {
-      expect(config.windowsPath).toBe(f.home('b'))
+      expect(config.configDir).toBe(f.home('b'))
       f.signIn('b', 'b@example.test')
       return ''
     })
     await f.service.reauthenticateAccount('b')
-    expect(f.runtimeAuth.prepareAccountFolder).toHaveBeenCalledWith('b', { runtime: 'host' })
+    expect(f.runtimeAuth.prepareAccountFolder).toHaveBeenCalledWith('b')
     expect(f.settings().claudeManagedAccounts.find((entry) => entry.id === 'b')).toMatchObject({
       email: 'b@example.test',
       createdAt: 1
@@ -491,17 +420,15 @@ describe('ClaudeAccountService', () => {
     await f.service.removeAccount('a')
     expect(f.settings().claudeManagedAccounts.map((entry) => entry.id)).toEqual(['b'])
     expect(f.settings().activeClaudeManagedAccountIdsByRuntime?.host).toBeNull()
-    expect(f.runtimeAuth.syncForCurrentSelection).toHaveBeenCalledWith({ runtime: 'host' })
-    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith('a', { runtime: 'host' })
+    expect(f.runtimeAuth.syncForCurrentSelection).toHaveBeenCalled()
+    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith('a')
   })
 
   it("deletes a cancelled sign-in's folder but never a saved account's", async () => {
     const f = fixture()
     const begun = await f.service.beginSignIn({ runtime: 'host' })
     await f.service.cancelSignIn({ accountId: begun.accountId, runtime: 'host' })
-    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith(begun.accountId, {
-      runtime: 'host'
-    })
+    expect(f.runtimeAuth.removeAccountFolder).toHaveBeenCalledWith(begun.accountId)
     f.runtimeAuth.removeAccountFolder.mockClear()
     await f.service.cancelSignIn({ accountId: 'a', runtime: 'host' })
     expect(f.runtimeAuth.removeAccountFolder).not.toHaveBeenCalled()
@@ -533,15 +460,5 @@ describe('ClaudeAccountService', () => {
     f.signIn('b', 'b@example.test')
     await f.service.selectAccount('b')
     expect(f.settings().activeClaudeManagedAccountIdsByRuntime?.host).toBe('b')
-  })
-
-  it('refuses to select a WSL account for the host', async () => {
-    const f = fixture([
-      account('a'),
-      account('w', { managedAuthRuntime: 'wsl', wslDistro: 'Ubuntu' })
-    ])
-    await expect(f.service.selectAccountForTarget('w', { runtime: 'host' })).rejects.toThrow(
-      'That Claude account belongs to a different runtime.'
-    )
   })
 })

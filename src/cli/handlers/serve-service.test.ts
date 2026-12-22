@@ -153,16 +153,6 @@ describe('quirky serve service', () => {
       })
     ).toThrow(/PATH/)
   })
-
-  it('refuses Windows and a relative --command', async () => {
-    await expect(
-      installServeService({ command: null, dryRun: true }, deps('win32'))
-    ).rejects.toThrow(/Windows/)
-    expect(() => resolveServiceCommand('quirky', { platform: 'darwin', env: {} })).toThrow()
-    expect(() =>
-      resolveServiceCommand(null, { platform: 'darwin', env: { PATH: '/nonexistent' } })
-    ).toThrow(/PATH/)
-  })
   it('names the command to run when only a server-only quirky exists here', async () => {
     // The `quirky` an SSH-launched Quirky server puts on a remote host runs on plain Node.
     const serverCli = (platform: NodeJS.Platform, path: string): ServeServiceDeps => {

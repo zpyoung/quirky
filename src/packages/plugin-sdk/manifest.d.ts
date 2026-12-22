@@ -10,7 +10,26 @@ export declare function parsePluginManifest(raw: unknown):
         pluginApi: 1 | 2
         engines: { quirky: string }
         workflowPanels?: { workflowId: string; entry: string }[]
-        contributes: { commands: { id: string; title: string }[] }
+        contributes: {
+          commands: { id: string; title: string }[]
+          agentHarnesses?: {
+            id: string
+            title: string
+            icon?: string
+            driver: 'pi-rpc' | 'acp'
+            command: string
+            args: string[]
+            version: { args: string[]; label: string; supported: string }
+            install?: string
+          }[]
+          chatViews?: {
+            id: string
+            title: string
+            entry: string
+            style?: string
+            defaultFor: string[]
+          }[]
+        }
       }
     }
   | { ok: false; error: string }

@@ -14,10 +14,8 @@ export type TranscriptPaneOptions = {
   foregroundProcess: string | null
   data: string
   launchAgent?: TuiAgent
-  /** Set for a pane whose PTY lives on an SSH host or WSL distro rather than locally. */
+  /** Set for a pane whose PTY lives on an SSH host rather than locally. */
   connectionId?: string
-  /** The remote host of a `connectionId` pane is Windows. */
-  remoteWindowsHost?: boolean
   /** Simulates a PTY controller whose foreground probe never settles. */
   foregroundProbeHangs?: boolean
   onForegroundProbe?: () => void
@@ -41,15 +39,11 @@ export async function createTranscriptPane(
   runtimeDeps?: ConstructorParameters<typeof QuirkyRuntimeService>[2]
 ): Promise<{ runtime: QuirkyRuntimeService; handle: string }> {
   const runtime = new QuirkyRuntimeService(null, undefined, runtimeDeps)
-  // The runtime reads a remote pane's host OS from its worktree path.
-  const worktreeId = options.remoteWindowsHost
-    ? 'repo-1::C:\\repo\\app'
-    : TRANSCRIPT_PANE_WORKTREE_ID
   const internals = runtime as unknown as {
     resolveTerminalWorkspaceLaunchScope: (selector: string) => Promise<unknown>
   }
   vi.spyOn(internals, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
-    id: worktreeId,
+    id: TRANSCRIPT_PANE_WORKTREE_ID,
     path: '/repo/app',
     connectionId: options.connectionId ?? null,
     repo: null,
@@ -104,7 +98,7 @@ export async function createTranscriptPane(
         }
       : {})
   })
-  const terminal = await runtime.createTerminal(`id:${worktreeId}`, {
+  const terminal = await runtime.createTerminal(`id:${TRANSCRIPT_PANE_WORKTREE_ID}`, {
     tabId: TRANSCRIPT_PANE_TAB_ID,
     leafId: TRANSCRIPT_PANE_LEAF_ID,
     title: 'Terminal'
@@ -114,7 +108,7 @@ export async function createTranscriptPane(
     tabs: [
       {
         tabId: TRANSCRIPT_PANE_TAB_ID,
-        worktreeId,
+        worktreeId: TRANSCRIPT_PANE_WORKTREE_ID,
         title: 'Terminal',
         activeLeafId: TRANSCRIPT_PANE_LEAF_ID,
         layout: null
@@ -123,7 +117,7 @@ export async function createTranscriptPane(
     leaves: [
       {
         tabId: TRANSCRIPT_PANE_TAB_ID,
-        worktreeId,
+        worktreeId: TRANSCRIPT_PANE_WORKTREE_ID,
         leafId: TRANSCRIPT_PANE_LEAF_ID,
         paneRuntimeId: 1,
         ptyId: TRANSCRIPT_PANE_PTY_ID,
@@ -132,12 +126,17 @@ export async function createTranscriptPane(
     ]
   })
   if (options.launchAgent) {
-    runtime.registerPty(TRANSCRIPT_PANE_PTY_ID, worktreeId, options.connectionId ?? null, {
-      tabId: TRANSCRIPT_PANE_TAB_ID,
-      leafId: TRANSCRIPT_PANE_LEAF_ID,
-      incarnationId: 'inc-1',
-      agentLaunchAuthority: { launchToken: 'transcript-launch', launchAgent: options.launchAgent }
-    })
+    runtime.registerPty(
+      TRANSCRIPT_PANE_PTY_ID,
+      TRANSCRIPT_PANE_WORKTREE_ID,
+      options.connectionId ?? null,
+      {
+        tabId: TRANSCRIPT_PANE_TAB_ID,
+        leafId: TRANSCRIPT_PANE_LEAF_ID,
+        incarnationId: 'inc-1',
+        agentLaunchAuthority: { launchToken: 'transcript-launch', launchAgent: options.launchAgent }
+      }
+    )
   }
   // Why the guard: a restore seed is only applied to a never-written record, so the restore
   // cases must not write an empty chunk first.

@@ -35,8 +35,8 @@ async function importFreshDaemonBashRcfile(): Promise<typeof DaemonBashRcfileMod
   return import('./daemon-bash-shell-ready-rcfile')
 }
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
-const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
+const describePosix = describe
+const hasBash = spawnSync('bash', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
 
 // Split out of shell-ready.test.ts, which sits at the max-lines cap for tests.

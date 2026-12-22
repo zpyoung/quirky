@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { pluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
+import { newChatStartHint } from './mobile-new-chat-launch'
+import { pluginAgentRow } from './mobile-plugin-agent.test-fixture'
 
 import {
   buildMobileNewTabAgentOptions,
@@ -76,18 +79,20 @@ describe('mobile new-tab Chat option', () => {
   it('offers every detected agent the host registered, such as pi', () => {
     expect(
       buildMobileNewTabChatOption({}, ['claude', 'codex', 'pi'], {
-        registeredAgentIds: ['claude', 'codex', 'pi']
+        registeredAgents: ['claude', 'codex', 'pi'].map((id) => pluginAgentRow(id))
       })
     ).toMatchObject({ engines: ['claude', 'codex', 'pi'] })
     expect(
-      buildMobileNewTabChatOption({}, ['pi'], { registeredAgentIds: ['claude', 'pi'] })
+      buildMobileNewTabChatOption({}, ['pi'], {
+        registeredAgents: ['claude', 'pi'].map((id) => pluginAgentRow(id))
+      })
     ).toMatchObject({ engine: 'pi', engines: ['pi'] })
   })
 
   it('leaves out a detected agent the host did not register, and a registered one that is not installed', () => {
     expect(
       buildMobileNewTabChatOption({}, ['claude', 'codex', 'pi'], {
-        registeredAgentIds: ['codex', 'pi', 'gemini']
+        registeredAgents: ['codex', 'pi', 'gemini'].map((id) => pluginAgentRow(id))
       })
     ).toMatchObject({ engines: ['codex', 'pi'] })
   })
@@ -95,7 +100,7 @@ describe('mobile new-tab Chat option', () => {
   it('does not let the new-chat engine setting add an agent the host did not register', () => {
     expect(
       buildMobileNewTabChatOption({ newChatEngine: { agent: 'grok' } }, ['claude', 'grok'], {
-        registeredAgentIds: ['claude']
+        registeredAgents: ['claude'].map((id) => pluginAgentRow(id))
       })
     ).toMatchObject({ engine: 'claude', engines: ['claude'] })
   })
@@ -110,7 +115,9 @@ describe('mobile new-tab Chat option', () => {
         engines: ['claude']
       })
       expect(
-        buildMobileNewTabChatOption(settings, detected, { registeredAgentIds: detected })
+        buildMobileNewTabChatOption(settings, detected, {
+          registeredAgents: detected.map((id) => pluginAgentRow(id))
+        })
       ).toMatchObject({ engine: agent, engines: [agent, 'claude'] })
     }
   )
@@ -118,14 +125,14 @@ describe('mobile new-tab Chat option', () => {
   it('still leaves out a registered engine the owner switched off for chat', () => {
     expect(
       buildMobileNewTabChatOption({ nativeChatProviders: { pi: false } }, ['claude', 'pi'], {
-        registeredAgentIds: ['claude', 'pi']
+        registeredAgents: ['claude', 'pi'].map((id) => pluginAgentRow(id))
       })
     ).toMatchObject({ engines: ['claude'] })
   })
 
   it('keeps the built-in engines when the host did not list its agents', () => {
     expect(
-      buildMobileNewTabChatOption({}, ['claude', 'pi'], { registeredAgentIds: null })
+      buildMobileNewTabChatOption({}, ['claude', 'pi'], { registeredAgents: null })
     ).toMatchObject({ engines: ['claude'] })
   })
 
@@ -138,5 +145,46 @@ describe('mobile new-tab Chat option', () => {
       engine: null,
       unavailable: 'ssh'
     })
+  })
+})
+
+describe('plugin agents in the New tab chat entry', () => {
+  const pluginAgent = pluginAgentId('acme/pi-bolt', 'pi-bolt')
+  const registeredAgents = [
+    pluginAgentRow('claude'),
+    pluginAgentRow(pluginAgent, { displayName: 'Pi-Bolt' })
+  ]
+
+  it('offers a listed plugin agent without a detected CLI, after the built-in engines', () => {
+    const chat = buildMobileNewTabChatOption({}, ['claude'], { registeredAgents })
+    expect(chat).toMatchObject({
+      engines: ['claude', pluginAgent],
+      pluginAgents: [{ agent: pluginAgent, name: 'Pi-Bolt' }]
+    })
+    expect(
+      buildMobileNewTabAgentOptions({}, ['claude']).map((option) => option.agent)
+    ).not.toContain(pluginAgent)
+  })
+
+  it('starts on a plugin agent the owner chose, and names it in the hint', () => {
+    const chat = buildMobileNewTabChatOption(
+      { newChatEngine: { agent: pluginAgent } },
+      ['claude'],
+      {
+        registeredAgents
+      }
+    )
+    expect(chat?.engine).toBe(pluginAgent)
+    expect(chat && newChatStartHint(chat)).toBe('Pi-Bolt')
+  })
+
+  it('leaves out a plugin agent switched off for chat', () => {
+    const chat = buildMobileNewTabChatOption(
+      { nativeChatProviders: { [pluginAgent]: false } },
+      ['claude'],
+      { registeredAgents }
+    )
+    expect(chat?.engines).toEqual(['claude'])
+    expect(chat).not.toHaveProperty('pluginAgents')
   })
 })

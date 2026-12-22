@@ -11,9 +11,6 @@ function runLocalCliRegistrationOperation<T>(operation: () => Promise<T>): Promi
 }
 
 async function hydrateLocalShellPathForCli(force = false): Promise<void> {
-  if (process.platform === 'win32') {
-    return
-  }
   // Why: CLI registration must match `which quirky` in the user's terminal, not
   // the sparse PATH a GUI-launched Electron process inherited from launchd.
   const hydration = await hydrateShellPath(force ? { force: true } : undefined)

@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { writeStartupDiagnosticLine } from '../startup/startup-diagnostics'
 
 export const MAIN_THREAD_DIAGNOSTICS_ENV = 'QUIRKY_MAIN_THREAD_DIAGNOSTICS'
@@ -24,34 +25,15 @@ const SUBCOMMAND_BINARIES = new Set(['git', 'gh', 'glab'])
 
 /**
  * Reduce a resolved spawn to a stable aggregation key like "git status" or
- * "gh api". Handles WSL wrapping (`wsl.exe -d <distro> -- git …`), absolute
- * binary paths, `.exe` suffixes, and git global flags before the subcommand.
+ * "gh api". Handles absolute binary paths and git global flags before the subcommand.
  */
-// Split on both separators so Windows-style paths classify correctly even
-// when the classifier itself runs in a posix test environment.
 function binaryName(command: string): string {
-  const leaf = command.split(/[\\/]/).pop() ?? command
-  return leaf.replace(/\.exe$/i, '').toLowerCase()
+  return basename(command).toLowerCase()
 }
 
 export function classifySubprocessCommand(command: string, args: readonly string[]): string {
   let binary = binaryName(command)
   const rest = [...args]
-  if (binary === 'wsl') {
-    // Quirky spawns guest commands with `--exec`; `--`/`-e` still appear on
-    // wsl.exe processes started outside Quirky, so unwrap either separator.
-    while (rest.length > 0) {
-      const arg = rest.shift()
-      if (arg === '--' || arg === '--exec' || arg === '-e') {
-        break
-      }
-    }
-    const unwrapped = rest.shift()
-    if (!unwrapped) {
-      return 'wsl'
-    }
-    binary = binaryName(unwrapped)
-  }
   if (!SUBCOMMAND_BINARIES.has(binary)) {
     return binary
   }

@@ -43,7 +43,6 @@ describe('loop notes file', () => {
     return {
       kind: 'git',
       workspacePath: root,
-      pathFlavor: process.platform === 'win32' ? 'win32' : 'posix',
       fs: createLocalLoopFilesystem(),
       runGit: (args) => git(root, args)
     }

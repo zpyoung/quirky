@@ -1,6 +1,3 @@
-import { vi } from 'vitest'
-import type { WindowsTerminalCapabilities } from '@/lib/windows-terminal-capabilities'
-
 /**
  * Shared rig for the tab-strip worktree-write gate tests. The platform check in
  * `use-tab-bar-runtime-model` is read once at module load, so each platform needs
@@ -59,18 +56,6 @@ export async function createTabBarProbeStore(): Promise<TabBarProbeStore> {
   return globals[globalKey] as TabBarProbeStore
 }
 
-/** Mutable so a test can flip the probed host platform without changing identity. */
-export const probeWindowsCapabilities: WindowsTerminalCapabilities = {
-  wslAvailable: false,
-  wslDistros: [],
-  pwshAvailable: false,
-  gitBashAvailable: false,
-  hostPlatform: 'darwin',
-  isLoading: false
-}
-
-export const localProjectRuntimeSpy = vi.fn(() => undefined)
-
 const AGENT_PROJECTIONS = Object.freeze({
   tabAgentTypesByTabId: Object.freeze({}),
   nativeChatTabWideFallbackUnsafeTabsById: Object.freeze({})
@@ -109,14 +94,7 @@ export function tabBarRuntimeModelStubs(): Record<string, () => Record<string, u
     runtimeOwner: () => ({ runtimeEnvironmentIdWithLegacyFallbackUnlessTwin: () => null }),
     nativeChatReadability: () => ({ isNativeChatTranscriptLocalReadable: () => false }),
     creationPolicy: () => ({ getClientCreationActionPolicy: () => CREATION_POLICY }),
-    agentProjections: () => ({ selectTabBarAgentProjections: () => AGENT_PROJECTIONS }),
-    localPreflight: () => ({
-      getLocalProjectExecutionRuntimeContext: localProjectRuntimeSpy
-    }),
-    windowsCapabilities: () => ({
-      getWindowsTerminalCapabilityOwnerKey: () => 'probe',
-      useWindowsTerminalCapabilities: () => probeWindowsCapabilities
-    })
+    agentProjections: () => ({ selectTabBarAgentProjections: () => AGENT_PROJECTIONS })
   }
 }
 

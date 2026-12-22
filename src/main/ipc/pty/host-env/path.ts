@@ -1,12 +1,8 @@
 import { delimiter } from 'node:path'
 import { isLegacyTerminalShimPathEntry } from '../../../pty/legacy-terminal-shim-dir'
-import { resolvePathEnvKey } from '../../../pty/windows-path-segment-merge'
 
-export function readInheritedPath(
-  baseEnv: Record<string, string>,
-  platform: NodeJS.Platform = process.platform
-): string {
-  const pathKey = resolvePathEnvKey(baseEnv, platform)
+export function readInheritedPath(baseEnv: Record<string, string>): string {
+  const pathKey = 'PATH'
   return baseEnv[pathKey] ?? process.env[pathKey] ?? ''
 }
 

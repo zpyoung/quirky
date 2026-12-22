@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
-import { basename, dirname, join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import { foldWslUncPathCaseInsensitiveParts } from '../../shared/wsl-paths'
+import { basename, dirname, join, posix as pathPosix } from 'node:path'
 import type { CodexEventLabel, CodexTrustEntry } from './config-toml-trust'
 
 function canonicalize(value: unknown): unknown {
@@ -77,9 +76,6 @@ export function computeCodexTrustKey(entry: CodexTrustEntry): string {
 }
 
 export function getExplicitHomeCodexHookSourcePath(sourcePath: string): string {
-  if (process.platform !== 'win32' && isUnambiguousWindowsPath(sourcePath)) {
-    return normalizeCodexTrustSourcePath(sourcePath)
-  }
   // Why: hook discovery resolves the explicit home but keeps the hooks.json leaf logical.
   return normalizeCodexTrustSourcePath(
     join(resolveThroughExistingAncestor(dirname(sourcePath)), basename(sourcePath))
@@ -105,13 +101,6 @@ function resolveThroughExistingAncestor(path: string): string {
 }
 
 export function normalizeCodexTrustSourcePath(sourcePath: string): string {
-  if (isWindowsPathForTrustSource(sourcePath)) {
-    const withoutDevicePrefix = stripWindowsDevicePrefix(sourcePath)
-    const normalized = pathWin32.isAbsolute(withoutDevicePrefix)
-      ? pathWin32.normalize(withoutDevicePrefix)
-      : pathWin32.resolve(withoutDevicePrefix)
-    return trimNonRootTrailingSeparators(normalized, pathWin32.parse(normalized).root, /[\\/]/)
-  }
   const normalized = pathPosix.isAbsolute(sourcePath)
     ? pathPosix.normalize(sourcePath)
     : pathPosix.resolve(sourcePath)
@@ -126,50 +115,8 @@ function trimNonRootTrailingSeparators(path: string, root: string, separators: R
   return path.slice(0, end)
 }
 
-function stripWindowsDevicePrefix(sourcePath: string): string {
-  const unc = /^(?:\\\\\?|\\\\\.)\\UNC\\/i.exec(sourcePath)
-  if (unc) {
-    return `\\\\${sourcePath.slice(unc[0].length)}`
-  }
-  const drive = /^(?:\\\\\?|\\\\\.)\\(?=[A-Za-z]:[\\/])/i.exec(sourcePath)
-  return drive ? sourcePath.slice(drive[0].length) : sourcePath
-}
-
-export function usesWindowsCodexPathSeparators(sourcePath: string): boolean {
-  return isUnambiguousWindowsPath(sourcePath) || sourcePath.startsWith('//')
-}
-
-function isUnambiguousWindowsPath(sourcePath: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(sourcePath) || sourcePath.startsWith('\\\\')
-}
-
-function isWindowsPathForTrustSource(sourcePath: string): boolean {
-  return (
-    isUnambiguousWindowsPath(sourcePath) ||
-    (process.platform === 'win32' &&
-      (sourcePath.startsWith('//') || !pathPosix.isAbsolute(sourcePath)))
-  )
-}
-
-export function normalizeCodexTrustProjectPath(projectPath: string): string {
-  if (!usesWindowsCodexPathSeparators(projectPath)) {
-    return projectPath
-  }
-  const slashedPath = projectPath.replace(/\\/g, '/')
-  return foldWslUncPathCaseInsensitiveParts(slashedPath) ?? slashedPath.toLowerCase()
-}
-
 export function codexTrustSourcePathsEqual(left: string, right: string): boolean {
-  const normalizeForLookup = (sourcePath: string): string =>
-    normalizeCodexTrustProjectPath(
-      sourcePath.startsWith('//') ? sourcePath : normalizeCodexTrustSourcePath(sourcePath)
-    )
-  return normalizeForLookup(left) === normalizeForLookup(right)
-}
-
-export function normalizeCodexTrustProjectRevocationPath(projectPath: string): string {
-  const normalized = normalizeCodexTrustProjectPath(projectPath)
-  return usesWindowsCodexPathSeparators(projectPath) ? normalized.toLowerCase() : normalized
+  return normalizeCodexTrustSourcePath(left) === normalizeCodexTrustSourcePath(right)
 }
 
 export type ParsedCodexTrustKey = {
@@ -238,14 +185,7 @@ function isCodexEventLabel(value: string): value is CodexEventLabel {
 
 export function normalizeCodexHookTrustLookupKey(key: string): string {
   const parsed = parseCodexTrustKey(key)
-  const foldedPath = normalizeCodexTrustProjectPath(
-    parsed
-      ? parsed.sourcePath.startsWith('//')
-        ? parsed.sourcePath
-        : normalizeCodexTrustSourcePath(parsed.sourcePath)
-      : key
-  )
   return parsed
-    ? `${foldedPath}:${parsed.eventLabel}:${parsed.groupIndex}:${parsed.handlerIndex}`
-    : foldedPath
+    ? `${normalizeCodexTrustSourcePath(parsed.sourcePath)}:${parsed.eventLabel}:${parsed.groupIndex}:${parsed.handlerIndex}`
+    : key
 }

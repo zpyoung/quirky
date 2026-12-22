@@ -65,7 +65,6 @@ import type { OpenInApplication } from '../../shared/ui-chrome-types'
 const HIDDEN_EDITOR_LAUNCH_OPTIONS = expect.objectContaining({
   detached: true,
   stdio: 'ignore',
-  windowsHide: true,
   shell: false
 })
 
@@ -417,28 +416,6 @@ describe('registerShellHandlers', () => {
       )
     })
 
-    it.runIf(process.platform === 'win32')(
-      'forwards WSL remote arguments with spaces through the Windows launcher shim',
-      async () => {
-        const workspacePath = '\\\\wsl.localhost\\Ubuntu Preview\\home\\Ada Lovelace\\project'
-        const codeShim = 'C:\\Tools\\CODE.CMD'
-        resolveCliCommandMock.mockReturnValueOnce(codeShim)
-        const handler = getHandler('shell:openInExternalEditor')
-
-        await expect(
-          handler({}, { path: workspacePath, command: 'code', ownerHostId: 'local' })
-        ).resolves.toEqual({
-          ok: true
-        })
-        expect(getSpawnArgsForWindowsMock).not.toHaveBeenCalled()
-        expect(spawnMock).toHaveBeenCalledWith(
-          expect.any(String),
-          [expect.stringContaining('"wsl+Ubuntu Preview" "/home/Ada Lovelace/project"')],
-          expect.objectContaining({ windowsHide: true, windowsVerbatimArguments: true })
-        )
-      }
-    )
-
     it('forces Cursor launcher folders into a new window', async () => {
       resolveCliCommandMock.mockReturnValueOnce('/usr/local/bin/cursor')
       const workspacePath = resolve('workspace')
@@ -451,17 +428,6 @@ describe('registerShellHandlers', () => {
       })
       expect(spawnMock).toHaveBeenCalledWith(
         '/usr/local/bin/cursor',
-        ['--new-window', normalize(workspacePath)],
-        HIDDEN_EDITOR_LAUNCH_OPTIONS
-      )
-      resolveCliCommandMock.mockReturnValueOnce('C:\\Cursor\\cursor.cmd')
-      await expect(
-        handler({}, { path: workspacePath, command: 'cursor', ownerHostId: 'local' })
-      ).resolves.toEqual({
-        ok: true
-      })
-      expect(spawnMock).toHaveBeenLastCalledWith(
-        'C:\\Cursor\\cursor.cmd',
         ['--new-window', normalize(workspacePath)],
         HIDDEN_EDITOR_LAUNCH_OPTIONS
       )
@@ -562,34 +528,6 @@ describe('registerShellHandlers', () => {
       expect(spawnMock).toHaveBeenCalledWith(
         '/usr/local/bin/code',
         ['--remote', 'ssh-remote+builder', remotePath],
-        HIDDEN_EDITOR_LAUNCH_OPTIONS
-      )
-    })
-
-    it('preserves Windows-form SSH paths and uses the manual port-22 authority', async () => {
-      sshTargets.set(
-        'ssh-1',
-        createSshTarget({
-          source: 'manual',
-          configHost: 'win-builder.example.com',
-          host: 'win-builder.example.com',
-          username: 'Ada'
-        })
-      )
-      resolveCliCommandMock.mockReturnValueOnce('/usr/local/bin/code')
-      const handler = getHandler('shell:openInExternalEditor')
-      const remotePath = 'C:\\Users\\Ada Lovelace\\project'
-
-      await expect(
-        handler(
-          {},
-          { path: remotePath, command: 'code', connectionId: 'ssh-1', ownerHostId: 'ssh:ssh-1' }
-        )
-      ).resolves.toEqual({ ok: true })
-      expect(statMock).not.toHaveBeenCalled()
-      expect(spawnMock).toHaveBeenCalledWith(
-        '/usr/local/bin/code',
-        ['--remote', 'ssh-remote+Ada@win-builder.example.com', remotePath],
         HIDDEN_EDITOR_LAUNCH_OPTIONS
       )
     })

@@ -58,28 +58,4 @@ describe('runInternalDevSetup', () => {
       stdio: 'inherit'
     })
   })
-
-  it('uses cmd.exe with explicit quoting so .cmd setup shims receive paths with spaces', () => {
-    const spawn = vi.fn(() => ({ status: 0 }))
-
-    expect(
-      runInternalDevSetup({
-        env: {
-          QUIRKY_INTERNAL_DEV_SETUP: 'C:\\tools\\setup.cmd',
-          QUIRKY_WORKTREE_PATH: 'C:\\repo\\worktree'
-        },
-        platform: 'win32',
-        exists: () => true,
-        spawn
-      })
-    ).toBe(0)
-    expect(spawn).toHaveBeenCalledWith(
-      'cmd.exe',
-      ['/d', '/s', '/c', 'call "C:\\tools\\setup.cmd" "C:\\repo\\worktree"'],
-      {
-        stdio: 'inherit',
-        windowsVerbatimArguments: true
-      }
-    )
-  })
 })

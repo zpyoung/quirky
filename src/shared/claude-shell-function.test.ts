@@ -11,11 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  getPosixClaudeShellFunction,
-  getFishClaudeShellFunction,
-  getPowerShellClaudeShellFunction
-} from './claude-shell-function'
+import { getPosixClaudeShellFunction, getFishClaudeShellFunction } from './claude-shell-function'
 // Why filtered: CI images lack zsh and fish; a missing shell skips rather than exits 127.
 const POSIX_SHELLS = ['/bin/bash', '/bin/zsh'].filter((shell) => existsSync(shell))
 const FISH = ['/opt/homebrew/bin/fish', '/usr/local/bin/fish', '/usr/bin/fish'].find(existsSync)
@@ -128,13 +124,6 @@ describe.each(SHELLS)('the claude function in %s', (shell) => {
     expect(unset.stdout).toBe('HOME=default KEY=fake TWIN=none\n')
   })
 
-  it('reads a WSL pane’s home-relative pointer against $HOME', () => {
-    const f = fixture()
-    writeFileSync(f.pointer, f.a)
-    const relative = f.run(shell, ['QUIRKY_CLAUDE_PROFILE_POINTER=~/selected'])
-    expect(relative.stdout).toBe(`HOME=${f.a} KEY=fake TWIN=${f.a}\n`)
-  })
-
   it('creates a missing account folder and runs Claude in it, printing nothing', () => {
     const f = fixture()
     // A pre-update account: nothing of its folder exists yet.
@@ -200,64 +189,4 @@ describe.each(SHELLS)('the claude function in %s', (shell) => {
     expect(overridden.stdout).toBe('HOME=/user/own KEY=fake TWIN=none\n')
     expect(overridden.stderr).toBe('')
   })
-})
-
-it("leaves the shell's Anthropic auth alone in the PowerShell function", () => {
-  const script = getPowerShellClaudeShellFunction()
-  expect(script).toContain("$names = @('CLAUDE_CONFIG_DIR', 'QUIRKY_CLAUDE_INJECTED_CONFIG_DIR')")
-  expect(script).not.toMatch(/ANTHROPIC|CLAUDE_CODE_OAUTH_TOKEN|AWS_BEARER_TOKEN_BEDROCK/)
-})
-
-it('restores PowerShell process env without creating empty variables', () => {
-  const script = getPowerShellClaudeShellFunction()
-  expect(script.startsWith('$quirkyClaudeCommand = Get-Command claude')).toBe(true)
-  expect(script).toContain('finally {')
-  // .NET 9+ turns a $null/'' SetEnvironmentVariable into an empty variable, not a removal.
-  expect(script).not.toMatch(/SetEnvironmentVariable\([^)]*,\s*(\$null|''|"")\s*,/)
-})
-
-it('prints no Quirky text from the PowerShell function and creates a missing account folder', () => {
-  const script = getPowerShellClaudeShellFunction()
-  expect(script).not.toMatch(/Write-(Host|Output|Warning)|\bthrow\b|Quirky:/)
-  // The shell's or Claude's own failure (claude missing, a throwing claude.ps1) still surfaces.
-  expect(script.match(/Write-Error/g)).toHaveLength(1)
-  expect(script).toContain(
-    '} catch { $global:LASTEXITCODE = 1; Write-Error $_ -ErrorAction Continue }'
-  )
-  expect(script).toContain(
-    'if (-not [IO.Directory]::Exists($quirkyClaudeHome)) { $null = New-Item -ItemType Directory -Path $quirkyClaudeHome -Force -ErrorAction SilentlyContinue }'
-  )
-  expect(script).toContain('-not [IO.Path]::IsPathRooted($quirkyClaudeHome)')
-})
-
-it('escapes its arguments for the resolved PowerShell binary before splatting them', () => {
-  expect(getPowerShellClaudeShellFunction()).toContain(
-    '$claudeArgs = @(__QuirkyEscapeNativeArgs $binary.Source $args)'
-  )
-})
-
-it('trims the PowerShell pointer read as POSIX command substitution does', () => {
-  expect(getPowerShellClaudeShellFunction()).toContain(
-    '[IO.File]::ReadAllText($env:QUIRKY_CLAUDE_PROFILE_POINTER).TrimEnd()'
-  )
-})
-
-it('restores the user’s own value on PowerShell System default rather than removing it', () => {
-  const script = getPowerShellClaudeShellFunction()
-  expect(script).toContain(
-    'if ($env:CLAUDE_CONFIG_DIR -and $env:QUIRKY_CLAUDE_USER_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR = $env:QUIRKY_CLAUDE_USER_CONFIG_DIR }'
-  )
-  expect(script).not.toContain(
-    'Remove-Item Env:CLAUDE_CONFIG_DIR, Env:QUIRKY_CLAUDE_INJECTED_CONFIG_DIR'
-  )
-})
-
-it('follows the PowerShell selection over the user’s own value, whatever its separators', () => {
-  const script = getPowerShellClaudeShellFunction()
-  expect(script).toContain(
-    `$own = ("$env:QUIRKY_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')`
-  )
-  expect(script).toContain(
-    `(-not $own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own)) {`
-  )
 })

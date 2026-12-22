@@ -196,7 +196,7 @@ describe('PR detail context requests', () => {
     expect(exec).toHaveBeenCalledTimes(1)
   })
 
-  it.each([{ wslDistro: 'Ubuntu' }, {}])('keeps host and execution routing %j', async (options) => {
+  it.each([{}, {}])('keeps host and execution routing %j', async (options) => {
     mockReads([response()])
     await getPRDetailContext(
       '/remote/repo',

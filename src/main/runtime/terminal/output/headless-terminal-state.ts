@@ -2,7 +2,6 @@ import { QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-te
 import type { RuntimeHeadlessTerminal } from '../../runtime-terminal-state-records'
 import { HeadlessEmulator } from '../../../daemon/headless-emulator'
 import { shouldForwardHeadlessTerminalQueryReply } from '../../headless-terminal-query-reply-policy'
-import { isNativeWindowsConptyPty } from '../../terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../../terminal-view-attribute-store'
 import { PtyShellOwnershipMirror } from '../../pty-shell-ownership-mirror'
 import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal-mode-reset-profiles'
@@ -14,26 +13,19 @@ export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends Qu
   }
 
   /** Shared factory for the per-PTY runtime emulators (seed, hydration, and
-   *  lazy live-byte creation): wires the Phase-5 query-reply sink and the
-   *  ConPTY DA1 override. The daemon emulator never goes through here. */
+   *  lazy live-byte creation): wires the Phase-5 query-reply sink. The daemon
+   *  emulator never goes through here. */
   protected createPtyHeadlessTerminalState(
     ptyId: string,
     dims: { cols: number; rows: number }
   ): RuntimeHeadlessTerminal {
     let state: RuntimeHeadlessTerminal | null = null
-    const pathFlavor = this.pathFlavorForPty(this.ptysById.get(ptyId))
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
     const emulator = new HeadlessEmulator({
       cols: dims.cols,
       rows: dims.rows,
       ...(providerOwnsScrollback ? { scrollback: 0 } : {}),
-      pathFlavor,
-      remotePosixFileUriAuthority:
-        !!this.ptysById.get(ptyId)?.connectionId && pathFlavor !== 'win32',
-      wslDistro: this.ptysById.get(ptyId)?.connectionId
-        ? undefined
-        : (this.wslDistroByPtyId.get(ptyId) ?? this.ptysById.get(ptyId)?.wslDistro ?? undefined),
       // Why: replies take the provider input path (same entry as pty:write —
       // daemon shell-ready gating and the SSH relay write apply unchanged),
       // NOT writePtyInput, so renderer interactive-output metering never
@@ -55,9 +47,6 @@ export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends Qu
         }
       }
     })
-    if (isNativeWindowsConptyPty(ptyId)) {
-      emulator.installConptyPrimaryDeviceAttributesOverride()
-    }
     // Why the lazy getter: replies must use the freshest renderer push at
     // parse time, and stay silent (never default) before the first push.
     emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
@@ -91,15 +80,6 @@ export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends Qu
     return state
   }
 
-  /** Phase-5 ConPTY DA1 retrofit (terminal-query-authority.md): invoked via
-   *  markNativeWindowsConptyPty when the spawn mark lands after daemon stream
-   *  data already created this PTY's emulator. Idempotent emulator-side. */
-  protected ensureNativeWindowsConptyDa1Override(ptyId: string): void {
-    if (isNativeWindowsConptyPty(ptyId)) {
-      this.headlessTerminals.get(ptyId)?.emulator.installConptyPrimaryDeviceAttributesOverride()
-    }
-  }
-
   protected getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal {
     const existing = this.headlessTerminals.get(ptyId)
     if (existing) {
@@ -109,55 +89,6 @@ export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends Qu
     const state = this.createPtyHeadlessTerminalState(ptyId, size)
     this.headlessTerminals.set(ptyId, state)
     return state
-  }
-
-  protected replaceHeadlessTerminalAfterExecutionContextChange(ptyId: string): void {
-    this.disposeHeadlessTerminal(ptyId)
-    this.providerSnapshotPreferredPtys.add(ptyId)
-    const dims = this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
-    const state = this.createPtyHeadlessTerminalState(ptyId, dims)
-    this.headlessTerminals.set(ptyId, state)
-    state.writeChain = state.writeChain
-      .then(async () => {
-        if (this.headlessTerminals.get(ptyId) !== state) {
-          return
-        }
-        const snapshot = await this.serializeProviderTerminalBuffer(ptyId)
-        if (this.headlessTerminals.get(ptyId) !== state || !snapshot) {
-          return
-        }
-        const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
-        // Why: a newer live OSC 7 can arrive while the snapshot is in flight;
-        // only seed metadata while no post-correction CWD has won the race.
-        if (!this.terminalCwdByPtyId.has(ptyId)) {
-          this.recordOsc7MetadataForPty(ptyId, data)
-        }
-        await state.emulator.write(data)
-        if (this.headlessTerminals.get(ptyId) !== state) {
-          return
-        }
-        if (snapshot.cwd !== undefined) {
-          state.emulator.setCwd(snapshot.cwd)
-          if (!this.terminalCwdByPtyId.has(ptyId) && snapshot.cwd?.trim()) {
-            this.terminalCwdByPtyId.set(ptyId, snapshot.cwd)
-          }
-        }
-        if (snapshot.oscLinks !== undefined) {
-          state.emulator.setRestoredOscLinks(snapshot.oscLinks)
-        }
-        state.ownership.seedOwner(snapshot.terminalOwner, {
-          alternateScreen: state.emulator.isAlternateScreen
-        })
-        state.outputSequence = snapshot.seq
-      })
-      .catch(() => {
-        // Best-effort: live bytes already chain behind this replacement state.
-      })
-      .finally(() => {
-        if (this.headlessTerminals.get(ptyId) === state) {
-          this.providerSnapshotPreferredPtys.delete(ptyId)
-        }
-      })
   }
 
   protected resizeHeadlessTerminal(ptyId: string, cols: number, rows: number): void {

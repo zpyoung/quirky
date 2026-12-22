@@ -214,7 +214,7 @@ function writeMeta(directory: string, moved: ReceivedShellHistory, now: number):
 }
 
 /**
- * A login-shell history from the WSL bridge (see the header's `loginShell`) lands under the file a
+ * A login-shell history (see the header's `loginShell`) lands under the file a
  * new pane on this host reads: `zsh_history` or `bash_history` when that pane runs zsh or bash,
  * `bash_history` for any other shell.
  */

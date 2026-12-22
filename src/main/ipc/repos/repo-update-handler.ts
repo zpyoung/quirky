@@ -20,10 +20,6 @@ import { prepareLocalWorktreeRootForRepo } from '../../worktree-root-preparation
 import { commitProvenRepoKindChange } from '../../folder-repo-git-conversion'
 import { invalidateAuthorizedRootsCache } from '../registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
-import {
-  assertWslMoveProjectWritable,
-  isWslMoveSourceHost
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 export function registerRepoUpdateHandler(mainWindow: BrowserWindow, store: Store): void {
   ipcMain.handle(
@@ -70,9 +66,6 @@ export function registerRepoUpdateHandler(mainWindow: BrowserWindow, store: Stor
         }
       }
     ): Promise<Repo | null> => {
-      if (isWslMoveSourceHost(args.hostId)) {
-        assertWslMoveProjectWritable(store, { repoId: args.repoId })
-      }
       // Why: TS is erased at runtime, so a garbage preference would silently collapse to 'auto' in resolveIssueSource; strip it, keeping other fields.
       const updates = { ...args.updates }
       if (
@@ -252,9 +245,6 @@ export function registerRepoUpdateHandler(mainWindow: BrowserWindow, store: Stor
         return null
       }
       const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
-        if (isWslMoveSourceHost(args.hostId)) {
-          assertWslMoveProjectWritable(store, { repoId: args.repoId })
-        }
         return store.updateRepo(target, { ...updates, ...proven })
       }
       let updated: Repo | null

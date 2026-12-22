@@ -176,7 +176,6 @@ describe('a supervised Codex model discovery that runs out of time', () => {
         agentId: 'codex',
         env: { CODEX_HOME: '/codex/discovery-timeout-home' },
         options: {},
-        backslash: 'escape',
         spawnAgent
       })
 
@@ -205,58 +204,55 @@ describe('a supervised Codex model discovery that runs out of time', () => {
   })
 })
 
-describe.runIf(process.platform !== 'win32')(
-  'killSourceControlAgentProcess on a real agent',
-  () => {
-    it('stops an agent that ignores its stdin end through its supervisor', async () => {
-      const child = spawnSourceControlAgent({
-        binary: process.execPath,
-        args: ['-e', 'console.log(process.pid); setInterval(() => {}, 60000)'],
-        env: process.env,
-        stdinMode: 'ignore',
-        useCwdForNative: false
-      })
-      const stdout = child.stdout
-      if (!stdout) {
-        child.kill('SIGKILL')
-        throw new Error('The source-control fixture requires a stdout pipe')
-      }
-      const agentPid = await new Promise<number>((resolve) =>
-        stdout.once('data', (chunk: Buffer) => resolve(Number(chunk.toString().trim())))
-      )
-
-      try {
-        await killSourceControlAgentProcess(child)
-
-        expect(child.signalCode ?? child.exitCode).not.toBeNull()
-        expect(() => process.kill(agentPid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
-        expect(terminateTreeMock).not.toHaveBeenCalled()
-      } finally {
-        for (const pid of [agentPid, child.pid!]) {
-          try {
-            process.kill(pid, 'SIGKILL')
-          } catch {
-            // Already gone, as the test expects.
-          }
-        }
-      }
+describe('killSourceControlAgentProcess on a real agent', () => {
+  it('stops an agent that ignores its stdin end through its supervisor', async () => {
+    const child = spawnSourceControlAgent({
+      binary: process.execPath,
+      args: ['-e', 'console.log(process.pid); setInterval(() => {}, 60000)'],
+      env: process.env,
+      stdinMode: 'ignore'
     })
+    const stdout = child.stdout
+    if (!stdout) {
+      child.kill('SIGKILL')
+      throw new Error('The source-control fixture requires a stdout pipe')
+    }
+    const agentPid = await new Promise<number>((resolve) =>
+      stdout.once('data', (chunk: Buffer) => resolve(Number(chunk.toString().trim())))
+    )
 
-    it('holds the Codex home until a canceled agent has stopped through its supervisor', async () => {
-      const folder = mkdtempSync(join(tmpdir(), 'quirky-supervised-cancel-'))
-      const pids: number[] = []
-      try {
-        const home = join(folder, 'codex-home')
-        for (const repo of ['first', 'second']) {
-          mkdirSync(join(folder, repo))
+    try {
+      await killSourceControlAgentProcess(child)
+
+      expect(child.signalCode ?? child.exitCode).not.toBeNull()
+      expect(() => process.kill(agentPid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+      expect(terminateTreeMock).not.toHaveBeenCalled()
+    } finally {
+      for (const pid of [agentPid, child.pid!]) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // Already gone, as the test expects.
         }
-        const pidFile = join(folder, 'first-pid')
-        const stoppedFile = join(folder, 'first-stopped')
-        // Ignores its stdin end, then takes a moment to stop on SIGTERM, as a CLI flushing state does.
-        const slowStop = join(folder, 'slow-stop.cjs')
-        writeFileSync(
-          slowStop,
-          `process.stdin.resume()
+      }
+    }
+  })
+
+  it('holds the Codex home until a canceled agent has stopped through its supervisor', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'quirky-supervised-cancel-'))
+    const pids: number[] = []
+    try {
+      const home = join(folder, 'codex-home')
+      for (const repo of ['first', 'second']) {
+        mkdirSync(join(folder, repo))
+      }
+      const pidFile = join(folder, 'first-pid')
+      const stoppedFile = join(folder, 'first-stopped')
+      // Ignores its stdin end, then takes a moment to stop on SIGTERM, as a CLI flushing state does.
+      const slowStop = join(folder, 'slow-stop.cjs')
+      writeFileSync(
+        slowStop,
+        `process.stdin.resume()
 process.on('SIGTERM', () => setTimeout(() => {
   require('node:fs').writeFileSync(${JSON.stringify(stoppedFile)}, 'stopped')
   process.exit(0)
@@ -265,153 +261,151 @@ setInterval(() => {}, 60000)
 // Publish readiness only after the signal handler is installed.
 require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
 `
-        )
-        const answers = join(folder, 'answers.cjs')
-        writeFileSync(
-          answers,
-          "process.stdin.resume().on('end', () => console.log('Update README'))\n"
-        )
-        const firstAliveAtSecondSpawn: boolean[] = []
-        const spawnAgent = vi.fn((input: Parameters<typeof spawnSourceControlAgent>[0]) => {
-          if (pids.length > 0) {
-            firstAliveAtSecondSpawn.push(isAlive(pids[0]!))
-          }
-          return spawnSourceControlAgent(input)
-        })
-        const request = (cwd: string, script: string): ReturnType<typeof generateCommitMessage> =>
-          generateCommitMessage({
-            context: { branch: 'main', stagedSummary: 'M README.md', stagedPatch: '+test' },
-            params: {
-              agentId: 'codex',
-              model: 'gpt-5.5',
-              agentCommandOverride: `CODEX_HOME="${home}" "${process.execPath}" "${script}"`
-            },
-            target: { kind: 'local', cwd, env: process.env },
-            spawnAgent
-          })
-
-        const first = request(join(folder, 'first'), slowStop)
-        await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), { timeout: 10_000 })
-        pids.push(Number(readFileSync(pidFile, 'utf8')))
-        cancelGenerateCommitMessageLocal(join(folder, 'first'))
-        await expect(first).resolves.toMatchObject({ canceled: true })
-
-        await expect(request(join(folder, 'second'), answers)).resolves.toMatchObject({
-          success: true,
-          message: 'Update README'
-        })
-        expect(firstAliveAtSecondSpawn).toEqual([false])
-        expect(readFileSync(stoppedFile, 'utf8')).toBe('stopped')
-        expect(terminateTreeMock).not.toHaveBeenCalled()
-      } finally {
-        for (const pid of pids) {
-          if (isAlive(pid)) {
-            process.kill(pid, 'SIGKILL')
-          }
+      )
+      const answers = join(folder, 'answers.cjs')
+      writeFileSync(
+        answers,
+        "process.stdin.resume().on('end', () => console.log('Update README'))\n"
+      )
+      const firstAliveAtSecondSpawn: boolean[] = []
+      const spawnAgent = vi.fn((input: Parameters<typeof spawnSourceControlAgent>[0]) => {
+        if (pids.length > 0) {
+          firstAliveAtSecondSpawn.push(isAlive(pids[0]!))
         }
-        rmSync(folder, { recursive: true, force: true })
-      }
-    })
+        return spawnSourceControlAgent(input)
+      })
+      const request = (cwd: string, script: string): ReturnType<typeof generateCommitMessage> =>
+        generateCommitMessage({
+          context: { branch: 'main', stagedSummary: 'M README.md', stagedPatch: '+test' },
+          params: {
+            agentId: 'codex',
+            model: 'gpt-5.5',
+            agentCommandOverride: `CODEX_HOME="${home}" "${process.execPath}" "${script}"`
+          },
+          target: { kind: 'local', cwd, env: process.env },
+          spawnAgent
+        })
 
-    it('stops an agent through its supervisor once its output passes the limit', async () => {
-      const folder = mkdtempSync(join(tmpdir(), 'quirky-supervised-output-limit-'))
-      const pids: number[] = []
-      try {
-        const pidFile = join(folder, 'agent-pid')
-        const agent = join(folder, 'floods.cjs')
-        // Floods stdout past the limit, then waits on its never-answered request.
-        writeFileSync(
-          agent,
-          `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+      const first = request(join(folder, 'first'), slowStop)
+      await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), { timeout: 10_000 })
+      pids.push(Number(readFileSync(pidFile, 'utf8')))
+      cancelGenerateCommitMessageLocal(join(folder, 'first'))
+      await expect(first).resolves.toMatchObject({ canceled: true })
+
+      await expect(request(join(folder, 'second'), answers)).resolves.toMatchObject({
+        success: true,
+        message: 'Update README'
+      })
+      expect(firstAliveAtSecondSpawn).toEqual([false])
+      expect(readFileSync(stoppedFile, 'utf8')).toBe('stopped')
+      expect(terminateTreeMock).not.toHaveBeenCalled()
+    } finally {
+      for (const pid of pids) {
+        if (isAlive(pid)) {
+          process.kill(pid, 'SIGKILL')
+        }
+      }
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
+  it('stops an agent through its supervisor once its output passes the limit', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'quirky-supervised-output-limit-'))
+    const pids: number[] = []
+    try {
+      const pidFile = join(folder, 'agent-pid')
+      const agent = join(folder, 'floods.cjs')
+      // Floods stdout past the limit, then waits on its never-answered request.
+      writeFileSync(
+        agent,
+        `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
 process.stdin.resume()
 process.stdout.write('x'.repeat(5 * 1024 * 1024))
 setInterval(() => {}, 60000)
 `
-        )
+      )
 
-        await expect(
-          generateCommitMessage({
-            context: { branch: 'main', stagedSummary: 'M README.md', stagedPatch: '+test' },
-            params: {
-              agentId: 'custom',
-              model: '',
-              customAgentCommand: `"${process.execPath}" "${agent}"`
-            },
-            target: { kind: 'local', cwd: folder, env: process.env },
-            spawnAgent: spawnSourceControlAgent
-          })
-        ).resolves.toMatchObject({
-          success: false,
-          error: expect.stringMatching(/too much output/)
+      await expect(
+        generateCommitMessage({
+          context: { branch: 'main', stagedSummary: 'M README.md', stagedPatch: '+test' },
+          params: {
+            agentId: 'custom',
+            model: '',
+            customAgentCommand: `"${process.execPath}" "${agent}"`
+          },
+          target: { kind: 'local', cwd: folder, env: process.env },
+          spawnAgent: spawnSourceControlAgent
         })
-        pids.push(Number(readFileSync(pidFile, 'utf8')))
-        expect(isAlive(pids[0]!)).toBe(false)
-        expect(terminateTreeMock).not.toHaveBeenCalled()
-      } finally {
-        for (const pid of pids) {
-          if (isAlive(pid)) {
-            process.kill(pid, 'SIGKILL')
-          }
+      ).resolves.toMatchObject({
+        success: false,
+        error: expect.stringMatching(/too much output/)
+      })
+      pids.push(Number(readFileSync(pidFile, 'utf8')))
+      expect(isAlive(pids[0]!)).toBe(false)
+      expect(terminateTreeMock).not.toHaveBeenCalled()
+    } finally {
+      for (const pid of pids) {
+        if (isAlive(pid)) {
+          process.kill(pid, 'SIGKILL')
         }
-        rmSync(folder, { recursive: true, force: true })
       }
-    })
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
 
-    it('stops a Codex discovery through its supervisor once its output passes the limit, holding the home', async () => {
-      const folder = mkdtempSync(join(tmpdir(), 'quirky-supervised-discovery-limit-'))
-      const pids: number[] = []
-      try {
-        const home = join(folder, 'codex-home')
-        const pidFile = join(folder, 'flood-pid')
-        const floods = join(folder, 'floods.cjs')
-        // Floods stdout past the limit, then takes a moment to stop on SIGTERM.
-        writeFileSync(
-          floods,
-          `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+  it('stops a Codex discovery through its supervisor once its output passes the limit, holding the home', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'quirky-supervised-discovery-limit-'))
+    const pids: number[] = []
+    try {
+      const home = join(folder, 'codex-home')
+      const pidFile = join(folder, 'flood-pid')
+      const floods = join(folder, 'floods.cjs')
+      // Floods stdout past the limit, then takes a moment to stop on SIGTERM.
+      writeFileSync(
+        floods,
+        `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
 process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300))
 process.stdout.write('x'.repeat(5 * 1024 * 1024))
 setInterval(() => {}, 60000)
 `
-        )
-        const lists = join(folder, 'lists.cjs')
-        writeFileSync(
-          lists,
-          "console.log(JSON.stringify({ models: [{ slug: 'gpt-5.5', display_name: 'GPT-5.5' }] }))\n"
-        )
-        const floodAliveAtSecondSpawn: boolean[] = []
-        const spawnAgent = vi.fn((input: Parameters<typeof spawnSourceControlAgent>[0]) => {
-          if (pids.length > 0) {
-            floodAliveAtSecondSpawn.push(isAlive(pids[0]!))
-          }
-          return spawnSourceControlAgent(input)
-        })
-        const discover = (script: string): ReturnType<typeof discoverModelsLocal> =>
-          discoverModelsLocal({
-            agentId: 'codex',
-            env: process.env,
-            agentCommandOverride: `CODEX_HOME="${home}" "${process.execPath}" "${script}"`,
-            options: { cwd: folder },
-            backslash: 'escape',
-            spawnAgent
-          })
-
-        await expect(discover(floods)).resolves.toEqual({
-          success: false,
-          error: 'Codex returned too much model data.'
-        })
-        pids.push(Number(readFileSync(pidFile, 'utf8')))
-
-        await expect(discover(lists)).resolves.toMatchObject({ success: true })
-        expect(floodAliveAtSecondSpawn).toEqual([false])
-        expect(terminateTreeMock).not.toHaveBeenCalled()
-      } finally {
-        for (const pid of pids) {
-          if (isAlive(pid)) {
-            process.kill(pid, 'SIGKILL')
-          }
+      )
+      const lists = join(folder, 'lists.cjs')
+      writeFileSync(
+        lists,
+        "console.log(JSON.stringify({ models: [{ slug: 'gpt-5.5', display_name: 'GPT-5.5' }] }))\n"
+      )
+      const floodAliveAtSecondSpawn: boolean[] = []
+      const spawnAgent = vi.fn((input: Parameters<typeof spawnSourceControlAgent>[0]) => {
+        if (pids.length > 0) {
+          floodAliveAtSecondSpawn.push(isAlive(pids[0]!))
         }
-        rmSync(folder, { recursive: true, force: true })
+        return spawnSourceControlAgent(input)
+      })
+      const discover = (script: string): ReturnType<typeof discoverModelsLocal> =>
+        discoverModelsLocal({
+          agentId: 'codex',
+          env: process.env,
+          agentCommandOverride: `CODEX_HOME="${home}" "${process.execPath}" "${script}"`,
+          options: { cwd: folder },
+          spawnAgent
+        })
+
+      await expect(discover(floods)).resolves.toEqual({
+        success: false,
+        error: 'Codex returned too much model data.'
+      })
+      pids.push(Number(readFileSync(pidFile, 'utf8')))
+
+      await expect(discover(lists)).resolves.toMatchObject({ success: true })
+      expect(floodAliveAtSecondSpawn).toEqual([false])
+      expect(terminateTreeMock).not.toHaveBeenCalled()
+    } finally {
+      for (const pid of pids) {
+        if (isAlive(pid)) {
+          process.kill(pid, 'SIGKILL')
+        }
       }
-    })
-  }
-)
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+})

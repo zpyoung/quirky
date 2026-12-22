@@ -75,8 +75,8 @@ export class PluginDevWatcher {
         }
       })
       this.rootBindings.set(requestedRoot, readPluginRootBindingSync(watchRoot))
-      // macOS parent streams are recursive; Windows child edits also report parent names.
-      if (process.platform !== 'darwin' && process.platform !== 'win32') {
+      // macOS parent streams are recursive.
+      if (process.platform !== 'darwin') {
         // A dangling symlink still needs its last physical parent watched.
         const physicalRoot = this.physicalRoots.get(requestedRoot) ?? watchRoot
         for (const root of new Set([requestedRoot, physicalRoot])) {
@@ -85,7 +85,7 @@ export class PluginDevWatcher {
       }
       this.subscribe(
         requestedRoot,
-        process.platform === 'win32' ? { backend: 'windows' } : {},
+        {},
         false,
         refresh,
         onWatcherError,

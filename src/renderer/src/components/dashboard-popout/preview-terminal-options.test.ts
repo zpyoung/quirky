@@ -64,14 +64,12 @@ describe('buildPreviewTerminalOptions', () => {
     expect(
       buildPreviewTerminalOptions({
         ...base,
-        terminalInput: null,
         theme: { background: '#1e242a' }
       }).minimumContrastRatio
     ).toBe(3)
     expect(
       buildPreviewTerminalOptions({
         ...base,
-        terminalInput: null,
         theme: { background: '#ffffff' },
         themeMode: 'light'
       }).minimumContrastRatio
@@ -82,54 +80,20 @@ describe('buildPreviewTerminalOptions', () => {
     expect(
       buildPreviewTerminalOptions({
         ...base,
-        terminalInput: null,
         settings: { ...SETTINGS, terminalMinimumContrastRatio: 1 }
       }).minimumContrastRatio
     ).toBe(1)
     expect(
       buildPreviewTerminalOptions({
         ...base,
-        terminalInput: null,
         settings: { ...SETTINGS, terminalMinimumContrastRatio: 0 }
       }).minimumContrastRatio
     ).toBe(1)
   })
 
-  it('keeps the kitty advertisement and skips ConPTY options off Windows', () => {
-    const options = buildPreviewTerminalOptions({
-      ...base,
-      terminalInput: {
-        hostPlatform: 'darwin',
-        localWindowsConpty: false,
-        windowsShiftEnterEncoding: 'alt-enter',
-        ctrlEnterCsiU: false,
-        kittyKeyboardAdvertised: true
-      }
-    })
+  it('keeps the advertised kitty default at the requested size', () => {
+    const options = buildPreviewTerminalOptions(base)
     expect(options.vtExtensions?.kittyKeyboard).toBe(true)
-    expect(options.windowsPty).toBeUndefined()
     expect(options.cols).toBe(100)
-  })
-
-  it('mirrors the ConPTY backend and kitty withhold a local Windows pane resolves', () => {
-    const options = buildPreviewTerminalOptions({
-      ...base,
-      terminalInput: {
-        hostPlatform: 'win32',
-        localWindowsConpty: true,
-        osRelease: '10.0.22631',
-        windowsShiftEnterEncoding: 'alt-enter',
-        ctrlEnterCsiU: false,
-        kittyKeyboardAdvertised: false
-      }
-    })
-    expect(options.windowsPty).toEqual({ backend: 'conpty', buildNumber: 22631 })
-    expect(options.vtExtensions?.kittyKeyboard).toBe(false)
-  })
-
-  it('keeps the advertised default when the card carries no host profile', () => {
-    const options = buildPreviewTerminalOptions({ ...base, terminalInput: null })
-    expect(options.vtExtensions?.kittyKeyboard).toBe(true)
-    expect(options.windowsPty).toBeUndefined()
   })
 })

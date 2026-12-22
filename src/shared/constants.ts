@@ -21,8 +21,7 @@ import { getDefaultNotificationSettings } from './notification-settings-defaults
 import { getDefaultOnboardingState } from './onboarding-defaults'
 import {
   defaultTerminalFontFamily,
-  getDefaultPrimarySelectionMiddleClickPaste,
-  getDefaultTerminalRightClickToPaste
+  getDefaultPrimarySelectionMiddleClickPaste
 } from './terminal-platform-defaults'
 
 export { DEFAULT_STATUS_BAR_ITEMS } from './status-bar-defaults'
@@ -107,7 +106,7 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
       typeof process !== 'undefined' && process.platform === 'linux',
     terminalFontFamily: defaultTerminalFontFamily(),
     terminalInactivePaneOpacity: DEFAULT_TERMINAL_INACTIVE_PANE_OPACITY,
-    terminalRightClickToPaste: getDefaultTerminalRightClickToPaste(),
+    terminalRightClickToPaste: false,
     notifications: getDefaultNotificationSettings(),
 
     voice: getDefaultVoiceSettings()

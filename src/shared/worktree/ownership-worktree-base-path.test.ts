@@ -89,86 +89,24 @@ describe('repo-specific worktree ownership layouts', () => {
     ).toBe('external')
   })
 
-  it('uses repo-specific nested layouts for Windows-style paths', () => {
+  it('resolves an absolute base path as its own layout', () => {
     const repo = makeRepo({
-      path: 'C:\\projects\\App\\repo',
-      worktreeBasePath: '..\\worktrees'
-    })
-    const settings = makeSettings({ workspaceDir: 'D:\\global' })
-
-    expect(
-      classifyWorktreeOwnership({
-        repo,
-        settings,
-        worktree: makeWorktree('C:\\projects\\App\\worktrees\\repo\\Feature'),
-        knownQuirkyLayouts: buildKnownQuirkyWorkspaceLayouts(settings, repo)
-      })
-    ).toBe('external')
-  })
-
-  it('resolves an absolute Linux base path of a WSL repo into its distro layout (STA-4772)', () => {
-    const repo = makeRepo({
-      path: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\jin\\src\\repo',
+      path: '/home/jin/src/repo',
       worktreeBasePath: '/home/jin/src/.quirky-worktrees'
     })
-    const settings = makeSettings({ workspaceDir: 'C:\\global' })
+    const settings = makeSettings()
     const layouts = buildKnownQuirkyWorkspaceLayouts(settings, repo)
 
     expect(layouts[0]).toEqual({
-      path: '//wsl.localhost/Ubuntu-24.04/home/jin/src/.quirky-worktrees',
+      path: '/home/jin/src/.quirky-worktrees',
       nestWorkspaces: true
     })
     expect(
       classifyWorktreeOwnership({
         repo,
         settings,
-        worktree: makeWorktree(
-          '\\\\wsl.localhost\\Ubuntu-24.04\\home\\jin\\src\\.quirky-worktrees\\repo\\feature'
-        ),
+        worktree: makeWorktree('/home/jin/src/.quirky-worktrees/repo/feature'),
         knownQuirkyLayouts: layouts
-      })
-    ).toBe('external')
-  })
-
-  it('classifies worktrees under a dotted Linux base exactly where creation collapses it', () => {
-    const repo = makeRepo({
-      path: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\jin\\src\\repo',
-      worktreeBasePath: '/home/jin/src/../.quirky-worktrees'
-    })
-    const settings = makeSettings({ workspaceDir: 'C:\\global' })
-    const layouts = buildKnownQuirkyWorkspaceLayouts(settings, repo)
-
-    expect(layouts[0]).toEqual({
-      path: '//wsl.localhost/Ubuntu-24.04/home/jin/.quirky-worktrees',
-      nestWorkspaces: true
-    })
-    expect(
-      classifyWorktreeOwnership({
-        repo,
-        settings,
-        worktree: makeWorktree(
-          '\\\\wsl.localhost\\Ubuntu-24.04\\home\\jin\\.quirky-worktrees\\repo\\feature'
-        ),
-        knownQuirkyLayouts: layouts
-      })
-    ).toBe('external')
-  })
-
-  it('preserves mixed-case WSL paths while resolving the configured base', () => {
-    const repo = makeRepo({
-      path: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\Dev\\Repo',
-      worktreeBasePath: '/home/Dev/Repo/.claude/worktrees'
-    })
-    const settings = makeSettings({ workspaceDir: 'C:\\global' })
-
-    expect(
-      classifyWorktreeOwnership({
-        repo,
-        settings,
-        worktree: makeWorktree(
-          '\\\\wsl.localhost\\Ubuntu-24.04\\home\\Dev\\Repo\\.claude\\worktrees\\feature'
-        ),
-        knownQuirkyLayouts: buildKnownQuirkyWorkspaceLayouts(settings, repo)
       })
     ).toBe('external')
   })

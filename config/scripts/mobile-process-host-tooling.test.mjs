@@ -1,3 +1,4 @@
+import { removeTreeSync } from '../../src/shared/tree-removal'
 import {
   cpSync,
   existsSync,
@@ -12,7 +13,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
-import { removeTreeSync } from '../../src/shared/windows-transient-lock-removal.ts'
 
 const repository = resolve(import.meta.dirname, '../..')
 const require = createRequire(import.meta.url)
@@ -51,11 +51,7 @@ function standaloneMobile() {
   writeFileSync(join(mobile, 'package.json'), JSON.stringify(manifest))
   mkdirSync(join(mobile, 'rpc-foundation', 'goldens'), { recursive: true })
   mkdirSync(join(mobile, 'node_modules', '@quirky'), { recursive: true })
-  symlinkSync(
-    packageDir,
-    join(mobile, 'node_modules', '@quirky', 'process-host'),
-    process.platform === 'win32' ? 'junction' : 'dir'
-  )
+  symlinkSync(packageDir, join(mobile, 'node_modules', '@quirky', 'process-host'), 'dir')
   expect(existsSync(join(root, 'node_modules'))).toBe(false)
   expect(existsSync(join(packageDir, 'dist'))).toBe(false)
   return { root, mobile }

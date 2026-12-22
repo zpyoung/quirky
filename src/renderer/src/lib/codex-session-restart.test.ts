@@ -212,10 +212,10 @@ describe('markLiveCodexSessionsForRestart', () => {
   })
 
   it('marks a launcher-started Codex pane whose deepest process is a subagent', async () => {
-    // Windows reports pwsh -> node -> codex.exe -> claude.exe as "claude".
+    // A pwsh -> node -> codex -> claude tree is reported as "claude".
     setLaunchAgentOnFirstTab('codex')
     vi.mocked(window.api.pty.inspectProcess).mockResolvedValue({
-      foregroundProcess: 'claude.exe',
+      foregroundProcess: 'claude',
       hasChildProcesses: true
     })
 
@@ -233,7 +233,7 @@ describe('markLiveCodexSessionsForRestart', () => {
   it('leaves a Codex-launched pane alone once the user exits back to the shell', async () => {
     setLaunchAgentOnFirstTab('codex')
     vi.mocked(window.api.pty.inspectProcess).mockResolvedValue({
-      foregroundProcess: 'pwsh.exe',
+      foregroundProcess: 'pwsh',
       hasChildProcesses: false
     })
 
@@ -282,23 +282,6 @@ describe('markLiveCodexSessionsForRestart', () => {
         previousAccountLabel: ACCOUNT_A,
         nextAccountLabel: ACCOUNT_B
       }
-    })
-  })
-
-  it('treats codex.exe as codex for Windows PTYs', async () => {
-    vi.mocked(window.api.pty.inspectProcess).mockResolvedValue({
-      foregroundProcess: 'codex.exe',
-      hasChildProcesses: false
-    })
-
-    await markForFocusedHost({
-      previousAccountLabel: ACCOUNT_A,
-      nextAccountLabel: ACCOUNT_B
-    })
-
-    expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']).toEqual({
-      previousAccountLabel: ACCOUNT_A,
-      nextAccountLabel: ACCOUNT_B
     })
   })
 
@@ -444,9 +427,8 @@ describe('markLiveCodexSessionsForRestart', () => {
 /**
  * A restart notice blocks every keystroke in the pane it names, so raising one
  * on a pane the switch could not have touched takes a working terminal deaf.
- * A managed Codex account is scoped to one machine AND one runtime: a remote
- * spawn carries a connectionId, so no CODEX_HOME is ever injected into it, and
- * WSL selections live in their own per-distro slot.
+ * A managed Codex account is scoped to one machine: a remote spawn carries a
+ * connectionId, so no CODEX_HOME is ever injected into it.
  */
 describe('markLiveCodexSessionsForRestart lane scoping', () => {
   const originalWindow = (globalThis as { window?: typeof window }).window
@@ -611,48 +593,6 @@ describe('markLiveCodexSessionsForRestart lane scoping', () => {
     })
   })
 
-  // Why these two: a Windows validation saw a WSL pane escape a host switch, but
-  // only because its foreground read as `wsl.exe` and failed the Codex test. Pin
-  // the lane instead — a WSL pane whose foreground IS codex must escape too.
-  it('leaves a WSL Codex pane alone on a host switch even when its foreground is codex', async () => {
-    seedPanes([{ ptyId: 'pty-wsl' }], { wt1: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\quirky' })
-
-    await markForFocusedHost({
-      previousAccountLabel: ACCOUNT_A,
-      nextAccountLabel: ACCOUNT_B,
-      target: { runtime: 'host' }
-    })
-
-    expect(useAppStore.getState().codexRestartNoticeByPtyId).toEqual({})
-    expect(window.api.pty.inspectProcess).not.toHaveBeenCalled()
-  })
-
-  it('marks that same WSL pane when its own distro is the lane that changed', async () => {
-    seedPanes([{ ptyId: 'pty-wsl' }], { wt1: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\quirky' })
-
-    await markForFocusedHost({
-      previousAccountLabel: ACCOUNT_A,
-      nextAccountLabel: ACCOUNT_B,
-      target: { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    })
-
-    expect(useAppStore.getState().codexRestartNoticeByPtyId).toEqual({
-      'pty-wsl': { previousAccountLabel: ACCOUNT_A, nextAccountLabel: ACCOUNT_B }
-    })
-  })
-
-  it('keeps one distro switch off another distro pane', async () => {
-    seedPanes([{ ptyId: 'pty-wsl' }], { wt1: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\quirky' })
-
-    await markForFocusedHost({
-      previousAccountLabel: ACCOUNT_A,
-      nextAccountLabel: ACCOUNT_B,
-      target: { runtime: 'wsl', wslDistro: 'Debian' }
-    })
-
-    expect(useAppStore.getState().codexRestartNoticeByPtyId).toEqual({})
-  })
-
   it('leaves the local host pane alone when the switch was made on a runtime environment', async () => {
     seedPanes([{ ptyId: 'pty-1' }, { ptyId: 'remote:env-1@@term-1' }])
     useAppStore.setState({ settings: { activeRuntimeEnvironmentId: 'env-1' } as never })
@@ -681,55 +621,6 @@ describe('markLiveCodexSessionsForRestart lane scoping', () => {
    * the record beating it in both directions.
    */
   describe('recorded launch lanes', () => {
-    it('spares a pane the record puts in another lane, and never inspects it', async () => {
-      // Derivation says `host`; the pane really launched under WSL. Carding it
-      // would take a working terminal deaf — this is the bug class in one test.
-      seedPanes([{ ptyId: 'pty-1' }])
-      vi.mocked(window.api.codexAccounts.listRecordedPaneLanes).mockResolvedValue({
-        'pty-1': 'wsl:Ubuntu'
-      })
-
-      await markForFocusedHost({
-        previousAccountLabel: ACCOUNT_A,
-        nextAccountLabel: ACCOUNT_B,
-        target: { runtime: 'host' }
-      })
-
-      expect(useAppStore.getState().codexRestartNoticeByPtyId).toEqual({})
-      expect(window.api.pty.inspectProcess).not.toHaveBeenCalled()
-    })
-
-    it('cards a pane the record puts in the switched lane against the derivation', async () => {
-      // The mirror: the user changed a runtime preference after this WSL-looking
-      // pane spawned on the host, and re-derivation would now miss its notice.
-      seedPanes([{ ptyId: 'pty-1' }], { wt1: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\quirky' })
-      vi.mocked(window.api.codexAccounts.listRecordedPaneLanes).mockResolvedValue({
-        'pty-1': 'host'
-      })
-      vi.mocked(window.api.codexAccounts.listStalePanes).mockResolvedValue([
-        {
-          ptyId: 'pty-1',
-          launchAccountId: 'account-a',
-          activeAccountId: 'account-b'
-        }
-      ])
-
-      await markForFocusedHost({
-        previousAccountLabel: ACCOUNT_A,
-        nextAccountLabel: ACCOUNT_B,
-        previousAccountId: 'account-a',
-        nextAccountId: 'account-b',
-        target: { runtime: 'host' }
-      })
-
-      expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']).toEqual({
-        previousAccountLabel: ACCOUNT_A,
-        nextAccountLabel: ACCOUNT_B,
-        previousAccountId: 'account-a',
-        nextAccountId: 'account-b'
-      })
-    })
-
     it('suppresses a null-to-account reauth notice when the recorded pane is already current', async () => {
       seedPanes([{ ptyId: 'pty-1' }])
       vi.mocked(window.api.codexAccounts.listRecordedPaneLanes).mockResolvedValue({
@@ -794,7 +685,7 @@ describe('markLiveCodexSessionsForRestart lane scoping', () => {
     // THE regression check: over-filtering silently kills the feature and reads
     // as a pass. A genuine local host pane must be carded on every fallback path.
     it.each([
-      ['no record exists for the pane', () => ({ 'pty-other': 'wsl:Ubuntu' })],
+      ['no record exists for the pane', () => ({ 'pty-other': 'host' })],
       ['the lookup rejects', null],
       ['the preload predates the lookup', undefined]
     ])('still cards a local host pane when %s', async (_label, recorded) => {

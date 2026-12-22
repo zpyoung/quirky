@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { resolveWorktreeHostPath } from '../../shared/git-metadata-path'
 import { isWorktreePathMissing } from '../worktree-removal-safety'
 import {
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
@@ -35,11 +34,9 @@ export async function assertWorktreeCleanForRemoval(
   }
   // a failed probe leaves the decision to Git, which re-checks on delete
   const hasSubmoduleCheckout = async (): Promise<boolean> =>
-    containsSubmoduleCheckout(
-      resolveWorktreeHostPath(worktreePath, gitOptions) ?? worktreePath,
-      execution,
-      await resolveGitDir(worktreePath, gitOptions)
-    ).catch(() => false)
+    containsSubmoduleCheckout(worktreePath, execution, await resolveGitDir(worktreePath)).catch(
+      () => false
+    )
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
   const { stdout } = await gitExecFileAsync(
     [

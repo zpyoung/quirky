@@ -1,5 +1,4 @@
 import type { BrowserWindow, Tray } from 'electron'
-import { app } from 'electron'
 import type { Store } from '../persistence'
 import type { DesktopPairingNotification } from '../../shared/desktop-pairing-notification'
 import type { StatsCollector } from '../stats/collector'
@@ -23,7 +22,6 @@ import type { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-i
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import type { AgentBrowserBridge } from '../browser/agent-browser-bridge'
 import type { EmulatorBridge } from '../emulator/emulator-bridge'
-import type { GpuFallbackMarker, GpuFallbackEnvironment } from './gpu-fallback-marker'
 import type { createCodexSessionMigrationScheduler } from '../codex/codex-session-migration-scheduler'
 import type { getDevInstanceIdentity } from './dev-instance-identity'
 import type { createServeDesktopActivationGate } from './serve-desktop-activation'
@@ -32,12 +30,6 @@ import type { ServeOptions } from './main-process-serve'
 import type { HangDetectionMarker } from '../hang-watchdog/hang-detection-marker'
 import { ServeReadinessPublisher } from '../server/serve-readiness'
 import { OsOpenedDocumentState } from './os-opened-documents'
-import {
-  DEFAULT_GPU_CRASH_FALLBACK_THRESHOLD,
-  DEFAULT_GPU_CRASH_FALLBACK_WINDOW_MS,
-  GpuCrashFallbackTracker
-} from '../crash-reporting/gpu-crash-fallback-decision'
-import type { GpuCrashDiagnosticsRecorder } from '../crash-reporting/gpu-crash-diagnostics'
 import { createWebContentsTimedFlag } from './web-contents-timed-flag'
 import type { ProfileStateStorageClassification } from '../persistence/profile-state/profile-state-storage-classification'
 import type { ProfileStateRuntimeAdmission } from '../persistence/profile-state/profile-state-access'
@@ -120,18 +112,7 @@ export const mainProcessState = {
   // path that reads a translated string (the runtime-RPC startup failure dialog) waits on this.
   // Never rejects: the phase's own failure is surfaced by initializeMainProcessReady.
   mainProcessI18nReady: Promise.resolve(),
-  managedWslCliReconciliationReady: Promise.resolve(),
-  managedWslCliStartupBarrierReady: Promise.resolve(),
-  // Why: the serve barrier fails open, so this state tells headless clients a WSL PTY launch may still race an un-migrated registration ('settled' = off-Windows no-op).
-  managedWslCliReconciliationStatus: 'settled' as 'pending' | 'settled' | 'failed',
-  gpuCrashFallbackTracker: new GpuCrashFallbackTracker({
-    windowMs: DEFAULT_GPU_CRASH_FALLBACK_WINDOW_MS,
-    threshold: DEFAULT_GPU_CRASH_FALLBACK_THRESHOLD
-  }),
-  activeGpuFallbackMarker: null as GpuFallbackMarker | null,
-  gpuFallbackActiveThisLaunch: false,
   gpuFeatureStatus: null as Electron.GPUFeatureStatus | null,
-  gpuCrashDiagnostics: null as GpuCrashDiagnosticsRecorder | null,
   localPtyStartupReady: Promise.resolve(),
   localPtyProviderStartupReady: Promise.resolve(),
   isServeMode: false,
@@ -147,13 +128,4 @@ export const mainProcessState = {
   agentBrowserBridge: null as AgentBrowserBridge | null,
   emulatorBridge: null as EmulatorBridge | null,
   tray: null as Tray | null
-}
-
-/** Environment passed to GPU fallback marker helpers. */
-export function gpuFallbackEnvironment(): GpuFallbackEnvironment {
-  return {
-    appVersion: app.getVersion(),
-    electronVersion: process.versions.electron ?? '',
-    platform: process.platform
-  }
 }

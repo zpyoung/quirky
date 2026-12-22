@@ -20,8 +20,6 @@ vi.mock('os', async () => {
 
 import { CommandCodeHookService } from './hook-service'
 
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
-
 describe('CommandCodeHookService', () => {
   let homeDir: string
 
@@ -50,63 +48,27 @@ describe('CommandCodeHookService', () => {
     expect(config.hooks.PreToolUse[0].matcher).toBe('.*')
     expect(config.hooks.PostToolUse[0].matcher).toBe('.*')
     expect(config.hooks.Stop[0].matcher).toBeUndefined()
-    expect(config.hooks.PreToolUse[0].hooks[0].command).toMatch(
-      process.platform === 'win32'
-        ? wrapWindowsBatchHookCommand(
-            join(homeDir, '.quirky', 'agent-hooks', 'command-code-hook.cmd')
-          )
-        : /command-code-hook/
-    )
-    if (process.platform !== 'win32') {
-      expect(config.hooks.PreToolUse[0].hooks[0].command).toContain(join(homeDir, '.quirky'))
-    }
-    if (process.platform !== 'win32') {
-      expect(config.hooks.PreToolUse[0].hooks[0].command).toMatch(/^if \[ -f /)
-    }
-  })
-
-  // Why: runs on every OS; windows-hook-payload-delivery.test.ts runs each form under Command Code's shell.
-  it('registers the Windows batch hook command for every event', () => {
-    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    try {
-      expect(new CommandCodeHookService().install().state).toBe('installed')
-      const command = wrapWindowsBatchHookCommand(
-        join(homeDir, '.quirky', 'agent-hooks', 'command-code-hook.cmd')
-      )
-      const config = JSON.parse(
-        readFileSync(join(homeDir, '.commandcode', 'settings.json'), 'utf8')
-      )
-      for (const eventName of ['PreToolUse', 'PostToolUse', 'Stop']) {
-        expect(config.hooks[eventName][0].hooks[0].command).toBe(command)
-      }
-    } finally {
-      platform.mockRestore()
-    }
+    expect(config.hooks.PreToolUse[0].hooks[0].command).toMatch(/command-code-hook/)
+    expect(config.hooks.PreToolUse[0].hooks[0].command).toContain(join(homeDir, '.quirky'))
+    expect(config.hooks.PreToolUse[0].hooks[0].command).toMatch(/^if \[ -f /)
   })
 
   it('installs a hook script that can recover the endpoint when Command Code strips token env', () => {
     new CommandCodeHookService().install()
 
-    const scriptFileName =
-      process.platform === 'win32' ? 'command-code-hook.cmd' : 'command-code-hook.sh'
+    const scriptFileName = 'command-code-hook.sh'
     const script = readFileSync(join(homeDir, '.quirky', 'agent-hooks', scriptFileName), 'utf8')
 
-    if (process.platform === 'win32') {
-      expect(script).toContain('sourceEndpointByPort')
-      expect(script).toContain('quirky-dev\\agent-hooks')
-      expect(script).toContain('set QUIRKY_AGENT_HOOK_PORT=')
-    } else {
-      expect(script).toContain('__quirky_read_ancestor_var')
-      expect(script).toContain('__quirky_fill_from_endpoint_file')
-      expect(script).toContain('[ "$__quirky_endpoint_port" != "$QUIRKY_AGENT_HOOK_PORT" ]')
-      expect(script).toContain('QUIRKY_PANE_KEY')
-      expect(script).toContain('QUIRKY_AGENT_LAUNCH_TOKEN')
-      expect(script).toContain('quirky-dev/agent-hooks')
-      expect(script).toContain('endpoint_port=')
-    }
+    expect(script).toContain('__quirky_read_ancestor_var')
+    expect(script).toContain('__quirky_fill_from_endpoint_file')
+    expect(script).toContain('[ "$__quirky_endpoint_port" != "$QUIRKY_AGENT_HOOK_PORT" ]')
+    expect(script).toContain('QUIRKY_PANE_KEY')
+    expect(script).toContain('QUIRKY_AGENT_LAUNCH_TOKEN')
+    expect(script).toContain('quirky-dev/agent-hooks')
+    expect(script).toContain('endpoint_port=')
   })
 
-  const itPosix = process.platform === 'win32' ? it.skip : it
+  const itPosix = it
 
   itPosix('does not let stale endpoint files clobber recovered connection fields', async () => {
     new CommandCodeHookService().install()

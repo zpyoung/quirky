@@ -37,7 +37,7 @@ function sdkOptions(overrides: Partial<SdkSpawnOptions> = {}): SdkSpawnOptions {
 describe('claude agent SDK process spawn', () => {
   it('routes the SDK spawn through Quirky and retains the pid the lease adjudicates on', () => {
     const process = fakeSpawn()
-    const spawn = createClaudeCodeProcessSpawn(process.spawnImpl, 'win32')
+    const spawn = createClaudeCodeProcessSpawn(process.spawnImpl, 'linux')
 
     expect(spawn.pid).toBeUndefined()
     expect(spawn.child).toBeNull()
@@ -46,16 +46,7 @@ describe('claude agent SDK process spawn', () => {
     expect(child).toBe(process.child)
     expect(spawn.child).toBe(process.child)
     expect(spawn.pid).toBe(4321)
-    // Windows has no supervisor: Claude itself is the child.
-    expect(spawn.supervised).toBe(false)
-    expect(process.specs[0]).toEqual({
-      program: '/usr/local/bin/claude',
-      args: ['--output-format', 'stream-json'],
-      cwd: '/work/repo',
-      env: { PATH: '/usr/bin', CLAUDE_CONFIG_DIR: '/accounts/one' },
-      detached: false,
-      stdio: ['pipe', 'pipe', 'pipe']
-    })
+    expect(process.specs[0]).toMatchObject({ cwd: '/work/repo' })
   })
 
   it.each(['darwin', 'linux'] as const)(
@@ -89,7 +80,6 @@ describe('claude agent SDK process spawn', () => {
       expect(vi.mocked(createProviderSpawnSpec)).toHaveBeenLastCalledWith(
         expect.anything(),
         expect.anything(),
-        platform,
         { closeRequest: 'stdin-end-and-sigterm' }
       )
       expect(supervisorSpec).toMatchObject({
@@ -104,7 +94,7 @@ describe('claude agent SDK process spawn', () => {
 
   it.each([
     { platform: 'darwin', specSupervised: false },
-    { platform: 'win32', specSupervised: true }
+    { platform: 'linux', specSupervised: true }
   ] as const)(
     'stops Claude by the spawn spec\u2019s supervision on $platform, never the platform',
     async ({ platform, specSupervised }) => {
@@ -137,7 +127,6 @@ describe('claude agent SDK process spawn', () => {
       await expect(proveClaudeChildExitWithReaper({ managed, tree }, () => tree)).resolves.toBe(
         true
       )
-      // SIGTERM to an unsupervised Claude on Windows is TerminateProcess; a skipped one leaves it running.
       if (specSupervised) {
         expect(process.child.kill).toHaveBeenCalledWith('SIGTERM')
       } else {
@@ -167,22 +156,5 @@ describe('claude agent SDK process spawn', () => {
 
     expect(spawn.managed?.stderrTail()).toMatch(/claude: not signed in$/)
     expect(spawn.managed?.stderrTail().length).toBe(8192)
-  })
-
-  it('preserves a Windows .cmd shim and its arguments for the host spawner', () => {
-    const process = fakeSpawn()
-    createClaudeCodeProcessSpawn(process.spawnImpl, 'win32').spawn(
-      sdkOptions({
-        command: 'C:\\Users\\dev\\AppData\\npm\\claude.cmd',
-        args: ['--setting-sources=user,project,local', '--session-id', 'a b&c']
-      })
-    )
-
-    expect(process.specs).toEqual([
-      expect.objectContaining({
-        program: 'C:\\Users\\dev\\AppData\\npm\\claude.cmd',
-        args: ['--setting-sources=user,project,local', '--session-id', 'a b&c']
-      })
-    ])
   })
 })

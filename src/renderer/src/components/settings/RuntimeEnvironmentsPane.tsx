@@ -83,7 +83,7 @@ export function RuntimeEnvironmentsPane({
         'No server connected'
       )
     }
-    // Why the store: the default may be a WSL host, which the listed servers leave out.
+    // Why the store: the default may be a server the listed rows leave out.
     return (
       useAppStore.getState().runtimeEnvironments.find((environment) => environment.id === value)
         ?.name ?? 'remote server'

@@ -4,10 +4,7 @@ import { TUI_AGENT_CONFIG } from '../../../shared/tui-agent-config'
 import { isTuiAgentEnabled, pickTuiAgent } from '../../../shared/tui-agent-selection'
 import { buildDirectWorkItemAgentStartupPlan } from '@/lib/launch-work-item-direct-agent'
 import type { AgentSessionLaunchPlan } from '@/lib/agent-session-launch-plan'
-import {
-  resolveExecutionHostAgentStartupShell,
-  type KnownExecutionHostPlatform
-} from '@/lib/execution-host-facts'
+import type { KnownExecutionHostPlatform } from '@/lib/execution-host-facts'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/structured-agent-session-provisional-tab'
 import type { AgentLaunchOptionSelection } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { DeclinedStructuredLaunchTerminalOptions } from '@/lib/structured-agent-session-launch-admission'
@@ -25,11 +22,9 @@ export function buildDirectWorkItemStartup(args: {
   settings: AppState['settings']
   /** The workspace's execution host; its OS and shell decide quoting, not this client's. */
   launchHost: KnownExecutionHostPlatform
-  /** This client's Windows shell, which only shapes a local launch. */
-  terminalWindowsShell: string | null | undefined
+
   launchConnectionId: string | null
 }): ReturnType<typeof buildDirectWorkItemAgentStartupPlan> {
-  const shell = resolveExecutionHostAgentStartupShell(args.launchHost, args.terminalWindowsShell)
   return buildDirectWorkItemAgentStartupPlan({
     agent: args.agent,
     agentArgs: args.agentArgs,
@@ -38,7 +33,6 @@ export function buildDirectWorkItemStartup(args: {
     promptDelivery: args.promptDelivery,
     settings: args.settings,
     launchPlatform: args.launchHost.platform,
-    ...(shell ? { shell } : {}),
     // Why: SSH hosts run the plain `quirky` shim, so the Linux-only `quirky-ide` rename is not applied.
     isRemote: typeof args.launchConnectionId === 'string'
   })

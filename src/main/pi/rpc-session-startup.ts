@@ -48,7 +48,8 @@ export class PiRpcSessionStartup {
       state.sessionFile,
       this.input.fence,
       randomUUID(),
-      Date.now()
+      Date.now(),
+      this.deps.profile?.agent
     )
     this.setState(state)
     const current: AgentSessionOptionsResult['current'] = {
@@ -94,7 +95,7 @@ export class PiRpcSessionStartup {
     try {
       return await readPiRpcSessionOptions(this.connection)
     } catch (error) {
-      this.warn('Pi options could not be read', 'pi-options', error)
+      this.warn(`${this.name} options could not be read`, 'pi-options', error)
       return undefined
     }
   }
@@ -108,7 +109,7 @@ export class PiRpcSessionStartup {
       this.commands = result.commands
       this.input.events?.publish()
     } catch (error) {
-      this.warn('Pi commands could not be read', 'pi-commands', error)
+      this.warn(`${this.name} commands could not be read`, 'pi-commands', error)
     }
   }
 
@@ -118,7 +119,7 @@ export class PiRpcSessionStartup {
       throw failure
     }
     if (signal.aborted || this.connection.closed) {
-      throw new Error('Pi closed while starting')
+      throw new Error(`${this.name} closed while starting`)
     }
   }
 
@@ -126,13 +127,15 @@ export class PiRpcSessionStartup {
     return waitForPromiseWithSignal(promise, signal)
   }
 
+  private get name(): string {
+    return this.deps.profile?.displayName ?? 'Pi'
+  }
+
   private notSignedIn(): AgentSessionAcquisitionRefusal {
+    const message = `${this.name} has no authenticated model provider available.`
     return withProviderDiagnostic(
-      new AgentSessionAcquisitionRefusal(
-        'Pi has no authenticated model provider available.',
-        'notSignedIn'
-      ),
-      providerDiagnostic('Pi has no authenticated model provider available.', 'person')
+      new AgentSessionAcquisitionRefusal(message, 'notSignedIn'),
+      providerDiagnostic(message, 'person')
     )
   }
 

@@ -7,6 +7,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import type { AgentJournalSwitchItem } from '../../../../../shared/agent-session-switch-item'
 import type { RenderItemOf } from '../chat-turns'
 import { modeLabel } from './ModeMarkerRow'
+import { useChatExecutionHostId } from './use-chat-execution-host-id'
 
 type SentHandoff = Extract<AgentJournalSwitchItem['handoff'], { state: 'sent' }>
 
@@ -53,9 +54,9 @@ function freshReasonWords(
 }
 
 /** One line saying where the chat moved and what the new harness was given. */
-function switchSummary(body: AgentJournalSwitchItem): string {
-  const from = structuredAgentLabel(body.fromAgent)
-  const to = structuredAgentLabel(body.toAgent)
+function switchSummary(body: AgentJournalSwitchItem, executionHostId: string | undefined): string {
+  const from = structuredAgentLabel(body.fromAgent, executionHostId)
+  const to = structuredAgentLabel(body.toAgent, executionHostId)
   const head = translate('components.chat.turn.switchedHead', 'Switched {{from}} → {{to}}', {
     from,
     to
@@ -108,7 +109,10 @@ function switchSummary(body: AgentJournalSwitchItem): string {
   )
 }
 
-function permissionNote(body: AgentJournalSwitchItem): string | null {
+function permissionNote(
+  body: AgentJournalSwitchItem,
+  executionHostId: string | undefined
+): string | null {
   if (!body.permission) {
     return null
   }
@@ -118,7 +122,7 @@ function permissionNote(body: AgentJournalSwitchItem): string | null {
     {
       to: modeLabel(body.permission.to).toLowerCase(),
       from: modeLabel(body.permission.from).toLowerCase(),
-      agent: structuredAgentLabel(body.toAgent)
+      agent: structuredAgentLabel(body.toAgent, executionHostId)
     }
   )
 }
@@ -216,9 +220,10 @@ export function SwitchRow({
   readFullItem: (itemId: string) => Promise<AgentJournalRenderItem | null>
 }): React.JSX.Element {
   const [expanded, setExpanded] = useState(false)
+  const executionHostId = useChatExecutionHostId()
   const { body } = item
-  const summary = switchSummary(body)
-  const note = permissionNote(body)
+  const summary = switchSummary(body, executionHostId)
+  const note = permissionNote(body, executionHostId)
   return (
     <div className="flex flex-col gap-1" data-chat-row="switch">
       {body.handoff.state === 'sent' ? (

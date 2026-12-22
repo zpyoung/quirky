@@ -1,8 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as issueCommandFile from '../issue-command-file'
-import * as projectGitOptions from '../project-runtime-git-options'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createIssueCommandRunnerScriptMock,
@@ -117,62 +115,30 @@ describe('registerWorktreeHandlers', () => {
     setupWorktreeHandlers()
   })
 
-  it.each(['command', ' '])(
-    'preserves local file writes with an unavailable runtime: %j',
-    async (content) => {
-      const root = mkdtempSync(join(tmpdir(), 'quirky-runtime-ignore-'))
-      const repo = {
-        id: 'repo-1',
-        path: root,
-        displayName: 'local',
-        badgeColor: '#000',
-        addedAt: 0
-      }
-      mkdirSync(join(root, '.quirky'))
-      writeFileSync(join(root, '.quirky', 'issue-command'), 'old command\n')
-      store.getRepo.mockReturnValue(repo)
-      store.getRepos.mockReturnValue([repo])
-      const resolver = vi
-        .spyOn(projectGitOptions, 'getLocalProjectWorktreeGitOptions')
-        .mockImplementation(() => {
-          throw new Error('Project runtime requires repair')
-        })
-      try {
-        await handlers['hooks:writeIssueCommand'](null, { repoId: repo.id, content })
-        if (content.trim()) {
-          expect(readFileSync(join(root, '.quirky', 'issue-command'), 'utf8')).toBe('command\n')
-          expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('.quirky\n')
-        } else {
-          expect(existsSync(join(root, '.quirky', 'issue-command'))).toBe(false)
-          expect(existsSync(join(root, '.gitignore'))).toBe(false)
-          expect(resolver).not.toHaveBeenCalled()
-        }
-      } finally {
-        resolver.mockRestore()
-        rmSync(root, { recursive: true, force: true })
-      }
+  it.each(['command', ' '])('writes or clears the local issue command: %j', async (content) => {
+    const root = mkdtempSync(join(tmpdir(), 'quirky-issue-command-'))
+    const repo = {
+      id: 'repo-1',
+      path: root,
+      displayName: 'local',
+      badgeColor: '#000',
+      addedAt: 0
     }
-  )
-
-  it('forwards the resolved WSL options when writing a local override', async () => {
-    const resolveOptions = vi
-      .spyOn(projectGitOptions, 'getLocalProjectWorktreeGitOptions')
-      .mockReturnValue({ wslDistro: 'Ubuntu' })
-    const write = vi.spyOn(issueCommandFile, 'writeIssueCommand').mockResolvedValue(undefined)
+    mkdirSync(join(root, '.quirky'))
+    writeFileSync(join(root, '.quirky', 'issue-command'), 'old command\n')
+    store.getRepo.mockReturnValue(repo)
+    store.getRepos.mockReturnValue([repo])
     try {
-      await handlers['hooks:writeIssueCommand'](null, { repoId: 'repo-1', content: 'command' })
-      const options = write.mock.calls[0]?.[2]
-      expect(typeof options).toBe('function')
-      expect(typeof options === 'function' ? options() : options).toEqual({ wslDistro: 'Ubuntu' })
-      expect(resolveOptions).toHaveBeenCalledWith(store, expect.objectContaining({ id: 'repo-1' }))
-      expect(write).toHaveBeenCalledExactlyOnceWith(
-        '/workspace/repo',
-        'command',
-        expect.any(Function)
-      )
+      await handlers['hooks:writeIssueCommand'](null, { repoId: repo.id, content })
+      if (content.trim()) {
+        expect(readFileSync(join(root, '.quirky', 'issue-command'), 'utf8')).toBe('command\n')
+        expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('.quirky\n')
+      } else {
+        expect(existsSync(join(root, '.quirky', 'issue-command'))).toBe(false)
+        expect(existsSync(join(root, '.gitignore'))).toBe(false)
+      }
     } finally {
-      resolveOptions.mockRestore()
-      write.mockRestore()
+      rmSync(root, { recursive: true, force: true })
     }
   })
 
@@ -186,10 +152,7 @@ describe('registerWorktreeHandlers', () => {
     expect(createIssueCommandRunnerScriptMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'repo-1' }),
       '/workspace/improve-dashboard',
-      'codex exec "long command"',
-      {},
-      // Why: issue runners take the resolved setup shell; it is undefined off Windows.
-      undefined
+      'codex exec "long command"'
     )
     expect(result).toMatchObject({
       runnerScriptPath: '/workspace/repo/.git/quirky/issue-command-runner.sh',

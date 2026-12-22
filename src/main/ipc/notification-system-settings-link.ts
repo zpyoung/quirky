@@ -12,7 +12,5 @@ function getMacNotificationSettingsUrl(): string {
 export function openNotificationSystemSettings(): void {
   if (process.platform === 'darwin') {
     void shell.openExternal(getMacNotificationSettingsUrl())
-  } else if (process.platform === 'win32') {
-    void shell.openExternal('ms-settings:notifications')
   }
 }

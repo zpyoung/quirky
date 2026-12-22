@@ -1,15 +1,10 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
+import { readdir, stat } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { extname, join } from 'node:path'
-import {
-  openTranscriptReadStream,
-  wslGatedReaddir,
-  wslGatedStat
-} from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import type { createAiVaultScopeCwdMatcher } from '../../shared/ai-vault-scope-cwd-match'
 import type { CwdBucketLayout } from './session-cwd-bucket-layouts'
 import type { AiVaultAgent, AiVaultScanIssue } from '../../shared/ai-vault-types'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
 import { yieldToEventLoop } from '../../shared/event-loop-yield'
 import type { FileWithMtime } from './session-scanner-types'
@@ -30,23 +25,8 @@ export function resetProjectDirCwdCacheForTests(): void {
   projectDirCwdCache.clear()
 }
 
-// A gate refusal is a stalled WSL root, not an empty one: keep the existing
-// degrade-to-empty containment but make the gap visible in the scan issues.
-export function recordRefusal(
-  issues: IssueSink,
-  path: string,
-  error: unknown,
-  agent: AiVaultAgent
-): void {
-  if (error instanceof WslTranscriptFsError) {
-    issues({ agent, path, message: error.message })
-  }
-}
-
 export async function cachedProjectDirCwd(
   projectDir: string,
-  issues: IssueSink,
-  agent: AiVaultAgent,
   signal?: AbortSignal
 ): Promise<string | null> {
   const cached = projectDirCwdCache.get(projectDir)
@@ -56,7 +36,7 @@ export async function cachedProjectDirCwd(
     projectDirCwdCache.set(projectDir, cached)
     return cached
   }
-  const cwd = await readProjectDirCwd(projectDir, issues, agent, signal)
+  const cwd = await readProjectDirCwd(projectDir, signal)
   if (cwd) {
     if (projectDirCwdCache.size >= PROJECT_DIR_CWD_CACHE_MAX) {
       const oldest = projectDirCwdCache.keys().next()
@@ -75,36 +55,27 @@ export function cwdBucketScopePrefixes(
 ): Set<string> {
   const prefixes = new Set<string>()
   for (const scopePath of scopePaths) {
-    for (const candidate of scopePathCandidates(scopePath)) {
-      for (const prefix of layout.encodeScopePrefixes(candidate)) {
-        prefixes.add(prefix)
-      }
+    for (const prefix of layout.encodeScopePrefixes(scopePath)) {
+      prefixes.add(prefix)
     }
   }
   return prefixes
-}
-
-function scopePathCandidates(scopePath: string): string[] {
-  const wslScopePath = parseWslUncPath(scopePath)
-  return wslScopePath ? [scopePath, wslScopePath.linuxPath] : [scopePath]
 }
 
 export async function listProjectDirs(
   layout: CwdBucketLayout,
   rootDir: string,
   scopeProjectPrefixes: ReadonlySet<string>,
-  issues: IssueSink,
   signal?: AbortSignal,
   listed?: () => void
 ): Promise<string[]> {
   let entries
   try {
-    entries = await wslGatedReaddir(rootDir, 'scan', signal)
+    entries = await readdir(rootDir, { withFileTypes: true })
     throwIfAiVaultScanCancelled(signal)
     listed?.()
-  } catch (err) {
+  } catch {
     throwIfAiVaultScanCancelled(signal)
-    recordRefusal(issues, rootDir, err, layout.agent)
     return []
   }
   return entries
@@ -112,15 +83,10 @@ export async function listProjectDirs(
     .map((entry) => join(rootDir, entry.name))
 }
 
-async function readProjectDirCwd(
-  projectDir: string,
-  issues: IssueSink,
-  agent: AiVaultAgent,
-  signal?: AbortSignal
-): Promise<string | null> {
-  const files = await newestTranscriptsInDir(projectDir, issues, agent, signal)
+async function readProjectDirCwd(projectDir: string, signal?: AbortSignal): Promise<string | null> {
+  const files = await newestTranscriptsInDir(projectDir, signal)
   for (const file of files.slice(0, REPRESENTATIVE_FILE_LIMIT)) {
-    const cwd = await readFirstCwd(file, issues, agent, signal)
+    const cwd = await readFirstCwd(file, signal)
     if (cwd) {
       return cwd
     }
@@ -128,19 +94,13 @@ async function readProjectDirCwd(
   return null
 }
 
-async function newestTranscriptsInDir(
-  projectDir: string,
-  issues: IssueSink,
-  agent: AiVaultAgent,
-  signal?: AbortSignal
-): Promise<string[]> {
+async function newestTranscriptsInDir(projectDir: string, signal?: AbortSignal): Promise<string[]> {
   let entries
   try {
-    entries = await wslGatedReaddir(projectDir, 'scan', signal)
+    entries = await readdir(projectDir, { withFileTypes: true })
     throwIfAiVaultScanCancelled(signal)
-  } catch (err) {
+  } catch {
     throwIfAiVaultScanCancelled(signal)
-    recordRefusal(issues, projectDir, err, agent)
     return []
   }
   const newest: { path: string; mtimeMs: number }[] = []
@@ -156,25 +116,19 @@ async function newestTranscriptsInDir(
     try {
       addBoundedPath(newest, REPRESENTATIVE_FILE_LIMIT, {
         path,
-        mtimeMs: (await wslGatedStat(path, 'scan', signal)).mtimeMs
+        mtimeMs: (await stat(path)).mtimeMs
       })
-    } catch (err) {
+    } catch {
       throwIfAiVaultScanCancelled(signal)
       // Best effort: unreadable candidates are ignored here and reported during
       // full collection if the project directory proves in-scope.
-      recordRefusal(issues, path, err, agent)
     }
   }
   return newest.sort((left, right) => right.mtimeMs - left.mtimeMs).map((value) => value.path)
 }
 
-async function readFirstCwd(
-  filePath: string,
-  issues: IssueSink,
-  agent: AiVaultAgent,
-  signal?: AbortSignal
-): Promise<string | null> {
-  const input = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'scan', signal)
+async function readFirstCwd(filePath: string, signal?: AbortSignal): Promise<string | null> {
+  const input = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, signal)
   const lines = createInterface({ input, crlfDelay: Infinity })
   let read = 0
   try {
@@ -189,9 +143,8 @@ async function readFirstCwd(
         return cwd
       }
     }
-  } catch (err) {
+  } catch {
     throwIfAiVaultScanCancelled(signal)
-    recordRefusal(issues, filePath, err, agent)
     return null
   } finally {
     // readline.close() leaves the underlying stream open; destroy it so the early
@@ -222,12 +175,12 @@ export async function collectBucketFiles(args: {
     }
     try {
       if (args.inScope) {
-        const cwd = await readFirstCwd(path, args.issues, args.agent, args.signal)
-        if (!args.inScope(cwd, path)) {
+        const cwd = await readFirstCwd(path, args.signal)
+        if (!args.inScope(cwd)) {
           continue
         }
       }
-      const fileStat = await wslGatedStat(path, 'scan', args.signal)
+      const fileStat = await stat(path)
       throwIfAiVaultScanCancelled(args.signal)
       addBoundedFile(args.collected, args.limit, {
         path,

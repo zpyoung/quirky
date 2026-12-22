@@ -97,11 +97,7 @@ describe('DaemonSpawner', () => {
       const tokenPath = getDaemonTokenPath(dir)
       const pidPath = getDaemonPidPath(dir)
 
-      if (process.platform === 'win32') {
-        expect(socketPath).toContain(`quirky-terminal-host-v${PROTOCOL_VERSION}`)
-      } else {
-        expect(socketPath).toBe(join(dir, `daemon-v${PROTOCOL_VERSION}.sock`))
-      }
+      expect(socketPath).toBe(join(dir, `daemon-v${PROTOCOL_VERSION}.sock`))
       expect(tokenPath).toBe(join(dir, `daemon-v${PROTOCOL_VERSION}.token`))
       expect(pidPath).toBe(join(dir, `daemon-v${PROTOCOL_VERSION}.pid`))
     })
@@ -110,11 +106,7 @@ describe('DaemonSpawner', () => {
       const s = createSpawner()
       const info = await s.ensureRunning()
 
-      if (process.platform === 'win32') {
-        expect(info.socketPath).toContain(`quirky-terminal-host-v${PROTOCOL_VERSION}`)
-      } else {
-        expect(info.socketPath).toContain(dir)
-      }
+      expect(info.socketPath).toContain(dir)
       expect(info.tokenPath).toContain(dir)
     })
 
@@ -268,7 +260,7 @@ describe('daemon PID publication', () => {
   it('reports failure and preserves the record when the rename claim fails for any reason but absence', () => {
     // A read-only parent denies the rename with EACCES, standing in for the Windows
     // AV/indexer lock that fails the claim on a record which is merely open.
-    if (process.platform === 'win32' || process.getuid?.() === 0) {
+    if (process.getuid?.() === 0) {
       return
     }
     const dir = createTestDir()

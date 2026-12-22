@@ -4,7 +4,6 @@ import { useShallow } from 'zustand/react/shallow'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status-types'
 import { isTerminalLeafId, makePaneKey } from '../../../../../shared/stable-pane-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
-import { resolvePaneWslDistro } from '../../terminal-pane/terminal-pane-wsl-distro'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 
 export type FocusedSessionSelection = {
@@ -19,7 +18,6 @@ export type FocusedSessionSelection = {
   runtimeEnvironmentId: string | null
   /** Two hosts publish the focused workspace, so it counts as neither local nor any one server's. */
   ownerAmbiguous: boolean
-  wslDistro: string | null
   isLocalExecution: boolean
 }
 
@@ -58,7 +56,7 @@ export type FocusedPaneSelection = {
   paneKey: string | null
 }
 
-/** Just the focused terminal pane, without the workspace, runtime and WSL lookups the full
+/** Just the focused terminal pane, without the workspace and runtime lookups the full
  *  selection performs — callers that only need to know which pane is in front. */
 export function resolveFocusedPane(state: FocusedPaneState): FocusedPaneSelection {
   const activeTabBelongsToWorkspace = Boolean(
@@ -100,10 +98,6 @@ export function resolveFocusedSession(state: FocusedSessionState): FocusedSessio
   const runtimeEnvironmentId = owner?.kind === 'resolved' ? owner.environmentId : null
   const ownerAmbiguous = owner?.kind === 'ambiguous'
   const workspaceRoot = folderWorkspace?.folderPath ?? worktree?.path ?? null
-  const wslDistro =
-    state.activeWorktreeId && workspaceRoot
-      ? resolvePaneWslDistro(state, state.activeWorktreeId, workspaceRoot)
-      : null
 
   return {
     tabId,
@@ -116,8 +110,7 @@ export function resolveFocusedSession(state: FocusedSessionState): FocusedSessio
     connectionId,
     runtimeEnvironmentId,
     ownerAmbiguous,
-    wslDistro,
-    isLocalExecution: !connectionId && !runtimeEnvironmentId && !ownerAmbiguous && !wslDistro
+    isLocalExecution: !connectionId && !runtimeEnvironmentId && !ownerAmbiguous
   }
 }
 

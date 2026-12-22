@@ -173,7 +173,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
               parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime'
           )
           // Why this barrier and not the first-window one: worktree refresh can spawn host Git,
-          // which needs the shell-PATH generation and the managed WSL CLI registration. It never
+          // which needs the shell-PATH generation. It never
           // needs the daemon PTY provider or the hook-server bind, and `prepare-terminal-startup-restoration`
           // below still fences those before any terminal is restored.
           await timeRendererStartupStep('git-environment-barrier-await', () =>

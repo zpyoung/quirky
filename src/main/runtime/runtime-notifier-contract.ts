@@ -17,6 +17,7 @@ import type {
   TerminalPaneMoveToNewTabRequest
 } from '../../shared/terminal-leaf-move'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { PluginApprovalDecision } from '../../shared/plugins/plugin-approval'
 import type { RuntimeNavigationTarget } from '../../shared/runtime-navigation'
 import type { ClientHostedBrowserRowsEvent } from '../../shared/client-hosted-browser-rows'
 import type {
@@ -35,12 +36,16 @@ import type {
 
 type DriverState = RuntimeTerminalDriverState
 
+export type PluginApprovalDialogRequest = Pick<PluginApprovalDecision, 'pluginKey' | 'subject'>
+
 export type RuntimeNotifier = {
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
     reason?: 'definition' | 'run' | 'usage'
   }): void
   mcpServersChanged?(): void
+  /** Tells the window a plugin approval is waiting, without showing or focusing it. */
+  openPluginApproval?(request: PluginApprovalDialogRequest): void
   worktreesChanged(
     repoId: string,
     renamed?: { oldWorktreeId: string; newWorktreeId: string },

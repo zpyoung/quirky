@@ -238,7 +238,7 @@ async function localBranchHasNoUnmergedChanges(
       })
     return execOptions?.discardWrittenObjects ? quarantine.run(run) : run(undefined)
   }
-  return withLocalGitCapabilityCacheForExecution({ cwd, signal }, (capabilities) =>
+  return withLocalGitCapabilityCacheForExecution((capabilities) =>
     branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, [targetOid], capabilities)
   )
 }

@@ -134,15 +134,11 @@ function renderRow(cells) {
     border.vertical
   )
 }
-// Why: Windows ConPTY can drop or reorder the tail of one large synchronized
-// frame. Drain and yield between chunks so the golden waits on transport, not luck.
+// Why: drain each chunk so the golden waits on transport, not luck.
 async function writeStdout(chunk) {
   await new Promise((resolve) => {
     process.stdout.write(chunk, resolve)
   })
-  if (process.platform === 'win32') {
-    await new Promise((resolve) => setTimeout(resolve, 8))
-  }
 }
 async function writeStdoutLine(line) {
   await writeStdout(line + '\\r\\n')
@@ -181,7 +177,7 @@ function rawEmojiFixtureFrameTailMarker(runId: string): string {
 }
 
 async function setWideRenderedTableViewport(page: Page): Promise<void> {
-  const isWindows = await page.evaluate(() => navigator.userAgent.includes('Windows'))
+  const isWindows = await page.evaluate(() => false)
   // Why: macOS hosted runners need extra room for font/column variance, while
   // Windows Electron golden rendering is stable at the native-sized viewport.
   await page.setViewportSize({ width: isWindows ? 1480 : 1760, height: 820 })
@@ -546,12 +542,9 @@ test.describe('Terminal raw emoji table scroll restore repro', () => {
     try {
       const completionMarker = rawEmojiFixtureCompletionMarker(runId)
       const frameTailMarker = rawEmojiFixtureFrameTailMarker(runId)
-      // Why: the fixture marker is the shell-readiness signal here; an extra
-      // Ctrl+C/Ctrl+U preflight can race Windows ConPTY startup and eat input.
+      // Why: the fixture marker is the shell-readiness signal here.
       await sendToTerminal(quirkyPage, ptyId, `${nodeTerminalCommand([scriptPath])}\r`)
-      // Why: Windows ConPTY can return the PowerShell prompt while xterm is
-      // still flushing synchronized output if the pane is hidden immediately.
-      // This golden is about restored table geometry, not shell-flush timing.
+      // Why: xterm may still be flushing synchronized output; this golden is about restored table geometry, not shell-flush timing.
       await waitForTerminalOutput(quirkyPage, completionMarker, 20_000, 30_000)
       await expect
         .poll(() => getTerminalContent(quirkyPage, 30_000), {

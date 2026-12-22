@@ -5,8 +5,6 @@ import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../shared/cross-platform-path'
-import { sessionFileExecutionNamespace } from '../../shared/ai-vault-scope-cwd-match'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 
 /** A scope path registered through a symlink, and where it really points on this host. */
 type AiVaultScopeLink = { scopePath: string; realPath: string }
@@ -27,8 +25,7 @@ export async function resolveAiVaultScopeRealPaths(
 ): Promise<AiVaultScopeRealPaths> {
   const links: AiVaultScopeLink[] = []
   for (const scopePath of scopePaths) {
-    // Why skip WSL UNC paths: Windows cannot resolve a Linux symlink through the share.
-    if (!isAbsolute(scopePath) || parseWslUncPath(scopePath)) {
+    if (!isAbsolute(scopePath)) {
       continue
     }
     // A path missing on this host belongs to another host's workspace; it stays unmatched.
@@ -64,8 +61,7 @@ export function attachAiVaultScopeCwdAliases(
   const sessions: AiVaultSession[] = []
   for (const session of result.sessions) {
     const cwd = session.cwd
-    // Why native only: WSL rows carry Linux cwds this Windows host cannot resolve.
-    if (!cwd || !isAbsolute(cwd) || sessionFileExecutionNamespace(session.filePath) !== 'native') {
+    if (!cwd || !isAbsolute(cwd)) {
       sessions.push(session)
       continue
     }

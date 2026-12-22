@@ -131,58 +131,6 @@ describe('worktree preparation discard retries', () => {
     expect(mocks.discard).toHaveBeenCalledWith(repo.path, leakedPath, {}, expect.any(String))
   })
 
-  it('scopes retries to the WSL distro whose preparation leaked', async () => {
-    const unremovable = new Set<string>()
-    mocks.discard.mockImplementation(async (_repoPath: string, path: string) => {
-      if (unremovable.has(path)) {
-        throw new Error('EBUSY')
-      }
-    })
-
-    mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Ubuntu' })
-    await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-    const leakedOnUbuntu = mocks.prepareCheckout.mock.calls[0][1] as string
-    mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Debian' })
-    await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-    const leakedOnDebian = mocks.prepareCheckout.mock.calls[1][1] as string
-    unremovable.add(leakedOnUbuntu)
-    unremovable.add(leakedOnDebian)
-
-    // Evict through each distro's own arming: the eviction scope includes the distro, so arming
-    // under Ubuntu no longer reaches across and takes the Debian entry.
-    mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Ubuntu' })
-    for (const base of ['origin/one', 'origin/two']) {
-      await prepareWorktreeCreateForRepo(store, repo, base)
-    }
-    mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Debian' })
-    await prepareWorktreeCreateForRepo(store, repo, 'origin/one')
-    mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Ubuntu' })
-    await flushBackgroundWork()
-    expect(mocks.discard).toHaveBeenCalledWith(
-      repo.path,
-      leakedOnUbuntu,
-      { wslDistro: 'Ubuntu' },
-      expect.any(String)
-    )
-    expect(mocks.discard).toHaveBeenCalledWith(
-      repo.path,
-      leakedOnDebian,
-      { wslDistro: 'Debian' },
-      expect.any(String)
-    )
-
-    mocks.discard.mockClear()
-    await prepareWorktreeCreateForRepo(store, repo, 'origin/four')
-    await flushBackgroundWork()
-    expect(mocks.discard).toHaveBeenCalledWith(
-      repo.path,
-      leakedOnUbuntu,
-      { wslDistro: 'Ubuntu' },
-      expect.any(String)
-    )
-    expect(mocks.discard.mock.calls.some((call) => call[1] === leakedOnDebian)).toBe(false)
-  })
-
   it('drops recorded discards when the registry is reset for tests', async () => {
     await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
     const leakedPath = mocks.prepareCheckout.mock.calls[0][1] as string

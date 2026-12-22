@@ -13,7 +13,6 @@ import type { RuntimeServiceCommandSurface } from '../runtime-service-command-su
 import type { RuntimeSkillCommandSurface } from '../runtime-skill-command-contract'
 import type { RuntimeEdgeCommandSurface } from '../runtime-edge-command-controller'
 import type { QuirkyRuntimeWithListManagedWorktrees as ListManagedWorktrees } from '../workspaces/managed-workspace-operations'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import { QuirkyRuntimeWithLinearCommands } from '../integrations/linear/linear-commands'
 
 import type { RuntimeStore } from '../runtime-store-contract'
@@ -37,7 +36,6 @@ import { RuntimeOrchestrationFederation } from '../runtime-orchestration-federat
 import { configureAiVaultSessionSources } from '../../ai-vault/cached-session-list'
 import { configureHostReadableTranscriptPathSources } from '../../native-chat/host-readable-transcript-path'
 import { createEphemeralAgentSessionClaimSigner } from '../agent-session-claim-identity'
-import { registerConptyDa1OverrideInstaller } from '../terminal-model-query-authority'
 import { registerTerminalViewAttributesApplier } from '../terminal-view-attribute-store'
 import { RuntimeMachineName } from '../runtime-machine-name'
 import { setPRConflictSummaryRemoteFetches } from '../../github/conflict-summary'
@@ -84,10 +82,6 @@ export abstract class QuirkyRuntimeWithStateFields extends QuirkyRuntimeWithLine
   abstract showManagedWorktree(
     worktreeSelector: string
   ): ReturnType<ListManagedWorktrees['showManagedWorktree']>
-  abstract resolveProjectRuntimeForWorktree(
-    worktreeId: string | null | undefined
-  ): ProjectExecutionRuntimeResolution | undefined
-  protected abstract ensureNativeWindowsConptyDa1Override(ptyId: string): void
 
   protected readonly prepareClaudeAuth?: PrepareClaudeAuth
 
@@ -200,7 +194,7 @@ export abstract class QuirkyRuntimeWithStateFields extends QuirkyRuntimeWithLine
     this.canRecoverPersistentLocalPtysFn = deps?.canRecoverPersistentLocalPtys ?? (() => true)
     this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
     // Why: configure the shared AiVault scan cache from a serve-mode-reachable
-    // seam so the aiVault.listSessions RPC includes managed-Codex + WSL sessions
+    // seam so the aiVault.listSessions RPC includes managed-Codex sessions
     // even on headless `quirky serve` hosts where registerCoreHandlers never runs.
     if (deps?.getAdditionalAiVaultCodexHomePaths) {
       configureAiVaultSessionSources({
@@ -230,10 +224,6 @@ export abstract class QuirkyRuntimeWithStateFields extends QuirkyRuntimeWithLine
     this.agentSessionClaimSigner =
       deps?.agentSessionClaimSigner ?? createEphemeralAgentSessionClaimSigner(this.runtimeId)
     this.onTerminalSideEffects = deps?.onTerminalSideEffects ?? null
-    // Why: the ConPTY spawn mark can land after daemon stream data already
-    // created this PTY's emulator; the mark retrofits the DA1 override here
-    // (terminal-query-authority.md §ConPTY DA1).
-    registerConptyDa1OverrideInstaller((ptyId) => this.ensureNativeWindowsConptyDa1Override(ptyId))
     // Why: a renderer attribute push must reach already-live emulators too —
     // cursor options for DECRQSS/DECRQM parity plus the per-PTY OSC color
     // override reset a theme apply implies (terminal-query-authority.md

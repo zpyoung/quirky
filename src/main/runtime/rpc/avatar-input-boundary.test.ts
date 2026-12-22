@@ -76,6 +76,7 @@ const READS = [
   'agentSession.item',
   'agentSession.subscribe',
   'agentSession.subscribeStatus',
+  'agentSession.subscribeSubagentTranscript',
   'agentSession.subscribeTurnCompletions',
   'agentSession.conversationOutline',
   'agentSession.turnDiff',

@@ -132,7 +132,7 @@ vi.mock('./single-instance-lock', () => ({
 }))
 vi.mock('../../shared/app-environment', () => ({ setAppEnvironment: vi.fn() }))
 vi.mock('../host/electron-app-environment', () => ({ ElectronAppEnvironment: class {} }))
-vi.mock('../own-chromium-tree-kill-guard')
+vi.mock('../process-tree-kill-recording')
 vi.mock('../../shared/secret-store', () => ({
   setSecretStore: () => {
     mocks.events.push('continued-after-browser-identity')
@@ -180,7 +180,6 @@ vi.mock('../crash-reporting/crashpad-capture')
 vi.mock('../crash-reporting/crash-report-store')
 vi.mock('../crash-reporting/crash-breadcrumb-store')
 vi.mock('../crash-reporting/durable-crash-breadcrumb')
-vi.mock('../crash-reporting/gpu-crash-diagnostics')
 vi.mock('../crash-reporting/main-process-lifecycle-identity')
 vi.mock('./ensure-virtual-display', () => ({
   ensureVirtualDisplayForHeadlessServe: vi.fn(),

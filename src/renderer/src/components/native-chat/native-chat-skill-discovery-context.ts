@@ -4,7 +4,6 @@ import { parseExecutionHostId } from '../../../../shared/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
 import {
   resolveNativeChatTabDirectory,
   resolveNativeChatTabDirectoryResolution,
@@ -136,28 +135,18 @@ export function resolveNativeChatSkillDiscoveryContext(
   const runtimeTarget: RuntimeClientTarget = runtimeEnvironmentId
     ? { kind: 'environment', environmentId: runtimeEnvironmentId }
     : { kind: 'local' }
-  const projectRuntime = runtimeEnvironmentId
-    ? undefined
-    : getLocalProjectExecutionRuntimeContext(state, worktreeId)
-  const projectRuntimeKey =
-    projectRuntime?.status === 'resolved'
-      ? projectRuntime.runtime.cacheKey
-      : projectRuntime?.repair.cacheKey
   return {
     key: JSON.stringify([
       runtimeTarget.kind,
       runtimeTarget.kind === 'environment' ? runtimeTarget.environmentId : null,
       hostId,
-      projectRuntimeKey ?? null,
       cwd
     ]),
     cwd,
     executionHostKind: runtimeEnvironmentId ? 'runtime' : 'local',
     runtimeTarget,
-    // Why: worktreeId lets the owning runtime resolve its own WSL project
-    // preference when this client cannot supply projectRuntime (environment-
-    // owned panes resolve host semantics on the runtime, never here).
-    discoveryTarget: { cwd, worktreeId, ...(projectRuntime ? { projectRuntime } : {}) }
+    // Why: worktreeId lets the owning runtime resolve host semantics for its own panes.
+    discoveryTarget: { cwd, worktreeId }
   }
 }
 

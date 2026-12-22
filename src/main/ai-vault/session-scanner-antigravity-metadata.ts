@@ -67,18 +67,3 @@ export function antigravityMetadataWorkspaces(contents: {
   }
   return paths
 }
-
-export async function readBoundedAntigravityIndex(
-  chunks: AsyncIterable<Buffer>
-): Promise<string | null> {
-  const retained: Buffer[] = []
-  let bytes = 0
-  for await (const chunk of chunks) {
-    bytes += chunk.length
-    if (bytes > ANTIGRAVITY_INDEX_MAX_BYTES) {
-      return null
-    }
-    retained.push(chunk)
-  }
-  return Buffer.concat(retained, bytes).toString('utf8')
-}

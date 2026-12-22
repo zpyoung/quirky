@@ -8,7 +8,7 @@ const test = base.extend({
     const target = path.join(testRepoPath, 'linked-watch-target')
     const replacement = path.join(testRepoPath, 'linked-watch-replacement')
     const alias = path.join(testRepoPath, 'linked-watch-alias')
-    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    const linkType = 'dir'
     // Seed before the native watcher crawls so this exercises linked-cache refresh.
     await mkdir(path.join(target, 'nested'), { recursive: true })
     await mkdir(path.join(replacement, 'nested'), { recursive: true })
@@ -32,7 +32,7 @@ test('refreshes followed directory links after target changes and retargeting', 
   const target = path.join(testRepoPath, 'linked-watch-target')
   const replacement = path.join(testRepoPath, 'linked-watch-replacement')
   const alias = path.join(testRepoPath, 'linked-watch-alias')
-  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  const linkType = 'dir'
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
   await quirkyPage.evaluate(async () => {

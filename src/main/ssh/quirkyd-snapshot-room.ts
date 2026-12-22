@@ -1,5 +1,5 @@
 /** Whether the pre-activation snapshot fits, asked before the running server is stopped (#30491). */
-import { quirkydRemoteBaseDir } from '../managed-server/install/quirkyd-remote-windows-node'
+import { quirkydRemoteBaseDir } from '../managed-server/install/quirkyd-remote-base-dir'
 import { execQuirkydRemoteOr } from '../managed-server/install/quirkyd-remote-runtime-control'
 import {
   QUIRKYD_STATE_SNAPSHOT_DIR,
@@ -20,11 +20,7 @@ export const QUIRKYD_SNAPSHOT_SPACE_INSUFFICIENT_CODE = 'quirkyd_snapshot_space_
 export function quirkydSnapshotsRoot(
   options: Pick<QuirkydSlotOptions, 'host' | 'remoteHome'>
 ): string {
-  return joinRemotePath(
-    options.host,
-    quirkydRemoteBaseDir(options.host, options.remoteHome),
-    QUIRKYD_STATE_SNAPSHOT_DIR
-  )
+  return joinRemotePath(quirkydRemoteBaseDir(options.remoteHome), QUIRKYD_STATE_SNAPSHOT_DIR)
 }
 
 /** The refusal to show when the snapshot cannot fit, or null to go ahead (an unread answer too). */
@@ -33,9 +29,8 @@ export async function quirkydSnapshotRoomRefusal(
   record: QuirkydActivationRecord,
   fullVersion: string
 ): Promise<string | null> {
-  const baseDir = quirkydRemoteBaseDir(options.host, options.remoteHome)
+  const baseDir = quirkydRemoteBaseDir(options.remoteHome)
   const command = quirkydSnapshotSpaceCommand(
-    options.host,
     options.userDataDir,
     quirkydSnapshotsRoot(options),
     baseDir,

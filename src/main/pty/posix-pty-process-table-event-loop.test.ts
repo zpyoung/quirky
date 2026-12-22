@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { signalPosixPtyForegroundGroup } from './posix-pty-foreground-group'
 import { forceKillPosixPtyProcessGroups } from './posix-pty-process-groups'
 
-const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+const describeOnPosix = describe
 
 // A wedged ps must time out off the event loop; the daemon froze while kill and resize waited on it (#34410).
 describeOnPosix('PTY process-table reads with a ps that never exits', () => {

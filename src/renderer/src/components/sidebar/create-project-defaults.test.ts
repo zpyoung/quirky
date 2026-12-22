@@ -11,12 +11,6 @@ describe('create project defaults', () => {
     expect(getDefaultCreateProjectParent('/Users/alice')).toBe('/Users/alice/quirky/projects')
   })
 
-  it('builds the Windows default project parent', () => {
-    expect(getDefaultCreateProjectParent('C:\\Users\\alice')).toBe(
-      'C:\\Users\\alice\\quirky\\projects'
-    )
-  })
-
   it('derives the runtime project default from a resolved server home', () => {
     expect(getDefaultCreateProjectParent('/home/alice')).toBe('/home/alice/quirky/projects')
   })

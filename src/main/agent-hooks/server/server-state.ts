@@ -178,7 +178,7 @@ export abstract class AgentHookServerState {
   // (absence, not completion), but the *age* of the evidence a later replay restates is not a
   // claim about the pane and must not be lost with it. Bounded like its sibling maps.
   protected evidenceObservedAtByPaneKey = new Map<string, number>()
-  // Why: main is the pane authority for local/WSL/SSH panes — hook HTTP, relay, and its own
+  // Why: main is the pane authority for local/SSH panes — hook HTTP, relay, and its own
   // OSC parse all converge on applyNormalizedStatus, so one sequencer covers every ingress here.
   protected readonly observations = new AgentStatusObservationSequencer(
     createAgentStatusAuthorityId('main-agent-hooks')

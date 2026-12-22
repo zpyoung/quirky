@@ -261,16 +261,9 @@ describe('mcp-config', () => {
     ).toEqual(['Workspace', 'Cursor'])
   })
 
-  it('rejects Windows-only local roots on non-Windows hosts', () => {
-    expect(canInspectLocalMcpConfigRoot('C:\\repo', false)).toBe(false)
-    expect(canInspectLocalMcpConfigRoot('\\\\wsl.localhost\\Ubuntu\\home\\me\\repo', false)).toBe(
-      false
-    )
-    expect(canInspectLocalMcpConfigRoot('//wsl.localhost/Ubuntu/home/me/repo', false)).toBe(false)
-    expect(canInspectLocalMcpConfigRoot('/Users/me/repo', false)).toBe(true)
-    expect(canInspectLocalMcpConfigRoot('\\\\wsl.localhost\\Ubuntu\\home\\me\\repo', true)).toBe(
-      true
-    )
-    expect(canInspectLocalMcpConfigRoot('//wsl.localhost/Ubuntu/home/me/repo', true)).toBe(true)
+  it('rejects local roots that are not POSIX paths', () => {
+    expect(canInspectLocalMcpConfigRoot('C:\\repo')).toBe(false)
+    expect(canInspectLocalMcpConfigRoot('\\\\server\\share\\repo')).toBe(false)
+    expect(canInspectLocalMcpConfigRoot('/Users/me/repo')).toBe(true)
   })
 })

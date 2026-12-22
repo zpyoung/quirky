@@ -29,14 +29,6 @@ export async function nodeGypRebuild({
   writeFileSync(compileGypi, prebuildCompileGypi({ staticCxxRuntime }))
   const execute = runProcess ?? (await import('@quirky/process-host')).runProcessSync
   let environment = process.env
-  if (process.platform === 'win32') {
-    const { initializeWindowsNativeToolchain, mergeWindowsCompilerEnvironment } =
-      await import('./initialize-windows-native-toolchain.mjs')
-    const compilerEnvironment = initializeWindowsNativeToolchain()
-    if (compilerEnvironment) {
-      environment = mergeWindowsCompilerEnvironment(environment, compilerEnvironment)
-    }
-  }
   const result = execute({
     program: process.execPath,
     args: [

@@ -91,34 +91,28 @@ afterEach(async () => {
 })
 
 describe('git worktree separate git dir paths', () => {
-  it.skipIf(process.platform === 'win32')(
-    'normalizes the main worktree path for a separate-git-dir repo',
-    async () => {
-      const { gitDirPath, worktreePath } = await createSeparateGitDirRepo()
+  it('normalizes the main worktree path for a separate-git-dir repo', async () => {
+    const { gitDirPath, worktreePath } = await createSeparateGitDirRepo()
 
-      const worktrees = await listWorktrees(worktreePath)
-      const mainWorktree = worktrees.find((worktree) => worktree.isMainWorktree)
+    const worktrees = await listWorktrees(worktreePath)
+    const mainWorktree = worktrees.find((worktree) => worktree.isMainWorktree)
 
-      expect(mainWorktree).toMatchObject({
-        path: worktreePath,
-        isMainWorktree: true
-      })
-      expect(mainWorktree?.path).not.toBe(gitDirPath)
-    }
-  )
+    expect(mainWorktree).toMatchObject({
+      path: worktreePath,
+      isMainWorktree: true
+    })
+    expect(mainWorktree?.path).not.toBe(gitDirPath)
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'fires exactly one rev-parse for a separate-git-dir repo',
-    async () => {
-      const { worktreePath } = await createSeparateGitDirRepo()
+  it('fires exactly one rev-parse for a separate-git-dir repo', async () => {
+    const { worktreePath } = await createSeparateGitDirRepo()
 
-      await listWorktrees(worktreePath)
+    await listWorktrees(worktreePath)
 
-      expect(revParseTopLevelCalls.count).toBe(1)
-    }
-  )
+    expect(revParseTopLevelCalls.count).toBe(1)
+  })
 
-  it.skipIf(process.platform === 'win32')('leaves a normal repo main path unchanged', async () => {
+  it('leaves a normal repo main path unchanged', async () => {
     const repoPath = await createNormalRepo()
 
     const worktrees = await listWorktrees(repoPath)
@@ -130,54 +124,48 @@ describe('git worktree separate git dir paths', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'leaves an ordinary repo reached via a symlinked path unchanged',
-    async () => {
-      // A symlink alias of the checkout root defeats the path-string gate
-      // (git reports the realpath toplevel), so the git-common-dir gate must
-      // still skip the rewrite since the main entry is a real working root.
-      const repoPath = await createNormalRepo()
-      const linkRoot = await mkdtemp(path.join(tmpdir(), 'quirky-symlink-worktree-'))
-      tempRoots.push(linkRoot)
-      const linkedRepoPath = path.join(linkRoot, 'linked-repo')
-      await symlink(repoPath, linkedRepoPath)
+  it('leaves an ordinary repo reached via a symlinked path unchanged', async () => {
+    // A symlink alias of the checkout root defeats the path-string gate
+    // (git reports the realpath toplevel), so the git-common-dir gate must
+    // still skip the rewrite since the main entry is a real working root.
+    const repoPath = await createNormalRepo()
+    const linkRoot = await mkdtemp(path.join(tmpdir(), 'quirky-symlink-worktree-'))
+    tempRoots.push(linkRoot)
+    const linkedRepoPath = path.join(linkRoot, 'linked-repo')
+    await symlink(repoPath, linkedRepoPath)
 
-      const worktrees = await listWorktrees(linkedRepoPath)
-      const mainWorktree = worktrees.find((worktree) => worktree.isMainWorktree)
+    const worktrees = await listWorktrees(linkedRepoPath)
+    const mainWorktree = worktrees.find((worktree) => worktree.isMainWorktree)
 
-      expect(mainWorktree).toMatchObject({
-        path: repoPath,
-        isMainWorktree: true
-      })
-    }
-  )
+    expect(mainWorktree).toMatchObject({
+      path: repoPath,
+      isMainWorktree: true
+    })
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'leaves the main entry unchanged when scanned via a linked worktree',
-    async () => {
-      // A linked worktree has a `.git` *pointer file* just like a
-      // separate-git-dir checkout, but its porcelain main entry is the real
-      // main working root — never the Git directory. The git-common-dir gate
-      // must skip the rewrite so the main entry is not overwritten with the
-      // linked worktree's own toplevel (which would collide / drop the main).
-      const repoPath = await createNormalRepo()
-      const linkedWorktreePath = path.join(path.dirname(repoPath), 'linked')
-      git(repoPath, ['worktree', 'add', '--quiet', linkedWorktreePath, '-b', 'feature'])
-      const resolvedLinked = await realpath(linkedWorktreePath)
+  it('leaves the main entry unchanged when scanned via a linked worktree', async () => {
+    // A linked worktree has a `.git` *pointer file* just like a
+    // separate-git-dir checkout, but its porcelain main entry is the real
+    // main working root — never the Git directory. The git-common-dir gate
+    // must skip the rewrite so the main entry is not overwritten with the
+    // linked worktree's own toplevel (which would collide / drop the main).
+    const repoPath = await createNormalRepo()
+    const linkedWorktreePath = path.join(path.dirname(repoPath), 'linked')
+    git(repoPath, ['worktree', 'add', '--quiet', linkedWorktreePath, '-b', 'feature'])
+    const resolvedLinked = await realpath(linkedWorktreePath)
 
-      const worktrees = await listWorktrees(resolvedLinked)
-      const mainWorktree = worktrees.find((worktree) => worktree.isMainWorktree)
+    const worktrees = await listWorktrees(resolvedLinked)
+    const mainWorktree = worktrees.find((worktree) => worktree.isMainWorktree)
 
-      expect(mainWorktree).toMatchObject({
-        path: repoPath,
-        isMainWorktree: true
-      })
-      // The main entry must not be rewritten to the linked worktree's path.
-      expect(mainWorktree?.path).not.toBe(resolvedLinked)
-    }
-  )
+    expect(mainWorktree).toMatchObject({
+      path: repoPath,
+      isMainWorktree: true
+    })
+    // The main entry must not be rewritten to the linked worktree's path.
+    expect(mainWorktree?.path).not.toBe(resolvedLinked)
+  })
 
-  it.skipIf(process.platform === 'win32').each([
+  it.each([
     ['bare', 'bare'],
     ['separate-git-dir', 'separate-git-dir']
   ] as const)(
@@ -213,7 +201,7 @@ describe('git worktree separate git dir paths', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')('does not throw for a bare repo', async () => {
+  it('does not throw for a bare repo', async () => {
     const repoPath = await createBareRepo()
 
     const worktrees = await listWorktrees(repoPath)

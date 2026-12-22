@@ -25,7 +25,7 @@ function createSubprocessWithSlowSweep(): SubprocessHandle {
   }
 }
 
-describe.skipIf(process.platform === 'win32')('daemon shutdown deadline', () => {
+describe.skipIf(false)('daemon shutdown deadline', () => {
   let host: TerminalHost
   let exit: ReturnType<typeof vi.fn<() => void>>
   let cancelDeadline: () => void

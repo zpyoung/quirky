@@ -9,7 +9,6 @@ import { isFolderRepo } from '../../shared/repo-kind'
 import type { LocalBaseBranchSyncAction } from '../../shared/worktree/base-ref-drift-types'
 import { requireLocalRuntimeGitRoute } from './runtime-git-command-target'
 import {
-  localGitOptionsForTarget,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
   type RuntimeGitTarget
@@ -36,8 +35,7 @@ export class RuntimeGitSyncCommands {
           target.worktree.path,
           pushTarget,
           undefined,
-          target.repo?.id,
-          localGitOptionsForTarget(target)
+          target.repo?.id
         )
       : undefined
     if (materialized?.remoteCreated) {
@@ -81,10 +79,7 @@ export class RuntimeGitSyncCommands {
     expectedUpstream: GitForkSyncExpectedUpstream
   ): Promise<GitForkSyncResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const localGitExecOptions = {
-      ...localGitOptionsForTarget(target),
-      admissionTier: 'interactive' as const
-    }
+    const localGitExecOptions = { admissionTier: 'interactive' as const }
     return requireRuntimeGitProvider(target).syncForkDefaultBranch(
       target.worktree.path,
       expectedUpstream,
@@ -103,12 +98,7 @@ export class RuntimeGitSyncCommands {
     if (target.repo && isFolderRepo(target.repo)) {
       throw new Error('Local base sync requires a Git workspace.')
     }
-    return runLocalBaseBranchSync(
-      target.worktree.path,
-      caller,
-      action,
-      localGitOptionsForTarget(target)
-    )
+    return runLocalBaseBranchSync(target.worktree.path, caller, action)
   }
 
   async pullRuntimeGit(

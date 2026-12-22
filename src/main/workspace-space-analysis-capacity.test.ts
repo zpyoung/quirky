@@ -1,7 +1,6 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type * as NodeProcess from 'node:process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../shared/repo-types'
 import type * as WorkspaceSpaceScanBudgetModule from '../shared/workspace-space-scan-budget'
@@ -11,10 +10,11 @@ const { listRepoWorktreesMock } = vi.hoisted(() => ({
   listRepoWorktreesMock: vi.fn()
 }))
 
-vi.mock('node:process', async () => {
-  const actual = await vi.importActual<typeof NodeProcess>('node:process')
-  return { ...actual, platform: 'win32' }
-})
+vi.mock('./worker-thread-child-process/worker-thread-child-process', () => ({
+  spawnProcessOnWorkerThread: () => {
+    throw new Error('Use portable traversal in this test')
+  }
+}))
 
 vi.mock('../shared/workspace-space-scan-budget', async () => {
   const actual = await vi.importActual<typeof WorkspaceSpaceScanBudgetModule>(

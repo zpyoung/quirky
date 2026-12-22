@@ -46,15 +46,6 @@ describe('resolveTerminalStartupCwd', () => {
     expect(resolveTerminalStartupCwd('/repo/app', null)).toBeUndefined()
   })
 
-  it('normalizes Windows separators and allows out-of-worktree drives', () => {
-    expect(resolveTerminalStartupCwd('C:\\Repo\\App', 'packages\\web')).toBe(
-      'C:/Repo/App/packages/web'
-    )
-    expect(resolveTerminalStartupCwd('C:\\Repo\\App', 'C:\\Repo\\AppOther')).toBe(
-      'C:/Repo/AppOther'
-    )
-  })
-
   it('resolves renderer PTY cwd values against raw worktree IDs', () => {
     expect(
       resolveTerminalStartupCwdForWorkspace({
@@ -237,19 +228,7 @@ describe('requestsCwdOutsideWorkspaceRoot', () => {
     ['the root with a trailing slash', '/repo/app', '/repo/app/'],
     ['the root as a relative dot', '/repo/app', '.'],
     ['a relative path that lands back on the root', '/repo/app', 'packages/..'],
-    ['a Windows root spelled with forward slashes', 'C:\\repo\\app', 'C:/repo/app/'],
-    ['a Windows root in another case', 'C:\\Repo\\App', 'c:\\repo\\app'],
-    [
-      'the other WSL UNC alias of the root',
-      '\\\\wsl$\\Ubuntu\\home\\ada\\app',
-      '\\\\wsl.localhost\\Ubuntu\\home\\ada\\app\\'
-    ],
-    ['an SSH-side root spelled with a trailing slash', '/home/ada/app', '/home/ada/app//'],
-    [
-      'a WSL root spelled as its Linux path',
-      '\\\\wsl.localhost\\Ubuntu\\home\\ada\\app',
-      '/home/ada/app/'
-    ]
+    ['an SSH-side root spelled with a trailing slash', '/home/ada/app', '/home/ada/app//']
   ])('reads %s as no custom cwd', (_name, root, cwd) => {
     expect(requestsCwdOutsideWorkspaceRoot(root, cwd)).toBe(false)
   })
@@ -262,11 +241,6 @@ describe('requestsCwdOutsideWorkspaceRoot', () => {
       'a POSIX root in another case, which is a different directory',
       '/home/ada/app',
       '/home/Ada/app'
-    ],
-    [
-      'a Linux subdirectory of a WSL root',
-      '\\\\wsl.localhost\\Ubuntu\\home\\ada\\app',
-      '/home/ada/app/src'
     ]
   ])('reads %s as a custom cwd', (_name, root, cwd) => {
     expect(requestsCwdOutsideWorkspaceRoot(root, cwd)).toBe(true)

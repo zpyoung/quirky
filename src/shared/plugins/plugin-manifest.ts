@@ -32,6 +32,7 @@ import {
   validatePluginManifestContributions
 } from './plugin-manifest-contribution-validation'
 import { serviceContributionSchema } from './plugin-service-manifest'
+import * as pluginAgents from './plugin-agent-manifest'
 
 /**
  * Plugin manifest v1 (`quirky-plugin.json` at the plugin root). The
@@ -134,6 +135,7 @@ const pluginManifestObject = z.object({
         .max(32)
         .optional(),
       ...requestContributions,
+      ...pluginAgents.pluginAgentContributions,
       consultExports: nativeSlot
         .pick({ title: true, translations: true, command: true })
         .optional(),
@@ -218,6 +220,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.contributes.avatarActions ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
+      pluginAgents.usesPluginAgentFamilies(manifest) ||
       manifest.profileSetup ||
       manifest.dataSchema ||
       panelCommands ||
@@ -231,7 +234,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     return
   }
   for (const [name, major] of Object.entries(manifest.requires ?? {})) {
-    if (PLUGIN_V2_CONTRACTS.get(name) !== major) {
+    // a view built for another kit major stays listed, so its approval can name both versions
+    if (name !== 'chatView' && PLUGIN_V2_CONTRACTS.get(name) !== major) {
       reject(`unsupported_contract: ${name}@${major}`)
     }
   }
@@ -453,6 +457,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       (c) =>
         !Object.hasOwn(chatScopes, c.kind) &&
         !Object.hasOwn(workflowCapabilities, c.kind) &&
+        !pluginAgents.isPluginAgentCapability(c.kind) &&
         !['events:subscribe', 'panel:invoke', 'sidebar:contribute', 'storage', 'service'].includes(
           c.kind
         )

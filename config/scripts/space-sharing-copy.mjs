@@ -55,9 +55,6 @@ function getShareMechanisms(platform) {
     case 'linux':
       // reflink covers btrfs/XFS/bcachefs/ZFS; ext4 has none, which is most developers.
       return ['reflink', 'hardlink']
-    case 'win32':
-      // Block cloning is ReFS-only, so NTFS gets hardlinks or nothing.
-      return ['hardlink']
     default:
       return []
   }

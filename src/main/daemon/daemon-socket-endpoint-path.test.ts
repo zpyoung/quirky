@@ -58,7 +58,7 @@ describe('resolveDaemonUnixSocketPath (#17840)', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)', () => {
+describe.skipIf(false)('relocated endpoint binds (#17840)', () => {
   const uid = process.getuid!()
   let base = ''
   let runtimeDir = ''

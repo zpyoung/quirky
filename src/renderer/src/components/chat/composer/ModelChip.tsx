@@ -22,6 +22,9 @@ import type {
   ComposerSettings
 } from './composer-types'
 import { HarnessSection } from './HarnessSection'
+import { pluginAgentModelsSummary } from './harness-row-summary'
+import { PluginAgentPickerDetails, PluginAgentTag } from './PluginAgentPickerDetails'
+import { pluginAgentStatusSummary } from '@/lib/plugin-agent-status'
 import { settingCaptionText } from './picker-caption-text'
 import { modelPopoverControls, selectedChoice } from './settings-options'
 
@@ -80,6 +83,8 @@ export function PickerOptionRow({
   warning = false,
   defaulted = false,
   detail,
+  badge,
+  unavailable = false,
   onSelect
 }: {
   label: string
@@ -91,6 +96,9 @@ export function PickerOptionRow({
   warning?: boolean
   defaulted?: boolean
   detail?: string
+  badge?: React.ReactNode
+  /** Reads as off but still takes a click, which says why. */
+  unavailable?: boolean
   onSelect: () => void
 }): React.JSX.Element {
   const row = (
@@ -100,16 +108,34 @@ export function PickerOptionRow({
       aria-checked={checked}
       tabIndex={tabbable ? 0 : -1}
       disabled={disabled}
+      aria-disabled={unavailable || undefined}
       className={cn(
         ROW_CLASS,
+        unavailable && 'opacity-50',
         warning && 'text-status-warning hover:text-status-warning',
         defaulted && 'outline outline-dashed -outline-offset-2 outline-ring'
       )}
       onClick={onSelect}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {detail && <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>}
+      {badge ? (
+        <span className={cn('flex min-w-0 items-center gap-2', detail ? 'shrink-0' : 'flex-1')}>
+          <span className="max-w-32 truncate">{label}</span>
+          {badge}
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      )}
+      {detail && (
+        <span
+          className={cn(
+            'text-xs text-muted-foreground',
+            badge ? 'min-w-0 flex-1 truncate text-right' : 'shrink-0'
+          )}
+        >
+          {detail}
+        </span>
+      )}
       {checked ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
     </button>
   )
@@ -148,8 +174,9 @@ function engineLabel(choice: ComposerEngineChoice): string {
 }
 
 /** Which engine runs the chat: a choice until the first send, then shown and fixed. */
-function EngineSection({ choice }: { choice: ComposerEngineChoice }): React.JSX.Element {
-  const heading = translate('components.chat.composer.engine', 'Engine')
+export function EngineSection({ choice }: { choice: ComposerEngineChoice }): React.JSX.Element {
+  const heading = choice.heading ?? translate('components.chat.composer.engine', 'Engine')
+  const [lookingAt, setLookingAt] = useState<string | null>(null)
   if (choice.locked) {
     return (
       <div
@@ -165,21 +192,42 @@ function EngineSection({ choice }: { choice: ComposerEngineChoice }): React.JSX.
     )
   }
   const choices = choice.engines.map((engine) => ({ value: engine.id }))
+  const shown = choice.engines.find((engine) => engine.id === (lookingAt ?? choice.current))
   return (
     <div data-option="engine" className="pb-1" onKeyDown={moveRadioFocus}>
       <SectionHeading>{heading}</SectionHeading>
       <div role="radiogroup" aria-label={heading}>
-        {choice.engines.map((engine, index) => (
-          <PickerOptionRow
-            key={engine.id}
-            label={engine.label}
-            checked={engine.id === choice.current}
-            tabbable={isTabStop(choices, choice.current, index)}
-            disabled={false}
-            onSelect={() => choice.onPick(engine.id)}
-          />
-        ))}
+        {choice.engines.map((engine, index) => {
+          const { plugin } = engine
+          const summary = plugin?.status
+            ? pluginAgentStatusSummary(plugin.status, plugin.hostLabel)
+            : plugin
+              ? pluginAgentModelsSummary(plugin.models)
+              : null
+          return (
+            <PickerOptionRow
+              key={engine.id}
+              label={engine.label}
+              checked={engine.id === choice.current}
+              tabbable={isTabStop(choices, choice.current, index)}
+              disabled={false}
+              {...(plugin ? { badge: <PluginAgentTag /> } : {})}
+              {...(summary ? { detail: summary } : {})}
+              unavailable={Boolean(plugin?.status)}
+              onSelect={() => {
+                setLookingAt(engine.id)
+                choice.prepare?.(engine.id)
+                if (!plugin?.status) {
+                  choice.onPick(engine.id)
+                }
+              }}
+            />
+          )
+        })}
       </div>
+      {shown?.plugin ? (
+        <PluginAgentPickerDetails agentName={shown.label} plugin={shown.plugin} />
+      ) : null}
     </div>
   )
 }

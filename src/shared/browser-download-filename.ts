@@ -1,16 +1,11 @@
 import { insertBoundedFilenameSuffix } from './bounded-filename-suffix'
 
 const WINDOWS_RESERVED_FILENAME_CHARS = new Set(['<', '>', ':', '"', '|', '?', '*'])
-const WINDOWS_RESERVED_FILENAME =
-  /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu
 
 export const MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS = 1_000
 const COMPRESSED_EXTENSION = /^(?:bz|bz2|gz|lz|lzma|lzo|xz|z|zst)$/i
 
-export function normalizeBrowserDownloadFilename(
-  filename: string,
-  platform: NodeJS.Platform
-): string {
+export function normalizeBrowserDownloadFilename(filename: string): string {
   // Normalize separators first so basename strips paths from any platform.
   const normalizedSeparators = filename.replace(/\\/g, '/')
   const rawBasename = normalizedSeparators.split('/').at(-1)?.trim() ?? ''
@@ -27,9 +22,7 @@ export function normalizeBrowserDownloadFilename(
   if (!safeName || safeName === '.' || safeName === '..') {
     return 'download'
   }
-  return platform === 'win32' && WINDOWS_RESERVED_FILENAME.test(safeName)
-    ? `_${safeName}`
-    : safeName
+  return safeName
 }
 
 export function buildBrowserDownloadCollisionCandidate(filename: string, suffix: number): string {

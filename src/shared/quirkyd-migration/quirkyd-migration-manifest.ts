@@ -24,23 +24,7 @@ export type QuirkydMigrationSshManifestSource = {
   targetLabel: string
 }
 
-/**
- * Local WSL projects on this desktop, moving to the quirkyd that runs inside their distro. Scope is
- * explicit so a destination never infers it from paths, and `generation` orders delta moves.
- */
-export type QuirkydMigrationLocalWslManifestSource = {
-  kind: 'local-wsl'
-  distro: string
-  /** The distro's registry id, when known: a re-registered distro of the same name is another one. */
-  distroGuid?: string
-  scopeRepoIds: string[]
-  scopeFolderWorkspaceIds: string[]
-  generation: number
-}
-
-export type QuirkydMigrationManifestSource =
-  | QuirkydMigrationSshManifestSource
-  | QuirkydMigrationLocalWslManifestSource
+export type QuirkydMigrationManifestSource = QuirkydMigrationSshManifestSource
 
 export type QuirkydMigrationCatalogPayload = {
   repositories: Repo[]

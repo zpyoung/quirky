@@ -74,8 +74,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_reveal_retry',
           title: 'Legacy worker',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })
@@ -192,8 +191,7 @@ describe('QuirkyRuntimeService', () => {
       terminalHandle: 'term_post_reveal',
       title: 'Post-reveal worker',
       cwd: TEST_WORKTREE_PATH,
-      worktreeId: TEST_WORKTREE_ID,
-      wslDistro: null
+      worktreeId: TEST_WORKTREE_ID
     } as const
     const listProcesses = vi
       .fn()
@@ -315,8 +313,7 @@ describe('QuirkyRuntimeService', () => {
       terminalHandle: 'term_post_reveal',
       title: 'Post-reveal worker',
       cwd: TEST_WORKTREE_PATH,
-      worktreeId: TEST_WORKTREE_ID,
-      wslDistro: null
+      worktreeId: TEST_WORKTREE_ID
     } as const
     const replacement = {
       ...exactProcess,
@@ -357,8 +354,7 @@ describe('QuirkyRuntimeService', () => {
       terminalHandle: 'term_post_reveal',
       title: 'Post-reveal worker',
       cwd: TEST_WORKTREE_PATH,
-      worktreeId: TEST_WORKTREE_ID,
-      wslDistro: null
+      worktreeId: TEST_WORKTREE_ID
     } as const
     const replacement = {
       ...exactProcess,
@@ -484,8 +480,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_persistence_failure',
           title: 'Legacy worker',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })

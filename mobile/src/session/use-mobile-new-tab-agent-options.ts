@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
+import { PLUGIN_AGENTS_RUNTIME_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import {
   deleteCachedNewTabAgentInventory,
@@ -13,6 +14,7 @@ import {
   loadMobileNewTabOptions,
   MobileWorkspaceOnOtherRuntimeError
 } from './mobile-new-tab-agent-loader'
+import { useMobileHostAgentFeed } from './use-mobile-host-agent-feed'
 import type { MobileNewTabOption } from './mobile-new-tab-agent-options'
 import type { MobileNewTabAgentLoadState } from './mobile-session-route-types'
 
@@ -41,6 +43,11 @@ export function useMobileNewTabAgentOptions(args: {
   // Why the execution host: servers relayed by one paired desktop can share a workspace id.
   const workspaceKey = composeWorktreeHostIdentity(useWorkspaceExecutionHost(), worktreeId)
   const observedTargetsRef = useRef(new Set<string>())
+  const rosterChanges = useMobileHostAgentFeed(
+    client,
+    hostId,
+    open && hostCapabilities?.includes(PLUGIN_AGENTS_RUNTIME_CAPABILITY) === true
+  )?.rosterChanges
   useEffect(() => {
     if (!open || !client || connState !== 'connected') {
       setLoadState('idle')
@@ -99,6 +106,7 @@ export function useMobileNewTabAgentOptions(args: {
     hostId,
     hostRefusesOtherRuntime,
     open,
+    rosterChanges,
     setLoadState,
     setOptions,
     workspaceKey,

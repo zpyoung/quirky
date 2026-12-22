@@ -12,17 +12,6 @@ describe('splitPathHeadForElision', () => {
     })
   })
 
-  it('supports Windows paths without changing their separators', () => {
-    const path = 'C:\\Users\\me\\projects\\quirky\\src\\renderer\\app.ts'
-    const start = path.indexOf('src')
-
-    expect(splitPathHeadForElision(path, [{ start, end: start + 3 }])).toEqual({
-      head: 'C:\\Users\\me\\projects\\quirky',
-      tail: '\\src\\renderer\\app.ts',
-      tailRanges: [{ start: 1, end: 4 }]
-    })
-  })
-
   it('keeps backslashes inside POSIX segment names', () => {
     expect(splitPathHeadForElision('/tmp/project/src/name\\with\\slashes.ts')).toEqual({
       head: '/tmp/project',

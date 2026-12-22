@@ -52,7 +52,7 @@ test('the same Codex turn keeps writing while the application is closed', async 
   const dir = mkdtempSync(join(tmpdir(), 'quirky-codex-relay-'))
   const command = join(dir, 'codex')
   const fixture = join(process.cwd(), 'tests/e2e/fixtures/structured-codex-relay-stub.cjs')
-  const wrapper = buildShellCommandFromArgv([process.execPath, fixture, dir], 'posix')
+  const wrapper = buildShellCommandFromArgv([process.execPath, fixture, dir])
   writeFileSync(command, `#!/bin/sh\nexec ${wrapper} "$@"\n`, { mode: 0o700 })
   const restart = createRestartSession(testInfo)
   let app: ElectronApplication | undefined

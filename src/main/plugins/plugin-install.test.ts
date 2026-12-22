@@ -501,11 +501,7 @@ describe('removeInstalledPlugin', () => {
     const outside = await tempRoot('quirky-plugin-outside-')
     const marker = join(outside, 'keep.txt')
     await writeFile(marker, 'keep')
-    await symlink(
-      outside,
-      join(pluginsDir, 'quirky-samples.demo'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(outside, join(pluginsDir, 'quirky-samples.demo'), 'dir')
 
     await expect(
       removeInstalledPlugin({

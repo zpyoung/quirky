@@ -58,9 +58,6 @@ async function isRunning(pid: number): Promise<boolean> {
   } catch {
     return false
   }
-  if (process.platform === 'win32') {
-    return true
-  }
   const { stdout } = await runProcess({ program: 'ps', args: ['-o', 'stat=', '-p', String(pid)] })
   const state = stdout.trim()
   return state !== '' && !state.startsWith('Z')

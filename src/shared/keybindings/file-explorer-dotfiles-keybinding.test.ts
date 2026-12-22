@@ -3,8 +3,8 @@ import { findKeybindingConflicts } from './formatting'
 import { keybindingMatchesAction } from './matching'
 
 describe('fileExplorer.toggleDotfiles keybinding invariants', () => {
-  it('has no default conflicts on macOS, Linux, or Windows including main-process interception', () => {
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+  it('has no default conflicts on macOS or Linux including main-process interception', () => {
+    for (const platform of ['darwin', 'linux'] as const) {
       expect(
         findKeybindingConflicts(
           platform,
@@ -15,7 +15,7 @@ describe('fileExplorer.toggleDotfiles keybinding invariants', () => {
     }
   })
 
-  it('matches Cmd+Shift+. on macOS and Ctrl+Shift+. on Linux/Windows across both . and shifted >', () => {
+  it('matches Cmd+Shift+. on macOS and Ctrl+Shift+. on Linux across both . and shifted >', () => {
     expect(
       keybindingMatchesAction(
         'fileExplorer.toggleDotfiles',
@@ -38,7 +38,7 @@ describe('fileExplorer.toggleDotfiles keybinding invariants', () => {
       )
     ).toBe(false)
 
-    for (const platform of ['linux', 'win32'] as const) {
+    for (const platform of ['linux'] as const) {
       expect(
         keybindingMatchesAction(
           'fileExplorer.toggleDotfiles',

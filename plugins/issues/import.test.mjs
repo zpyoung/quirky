@@ -467,7 +467,7 @@ test('a change during backup verification cannot publish an unreadable generatio
 
 test(
   'a replaced source file no longer belongs to the quiesced writer',
-  { skip: process.platform === 'win32' },
+  { skip: false },
   async (t) => {
     const { profile, db, directory, path } = fixture(t)
     db.close()

@@ -88,7 +88,7 @@ async function createRevealedPane() {
   } as unknown as ConnectPanePtySession
 
   bindCaptureTransportOutputCallbacks(session)
-  const rebind = () => session.captureTransportOutputCallbacks(vi.fn(), null)
+  const rebind = () => session.captureTransportOutputCallbacks(vi.fn())
   rebind()
   bindForegroundOutputRefresh(session)
   session.syncHiddenRendererPtyDelivery()

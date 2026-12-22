@@ -10,9 +10,7 @@ const {
   mergePathSegmentsMock,
   resolveCliCommandsMock,
   isCommandOnLocalPathMock,
-  listLocalCommandPathsMock,
-  mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPathMock
+  listLocalCommandPathsMock
 } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   execFileMock: vi.fn(),
@@ -21,15 +19,8 @@ const {
   mergePathSegmentsMock: vi.fn(),
   resolveCliCommandsMock: vi.fn(),
   isCommandOnLocalPathMock: vi.fn(),
-  listLocalCommandPathsMock: vi.fn(),
-  mergePersistedWindowsPathAsyncMock: vi.fn(),
-  mergePersistedWindowsPathMock: vi.fn()
+  listLocalCommandPathsMock: vi.fn()
 }))
-
-const runWslProcessMock = vi.hoisted(() => vi.fn())
-// Why the runner and not child_process: WSL agent detection goes through
-// runWslProcess now, so a child_process mock never sees it.
-vi.mock('../wsl/wsl-runner', () => ({ runWslProcess: runWslProcessMock }))
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -66,12 +57,6 @@ vi.mock('./command-path-resolver', async (importOriginal) => ({
   listLocalCommandPaths: listLocalCommandPathsMock
 }))
 
-vi.mock('../pty/windows-environment-path', () => ({
-  readPersistedWindowsPathSegmentsAsync: async () => [],
-  mergePersistedWindowsPathAsync: mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPath: mergePersistedWindowsPathMock
-}))
-
 import { registerPreflightHandlers } from './preflight'
 import { resetPreflightMocks, type HandlerMap } from './preflight-test-harness'
 
@@ -81,7 +66,6 @@ describe('preflight', () => {
 
   beforeEach(() => {
     vi.mocked(resolveProfileLoadingShell).mockClear()
-    runWslProcessMock.mockReset()
     resetPreflightMocks(
       {
         handleMock,
@@ -90,9 +74,7 @@ describe('preflight', () => {
         mergePathSegmentsMock,
         resolveCliCommandsMock,
         isCommandOnLocalPathMock,
-        listLocalCommandPathsMock,
-        mergePersistedWindowsPathAsyncMock,
-        mergePersistedWindowsPathMock
+        listLocalCommandPathsMock
       },
       handlers
     )

@@ -241,16 +241,16 @@ describe('startWorkspaceCleanupBackgroundRemoval', () => {
 
   it('skips an ancestor after a nested workspace removal fails', async () => {
     const parent = makeCandidate({
-      worktreeId: 'repo-1::C:\\repo\\parent',
+      worktreeId: 'repo-1::/repo/parent',
       displayName: 'parent',
       branch: 'parent',
-      path: 'C:\\repo\\parent'
+      path: '/repo/parent'
     })
     const child = makeCandidate({
-      worktreeId: 'repo-1::C:\\repo\\parent\\child',
+      worktreeId: 'repo-1::/repo/parent/child',
       displayName: 'child',
       branch: 'child',
-      path: 'C:\\repo\\parent\\child'
+      path: '/repo/parent/child'
     })
     const removeCandidates = vi.fn().mockResolvedValueOnce({
       removedIds: [],

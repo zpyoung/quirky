@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionJournalBatch } from '../../../shared/agent-session-wire'
 import { isStructuredAgentSessionStopNote } from './structured-agent-session-command-turn'
+import { withoutAgentDataItems } from './structured-agent-session-agent-data'
 import { findSequenceGap } from '../agent-session-journal/journal-cursor'
 import {
   isJournalStopOrResumeRow,
@@ -77,10 +78,9 @@ export function projectJournalBatch(input: {
       touchedItemIds.add(noteId)
     }
   }
-  const items = [...touchedItemIds]
-    .map((itemId) => live.get(itemId))
-    .filter((item) => item !== undefined)
-    .sort(compareAgentJournalItems)
+  const items = withoutAgentDataItems(
+    [...touchedItemIds].map((itemId) => live.get(itemId)).filter((item) => item !== undefined)
+  ).sort(compareAgentJournalItems)
   return {
     ok: true,
     batch: {

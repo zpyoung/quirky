@@ -10,7 +10,6 @@ export async function prepareAntigravityAccountForLaunch(args: {
   launchAgent?: string
   command?: string
   connectionId?: string | null
-  isWsl?: boolean
   env?: NodeJS.ProcessEnv
   envIsComplete?: boolean
   envToDelete?: readonly string[]
@@ -20,7 +19,7 @@ export async function prepareAntigravityAccountForLaunch(args: {
     args.launchAgent ??
     (args.command ? recognizeAgentProcessFromCommandLine(args.command)?.agent : null)
   // Client snapshots never select accounts for a relay or a client-selected distro.
-  if (agent !== 'antigravity' || args.connectionId || args.isWsl) {
+  if (agent !== 'antigravity' || args.connectionId) {
     return
   }
   const path = getAntigravityAccountVaultPath()

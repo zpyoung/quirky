@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
+import { posix } from 'node:path'
 
 /**
  * A preview grant is the only authority that turns an `quirky-preview://` request
@@ -46,23 +45,10 @@ export type DocPreviewGrant = {
 
 const grantsById = new Map<string, DocPreviewGrant>()
 
-function pathFlavorFor(root: string): typeof posix | typeof win32 {
-  return isWindowsAbsolutePathLike(root) ? win32 : posix
-}
-
 function normalizeRootPath(root: string): string {
-  const flavor = pathFlavorFor(root)
-  const normalized =
-    flavor === win32 ? flavor.normalize(root.replace(/\//g, '\\')) : flavor.normalize(root)
-  // Why: `C:\` is the whole root, and trimming its separator would make win32.join answer the
-  // drive-relative `C:x`, which resolves against the host's cwd instead of inside the grant.
-  if (flavor === win32 && /^[a-zA-Z]:\\$/.test(normalized)) {
-    return normalized
-  }
+  const normalized = posix.normalize(root)
   // Why: a trailing separator would make the containment prefix check accept a sibling directory.
-  return normalized.length > 1 && normalized.endsWith(flavor.sep)
-    ? normalized.slice(0, -1)
-    : normalized
+  return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized
 }
 
 export function mintDocPreviewGrant(params: {
@@ -74,8 +60,7 @@ export function mintDocPreviewGrant(params: {
 }): DocPreviewGrant {
   const requestBase = normalizeRootPath(params.requestBase ?? params.root)
   const root = normalizeRootPath(params.root)
-  const flavor = pathFlavorFor(requestBase)
-  if (!isAtOrInsideRoot(requestBase, root, flavor)) {
+  if (!isAtOrInsideRoot(requestBase, root)) {
     throw new Error('Document preview root is outside its request base')
   }
   const grant: DocPreviewGrant = {
@@ -84,7 +69,7 @@ export function mintDocPreviewGrant(params: {
     requestBase,
     root,
     authorizedRoots: [],
-    entryRelativePath: params.entryRelativePath.replace(/\\/g, '/'),
+    entryRelativePath: params.entryRelativePath,
     browserPageId: params.browserPageId
   }
   grantsById.set(grant.id, grant)
@@ -158,26 +143,17 @@ export function resolveDocPreviewCandidatePath(
   if (segments.length === 0 || hasUnsafeSegment(segments)) {
     return null
   }
-  const flavor = pathFlavorFor(grant.requestBase)
-  const resolved = flavor.normalize(flavor.join(grant.requestBase, ...segments))
-  return isInsideRoot(grant.requestBase, resolved, flavor) ? resolved : null
+  const resolved = posix.normalize(posix.join(grant.requestBase, ...segments))
+  return isInsideRoot(grant.requestBase, resolved) ? resolved : null
 }
 
-function isInsideRoot(
-  root: string,
-  candidate: string,
-  flavor: typeof posix | typeof win32
-): boolean {
-  const rootPrefix = root.endsWith(flavor.sep) ? root : `${root}${flavor.sep}`
+function isInsideRoot(root: string, candidate: string): boolean {
+  const rootPrefix = root.endsWith('/') ? root : `${root}/`
   return candidate.startsWith(rootPrefix)
 }
 
-function isAtOrInsideRoot(
-  root: string,
-  candidate: string,
-  flavor: typeof posix | typeof win32
-): boolean {
-  return candidate === root || isInsideRoot(root, candidate, flavor)
+function isAtOrInsideRoot(root: string, candidate: string): boolean {
+  return candidate === root || isInsideRoot(root, candidate)
 }
 
 function directoryAuthorityRoots(grant: DocPreviewGrant): string[] {
@@ -215,8 +191,7 @@ export function resolveDocPreviewTargetPath(
   if (resolved === resolveEntryAbsolutePath(grant)) {
     return resolved
   }
-  const flavor = pathFlavorFor(grant.requestBase)
-  return directoryAuthorityRoots(grant).some((root) => isInsideRoot(root, resolved, flavor))
+  return directoryAuthorityRoots(grant).some((root) => isInsideRoot(root, resolved))
     ? resolved
     : null
 }
@@ -231,12 +206,11 @@ export function authorizeDocPreviewDirectory(grantId: string, relativePath: stri
   if (!candidate) {
     return false
   }
-  const flavor = pathFlavorFor(grant.requestBase)
-  const directory = normalizeRootPath(flavor.dirname(candidate))
-  if (!isAtOrInsideRoot(grant.requestBase, directory, flavor)) {
+  const directory = normalizeRootPath(posix.dirname(candidate))
+  if (!isAtOrInsideRoot(grant.requestBase, directory)) {
     return false
   }
-  if (!directoryAuthorityRoots(grant).some((root) => isAtOrInsideRoot(root, directory, flavor))) {
+  if (!directoryAuthorityRoots(grant).some((root) => isAtOrInsideRoot(root, directory))) {
     grant.authorizedRoots.push(directory)
     canonicalRootByGrantId.delete(grant.id)
   }
@@ -270,13 +244,12 @@ export async function resolveCanonicalDocPreviewPath(
         ...directoryAuthorityRoots(grant).map((root) => realpath(root))
       ]).then(([boundaryPath, entryPath, ...rootPaths]) => {
         const boundary = normalizeRootPath(boundaryPath)
-        const flavor = pathFlavorFor(boundary)
         return {
           boundary,
           roots: rootPaths
             .map(normalizeRootPath)
-            .filter((root) => isAtOrInsideRoot(boundary, root, flavor)),
-          entry: entryPath !== null && isInsideRoot(boundary, entryPath, flavor) ? entryPath : null
+            .filter((root) => isAtOrInsideRoot(boundary, root)),
+          entry: entryPath !== null && isInsideRoot(boundary, entryPath) ? entryPath : null
         }
       })
       canonicalRootByGrantId.set(grant.id, canonicalRoots)
@@ -285,9 +258,8 @@ export async function resolveCanonicalDocPreviewPath(
       canonicalRoots,
       realpath(absolutePath)
     ])
-    const flavor = pathFlavorFor(boundary)
-    return isInsideRoot(boundary, canonicalPath, flavor) &&
-      (canonicalPath === entry || roots.some((root) => isInsideRoot(root, canonicalPath, flavor)))
+    return isInsideRoot(boundary, canonicalPath) &&
+      (canonicalPath === entry || roots.some((root) => isInsideRoot(root, canonicalPath)))
       ? canonicalPath
       : null
   } catch {
@@ -306,16 +278,11 @@ export function toRuntimeWorktreeRelativePath(
   worktreeRoot: string,
   absolutePath: string
 ): string | null {
-  const flavor = pathFlavorFor(worktreeRoot)
-  const normalizedRoot = normalizeRootPath(worktreeRoot)
-  const relative = flavor.relative(normalizedRoot, absolutePath)
-  if (!relative || relative === '..' || relative.startsWith(`..${flavor.sep}`)) {
+  const relative = posix.relative(normalizeRootPath(worktreeRoot), absolutePath)
+  if (!relative || relative === '..' || relative.startsWith('../')) {
     return null
   }
-  if (flavor === win32 && /^[a-zA-Z]:/.test(relative)) {
-    return null
-  }
-  return relative.replace(/\\/g, '/')
+  return relative
 }
 
 export function toRuntimeWorktreeRelativeDirectoryPath(

@@ -263,32 +263,6 @@ describe('launchAgentBackgroundSession', () => {
     expect(mockCreateTab).toHaveBeenCalledOnce()
   })
 
-  it('launches a local WSL folder through wsl.exe', async () => {
-    const folderPath = '\\\\wsl.localhost\\Ubuntu\\home\\me\\project'
-    state.worktreesByRepo['repo-1'] = []
-    state.folderWorkspaces = [
-      { id: 'fw-wsl', projectGroupId: 'grp-wsl', folderPath, connectionId: null }
-    ]
-    state.projectGroups = [{ id: 'grp-wsl', connectionId: null }]
-    state.getKnownWorktreeById = (worktreeId: string) =>
-      worktreeId === 'folder:fw-wsl' ? { id: worktreeId, path: folderPath } : undefined
-    const { launchAgentBackgroundSession } = await import('./launch-agent-background-session')
-
-    await launchAgentBackgroundSession({
-      agent: 'claude',
-      worktreeId: 'folder:fw-wsl',
-      prompt: 'run the automation'
-    })
-
-    expect(mockSpawn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        cwd: folderPath,
-        shellOverride: 'wsl.exe',
-        command: "claude '--dangerously-skip-permissions' -- 'run the automation'"
-      })
-    )
-  })
-
   it('records effective launch config returned by local PTY spawn', async () => {
     const effectiveLaunchConfig = {
       agentCommand: "claude '--dangerously-skip-permissions'",
@@ -313,45 +287,6 @@ describe('launchAgentBackgroundSession', () => {
       tabId,
       leafId
     })
-  })
-
-  it('uses WSL launch quoting for Windows-path projects forced to WSL', async () => {
-    state.projects = [
-      {
-        id: 'repo-1',
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-      }
-    ]
-    state.repos = [{ id: 'repo-1', connectionId: null, path: 'C:\\Users\\jinwo\\repo' }]
-    state.worktreesByRepo = {
-      'repo-1': [
-        {
-          id: 'wt-1',
-          repoId: 'repo-1',
-          projectId: 'repo-1',
-          path: 'C:\\Users\\jinwo\\repo\\feature',
-          displayName: 'feature'
-        }
-      ]
-    }
-
-    const { launchAgentBackgroundSession } = await import('./launch-agent-background-session')
-
-    await launchAgentBackgroundSession({
-      agent: 'claude',
-      worktreeId: 'wt-1',
-      prompt: "don't use powershell quoting"
-    })
-
-    expect(mockSpawn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        cwd: 'C:\\Users\\jinwo\\repo\\feature',
-        command: `claude '--dangerously-skip-permissions' -- 'don'"'"'t use powershell quoting'`,
-        connectionId: null,
-        worktreeId: 'wt-1',
-        tabId: expect.stringMatching(UUID_RE)
-      })
-    )
   })
 
   it('stamps hidden SSH status from renderer fallback when the kill switch is off', async () => {
@@ -601,43 +536,5 @@ describe('launchAgentBackgroundSession', () => {
       })
     )
     expect(mockPasteDraftWhenAgentReady).not.toHaveBeenCalled()
-  })
-
-  it('uses the configured cmd shell for Windows Hermes background launches', async () => {
-    mockGetAgentLaunchPlatformForRepo.mockReturnValue('win32')
-    Object.assign(state.settings, { terminalWindowsShell: 'cmd.exe' })
-    const { launchAgentBackgroundSession } = await import('./launch-agent-background-session')
-
-    await launchAgentBackgroundSession({
-      agent: 'hermes',
-      worktreeId: 'wt-1',
-      prompt: 'run the automation'
-    })
-
-    expect(mockSpawn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: expect.stringContaining('powershell.exe -NoProfile -EncodedCommand'),
-        env: expect.objectContaining({ QUIRKY_HERMES_STARTUP_QUERY: 'run the automation' })
-      })
-    )
-  })
-
-  it("keeps this client's Git Bash setting off a Windows Quirky server's launch", async () => {
-    mockGetAgentLaunchPlatformForRepo.mockReturnValue('win32')
-    mockHostKind.mockReturnValueOnce('runtime')
-    Object.assign(state.settings, { terminalWindowsShell: 'bash.exe' })
-    const { launchAgentBackgroundSession } = await import('./launch-agent-background-session')
-
-    await launchAgentBackgroundSession({
-      agent: 'hermes',
-      worktreeId: 'wt-1',
-      prompt: 'run the automation'
-    })
-
-    expect(mockSpawn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: expect.stringContaining('powershell.exe -NoProfile -EncodedCommand')
-      })
-    )
   })
 })

@@ -1,29 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { hostedReviewOptionArgs } from '../github/pr-refresh-candidate-policy'
-import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
-import { gitOptionsForWorktree, gitReadOptionsForWorktree } from './git-runtime-options'
+import { gitOptionsForWorktree } from './git-runtime-options'
 
 describe('git admission tier plumbing', () => {
-  it('preserves tiers through both runtime option constructors', () => {
-    expect(
-      gitOptionsForWorktree('/repo', { wslDistro: 'Ubuntu', admissionTier: 'interactive' })
-    ).toEqual({ cwd: '/repo', wslDistro: 'Ubuntu', admissionTier: 'interactive' })
-    expect(
-      gitReadOptionsForWorktree('/repo', { wslDistro: 'Ubuntu', admissionTier: 'background' })
-    ).toEqual({
+  it('preserves tiers through the runtime option constructor', () => {
+    expect(gitOptionsForWorktree('/repo', { admissionTier: 'interactive' })).toEqual({
       cwd: '/repo',
-      wslDistro: 'Ubuntu',
-      admissionTier: 'background',
-      preferWslDirectGit: true
+      admissionTier: 'interactive'
     })
-  })
-
-  it('preserves the hosted-review execution tier beside WSL routing', () => {
-    expect(
-      getHostedReviewLocalGitOptions({
-        localGitExecOptions: { wslDistro: 'Ubuntu', admissionTier: 'interactive' }
-      })
-    ).toEqual({ wslDistro: 'Ubuntu', admissionTier: 'interactive' })
+    expect(gitOptionsForWorktree('/repo', { admissionTier: 'background' })).toEqual({
+      cwd: '/repo',
+      admissionTier: 'background'
+    })
   })
 
   it.each([
@@ -35,7 +23,7 @@ describe('git admission tier plumbing', () => {
   ] as const)('maps PR refresh reason %s to %s admission', (reason, admissionTier) => {
     const [options] = hostedReviewOptionArgs(
       {
-        localGitOptions: { wslDistro: 'Ubuntu' },
+        localGitOptions: {},
         linkedPRNumber: null,
         fallbackPRNumber: null,
         fallbackPRSource: null,
@@ -43,6 +31,6 @@ describe('git admission tier plumbing', () => {
       },
       reason
     )
-    expect(options?.localGitExecOptions).toEqual({ wslDistro: 'Ubuntu', admissionTier })
+    expect(options?.localGitExecOptions).toEqual({ admissionTier })
   })
 })

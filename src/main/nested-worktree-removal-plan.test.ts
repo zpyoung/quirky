@@ -27,19 +27,6 @@ describe('nested worktree removal plan', () => {
     ).toEqual([grandchild, child, parent])
   })
 
-  it('handles Windows separators and case using the executing host home', () => {
-    const windowsParent = worktree('C:\\workspaces\\Parent')
-    const windowsChild = worktree('c:\\workspaces\\parent\\.tmp\\child')
-    expect(
-      getNestedWorktreeRemovalPlan({
-        repoPath: 'C:\\repo',
-        worktreePath: windowsParent.path,
-        home: executionHostRemovalHome('C:\\Users\\developer'),
-        worktrees: [windowsParent, windowsChild]
-      })
-    ).toEqual([windowsChild, windowsParent])
-  })
-
   it.each([
     ['locked child', { ...child, locked: true }, /locked by Git/],
     ['main checkout inside parent', { ...child, isMainWorktree: true }, /protected worktree/]

@@ -54,7 +54,7 @@ export async function closeLocalWatcherForWorktreePath(
 
   const inFlight = watcherLifecycleState.inFlightLocalInstalls.get(rootKey)
   if (inFlight) {
-    // Why: Windows locks watched directories; deletion must cancel an in-flight subscription before Git removes the tree.
+    // Why: deletion must cancel an in-flight subscription before Git removes the tree.
     inFlight.listeners.clear()
     inFlight.cancelled = true
     inFlight.abortController.abort()

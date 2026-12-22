@@ -95,7 +95,7 @@ export function ManagedDataAccountsSection({
       <p className="text-xs text-muted-foreground">
         {translate(
           'accounts.managedData.description',
-          'Add accounts by running this command in a terminal on the Quirky host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
+          'Add accounts by running this command in a terminal on the Quirky host. Selection applies to new explicit agent launches on that host; direct SSH relay launches use their own credentials.'
         )}
       </p>
       <code className="text-xs">{command}</code>

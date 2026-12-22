@@ -1,30 +1,17 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { forwardRef, useContext, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
-import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
-import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
-import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import { isAgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
-import {
-  nativeChatReplyCommand,
-  withNativeChatReply
-} from '../../../../../shared/native-chat-reply'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { NativeChatComposerNotice } from '@/components/native-chat/native-chat-composer-notice'
 import type { NativeChatComposerErrorDetail } from '@/components/native-chat/native-chat-composer-error-detail'
 import type { useStructuredAgentSession } from '@/components/native-chat/use-structured-agent-session'
-import type { StructuredAgentSessionSendInput } from '@/components/native-chat/structured-agent-session-send-slot'
 import { NativeChatPromptSlotNotices } from '@/components/native-chat/NativeChatComposerNotices'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import { readDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
-import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
-import { switchStructuredDraftEngine } from '@/lib/structured-agent-session-draft-launch'
-import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-session-launch-registry'
+import { useChatEngineChoice } from '../composer/use-chat-engine-choice'
 import {
   useHostStructuredAgent,
   useStructuredAgentAcceptsImages
@@ -34,112 +21,41 @@ import {
   structuredAgentSessionHostKey,
   useStructuredAgentSessionHostCapability
 } from '@/runtime/structured-agent-session-host-capability'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { Composer } from '../composer/Composer'
 import { useChatSessionSpokenReplies } from './use-spoken-native-chat-replies'
 import { ChatReplyStrip, type ChatReplyTarget } from '../turn/ChatReply'
-import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
-import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
 import { useBotComposerPermissionLabel } from './use-bot-composer-permission-label'
-import {
-  workflowRequest,
-  composerCommandsFor,
-  type ComposerCommand
-} from '../composer/composer-commands'
+import type { ComposerCommand } from '../composer/composer-commands'
 import { DebateSheet } from '../consult/DebateSheet'
-import { sendConsultRoute } from '../consult/consult-route-send'
 import type { ConsultController } from '../consult/use-consult'
 import type { PeerPickerSource } from '../composer/use-peer-suggestions'
 import type {
-  ComposerEngineChoice,
   ComposerHandle,
-  ComposerMentions,
   ComposerQueueMove,
-  ComposerSubmit,
   ComposerWorkspace
 } from '../composer/composer-types'
-import { skillPicksIn } from '../composer/composer-skill-picks'
-import {
-  isOwnAgent,
-  agentMentionMixedText,
-  agentMentionRoute,
-  possibleAgentMentionHandles,
-  sendComposerAgentMentions,
-  type AgentMentionDraft
-} from '../composer/composer-agent-mentions'
-import { createAgentMentionPingId, sendAgentMention } from '@/runtime/agent-mention-client'
-import { useAgentMentionDirectory } from './use-agent-mention-directory'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
 import {
-  CHAT_MESSAGE_TOO_LARGE,
-  structuredChatPromptFits
-} from '../../../../../shared/rpc-contract/structured-agent-session-message-params'
+  noChatEngineMessage,
+  useChatComposerSubmit,
+  type ChatComposerSubmitInput,
+  type ChatMessageTarget
+} from './use-chat-composer-submit'
 import type { ChatForkActions } from './use-chat-fork'
+import { ChatEngineChoiceContext } from './chat-engine-choice-context'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 
-const NO_ENGINES: readonly string[] = []
-
-/**
- * The engine picker of a chat: open to the engines this workspace's host can run until the first
- * message, then the chat's engine shown and fixed. `noEngine` is a draft with nothing to run on.
- */
-function useChatEngineChoice(args: {
-  sessionId: string
-  agent: AgentType
-  worktreeId: string | undefined
-}): { engineChoice: ComposerEngineChoice; noEngine: boolean; engineUnresolved: boolean } {
-  const { sessionId, agent, worktreeId } = args
-  const draft = useStructuredAgentSessionLaunchDraft(sessionId)
-  const runnable = useAppStore(
-    useShallow((state) =>
-      draft && worktreeId ? listRunnableChatEngines(state, worktreeId) : NO_ENGINES
-    )
-  )
-  // An inventory that has not loaded is not "no engine": the tab's own engine stands until it does.
-  const inventoryKnown = useAppStore((state) =>
-    draft && worktreeId ? readDetectedAgentsForWorktree(state, worktreeId) !== null : true
-  )
-  const settings = useAppStore((state) => state.settings)
-  const listed = draft && inventoryKnown ? runnable : [agent]
-  const current = listed.some((engine) => engine === agent) ? agent : null
-  const replacement =
-    draft && inventoryKnown && current === null && runnable.length > 0
-      ? resolveNewChatEngine({ settings: settings ?? {}, available: runnable }).engine
-      : null
-  useEffect(() => {
-    if (replacement !== null && worktreeId) {
-      switchStructuredDraftEngine({ worktreeId, sessionId, engine: replacement })
-    }
-  }, [replacement, sessionId, worktreeId])
-  const engineChoice: ComposerEngineChoice = {
-    engines: listed.map((id) => ({ id, label: structuredAgentLabel(id) })),
-    current,
-    locked: !draft,
-    onPick: (engine) => {
-      if (worktreeId) {
-        switchStructuredDraftEngine({ worktreeId, sessionId, engine })
-      }
-    }
-  }
-  return {
-    engineChoice,
-    noEngine: draft && inventoryKnown && runnable.length === 0,
-    engineUnresolved: draft && current === null
-  }
-}
-
-function noEngineMessage(): string {
-  return translate(
-    'components.chat.composer.noEngine',
-    'No chat engine is installed here. Install Claude Code or Codex, or turn one on in Settings > Chat engines.'
-  )
-}
-
 /** Why a paired chat's files can't upload yet: its host has not created the chat. */
-function sessionAttachmentNotReadyNotice(agent: AgentType, starting: boolean): string {
-  const label = structuredAgentLabel(agent)
+function sessionAttachmentNotReadyNotice(
+  agent: AgentType,
+  starting: boolean,
+  executionHostId: string
+): string {
+  const label = structuredAgentLabel(agent, executionHostId)
   return starting
     ? translate(
         'components.native-chat.composer.sessionAttachmentsStarting',
@@ -167,12 +83,7 @@ export type ChatSessionComposerProps = {
   /** The queue as shown: the controller's, with steering held while the host may take no turn. */
   queue: StructuredAgentSessionQueuedMessagesController
   /** Sends now, restarts a failed start with the message, or refuses while the chat starts. */
-  sendThroughLaunch: (
-    text: string,
-    withImages: boolean,
-    send: () => boolean | 'queued',
-    onAdmitted?: StructuredAgentSessionSendInput['onAdmitted']
-  ) => boolean | 'queued'
+  sendThroughLaunch: ChatComposerSubmitInput['sendThroughLaunch']
   spokenRepliesInForeground?: boolean
   starting: boolean
   transportEnabled: boolean
@@ -185,11 +96,7 @@ export type ChatSessionComposerProps = {
   onStop: (() => void) | undefined
   notices: readonly NativeChatComposerNotice[]
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void
-  workflow?: {
-    pendingCommand?: string
-    commands: { title: string; slashCommand: string }[]
-    start: (idea: string) => Promise<boolean>
-  }
+  workflow?: ChatComposerSubmitInput['workflow']
   /** The avatar's chat: a send never steers the running turn, the engine never switches, no model
    *  or permission picker shows, and each message carries the prefix taken at send time. */
   avatar?: { takeMessagePrefix: () => string | null }
@@ -199,15 +106,16 @@ export type ChatSessionComposerProps = {
   reply?: ChatReplyTarget
   dismissReply?: (target: ChatReplyTarget) => void
   revealReply?: (itemId: string) => void
+  /** Stands in the empty box, in place of the composer's own line. */
+  placeholder?: string
 }
 
-/**
- * The chat's composer wired to its session: sends and queue from the controller, the `/` list from
- * what the session reports, plan mode where the agent declares it, and the notices a refused send
- * or a held host leaves above the card.
- */
-export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionComposerProps>(
-  function ChatSessionComposer(props, ref) {
+type ComposerBodyProps = ChatSessionComposerProps & {
+  engine: ReturnType<typeof useChatEngineChoice>
+}
+
+const ComposerBody = forwardRef<ComposerHandle, ComposerBodyProps>(
+  function ChatSessionComposerBody(props, ref) {
     const {
       controller,
       sessionId,
@@ -234,8 +142,11 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       fork,
       reply,
       dismissReply,
-      revealReply
+      revealReply,
+      placeholder,
+      engine
     } = props
+    const executionHostId = executionHostIdForStructuredTarget(target)
     const spokenReplies = useChatSessionSpokenReplies({
       enabled: spokenRepliesInForeground === true && !avatar && !controller.stopPressed,
       scope: structuredAgentSessionHostKey(target),
@@ -262,50 +173,37 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       target,
       AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY
     )
-    const [picked, setPicked] = useState<{
-      sessionId: string
-      agent: string
-      options?: Record<string, string>
-    } | null>(null)
+    const [picked, setPicked] = useState<ChatMessageTarget | null>(null)
     const messageTarget = picked?.sessionId === sessionId && avatar === undefined ? picked : null
-    const { engineChoice, noEngine, engineUnresolved } = useChatEngineChoice({
-      sessionId,
-      agent,
-      worktreeId
-    })
+    const { engineChoice, noEngine, engineUnresolved } = engine
     const hostAgent = useHostStructuredAgent(target, agent)
     const acceptsImages = useStructuredAgentAcceptsImages(target, agent, controller.acceptsImages)
     const planModeAvailable = hostAgent?.capabilities.planMode === true
     const runtimeEnvironmentId = target.kind === 'local' ? null : (target.environmentId ?? null)
     const fixedPermissionLabel = useBotComposerPermissionLabel(worktreeId, runtimeEnvironmentId)
 
-    const hostServesWorkflow = useStructuredAgentSessionHostCapability(
+    const { onSubmit, commands, mentions } = useChatComposerSubmit({
+      controller,
+      sessionId,
       target,
-      CHAT_WORKFLOW_CAPABILITY
-    )
-    const hostSharesSkills = useStructuredAgentSessionHostCapability(
-      target,
-      AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY
-    )
+      noEngine,
+      engineUnresolved,
+      sendBlockedReason,
+      sendThroughLaunch,
+      transportEnabled,
+      working,
+      onError,
+      workflow,
+      consult,
+      avatar,
+      reply,
+      dismissReply,
+      messageTarget,
+      canPickMessageAgent,
+      onMessageTargetSent: (sent) => setPicked((current) => (current === sent ? null : current)),
+      trackDictated: spokenReplies.track
+    })
     const consultServed = consult?.served === true
-    const commands = useMemo(
-      () =>
-        composerCommandsFor({
-          conversationCommands: controller.conversationCommands,
-          sessionCommands: controller.sessionCommands,
-          workflows: hostServesWorkflow ? workflow?.commands : undefined,
-          sharedSkills: hostSharesSkills,
-          consult: consultServed
-        }),
-      [
-        consultServed,
-        controller.conversationCommands,
-        controller.sessionCommands,
-        hostServesWorkflow,
-        workflow?.commands,
-        hostSharesSkills
-      ]
-    )
     const peerSource = useMemo<PeerPickerSource | undefined>(
       () => (consultServed ? { target, sessionId } : undefined),
       [consultServed, sessionId, target]
@@ -315,36 +213,6 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
       [controller.optionSurface, controller.setStructuredOption]
     )
-    const directory = useAgentMentionDirectory(target, sessionId)
-    const mentionPingIds = useRef(new Map<string, string>())
-    const { refresh: refreshMentions } = directory
-    const mentions = useMemo<ComposerMentions | undefined>(
-      () =>
-        directory.supported
-          ? {
-              agents: directory.agents.filter((entry) => !isOwnAgent(entry, sessionId)),
-              refresh: () => void refreshMentions()
-            }
-          : undefined,
-      [directory.agents, directory.supported, refreshMentions, sessionId]
-    )
-    const savedPeers = useAppStore((state) => state.settings?.consultPeers)
-    const savedPeerNames = useMemo(
-      () => new Set(normalizeSavedPeers(savedPeers).map((peer) => peer.name)),
-      [savedPeers]
-    )
-    const pingAgents = async (addressed: AgentMentionDraft): Promise<boolean> => {
-      const outcome = await sendComposerAgentMentions({
-        mentions: addressed,
-        fromSessionId: sessionId,
-        pingIds: mentionPingIds.current,
-        createPingId: createAgentMentionPingId,
-        send: (request) => sendAgentMention(target, request)
-      })
-      onError(outcome.ok ? null : outcome.message)
-      return outcome.ok
-    }
-
     const queueMove = useMemo<ComposerQueueMove>(
       () => ({ target, sessionId, fence: controller.fence }),
       [controller.fence, sessionId, target]
@@ -363,12 +231,17 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
             ? {}
             : {
                 sessionPending: true,
-                sessionPendingNotice: sessionAttachmentNotReadyNotice(agent, starting)
+                sessionPendingNotice: sessionAttachmentNotReadyNotice(
+                  agent,
+                  starting,
+                  executionHostId
+                )
               })
         }
       }),
       [
         agent,
+        executionHostId,
         paneKey,
         runtimeEnvironmentId,
         sessionId,
@@ -379,131 +252,6 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       ]
     )
 
-    const sendToChat: ComposerSubmit = (text, attachments, options) => {
-      if (sendBlockedReason !== null) {
-        onError(sendBlockedReason)
-        return false
-      }
-      onError(null)
-      const onAdmitted = options?.dictated ? spokenReplies.track : undefined
-      const idea =
-        workflow && hostServesWorkflow && attachments.length === 0
-          ? workflowRequest(text, workflow.commands, workflow.pendingCommand)
-          : null
-      if (workflow && idea !== null) {
-        return workflow.start(idea)
-      }
-      const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null
-      if (consult && route) {
-        return sendConsultRoute({
-          route,
-          text,
-          images: attachments.map((attachment) => ({
-            type: 'image-ref' as const,
-            path: attachment.path
-          })),
-          actions: consult.actions,
-          onError
-        })
-      }
-      if (messageTarget) {
-        if (!canPickMessageAgent) {
-          onError(
-            translate(
-              'components.chat.composer.harnessPickUpdate',
-              'Update the host to pick an agent for the next message.'
-            )
-          )
-          return false
-        }
-        // The launch fallback cannot carry a per-message agent.
-        return (
-          transportEnabled &&
-          controller.send(text, attachments, {
-            queuedAgent: messageTarget.agent,
-            ...(messageTarget.options ? { options: messageTarget.options } : {}),
-            ...(onAdmitted ? { onAdmitted } : {}),
-            onSettled: (outcome) => {
-              if (outcome === 'recorded') {
-                setPicked((current) => (current === messageTarget ? null : current))
-              }
-            }
-          })
-        )
-      }
-      const steer = avatar === undefined && working && options?.intent === 'steer'
-      const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
-      const command = reply ? nativeChatReplyCommand(text) : undefined
-      const quoted =
-        reply && (command === undefined || !commands.some((entry) => entry.name === command))
-          ? reply
-          : null
-      const message = quoted ? withNativeChatReply(text, quoted) : text
-      const prefix = avatar?.takeMessagePrefix() ?? null
-      const outgoing = prefix === null ? message : `${prefix}\n${message}`
-      if (
-        !structuredChatPromptFits([
-          ...(outgoing.trim() ? [{ type: 'text', text: outgoing.trimEnd() }] : []),
-          ...attachments.map(({ path }) => ({ type: 'image-ref', path }))
-        ])
-      ) {
-        onError(CHAT_MESSAGE_TOO_LARGE)
-        return false
-      }
-      const result = sendThroughLaunch(
-        outgoing,
-        attachments.length > 0,
-        () =>
-          steer || skills.length > 0 || onAdmitted
-            ? controller.send(outgoing, attachments, {
-                ...(steer ? { steer: true } : {}),
-                ...(skills.length ? { skills } : {}),
-                ...(onAdmitted ? { onAdmitted } : {})
-              })
-            : controller.send(outgoing, attachments),
-        onAdmitted
-      )
-      if (quoted && result !== false) {
-        dismissReply?.(quoted)
-      }
-      return result
-    }
-    const onSubmit: ComposerSubmit = (text, attachments, options) => {
-      if (noEngine) {
-        onError(noEngineMessage())
-        return false
-      }
-      if (engineUnresolved) {
-        return false
-      }
-      if (!directory.supported || possibleAgentMentionHandles(text, savedPeerNames).length === 0) {
-        return sendToChat(text, attachments, options)
-      }
-      return refreshMentions().then((listed) => {
-        const route = agentMentionRoute(
-          text,
-          new Set(listed.map((entry) => entry.handle)),
-          savedPeerNames
-        )
-        if (route === null) {
-          return sendToChat(text, attachments, options)
-        }
-        if (route.kind === 'mixed') {
-          onError(agentMentionMixedText())
-          return false
-        }
-        if (attachments.length > 0) {
-          onError(
-            translate(
-              'components.chat.composer.mentionTextOnly',
-              'A ping carries text only. Remove the attachments to send it.'
-            )
-          )
-          return false
-        }
-        return pingAgents(route.mentions)
-      })
-    }
     const onRunCommand = (command: ComposerCommand): void => {
       if (!isAgentSessionConversationCommand(command.name)) {
         return
@@ -522,7 +270,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
             key: 'no-engine',
             kind: 'host' as const,
             tone: 'warning' as const,
-            text: noEngineMessage()
+            text: noChatEngineMessage()
           },
           ...notices
         ]
@@ -545,7 +293,10 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           <div className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center justify-between gap-2 px-3 text-xs text-chat-foreground-faint sm:px-4">
             <span>
               {translate('components.chat.composer.harnessNextMessage', 'Next message: {{agent}}', {
-                agent: [structuredAgentLabel(messageTarget.agent), messageTarget.options?.model]
+                agent: [
+                  structuredAgentLabel(messageTarget.agent, executionHostId),
+                  messageTarget.options?.model
+                ]
                   .filter(Boolean)
                   .join(' · ')
               })}
@@ -594,7 +345,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           queueMove={queueMove}
           workspace={workspace}
           {...(mentions ? { mentions } : {})}
-          agentLabel={structuredAgentLabel(agent)}
+          agentLabel={structuredAgentLabel(agent, executionHostId)}
           {...(avatar === undefined
             ? {}
             : {
@@ -603,6 +354,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
                   'Message the avatar…'
                 )
               })}
+          {...(placeholder === undefined ? {} : { idlePlaceholder: placeholder })}
           {...(harness && engineChoice.locked && avatar === undefined
             ? {
                 harness:
@@ -629,6 +381,30 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         ) : null}
         {confirm ? <SwitchConfirmDialog {...confirm} /> : null}
       </>
+    )
+  }
+)
+
+const ComposerWithOwnEngine = forwardRef<ComposerHandle, ChatSessionComposerProps>(
+  function ChatSessionComposerWithOwnEngine(props, ref) {
+    const { sessionId, agent, target, worktreeId, isVisible = true } = props
+    const engine = useChatEngineChoice({ sessionId, agent, target, worktreeId, isVisible })
+    return <ComposerBody {...props} engine={engine} ref={ref} />
+  }
+)
+
+/**
+ * The chat's composer wired to its session: sends and queue from the controller, the `/` list from
+ * what the session reports, plan mode where the agent declares it, and the notices a refused send
+ * or a held host leaves above the card.
+ */
+export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionComposerProps>(
+  function ChatSessionComposer(props, ref) {
+    const shared = useContext(ChatEngineChoiceContext)
+    return shared ? (
+      <ComposerBody {...props} engine={shared} ref={ref} />
+    ) : (
+      <ComposerWithOwnEngine {...props} ref={ref} />
     )
   }
 )

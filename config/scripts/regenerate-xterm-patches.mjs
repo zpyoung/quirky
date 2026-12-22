@@ -160,17 +160,12 @@ export function updateLockfilePatchHash(lockfileText, packageKey, hash) {
     )
 }
 
-// npm ships as `npm.cmd` on Windows, and execFile applies no PATHEXT and refuses
-// a `.cmd` target without a shell (CVE-2024-27980). git and tar are real .exe.
-const WINDOWS_SHIM_COMMANDS = new Set(['npm', 'npx', 'pnpm', 'yarn'])
-
 function run(command, args, options = {}) {
-  const shim = process.platform === 'win32' && WINDOWS_SHIM_COMMANDS.has(command)
-  return execFileSync(shim ? `${command}.cmd` : command, args, {
+  return execFileSync(command, args, {
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'inherit'],
-    shell: shim,
+    shell: false,
     ...options
   })
 }

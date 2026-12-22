@@ -42,9 +42,9 @@ describe('host descriptor store', () => {
       renderer = create(createElement(Row, { hostId: 'host-1' }))
     })
     await act(async () => {
-      recordHostDescriptor('host-1', { machineName: 'Old', platform: 'win32' })
+      recordHostDescriptor('host-1', { machineName: 'Old', platform: 'linux' })
     })
-    expect(seen['host-1']?.at(-1)).toEqual({ machineName: 'Old', platform: 'win32' })
+    expect(seen['host-1']?.at(-1)).toEqual({ machineName: 'Old', platform: 'linux' })
 
     await act(async () => {
       recordHostDescriptor('host-1', { machineName: null, platform: null })

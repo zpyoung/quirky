@@ -100,37 +100,6 @@ describe('repairing configs broken by #22592', () => {
     expect(repaired).toBe(['["projects"."/repo-c"]', '"trust_level" = "trusted"', ''].join('\r\n'))
   })
 
-  it('repairs Windows-path tables that decode to the same key', () => {
-    const broken = [
-      "['projects'.'C:\\Users\\me\\repo']",
-      "trust_level = 'trusted'",
-      '',
-      '[projects."C:\\\\Users\\\\me\\\\repo"]',
-      'trust_level = "trusted"',
-      ''
-    ].join('\n')
-
-    const repaired = repairQuirkyDuplicateTrustTables(broken)
-
-    expect(repaired).toBe(
-      ["['projects'.'C:\\Users\\me\\repo']", "trust_level = 'trusted'", ''].join('\n')
-    )
-  })
-
-  it('keeps Windows slash variants, which are distinct TOML keys', () => {
-    const config = [
-      "['projects'.'C:\\Users\\me\\slashes']",
-      'trust_level = "trusted"',
-      '',
-      '[projects."C:/Users/me/slashes"]',
-      'trust_level = "trusted"',
-      ''
-    ].join('\n')
-
-    expect(repairQuirkyDuplicateTrustTables(config)).toBe(config)
-    expect(warn).not.toHaveBeenCalled()
-  })
-
   it('leaves a user-authored duplicate alone and logs it once', () => {
     const broken = [
       '["projects"."/repo-d"]',

@@ -17,11 +17,10 @@ const plan: LocalPtyLaunchPlan = {
   startupAgentRecognition: null,
   defaultCwd: '',
   cwd: '',
-  shellPath: process.platform === 'win32' ? 'cmd.exe' : '/bin/sh',
+  shellPath: '/bin/sh',
   shellArgs: [],
   effectiveCwd: '',
   validationCwd: '',
-  startupCommandDeliveredInShellArgs: false,
   shellReadyLaunch: null,
   getFallbackShellReadyConfig: undefined,
   primaryPreLaunchEnv: {}
@@ -311,24 +310,6 @@ describe('execution-host OpenCode launch preparation', () => {
         isFreshLaunch: true
       })
     ).toEqual({ QUIRKY_OPENCODE_PLUGIN_API: 'v2' })
-  })
-
-  it('forwards WSL plugin selection through WSLENV after a guest probe', async () => {
-    probe.mockResolvedValue(getOpenCodeCliCapabilities('1.1.23'))
-    const env = { KEEP: '1' }
-    const result = await prepare({
-      command: 'opencode',
-      agent: 'opencode',
-      env,
-      envToDelete: [],
-      isFreshLaunch: true,
-      wsl: { distro: 'Ubuntu' }
-    })
-    expect(result).toMatchObject({
-      QUIRKY_OPENCODE_PLUGIN_API: 'v1',
-      WSLENV: 'QUIRKY_OPENCODE_PLUGIN_API'
-    })
-    expect(probe).toHaveBeenCalledWith(expect.objectContaining({ wsl: { distro: 'Ubuntu' } }))
   })
 
   it.each([{ connectionId: 'remote', isFreshLaunch: true }, { isFreshLaunch: false }])(

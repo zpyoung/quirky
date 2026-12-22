@@ -10,7 +10,6 @@ import {
   readWorkspaceFileDragSource
 } from '@/lib/workspace-file-drag'
 import { captureTerminalDropTarget } from './terminal-drop-target'
-import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { resolveInternalTerminalDropPane } from './terminal-drop-pane-resolution'
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
@@ -105,7 +104,7 @@ export async function handleInternalTerminalFileDrop({
   const connectionId = getConnectionId(worktreeId)
   if (!runtimeEnvironmentId && connectionId === undefined) {
     // Why: unresolved connection metadata means we cannot know whether these
-    // worktree-owned paths belong to a local, WSL, or SSH terminal.
+    // worktree-owned paths belong to a local or SSH terminal.
     toast.error(
       translate(
         'auto.components.terminal.pane.terminal.drop.handler.0c77693641',
@@ -114,18 +113,12 @@ export async function handleInternalTerminalFileDrop({
     )
     return { status: 'ignored', reason: 'worktree-unavailable' }
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: runtimeEnvironmentId,
-    worktreePath,
-    connectionId
-  })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: dropTargetSnapshot,
     manager,
     paneTransports,
-    paths,
-    targetShell
+    paths
   })
   showTerminalDropWriteFailure(writeResult.failureReason)
   if (writeResult.sentAnyPath) {

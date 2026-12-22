@@ -11,7 +11,6 @@ import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-up
 import { getUpstreamStatus } from '../../../git/upstream'
 import { validateGitPushTarget } from '../../../git/push-target-validation'
 import { resolveRegisteredWorktreePath } from '../../registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../local-worktree-runtime-options'
 import { validateGitForkSyncExpectedUpstream } from '../../../../shared/git-fork-sync'
 import { ipcGitWorktreeTarget, materializeWorktreePushTargetRemote } from '../../worktree-remote'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -29,12 +28,7 @@ export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext)
     ): Promise<GitUpstreamStatus> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      return getUpstreamStatus(worktreePath, args.pushTarget, gitOptions)
+      return getUpstreamStatus(worktreePath, args.pushTarget)
     }
   )
 
@@ -51,29 +45,21 @@ export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext)
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       const materializedPushTarget = args.pushTarget
         ? await materializeWorktreePushTargetRemote(
             worktreePath,
             args.pushTarget,
             store,
             undefined,
-            gitOptions,
             ipcGitWorktreeTarget(args)
           )
         : undefined
       if (materializedPushTarget) {
         await validateGitPushTarget(worktreePath, materializedPushTarget, {
-          ...gitOptions,
           admissionTier: 'interactive'
         })
       }
       await gitFetch(worktreePath, materializedPushTarget, {
-        ...gitOptions,
         admissionTier: 'interactive'
       })
     }
@@ -94,13 +80,7 @@ export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext)
       })
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       const syncGitOptions = {
-        ...gitOptions,
         admissionTier: 'interactive' as const
       }
       return gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {

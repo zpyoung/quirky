@@ -49,8 +49,7 @@ export function useTerminalKeyboardShortcuts({
     }
 
     const isMac = navigator.userAgent.includes('Mac')
-    const isWindows = navigator.userAgent.includes('Windows')
-    const shortcutPlatform: KeybindingPlatform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
+    const shortcutPlatform: KeybindingPlatform = isMac ? 'darwin' : 'linux'
 
     // Why: kitty Option-chord encoding resolves base keys through the async
     // KeyboardLayoutMap; prefetch so the map is cached before the first chord.
@@ -65,7 +64,6 @@ export function useTerminalKeyboardShortcuts({
       tabId,
       worktreeId,
       isMac,
-      isWindows,
       shortcutPlatform,
       keyboardScopeRef,
       managerRef,
@@ -78,14 +76,8 @@ export function useTerminalKeyboardShortcuts({
       keybindings,
       terminalShortcutPolicy
     })
-    const {
-      optionKittyReleases,
-      deferredNewlineSender,
-      deferredChordSender,
-      modifiedEnterChordOwner,
-      observedEnterKeydownTimeStamps,
-      onModifierDown
-    } = runtime
+    const { optionKeyLocations, optionKittyReleases, deferredNewlineSender, deferredChordSender } =
+      runtime
 
     const eventHandlers = createTerminalKeyboardEventHandlers({
       tabId,
@@ -118,7 +110,6 @@ export function useTerminalKeyboardShortcuts({
       terminalShortcutPolicy,
       ...runtime,
       isMac,
-      isWindows,
       shortcutPlatform,
       getKeyboardSplitTelemetrySource: () =>
         useAppStore.getState().activeContextualTourId === 'workspace-agent-sessions'
@@ -133,7 +124,7 @@ export function useTerminalKeyboardShortcuts({
       onNativeOnlyBlur
     } = eventHandlers
 
-    window.addEventListener('keydown', onModifierDown, { capture: true })
+    window.addEventListener('keydown', optionKeyLocations.keyDown, { capture: true })
     window.addEventListener('keyup', onKeyUp, { capture: true })
     window.addEventListener('keydown', onKeyDown, { capture: true })
     window.addEventListener('keypress', onNativeOnlyShortcutCompanion, { capture: true })
@@ -142,11 +133,9 @@ export function useTerminalKeyboardShortcuts({
     window.addEventListener('blur', onNativeOnlyBlur)
     return () => {
       optionKittyReleases.clear()
-      modifiedEnterChordOwner.clear()
       deferredNewlineSender.clearRedispatchedEnters()
       deferredChordSender.cancelPending()
-      observedEnterKeydownTimeStamps.clear()
-      window.removeEventListener('keydown', onModifierDown, { capture: true })
+      window.removeEventListener('keydown', optionKeyLocations.keyDown, { capture: true })
       window.removeEventListener('keyup', onKeyUp, { capture: true })
       window.removeEventListener('keydown', onKeyDown, { capture: true })
       window.removeEventListener('keypress', onNativeOnlyShortcutCompanion, { capture: true })

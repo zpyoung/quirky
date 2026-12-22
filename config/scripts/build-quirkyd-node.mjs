@@ -22,7 +22,7 @@ const root = resolve(import.meta.dirname, '../..')
 export function packagedNodeRuntimePath(outputDir, target) {
   return join(
     outputDir,
-    ...quirkydNodeRuntimeRelativePath(target, NODE_RUNTIME_ASSETS[target].executableSha256)
+    ...quirkydNodeRuntimeRelativePath(NODE_RUNTIME_ASSETS[target].executableSha256)
   )
 }
 
@@ -34,9 +34,7 @@ async function placeRuntime(outputDir, target) {
     rmSync(destination, { force: true })
     copyFileSync(source, destination)
   }
-  if (!target.startsWith('win32-')) {
-    chmodSync(destination, 0o755)
-  }
+  chmodSync(destination, 0o755)
   const version = runProcessSync({ program: destination, args: ['--version'] })
   if (version.code !== 0 || version.stdout.trim() !== `v${NODE_RUNTIME_PIN.version}`) {
     throw new Error(

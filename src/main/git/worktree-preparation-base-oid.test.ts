@@ -16,9 +16,6 @@ vi.mock('./worktree-base-refresh', async (importOriginal) => ({
   getLocalBaseRefUpdateSuggestionForWorktreeCreate: vi.fn()
 }))
 vi.mock('./status', () => ({ runWithGitReadCacheInvalidation: (run: () => unknown) => run() }))
-vi.mock('./wsl-linked-worktree-git-routing', () => ({
-  invalidateWslLinkedWorktreeGitRouting: vi.fn()
-}))
 
 import { finalizePreparedWorktree } from './worktree-create-preparation'
 
@@ -34,29 +31,6 @@ beforeEach(() => {
           : refreshedOid
         : ''
   }))
-})
-
-it('reuses the current base-resolution oid and preserves WSL routing', async () => {
-  await finalizePreparedWorktree(
-    '/repo',
-    '/prepared',
-    '/final',
-    'feature',
-    'main',
-    false,
-    { wslDistro: 'Ubuntu', timeout: 8000 },
-    'owner'
-  )
-  const revisions = gitExec.mock.calls.filter(([args]) => args[0] === 'rev-parse')
-  expect(revisions.map(([args]) => args)).toEqual([
-    ['rev-parse', '--verify', '--quiet', 'refs/heads/main^{commit}'],
-    ['rev-parse', '--verify', 'HEAD']
-  ])
-  expect(gitExec.mock.calls.find(([args]) => args.includes('checkout'))?.[0]).toContain(originalOid)
-  expect(gitExec.mock.calls.some(([args]) => args.includes('reset'))).toBe(false)
-  for (const [, options] of gitExec.mock.calls) {
-    expect(options).toMatchObject({ wslDistro: 'Ubuntu', timeout: 8000 })
-  }
 })
 
 it.each([

@@ -8,7 +8,7 @@ import {
 } from '../github/gh-account-binding-inventory'
 import { getRateLimit } from '../github/rate-limit'
 import type { Store } from '../persistence'
-import { assertRegisteredGitHubRepo, getGitHubLocalGitOptionArgs } from './github-repo-routing'
+import { assertRegisteredGitHubRepo } from './github-repo-routing'
 
 export function registerGitHubAccountHandlers(store: Store): void {
   ipcMain.handle('gh:viewer', () => getAuthenticatedViewer())
@@ -25,9 +25,8 @@ export function registerGitHubAccountHandlers(store: Store): void {
     'gh:listBindableAccounts',
     async (_event, args: { repoPath: string; repoId?: string; refreshCapability?: boolean }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0] ?? {}
-      const requiredHost = await resolveGhAccountRequiredHost(repo, localGitOptions)
-      return listGhAccountBindingInventory(localGitOptions, {
+      const requiredHost = await resolveGhAccountRequiredHost(repo)
+      return listGhAccountBindingInventory({
         refreshCapability: args.refreshCapability === true,
         ...(requiredHost ? { requiredHost } : {})
       })
@@ -38,11 +37,9 @@ export function registerGitHubAccountHandlers(store: Store): void {
     'gh:validateAccountBinding',
     async (_event, args: { repoPath: string; repoId?: string; host: string; user: string }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0] ?? {}
-      const requiredHost = await resolveGhAccountRequiredHost(repo, localGitOptions)
+      const requiredHost = await resolveGhAccountRequiredHost(repo)
       return validateGhAccountBinding(
         { host: args.host, user: args.user },
-        localGitOptions,
         requiredHost ? { requiredHost } : {}
       )
     }

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 vi.mock('electron', () => ({
@@ -44,7 +43,7 @@ describe('codexDaemonSocketPathExceedsLimit', () => {
   })
 
   it('flags the reported per-account macOS home', () => {
-    expect(codexDaemonSocketPath(MAC_MANAGED_HOME, 'darwin')).toBe(
+    expect(codexDaemonSocketPath(MAC_MANAGED_HOME)).toBe(
       `${MAC_MANAGED_HOME}/app-server-control/app-server-control.sock`
     )
     expect(codexDaemonSocketPathExceedsLimit(MAC_MANAGED_HOME, 'darwin')).toBe(true)
@@ -54,22 +53,6 @@ describe('codexDaemonSocketPathExceedsLimit', () => {
     const home = `/${'é'.repeat(30)}`
     expect(home.length).toBe(31)
     expect(codexDaemonSocketPathExceedsLimit(home, 'darwin')).toBe(true)
-  })
-
-  it('measures WSL homes by their Linux path and limit', () => {
-    const shortWsl = '\\\\wsl.localhost\\Ubuntu\\home\\u\\.codex-quirky'
-    expect(codexDaemonSocketPath(shortWsl, 'win32')).toBe(
-      '/home/u/.codex-quirky/app-server-control/app-server-control.sock'
-    )
-    expect(codexDaemonSocketPathExceedsLimit(shortWsl, 'win32')).toBe(false)
-    const managedWsl = `\\\\wsl.localhost\\Ubuntu\\home\\u\\.local\\share\\quirky\\codex-accounts\\${UUID}\\home`
-    expect(codexDaemonSocketPathExceedsLimit(managedWsl, 'win32')).toBe(true)
-  })
-
-  it('flags the Windows managed home against the 108-byte uds_windows limit', () => {
-    const home = `C:\\Users\\neil\\AppData\\Roaming\\quirky\\codex-accounts\\${UUID}\\home`
-    expect(codexDaemonSocketPathExceedsLimit(home, 'win32')).toBe(true)
-    expect(codexDaemonSocketPathExceedsLimit('C:\\Users\\neil\\.codex', 'win32')).toBe(false)
   })
 })
 
@@ -142,7 +125,7 @@ describe('syncSystemConfigIntoManagedCodexHome daemon guard', () => {
 
   beforeEach(() => {
     // Why: /tmp keeps the short home under every sun_path limit on POSIX hosts.
-    root = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'cx-'))
+    root = mkdtempSync(join('/tmp', 'cx-'))
     systemHomePath = join(root, 's')
     mkdirSync(systemHomePath)
   })

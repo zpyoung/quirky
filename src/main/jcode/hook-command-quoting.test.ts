@@ -52,8 +52,7 @@ function tokenizeLikeJcode(raw: string): string[] {
 
 describe('jcode managed hook command quoting', () => {
   const paths = [
-    'C:\\Users\\me\\.quirky\\agent-hooks\\jcode-hook.cmd',
-    'C:\\Users\\First Last\\.quirky\\agent-hooks\\jcode-hook.cmd',
+    '/home/me/back\\slash/.quirky/agent-hooks/jcode-hook.sh',
     '/home/me/.quirky/agent-hooks/jcode-hook.sh',
     '/Users/First Last/.quirky/agent-hooks/jcode-hook.sh',
     "/Users/o'brien/.quirky/agent-hooks/jcode-hook.sh",
@@ -65,14 +64,13 @@ describe('jcode managed hook command quoting', () => {
   })
 
   it('is what a bare path fails to do, which is why the quoting exists', () => {
-    // Regression anchor: the unquoted Windows path loses every separator, so jcode
-    // execs `C:Usersme.quirkyagent-hooksjcode-hook.cmd` and no hook ever fires.
-    expect(tokenizeLikeJcode('C:\\Users\\me\\.quirky\\agent-hooks\\jcode-hook.cmd')).toEqual([
-      'C:Usersme.quirkyagent-hooksjcode-hook.cmd'
+    expect(tokenizeLikeJcode('/home/First Last/back\\slash/jcode-hook.sh')).toEqual([
+      '/home/First',
+      'Last/backslash/jcode-hook.sh'
     ])
   })
 
-  it('still recognizes its own managed entry on either separator', () => {
+  it('still recognizes its own managed entry', () => {
     for (const scriptPath of paths) {
       expect(isJcodeManagedCommand(getJcodeManagedCommand(scriptPath))).toBe(true)
     }

@@ -11,29 +11,27 @@ describe('isCodexRestartEligiblePane', () => {
     ).toBe(true)
   })
 
-  it('accepts the shipped Codex binary name and the Windows .exe suffix', () => {
-    for (const foregroundProcess of ['codex-aarch64-ap', 'codex.exe']) {
-      expect(
-        isCodexRestartEligiblePane({
-          inspection: { foregroundProcess, hasChildProcesses: false },
-          launchAgent: undefined
-        })
-      ).toBe(true)
-    }
+  it('accepts the shipped Codex binary name', () => {
+    expect(
+      isCodexRestartEligiblePane({
+        inspection: { foregroundProcess: 'codex-aarch64-ap', hasChildProcesses: false },
+        launchAgent: undefined
+      })
+    ).toBe(true)
   })
 
   it('accepts a launcher-started Codex pane whose deepest process is a subagent', () => {
-    // Windows reports pwsh -> node -> codex.exe -> claude.exe as "claude".
+    // A pwsh -> node -> codex -> claude tree is reported as "claude".
     expect(
       isCodexRestartEligiblePane({
-        inspection: { foregroundProcess: 'claude.exe', hasChildProcesses: true },
+        inspection: { foregroundProcess: 'claude', hasChildProcesses: true },
         launchAgent: 'codex'
       })
     ).toBe(true)
   })
 
   it('accepts a launcher-started Codex pane whose wrapper has not resolved to an agent yet', () => {
-    // Windows reports pwsh while the descendant scan warms up, then `node`
+    // The shell is reported while the descendant scan warms up, then `node`
     // (the `node .../bin/codex` wrapper) before it resolves to "codex".
     expect(
       isCodexRestartEligiblePane({
@@ -59,7 +57,7 @@ describe('isCodexRestartEligiblePane', () => {
 
   it('rejects a Codex-launched pane the user exited back to a shell prompt', () => {
     // A restart notice drops every keystroke, so a bare prompt must stay unmarked.
-    for (const foregroundProcess of ['pwsh.exe', 'powershell.exe', 'bash', 'zsh']) {
+    for (const foregroundProcess of ['pwsh', 'bash', 'zsh']) {
       expect(
         isCodexRestartEligiblePane({
           inspection: { foregroundProcess, hasChildProcesses: false },
@@ -72,7 +70,7 @@ describe('isCodexRestartEligiblePane', () => {
   it('rejects a Codex-launched pane whose shell is reported with no live child', () => {
     expect(
       isCodexRestartEligiblePane({
-        inspection: { foregroundProcess: 'pwsh.exe', hasChildProcesses: true },
+        inspection: { foregroundProcess: 'pwsh', hasChildProcesses: true },
         launchAgent: 'codex'
       })
     ).toBe(false)
@@ -81,7 +79,7 @@ describe('isCodexRestartEligiblePane', () => {
   it('rejects a non-Codex pane with a live child process', () => {
     expect(
       isCodexRestartEligiblePane({
-        inspection: { foregroundProcess: 'claude.exe', hasChildProcesses: true },
+        inspection: { foregroundProcess: 'claude', hasChildProcesses: true },
         launchAgent: 'claude'
       })
     ).toBe(false)

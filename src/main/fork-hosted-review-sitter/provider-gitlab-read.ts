@@ -91,7 +91,7 @@ export async function runGitLabApi(
     const { stdout } = await glabExecFileAsync(
       ['api', ...glabHostnameArgs(projectRef, git.connectionId), ...args],
       {
-        ...glabRepoExecOptions(definition.repoPath, git.connectionId, git.localGitOptions),
+        ...glabRepoExecOptions(definition.repoPath, git.connectionId),
         ...(options.idempotent === false ? { idempotent: false } : {}),
         ...(options.signal ? { signal: options.signal } : {})
       }
@@ -162,8 +162,7 @@ export async function loadGitLabState(
       executionHostId: git.executionHostId,
       branch: definition.branch,
       linkedGitLabMR: definition.reviewNumber,
-      active: true,
-      localGitExecOptions: git.localGitOptions
+      active: true
     })
     throwIfAborted(signal)
     if (
@@ -176,9 +175,7 @@ export async function loadGitLabState(
   }
   const projectRef =
     gitLabProjectFromReviewUrl(definition.reviewUrl, definition.reviewNumber) ??
-    (await getProjectSlug(definition.repoPath, git.connectionId, {
-      localGitExecOptions: git.localGitOptions
-    }).catch(() => null))
+    (await getProjectSlug(definition.repoPath, git.connectionId).catch(() => null))
   if (!projectRef) {
     throw new Error('Could not resolve the GitLab host and project for this sitter.')
   }

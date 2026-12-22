@@ -33,7 +33,7 @@ export type XtermBypassOptions = {
   isMac: boolean
   kittyKeyboardFlags?: number
   /** True when the terminal has a current text selection — Ctrl+C on
-   *  Windows/Linux should only bubble to clipboard when something is selected,
+   *  Linux should only bubble to clipboard when something is selected,
    *  otherwise it must reach the shell as SIGINT. */
   hasSelection: boolean
   /** True when the renderer runs inside iOS/iPadOS WebKit, where the system
@@ -52,9 +52,8 @@ export type XtermImeKeyboardOptions = {
   // Required so no caller silently falls back to non-mac 229 suppression,
   // which re-swallows the first key after a macOS IME input-source switch.
   isMac: boolean
-  // Required Linux/Windows split: Linux passes standalone 229 keydowns like
-  // macOS; the Windows-only suppression guards its preedit-diff race (preedit
-  // can hit the textarea before compositionstart and be flushed by the diff).
+  // Desktop Linux passes standalone 229 keydowns like macOS; other browser hosts
+  // (Android, ChromeOS) keep full suppression.
   isLinux: boolean
 }
 
@@ -147,8 +146,7 @@ export function shouldSuppressTerminalImeKeyboardEvent(
   // them corrupts committed CJK text. Bare macOS/Linux keydown 229 is exempt:
   // it must reach xterm's CompositionHelper so it can schedule its textarea
   // diff (macOS: first key after an input-source switch; Linux: Sogou/fcitx
-  // candidate commits outside a composition session). Windows keeps full
-  // suppression until verified against its preedit-diff race.
+  // candidate commits outside a composition session).
   const passesStandalone229Keydown = isMac || isLinux
   const passesIdleComposing229Keydown =
     event.type === 'keydown' &&
@@ -343,7 +341,7 @@ export function shouldBypassXtermKeyboardEvent(
     )
   }
 
-  // Windows/Linux: standard clipboard bindings bubble; Ctrl+C only bubbles
+  // Non-mac: standard clipboard bindings bubble; Ctrl+C only bubbles
   // with a selection (otherwise it's SIGINT and must reach the shell).
   if (matchesClipboardBinding('Ctrl+Shift+C', event, 'linux')) {
     return true

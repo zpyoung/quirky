@@ -1,7 +1,6 @@
 import { statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { release } from 'node:os'
-import { getCmdExePath } from '../../../shared/windows-batch-spawn'
 import {
   ensureNodePtySpawnHelperExecutable,
   getNodePtySpawnHelperCandidates,
@@ -57,7 +56,7 @@ function repairDaemonCwd(): string | null {
   } catch {
     // Keep daemon cwd repair best-effort even when no user terminal cwd is safe.
   }
-  candidates.push(process.platform === 'win32' ? 'C:\\' : '/')
+  candidates.push('/')
   for (const candidate of candidates) {
     if (isExistingDirectory(candidate)) {
       try {
@@ -115,20 +114,14 @@ export function preflightNodePtySpawnEnvironment(): void {
 }
 
 function preflightNativePtySpawnEnvironment(): void {
-  if (process.platform !== 'win32') {
-    // A detached daemon can outlive its launch directory.
-    preflightDaemonCwd()
-  }
+  // A detached daemon can outlive its launch directory.
+  preflightDaemonCwd()
   const requiredHost = resolveStandaloneTerminalHost()
   if (requiredHost) {
     requireExecutableTerminalHost(requiredHost)
   } else if (!resolveOptionalTerminalHost()) {
     preflightNodePtySpawnEnvironment()
   }
-}
-
-function isNativeWindowsPath(path: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
 }
 
 export async function preflightPtySpawn(args: {
@@ -139,19 +132,10 @@ export async function preflightPtySpawn(args: {
 }): Promise<void> {
   preflightNativePtySpawnEnvironment()
   try {
-    if (process.platform === 'win32') {
-      if (args.cwdWasExplicit && isNativeWindowsPath(args.validationCwd)) {
-        await validateWorkingDirectoryAsync(
-          args.validationCwd,
-          args.signal ? { signal: args.signal } : {}
-        )
-      }
-    } else {
-      await validateWorkingDirectoryAsync(
-        args.validationCwd,
-        args.signal ? { signal: args.signal } : {}
-      )
-    }
+    await validateWorkingDirectoryAsync(
+      args.validationCwd,
+      args.signal ? { signal: args.signal } : {}
+    )
   } catch (error) {
     if (error instanceof WorkingDirectoryValidationAbortedError) {
       throw new TerminalAttachCanceledError(args.sessionId)
@@ -192,10 +176,7 @@ export async function runPtySpawnHealthProbe(
     : host
       ? dirname(host)
       : resolveSafePtyDefaultCwd()
-  const command =
-    process.platform === 'win32'
-      ? { file: getCmdExePath(), args: ['/d', '/c', 'exit', '0'] }
-      : { file: '/bin/sh', args: ['-c', 'exit 0'] }
+  const command = { file: '/bin/sh', args: ['-c', 'exit 0'] }
   const spawnSignal = host ? AbortSignal.timeout(timeoutMs) : undefined
   const deadline = host ? performance.now() + timeoutMs : undefined
   try {
@@ -218,9 +199,7 @@ export async function runPtySpawnHealthProbe(
       command.args,
       {
         ...options,
-        ...(spawnSignal ? { signal: spawnSignal } : {}),
-        // Qualify the bundled ConPTY, not the OS one.
-        ...(process.platform === 'win32' ? { useConptyDll: true } : {})
+        ...(spawnSignal ? { signal: spawnSignal } : {})
       },
       (owner) => ({ completion: waitForProbeExit(owner, timeoutMs, deadline) })
     )
@@ -251,9 +230,7 @@ function waitForProbeExit(
       settled = true
       clearTimeout(timer)
       exitDisposable?.dispose()
-      // Windows keeps the conout worker thread and pseudoconsole until kill(), even after the
-      // shell exits; left alive, they hold the probing process open.
-      if (opts?.kill || process.platform === 'win32') {
+      if (opts?.kill) {
         try {
           if (owner.backend === 'rust') {
             owner.pty.destroy()
@@ -289,9 +266,6 @@ function waitForProbeExit(
 }
 
 export function preflightPtySpawnHealth(): boolean {
-  if (process.platform === 'win32') {
-    return false
-  }
   preflightNativePtySpawnEnvironment()
   return true
 }

@@ -1,7 +1,6 @@
 import type { ExecutionHostId } from './execution-host'
 import type { RepoIcon } from './repo-icon'
 import type { GitRemoteIdentity } from './git-remote-identity'
-import type { LocalWindowsRuntimePreference } from './project-execution-runtime'
 import type { RepoHookSettings } from './quirky-yaml-hook-types'
 import type { RepoSourceControlAiOverrides } from './source-control-ai-types'
 import type { Repo, RepoKind } from './repo-types'
@@ -22,8 +21,6 @@ export type Project = {
   kind?: RepoKind
   providerIdentity?: ProjectProviderIdentity
   gitRemoteIdentity?: GitRemoteIdentity
-  /** Local Windows projects inherit the global runtime default unless this override is set. */
-  localWindowsRuntimePreference?: LocalWindowsRuntimePreference
   sourceRepoIds: string[]
   createdAt: number
   updatedAt: number
@@ -31,7 +28,7 @@ export type Project = {
 
 export type ProjectUpdateArgs = {
   projectId: string
-  updates: Partial<Pick<Project, 'localWindowsRuntimePreference'>>
+  updates: Partial<{}>
 }
 
 export type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'

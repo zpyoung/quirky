@@ -8,11 +8,7 @@ import {
   resolveTuiAgentLaunchArgs,
   tuiAgentArgsBypassPermissions
 } from './tui-agent-launch-defaults'
-import type { AgentStartupShell } from './tui-agent-startup-shell'
 import { isTuiAgent } from './tui-agent-config'
-
-/** Every shell a host could parse its arguments with: any one granting bypass counts. */
-const HOST_STARTUP_SHELLS: readonly AgentStartupShell[] = ['posix', 'powershell', 'cmd']
 
 /** Whether a host's own settings (`settings.get`) show it applies per-chat modes. */
 export function hostSettingsApplyChatPermissionModes(settings: unknown): boolean {
@@ -44,9 +40,7 @@ export function legacyHostChatPermissionMode(
       ? Object.getOwnPropertyDescriptor(configured, agent)?.value
       : undefined
   const args = resolveTuiAgentLaunchArgs(agent, typeof raw === 'string' ? { [agent]: raw } : {})
-  return HOST_STARTUP_SHELLS.some((shell) => tuiAgentArgsBypassPermissions(agent, args, shell))
-    ? 'full-access'
-    : 'ask'
+  return tuiAgentArgsBypassPermissions(agent, args) ? 'full-access' : 'ask'
 }
 
 function accessRank(mode: AgentChatPermissionMode): number {

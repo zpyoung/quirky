@@ -61,7 +61,7 @@ afterEach(() => {
   rmSync(store, { recursive: true, force: true })
 })
 
-describe.skipIf(process.platform === 'win32')('runtime store lock released by the host', () => {
+describe.skipIf(false)('runtime store lock released by the host', () => {
   it('passes the wrapped command output and exit status through and frees the lock', async () => {
     await withRuntimeStoreLock(conn, host, store, async (held) => {
       expect(existsSync(lock)).toBe(true)

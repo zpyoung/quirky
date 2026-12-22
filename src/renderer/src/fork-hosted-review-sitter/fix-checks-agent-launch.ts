@@ -230,10 +230,7 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
       )
       return false
     }
-    const agentArgsPlan = planAgentCliArgsSuffix(
-      recipe.agentArgs,
-      launchPlatform === 'win32' ? 'powershell' : 'posix'
-    )
+    const agentArgsPlan = planAgentCliArgsSuffix(recipe.agentArgs)
     if (!agentArgsPlan.ok) {
       toast.error(agentArgsPlan.error)
       return false

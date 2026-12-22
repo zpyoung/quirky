@@ -16,24 +16,8 @@ export function resolveCodexHomeProcessLockKey(codexHomePath?: string | null): s
 }
 
 export function resolveCodexHomeProcessLockKeyForSpawnEnv(
-  env: NodeJS.ProcessEnv | undefined,
-  wslDistro?: string | null,
-  commandEnv?: Record<string, string>
+  env: NodeJS.ProcessEnv | undefined
 ): string {
-  if (wslDistro) {
-    // buildWslLauncherEnv forwards only explicit values that differ from the
-    // host process; all other cases use the distro user's default home.
-    const codexHome =
-      commandEnv?.CODEX_HOME ??
-      (env?.CODEX_HOME !== process.env.CODEX_HOME ? (env?.CODEX_HOME ?? null) : null)
-    // Why: WSL spawns carry a Linux CODEX_HOME; key it through the same UNC
-    // normalization the probe's \\wsl$ home path uses so both lanes collide.
-    // Without an explicit home the distro default is unknowable from the host;
-    // a sentinel still serializes same-distro default spawns with each other.
-    return normalizeRuntimePathForComparison(
-      `//wsl$/${wslDistro}${codexHome ?? '/.quirky-default-codex-home'}`
-    )
-  }
   // An explicit env is the child's complete environment. If CODEX_HOME was
   // deliberately stripped, the child uses ~/.codex regardless of our ambient env.
   const codexHome = env === undefined ? process.env.CODEX_HOME : env.CODEX_HOME

@@ -132,7 +132,7 @@ export function parseExtraAgentArgs(args: {
     return { ok: false, error: 'Extra arguments cannot contain control characters or line breaks.' }
   }
   const text = args.extraAgentArgs.trim()
-  const tokenized = tokenizeStartupCommand(text, 'posix')
+  const tokenized = tokenizeStartupCommand(text)
   if (!tokenized.ok) {
     return { ok: false, error: `Extra arguments are invalid: ${tokenized.error}` }
   }
@@ -232,7 +232,7 @@ export function mergeExtraAgentArgs(args: {
     return extras
   }
   const defaults = defaultArgs.trim()
-    ? tokenizeStartupCommand(defaultArgs.trim(), args.shell)
+    ? tokenizeStartupCommand(defaultArgs.trim())
     : { ok: true as const, tokens: [] }
   if (!defaults.ok) {
     return { ok: false, error: `Default agent arguments are invalid: ${defaults.error}` }
@@ -240,9 +240,9 @@ export function mergeExtraAgentArgs(args: {
   const kept = removeDefaultsFor(args.agent, extras.kinds, defaults.tokens)
   const terminator = agentArgTerminatorIndex(args.agent, kept)
   const merged = [...kept.slice(0, terminator), ...extras.tokens, ...kept.slice(terminator)]
-  const agentArgs = merged.map((token) => quoteStartupArg(token, args.shell)).join(' ')
+  const agentArgs = merged.map((token) => quoteStartupArg(token)).join(' ')
   // Why: the launch re-tokenizes this string; refuse rather than launch different argv.
-  const reparsed = tokenizeStartupCommand(agentArgs, args.shell)
+  const reparsed = tokenizeStartupCommand(agentArgs)
   if (
     !reparsed.ok ||
     reparsed.tokens.length !== merged.length ||

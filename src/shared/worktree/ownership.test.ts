@@ -293,23 +293,6 @@ describe('worktree ownership classification', () => {
     })
   })
 
-  it('handles Windows drive casing and separators', () => {
-    const repo = makeRepo({ path: 'C:\\repos\\App' })
-    const settings = makeSettings({ workspaceDir: 'C:\\Quirky\\Workspaces' })
-    expect(
-      classifyWorktreeOwnership({
-        repo,
-        settings,
-        worktree: makeWorktree({
-          id: 'repo-1::C:\\QUIRKY\\WORKSPACES\\App\\Feature',
-          path: 'C:\\QUIRKY\\WORKSPACES\\App\\Feature',
-          isMainWorktree: false
-        }),
-        knownQuirkyLayouts: buildKnownQuirkyWorkspaceLayouts(settings, repo)
-      })
-    ).toBe('external')
-  })
-
   it('keeps selected linked checkouts visible without trusting Git main-worktree', () => {
     const repo = makeRepo({ path: '/repos/app-linked', externalWorktreeVisibility: 'hide' })
     const settings = makeSettings()

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { PluginHostInstallSource, PluginHostListEntry } from '../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { PARTS_ONLY_CONSENT_PREFIX } from '../../../../shared/plugins/plugin-consent-state'
 import { translate } from '@/i18n/i18n'
 import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
 import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
@@ -22,6 +23,11 @@ import { PluginProjectGrantDialog } from './PluginProjectGrantDialog'
 import { PluginRemoveDialog } from './PluginRemoveDialog'
 import { PluginRollbackDialog } from './PluginRollbackDialog'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
+import { PluginApprovalContext } from './plugin-approval-context'
+import { PluginApprovalDialogs } from './plugin-approval-dialogs'
+import { PluginChatViewSettings } from './PluginChatViewSettings'
+import { usePluginApprovals } from './plugin-approval-state'
+import { usePluginStopChatsConfirm } from './plugin-stop-chats-confirm'
 import { getPluginsSectionPresentation } from './plugins-search'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
@@ -38,6 +44,13 @@ type PluginsSettingsSectionProps = {
 function errorMessage(cause: unknown, fallback: string): string {
   console.warn('[plugins] settings action failed:', cause)
   return fallback
+}
+
+function stopAndTurnOffLabel(): string {
+  return translate(
+    'auto.components.settings.PluginStopChatsDialog.stopAndTurnOff',
+    'Stop and turn off'
+  )
 }
 
 function PluginsShortcutHint(): React.JSX.Element | null {
@@ -65,6 +78,7 @@ export function PluginsSettingsSection({
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const mountedRef = useRef(false)
   const listRequestRef = useRef(0)
+  const overviewRef = useRef<HTMLDivElement>(null)
 
   const applyPluginList = (nextPlugins: PluginHostListEntry[]): void => {
     const installedPluginKeys = new Set(nextPlugins.map((plugin) => plugin.pluginKey))
@@ -174,6 +188,22 @@ export function PluginsSettingsSection({
     setBusyPluginKeys
   })
   const pluginLogs = usePluginLogs(mounted, mountedRef, plugins)
+  const approvals = usePluginApprovals(mounted && settings.pluginSystemEnabled, plugins)
+  const { openWaiting } = approvals
+  const { stopThenRun, stopDialog } = usePluginStopChatsConfirm()
+
+  // Why: base consent grants such a plugin nothing, so its review goes to the parts instead.
+  const partsOnlyReviewKey = plugins.find(
+    (plugin) =>
+      plugin.pluginKey === consentPluginId &&
+      plugin.consentFingerprint?.startsWith(PARTS_ONLY_CONSENT_PREFIX)
+  )?.pluginKey
+  useEffect(() => {
+    if (partsOnlyReviewKey) {
+      setConsentPluginId(null)
+      openWaiting(partsOnlyReviewKey)
+    }
+  }, [partsOnlyReviewKey, openWaiting])
 
   const sectionPresentation = getPluginsSectionPresentation()
 
@@ -183,7 +213,8 @@ export function PluginsSettingsSection({
 
   const selectedConsentPlugin =
     plugins.find((plugin) => plugin.pluginKey === consentPluginId) ?? null
-  const consentPlugin = selectedConsentPlugin?.consentFingerprint ? selectedConsentPlugin : null
+  const consentPlugin =
+    !partsOnlyReviewKey && selectedConsentPlugin?.consentFingerprint ? selectedConsentPlugin : null
   const removePlugin = plugins.find((plugin) => plugin.pluginKey === removePluginId) ?? null
 
   // A freshly installed plugin that needs projects asks for them before its consent review.
@@ -208,9 +239,12 @@ export function PluginsSettingsSection({
     setFeatureBusy(true)
     setSettingsError(null)
     setError(null)
-    try {
+    const apply = async (): Promise<void> => {
       await updateSettings({ pluginSystemEnabled: !settings.pluginSystemEnabled })
       await loadPluginList(window.api.plugins.refresh())
+    }
+    try {
+      await (settings.pluginSystemEnabled ? stopThenRun({}, stopAndTurnOffLabel(), apply) : apply())
     } catch {
       if (mountedRef.current) {
         setSettingsError(
@@ -256,6 +290,9 @@ export function PluginsSettingsSection({
       applyCompletedMutation(nextPlugins)
       if (mountedRef.current) {
         setConsentPluginId(null)
+        if (decision === 'approve') {
+          openWaiting(pluginKey)
+        }
       }
     } finally {
       if (mountedRef.current) {
@@ -275,13 +312,18 @@ export function PluginsSettingsSection({
       plugin.status === 'idle' ||
       plugin.status === 'errored'
     setBusyPluginKeys((current) => new Set(current).add(plugin.pluginKey))
-    try {
-      const nextEnabled = !enabled
+    const apply = async (stop: { stopRunning?: true }): Promise<void> => {
       const nextPlugins = await window.api.plugins.setEnabled({
         pluginKey: plugin.pluginKey,
-        enabled: nextEnabled
+        enabled: !enabled,
+        ...stop
       })
       applyCompletedMutation(nextPlugins)
+    }
+    try {
+      await (enabled
+        ? stopThenRun({ pluginKey: plugin.pluginKey }, stopAndTurnOffLabel(), apply)
+        : apply({}))
     } catch (cause) {
       if (mountedRef.current) {
         setPluginListError(cause)
@@ -300,11 +342,17 @@ export function PluginsSettingsSection({
   const remove = async (pluginKey: string): Promise<void> => {
     setBusyPluginKeys((current) => new Set(current).add(pluginKey))
     try {
-      const nextPlugins = await window.api.plugins.remove({ pluginKey })
-      applyCompletedMutation(nextPlugins)
-      if (mountedRef.current) {
-        setRemovePluginId(null)
-      }
+      const label = translate(
+        'auto.components.settings.PluginStopChatsDialog.stopAndRemove',
+        'Stop and remove'
+      )
+      await stopThenRun({ pluginKey }, label, async (stop) => {
+        const nextPlugins = await window.api.plugins.remove({ pluginKey, ...stop })
+        applyCompletedMutation(nextPlugins)
+        if (mountedRef.current) {
+          setRemovePluginId(null)
+        }
+      })
     } catch (cause) {
       if (mountedRef.current) {
         setPluginListError(cause)
@@ -338,9 +386,25 @@ export function PluginsSettingsSection({
   const updateDevPaths = async (paths: string[]): Promise<void> => {
     setDevPathsBusy(true)
     setSettingsError(null)
-    try {
+    const apply = async (): Promise<void> => {
       await updateSettings({ devPluginPaths: paths })
       await loadPluginList(window.api.plugins.refresh())
+    }
+    // Paths are removed one at a time.
+    const unlinked = plugins.find(
+      ({ developmentFolder: folder }) =>
+        folder && settings.devPluginPaths.includes(folder) && !paths.includes(folder)
+    )
+    try {
+      if (unlinked) {
+        const label = translate(
+          'auto.components.settings.PluginStopChatsDialog.stopAndUnlink',
+          'Stop and unlink'
+        )
+        await stopThenRun({ pluginKey: unlinked.pluginKey }, label, apply)
+      } else {
+        await apply()
+      }
     } catch {
       const message = translate(
         'auto.components.settings.PluginsSettingsSection.settingsUpdateFailed',
@@ -355,6 +419,10 @@ export function PluginsSettingsSection({
         setDevPathsBusy(false)
       }
     }
+  }
+
+  const showMarketplace = (): void => {
+    overviewRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
   const featureEnabled = settings.pluginSystemEnabled
@@ -404,7 +472,30 @@ export function PluginsSettingsSection({
       <div className="mb-4">
         <ChatPluginSettingsRow settings={settings} updateSettings={updateSettings} />
       </div>
-      {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
+      {approvals.loadFailed ? (
+        <p className="mb-4 text-xs text-destructive">
+          {translate(
+            'auto.components.settings.PluginApproval.loadFailed',
+            'Could not load plugin approvals.'
+          )}
+        </p>
+      ) : null}
+      <PluginApprovalContext.Provider value={approvals.context}>
+        <div ref={overviewRef}>
+          {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
+        </div>
+      </PluginApprovalContext.Provider>
+      {featureEnabled && settings.chatPluginEnabled !== false ? (
+        <div className="mt-6">
+          <PluginChatViewSettings
+            settings={settings}
+            updateSettings={updateSettings}
+            onBrowse={showMarketplace}
+          />
+        </div>
+      ) : null}
+      <PluginApprovalDialogs approvals={approvals} plugins={plugins} />
+      {stopDialog}
       <PluginInstallDialog
         open={installOpen}
         onOpenChange={setInstallOpen}

@@ -1,3 +1,4 @@
+import { removeTreeSync } from '../../shared/tree-removal'
 import { build } from 'esbuild'
 import { existsSync } from 'node:fs'
 import { mkdtemp, symlink, unlink } from 'node:fs/promises'
@@ -7,7 +8,6 @@ import { describe, expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import { NODE_RUNTIME_PIN } from '../../shared/node-runtime-pin'
 import { QUIRKYD_NODE_PTY_DIR } from '../../shared/quirkyd-artifacts'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
 import { locatePinnedNodeForTests, skipForMissingInputs } from './quirkyd-node-slot-fixture'
 
 const packageDir = resolve('out/quirkyd')
@@ -32,7 +32,6 @@ describe.skipIf(skip)('packaged node-pty under the pinned Node', () => {
           contents: `
               import { LocalPtyProvider } from './src/main/providers/local-pty-provider'
               import { setAppEnvironment } from './src/shared/app-environment'
-              import { getCmdExePath } from './src/shared/windows-batch-spawn'
               const loaded = require('fs').realpathSync(require.resolve('node-pty'))
               if (!loaded.startsWith(require('fs').realpathSync(${JSON.stringify(packageDir)}))) throw new Error('node-pty resolved outside the package: ' + loaded)
               setAppEnvironment({
@@ -49,12 +48,10 @@ describe.skipIf(skip)('packaged node-pty under the pinned Node', () => {
               ;(async () => {
                 const first = await provider.spawn({
                   sessionId: 'packaged-node-pty', cols: 80, rows: 24, cwd: process.cwd(),
-                  shellOverride: process.platform === 'win32' ? getCmdExePath() : '/bin/sh'
+                  shellOverride: '/bin/sh'
                 })
                 const again = await provider.spawn({ sessionId: first.id, cols: 100, rows: 30 })
-                provider.write(first.id, process.platform === 'win32'
-                  ? 'echo QUIRKY_PACKAGED_PTY_READY & exit 17\\r'
-                  : 'printf QUIRKY_PACKAGED_PTY_READY; exit 17\\r')
+                provider.write(first.id, 'printf QUIRKY_PACKAGED_PTY_READY; exit 17\\r')
                 const code = await exit
                 clearTimeout(deadline)
                 console.log(JSON.stringify({

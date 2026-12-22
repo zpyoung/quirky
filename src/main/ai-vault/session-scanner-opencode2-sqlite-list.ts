@@ -120,9 +120,7 @@ export async function listOpenCode2SqliteSessions(args: {
         limited ? statement.all(args.limit) : scoped ? statement.iterate() : statement.all()
       ) as Iterable<SessionRow>
       const rows =
-        scoped && args.scopePaths
-          ? scopedSessionRows(listed, args.scopePaths, args.limit, dbPath)
-          : listed
+        scoped && args.scopePaths ? scopedSessionRows(listed, args.scopePaths, args.limit) : listed
       for (const row of rows) {
         candidates.push(rowToCandidate(row, dbPath))
       }

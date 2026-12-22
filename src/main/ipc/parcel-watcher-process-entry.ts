@@ -1,6 +1,6 @@
 // Forked (ELECTRON_RUN_AS_NODE) child that hosts its assigned @parcel/watcher
 // subscriptions. Why: watcher.node has native teardown races that fail-fast
-// the hosting process (issue #7547, 0xc0000409 on Windows; same class as
+// the hosting process (issue #7547; same class as
 // #5377/#6635). Running the native module here turns a watcher fault into a
 // contained child crash the host can recover from, instead of killing the app
 // and every agent session in it.
@@ -57,7 +57,7 @@ function main(): void {
 
   // Subscribe promises are kept (not just subscriptions) so an unsubscribe
   // that races a still-crawling subscribe awaits it instead of leaking the
-  // native handle — on Windows a leaked handle keeps the worktree dir locked.
+  // native handle.
   const subscriptions = new Map<number, Promise<WatcherSubscription | null>>()
   const liveSubscriptionIds = new Set<number>()
   const eventDeliveries = new Map<number, WatcherProcessEventDeliveryQueue>()
@@ -220,8 +220,7 @@ function main(): void {
       return
     }
     // Why: cancel can race a crawl that already finished. Reuse unsubscribe
-    // teardown so a live native handle is released instead of leaked (Windows
-    // keeps the worktree locked while the handle stays open).
+    // teardown so a live native handle is released instead of leaked.
     void handleUnsubscribe(id)
   }
 

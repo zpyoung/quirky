@@ -1,4 +1,5 @@
 import { chatIdentityLabel, isChatProviderAgent } from '../../../src/shared/chat-provider'
+import { mobilePluginAgentName } from '../session/mobile-host-agent-directory'
 
 type ChatIdentitySource = {
   chatProvider?: true
@@ -26,8 +27,12 @@ export function mobileChatIdentityOf(source: ChatIdentitySource): MobileChatIden
 }
 
 /** Spoken and written form of a chat identity; a chat whose engine is unknown reads as plain Chat. */
-export function mobileChatIdentityText(identity: MobileChatIdentity): string {
-  return identity.engine
-    ? chatIdentityLabel({ engine: identity.engine, model: identity.model })
+export function mobileChatIdentityText(
+  identity: MobileChatIdentity,
+  pluginName?: string | null
+): string {
+  const { engine, model } = identity
+  return engine
+    ? chatIdentityLabel({ engine, model }, undefined, pluginName ?? mobilePluginAgentName(engine))
     : 'Chat'
 }

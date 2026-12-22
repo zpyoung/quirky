@@ -11,7 +11,6 @@ import { useRemoteFileBrowserFilterKeyCommands } from './use-remote-file-browser
 import { useRemoteFileBrowserListing } from './use-remote-file-browser-listing'
 import { useRemoteFileBrowserPathPreview } from './use-remote-file-browser-path-preview'
 import { translate } from '@/i18n/i18n'
-import type { FilesystemPathFlavor } from '../../../../shared/filesystem-entry-types'
 
 // Both set: an SSH host the paired server owns, listed by that server.
 type RemoteFileBrowserProps = (
@@ -35,7 +34,6 @@ export function RemoteFileBrowser({
 }: RemoteFileBrowserProps): React.JSX.Element {
   const [resolvedPath, setResolvedPath] = useState('')
   const [entries, setEntries] = useState<DirEntry[]>([])
-  const [pathFlavor, setPathFlavor] = useState<FilesystemPathFlavor>('posix')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
@@ -64,7 +62,6 @@ export function RemoteFileBrowser({
     cancelPreviewWork
   } = useRemoteFileBrowserPathPreview({
     resolvedPath,
-    pathFlavor,
     fetchListing,
     homePathRef,
     inputRef,
@@ -106,7 +103,6 @@ export function RemoteFileBrowser({
         }
         setResolvedPath(result.resolvedPath)
         setEntries(result.entries)
-        setPathFlavor(result.pathFlavor)
         // Only bare `~` yields the home dir itself; `~/sub` resolves elsewhere and must not overwrite the home anchor.
         if (dirPath === '~') {
           homePathRef.current = result.resolvedPath
@@ -143,17 +139,17 @@ export function RemoteFileBrowser({
 
   const navigateInto = useCallback(
     (name: string) => {
-      navigate(joinPath(resolvedPath, name, pathFlavor))
+      navigate(joinPath(resolvedPath, name))
     },
-    [resolvedPath, navigate, pathFlavor]
+    [resolvedPath, navigate]
   )
 
   const navigateUp = useCallback(() => {
     if (resolvedPath === '/') {
       return
     }
-    navigate(parentPath(resolvedPath, pathFlavor))
-  }, [resolvedPath, navigate, pathFlavor])
+    navigate(parentPath(resolvedPath))
+  }, [resolvedPath, navigate])
 
   const filteredEntries = useMemo(() => filterEntries(entries, filter), [entries, filter])
 
@@ -188,13 +184,13 @@ export function RemoteFileBrowser({
       clickTimerRef.current = setTimeout(() => {
         clickTimerRef.current = null
         if (entry.isDirectory) {
-          navigate(joinPath(listParentPath, entry.name, pathFlavor))
+          navigate(joinPath(listParentPath, entry.name))
         } else {
           triggerFileHint()
         }
       }, 220)
     },
-    [navigate, triggerFileHint, listParentPath, preview?.loading, pathFlavor]
+    [navigate, triggerFileHint, listParentPath, preview?.loading]
   )
 
   const handleRowDoubleClick = useCallback(
@@ -207,9 +203,9 @@ export function RemoteFileBrowser({
         clearTimeout(clickTimerRef.current)
         clickTimerRef.current = null
       }
-      onSelect(joinPath(listParentPath, entry.name, pathFlavor))
+      onSelect(joinPath(listParentPath, entry.name))
     },
-    [listParentPath, onSelect, preview?.loading, pathFlavor]
+    [listParentPath, onSelect, preview?.loading]
   )
 
   const handleFilterKeyDown = useRemoteFileBrowserFilterKeyCommands({
@@ -219,7 +215,6 @@ export function RemoteFileBrowser({
     preview,
     discardPreview,
     resolvedPath,
-    pathFlavor,
     navigate,
     navigateInto,
     navigateUp,
@@ -238,7 +233,6 @@ export function RemoteFileBrowser({
     <div ref={setBrowserRootRef} className="flex flex-col gap-2 min-w-0 w-full">
       <RemoteFileBrowserBreadcrumbs
         resolvedPath={resolvedPath}
-        pathFlavor={pathFlavor}
         loading={loading}
         navigate={navigate}
         navigateUp={navigateUp}

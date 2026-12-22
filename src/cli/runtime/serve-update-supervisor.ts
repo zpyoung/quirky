@@ -177,11 +177,8 @@ function waitForForegroundChild(
       terminateChild()
     }
     const forwardSignal = (signal: NodeJS.Signals): void => {
-      // A Windows console delivers Ctrl-C to parent and child; child.kill would terminate the child mid-teardown.
-      if (process.platform !== 'win32') {
-        forwardedSignals.add(signal)
-        child.kill(signal)
-      }
+      forwardedSignals.add(signal)
+      child.kill(signal)
       forceKillTimer ??= setTimeout(() => child.kill('SIGKILL'), SERVE_CHILD_FORCE_KILL_GRACE_MS)
     }
     const tracked = { pid: child.pid ?? null, stop: () => forwardSignal('SIGTERM') }

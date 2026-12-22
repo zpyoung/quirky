@@ -93,7 +93,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-describe.skipIf(process.platform === 'win32')('OpenCode create support under the QA rig', () => {
+describe.skipIf(false)('OpenCode create support under the QA rig', () => {
   it('admits the private 1.18.31 the Command setting names, with every XDG directory set', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
 

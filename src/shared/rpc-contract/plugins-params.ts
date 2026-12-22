@@ -4,6 +4,11 @@ import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
 import { isPluginManifestId } from '../plugins/plugin-id-format'
 import { mobilePluginActions, panelSessionTokenSchema } from '../plugins/plugin-panel-session-wire'
+import { pluginApprovalDecisionSchema } from '../plugins/plugin-approval'
+import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
+
+/** Stops the turns a plugin's agents are running; without it such a change is refused. */
+const stopRunning = z.boolean().optional()
 
 export const MobilePluginPanelClose = z.strictObject({ handle: z.uuid() })
 export const MobilePluginPanelRead = MobilePluginPanelClose.extend({
@@ -37,13 +42,18 @@ export const PluginRunActionParams = z.strictObject({
 
 export const PluginSetEnabledParams = z.object({
   pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
-  enabled: z.boolean()
+  enabled: z.boolean(),
+  stopRunning
 })
 
 export const PluginGrantProjectsParams = z.strictObject({
   pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
   projectKeys: projectGrants
 })
+
+export const PluginConsentParams = pluginConsentRequestSchema.extend({ stopRunning })
+
+export const PluginDecideApprovalParams = pluginApprovalDecisionSchema.extend({ stopRunning })
 
 export const PluginReadPanelEntryParams = z.object({
   pluginKey: z.string().min(1),
@@ -111,7 +121,8 @@ export const PluginManageParams = z.discriminatedUnion('action', [
     path: z.string().min(1).max(32768),
     hash: digest
   }),
-  z.strictObject({ action: z.enum(['unlink', 'reload', 'rollback', 'pause', 'resume']), ...target })
+  z.strictObject({ action: z.literal('unlink'), ...target, stopRunning }),
+  z.strictObject({ action: z.enum(['reload', 'rollback', 'pause', 'resume']), ...target })
 ])
 export type PluginManageRequest = z.infer<typeof PluginManageParams>
 export type PluginManageResult = {

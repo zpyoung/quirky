@@ -19,7 +19,6 @@ const DEFAULT_KEY_PATHS = DEFAULT_KEY_NAMES.map((name) => `~/.ssh/${name}`)
 const DEFAULT_IDENTITY_PATHS = [...DEFAULT_KEY_NAMES, ...DEFAULT_SECURITY_KEY_NAMES].map(
   (name) => `~/.ssh/${name}`
 )
-const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
 // Why: resolved IdentityFile paths are expanded before auth resolution, so they
 // won't match the ~/... form in DEFAULT_KEY_PATHS.
@@ -66,10 +65,7 @@ function expandIdentityAgentEnv(value: string): string | undefined {
 }
 
 function resolveDefaultAgentSocket(): string | undefined {
-  return (
-    process.env.SSH_AUTH_SOCK ||
-    (process.platform === 'win32' ? WINDOWS_OPENSSH_AGENT_PIPE : undefined)
-  )
+  return process.env.SSH_AUTH_SOCK || undefined
 }
 
 export function resolveAgentSocket(

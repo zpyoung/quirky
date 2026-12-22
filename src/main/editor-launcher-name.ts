@@ -1,4 +1,4 @@
-import { basename, win32 } from 'node:path'
+import { basename } from 'node:path'
 
 export function stripMatchingQuotes(value: string): string {
   const trimmed = value.trim()
@@ -27,7 +27,7 @@ function getLeadingShellCommandToken(command: string): string {
   return trimmed.split(/\s+/, 1)[0] ?? ''
 }
 
-/** Lowercased launcher name without directory or Windows executable extension. */
+/** Lowercased launcher name without directory. */
 export function getLauncherBaseName(
   command: string,
   options: { shellCommand?: boolean } = {}
@@ -35,10 +35,5 @@ export function getLauncherBaseName(
   const normalized = options.shellCommand
     ? getLeadingShellCommandToken(command)
     : stripMatchingQuotes(command)
-  const name = normalized.includes('\\') ? win32.basename(normalized) : basename(normalized)
-  return name.replace(/\.(?:cmd|exe|bat)$/i, '').toLowerCase()
-}
-
-export function isWindowsBatchLauncher(command: string): boolean {
-  return /\.(?:cmd|bat)$/i.test(stripMatchingQuotes(command))
+  return basename(normalized).toLowerCase()
 }

@@ -33,7 +33,7 @@ import {
   getWorkspaceFileRevealOwner,
   revealInFileManager
 } from '@/lib/reveal-in-file-manager'
-import { isRevealOrEditorOpenBlocked } from '@/lib/local-path-open-guard'
+import { isLocalPathOpenBlocked } from '@/lib/local-path-open-guard'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { OpenInContextSubmenu } from './open-in-context-submenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
@@ -125,7 +125,7 @@ export function FileExplorerRowContextMenu({
       runtimeEnvironmentId: runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(s, s.activeWorktreeId)
     })
   )
-  const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
+  const revealBlocked = isLocalPathOpenBlocked(revealOwner)
   const handleOpenInQuirkyBrowser = useCallback(() => {
     if (!activeWorktreeId) {
       return

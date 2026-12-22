@@ -41,27 +41,6 @@ describe('nested provider ownership boundaries', () => {
     }
   )
 
-  it.each([
-    [null, 'wsl:Ubuntu'],
-    ['wsl:Ubuntu', null]
-  ] as const)('retains WSL ownership across %s to %s transport', (before, after) => {
-    const server = new AgentHookServer()
-    const worktreeId = 'repo:://wsl.localhost/Ubuntu/home/user/project'
-    server.ingestRemote(
-      {
-        ...route,
-        worktreeId,
-        payload: { state: 'working', prompt: 'Parent', agentType: 'claude' }
-      },
-      before
-    )
-    server.ingestRemote(
-      { ...route, worktreeId, payload: { state: 'working', prompt: 'Nested', agentType: 'codex' } },
-      after
-    )
-    expect(server.getStatusSnapshot()[0]).toMatchObject({ agentType: 'claude', prompt: 'Parent' })
-  })
-
   it('admits a local HTTP owner despite a remote pane-key collision', async () => {
     const server = new AgentHookServer()
     await server.start({ env: 'production' })

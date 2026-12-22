@@ -37,7 +37,7 @@ case "$QUIRKY_E2E_HOME_DIR" in
   *) echo 'Refusing profile proof outside isolated E2E home' >&2; exit 73 ;;
 esac
 export HOME="$QUIRKY_E2E_HOME_DIR"
-export ZDOTDIR=${buildShellCommandFromArgv([profileDir], 'posix')}
+export ZDOTDIR=${buildShellCommandFromArgv([profileDir])}
 exec /bin/zsh "$@"
 `
     )
@@ -91,7 +91,7 @@ export default function (api) {
   await execInTerminal(
     quirkyPage,
     ptyId,
-    buildShellCommandFromArgv(['omp', '--no-extensions', '--extension', probe], 'posix')
+    buildShellCommandFromArgv(['omp', '--no-extensions', '--extension', probe])
   )
   await expect
     .poll(
@@ -140,7 +140,7 @@ export default function (api) {
       return pane.id
     },
     {
-      command: buildShellCommandFromArgv(['omp', '--no-extensions', '--extension', probe], 'posix'),
+      command: buildShellCommandFromArgv(['omp', '--no-extensions', '--extension', probe]),
       worktreeId,
       home,
       overrideData,
@@ -174,32 +174,31 @@ export default function (api) {
     await quirkyPage.evaluate((id) => window.api.pty.kill(id), overridePty)
   }
   const baselineResult = testInfo.outputPath('omp-login-baseline.json')
-  const baselineCommand = buildShellCommandFromArgv(
-    [
-      'env',
-      ...[
-        'XDG_DATA_HOME',
-        'XDG_STATE_HOME',
-        'XDG_CACHE_HOME',
-        'PI_CONFIG_DIR',
-        'QUIRKY_OMP_SOURCE_AGENT_DIR',
-        'QUIRKY_OMP_STATUS_EXTENSION',
-        'QUIRKY_PI_STATUS_OWNED',
-        'ZDOTDIR',
-        'QUIRKY_ORIG_ZDOTDIR'
-      ].flatMap((key) => ['-u', key]),
-      `QUIRKY_PATH_PROBE_OUTPUT=${baselineResult}`,
-      `HOME=${home}`,
-      `ZDOTDIR=${testInfo.outputPath('profile')}`,
-      '/bin/zsh',
-      '-ilc',
-      buildShellCommandFromArgv(
-        [process.env.QUIRKY_OMP_PROOF_BINARY ?? '', '--no-extensions', '--extension', probe],
-        'posix'
-      )
-    ],
-    'posix'
-  )
+  const baselineCommand = buildShellCommandFromArgv([
+    'env',
+    ...[
+      'XDG_DATA_HOME',
+      'XDG_STATE_HOME',
+      'XDG_CACHE_HOME',
+      'PI_CONFIG_DIR',
+      'QUIRKY_OMP_SOURCE_AGENT_DIR',
+      'QUIRKY_OMP_STATUS_EXTENSION',
+      'QUIRKY_PI_STATUS_OWNED',
+      'ZDOTDIR',
+      'QUIRKY_ORIG_ZDOTDIR'
+    ].flatMap((key) => ['-u', key]),
+    `QUIRKY_PATH_PROBE_OUTPUT=${baselineResult}`,
+    `HOME=${home}`,
+    `ZDOTDIR=${testInfo.outputPath('profile')}`,
+    '/bin/zsh',
+    '-ilc',
+    buildShellCommandFromArgv([
+      process.env.QUIRKY_OMP_PROOF_BINARY ?? '',
+      '--no-extensions',
+      '--extension',
+      probe
+    ])
+  ])
   const baselinePty = await quirkyPage.evaluate(
     async ({ command, worktreeId, home }) => {
       return (

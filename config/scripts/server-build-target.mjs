@@ -7,9 +7,6 @@ export function currentTarget() {
     assertAppleSiliconHost()
     return DARWIN_SERVER_TARGET
   }
-  if (process.platform === 'win32') {
-    return `win32-${process.arch}`
-  }
   if (process.platform !== 'linux') {
     throw new Error(`Unsupported server platform: ${process.platform}`)
   }

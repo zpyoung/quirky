@@ -163,34 +163,6 @@ describe('drop staging ignore file', () => {
     expect(results).toEqual([expect.objectContaining({ status: 'imported' })])
   })
 
-  it('recognizes the drops folder of a Windows worktree', async () => {
-    stageOneFile()
-    runtimeEnvironmentCall
-      .mockResolvedValueOnce(statResponse('stat-quirky-hit'))
-      .mockResolvedValueOnce(statResponse('stat-drops-hit'))
-      .mockResolvedValueOnce(notFoundResponse('stat-ignore-miss'))
-      .mockResolvedValueOnce(okResponse('write-ignore'))
-      .mockResolvedValueOnce(notFoundResponse('stat-file-miss'))
-      .mockResolvedValueOnce(okResponse('commit-upload'))
-      .mockResolvedValueOnce(okResponse('delete-temp'))
-
-    await importExternalPathsToRuntime(
-      { ...CONTEXT, worktreePath: 'C:\\Users\\me\\repo' },
-      ['/Users/me/shot.png'],
-      'C:\\Users\\me\\repo\\.quirky\\drops'
-    )
-
-    expect(calledMethods().filter((call) => call.method === 'files.write')).toEqual([
-      {
-        method: 'files.write',
-        params: expect.objectContaining({
-          relativePath: '.quirky/drops/.gitignore',
-          content: '*\n'
-        })
-      }
-    ])
-  })
-
   // Why: the ignore step swallows its own errors, and a drop with nothing staged never re-checks.
   it('reports a host that went stale during the ignore step even when nothing was staged', async () => {
     fsStageExternalPathsForRuntimeUpload.mockResolvedValue({

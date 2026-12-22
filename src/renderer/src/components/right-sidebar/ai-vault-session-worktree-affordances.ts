@@ -1,4 +1,4 @@
-import { normalizeRuntimePathSeparators } from '../../../../shared/cross-platform-path'
+import { collapseRuntimePathSlashes } from '../../../../shared/cross-platform-path'
 import type { AiVaultScope } from '../../../../shared/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -98,7 +98,7 @@ export function aiVaultWorktreeJumpTooltip(
 }
 
 export function aiVaultWorktreeCompactPath(pathValue: string): string {
-  const parts = normalizeRuntimePathSeparators(pathValue).split('/').filter(Boolean)
+  const parts = collapseRuntimePathSlashes(pathValue).split('/').filter(Boolean)
   if (parts.length >= 2) {
     return parts.slice(-2).join('/')
   }

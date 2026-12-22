@@ -178,3 +178,64 @@ describe('agent mention refusals', () => {
     expect(error.data?.reason).toBe('mention_handle_invalid')
   })
 })
+
+describe('a plugin change refused while its agent runs a turn', () => {
+  let logSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    logSpy.mockRestore()
+  })
+
+  const chats = [{ sessionId: 's1', agentName: 'Pi-Bolt', title: 'Fix the parser' }]
+  const busy = () =>
+    new RuntimeRpcFailureError({
+      id: 'req-1',
+      ok: false,
+      error: { code: 'plugin_agent_busy', message: 'plugin_agent_busy: running', data: { chats } },
+      _meta: { runtimeId: 'runtime-1' }
+    })
+  const why = 'wait for the turn to finish, or run it with --stop-running to stop it'
+
+  it('is a conflict whose next step is to wait or stop the turn', () => {
+    const rawArgs = ['plugins', 'disable', 'lab.pibolt']
+
+    reportCliError(busy(), true, { commandPath: ['plugins', 'disable'], rawArgs })
+
+    expect(JSON.parse(String(logSpy.mock.calls[0][0])).error).toMatchObject({
+      code: 'conflict',
+      data: {
+        reason: 'plugin_agent_busy',
+        chats,
+        next: [{ command: 'quirky plugins disable lab.pibolt --stop-running', why }]
+      }
+    })
+  })
+
+  it('says so in human output, and keeps plugin unlink’s own code in JSON', () => {
+    const context = {
+      commandPath: ['plugin', 'unlink'],
+      rawArgs: ['plugin', 'unlink', 'lab.pibolt']
+    }
+    const command = 'quirky plugin unlink lab.pibolt --stop-running'
+
+    expect(formatCliError(busy(), context)).toContain(`Next: ${command}  (${why})`)
+    reportCliError(busy(), true, context)
+
+    expect(JSON.parse(String(logSpy.mock.calls[0][0])).error).toMatchObject({
+      code: 'plugin_agent_busy',
+      data: { stableCode: 'conflict', next: [{ command, why }] }
+    })
+  })
+
+  it('names the disable command where the invocation can’t be re-run with the flag', () => {
+    reportCliError(busy(), true, { commandPath: ['rpc'], rawArgs: ['rpc', 'x'] })
+
+    expect(JSON.parse(String(logSpy.mock.calls[0][0])).error.data.next).toEqual([
+      { command: 'quirky plugins disable <key> --stop-running', why }
+    ])
+  })
+})

@@ -24,9 +24,7 @@ export async function setPaneTitleFromTerminalMenu(page: Page, title: string): P
 }
 
 export async function openTerminalContextMenu(page: Page): Promise<void> {
-  const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] = (await page.evaluate(() =>
-    navigator.userAgent.includes('Windows')
-  ))
+  const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] = (await page.evaluate(() => false))
     ? ['Control']
     : []
   const isMac = await page.evaluate(() => navigator.userAgent.includes('Mac'))

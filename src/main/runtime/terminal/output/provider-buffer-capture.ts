@@ -1,7 +1,4 @@
-import type {
-  RuntimeHeadlessTerminal,
-  RuntimeVisibleTerminalState
-} from '../../runtime-terminal-state-records'
+import type { RuntimeVisibleTerminalState } from '../../runtime-terminal-state-records'
 import { QuirkyRuntimeWithSerializeTerminalBufferFromAvailableState } from './terminal-buffer-selection'
 import type {
   PtyProviderBufferSnapshot,
@@ -18,12 +15,7 @@ import {
 import type { RuntimeTerminalProjection } from '../../quirky-runtime-core'
 import { DEFAULT_TERMINAL_READ_LIMIT } from '../../terminal-tail-limits'
 import { HeadlessEmulator } from '../../../daemon/headless-emulator'
-import {
-  projectTerminalTailLines,
-  projectTerminalVisibleLines
-} from '../../../daemon/terminal-screen-projection'
-import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../../quirky-runtime-postlude'
-import { isNativeWindowsConptyPty } from '../../terminal-model-query-authority'
+import { projectTerminalTailLines } from '../../../daemon/terminal-screen-projection'
 
 export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends QuirkyRuntimeWithSerializeTerminalBufferFromAvailableState {
   protected abstract readVisibleTerminalState(
@@ -32,9 +24,6 @@ export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends Qui
   protected abstract readRendererVisibleSnapshotLines(
     ptyId: string
   ): Promise<RuntimeTerminalProjection>
-  protected abstract readWholeScreenModel(
-    ptyId: string | null | undefined
-  ): RuntimeHeadlessTerminal | null
   protected abstract parseVisibleSnapshot(snapshot: {
     data: string
     cols: number
@@ -145,13 +134,11 @@ export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends Qui
     const knownAlternateScreen = this.isTerminalAlternateScreen(ptyId)
     const providerModeUnknown =
       this.providerSnapshotPreferredPtys.has(ptyId) && !this.providerModeTrackersByPtyId.has(ptyId)
-    const conpty = isNativeWindowsConptyPty(ptyId)
     if (
       !blankFallback &&
       !recoveredWorkerFallback &&
       !providerModeUnknown &&
       !knownAlternateScreen &&
-      !conpty &&
       !this.headlessTerminals.has(ptyId)
     ) {
       return read
@@ -163,9 +150,7 @@ export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends Qui
       !knownAlternateScreen &&
       !visibleState?.isAlternateScreen
     ) {
-      return conpty
-        ? await this.withConptyRenderedTail(ptyId, read, opts.limit, providerSnapshot)
-        : read
+      return read
     }
     let projection: RuntimeTerminalProjection = visibleState ?? { lines: [] }
     if (projection.lines.length === 0) {
@@ -181,60 +166,6 @@ export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends Qui
       projection.draft,
       projection.tailRows
     )
-  }
-
-  // Why: ConPTY re-encodes all output as screen paints placed by absolute cursor moves the stream
-  // tail cannot follow, so overwritten text survives in it — e.g. PSReadLine's ghost history
-  // prediction (another shell's command) reads as typed before this terminal's own input.
-  private async withConptyRenderedTail(
-    ptyId: string,
-    read: RuntimeTerminalRead,
-    limit: number | undefined,
-    providerSnapshot: RuntimeProviderSnapshotReadOptions
-  ): Promise<RuntimeTerminalRead> {
-    const projection = await this.readRenderedTerminalTailLines(ptyId, limit, providerSnapshot)
-    return projection.lines.length > 0
-      ? buildVisibleSnapshotReadFallback(
-          read,
-          projection.lines,
-          limit,
-          projection.draft,
-          projection.tailRows
-        )
-      : read
-  }
-
-  private async readRenderedTerminalTailLines(
-    ptyId: string,
-    limit: number | undefined,
-    providerSnapshot: RuntimeProviderSnapshotReadOptions
-  ): Promise<RuntimeTerminalProjection> {
-    // Why over-fetch by a screen: the projection drops blank grid rows after taking its rows, so
-    // the empty rows below the prompt would otherwise eat into the requested line count.
-    const rowLimit =
-      terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT) +
-      (this.getTerminalSize(ptyId)?.rows ?? 0)
-    const state = this.readWholeScreenModel(ptyId)
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    if (!state || (state.providerOwnsScrollback && !providerSnapshot.visibleScreenOnly)) {
-      const projection = await this.readProviderTerminalTailLines(ptyId, rowLimit, {
-        timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
-        ...providerSnapshot
-      })
-      if (!state || projection.lines.length > 0) {
-        return projection
-      }
-    }
-    await state.writeChain
-    if (
-      this.headlessTerminals.get(ptyId) !== state ||
-      this.getPtyLifecycleGeneration(ptyId) !== generation
-    ) {
-      return { lines: [] }
-    }
-    return providerSnapshot.visibleScreenOnly
-      ? projectTerminalVisibleLines(state.emulator)
-      : projectTerminalTailLines(state.emulator, rowLimit)
   }
 
   protected async readProviderTerminalTailLines(

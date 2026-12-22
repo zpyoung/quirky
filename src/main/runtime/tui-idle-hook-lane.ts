@@ -69,7 +69,6 @@ export type TuiIdleHookTurnRead = {
   paneKeys: Iterable<string>
   hookRows: readonly AgentStatusIpcPayload[]
   connectionId?: string | null
-  wslDistro?: string | null
   launchToken?: string | null
   titleObservedAtEpochMs?: number | null
   hasExplicitIdleTitle?: boolean
@@ -118,7 +117,7 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
         ))) &&
     row.observation?.origin === 'hook' &&
     row.providerSession?.key === 'session_id' &&
-    terminalHostConnectionMatches(row.connectionId, read.connectionId ?? null, read.wslDistro) &&
+    terminalHostConnectionMatches(row.connectionId, read.connectionId ?? null) &&
     (!read.launchToken || row.launchToken === read.launchToken)
   const finalFrameAt = row.receivedAt + TURN_END_FINAL_FRAME_MS
   const finalFramePending =

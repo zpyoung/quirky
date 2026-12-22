@@ -29,10 +29,7 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
       }
       // Structured chats run on their owning runtime's own filesystem; any other location has no
       // scratch folder this process can read.
-      if (
-        record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-        record.location.wslDistro
-      ) {
+      if (record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
         return { ok: false, error: 'unsupported_location' }
       }
       // The same state directory the chat host and its journal are opened in on this process.

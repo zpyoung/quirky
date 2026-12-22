@@ -164,7 +164,7 @@ describe('claude model catalog probe', () => {
     }
   )
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'lists through a supervised one-shot that answers after its input ends',
     async () => {
       const folder = mkdtempSync(join(tmpdir(), 'quirky-claude-probe-'))

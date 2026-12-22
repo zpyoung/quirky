@@ -378,11 +378,10 @@ describe('registerFilesystemHandlers', () => {
       })
     ).resolves.toEqual(['dist/bundle.js'])
 
-    expect(checkIgnoredPathsMock).toHaveBeenCalledWith(
-      WORKTREE_FEATURE_PATH,
-      [path.join('dist', 'bundle.js'), path.join('src', 'index.ts')],
-      {}
-    )
+    expect(checkIgnoredPathsMock).toHaveBeenCalledWith(WORKTREE_FEATURE_PATH, [
+      path.join('dist', 'bundle.js'),
+      path.join('src', 'index.ts')
+    ])
   })
 
   it('routes abort merge through the local git provider', async () => {

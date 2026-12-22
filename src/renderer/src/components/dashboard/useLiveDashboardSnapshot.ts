@@ -99,11 +99,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           paneForegroundAgentByPaneKey,
           detectedAgentIds,
           remoteDetectedAgentIds,
-          runtimeDetectedAgentIds,
-          // Why: read non-reactively — resolveWindowsShiftEnterEncoding takes
-          // launch identity but never routes on it, so subscribing would only
-          // rebuild the board. Matches the bridge's republish gate.
-          agentLaunchConfigByPaneKey: useAppStore.getState().agentLaunchConfigByPaneKey
+          runtimeDetectedAgentIds
         },
         getAgentStatusEpochNow(agentStatusEpoch),
         // Why: unchanged worktrees reuse their row pipeline; card assembly still runs

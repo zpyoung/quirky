@@ -5,7 +5,7 @@ import { getLocalFileManager } from './local-file-manager-label'
 import {
   getLocalPathOpenOwnerForRoute,
   getLocalPathOpenOwnerHostId,
-  isRevealOrEditorOpenBlocked,
+  isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast,
   type LocalPathOpenOwner
 } from './local-path-open-guard'
@@ -52,7 +52,7 @@ export function getWorkspaceFileRevealOwner(
 /** Shows a path in the OS file manager when this computer can reach it, and says why when it cannot. */
 export async function revealInFileManager(path: string, owner: LocalPathOpenOwner): Promise<void> {
   const ownerHostId = getLocalPathOpenOwnerHostId(owner)
-  if (isRevealOrEditorOpenBlocked(owner) || ownerHostId === 'unresolved') {
+  if (isLocalPathOpenBlocked(owner) || ownerHostId === 'unresolved') {
     showLocalPathOpenBlockedToast()
     return
   }

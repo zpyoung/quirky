@@ -12,7 +12,6 @@ export { REMOTE_URL_PROBE_TIMEOUT_MS }
 export type RemoteUrlProbeContext = {
   repoPath: string
   connectionId?: string | null
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
@@ -41,26 +40,14 @@ export async function readRemoteUrl(
     return null
   }
   // a fresh listing signed by the unchanged repo config already answered; Git would say the same
-  if (
-    await isRemoteListedAbsent(
-      context.repoPath,
-      remoteName,
-      context.connectionId,
-      context.wslDistro ? { wslDistro: context.wslDistro } : {}
-    )
-  ) {
+  if (await isRemoteListedAbsent(context.repoPath, remoteName, context.connectionId)) {
     throw new Error(`error: No such remote '${remoteName}'`)
   }
   const scope = sharedRemoteUrlReads.getStore()
   if (!scope?.open) {
     return readUncachedRemoteUrl(context, remoteName)
   }
-  const key = [
-    context.wslDistro ?? '',
-    context.admissionTier ?? '',
-    context.repoPath,
-    remoteName
-  ].join('\0')
+  const key = ['', context.admissionTier ?? '', context.repoPath, remoteName].join('\0')
   let read = scope.reads.get(key)
   if (!read) {
     read = readUncachedRemoteUrl(context, remoteName)
@@ -76,7 +63,6 @@ async function readUncachedRemoteUrl(
   const { stdout } = await gitExecFileAsync(['remote', 'get-url', remoteName], {
     cwd: context.repoPath,
     timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-    ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}),
     ...(context.admissionTier ? { admissionTier: context.admissionTier } : {})
   })
   return stdout

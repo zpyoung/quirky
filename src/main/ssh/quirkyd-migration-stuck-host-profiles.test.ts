@@ -32,8 +32,8 @@ import { allowsDirectSshRelay } from './connection/ssh-connection-store'
 // the conversion's source steps: terminal proof, lease retirement, then the fence and its preflight.
 
 const TARGET: SshTarget = {
-  id: 'ssh-wsl',
-  label: 'wsl',
+  id: 'ssh-other',
+  label: 'other',
   host: '127.0.0.1',
   port: 22,
   username: 'dev',
@@ -138,7 +138,7 @@ async function connectMove(
     claims: loaded.claims,
     targetId: TARGET.id,
     destinationEnvironmentId: 'env-managed',
-    destinationName: 'wsl',
+    destinationName: 'other',
     terminalProof: proof
   })
 }
@@ -510,7 +510,7 @@ describe('"Move anyway"', () => {
         claims: loaded.claims,
         targetId: TARGET.id,
         destinationEnvironmentId: 'env-managed',
-        destinationName: 'wsl',
+        destinationName: 'other',
         terminalProof: { verdict: 'live', ptyIds: ['pty-1'], reason: 'still running' }
       })
     ).resolves.toMatchObject({ outcome: 'refused', code: 'quirkyd_migration_terminals' })

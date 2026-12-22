@@ -29,8 +29,8 @@ import { QuirkyRuntimeService } from './quirky-runtime'
 import type { HostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 
 const REPO_ID = 'repo-upgraded'
-const FOLDER_PATH = 'D:\\project\\a'
-const GIT_PATH = 'D:/project/a'
+const FOLDER_PATH = '/project//a'
+const GIT_PATH = '/project/a'
 const FOLDER_WORKTREE_ID = `${REPO_ID}::${FOLDER_PATH}`
 
 function makeRuntime(): QuirkyRuntimeService {

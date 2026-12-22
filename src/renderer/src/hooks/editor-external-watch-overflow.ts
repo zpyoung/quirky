@@ -14,7 +14,6 @@ import {
   type PathExistenceResult
 } from '../../../shared/path-existence-batch'
 import {
-  getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
 } from './editor-external-watch-targets'
@@ -68,12 +67,7 @@ export function supersedeOverflowProbesForBatch(
 }
 
 type OverflowTarget = Pick<EditorExternalWatchTarget, 'worktreeId' | 'worktreePath'> &
-  Partial<
-    Pick<
-      EditorExternalWatchTarget,
-      'connectionId' | 'runtimeEnvironmentId' | 'allowLocalWindowsWslAliases'
-    >
-  >
+  Partial<Pick<EditorExternalWatchTarget, 'connectionId' | 'runtimeEnvironmentId'>>
 
 type EditTabProbe = {
   fileId: string
@@ -101,8 +95,7 @@ function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternal
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     relativePath: file.relativePath,
-    runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
-    ...getLocalWindowsWslAliasOption(target)
+    runtimeEnvironmentId: target.runtimeEnvironmentId ?? null
   }
 }
 

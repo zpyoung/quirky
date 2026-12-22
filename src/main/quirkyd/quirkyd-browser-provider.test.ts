@@ -191,28 +191,22 @@ describe('ExternalChromiumBrowserProcess', () => {
 })
 
 describe('cross-platform browser provider paths', () => {
-  it('resolves installed Electron launchers on macOS, Linux, and Windows', () => {
-    expect(installedElectronCandidates('darwin', '/Users/test', {})).toContain(
+  it('resolves installed Electron launchers on macOS and Linux', () => {
+    expect(installedElectronCandidates('darwin', '/Users/test')).toContain(
       '/Users/test/Applications/Quirky.app/Contents/MacOS/Quirky'
     )
-    expect(installedElectronCandidates('linux', '/home/test', {})).toContain(
+    expect(installedElectronCandidates('linux', '/home/test')).toContain(
       '/home/test/.local/bin/quirky-ide'
     )
-    expect(
-      installedElectronCandidates('win32', 'C:\\Users\\test', {
-        LOCALAPPDATA: 'C:\\Users\\test\\AppData\\Local'
-      })
-    ).toContain('C:\\Users\\test\\AppData\\Local\\Programs\\Quirky\\Quirky.exe')
   })
 
   it('uses platform-specific bundled agent-browser names', () => {
     expect(quirkydAgentBrowserNativeName('darwin', 'arm64')).toBe('agent-browser-darwin-arm64')
     expect(quirkydAgentBrowserNativeName('linux', 'x64')).toBe('agent-browser-linux-x64')
-    expect(quirkydAgentBrowserNativeName('win32', 'x64')).toBe('agent-browser-win32-x64.exe')
   })
 })
 
-describe.skipIf(process.platform === 'win32')('resolveInstalledElectronExecutable', () => {
+describe.skipIf(false)('resolveInstalledElectronExecutable', () => {
   async function writeExecutable(path: string, content: Buffer | string): Promise<void> {
     await mkdir(join(path, '..'), { recursive: true })
     await writeFile(path, content)
@@ -242,11 +236,9 @@ describe.skipIf(process.platform === 'win32')('resolveInstalledElectronExecutabl
 
 describe('resolveQuirkydBrowserProvider', () => {
   it('uses QUIRKY_BROWSER_EXECUTABLE when Electron is absent', async () => {
-    const executable = join(root, process.platform === 'win32' ? 'chromium.exe' : 'chromium')
+    const executable = join(root, 'chromium')
     await writeFile(executable, '')
-    if (process.platform !== 'win32') {
-      await chmod(executable, 0o755)
-    }
+    await chmod(executable, 0o755)
 
     const provider = await resolveQuirkydBrowserProvider({
       userDataPath: root,
@@ -275,9 +267,7 @@ describe('resolveQuirkydBrowserProvider', () => {
   it('reports a missing driver rather than falling through as unconfigured', async () => {
     const executable = join(root, 'chromium')
     await writeFile(executable, '')
-    if (process.platform !== 'win32') {
-      await chmod(executable, 0o755)
-    }
+    await chmod(executable, 0o755)
 
     await expect(
       resolveQuirkydBrowserProvider({
@@ -307,7 +297,7 @@ describe('resolveQuirkydBrowserProvider', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'separates a non-executable QUIRKY_BROWSER_EXECUTABLE from a missing one',
     async () => {
       const executable = join(root, 'unchmodded-chromium')
@@ -367,9 +357,7 @@ describe('resolveQuirkydBrowserProvider', () => {
   it('reports a failed Chromium launch with the underlying error', async () => {
     const executable = join(root, 'chromium')
     await writeFile(executable, '')
-    if (process.platform !== 'win32') {
-      await chmod(executable, 0o755)
-    }
+    await chmod(executable, 0o755)
     runProcessMock.mockRejectedValue(new Error('spawn EACCES'))
 
     await expect(
@@ -389,9 +377,7 @@ describe('resolveQuirkydBrowserProvider', () => {
   it('clears any recorded cause once a provider resolves', async () => {
     const executable = join(root, 'chromium')
     await writeFile(executable, '')
-    if (process.platform !== 'win32') {
-      await chmod(executable, 0o755)
-    }
+    await chmod(executable, 0o755)
     setRuntimeBrowserUnavailableCause({ reason: 'driver_missing' })
 
     const provider = await resolveQuirkydBrowserProvider({

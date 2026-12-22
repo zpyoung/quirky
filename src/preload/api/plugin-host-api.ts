@@ -9,6 +9,19 @@ import type {
 } from '../../shared/plugins/plugin-panel-bridge'
 import type { PluginConsentSnapshot } from '../../shared/global-settings-types'
 import type { PluginConsentRequest } from '../../shared/plugins/plugin-consent-request'
+import type {
+  PluginApprovalDecision,
+  PluginApprovalOutcome,
+  PluginApprovalRow
+} from '../../shared/plugins/plugin-approval'
+import type {
+  PluginChatViewListEntry,
+  PluginChatViewMount
+} from '../../shared/plugins/plugin-chat-view'
+import type {
+  PluginAgentChatTarget,
+  RunningPluginAgentChat
+} from '../../shared/plugins/plugin-agent-running-chat'
 import type { PluginLanguagePackRegistration } from '../../shared/plugins/plugin-language-pack-artifact'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
@@ -203,7 +216,29 @@ export type PluginsApi = {
   /** Records the consent-dialog answer; approval is keyed to the plugin's
    *  current capability and trusted-worker fingerprint. */
   consent: (args: PluginConsentRequest) => Promise<PluginHostListEntry[]>
-  setEnabled: (args: { pluginKey: string; enabled: boolean }) => Promise<PluginHostListEntry[]>
+  /** Every declared agent and chat view of the enabled plugins, with where its approval stands. */
+  approvals: () => Promise<PluginApprovalRow[]>
+  /** Approves or declines one of them; rejects when it changed since it was reviewed. */
+  decideApproval: (
+    decision: PluginApprovalDecision & { stopRunning?: boolean }
+  ) => Promise<PluginApprovalOutcome>
+  /** The chats a change to these agents would cut off mid-turn. Without `stopRunning`, such a
+   *  change rejects with `plugin_agent_busy`. */
+  runningAgentChats: (target: PluginAgentChatTarget) => Promise<RunningPluginAgentChat[]>
+  /** The chat views this computer's plugins declare; empty while Chat is off or in recovery. */
+  chatViews: () => Promise<PluginChatViewListEntry[]>
+  /** Whether plugin recovery mode is why `chatViews` lists none; absent reads as false. */
+  chatViewsInRecovery?: () => Promise<boolean>
+  onChatViewsChanged: (callback: () => void) => () => void
+  /** Every plugin view this window has mounted, replacing what it reported before. */
+  setMountedChatViews: (mounted: PluginChatViewMount[]) => Promise<void>
+  /** Turns a view back on after a freeze or a lost window turned it off. */
+  turnOnChatView: (viewKey: string) => Promise<void>
+  setEnabled: (args: {
+    pluginKey: string
+    enabled: boolean
+    stopRunning?: boolean
+  }) => Promise<PluginHostListEntry[]>
   /** Returns the panel's CSP-wrapped HTML, or null when the plugin or
    *  panel is missing/disabled. Rendered only inside a sandboxed iframe. */
   readPanelEntry: (args: { pluginKey: string; panelId: string }) => Promise<PluginPanelEntry | null>
@@ -239,7 +274,7 @@ export type PluginsApi = {
     pluginKey: string
   }) => Promise<PluginMarketplaceHostInstallPreview>
   rollbackMarketplacePlugin: (args: { pluginKey: string }) => Promise<PluginHostInstallResult>
-  remove: (args: { pluginKey: string }) => Promise<PluginHostListEntry[]>
+  remove: (args: { pluginKey: string; stopRunning?: boolean }) => Promise<PluginHostListEntry[]>
   /** Owner-only, desktop only: absent in clients that cannot set grants. */
   listProjectChoices?: () => Promise<PluginHostProjectChoice[]>
   grantProjects?: (args: {

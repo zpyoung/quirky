@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   loadBrowserSessionMeta,
@@ -7,7 +7,6 @@ import {
   type PendingBrowserCookieImport
 } from './browser-session-meta-store'
 import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
-import { renameFileWithWindowsRetry } from '../codex-accounts/fs-utils'
 import {
   applyScopedStagedCookieImport,
   isScopedStagedCookieImport,
@@ -55,7 +54,7 @@ function consumeStagedCookieImport(stagedPath: string): void {
   // Why: metadata persistence is best-effort. Move the replay source out of its recorded path
   // before updating metadata so a simultaneous metadata-write failure cannot replay it next start.
   const consumedPath = `${stagedPath}.consumed`
-  renameFileWithWindowsRetry(stagedPath, consumedPath)
+  renameSync(stagedPath, consumedPath)
   for (const path of [consumedPath, `${stagedPath}-wal`, `${stagedPath}-shm`]) {
     try {
       unlinkSync(path)

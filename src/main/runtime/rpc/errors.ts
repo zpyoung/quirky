@@ -16,6 +16,7 @@ import { COMPUTER_ERROR_CODES } from '../../../shared/runtime-types'
 import { TerminalSplitOutcomeError } from '../../../shared/terminal-split-outcome'
 import { LINEAR_ERROR_CODES } from '../../../shared/linear/agent-access'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session-host-authority'
+import { AGENT_SESSION_SUBAGENT_STREAM_ERROR_CODES } from '../../../shared/agent-session-subagent-transcript'
 import { LedgerError } from '../../../shared/ledger'
 import { McpServersError } from '../../../shared/mcp-servers/mcp-servers-error'
 import {
@@ -87,6 +88,7 @@ const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'selector_not_found',
   'selector_ambiguous',
   ...WORKTREE_TAG_ERROR_CODES,
+  ...AGENT_SESSION_SUBAGENT_STREAM_ERROR_CODES,
   'terminal_handle_stale',
   'terminal_not_writable',
   'terminal_exited',
@@ -105,6 +107,9 @@ const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'remote_update_not_available',
   'remote_update_not_downloaded',
   'runtime_busy',
+  'plugin_approval_stale',
+  'plugin_approval_unavailable',
+  'scope_denied',
   ...AGENT_SESSION_RPC_ERROR_CODES
 ])
 
@@ -147,6 +152,9 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'runtime_timeout',
   'invalid_runtime_response',
   'capability_unsupported',
+  // Its `data.chats` names what the change would stop.
+  'plugin_agent_busy',
+  'plugin_agent_chat_only',
   'relay_quota_exceeded',
   'dispatch_capability_invalid',
   'agent_unconfigured',

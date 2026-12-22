@@ -22,7 +22,7 @@ import {
 } from '../gitlab/client'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
 
-type LocalGitArgs = [] | [{ wslDistro?: string }]
+type LocalGitArgs = [] | [{}]
 
 export class RuntimeGitLabMutationCommands {
   constructor(

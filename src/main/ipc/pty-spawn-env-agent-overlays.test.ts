@@ -36,10 +36,6 @@ vi.mock('../agent-hooks/server', () =>
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
 )
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
-)
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
 )
@@ -158,7 +154,7 @@ describe('registerPtyHandlers', () => {
       const workspacePath = '/repo/worktrees/new-feature'
       const resolveHome = vi.fn(
         (
-          _target?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null },
+          _target?: { runtime?: 'host' | 'wsl' },
           _launchEnv?: NodeJS.ProcessEnv,
           _launchContext?: { unavailableManagedHomePath?: string }
         ) => null
@@ -263,17 +259,16 @@ describe('registerPtyHandlers', () => {
       expect(env.QUIRKY_MIMOCODE_CONFIG_DIR).toBe('/tmp/quirky-mimocode-shared')
       expect(env.QUIRKY_MIMOCODE_SOURCE_CONFIG_DIR).toBeUndefined()
     })
-    it.each([
-      '/usr/local/bin/mimo --prompt hi',
-      '"C:\\Program Files\\MiMo\\mimo.cmd" --prompt hi',
-      'sleep 30 && mimo --prompt hi'
-    ])('injects MiMo overlay env for path-qualified launch command %s', async (launchCommand) => {
-      const env = await spawnAndGetEnv(undefined, undefined, undefined, undefined, launchCommand)
+    it.each(['/usr/local/bin/mimo --prompt hi', 'sleep 30 && mimo --prompt hi'])(
+      'injects MiMo overlay env for path-qualified launch command %s',
+      async (launchCommand) => {
+        const env = await spawnAndGetEnv(undefined, undefined, undefined, undefined, launchCommand)
 
-      expect(mimoCodeBuildPtyEnvMock).toHaveBeenCalledTimes(1)
-      expect(env.MIMOCODE_CONFIG_DIR).toBe('/tmp/quirky-mimocode-shared')
-      expect(env.QUIRKY_MIMOCODE_CONFIG_DIR).toBe('/tmp/quirky-mimocode-shared')
-    })
+        expect(mimoCodeBuildPtyEnvMock).toHaveBeenCalledTimes(1)
+        expect(env.MIMOCODE_CONFIG_DIR).toBe('/tmp/quirky-mimocode-shared')
+        expect(env.QUIRKY_MIMOCODE_CONFIG_DIR).toBe('/tmp/quirky-mimocode-shared')
+      }
+    )
     it('uses sequenced startup env as the MiMo launch hint when command is a wrapper', async () => {
       const env = await spawnAndGetEnv(
         { [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: 'mimo --prompt hi' },
@@ -417,36 +412,34 @@ describe('registerPtyHandlers', () => {
       })
       expect(env.QUIRKY_PI_SOURCE_AGENT_DIR).toBe('/tmp/default-pi-agent')
     })
-    it.each([
-      'omp',
-      withFreshOmpLaunch('omp', 'posix'),
-      withFreshOmpLaunch('omp', 'powershell'),
-      withFreshOmpLaunch('omp', 'cmd')
-    ])('threads OMP command %s through to the host integration', async (command) => {
-      // Why: OMP launches emit QUIRKY_OMP_* shadow vars, not Pi-named ones; only PI_CODING_AGENT_DIR stays (OMP's own binary reads it).
-      const env = await spawnAndGetEnv(
-        undefined,
-        { PI_CODING_AGENT_DIR: '/tmp/user-omp-agent' },
-        undefined,
-        undefined,
-        command
-      )
-      expect(piBuildPtyEnvMock).toHaveBeenCalledWith(
-        expect.any(String),
-        '/tmp/user-omp-agent',
-        'omp',
-        { materializeDefaultHome: true }
-      )
-      expect(env.PI_CODING_AGENT_DIR).toBe('/tmp/user-omp-agent')
-      expect(env.QUIRKY_OMP_CODING_AGENT_DIR).toBeUndefined()
-      expect(env.QUIRKY_OMP_STATUS_EXTENSION).toBe(
-        '/tmp/user-omp-agent/extensions/quirky-agent-status.ts'
-      )
-      expect(env.QUIRKY_OMP_SOURCE_AGENT_DIR).toBe('/tmp/user-omp-agent')
-      // CRITICAL: a Pi-named shadow MUST NOT leak into an OMP PTY env.
-      expect(env.QUIRKY_PI_CODING_AGENT_DIR).toBeUndefined()
-      expect(env.QUIRKY_PI_SOURCE_AGENT_DIR).toBeUndefined()
-    })
+    it.each(['omp', withFreshOmpLaunch('omp')])(
+      'threads OMP command %s through to the host integration',
+      async (command) => {
+        // Why: OMP launches emit QUIRKY_OMP_* shadow vars, not Pi-named ones; only PI_CODING_AGENT_DIR stays (OMP's own binary reads it).
+        const env = await spawnAndGetEnv(
+          undefined,
+          { PI_CODING_AGENT_DIR: '/tmp/user-omp-agent' },
+          undefined,
+          undefined,
+          command
+        )
+        expect(piBuildPtyEnvMock).toHaveBeenCalledWith(
+          expect.any(String),
+          '/tmp/user-omp-agent',
+          'omp',
+          { materializeDefaultHome: true }
+        )
+        expect(env.PI_CODING_AGENT_DIR).toBe('/tmp/user-omp-agent')
+        expect(env.QUIRKY_OMP_CODING_AGENT_DIR).toBeUndefined()
+        expect(env.QUIRKY_OMP_STATUS_EXTENSION).toBe(
+          '/tmp/user-omp-agent/extensions/quirky-agent-status.ts'
+        )
+        expect(env.QUIRKY_OMP_SOURCE_AGENT_DIR).toBe('/tmp/user-omp-agent')
+        // CRITICAL: a Pi-named shadow MUST NOT leak into an OMP PTY env.
+        expect(env.QUIRKY_PI_CODING_AGENT_DIR).toBeUndefined()
+        expect(env.QUIRKY_PI_SOURCE_AGENT_DIR).toBeUndefined()
+      }
+    )
     it('installs Prime status into its independent agent dir on explicit launch', async () => {
       const env = await spawnAndGetEnv(
         undefined,
@@ -481,7 +474,7 @@ describe('registerPtyHandlers', () => {
         undefined,
         undefined,
         undefined,
-        'powershell wait-wrapper'
+        'shell wait-wrapper'
       )
 
       expect(piBuildPtyEnvMock).toHaveBeenCalledWith(

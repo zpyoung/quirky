@@ -5,7 +5,7 @@ import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
 function focusIsIn(composer: Locator): Promise<boolean> {
   return composer.evaluate((element) => element.contains(element.ownerDocument.activeElement))
@@ -43,8 +43,6 @@ async function openChat(page: Page, claudeCommand: string) {
 }
 
 test.describe('a click on the native chat composer button keeps focus in the composer', () => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
-
   test('when Send disables at the end of the turn', async ({ quirkyPage: page, claudeStub }) => {
     const { composer, send, stop, reply } = await openChat(page, claudeStub.command)
     await page.keyboard.type('hello')

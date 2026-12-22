@@ -38,8 +38,7 @@ export async function importFreshLocalPtyShellReady() {
 /** Plain suite call only; annotated because the inferred `describe.skip` type names vitest-runner internals. */
 export type ConditionalDescribe = (name: string, factory: () => void) => void
 
-export const describePosix: ConditionalDescribe =
-  process.platform === 'win32' ? describe.skip : describe
+export const describePosix: ConditionalDescribe = describe
 
 const hasZsh = (() => {
   const result = spawnSync('which', ['zsh'], { encoding: 'utf8' })

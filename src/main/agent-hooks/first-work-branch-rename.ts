@@ -31,7 +31,6 @@ import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/
 import type { AgentGenerationFailureOutput } from '../text-generation/agent-failure-output'
 import { resolveGenerationTarget } from './first-work-generation-target'
 import { runFolderWorkspaceTitleAutoRename } from './first-work-workspace-title-rename'
-import { isWslMoveRepoBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
 
 export type FirstWorkBranchRenameEvent = {
   paneKey: string
@@ -54,8 +53,6 @@ export type FirstWorkBranchRenameDeps = {
   getCurrentDisplayName: (worktreeId: string) => string | undefined
   /** Current workspace path for non-git folder workspaces. */
   getFolderWorkspacePath?: (worktreeId: string) => string | undefined
-  /** True while a WSL move is taking the folder workspace, or the WSL host owns it. */
-  isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
   /** True while a workspace title is waiting for the first agent message. */
   isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
   /** True only for Quirky-created worktrees whose branch Quirky is allowed to rename. */
@@ -242,10 +239,6 @@ async function runAutoRename(
     return stop('folder project has no branch to rename', true)
   }
   const worktreePath = parsed.worktreePath
-  // Before any git command; retry keeps the rename pending until the move settles.
-  if (isWslMoveRepoBlocked(repo)) {
-    return retry('a WSL move is taking the project')
-  }
 
   // Why: a runtime row's connectionId names the server's own SSH target; that host owns the branch, never this client.
   const route = resolveGitRouteForHost(getRepoExecutionHostId(repo))
@@ -323,9 +316,6 @@ async function runAutoRename(
       params,
       target
     )
-    if (isWslMoveRepoBlocked(repo)) {
-      return retry('a WSL move started during generation')
-    }
     if (!generated.success) {
       if (!generated.canceled) {
         deps.setRenameError(worktreeId, generated.error, generated.failureOutput ?? null)
@@ -383,9 +373,6 @@ async function runAutoRename(
   if (beforeRename !== currentBranch || upstreamBeforeRename.outcome !== 'no-upstream') {
     return retry('branch or publication changed before the rename')
   }
-  if (isWslMoveRepoBlocked(repo)) {
-    return retry('a WSL move started before the branch rename')
-  }
   try {
     await renameCurrentBranch(exec, currentBranch, newBranch)
   } catch {
@@ -419,9 +406,7 @@ async function runAutoRename(
 
   // Best-effort local-only folder align, after setDisplayName so the new name rides into the migrated identity; a failure must never undo the landed rename.
   let folderRenamed = false
-  // The branch rename landed, but a move now taking the project must not see its folder moved.
-  const folderBlocked = isWslMoveRepoBlocked(repo)
-  if (deps.renameWorktreeFolder && !folderBlocked) {
+  if (deps.renameWorktreeFolder) {
     try {
       folderRenamed = await deps.renameWorktreeFolder(worktreeId, newBranchLeaf)
     } catch (error) {
@@ -437,11 +422,7 @@ async function runAutoRename(
     ? `display "${currentDisplayName ?? ''}" -> "${newDisplayName}"`
     : `display kept ("${currentDisplayName}")`
   // The branch already has its new name, so a move that skipped the folder still settles the rename.
-  const folderLog = folderRenamed
-    ? '; folder renamed'
-    : folderBlocked
-      ? '; folder kept (a WSL move started)'
-      : ''
+  const folderLog = folderRenamed ? '; folder renamed' : ''
   console.info(
     `[auto-branch-rename] renamed ${currentBranch} -> ${newBranch}; ${displayLog}${folderLog}`
   )

@@ -110,7 +110,6 @@ const AVAILABLE_SNAPSHOT = {
         id: 'codex-1',
         email: 'dev@example.com',
         managedHomeRuntime: 'host',
-        wslDistro: null,
         updatedAt: 10
       }
     ],
@@ -405,44 +404,6 @@ describe('accounts route Codex reset credit', () => {
       'Reset details changed',
       'The account or reset offer changed before the host contacted Codex. Review the updated details, then confirm again.'
     )
-    act(() => renderer.unmount())
-  })
-
-  it('passes the active WSL target when clearing the Codex selection', async () => {
-    const renderer = await renderAccountsRoute()
-    const wslSnapshot = {
-      ...AVAILABLE_SNAPSHOT,
-      codex: {
-        accounts: [
-          {
-            ...AVAILABLE_SNAPSHOT.codex.accounts[0],
-            managedHomeRuntime: 'wsl',
-            wslDistro: 'Ubuntu'
-          }
-        ],
-        activeAccountId: null,
-        activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'codex-1' } }
-      },
-      rateLimits: {
-        ...AVAILABLE_SNAPSHOT.rateLimits,
-        codexTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' }
-      }
-    } as const
-
-    act(() => {
-      dependencies.subscriptionListeners[0]?.({ type: 'snapshot', snapshot: wslSnapshot })
-    })
-    const codexSystemDefault = systemDefaultButtons(renderer).at(-1)
-    expect(codexSystemDefault).toBeDefined()
-
-    await act(async () => {
-      await codexSystemDefault?.props.onPress()
-    })
-
-    expect(dependencies.selectRequest).toHaveBeenCalledWith('accounts.selectCodexForTarget', {
-      accountId: null,
-      target: { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    })
     act(() => renderer.unmount())
   })
 

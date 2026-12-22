@@ -5,7 +5,7 @@
  * activation does. It refuses while the terminal census says terminals are live or cannot be
  * counted, and it never signals: the instance-bound request reaches only the quirkyd it names.
  * Only proven exit deactivates the record; anything less withdraws the request or keeps the
- * fence. Windows runs the same steps: the request is a staged file and exit proof is quirkyd's own.
+ * fence.
  */
 import { randomUUID } from 'node:crypto'
 import type { QuirkydActivationRecord } from '../activation/quirkyd-activation-record'

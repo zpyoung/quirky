@@ -227,7 +227,7 @@ function interactionModeDescriptor(
 }
 
 export function structuredAgentSessionOptionSnapshot(
-  state: StructuredAgentSessionOptionState
+  state: StructuredAgentSessionOptionState & { executionHostId?: string }
 ): SessionOptionDescriptor[] {
   const permission = structuredAgentSessionPermissionDescriptor(state)
   const options = modelOptionSnapshot(state)
@@ -253,7 +253,7 @@ export function lockedStructuredAgentSessionOptionSnapshot(
 }
 
 export function canSetStructuredAgentSessionOption(
-  state: StructuredAgentSessionOptionState,
+  state: StructuredAgentSessionOptionState & { executionHostId?: string },
   id: string,
   value: SessionOptionValue
 ): boolean {

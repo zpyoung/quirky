@@ -153,7 +153,6 @@ async function openPhoneTerminal(
 test('concurrent phone opens recover the idle hidden terminal history on the phone grid', async (// oxlint-disable-next-line no-empty-pattern -- This restart test owns both app launches.
 {}, testInfo) => {
   test.setTimeout(240_000)
-  test.skip(process.platform === 'win32', 'The idle fixture is launched from a POSIX shell')
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'Global setup did not produce a seeded test repo')
   const scriptPath = testInfo.outputPath('idle-program.mjs')

@@ -14,7 +14,7 @@ import { offlineGitEnv } from '../command-runner/git-process-env'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import { extractExecError } from '../exec-error'
-import { gitReportedPath, literalPathspec } from './git-pathspec'
+import { literalPathspec } from './git-pathspec'
 import { runWithGitReadCacheInvalidation } from './git-read-cache-invalidation'
 import { resolveGitDir } from './resolve-git-dir'
 
@@ -38,10 +38,9 @@ async function statIfPresent(path: string) {
 }
 
 export async function readGitPausedOperation(
-  worktreePath: string,
-  options: GitRuntimeOptions = {}
+  worktreePath: string
 ): Promise<GitPausedOperation | null> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+  const gitDir = await resolveGitDir(worktreePath)
   const markers = await Promise.all(
     RUN_MARKERS.map(([, marker]) => statIfPresent(join(gitDir, marker)))
   )
@@ -112,10 +111,9 @@ async function readRebaseReplayOid(options: GitExecOptions): Promise<string | nu
 
 async function rebaseFinishedWithUnmergedIndex(
   worktreePath: string,
-  options: GitRuntimeOptions,
   gitOptions: GitExecOptions
 ): Promise<boolean> {
-  if (await readGitPausedOperation(worktreePath, options)) {
+  if (await readGitPausedOperation(worktreePath)) {
     return false
   }
   const { stdout } = await gitExecFileAsync(
@@ -130,7 +128,7 @@ export async function updateGitPausedOperation(
   request: GitPausedOperationAction,
   options: GitRuntimeOptions = {}
 ): Promise<GitPausedOperationOutcome | void> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+  const gitDir = await resolveGitDir(worktreePath)
   return runWithGitOperationLock(gitDir, options.signal, () =>
     runWithGitReadCacheInvalidation(() =>
       applyPausedOperation(worktreePath, request, options, gitDir)
@@ -175,7 +173,7 @@ async function applyPausedOperation(
     admissionTier: 'interactive'
   })
   const assertSameRun = async (): Promise<void> => {
-    const live = await readGitPausedOperation(worktreePath, options)
+    const live = await readGitPausedOperation(worktreePath)
     if (request.operation?.runId !== live?.runId || request.operation?.kind !== live?.kind) {
       throw new Error(errors.changed)
     }
@@ -223,10 +221,7 @@ async function applyPausedOperation(
         env: { ...process.env, LC_ALL: 'C', GIT_EDITOR: 'true' }
       })
     } catch (error) {
-      if (
-        hadAutostash &&
-        (await rebaseFinishedWithUnmergedIndex(worktreePath, options, gitOptions))
-      ) {
+      if (hadAutostash && (await rebaseFinishedWithUnmergedIndex(worktreePath, gitOptions))) {
         return { kind: 'autostash-conflict' }
       }
       if (rebase && request.reportOutcome && command === 'continue') {
@@ -249,17 +244,14 @@ async function applyPausedOperation(
       }
       throw error
     }
-    if (
-      hadAutostash &&
-      (await rebaseFinishedWithUnmergedIndex(worktreePath, options, gitOptions))
-    ) {
+    if (hadAutostash && (await rebaseFinishedWithUnmergedIndex(worktreePath, gitOptions))) {
       return { kind: 'autostash-conflict' }
     }
     return
   }
 
-  const pathspec = literalPathspec(request.path, options)
-  const reportedPath = gitReportedPath(request.path, options)
+  const pathspec = literalPathspec(request.path)
+  const reportedPath = request.path
   const { stdout } = await gitExecFileAsync(
     ['ls-files', '--unmerged', '-z', '--', pathspec],
     gitOptions

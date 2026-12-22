@@ -8,7 +8,6 @@ import {
   isStructuredChatCliForkSourceCurrent
 } from '../../../ai-vault/structured-chat-cli-fork'
 import { buildMobileTerminalChatFork } from './mobile-terminal-chat-fork'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { applyRemoteViewerLaunchEnv } from '../../remote-viewer-launch-env'
 import { deterministicAgentSessionUuid } from '../../runtime-agent-launch-resolution'
@@ -66,7 +65,6 @@ export abstract class QuirkyRuntimeWithMobileChatForkCreate extends QuirkyRuntim
       (!sourceId && !opts.sourceHistoryFork) ||
       !mutationId ||
       workspace.connectionId ||
-      isWslUncPath(workspace.path) ||
       !this.store
     ) {
       throw new Error('chat_fork_runtime_incompatible')
@@ -103,7 +101,7 @@ export abstract class QuirkyRuntimeWithMobileChatForkCreate extends QuirkyRuntim
         if (opts.sourceHistoryFork && !isTuiAgentEnabled(sourceAgent, settings.disabledTuiAgents)) {
           throw new Error('chat_fork_source_unavailable')
         }
-        const launchRuntime = this.resolveAgentLaunchRuntime(workspace, sourceAgent)
+        const launchRuntime = this.resolveAgentLaunchRuntime(workspace)
         const startup = applyRemoteViewerLaunchEnv(
           buildMobileTerminalChatFork({
             prepared,

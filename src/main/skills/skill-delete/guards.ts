@@ -1,4 +1,4 @@
-import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { posix as pathPosix } from 'node:path'
 import { skillFileMaxDepth } from '../../../shared/skill-discovery-depth'
 import type {
   SkillDeleteBlockReason,
@@ -13,9 +13,8 @@ import type { SkillScanRoot } from '../skill-discovery-sources'
 import type { SkillPlacementCandidate } from './enumeration'
 
 /**
- * Headroom against ordinary clock and read skew, not against WSL's
- * second-granularity mtime: the displayed value and the host's re-read come
- * from the same `stat` on the same host, so they already agree exactly.
+ * Headroom against ordinary clock and read skew: the displayed value and the
+ * host's re-read come from the same `stat` on the same host.
  */
 export const SKILL_DELETE_FRESHNESS_TOLERANCE_MS = 1_000
 
@@ -24,13 +23,9 @@ export type SkillDeleteGuardContext = {
   roots: readonly SkillScanRoot[]
 }
 
-function pathApi(semantics: SkillPathSemantics): typeof pathPosix {
-  return semantics.sep === '\\' ? pathWin32 : pathPosix
-}
-
 /**
- * A request carrying no `updatedAt` fails closed. It is reachable on WSL when
- * the guest `stat` fails, and "unknown" is not "unchanged" for a delete.
+ * A request carrying no `updatedAt` fails closed: "unknown" is not "unchanged"
+ * for a delete.
  */
 export function isSkillDeleteFresh(
   displayedUpdatedAt: number | null,
@@ -47,8 +42,7 @@ export function owningSkillRoot(
   path: string,
   context: SkillDeleteGuardContext
 ): SkillScanRoot | null {
-  const api = pathApi(context.semantics)
-  const skillFilePath = api.join(path, 'SKILL.md')
+  const skillFilePath = pathPosix.join(path, 'SKILL.md')
   for (const root of context.roots) {
     const depth = skillPathDepthBelow(root.path, skillFilePath, context.semantics)
     if (depth !== null && depth <= skillFileMaxDepth(root.sourceKind)) {
@@ -74,8 +68,7 @@ export function blockedCanonicalReason(
   canonicalDirectoryPath: string,
   context: SkillDeleteGuardContext
 ): SkillDeleteBlockReason | null {
-  const api = pathApi(context.semantics)
-  const canonicalSkillFile = api.join(canonicalDirectoryPath, 'SKILL.md')
+  const canonicalSkillFile = pathPosix.join(canonicalDirectoryPath, 'SKILL.md')
   for (const root of context.roots) {
     const depth = skillPathDepthBelow(root.path, canonicalSkillFile, context.semantics)
     if (depth === null || depth > skillFileMaxDepth(root.sourceKind)) {
@@ -86,7 +79,8 @@ export function blockedCanonicalReason(
     }
     if (
       root.sourceKind === 'home' &&
-      api.relative(root.path, canonicalSkillFile).split(context.semantics.sep)[0] === '.system'
+      pathPosix.relative(root.path, canonicalSkillFile).split(context.semantics.sep)[0] ===
+        '.system'
     ) {
       return 'bundled'
     }
@@ -106,8 +100,7 @@ export function classifySkillPlacement(
   canonicalSkillFilePath: string,
   context: SkillDeleteGuardContext
 ): ClassifiedPlacement | null {
-  const api = pathApi(context.semantics)
-  const canonicalDirectoryPath = api.dirname(canonicalSkillFilePath)
+  const canonicalDirectoryPath = pathPosix.dirname(canonicalSkillFilePath)
   const owningRoot = owningSkillRoot(candidate.path, context)
   if (!owningRoot || skillPathsEqual(owningRoot.path, candidate.path, context.semantics)) {
     return null

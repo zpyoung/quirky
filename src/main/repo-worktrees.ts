@@ -14,12 +14,11 @@ import { areWorktreePathsEqual } from './git/worktree-path-comparison'
 import { WorktreeCatalogUnavailableError } from '../shared/worktree/worktree-catalog-availability'
 
 type LocalRepoWorktreeListOptions = {
-  wslDistro?: string
   signal?: AbortSignal
 }
 
 function hasLocalRepoWorktreeListOptions(options: LocalRepoWorktreeListOptions | undefined) {
-  return options?.wslDistro !== undefined || options?.signal !== undefined
+  return options?.signal !== undefined
 }
 
 export function isRepoRoot(repos: Repo[], resolvedTarget: string): boolean {
@@ -103,8 +102,8 @@ async function listRoutedRepoWorktrees(
 /**
  * Worktree rows for callers that read only `worktree.path`.
  *
- * Skips the sparse-checkout probe behind the badge, which those callers discard. On a WSL repo the
- * probe is a 9p stat plus a config read per worktree, re-paid cold after every worktree
+ * Skips the sparse-checkout probe behind the badge, which those callers discard. The
+ * probe is a stat plus a config read per worktree, re-paid cold after every worktree
  * create/remove because that invalidates both the authorized-roots cache and the sparse cache.
  */
 export async function listRepoWorktreeGraph(

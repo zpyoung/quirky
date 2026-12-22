@@ -78,16 +78,6 @@ describe('fetch-armed ref maintenance', () => {
     )
   })
 
-  it('scopes the key to the WSL distro that executes the repo', async () => {
-    const controller = new RuntimeRemoteFetchController()
-
-    await controller.getOrStartRemoteFetch('//wsl$/Ubuntu/repo', 'origin', {
-      wslDistro: 'Ubuntu'
-    })
-
-    await vi.waitFor(() => expect(armedTargets()[0]?.key).toBe('wsl:Ubuntu::/repo/.git'))
-  })
-
   it('does not collapse every repo onto one key on Git older than 2.31', async () => {
     // Old Git echoes the unrecognized `--path-format` flag, exits 0, and prints a
     // relative `.git`; taking that raw would name every repository identically.

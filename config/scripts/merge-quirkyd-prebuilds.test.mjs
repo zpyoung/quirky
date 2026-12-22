@@ -72,11 +72,11 @@ describe('mergeQuirkydPrebuildTrees', () => {
   })
 
   it('refuses a lane whose files no longer match its own manifest', () => {
-    const lane = laneTree('win32-x64')
-    writeFileSync(join(lane, 'win32-x64', 'pty.node'), 'tampered')
+    const lane = laneTree('linux-x64-musl')
+    writeFileSync(join(lane, 'linux-x64-musl', 'pty.node'), 'tampered')
 
     expect(() => mergeQuirkydPrebuildTrees([lane], join(temp(), 'out'))).toThrow(
-      'win32-x64/pty.node: sha256 does not match the manifest'
+      'linux-x64-musl/pty.node: sha256 does not match the manifest'
     )
   })
 

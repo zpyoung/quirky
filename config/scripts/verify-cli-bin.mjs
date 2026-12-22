@@ -77,7 +77,7 @@ export function verifyPackageCliBin({
     )
   }
 
-  if (process.platform !== 'win32' && (stats.mode & 0o111) === 0) {
+  if ((stats.mode & 0o111) === 0) {
     if (!fixExecutable) {
       throw new Error(`bin.quirky target is not executable: ${binTarget}`)
     }

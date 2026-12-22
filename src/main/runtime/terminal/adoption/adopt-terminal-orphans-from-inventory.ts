@@ -17,7 +17,6 @@ import type {
 import type { TerminalWorkspaceLaunchScope } from '../../runtime-legacy-worker-terminal-recovery-types'
 import type { PtyControllerInventory } from '../../runtime-pty-controller-contract'
 import { resolveTerminalSessionWorktreeId } from '../../runtime-worktree-path-identity'
-import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
 import { adoptRuntimeTerminalOrphansFromInventory } from '../../runtime-terminal-orphan-adoption'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { getLatestPtyTitle } from '../../runtime-worktree-status-projection'
@@ -58,23 +57,12 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
     // Refuse an unreadable session before any owner lookup, as before.
     readSession()
     const runDurableMutation = store.runDurableMutation?.bind(store)
-    const worktreeConnectionId = workspace.connectionId
-    let worktreeWslDistro: string | null = null
-    if (!worktreeConnectionId && workspace.repo) {
-      try {
-        worktreeWslDistro =
-          getLocalProjectWorktreeGitOptions(this.requireStore(), workspace.repo).wslDistro ?? null
-      } catch {
-        throw new Error('terminal_orphan_owner_mismatch')
-      }
-    }
     return adoptRuntimeTerminalOrphansFromInventory({
       hostId: this.workspaceSessions.getHostId(workspace.id),
       request,
       workspace,
       inventory,
       repoId: getRepoIdFromWorktreeId(workspace.id),
-      worktreeWslDistro,
       ports: {
         readSession,
         getPty: (handle) => this.getLivePtyForHandle(handle)?.pty ?? null,

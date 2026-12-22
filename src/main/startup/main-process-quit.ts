@@ -9,7 +9,6 @@ import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { beginHeimdallShutdown } from '../fork-heimdall/kernel-shutdown'
 import { beginLoopsShutdown } from '../fork-loops/loops-shutdown'
 import { agentHookServer } from '../agent-hooks/server'
-import { removeManagedAgentHooksAsync } from '../agent-hooks/managed-agent-hook-controls'
 import { stopStructuredAgentSessionRuntime } from '../runtime/structured-agent-session-runtime'
 import { setStructuredAgentSessionTeardownTrigger } from '../runtime/structured-agent-session-runtime-teardown'
 import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file-watcher-leases'
@@ -44,8 +43,6 @@ import { shutdownMercuryTools } from '../mercury-tools/mercury-tool-host'
 // Why: will-quit fires twice — first pass preventDefaults and runs teardown; second pass exits.
 let daemonDisconnectDone = false
 let watcherShutdownPromise: Promise<void> | null = null
-// Why 2s: a config delete is best-effort, not durable state.
-const GROK_HOOK_CLEANUP_DEADLINE_MS = 2_000
 // Why 2s: long enough for a `pack-refs` child to take SIGTERM and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
 
@@ -134,7 +131,7 @@ function installWillQuitHandler(): void {
         { message: 'will-quit cleanup for update install; daemonTeardown=disconnect' }
       )
     }
-    // Why: before-quit can still be aborted by renderer beforeunload; only remove the Windows tray icon on the committed quit path.
+    // Why: before-quit can still be aborted by renderer beforeunload; only remove the tray icon on the committed quit path.
     destroySystemTray()
     // Why: an agent still working at quit gets no terminating hook, so stats.flushAsync() closes those sessions out synchronously (only the write is deferred) — otherwise their duration is lost.
     state.automations?.stop()
@@ -172,31 +169,6 @@ function installWillQuitHandler(): void {
     // Why keepStatus: the chat teardown above reads each chat's background work from that store
     // after this returns; cleared, a chat whose only work was a subagent or command is not offered.
     agentHookServer.stop({ keepStatus: true })
-    // Why Windows only: POSIX hooks short-circuit on QUIRKY_PANE_KEY, while Windows must register a
-    // bare script path that cannot express the guard and would otherwise keep spawning after quit.
-    // Why bounded here: every other teardown member carries its own ceiling, and this one reaches
-    // $GROK_HOME -- which can be a stalled network mount, where the fs calls never settle and the
-    // shared 20s deadline becomes the only thing ending the quit.
-    const grokHookCleanup =
-      process.platform === 'win32'
-        ? settleWithinMs(
-            removeManagedAgentHooksAsync({ agents: ['grok'] }),
-            GROK_HOOK_CLEANUP_DEADLINE_MS
-          ).then((settled) => {
-            if (settled.outcome === 'timed-out') {
-              console.warn('[agent-hooks] Grok hook cleanup on quit timed out')
-              return
-            }
-            if (settled.outcome === 'failed') {
-              console.warn('[agent-hooks] Grok hook cleanup on quit failed:', settled.error)
-              return
-            }
-            // Why: removers report failures as statuses, so inspect details even after fulfillment.
-            for (const status of settled.value.filter((entry) => entry.detail)) {
-              console.warn(`[agent-hooks] ${status.agent} hook cleanup on quit: ${status.detail}`)
-            }
-          })
-        : Promise.resolve()
     const statsFlush = state.stats?.flushAsync() ?? Promise.resolve()
     const browserSessionCookieFlush = flushBrowserSessionCookiesOnQuit()
     // Why: agent-browser daemon processes would otherwise linger after quit, holding ports and stale session state on disk.
@@ -293,7 +265,6 @@ function installWillQuitHandler(): void {
       heimdallShutdown,
       { name: 'loops', promise: beginLoopsShutdown(state.loops) },
       { name: 'plugin-hosts', promise: pluginHostShutdown },
-      { name: 'grok-hooks', promise: grokHookCleanup },
       { name: 'ref-maintenance', promise: refMaintenanceShutdown },
       { name: 'codex-backfill-recovery', promise: codexBackfillRecoveryShutdown },
       { name: 'structured-agent-session', promise: structuredAgentSessionShutdown },

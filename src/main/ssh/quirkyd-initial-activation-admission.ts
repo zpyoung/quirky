@@ -9,8 +9,7 @@ import { QUIRKYD_LOCK_FILE_NAME } from '../quirkyd/quirkyd-instance-lock'
 import { PRIMARY_RUNTIME_METADATA_FILE } from '../../shared/runtime-bootstrap'
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import { selectQuirkydSlotRuntimeCommand } from '../managed-server/install/quirkyd-remote-runtime'
-import { isWindowsRemoteHost, joinRemotePath, type RemoteHostPlatform } from './ssh-remote-platform'
-import { quirkydWindowsSlotOpCommand } from '../managed-server/install/quirkyd-remote-windows-node'
+import { joinRemotePath, type RemoteHostPlatform } from './ssh-remote-platform'
 
 const OWNER_RECORD_MAX_BYTES = 64 * 1024
 
@@ -25,13 +24,9 @@ export function initialQuirkydActivationAdmissionCommand(
   remoteInstallDir: string,
   legacyNodePath: string
 ): string {
-  if (isWindowsRemoteHost(host)) {
-    // Windows has no O_NOFOLLOW; the host script refuses links by lstat instead.
-    return quirkydWindowsSlotOpCommand(host, remoteInstallDir, 'owner-admission', [userDataDir])
-  }
   const owners = [QUIRKYD_LOCK_FILE_NAME, PRIMARY_RUNTIME_METADATA_FILE].map((name) => ({
     name,
-    path: joinRemotePath(host, userDataDir, name)
+    path: joinRemotePath(userDataDir, name)
   }))
   const script = [
     'const fs=require("node:fs");',

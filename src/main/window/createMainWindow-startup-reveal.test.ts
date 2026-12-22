@@ -15,7 +15,6 @@ vi.mock('../browser/browser-manager', async () =>
 )
 
 import { createMainWindow } from './createMainWindow'
-import { resetExpectedTeardownStateForTest } from '../crash-reporting/expected-teardown-state'
 import {
   browserWindowMock,
   resetMainWindowMocks,
@@ -33,7 +32,6 @@ afterEach(() => vi.unstubAllEnvs())
 describe('createMainWindow', () => {
   beforeEach(() => {
     resetMainWindowMocks()
-    resetExpectedTeardownStateForTest()
     vi.useRealTimers()
   })
 
@@ -87,7 +85,7 @@ describe('createMainWindow', () => {
     }
   }
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'keeps explicit background startup hidden through ready/load/fallback on %s',
     (platform) => {
       vi.useFakeTimers()
@@ -149,34 +147,6 @@ describe('createMainWindow', () => {
     expect(browserWindowInstance.show).toHaveBeenCalledTimes(1)
   })
 
-  it('reveals the startup window on Windows when ready-to-show never fires', () => {
-    vi.useFakeTimers()
-    const { browserWindowInstance } = createStartupRevealWindowFixture()
-
-    withPlatform('win32', () => {
-      createMainWindow(null)
-      vi.advanceTimersByTime(9_999)
-      expect(browserWindowInstance.show).not.toHaveBeenCalled()
-
-      vi.advanceTimersByTime(1)
-
-      expect(browserWindowInstance.show).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  it('cancels the Windows startup reveal fallback after ready-to-show', () => {
-    vi.useFakeTimers()
-    const { browserWindowInstance, windowHandlers } = createStartupRevealWindowFixture()
-
-    withPlatform('win32', () => {
-      createMainWindow(null)
-      windowHandlers['ready-to-show']()
-      vi.advanceTimersByTime(10_000)
-
-      expect(browserWindowInstance.show).toHaveBeenCalledTimes(1)
-    })
-  })
-
   it('reveals the startup window on Linux when ready-to-show never fires', () => {
     vi.useFakeTimers()
     const { browserWindowInstance } = createStartupRevealWindowFixture()
@@ -211,57 +181,6 @@ describe('createMainWindow', () => {
 
     withPlatform('darwin', () => {
       createMainWindow(null)
-      vi.advanceTimersByTime(10_000)
-
-      expect(browserWindowInstance.show).not.toHaveBeenCalled()
-      expect(browserWindowInstance.maximize).not.toHaveBeenCalled()
-    })
-  })
-
-  it('keeps the headless E2E window hidden when the Windows fallback fires', () => {
-    vi.useFakeTimers()
-    const previousHeadless = process.env.QUIRKY_E2E_HEADLESS
-    process.env.QUIRKY_E2E_HEADLESS = '1'
-    const { browserWindowInstance } = createStartupRevealWindowFixture()
-
-    try {
-      withPlatform('win32', () => {
-        createMainWindow(createStartupRevealStore(true) as never)
-        vi.advanceTimersByTime(10_000)
-
-        expect(browserWindowInstance.show).not.toHaveBeenCalled()
-        expect(browserWindowInstance.maximize).not.toHaveBeenCalled()
-      })
-    } finally {
-      if (previousHeadless === undefined) {
-        delete process.env.QUIRKY_E2E_HEADLESS
-      } else {
-        process.env.QUIRKY_E2E_HEADLESS = previousHeadless
-      }
-    }
-  })
-
-  it('clears the Windows startup reveal fallback when the window is closed', () => {
-    vi.useFakeTimers()
-    const { browserWindowInstance, windowHandlers } = createStartupRevealWindowFixture()
-
-    withPlatform('win32', () => {
-      createMainWindow(createStartupRevealStore(true) as never)
-      windowHandlers.closed()
-      vi.advanceTimersByTime(10_000)
-
-      expect(browserWindowInstance.show).not.toHaveBeenCalled()
-      expect(browserWindowInstance.maximize).not.toHaveBeenCalled()
-    })
-  })
-
-  it('does not show or maximize a destroyed window when the Windows fallback fires', () => {
-    vi.useFakeTimers()
-    const { browserWindowInstance } = createStartupRevealWindowFixture()
-
-    withPlatform('win32', () => {
-      createMainWindow(createStartupRevealStore(true) as never)
-      browserWindowInstance.isDestroyed.mockReturnValue(true)
       vi.advanceTimersByTime(10_000)
 
       expect(browserWindowInstance.show).not.toHaveBeenCalled()

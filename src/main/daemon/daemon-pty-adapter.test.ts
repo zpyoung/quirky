@@ -59,19 +59,10 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
   let server: DaemonServer
   let adapter: DaemonPtyAdapter
   let lastSubprocess: ReturnType<typeof createMockSubprocess>
-  let lastSpawnOpts: {
-    sessionId: string
-    cols: number
-    rows: number
-    cwd?: string
-    env?: Record<string, string>
-    command?: string
-  } | null
   let daemonLogEvents: string[]
 
   beforeEach(async () => {
-    const harness = await startDaemonAdapterHarness((opts) => {
-      lastSpawnOpts = opts
+    const harness = await startDaemonAdapterHarness(() => {
       lastSubprocess = createMockSubprocess()
       return lastSubprocess
     })
@@ -81,7 +72,6 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
     server = harness.server
     adapter = harness.adapter
     daemonLogEvents = harness.daemonLogEvents
-    lastSpawnOpts = null
     getMacDaemonSystemResolverHealthMock.mockReset()
     getMacDaemonSystemResolverHealthMock.mockResolvedValue('unknown')
     getMacDaemonTccAttributionHealthMock.mockReset()
@@ -310,38 +300,6 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       const result = await adapter.spawn({ cols: 80, rows: 24, worktreeId: 'wt-1' })
       expect(result.id).toContain('wt-1')
     })
-
-    it('keeps a reattached native UNC session native despite a conflicting WSL preference', async () => {
-      const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      try {
-        const sessionId = 'native-conflicting-wsl-attach'
-        const created = await adapter.spawn({
-          cols: 80,
-          rows: 24,
-          sessionId,
-          cwd: '\\\\server\\share\\repo',
-          shellOverride: 'powershell.exe'
-        })
-        const attached = await adapter.spawn({
-          cols: 80,
-          rows: 24,
-          sessionId,
-          cwd: 'C:\\repo',
-          shellOverride: 'wsl.exe',
-          terminalWindowsWslDistro: 'Ubuntu'
-        })
-
-        expect(created.wslDistro).toBeNull()
-        expect(attached.wslDistro).toBeNull()
-        expect(attached.isReattach).toBe(true)
-        expect(lastSpawnOpts?.cwd).toBe('\\\\server\\share\\repo')
-      } finally {
-        if (platform) {
-          Object.defineProperty(process, 'platform', platform)
-        }
-      }
-    })
   })
 
   describe('write', () => {
@@ -413,8 +371,7 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       server = new DaemonServer({
         socketPath,
         tokenPath,
-        spawnSubprocess: (opts) => {
-          lastSpawnOpts = opts
+        spawnSubprocess: () => {
           lastSubprocess = createMockSubprocess()
           return lastSubprocess
         }

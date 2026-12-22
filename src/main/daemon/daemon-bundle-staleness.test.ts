@@ -47,10 +47,6 @@ describe('daemon bundle staleness', () => {
   })
 
   it('detects packaged daemon staleness by app version', async () => {
-    if (process.platform === 'win32') {
-      return
-    }
-
     const child = spawnDaemonLikeProcess(socketPath, tokenPath)
     try {
       const startedAtMs = await getStartedAtMs(child.pid)
@@ -78,10 +74,6 @@ describe('daemon bundle staleness', () => {
   })
 
   it('preserves same-version packaged daemon reuse', async () => {
-    if (process.platform === 'win32') {
-      return
-    }
-
     const child = spawnDaemonLikeProcess(socketPath, tokenPath)
     try {
       const startedAtMs = await getStartedAtMs(child.pid)
@@ -109,10 +101,6 @@ describe('daemon bundle staleness', () => {
   })
 
   it('replaces legacy packaged daemons without version metadata', async () => {
-    if (process.platform === 'win32') {
-      return
-    }
-
     const child = spawnDaemonLikeProcess(socketPath, tokenPath)
     try {
       const startedAtMs = await getStartedAtMs(child.pid)

@@ -1,3 +1,4 @@
+import type { PluginApprovalSettings } from '../../shared/plugins/plugin-approval'
 import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -64,6 +65,11 @@ export type PluginServiceOptions = {
   openPanelInRenderer?: (pluginKey: string, panelId: string) => boolean
   /** Defaults to the login-shell environment capture. */
   resolveLoginShellEnv?: () => Promise<NodeJS.ProcessEnv>
+  /** Where decisions on plugin agents and chat views are kept; without it nothing can be approved. */
+  approvalStore?: {
+    read: () => PluginApprovalSettings
+    write: (approvals: PluginApprovalSettings) => void
+  }
   linkHooks?: PluginLinkHostHooks
   notifyServicesChanged?: (pluginKey: string, services: unknown[]) => void
 }

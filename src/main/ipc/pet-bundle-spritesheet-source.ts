@@ -27,7 +27,7 @@ export async function resolveBundleSpritesheetSource<T extends PetManifestLike>(
   }
   const bundleRoot = bundleResolved + sep
   // Why: Windows volumes are case-insensitive; lowercase the prefix compare so case differences can't bypass the escape check.
-  const cmp = process.platform === 'win32' ? (s: string) => s.toLowerCase() : (s: string) => s
+  const cmp = (s: string) => s
   if (!cmp(sheetSrc + sep).startsWith(cmp(bundleRoot))) {
     throw new Error('spritesheetPath escapes the bundle.')
   }

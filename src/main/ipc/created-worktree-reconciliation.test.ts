@@ -53,17 +53,6 @@ describe('findCreatedWorktree', () => {
     ).toBeUndefined()
   })
 
-  it('keeps Windows drive, slash, and case normalization on the direct path', () => {
-    const created = {
-      path: String.raw`C:\Users\Quirky\feature`,
-      branch: 'refs/heads/other'
-    }
-
-    expect(findCreatedWorktree([created], 'c:/users/quirky/feature', 'feature', 'win32')).toBe(
-      created
-    )
-  })
-
   it.each([
     ['relative POSIX paths', 'worktrees/feature', './worktrees/feature', 'linux' as const],
     [
@@ -78,16 +67,13 @@ describe('findCreatedWorktree', () => {
     expect(findCreatedWorktree([created], requested, 'feature', os)).toBe(created)
   })
 
-  it('keeps non-Windows POSIX path comparison case-sensitive', () => {
+  it('keeps POSIX path comparison case-sensitive', () => {
     const listed = { path: '/worktrees/Feature', branch: 'refs/heads/other' }
 
     expect(findCreatedWorktree([listed], '/worktrees/feature', 'feature', 'linux')).toBeUndefined()
   })
 
-  it.each([
-    ['WSL', '/home/user/worktrees/feature', '/var/home/user/worktrees/feature', 'win32' as const],
-    ['SSH', '/srv/link/feature', '/srv/canonical/feature', 'linux' as const]
-  ])(
+  it.each([['SSH', '/srv/link/feature', '/srv/canonical/feature', 'linux' as const]])(
     'uses Git branch identity without host path resolution for %s',
     (_host, requested, listed, os) => {
       const created = { path: listed, branch: 'refs/heads/feature' }
@@ -221,16 +207,13 @@ describe('resolveCreatedWorktree', () => {
       'feature'
     )
 
-    await resolveCreatedWorktree('/repo', '/workspaces/feature', 'feature', { wslDistro: 'Ubuntu' })
+    await resolveCreatedWorktree('/repo', '/workspaces/feature', 'feature', {})
     expect(describeCreatedWorktree).toHaveBeenLastCalledWith(
       '/repo',
       '/workspaces/feature',
       'feature',
-      { wslDistro: 'Ubuntu' }
+      {}
     )
-    expect(listWorktreesSharedStrict).toHaveBeenLastCalledWith(
-      '/repo',
-      expect.objectContaining({ wslDistro: 'Ubuntu' })
-    )
+    expect(listWorktreesSharedStrict).toHaveBeenLastCalledWith('/repo', expect.objectContaining({}))
   })
 })

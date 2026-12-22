@@ -16,7 +16,6 @@ import { resolveTerminalColorSchemeMode } from '../../../../../shared/terminal-c
 import { discardTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 import { terminalRendersInlineImages } from '@/lib/pane-manager/pane-inline-images'
 import {
-  CONPTY_DA1_RESPONSE,
   createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers
 } from '../terminal-capability-replies'
@@ -133,8 +132,7 @@ export function installPtyInputRecovery(session: ConnectPanePtySession): void {
       readCachedRuntimeEnvironmentCapability(
         session.runtimeEnvironmentId,
         PROGRAM_STATUS_RUNTIME_CAPABILITY
-      ) === true,
-    ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE } : {})
+      ) === true
   })
   session.respondToDiscardedPixelSizeQueries = createDiscardedPixelSizeQueryResponder(
     session.pane.terminal,

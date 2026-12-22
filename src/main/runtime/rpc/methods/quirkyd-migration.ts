@@ -8,7 +8,6 @@ import { parseQuirkydMigrationManifest } from '../../../../shared/quirkyd-migrat
 import { QuirkydMigrationSnapshotChunkRequestSchema } from '../../../../shared/quirkyd-migration/quirkyd-migration-scrollback'
 import { QuirkydMigrationBlobChunkRequestSchema } from '../../../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import { assertQuirkydMigrationManifestDigest } from '../../../quirkyd/quirkyd-migration-manifest-digest'
-import { assertQuirkydMigrationSourceServedHere } from '../../../quirkyd/quirkyd-migration-wsl-destination'
 import { defineMethod, type RpcContext } from '../core'
 
 export const QUIRKYD_MIGRATION_METHODS = [
@@ -93,7 +92,6 @@ function migrationManifest(params: z.infer<typeof QuirkydMigrationCatalogParams>
   const manifest = parseQuirkydMigrationManifest(params.manifest)
   // Raw, not parsed: parsing drops fields this host predates, which a newer client signed.
   assertQuirkydMigrationManifestDigest(params.manifest)
-  assertQuirkydMigrationSourceServedHere(manifest.source)
   return manifest
 }
 

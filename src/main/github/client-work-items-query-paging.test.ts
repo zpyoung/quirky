@@ -41,23 +41,12 @@ const {
 vi.mock('./gh-utils', () => ({
   execFileAsync: execFileAsyncMock,
   ghExecFileAsync: ghExecFileAsyncMock,
-  githubRepoContext: (
-    repoPath: string,
-    connectionId?: string | null,
-    localGitOptions: { wslDistro?: string } = {}
-  ) => ({
+  githubRepoContext: (repoPath: string, connectionId?: string | null) => ({
     repoPath,
-    connectionId: connectionId ?? null,
-    ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
+    connectionId: connectionId ?? null
   }),
-  ghRepoExecOptions: (context: {
-    repoPath: string
-    connectionId?: string | null
-    wslDistro?: string
-  }) =>
-    context.connectionId
-      ? {}
-      : { cwd: context.repoPath, ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}) },
+  ghRepoExecOptions: (context: { repoPath: string; connectionId?: string | null }) =>
+    context.connectionId ? {} : { cwd: context.repoPath },
   getOwnerRepo: getOwnerRepoMock,
   getIssueOwnerRepo: getIssueOwnerRepoMock,
   getOwnerRepoForRemote: getOwnerRepoForRemoteMock,
@@ -173,31 +162,6 @@ describe('listWorkItems query paging', () => {
     expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
     expect(acquireMock).not.toHaveBeenCalled()
     expect(releaseMock).not.toHaveBeenCalled()
-  })
-
-  it('uses an implicit WSL UNC cwd for search quota accounting', async () => {
-    const repository = { owner: 'acme', repo: 'widgets', host: 'github.com' }
-    const repoPath = String.raw`\\wsl.localhost\Ubuntu\home\me\widgets`
-    getIssueOwnerRepoMock.mockResolvedValueOnce(repository)
-    getOwnerRepoMock.mockResolvedValueOnce(repository)
-    ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '3' })
-    spendsSharedGitHubComQuotaMock.mockReturnValue(false)
-
-    await expect(countWorkItems(repoPath, 'is:issue is:open')).resolves.toBe(3)
-
-    const executionOptions = { cwd: repoPath, host: 'github.com' }
-    expect(spendsSharedGitHubComQuotaMock).toHaveBeenCalledWith(repository, executionOptions)
-    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
-      repository,
-      'search',
-      executionOptions
-    )
-    expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
-      repository,
-      'search',
-      1,
-      executionOptions
-    )
   })
 
   it('passes review-requested as a --search qualifier (gh CLI has no dedicated flag)', async () => {

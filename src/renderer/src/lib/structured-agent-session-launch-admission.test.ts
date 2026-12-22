@@ -459,3 +459,17 @@ it('keeps explicit refusal owned by admission and keeps an opened chat failure o
     }
   }
 })
+
+it("never opens a terminal for a plugin's agent the host declines", async () => {
+  mocks.createSupport.mockResolvedValue({ supported: false })
+  const onHostDeclined = vi.fn()
+  const launch = beginStructuredAgentSessionProvisionalLaunch({
+    plan: adoptAgentSessionLaunchVerdict({ ...localPlan(), agent: 'pi-bolt-p0123456789' }),
+    hooks: {},
+    onHostDeclined
+  })
+
+  await expect(launch?.settlement).resolves.toMatchObject({ kind: 'failed' })
+  expect(onHostDeclined).not.toHaveBeenCalled()
+  expect(mocks.toastInfo).not.toHaveBeenCalled()
+})

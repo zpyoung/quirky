@@ -1,5 +1,4 @@
 import type { Terminal } from '@xterm/xterm'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import { isImageDropPath } from './terminal-drop-image-path'
 
 export type RecentTerminalImage = {
@@ -31,7 +30,7 @@ export function subscribeToRecentTerminalImages(
 
 /** Remembers a local image the terminal just received so its pane header can preview it. */
 export function recordRecentTerminalImage(terminal: Terminal, path: string, pasted = false): void {
-  if ((!path.startsWith('/') && !isWindowsAbsolutePathLike(path)) || !isImageDropPath(path)) {
+  if (!path.startsWith('/') || !isImageDropPath(path)) {
     return
   }
   const previous = getRecentTerminalImages(terminal).filter((image) => image.path !== path)

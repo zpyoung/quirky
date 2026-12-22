@@ -53,18 +53,12 @@ vi.mock('./gh-utils', () => ({
   resolveIssueSource: vi.fn(),
   classifyGhError: (message: string) => ({ type: 'unknown', message }),
   classifyListIssuesError: (message: string) => ({ type: 'unknown', message }),
-  ghRepoExecOptions: (context: {
-    repoPath: string
-    connectionId?: string | null
-    wslDistro?: string
-  }) =>
-    context.connectionId
-      ? {}
-      : { cwd: context.repoPath, ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}) },
+  ghRepoExecOptions: (context: { repoPath: string; connectionId?: string | null }) =>
+    context.connectionId ? {} : { cwd: context.repoPath },
   githubRepoContext: (
     repoPath: string,
     connectionId?: string | null,
-    localGitOptions: { wslDistro?: string } = {}
+    localGitOptions: {} = {}
   ) => ({
     repoPath,
     connectionId: connectionId ?? null,
@@ -94,12 +88,8 @@ vi.mock('./rate-limit', () => ({
   noteRateLimitSpend: noteRateLimitSpendMock,
   repositoryRateLimitGuard: vi.fn(() => ({ blocked: false })),
   noteRepositoryRateLimitSpend: vi.fn(),
-  spendsSharedGitHubComQuota: (
-    repository?: { host?: string } | null,
-    executionOptions?: { wslDistro?: string }
-  ) =>
-    (!repository?.host || repository.host.toLowerCase() === 'github.com') &&
-    !executionOptions?.wslDistro
+  spendsSharedGitHubComQuota: (repository?: { host?: string } | null) =>
+    !repository?.host || repository.host.toLowerCase() === 'github.com'
 }))
 
 import {
@@ -153,161 +143,6 @@ describe('GitHub PR local runtime routing', () => {
     acquireMock.mockReset()
     releaseMock.mockReset()
     acquireMock.mockResolvedValue(undefined)
-  })
-
-  it('routes PR details and mutations through the selected WSL distro', async () => {
-    const localGitOptions = { wslDistro: 'Ubuntu' }
-    const prRepo = { owner: 'acme', repo: 'quirky' }
-    rateLimitGuardMock.mockReturnValue({
-      blocked: true,
-      remaining: 0,
-      limit: 5000,
-      resetAt: 1_800_000_000
-    })
-    getOwnerRepoMock.mockResolvedValue(prRepo)
-    ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
-      const endpoint = args.find((arg) => arg.startsWith('repos/acme/quirky/')) ?? ''
-      const query = args.find((arg) => arg.startsWith('query=')) ?? ''
-
-      if (args[0] === 'pr' && args[1] === 'view') {
-        const jsonFields = args[args.indexOf('--json') + 1]
-        if (jsonFields === 'id,headRefOid,baseRefName') {
-          return {
-            stdout: JSON.stringify({
-              id: 'PR_local',
-              headRefOid: 'head-oid',
-              baseRefName: 'main'
-            })
-          }
-        }
-        return {
-          stdout: JSON.stringify({
-            id: 'PR_kwDO123',
-            number: 7,
-            title: 'PR',
-            state: 'OPEN',
-            url: 'https://github.com/acme/quirky/pull/7',
-            statusCheckRollup: [],
-            updatedAt: '2026-04-01T00:00:00Z',
-            isDraft: false,
-            mergeable: 'MERGEABLE',
-            reviewDecision: 'APPROVED',
-            mergeStateStatus: 'CLEAN',
-            autoMergeRequest: null,
-            baseRefName: 'main',
-            baseRefOid: 'base-oid',
-            headRefOid: 'head-oid'
-          })
-        }
-      }
-      if (query.includes('reviewThreads')) {
-        return {
-          stdout: JSON.stringify({
-            data: {
-              repository: {
-                pullRequest: {
-                  reviewThreads: { nodes: [] },
-                  comments: { nodes: [] }
-                }
-              }
-            }
-          })
-        }
-      }
-      if (endpoint.endsWith('/issues/7/comments?per_page=100')) {
-        return { stdout: '[]' }
-      }
-      if (endpoint.endsWith('/pulls/7/reviews?per_page=100')) {
-        return { stdout: '[]' }
-      }
-      if (endpoint.endsWith('/pulls/7/comments/11/replies')) {
-        return {
-          stdout: JSON.stringify({ id: 12, node_id: 'PRRC_reply_12', user: null, body: 'Reply' })
-        }
-      }
-      if (endpoint.endsWith('/pulls/7/comments')) {
-        return {
-          stdout: JSON.stringify({ id: 13, node_id: 'PRRC_inline_13', user: null, body: 'Inline' })
-        }
-      }
-      if (args.includes('--include') && endpoint === 'repos/acme/quirky/pulls/7') {
-        return {
-          stdout: `HTTP/2.0 200 OK\n\n${JSON.stringify({
-            number: 7,
-            head: { ref: 'feature', sha: 'head-oid' },
-            base: { ref: 'main', sha: 'base-oid' }
-          })}`
-        }
-      }
-      return { stdout: '', stderr: '' }
-    })
-
-    await getPRComments('/repo-root', 7, { prRepo }, null, localGitOptions)
-    await expect(
-      resolveReviewThread('/repo-root', 'thread-1', true, null, prRepo, localGitOptions)
-    ).resolves.toBe(true)
-    await expect(
-      addPRReviewCommentReply(
-        '/repo-root',
-        7,
-        11,
-        'Reply',
-        'thread-1',
-        'src/app.ts',
-        10,
-        null,
-        prRepo,
-        localGitOptions
-      )
-    ).resolves.toMatchObject({
-      ok: true,
-      comment: { reactionSubjectId: 'PRRC_reply_12' }
-    })
-    await expect(
-      addPRReviewComment({
-        repoPath: '/repo-root',
-        connectionId: null,
-        localGitOptions,
-        prRepo,
-        prNumber: 7,
-        body: 'Inline',
-        commitId: 'head-oid',
-        path: 'src/app.ts',
-        line: 10
-      })
-    ).resolves.toMatchObject({
-      ok: true,
-      comment: { reactionSubjectId: 'PRRC_inline_13' }
-    })
-    await expect(
-      updatePRTitle('/repo-root', 7, 'New title', null, prRepo, localGitOptions)
-    ).resolves.toBe(true)
-    await expect(
-      updatePRDetails('/repo-root', 7, { body: 'New body' }, null, prRepo, localGitOptions)
-    ).resolves.toEqual({ ok: true })
-    await expect(
-      updatePRState('/repo-root', 7, { state: 'closed' }, null, prRepo, localGitOptions)
-    ).resolves.toEqual({ ok: true })
-    await expect(
-      requestPRReviewers('/repo-root', 7, ['octo'], null, prRepo, localGitOptions)
-    ).resolves.toEqual({ ok: true })
-    await expect(
-      removePRReviewers('/repo-root', 7, ['octo'], null, prRepo, localGitOptions)
-    ).resolves.toEqual({ ok: true })
-    await expect(
-      setPRAutoMerge('/repo-root', 7, true, 'squash', null, prRepo, null, localGitOptions)
-    ).resolves.toEqual({ ok: true })
-    await expect(
-      mergePR('/repo-root', 7, 'squash', null, prRepo, null, localGitOptions)
-    ).resolves.toEqual({ ok: true })
-
-    expect(getOwnerRepoMock).toHaveBeenCalledWith('/repo-root', null, localGitOptions)
-    expect(ghExecFileAsyncMock.mock.calls.every((call) => call[1]?.wslDistro === 'Ubuntu')).toBe(
-      true
-    )
-    expect(getRateLimitMock).not.toHaveBeenCalled()
-    expect(rateLimitGuardMock).not.toHaveBeenCalled()
-    expect(noteRateLimitSpendMock).not.toHaveBeenCalled()
   })
 
   it('never falls through to the default gh host for an unresolved SSH repository', async () => {
@@ -595,8 +430,7 @@ describe('GitHub PR local runtime routing', () => {
         ([args, options]) =>
           !args.includes('--hostname') &&
           options.host === 'github.acme-corp.com:8443' &&
-          options.cwd === undefined &&
-          options.wslDistro === undefined
+          options.cwd === undefined
       )
     ).toBe(true)
   })

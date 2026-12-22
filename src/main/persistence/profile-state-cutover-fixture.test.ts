@@ -1,8 +1,8 @@
+import { removeTreeSync } from '../../shared/tree-removal'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
 import {
   buildProfileStateCutoverFixture,
   canonicalProfileStateJson

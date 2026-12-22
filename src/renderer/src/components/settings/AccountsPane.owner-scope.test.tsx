@@ -202,30 +202,3 @@ it('keeps a late account result once the pane is back on the server it was sent 
 
   expect(within(alphaRow()).getByText('Active')).toBeTruthy()
 })
-
-it("shows a WSL host's distro accounts from this desktop and selects for that distro", async () => {
-  const roster = claudeRoster('acct-w', 'wsl@ubuntu.test', false)
-  roster.accounts = roster.accounts.map((account) => ({
-    ...account,
-    managedAuthRuntime: 'wsl',
-    wslDistro: 'Ubuntu'
-  }))
-  fake.rosters.set('local', roster)
-  render(
-    <AccountsPane
-      settings={focusedElsewhere}
-      updateSettings={vi.fn()}
-      hostScope={scopeFor(null)}
-      wslHostDistro="Ubuntu"
-      wslSupportedPlatform
-      wslAvailable
-      wslDistros={['Ubuntu']}
-    />
-  )
-  await act(async () => {})
-  expect(fake.watchedTargets).toEqual([{ kind: 'local' }])
-  fireEvent.click(screen.getByText('wsl@ubuntu.test'))
-  expect(fake.selects).toEqual([
-    [{ kind: 'local' }, { accountId: 'acct-w', runtime: 'wsl', wslDistro: 'Ubuntu' }]
-  ])
-})

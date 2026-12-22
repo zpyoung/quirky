@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 describe('verified renderer writes reuse provider settlement', () => {
-  it.each(['local', 'daemon', 'WSL', 'SSH'])(
+  it.each(['local', 'daemon', 'SSH'])(
     'waits for %s acceptance without a raw duplicate',
     async (host) => {
       ptyOwnership.set(id, host === 'SSH' ? 'ssh:connection-1' : 'local')

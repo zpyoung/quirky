@@ -11,10 +11,8 @@ export type StableForegroundProcess = {
 /**
  * Keep the reported foreground process stable across a degraded inspection.
  *
- * Why: on Windows/ConPTY the foreground scan (a `Get-CimInstance Win32_Process`
- * PowerShell fork) can exceed its 3s budget under load, and there is no `wmic`
- * fallback on Win11 24H2+. A degraded scan returns `available: false` and falls
- * back to the shell name — which the completion coordinator reads as "the agent
+ * Why: the foreground scan can exceed its budget under load. A degraded scan
+ * returns `available: false` and falls back to the shell name — which the completion coordinator reads as "the agent
  * exited" and fires a false "agent done" notification while the agent is still
  * working. On a degraded read, prefer the last agent we positively recognized so
  * a transient scan failure never looks like an exit. A completed (`available`)

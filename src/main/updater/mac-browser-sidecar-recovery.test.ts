@@ -104,14 +104,14 @@ describe('macOS browser leftovers during updates', () => {
     )
   })
 
-  it.each(['linux', 'win32'])('does not inspect or signal on %s', async (platform) => {
+  it.each(['linux'])('does not inspect or signal on %s', async (platform) => {
     vi.stubGlobal('process', { ...process, platform })
     const deps = setup()
     expect(await recoverMacBrowserSidecars(executable, [123], deps)).toEqual([123])
     expect(deps.readProcesses).not.toHaveBeenCalled()
   })
 
-  it.skipIf(process.platform === 'win32').each([123, 999, '123', null])(
+  it.skipIf(false).each([123, 999, '123', null])(
     'validates the real profile metadata before recovery (%s)',
     async (pid) => {
       const profile = await mkdtemp('/tmp/quirkyd-browser-')

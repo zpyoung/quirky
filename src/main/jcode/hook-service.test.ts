@@ -114,28 +114,28 @@ describe('JcodeHookService', () => {
     )
   })
 
-  it.each([
-    '/Users/previous/.quirky/agent-hooks/jcode-hook.sh',
-    'C:\\Users\\previous\\.quirky\\agent-hooks\\jcode-hook.cmd'
-  ])('recognizes a stale managed command %s without a local script', (stalePath) => {
-    const service = new JcodeHookService()
-    const configPath = getJcodeConfigPath()
-    mkdirSync(dirname(configPath), { recursive: true })
-    writeFileSync(
-      configPath,
-      `[hooks]\nturn_end = ${tomlQuoteString(getJcodeManagedCommand(stalePath))}\n`,
-      'utf8'
-    )
+  it.each(['/Users/previous/.quirky/agent-hooks/jcode-hook.sh'])(
+    'recognizes a stale managed command %s without a local script',
+    (stalePath) => {
+      const service = new JcodeHookService()
+      const configPath = getJcodeConfigPath()
+      mkdirSync(dirname(configPath), { recursive: true })
+      writeFileSync(
+        configPath,
+        `[hooks]\nturn_end = ${tomlQuoteString(getJcodeManagedCommand(stalePath))}\n`,
+        'utf8'
+      )
 
-    const status = service.getStatus()
-    expect(status.state).toBe('partial')
-    expect(status.managedHooksPresent).toBe(true)
-    expect(status.detail).toContain('Managed hook command outdated for events: turn_end')
-    expect(status.detail).toContain('Managed hook script missing')
-    expect(status.detail).not.toContain('User-owned')
-    expect(service.install().state).toBe('installed')
-    expect(readFileSync(configPath, 'utf8')).not.toContain('previous')
-  })
+      const status = service.getStatus()
+      expect(status.state).toBe('partial')
+      expect(status.managedHooksPresent).toBe(true)
+      expect(status.detail).toContain('Managed hook command outdated for events: turn_end')
+      expect(status.detail).toContain('Managed hook script missing')
+      expect(status.detail).not.toContain('User-owned')
+      expect(service.install().state).toBe('installed')
+      expect(readFileSync(configPath, 'utf8')).not.toContain('previous')
+    }
+  )
 
   it('does not report complete stale event coverage as installed when the current script exists', () => {
     const service = new JcodeHookService()

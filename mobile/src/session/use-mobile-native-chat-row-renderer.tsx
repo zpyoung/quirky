@@ -10,6 +10,7 @@ import type { MobileConsultRow } from './mobile-native-chat-consult-items'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { mobileNativeChatUnsentNotices } from './mobile-native-chat-unsent-notices'
 import type { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
+import { useMobileHostAgentsVersion, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 
 /** Desktop parity: `NativeChatTranscriptRow`'s context. */
 export function useMobileNativeChatRowRenderer({
@@ -48,9 +49,11 @@ export function useMobileNativeChatRowRenderer({
   /** The consult rows, by row id; each draws as its peer card, round marker or Open marker. */
   consultRows?: ReadonlyMap<string, MobileConsultRow>
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
+  const agentHostId = useMobileScreenAgentHostId()
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   const unsentNotices = useMemo(
-    () => mobileNativeChatUnsentNotices(turnJournal, agent),
-    [turnJournal, agent]
+    () => mobileNativeChatUnsentNotices(turnJournal, agent, agentHostId),
+    [turnJournal, agent, agentHostId, hostAgentsVersion]
   )
   return useCallback(
     ({ item, index }) => {

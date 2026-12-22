@@ -59,9 +59,6 @@ export function shouldStageStartupCommand(args: {
   /** An agent launch line Quirky built with POSIX quoting, which sh can run in any shell. */
   quirkyBuiltLine?: boolean
 }): boolean {
-  if (args.platform === 'win32') {
-    return false
-  }
   const shellName = stagingShellName(args.shellPath)
   const body = stripSubmitTerminator(args.command)
   const needsStaging =
@@ -108,7 +105,7 @@ export function stageStartupCommand(args: {
     directory,
     `${STAGED_STARTUP_COMMAND_PREFIX}${randomBytes(8).toString('hex')}.sh`
   )
-  const quotedPath = quoteStartupArg(scriptPath, 'posix')
+  const quotedPath = quoteStartupArg(scriptPath)
   try {
     // Why rm first: the shell keeps reading the open file, so the prompt-bearing script is gone
     // before the agent starts, however long it runs.

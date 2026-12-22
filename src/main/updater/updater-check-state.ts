@@ -1,6 +1,4 @@
 import { writeMainThreadDiagnosticMarker } from '../diagnostics/main-thread-churn-probe'
-import { isWindowsSignatureCheckUnavailableFailure } from '../../shared/updater-windows-signature-check'
-import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { UpdateCheckOptions, UpdateStatus } from '../../shared/update-status-types'
 import type { UpdateCheckVariant } from './updater-types'
 import { UpdaterStatus } from './updater-status'
@@ -267,13 +265,7 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
     ) {
       return
     }
-    // Why: count AV/EDR-blocked Windows signature checks in the field to size the affected cohort before bigger updater changes.
-    if (isWindowsSignatureCheckUnavailableFailure(message)) {
-      recordUpdaterLifecycle('windows_signature_check_blocked', undefined, {
-        level: 'warn',
-        message: 'Windows update signature check could not run'
-      })
-    }
+
     this.sendStatus({ state: 'error', message, userInitiated })
   }
 

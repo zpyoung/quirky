@@ -217,18 +217,14 @@ describe('getWorkItemDetails PR file viewed state', () => {
     )
     expect(repositoryRateLimitGuardMock.mock.calls.length).toBeGreaterThan(0)
     expect(
-      repositoryRateLimitGuardMock.mock.calls.every(([, bucket, options]) =>
-        bucket === 'graphql'
-          ? options?.cwd === '/repo-root' && options?.host === 'github.com'
-          : true
+      repositoryRateLimitGuardMock.mock.calls.every(
+        ([repository, bucket]) => bucket !== 'graphql' || repository?.host === 'github.com'
       )
     ).toBe(true)
     expect(noteRepositoryRateLimitSpendMock.mock.calls.length).toBeGreaterThan(0)
     expect(
-      noteRepositoryRateLimitSpendMock.mock.calls.every(([, bucket, , options]) =>
-        bucket === 'graphql'
-          ? options?.cwd === '/repo-root' && options?.host === 'github.com'
-          : true
+      noteRepositoryRateLimitSpendMock.mock.calls.every(
+        ([repository, bucket]) => bucket !== 'graphql' || repository?.host === 'github.com'
       )
     ).toBe(true)
   })

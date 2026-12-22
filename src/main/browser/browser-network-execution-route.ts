@@ -42,10 +42,18 @@ export function browserNetworkExecutionHostKey(host: BrowserNetworkExecutionHost
   if (host.kind === 'native') {
     return JSON.stringify(['native', host.runtimeId, host.revision])
   }
-  if (host.kind === 'wsl') {
-    return JSON.stringify(['wsl', host.runtimeId, host.revision, host.distro])
+  const ssh = requireSshExecutionHost(host)
+  return JSON.stringify(['ssh', ssh.targetId, ssh.providerEpoch, ssh.connectionGeneration])
+}
+
+/** Narrows a non-native host; the wire type still admits kinds this build cannot route. */
+export function requireSshExecutionHost(
+  host: BrowserNetworkExecutionHost
+): Extract<BrowserNetworkExecutionHost, { kind: 'ssh' }> {
+  if (host.kind !== 'ssh') {
+    throw new Error('browser_tunnel_execution_host_unsupported')
   }
-  return JSON.stringify(['ssh', host.targetId, host.providerEpoch, host.connectionGeneration])
+  return host
 }
 
 export function parseBrowserNetworkExecutionHostKey(key: string): BrowserNetworkExecutionHost {
@@ -58,16 +66,14 @@ export function parseBrowserNetworkExecutionHostKey(key: string): BrowserNetwork
   const candidate =
     Array.isArray(tuple) && tuple[0] === 'native' && tuple.length === 3
       ? { kind: 'native', runtimeId: tuple[1], revision: tuple[2] }
-      : Array.isArray(tuple) && tuple[0] === 'wsl' && tuple.length === 4
-        ? { kind: 'wsl', runtimeId: tuple[1], revision: tuple[2], distro: tuple[3] }
-        : Array.isArray(tuple) && tuple[0] === 'ssh' && tuple.length === 4
-          ? {
-              kind: 'ssh',
-              targetId: tuple[1],
-              providerEpoch: tuple[2],
-              connectionGeneration: tuple[3]
-            }
-          : null
+      : Array.isArray(tuple) && tuple[0] === 'ssh' && tuple.length === 4
+        ? {
+            kind: 'ssh',
+            targetId: tuple[1],
+            providerEpoch: tuple[2],
+            connectionGeneration: tuple[3]
+          }
+        : null
   const parsed = BrowserNetworkExecutionHost.safeParse(candidate)
   if (!parsed.success || browserNetworkExecutionHostKey(parsed.data) !== key) {
     throw new Error('browser_tunnel_execution_host_key_invalid')

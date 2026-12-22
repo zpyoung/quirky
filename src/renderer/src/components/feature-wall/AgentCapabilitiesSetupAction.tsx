@@ -3,11 +3,9 @@ import { Check, Globe2, Loader2, MonitorCog, Terminal, Workflow } from 'lucide-r
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
 import { useAppStore } from '@/store'
 import { AgentCapabilityStatusNote, AgentCapabilityStatusPill } from './AgentCapabilityStatusBadges'
 import { FeatureSetupInlineTerminal } from '../onboarding/FeatureSetupInlineTerminal'
-import type { OnboardingFeatureSetupRuntimeContext } from '../onboarding/onboarding-feature-setup-runtime'
 import {
   DEFAULT_ONBOARDING_FEATURE_SETUP_SELECTION,
   hasSelectedOnboardingFeatureSetup,
@@ -39,11 +37,8 @@ export function AgentCapabilitiesSetupAction(props: {
   const [featureSetupCommand, setFeatureSetupCommand] = useState<string | null>(null)
   const [featureSetupCommandSelection, setFeatureSetupCommandSelection] =
     useState<OnboardingFeatureSetupSelection | null>(null)
-  const [featureSetupRuntime, setFeatureSetupRuntime] =
-    useState<OnboardingFeatureSetupRuntimeContext | null>(null)
   const [setupBusyLabel, setSetupBusyLabel] = useState<string | null>(null)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
   useEffect(() => {
     onBrowserUseSkillInstalledChange(readiness.browserUseSkillInstalled)
   }, [onBrowserUseSkillInstalledChange, readiness.browserUseSkillInstalled])
@@ -70,7 +65,7 @@ export function AgentCapabilitiesSetupAction(props: {
     }
     setSetupBusyLabel('Setting up capabilities...')
     try {
-      const result = await runOnboardingFeatureSetup(featureSetup, undefined, activeSkillRuntime)
+      const result = await runOnboardingFeatureSetup(featureSetup, undefined)
       if (featureSetup.browserUse) {
         recordFeatureInteraction('agent-browser-setup')
       }
@@ -116,19 +111,12 @@ export function AgentCapabilitiesSetupAction(props: {
       }
       if (result.skillInstallCommand) {
         setFeatureSetupCommandSelection(featureSetup)
-        setFeatureSetupRuntime(activeSkillRuntime)
         setFeatureSetupCommand(result.skillInstallCommand)
       }
     } finally {
       setSetupBusyLabel(null)
     }
-  }, [
-    activeSkillRuntime,
-    featureSetup,
-    featureSetupCommand,
-    recordFeatureInteraction,
-    setupBusyLabel
-  ])
+  }, [featureSetup, featureSetupCommand, recordFeatureInteraction, setupBusyLabel])
 
   return (
     <div className="space-y-5">
@@ -137,7 +125,6 @@ export function AgentCapabilitiesSetupAction(props: {
         onFeatureSetupChange={handleFeatureSetupChange}
         featureSetupCommand={featureSetupCommand}
         featureSetupCommandSelection={featureSetupCommandSelection}
-        featureSetupRuntime={featureSetupRuntime}
         setupBusyLabel={setupBusyLabel}
         onStartFeatureSetup={() => void handleStartFeatureSetup()}
         allReady={isAgentCapabilityReadinessComplete(readiness)}
@@ -212,7 +199,6 @@ function AgentCapabilitySetupControls(props: {
   onFeatureSetupChange: (value: OnboardingFeatureSetupSelection) => void
   featureSetupCommand: string | null
   featureSetupCommandSelection: OnboardingFeatureSetupSelection | null
-  featureSetupRuntime: OnboardingFeatureSetupRuntimeContext | null
   setupBusyLabel: string | null
   onStartFeatureSetup: () => void
   allReady: boolean
@@ -261,11 +247,7 @@ function AgentCapabilitySetupControls(props: {
         </div>
       ) : null}
       {props.featureSetupCommand ? (
-        <FeatureSetupInlineTerminal
-          command={props.featureSetupCommand}
-          runtimeContext={props.featureSetupRuntime ?? undefined}
-          selection={props.featureSetupCommandSelection ?? props.featureSetup}
-        />
+        <FeatureSetupInlineTerminal command={props.featureSetupCommand} />
       ) : null}
     </>
   )

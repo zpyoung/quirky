@@ -46,7 +46,7 @@ async function runtimeSpawnEnv(
 }
 
 // Why both hosts: SSH panes reach the relay with this env untouched, local ones reach
-// node-pty or the daemon; WSL forwarding is covered by wsl-quirky-env.test.ts.
+// node-pty or the daemon.
 describe.each([
   ['renderer spawn', ipcSpawnEnv],
   ['runtime spawn', runtimeSpawnEnv]

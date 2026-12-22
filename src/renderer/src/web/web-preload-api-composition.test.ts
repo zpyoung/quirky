@@ -72,8 +72,6 @@ describe('web preload API composition', () => {
       'skills',
       'pty',
       'ssh',
-      'pwsh',
-      'gitBash',
       'agentStatus',
       'mobile'
     ])

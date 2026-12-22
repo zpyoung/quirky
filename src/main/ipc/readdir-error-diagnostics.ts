@@ -6,8 +6,8 @@ export type ReadDirThrowSite = 'ssh-provider' | 'authorize' | 'readdir'
  * Redacted shape of a directory path for crash diagnostics.
  *
  * Why shape, not the path: "Error invoking remote method 'fs:readDir'" reaches
- * the renderer with no cause. We want to know *what kind* of path failed (WSL
- * UNC, network share, drive letter, SSH) without recording the path itself —
+ * the renderer with no cause. We want to know *what kind* of path failed (UNC,
+ * network share, drive letter, SSH) without recording the path itself —
  * even though breadcrumbs are path-redacted downstream, never collecting the
  * raw path is the safer default.
  */
@@ -16,14 +16,10 @@ export function classifyReadDirPath(
   connectionId: string | undefined
 ): CrashReportBreadcrumbData {
   const isUNC = /^[\\/]{2}/.test(dirPath)
-  const lower = dirPath.toLowerCase()
-  // \\wsl$\ and \\wsl.localhost\ (either slash direction) are WSL UNC roots.
-  const isWsl = isUNC && (lower.includes('wsl$') || lower.includes('wsl.localhost'))
   const driveLetterMatch = /^([a-zA-Z]):[\\/]/.exec(dirPath)
   return {
     hasConnectionId: Boolean(connectionId),
     isUNC,
-    isWsl,
     ...(driveLetterMatch ? { driveLetter: driveLetterMatch[1].toUpperCase() } : {})
   }
 }

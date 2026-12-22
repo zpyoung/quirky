@@ -1,15 +1,10 @@
 import type { AppState } from '@/store/types'
 import type { DashboardCardTerminalInput } from '../../../../shared/dashboard-snapshot'
-import type { TuiAgent } from '../../../../shared/tui-agent'
 import { toRuntimeExecutionHostId, toSshExecutionHostId } from '../../../../shared/execution-host'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
 import { getConnectionIdFromState } from '@/lib/connection-context'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
-import { shouldDisableKittyKeyboardForTerminal } from '@/lib/pane-manager/terminal-keyboard-protocol'
-import { isLocalNativeWindowsConpty } from '@/lib/pane-manager/windows-pty-compatibility'
 import { resolveTerminalInputHostPlatform } from '@/components/terminal-pane/terminal-input-host-platform'
-import { resolveWindowsShiftEnterEncodingForPane } from '@/components/terminal-pane/terminal-windows-shift-enter'
-import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/terminal-ctrl-enter'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/runtime-terminal-stream'
 import { resolveProtectedMultilinePasteOptionsForAgentEvidence } from '@/components/terminal-pane/terminal-agent-paste-bracketing'
 
@@ -31,7 +26,6 @@ export type DashboardCardTerminalInputState = Pick<
   | 'removedRuntimeEnvironmentIds'
   | 'paneForegroundAgentByPaneKey'
   | 'agentStatusByPaneKey'
-  | 'agentLaunchConfigByPaneKey'
 >
 
 const EMPTY_RECORD = {} as Record<string, never>
@@ -57,8 +51,7 @@ function withHydratedSlices(
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated ?? false,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds ?? new Set(),
     paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey ?? EMPTY_RECORD,
-    agentStatusByPaneKey: state.agentStatusByPaneKey ?? EMPTY_RECORD,
-    agentLaunchConfigByPaneKey: state.agentLaunchConfigByPaneKey ?? EMPTY_RECORD
+    agentStatusByPaneKey: state.agentStatusByPaneKey ?? EMPTY_RECORD
   }
 }
 
@@ -74,13 +67,7 @@ export function resolveDashboardCardTerminalInput(
     ptyId: string
     worktreeId: string
     paneKey: string
-    /** Worktree path — decides WSL vs native Windows for a local pty. */
-    cwd: string
-    shellOverride: string | null | undefined
-    launchAgent: TuiAgent | null | undefined
     clientPlatform: NodeJS.Platform
-    userAgent: string
-    osRelease: string | undefined
   }
 ): DashboardCardTerminalInput {
   const state = withHydratedSlices(partialState)
@@ -94,14 +81,6 @@ export function resolveDashboardCardTerminalInput(
     : runtimeEnvironmentId
       ? toRuntimeExecutionHostId(runtimeEnvironmentId)
       : getExecutionHostIdForWorktree(state, args.worktreeId)
-  const windowsPtyContext = {
-    userAgent: args.userAgent,
-    osRelease: args.osRelease,
-    connectionId,
-    cwd: args.cwd,
-    shellOverride: args.shellOverride,
-    executionHostId
-  }
   const hostPlatform = resolveTerminalInputHostPlatform({
     clientPlatform: args.clientPlatform,
     state,
@@ -110,41 +89,19 @@ export function resolveDashboardCardTerminalInput(
       getConnectionId: () => connectionId,
       getPtyId: () => args.ptyId,
       getExecutionHostId: () => executionHostId,
-      // Why: gated exactly like the pane transport's own accessor — without
-      // it a WSL pty on a Windows client resolves to win32 and Shift+Enter
-      // would encode CSI-u where the pane sends alt-enter.
-      getLocalSessionMetadata: () =>
-        connectionId
-          ? null
-          : {
-              ...(args.cwd ? { cwd: args.cwd } : {}),
-              ...(args.shellOverride ? { shellOverride: args.shellOverride } : {})
-            }
+      // Why: gated exactly like the pane transport's own accessor, so a local pty
+      // stays on the client platform after its worktree's selected host changes.
+      getLocalSessionMetadata: () => (connectionId ? null : {})
     }
   })
   const protectedPaste = resolveProtectedMultilinePasteOptionsForAgentEvidence({
-    isWindowsClient: args.clientPlatform === 'win32',
-    hostPlatform,
     foregroundAgent: state.paneForegroundAgentByPaneKey[args.paneKey]?.agent,
     entry: state.agentStatusByPaneKey[args.paneKey]
   })
   return {
     hostPlatform,
-    localWindowsConpty: isLocalNativeWindowsConpty(windowsPtyContext),
-    ...(args.osRelease === undefined ? {} : { osRelease: args.osRelease }),
-    windowsShiftEnterEncoding: resolveWindowsShiftEnterEncodingForPane(state, args.paneKey),
     ...(protectedPaste?.forceBracketedPasteForMultiline
       ? { forceBracketedMultilineTextPaste: true as const }
-      : {}),
-    ...(protectedPaste?.windowsInputRecordNewline
-      ? { windowsInputRecordPasteNewline: protectedPaste.windowsInputRecordNewline }
-      : {}),
-    ctrlEnterCsiU: hasCtrlEnterCsiUAuthorityForPane(state, args.paneKey),
-    kittyKeyboardAdvertised: !shouldDisableKittyKeyboardForTerminal({
-      ...windowsPtyContext,
-      // Why: launch identity is the only agent signal the board holds; it opts
-      // Grok out of the ConPTY kitty withhold exactly as its pane does.
-      tuiAgent: args.launchAgent ?? null
-    })
+      : {})
   }
 }

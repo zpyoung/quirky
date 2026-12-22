@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { access, constants, stat } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
 import {
   matchServiceEnvNames,
   type PluginServiceContribution
 } from '../../shared/plugins/plugin-service-manifest'
+import { resolveCommandPath } from './plugin-command-path'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import { PluginServiceBackoff, SERVICE_HEALTHY_RESET_MS } from './plugin-service-backoff'
 import { buildPluginServiceEnv } from './plugin-service-env'
@@ -54,32 +53,6 @@ type Attempt = {
   stopHealth: (() => void) | null
   stopEvents: (() => void) | null
   resetTimer: NodeJS.Timeout | null
-}
-
-async function isExecutableFile(path: string): Promise<boolean> {
-  try {
-    await access(path, constants.X_OK)
-    return (await stat(path)).isFile()
-  } catch {
-    return false
-  }
-}
-
-async function resolveCommandPath(
-  command: string,
-  rootDir: string,
-  pathValue: string | undefined
-): Promise<string | null> {
-  if (command.includes('/')) {
-    const absolute = isAbsolute(command) ? command : resolve(rootDir, command)
-    return (await isExecutableFile(absolute)) ? absolute : null
-  }
-  for (const dir of (pathValue ?? '').split(':')) {
-    if (dir && (await isExecutableFile(join(dir, command)))) {
-      return join(dir, command)
-    }
-  }
-  return null
 }
 
 function describeExit(exit: ProviderProcessExit): string {

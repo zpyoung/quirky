@@ -2,11 +2,7 @@ import type { GitWorktreeInfo } from '../shared/worktree/types'
 import type { NestedWorktreeRemovalApproval } from '../shared/worktree/nested-removal'
 import { assertWorktreeUnlockedForRemoval } from '../shared/worktree/removal'
 import { areWorktreePathsEqual } from './git/worktree-path-comparison'
-import {
-  containsPath,
-  getPathOps,
-  type WorktreeRemovalHomeAuthority
-} from './worktree-removal-home-guard'
+import { containsPath, type WorktreeRemovalHomeAuthority } from './worktree-removal-home-guard'
 import { getRegisteredDeletableWorktree } from './worktree-removal-safety'
 
 export function getNestedWorktreeRemovalPlan(args: {
@@ -18,7 +14,7 @@ export function getNestedWorktreeRemovalPlan(args: {
   const nested = args.worktrees.filter(
     (item) =>
       !areWorktreePathsEqual(item.path, args.worktreePath) &&
-      containsPath(args.worktreePath, item.path, getPathOps(args.worktreePath, item.path))
+      containsPath(args.worktreePath, item.path)
   )
   const targets = [
     ...nested.sort((left, right) => right.path.length - left.path.length),

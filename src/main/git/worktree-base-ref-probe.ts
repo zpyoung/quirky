@@ -6,7 +6,6 @@ import { isSafeGitRefName } from '../../shared/git-status-upstream-ref'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-ref'
 
 type GitExecOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
   signal?: AbortSignal
 }

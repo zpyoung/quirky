@@ -21,8 +21,7 @@ import { agentReadsProjectModelConfig } from './agent-project-model-override'
 const HOME = { variable: 'GROK_HOME', path: '/homes/grok' } as const
 const FINGERPRINT = agentModelCatalogFingerprint({
   agent: 'grok',
-  accountHome: HOME,
-  wslDistro: null
+  accountHome: HOME
 })
 const SIGNED_OUT = { reason: 'notSignedIn', account: 'system' } as const
 
@@ -146,8 +145,7 @@ describe('a saved-only catalog read', () => {
     const opencode = rig('opencode')
     const opencodeKey = agentModelCatalogFingerprint({
       agent: 'opencode',
-      accountHome: HOME,
-      wslDistro: null
+      accountHome: HOME
     })
     opencode.store.recordSuccess(opencodeKey, 'opencode', listing('a/b'), 'discovery')
     expect(await opencode.service.read({ agent: 'opencode', savedOnly: true })).not.toHaveProperty(

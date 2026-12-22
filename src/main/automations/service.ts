@@ -35,8 +35,7 @@ import {
   missedBeyondGrace,
   recordMissedRun,
   recordRefusedAutomationRun,
-  recordUnevaluableAutomation,
-  WSL_MOVE_OWNED_BY_HOST
+  recordUnevaluableAutomation
 } from './dispatch-refusal'
 import { AutomationWakeGate } from './automation-wake-settle'
 import type {
@@ -342,11 +341,6 @@ export class AutomationService {
         ? Boolean(this.chatDispatcher)
         : this.canDispatchToRenderer() || Boolean(this.headlessDispatcher)
     const refusal = describeScheduledRefusal({ target, canDispatch })
-    // The WSL host runs this one now; a skip per tick would only churn the retained local copy.
-    if (refusal === WSL_MOVE_OWNED_BY_HOST) {
-      await this.runs.advanceNextRun(automation.id, now)
-      return
-    }
     if (refusal && (await this.runs.repeatSkip(automation.id, refusal, scheduledFor))) {
       await this.runs.advanceNextRun(automation.id, now)
       return

@@ -15,6 +15,7 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  type ExecutionHostId,
   type ExecutionHostScope
 } from '../../../../shared/execution-host'
 import {
@@ -110,6 +111,8 @@ export function resolvePaneResumeInNewChatOffer(
 export type NativeChatTabSession = {
   sessionId: string
   agent: AgentType | undefined
+  /** The host stamped on the chat's tab; absent on a tab from before the stamp. */
+  executionHostId?: ExecutionHostId
 }
 
 export function resolveTabSessionHistorySubject(

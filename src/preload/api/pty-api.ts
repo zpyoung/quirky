@@ -16,7 +16,6 @@ import type {
   TerminalLeafMoveRequest,
   TerminalLeafMoveResult
 } from '../../shared/terminal-leaf-move'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/project-execution-runtime'
 import type {
   PtyListedSession,
   PtySessionListScope,
@@ -58,7 +57,6 @@ export type PtyApi = {
     sessionId?: string
     // Why: lets a single tab open in a different shell than the user's default.
     shellOverride?: string
-    projectRuntime?: ProjectExecutionRuntimeResolution
     terminalKittyKeyboardProtocol?: boolean
     terminalColorQueryReplies?: { foreground?: string; background?: string }
     // Why: mark the PTY hidden before its first byte so the delivery gate owns spawn-time queries (terminal-query-authority.md §races).
@@ -174,13 +172,13 @@ export type PtyApi = {
    *  than the one selected for the pane's runtime; false for any other pane. */
   openedBeforeClaudeAccounts: (
     id: string,
-    target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
+    target: { runtime: 'host' } | { runtime: 'wsl' }
   ) => Promise<boolean>
   /** A local host pane whose Claude may open its diff panel unasked, judged from Claude's saved
    *  config; false for any other pane. */
   claudeDiffPanelMayAutoOpen: (
     id: string,
-    target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
+    target: { runtime: 'host' } | { runtime: 'wsl' }
   ) => Promise<boolean>
   /** A held local session's last saved screen, read without spawning. */
   readNewerDaemonHeldScreen: (sessionId: string) => Promise<NewerDaemonHeldScreen | null>

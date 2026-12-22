@@ -1,13 +1,11 @@
 import type { BrowserNetworkExecutionHost } from '../../shared/browser-network-execution-host'
 import { parseExecutionHostId, type ExecutionHostId } from '../../shared/execution-host'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/project-execution-runtime'
 import type { SshConnectionState } from '../../shared/ssh-types'
 
 type RuntimeBrowserNetworkExecutionHostInput = {
   runtimeId: string
   runtimeRevision: number
   executionHostId: ExecutionHostId
-  projectRuntime?: ProjectExecutionRuntimeResolution
   sshState?: SshConnectionState
 }
 
@@ -16,17 +14,6 @@ export function resolveRuntimeBrowserNetworkExecutionHost(
 ): BrowserNetworkExecutionHost {
   const host = parseExecutionHostId(input.executionHostId)
   if (host?.kind === 'local') {
-    if (input.projectRuntime?.status === 'repair-required') {
-      throw new Error('browser_tunnel_execution_host_unavailable')
-    }
-    if (input.projectRuntime?.runtime.kind === 'wsl') {
-      return {
-        kind: 'wsl',
-        runtimeId: input.runtimeId,
-        revision: input.runtimeRevision,
-        distro: input.projectRuntime.runtime.distro
-      }
-    }
     return {
       kind: 'native',
       runtimeId: input.runtimeId,

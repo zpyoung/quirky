@@ -84,7 +84,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   releaseDisk()
-  // Windows can briefly hold a file the writer is still closing.
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
 })
 

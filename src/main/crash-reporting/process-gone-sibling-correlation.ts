@@ -27,7 +27,7 @@ export const SIBLING_DEATH_LOOKAHEAD_MS = 250
 const SIBLING_ATTRIBUTION_PROXIMITY_MS = 250
 
 // Why: names the evidence (these processes died together) and not a cause. The
-// largest 1.4.184 cluster is an external taskkill /T where renderer and children
+// largest 1.4.184 cluster is an external tree kill where renderer and children
 // are co-victims — no sibling killed anything, and a consumer filtering on this
 // key must not read one.
 const CONCURRENT_PROCESS_DEATHS = 'concurrent-process-deaths'
@@ -88,19 +88,10 @@ function crashReasonClass(reason: string): string {
   return ABNORMAL_DEATH_REASONS.has(reason) ? 'abnormal' : reason
 }
 
-// Why: win32 gives every process in a collateral pair the identical crashed/-1, so
-// the exit code discriminates there. POSIX surfaces a per-process wait status
-// instead (renderer SIGSEGV vs utility SIGKILL), so gating on equality would mean
-// this never fires on macOS/Linux — there the code only corroborates.
-function hasMatchingFailureSignature(
-  death: ChildProcessDeath,
-  reason: string,
-  exitCode: number | null
-): boolean {
-  if (crashReasonClass(death.reason) !== crashReasonClass(reason)) {
-    return false
-  }
-  return process.platform !== 'win32' || death.exitCode === exitCode
+// Why not gate on exit-code equality: POSIX surfaces a per-process wait status
+// (renderer SIGSEGV vs utility SIGKILL), so it would never fire; the code only corroborates.
+function hasMatchingFailureSignature(death: ChildProcessDeath, reason: string): boolean {
+  return crashReasonClass(death.reason) === crashReasonClass(reason)
 }
 
 export function observeChildProcessDeath(death: ChildProcessDeath): void {
@@ -113,7 +104,6 @@ export function observeChildProcessDeath(death: ChildProcessDeath): void {
 /** Child deaths sharing the renderer's failure signature inside the window. */
 export function findSiblingChildDeaths({
   reason,
-  exitCode,
   at
 }: {
   reason: string
@@ -121,8 +111,7 @@ export function findSiblingChildDeaths({
   at: number
 }): ChildProcessDeath[] {
   return childDeaths.filter(
-    (death) =>
-      hasMatchingFailureSignature(death, reason, exitCode) && isSiblingOfRendererDeath(death.at, at)
+    (death) => hasMatchingFailureSignature(death, reason) && isSiblingOfRendererDeath(death.at, at)
   )
 }
 
@@ -206,7 +195,7 @@ export function collectLateSiblingAttributions(death: ChildProcessDeath): LateSi
   for (const pending of pendingRendererReports) {
     if (
       pending.lateAttaches >= MAX_LATE_SIBLING_ATTACHES ||
-      !hasMatchingFailureSignature(death, pending.reason, pending.exitCode)
+      !hasMatchingFailureSignature(death, pending.reason)
     ) {
       continue
     }

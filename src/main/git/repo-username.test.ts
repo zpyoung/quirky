@@ -297,8 +297,8 @@ describe('resolveLocalGitUsername', () => {
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
-  it('treats a Windows timeout kill (SIGTERM, no ETIMEDOUT code) as a timeout', async () => {
-    // Why: on Windows the exec timeout kill surfaces killed/SIGTERM without an
+  it('treats a timeout kill (SIGTERM, no ETIMEDOUT code) as a timeout', async () => {
+    // Why: the exec timeout kill surfaces killed/SIGTERM without an
     // ETIMEDOUT code; the old sync probe missed this and ran a second equally
     // stuck probe (issue #7225).
     originRemoteUrl = 'https://github.com/stablyai/orca.git'

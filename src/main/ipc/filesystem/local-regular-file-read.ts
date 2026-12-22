@@ -5,7 +5,7 @@ import { isENOENT } from '../filesystem-path-containment'
 export const NOT_A_REGULAR_FILE_MESSAGE = 'Not a regular file'
 
 // Why O_NONBLOCK: opening a FIFO would otherwise wait for a writer forever; regular files ignore
-// the flag and Windows has none.
+// the flag.
 export const LOCAL_READ_OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)
 const LOCAL_WRITE_PROBE_FLAGS = constants.O_WRONLY | (constants.O_NONBLOCK ?? 0)
 const READ_CHUNK_BYTES = 1024 * 1024

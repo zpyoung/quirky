@@ -31,10 +31,6 @@ vi.mock('../agent-hooks/server', () =>
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
 )
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
-)
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
 )
@@ -165,13 +161,11 @@ describe('registerPtyHandlers', () => {
     })
 
     // Why: #7587 — the runtime can only back a stalled mobile create if the spawn threads {tabId, leafId}.
-    expect(runtime.registerPty).toHaveBeenCalledWith(
-      expect.any(String),
-      'wt-1',
-      null,
-      { tabId: 'tab-1', leafId, incarnationId: expect.any(String) },
-      false
-    )
+    expect(runtime.registerPty).toHaveBeenCalledWith(expect.any(String), 'wt-1', null, {
+      tabId: 'tab-1',
+      leafId,
+      incarnationId: expect.any(String)
+    })
   })
   it.each([
     {
@@ -304,13 +298,7 @@ describe('registerPtyHandlers', () => {
     })
 
     // Why: legacy numeric pane ids (`pane:N`) aren't leaf ids, so the seam passes a clean `undefined` (no fabricated binding).
-    expect(runtime.registerPty).toHaveBeenCalledWith(
-      expect.any(String),
-      'wt-1',
-      null,
-      undefined,
-      false
-    )
+    expect(runtime.registerPty).toHaveBeenCalledWith(expect.any(String), 'wt-1', null, undefined)
   })
   it('refreshes native Agent Teams env when captured teammate mode lives in launch args', async () => {
     const leafId = '11111111-1111-4111-8111-111111111111'

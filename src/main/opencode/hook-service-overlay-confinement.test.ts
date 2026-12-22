@@ -77,7 +77,7 @@ it.each(['overlay-root', 'source-overlay', 'plugins'] as const)(
       )
     }
     safeRemoveTree(replaced)
-    symlinkSync(target, replaced, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(target, replaced, 'dir')
     const before = readdirSync(outside, { recursive: true }).toSorted()
 
     const result = service.buildPtyEnv('pane-2', source)

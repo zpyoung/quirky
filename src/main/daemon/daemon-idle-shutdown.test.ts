@@ -189,7 +189,7 @@ describe('current daemon lifecycle retirement', () => {
     await server.start()
   }
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'retires immediately after an unexpected empty disconnect and removes owned artifacts',
     async () => {
       const launchNonce = 'launch-a'

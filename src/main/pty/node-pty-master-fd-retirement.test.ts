@@ -66,7 +66,7 @@ async function retiredPty(
 
 // Windows never reaches this code: WindowsTerminal.resize goes through the conpty
 // agent and reads no fd, so the sentinel is written and never consulted there.
-const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+const describeOnPosix = describe
 
 describeOnPosix('node-pty master fd retirement', () => {
   it('invalidates the descriptor once it gives up the handle', async () => {

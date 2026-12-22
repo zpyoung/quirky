@@ -11,17 +11,13 @@ import {
   compareSavedAccounts
 } from '../provider-account-presentation'
 import { claudeStateFile, readClaudeFolderLogin } from './claude-account-folder'
-import { savedWslClaudeAccountHome } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import {
-  getClaudeSelectionTargetForAccount,
-  getSelectedClaudeAccountIdForTarget,
-  normalizeClaudeAccountSelectionTarget,
+  claudeHostSelection,
+  getSelectedClaudeAccountId,
   normalizeClaudeRuntimeSelection,
   pruneInvalidClaudeRuntimeSelection,
-  removeClaudeAccountIdFromSelection,
-  setSelectedClaudeAccountIdForTarget,
-  type ClaudeAccountSelectionTarget
+  removeClaudeAccountIdFromSelection
 } from './runtime-selection'
 
 export const CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE =
@@ -101,11 +97,6 @@ export class ClaudeAccountSelection {
 
   private summarize(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
     const summary = this.savedSummary(account)
-    if (account.managedAuthRuntime === 'wsl') {
-      // Why no read: listing must not start a stopped distro. Only an older Quirky's folder layout
-      // is known to hold no login; a launch refuses a missing folder with its own reason.
-      return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
-    }
     const login = readClaudeFolderLogin(
       claudeStateFile(this.runtimeAuth.router.accountHome(account.id))
     )
@@ -129,7 +120,6 @@ export class ClaudeAccountSelection {
       email: account.email,
       ...(account.displayName ? { displayName: account.displayName } : {}),
       managedAuthRuntime: account.managedAuthRuntime ?? 'host',
-      wslDistro: account.wslDistro ?? null,
       authMethod: account.authMethod ?? 'unknown',
       organizationUuid: account.organizationUuid ?? null,
       organizationName: account.organizationName ?? null,
@@ -150,10 +140,9 @@ export class ClaudeAccountSelection {
   }
 
   async remove(accountId: string): Promise<ClaudeRateLimitAccountsState> {
-    const account = this.requireAccount(accountId)
+    this.requireAccount(accountId)
     const settings = this.store.getSettings()
-    const target = getClaudeSelectionTargetForAccount(account)
-    const wasSelected = getSelectedClaudeAccountIdForTarget(settings, target) === accountId
+    const wasSelected = getSelectedClaudeAccountId(settings) === accountId
     const nextSelection = removeClaudeAccountIdFromSelection(
       normalizeClaudeRuntimeSelection(settings),
       accountId
@@ -164,11 +153,11 @@ export class ClaudeAccountSelection {
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
     // Why before the delete: no new launch may pick the folder while it is being removed.
-    await this.runtimeAuth.syncForCurrentSelection(target)
+    await this.runtimeAuth.syncForCurrentSelection()
     try {
-      await this.runtimeAuth.removeAccountFolder(accountId, target)
+      await this.runtimeAuth.removeAccountFolder(accountId)
     } catch (error) {
-      // Why keep the row: the folder (on Windows, with its history) is still there to retry.
+      // Why keep the row: the folder is still there to retry.
       console.warn('[claude-accounts] Could not delete the account folder:', error)
       throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
@@ -178,48 +167,32 @@ export class ClaudeAccountSelection {
         .claudeManagedAccounts.filter((entry) => entry.id !== accountId)
     })
     // Why again: the last account's removal also removes the which-account file.
-    await this.runtimeAuth.syncForCurrentSelection(target)
+    await this.runtimeAuth.syncForCurrentSelection()
     this.rateLimits.evictInactiveClaudeCache(accountId)
-    this.refreshUsage(wasSelected ? accountId : undefined, target)
+    this.refreshUsage(wasSelected ? accountId : undefined)
     return this.list()
   }
 
-  async select(
-    accountId: string | null,
-    target?: ClaudeAccountSelectionTarget
-  ): Promise<ClaudeRateLimitAccountsState> {
-    let effectiveTarget = target
+  async select(accountId: string | null): Promise<ClaudeRateLimitAccountsState> {
     if (accountId !== null) {
       const account = this.requireAccount(accountId)
-      const accountTarget = getClaudeSelectionTargetForAccount(account)
-      const requested = normalizeClaudeAccountSelectionTarget(target ?? accountTarget)
-      const owned = normalizeClaudeAccountSelectionTarget(accountTarget)
-      if (
-        requested.runtime !== owned.runtime ||
-        (requested.wslDistro !== null && requested.wslDistro !== owned.wslDistro)
-      ) {
+      if (account.managedAuthRuntime === 'wsl') {
         throw new Error('That Claude account belongs to a different runtime.')
       }
       // Why on the host: the CLI and paired clients select without the renderer's check.
       if (this.summarize(account).needsSignIn) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }
-      effectiveTarget = accountTarget
     }
     const previous = this.store.getSettings()
-    const outgoingAccountId = getSelectedClaudeAccountIdForTarget(previous, effectiveTarget)
-    const nextSelection = setSelectedClaudeAccountIdForTarget(
-      normalizeClaudeRuntimeSelection(previous),
-      accountId,
-      effectiveTarget
-    )
+    const outgoingAccountId = getSelectedClaudeAccountId(previous)
+    const nextSelection = claudeHostSelection(accountId)
     this.saveSettings({
-      activeClaudeManagedAccountId:
-        effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
+      activeClaudeManagedAccountId: accountId,
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
     try {
-      await this.runtimeAuth.syncForCurrentSelection(effectiveTarget)
+      await this.runtimeAuth.syncForCurrentSelection()
     } catch (error) {
       this.saveSettings({
         activeClaudeManagedAccountId: previous.activeClaudeManagedAccountId,
@@ -230,17 +203,14 @@ export class ClaudeAccountSelection {
       })
       throw error
     }
-    this.refreshUsage(outgoingAccountId, effectiveTarget)
+    this.refreshUsage(outgoingAccountId)
     return this.list()
   }
 
   /** Bookkeeping: a usage failure never undoes the account change that triggered it. */
-  refreshUsage(
-    outgoingAccountId: string | null | undefined,
-    target: ClaudeAccountSelectionTarget | undefined
-  ): void {
+  refreshUsage(outgoingAccountId: string | null | undefined): void {
     void this.rateLimits
-      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target)
+      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined)
       .catch((error: unknown) =>
         console.warn('[claude-accounts] Usage unavailable after account change:', error)
       )

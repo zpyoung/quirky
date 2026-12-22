@@ -36,8 +36,7 @@ export function findSshTargetByName(
   return byLabel.length === 1 ? byLabel[0] : undefined
 }
 
-// Why: cmd.exe passes single quotes through literally, so `--host 'my box'` from a POSIX habit
-// arrives quoted; a host or project name never legitimately starts and ends with the same quote.
+// Why: a quoted name can arrive with its quotes intact; a host or project name never legitimately starts and ends with the same quote.
 export { normalizeTypedName, stripWrappingQuotes }
 
 function matchesByLabel(targets: readonly SshTargetSummary[], name: string): SshTargetSummary[] {

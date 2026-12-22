@@ -25,20 +25,18 @@ export const MAX_PENDING_OS_OPENED_DOCUMENTS = 32
  * local `file://` URI back to a plain path before spawning (measured on Ubuntu 24.04, via
  * the same `launch_uris` call a file manager makes), so the branch below is not what fires
  * there today — but the spec permits a URI, and a launcher that honours it literally would
- * otherwise be silently dropped. macOS `open-file` and the Windows shell `%1` pass paths.
+ * otherwise be silently dropped. macOS `open-file` passes paths.
  */
-function localPathFromArgument(argument: string, platform: NodeJS.Platform): string | null {
-  const pathApi = platform === 'win32' ? path.win32 : path.posix
+function localPathFromArgument(argument: string): string | null {
   if (argument.startsWith('file://')) {
     try {
-      // Why the explicit windows flag: this must decode the same way on any host so the
-      // behaviour is testable, and it is what turns `file://server/share` back into a UNC path.
-      return fileURLToPath(argument, { windows: platform === 'win32' })
+      // Why the explicit flag: without options Bun keeps malformed percent-escapes instead of throwing.
+      return fileURLToPath(argument, { windows: false })
     } catch {
       return null
     }
   }
-  return pathApi.isAbsolute(argument) ? argument : null
+  return path.isAbsolute(argument) ? argument : null
 }
 
 /**
@@ -48,29 +46,22 @@ function localPathFromArgument(argument: string, platform: NodeJS.Platform): str
  * extension, so the extension check already excludes them. Relative entries are dropped
  * because the shell always passes absolute paths and `cwd` is meaningless for a second instance.
  */
-export function documentPathsFromArguments(
-  argv: readonly string[],
-  platform: NodeJS.Platform = process.platform
-): string[] {
-  const pathApi = platform === 'win32' ? path.win32 : path.posix
+export function documentPathsFromArguments(argv: readonly string[]): string[] {
   const seen = new Set<string>()
   const paths: string[] = []
   for (const rawArgument of argv) {
     if (!rawArgument || rawArgument.startsWith('-')) {
       continue
     }
-    const argument = localPathFromArgument(rawArgument, platform)
+    const argument = localPathFromArgument(rawArgument)
     if (!argument || !isOsOpenedDocumentName(argument)) {
       continue
     }
-    const normalized = pathApi.normalize(argument)
-    // Why lowercased on win32: the shell round-trips drive letters and 8.3 casing
-    // inconsistently, and two spellings of one path must not open two tabs.
-    const key = platform === 'win32' ? normalized.toLowerCase() : normalized
-    if (seen.has(key)) {
+    const normalized = path.normalize(argument)
+    if (seen.has(normalized)) {
       continue
     }
-    seen.add(key)
+    seen.add(normalized)
     paths.push(normalized)
   }
   return paths

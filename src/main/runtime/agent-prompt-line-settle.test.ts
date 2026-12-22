@@ -28,11 +28,7 @@ describe('agent prompt line-settle scheduling', () => {
   it('waits for antigravity line-settle before the first Enter on a long prompt', async () => {
     vi.useFakeTimers()
     const prompt = `${'Filler line\n'.repeat(100)}AGY_LONG_OK`
-    const submitDelayMs = resolveAgentPromptSubmitDelayForAgent(
-      process.platform,
-      prompt,
-      'antigravity'
-    )
+    const submitDelayMs = resolveAgentPromptSubmitDelayForAgent(prompt, 'antigravity')
     const { runtime, handle, writes } = await createAgentPromptSubmissionRuntime(
       () => undefined,
       'antigravity'

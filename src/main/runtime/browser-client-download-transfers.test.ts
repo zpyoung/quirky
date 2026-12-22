@@ -43,8 +43,7 @@ const base = {
   browserPageId: 'page-1',
   pageHostGeneration: 2,
   workspaceId: 'workspace-1',
-  filename: 'report.pdf',
-  platform: 'linux' as NodeJS.Platform
+  filename: 'report.pdf'
 }
 
 afterEach(() => {

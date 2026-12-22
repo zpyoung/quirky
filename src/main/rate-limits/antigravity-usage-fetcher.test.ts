@@ -75,7 +75,6 @@ function harness(
         runCommand: runCommand as never,
         resolveCommand,
         resolveEnvironment,
-        platform: 'darwin',
         checkCredentialPresence: async () => options.checkCredentialPresence ?? 'present',
         networkProxySettings: options.networkProxySettings,
         force,
@@ -127,7 +126,7 @@ describe('fetchAntigravityRateLimits', () => {
     await h.fetch()
 
     // Why the login-shell PATH: agy installs to ~/.local/bin, which Electron's inherited PATH omits.
-    // Why auto-update off: a due check spawns agy's updater, whose child flashes a Windows console.
+    // Why auto-update off: a background quota read must not update the CLI.
     const probeEnv = { PATH: '/Users/x/.local/bin:/usr/bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }
     expect(h.runCommand).toHaveBeenCalledTimes(2)
     const [versionSpec, usageSpec] = h.runCommand.mock.calls.map(([spec]) => spec)
@@ -137,7 +136,7 @@ describe('fetchAntigravityRateLimits', () => {
     expect(usageSpec.args).toEqual(ANTIGRAVITY_USAGE_ARGS)
     expect(usageSpec.env).toEqual(probeEnv)
     expect(usageSpec.timeoutMs).toBeGreaterThan(0)
-    expect(h.resolveCommand).toHaveBeenCalledWith('agy', { platform: 'darwin', env: probeEnv })
+    expect(h.resolveCommand).toHaveBeenCalledWith('agy', { env: probeEnv })
     // The login-shell env is a shared cache entry; the probe must not write into it.
     expect(loginShellEnv).toEqual({ PATH: '/Users/x/.local/bin:/usr/bin' })
   })

@@ -96,7 +96,7 @@ export const ADMIN_PUBLIC_METHODS: readonly PublicMethodSpec[] = [
     params: PluginSetEnabledParams,
     result: PLUGIN_LIST_RESULT,
     positionals: ['pluginKey'],
-    errors: [...COMMON_ERRORS, 'not_found']
+    errors: [...COMMON_ERRORS, 'not_found', 'conflict']
   }),
   definePublicMethod({
     method: 'plugins.invokeCommand',

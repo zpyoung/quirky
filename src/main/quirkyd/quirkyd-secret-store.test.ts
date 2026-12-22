@@ -107,9 +107,7 @@ describe('createQuirkydSecretStore', () => {
     expect(store.describeProtectionGap()).toContain('mixed with this machine ID')
 
     const statePath = join(keyDir, STATE_A)
-    if (process.platform !== 'win32') {
-      expect(statSync(statePath).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(statePath).mode & 0o777).toBe(0o600)
     const reopened = (await prepare()).store
     expect(reopened.decryptString(sealed)).toBe('lin_api_secret')
   })
@@ -163,9 +161,7 @@ describe('createQuirkydSecretStore', () => {
       key: encodedKey,
       hostBound: false
     })
-    if (process.platform !== 'win32') {
-      expect(statSync(join(keyDir, STATE_A)).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(join(keyDir, STATE_A)).mode & 0o777).toBe(0o600)
 
     const again = await prepare({ legacyKeyring: keyring.read })
     expect(again.store.decryptString(sealed)).toBe('lin_api_secret')
@@ -206,7 +202,7 @@ describe('createQuirkydSecretStore', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'treats a record it cannot read as unavailable, never as missing',
     async () => {
       const sealed = (await prepare()).store.encryptString('lin_api_secret')

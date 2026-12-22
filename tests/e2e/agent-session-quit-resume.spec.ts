@@ -67,7 +67,6 @@ test('resumes an agent session after quit when its daemon PTY died while the app
     test.skip(true, 'Global setup did not produce a seeded test repo')
     return
   }
-  test.skip(process.platform === 'win32', 'Uses POSIX SIGKILL to simulate daemon death')
 
   const session = createRestartSession(testInfo)
   let firstApp: ElectronApplication | null = null

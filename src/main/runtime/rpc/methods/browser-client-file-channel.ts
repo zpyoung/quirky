@@ -136,8 +136,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         filename: params.filename,
         contentBase64: params.contentBase64,
         offset: params.offset,
-        final: params.final,
-        platform: process.platform
+        final: params.final
       })
       return commit
         ? { accepted: true as const, workspaceRelativePath: commit.workspaceRelativePath }

@@ -1,6 +1,5 @@
 import { chmodSync, statSync } from 'node:fs'
 import process from 'node:process'
-import { restrictWindowsPathSync } from '../../shared/secure-path-windows-acl'
 
 export type QuirkydInstanceLockCode =
   | 'quirkyd_data_root_unusable'
@@ -22,12 +21,6 @@ export class QuirkydInstanceLockError extends Error {
   }
 }
 
-export type QuirkydDataRootPrivacyHooks = {
-  platform?: NodeJS.Platform
-  /** Windows: restrict the data root's ACL to this user; false when it could not be applied. */
-  restrictWindowsDataRoot?: (dataRoot: string) => boolean
-}
-
 /**
  * Fail closed on a data root other identities can read or write.
  *
@@ -36,25 +29,7 @@ export type QuirkydDataRootPrivacyHooks = {
  * we own the directory, tightening it is strictly better than refusing to start. We refuse
  * only when the permissions are not ours to fix.
  */
-export function assertQuirkydDataRootIsPrivate(
-  dataRoot: string,
-  hooks: QuirkydDataRootPrivacyHooks
-): void {
-  // Windows ACLs are not expressible as a POSIX mode, and `statSync().mode` there reports a
-  // synthesized one, so Windows restricts and verifies the ACL instead, in-process.
-  if ((hooks.platform ?? process.platform) === 'win32') {
-    const restrict =
-      hooks.restrictWindowsDataRoot ?? ((path: string) => restrictWindowsPathSync(path, true))
-    if (!restrict(dataRoot)) {
-      throw new QuirkydInstanceLockError(
-        'quirkyd_data_root_shared',
-        `Could not restrict the quirkyd data root ${dataRoot} to this user. quirkyd keeps ` +
-          'private session and credential state there, so it refuses to start. Point QUIRKY_USER_DATA at a ' +
-          'directory this account owns.'
-      )
-    }
-    return
-  }
+export function assertQuirkydDataRootIsPrivate(dataRoot: string): void {
   let stats
   try {
     stats = statSync(dataRoot)

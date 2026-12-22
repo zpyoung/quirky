@@ -152,10 +152,10 @@ export async function getIssueTimelineItems(
   try {
     const items: GitHubIssueTimelineItem[] = []
     for (let page = 1; items.length < MAX_ISSUE_TIMELINE_ITEMS; page += 1) {
-      if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
+      if (repositoryRateLimitGuard(repository, 'core').blocked) {
         return items
       }
-      noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
+      noteRepositoryRateLimitSpend(repository, 'core', 1)
       const { stdout } = await ghExecFileAsync(
         [
           'api',

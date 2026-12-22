@@ -1,7 +1,5 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { renameFileWithWindowsRetry } from '../../shared/windows-retry-file-operations'
 import { isProcessAlive } from './daemon-process-inspection'
 import {
   ensureOwnedPrivateDir,
@@ -43,21 +41,17 @@ export function readMaxHostTerminalsOverride(env: NodeJS.ProcessEnv): number | n
 
 /** Machine-local and per user: every daemon this user runs on the host, whatever its profile. */
 export function defaultHostTerminalLedgerDir(
-  platform: NodeJS.Platform = process.platform,
   uid: number | undefined = process.getuid?.()
 ): string | null {
-  if (platform === 'win32') {
-    return join(tmpdir(), 'quirky-daemon-host-terminals')
-  }
   // Why /tmp, not the data root: a home on a network share can be mounted by several machines.
   return uid === undefined
     ? null
     : posix.join(`${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}`, 'terminals')
 }
 
-function ensureLedgerDir(dir: string, platform: NodeJS.Platform = process.platform): void {
+function ensureLedgerDir(dir: string): void {
   const uid = process.getuid?.()
-  if (platform === 'win32' || uid === undefined) {
+  if (uid === undefined) {
     mkdirSync(dir, { recursive: true })
     return
   }
@@ -199,7 +193,7 @@ export class HostTerminalLedger {
     }
     try {
       writeFileSync(`${path}.tmp`, JSON.stringify(entry), { mode: 0o600 })
-      renameFileWithWindowsRetry(`${path}.tmp`, path)
+      renameSync(`${path}.tmp`, path)
     } catch (error) {
       // Why: a periodic /tmp cleaner can remove the directory under a long-lived daemon.
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT' && !retried) {

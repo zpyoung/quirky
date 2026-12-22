@@ -21,7 +21,7 @@ import type { SystemSshBuildArgsOptions } from './system-ssh-args'
 
 const SSHD = '/usr/sbin/sshd'
 export const REAL_OPENSSH_TEST_ENABLED =
-  process.env.QUIRKY_REAL_OPENSSH_TEST === '1' && process.platform !== 'win32' && existsSync(SSHD)
+  process.env.QUIRKY_REAL_OPENSSH_TEST === '1' && existsSync(SSHD)
 
 export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {

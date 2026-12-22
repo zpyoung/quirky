@@ -4,7 +4,7 @@ import { LocalOnlyMenuHint } from '@/components/local-only-menu-hint'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor'
 import { getConnectionIdFromState } from '@/lib/connection-context'
-import { isRevealOrEditorOpenBlocked } from '@/lib/local-path-open-guard'
+import { isLocalPathOpenBlocked } from '@/lib/local-path-open-guard'
 import {
   getRevealInFileManagerLabel,
   getWorkspaceFileRevealOwner,
@@ -25,7 +25,7 @@ export function EditorFileLocationMenuItems({
       runtimeEnvironmentId: file.runtimeEnvironmentId
     })
   )
-  const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
+  const revealBlocked = isLocalPathOpenBlocked(revealOwner)
 
   return (
     <>

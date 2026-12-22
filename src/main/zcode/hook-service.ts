@@ -1,11 +1,7 @@
 import { basename } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-types'
-import {
-  buildWindowsAgentHookCurlPostCommand,
-  writeHooksJson,
-  writeManagedScript
-} from '../agent-hooks/installer-utils'
+import { writeHooksJson, writeManagedScript } from '../agent-hooks/installer-utils'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readTextFileRemote,
@@ -14,9 +10,7 @@ import {
 } from '../agent-hooks/installer-utils-remote'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
 import {
@@ -43,21 +37,7 @@ import {
   type ZCodeConfigSource
 } from './hook-config-json'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      // Why: endpoint file holds the live port/token; a PTY that outlives an Quirky restart carries stale env, so `call` it to refresh (else PTY env).
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('zcode'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     ...buildPosixHookPayloadCapture(),
@@ -200,7 +180,6 @@ export class ZCodeHookService {
   // Install the ZCode hook on an SSH execution host, where the shell contract is POSIX.
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
     const remoteConfigPath = getZCodeRemoteConfigPath(remoteHome)
-    // Why: remote-Windows is out of scope; process.platform describes the local box, not the host.
     const remoteScriptFileName = getZCodePosixManagedScriptFileName()
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.quirky/agent-hooks/${remoteScriptFileName}`
     // Per-file so an unreadable setting.json still lets config.json install, matching local install().
@@ -220,7 +199,7 @@ export class ZCodeHookService {
       const files = withExistingSettingsFile(config, settings)
       const command = getZCodeRemoteManagedCommand(remoteScriptPath)
       if (files.some((file) => file.source)) {
-        await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+        await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
       }
       const statuses: AgentHookInstallStatus[] = []
       for (const { path, source, readError } of files) {

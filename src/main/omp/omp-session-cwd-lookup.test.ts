@@ -137,18 +137,15 @@ describe('OMP known-workspace transcript lookup', () => {
     expect(await lookup(cwd, home)).toBe(expected)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'finds the canonical cwd bucket through a workspace alias',
-    async () => {
-      const home = join(root, 'home')
-      const cwd = join(home, 'workspace')
-      const alias = join(root, 'alias')
-      await mkdir(cwd, { recursive: true })
-      await symlink(cwd, alias)
-      const expected = await record('-workspace')
-      expect(await lookup(alias, home)).toBe(expected)
-    }
-  )
+  it.skipIf(false)('finds the canonical cwd bucket through a workspace alias', async () => {
+    const home = join(root, 'home')
+    const cwd = join(home, 'workspace')
+    const alias = join(root, 'alias')
+    await mkdir(cwd, { recursive: true })
+    await symlink(cwd, alias)
+    const expected = await record('-workspace')
+    expect(await lookup(alias, home)).toBe(expected)
+  })
 
   it('never descends into session artifacts even when a child carries the wanted ID', async () => {
     const dir = join(sessionsDir, '--repo-quirky--')
@@ -166,7 +163,7 @@ describe('OMP known-workspace transcript lookup', () => {
     expect(io.open).toHaveBeenCalledTimes(1)
   })
 
-  it.skipIf(process.platform === 'win32')('rejects symlinked groups and files', async () => {
+  it.skipIf(false)('rejects symlinked groups and files', async () => {
     const outside = join(root, 'outside')
     await mkdir(outside, { recursive: true })
     await mkdir(sessionsDir, { recursive: true })

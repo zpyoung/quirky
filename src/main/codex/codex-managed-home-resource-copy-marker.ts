@@ -4,10 +4,10 @@ import { dirname, join } from 'node:path'
 /**
  * Ownership markers for system Codex resources a managed home had to copy.
  *
- * Why: symlinking is the normal path, but Windows rejects file symlinks outside
- * developer mode and WSL cannot follow a host-side link. The marker records
- * which source a copy came from, so a later sync can refresh or remove Quirky's
- * own copy without ever touching a resource the user created in that home.
+ * Why: symlinking is the normal path, but some filesystems reject symlinks. The
+ * marker records which source a copy came from, so a later sync can refresh or
+ * remove Quirky's own copy without ever touching a resource the user created in
+ * that home.
  */
 
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {

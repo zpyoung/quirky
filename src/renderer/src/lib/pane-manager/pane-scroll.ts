@@ -75,7 +75,7 @@ export function captureScrollState(terminal: Terminal): ScrollState {
     viewportY,
     baseY: buf.baseY,
     // Why: continuation-row markers can be deleted or drift during reflow.
-    // Keep the physical marker for no-reflow ConPTY/cursor-line cases, and
+    // Keep the physical marker for no-reflow cursor-line cases, and
     // anchor reflowing content at the logical line's stable first row.
     firstVisibleLineMarker,
     firstVisibleLogicalLineMarker:

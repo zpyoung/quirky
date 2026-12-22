@@ -85,8 +85,7 @@ export async function bootstrapRestoredLaunch(
 }
 
 export async function setPaneTitleFromTerminalMenu(page: Page, title: string): Promise<void> {
-  const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] =
-    process.platform === 'win32' ? ['Control'] : []
+  const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] = []
   await page
     .locator('.xterm:visible')
     .first()

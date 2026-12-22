@@ -99,7 +99,7 @@ export function buildMobileQuickCommandLaunch(
       }
     : {
         // Why: raw commands that resemble bare agent launches can otherwise
-        // select the fast path and race slow native, WSL, or SSH shell startup.
+        // select the fast path and race slow local or SSH shell startup.
         // flattenTerminalQuickCommand joins multiline bodies exactly as desktop
         // does so the same saved command runs identically on both.
         options: {

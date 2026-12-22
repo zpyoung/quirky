@@ -28,7 +28,6 @@ export type DaemonGenerationRuntime = {
   userDataDir: string
   daemonDir: string
   entryPath: string
-  reconnectClientEntryPath: string
   legacyCloseClientEntryPath: string
   canaryPath: string
   electronPath: string
@@ -38,7 +37,7 @@ export type DaemonGenerationRuntime = {
 
 function normalizeForContainment(candidate: string): string {
   const normalized = path.resolve(candidate)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
 function isEqualToOrInside(candidate: string, parent: string): boolean {
@@ -58,10 +57,6 @@ function knownQuirkyUserDataDirs(): string[] {
       path.join(appSupport, 'quirky-dev'),
       path.join(appSupport, 'quirky-dev-wt')
     ]
-  }
-  if (process.platform === 'win32') {
-    const roaming = process.env.APPDATA ?? path.join(homedir(), 'AppData', 'Roaming')
-    return [path.join(roaming, 'quirky'), path.join(roaming, 'quirky-dev')]
   }
   const config = process.env.XDG_CONFIG_HOME ?? path.join(homedir(), '.config')
   return [path.join(config, 'quirky'), path.join(config, 'quirky-dev')]
@@ -118,22 +113,13 @@ export async function createDaemonGenerationRuntime(
   const daemonDir = path.join(userDataDir, 'daemon')
   mkdirSync(daemonDir, { recursive: true })
   const entryPath = path.join(rootDir, 'daemon-generation-entry.cjs')
-  const reconnectClientEntryPath = path.join(rootDir, 'daemon-generation-reconnect-client.cjs')
   const legacyCloseClientEntryPath = path.join(rootDir, 'daemon-generation-legacy-close-client.cjs')
   const repoRoot = process.cwd()
   // ESM imports in the bundled fixture resolve from its temp directory, not NODE_PATH.
-  symlinkSync(
-    path.join(repoRoot, 'node_modules'),
-    path.join(rootDir, 'node_modules'),
-    process.platform === 'win32' ? 'junction' : 'dir'
-  )
+  symlinkSync(path.join(repoRoot, 'node_modules'), path.join(rootDir, 'node_modules'), 'dir')
   await buildFixtureEntry(
     path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-entry.ts'),
     entryPath
-  )
-  await buildFixtureEntry(
-    path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-reconnect-client.ts'),
-    reconnectClientEntryPath
   )
   await buildFixtureEntry(
     path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-legacy-close-client.ts'),
@@ -144,7 +130,6 @@ export async function createDaemonGenerationRuntime(
     userDataDir,
     daemonDir,
     entryPath,
-    reconnectClientEntryPath,
     legacyCloseClientEntryPath,
     canaryPath: path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-canary.cjs'),
     electronPath: resolveElectronExecutable(repoRoot),
@@ -168,8 +153,7 @@ export async function createDaemonGenerationRuntime(
     },
     remove: () => {
       assertDisposableRoot(rootDir)
-      // Why: Windows can release ConPTY/log handles just after exact-PID
-      // liveness reaches zero; keep fixture cleanup bounded but non-flaky.
+      // Why: log handles can outlive exact-PID liveness briefly; keep fixture cleanup bounded but non-flaky.
       rmSync(rootDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     }
   }

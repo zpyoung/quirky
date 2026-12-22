@@ -4,7 +4,7 @@
  * Why: startup commands must wait until the shell has fully initialized. Picks the args/env
  * that point each shell at its Quirky wrapper (which emits the OSC 777 marker the scanner detects).
  */
-import { basename, win32 as pathWin32 } from 'node:path'
+import { basename } from 'node:path'
 import { getFishCodexShellLaunchPreflight } from '../../shared/codex-shell-function'
 import { getFishClaudeShellFunction } from '../../shared/claude-shell-function'
 import { getFishXdgDataDirsLaunchEnv } from '../fish-xdg-data-dirs-handoff'
@@ -68,7 +68,7 @@ export function getShellLaunchConfig(
     shellArgs?: readonly string[]
   }
 ): ShellReadyLaunchConfig {
-  const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
+  const shellName = basename(shellPath).toLowerCase()
   const wrapperFeatures =
     startupCommand !== undefined && !features.includes('startup')
       ? [...features, 'startup' as const]

@@ -10,10 +10,7 @@ const {
   spawnMock,
   prepareMacosTccLoginShellMock,
   resolveAgentForegroundProcessMock,
-  readWindowsPtyJobProcessIdsMock,
   killWithDescendantSweepMock,
-  isWslAvailableAsyncMock,
-  wslUncDirectoryExistsAsyncMock,
   createShellPromptReadinessProbeMock
 } = vi.hoisted(() => ({
   existsSyncMock: vi.fn(),
@@ -24,10 +21,7 @@ const {
   spawnMock: vi.fn(),
   prepareMacosTccLoginShellMock: vi.fn(),
   resolveAgentForegroundProcessMock: vi.fn(),
-  readWindowsPtyJobProcessIdsMock: vi.fn(),
   killWithDescendantSweepMock: vi.fn(),
-  isWslAvailableAsyncMock: vi.fn(),
-  wslUncDirectoryExistsAsyncMock: vi.fn(),
   createShellPromptReadinessProbeMock: vi.fn()
 }))
 
@@ -67,27 +61,6 @@ vi.mock('./agent-foreground-process', () => ({
     resolveAgentForegroundProcessMock(...args)
 }))
 
-vi.mock('../wsl', () => ({
-  parseWslPath: (path: string) => {
-    const match = path.match(/^\\\\wsl\.localhost\\([^\\]+)(.*)$/)
-    if (!match) {
-      return null
-    }
-    return {
-      distro: match[1],
-      linuxPath: (match[2] || '').replace(/\\/g, '/') || '/'
-    }
-  },
-  toLinuxPath: (path: string) => path.replace(/^C:\\/i, '/mnt/c/').replace(/\\/g, '/'),
-  toWindowsWslPath: (path: string, distro: string) =>
-    `\\\\wsl.localhost\\${distro}${path.replace(/\//g, '\\')}`,
-  getDefaultWslDistro: () => 'Ubuntu',
-  isWslAvailableAsync: () => isWslAvailableAsyncMock(),
-  // Why: WSL worktree validation now asks the distro; these tests use WSL UNC
-  // cwds that are meant to exist, so report them present without spawning wsl.exe.
-  wslUncDirectoryExistsAsync: (...args: unknown[]) => wslUncDirectoryExistsAsyncMock(...args)
-}))
-
 vi.mock('../shell-prompt-readiness-probe', () => ({
   createShellPromptReadinessProbe: createShellPromptReadinessProbeMock
 }))
@@ -117,10 +90,7 @@ describe('LocalPtyProvider', () => {
       writeFileSyncMock,
       prepareMacosTccLoginShellMock,
       resolveAgentForegroundProcessMock,
-      readWindowsPtyJobProcessIdsMock,
       killWithDescendantSweepMock,
-      isWslAvailableAsyncMock,
-      wslUncDirectoryExistsAsyncMock,
       createShellPromptReadinessProbeMock
     })
 
@@ -201,47 +171,6 @@ describe('LocalPtyProvider', () => {
       ).rejects.toThrow(/requires a non-root workspace/)
 
       expect(spawnMock).not.toHaveBeenCalled()
-    })
-
-    it('combines HOMEDRIVE and HOMEPATH for Windows default cwd', async () => {
-      const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-      const originalUserProfile = process.env.USERPROFILE
-      const originalHomeDrive = process.env.HOMEDRIVE
-      const originalHomePath = process.env.HOMEPATH
-
-      Object.defineProperty(process, 'platform', { value: 'win32' })
-      delete process.env.USERPROFILE
-      process.env.HOMEDRIVE = 'D:'
-      process.env.HOMEPATH = '\\Users\\quirky'
-
-      try {
-        await provider.spawn({ cols: 80, rows: 24 })
-      } finally {
-        if (platform) {
-          Object.defineProperty(process, 'platform', platform)
-        }
-        if (originalUserProfile === undefined) {
-          delete process.env.USERPROFILE
-        } else {
-          process.env.USERPROFILE = originalUserProfile
-        }
-        if (originalHomeDrive === undefined) {
-          delete process.env.HOMEDRIVE
-        } else {
-          process.env.HOMEDRIVE = originalHomeDrive
-        }
-        if (originalHomePath === undefined) {
-          delete process.env.HOMEPATH
-        } else {
-          process.env.HOMEPATH = originalHomePath
-        }
-      }
-
-      expect(spawnMock).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.any(Array),
-        expect.objectContaining({ cwd: 'D:\\Users\\quirky' })
-      )
     })
   })
 })

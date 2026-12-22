@@ -128,6 +128,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'plugin tools': { project: '--project <key>       Granted project or folder key' },
   'plugin mcp': { project: '--project <key>       Granted project or folder key' },
+  'plugin approve': {
+    agent: '--agent <id>          Agent id the plugin declares',
+    view: '--view <id>           Chat view id the plugin declares'
+  },
   'plugin chat': { file: '--file <path>      Input file in the chat scratch directory' },
   'review show': { host: REVIEW_HOST_HELP },
   'review checks': { host: REVIEW_HOST_HELP },
