@@ -97,6 +97,17 @@ describe('local module transform', () => {
     await expect(pool.close()).rejects.toThrow('exited with 3')
   })
 
+  it('rejects compiles once close begins and can be closed again', async () => {
+    const pool = createModuleCompilePool({})
+    const source = 'export const value = 1'
+    await pool.compile(ID, source)
+    const closed = pool.close()
+    await expect(pool.compile(ID, source)).rejects.toThrow('pool is closed')
+    await closed
+    await expect(pool.compile(ID, source)).rejects.toThrow('pool is closed')
+    await expect(pool.close()).resolves.toBeUndefined()
+  })
+
   it('normalizes aliases and Vite root paths without probing for extensions or index files', () => {
     expect(resolveEdge(ID, './sub/../helper')).toBe('src/renderer/src/components/helper')
     expect(resolveEdge(ID, '@renderer/settings/')).toBe('src/renderer/src/settings')

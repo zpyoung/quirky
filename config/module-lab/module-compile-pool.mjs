@@ -47,6 +47,9 @@ export function createModuleCompilePool(options, worker = compileWorker) {
 
   return {
     compile(id, source) {
+      if (closing) {
+        return Promise.reject(new Error('Module compile pool is closed'))
+      }
       let lane
       for (const candidate of lanes) {
         if (!lane || candidate.jobs.length < lane.jobs.length) {
