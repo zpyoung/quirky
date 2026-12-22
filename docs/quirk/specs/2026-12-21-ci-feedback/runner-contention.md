@@ -20,6 +20,19 @@
 
 Wall clock starts at the revision's first workflow and ends at its last job. Runner minutes are job durations and exclude the queue.
 
+Failed runs cost far more than superseded ones. One PR revision was still running and isn't counted.
+
+| Baseline, by outcome       | Count | Linux min | macOS min |
+| -------------------------- | ----- | --------- | --------- |
+| PR revisions, green        | 31    | 4,187     | 562       |
+| PR revisions, failed       | 28    | 2,649     | 432       |
+| PR revisions, superseded   | 17    | 901       | 160       |
+| Manual E2E runs, passed    | 69    | 1,028     | 0         |
+| Manual E2E runs, failed    | 115   | 6,272     | 0         |
+| Manual E2E runs, cancelled | 15    | 123       | 0         |
+
+Fifteen full E2E suites took 5,614 of the manual minutes, and 13 of them failed.
+
 ## Manual E2E requests share builds and stop repeats
 
 - **One build per source.** A request waits for a build of the same commit and options that is already running, then downloads it by artifact ID and digest. It accepts builds only from this repository's own manual E2E runs. Release runs always build their own.
@@ -72,7 +85,9 @@ Splitting the build has a cost when Linux is full: the macOS jobs started, then 
 
 A small Linux job now waits until both bundles have runners, and the macOS jobs start after it. The bundles then finish at about the time a Mac needs them. If the job fails, times out or is skipped, as on forks and reruns, macOS starts anyway.
 
-On [`ed2f13bbaa`](https://github.com/zpyoung/quirky/pull/1182/commits/ed2f13bbaa6b866a6e6f3580e7ac9fd21a77fd0c), with few other jobs running, the wait took 9, 15 and 23 s from workflow start and the macOS jobs idled 0.8 minutes. On the next push it took 14 to 30 s and they idled 0.2. It hasn't yet been measured with Linux full, which is the case it is for.
+On [`ed2f13bbaa`](https://github.com/zpyoung/quirky/pull/1182/commits/ed2f13bbaa6b866a6e6f3580e7ac9fd21a77fd0c), with few other jobs running, the wait took 9, 15 and 23 s from workflow start and the macOS jobs idled 0.8 minutes. On the next two pushes they idled 0.2 and 0.5.
+
+**With Linux and macOS both full, the wait is a trade.** [One push](https://github.com/zpyoung/quirky/actions/runs/51092770305) arrived with about 60 Linux and 50 macOS jobs already queued. No macOS slot sat idle, but the three waits took 26.1 Linux minutes, against 0.5 to 0.8 on quieter pushes. The chat proof's wait hit its 10-minute limit 18 s before its second bundle got a runner. No bundle in the baseline waited more than 269 s (n = 55), so the limit rarely matters.
 
 ## One shared macOS app didn't pay
 
@@ -103,7 +118,7 @@ The one change is where: x64-only failures in ordinary shards surface nightly, a
 
 ## Results with other PRs running
 
-The first three pushes of this PR below overlapped other agents' PRs on the old workflows. **Their unit shards cost 20% to 35% less, and in the two busiest windows they finished sooner than the old workflow's.** The fourth had the runners almost to itself, and the fifth ran beside manual E2E. Five pushes are too few to set a new median.
+The first three pushes of this PR below overlapped other agents' PRs on the old workflows. **Their unit shards cost 20% to 35% less, and in the two busiest windows they finished sooner than the old workflow's.** The fourth had the runners almost to itself, the fifth and sixth ran beside manual E2E, and the seventh arrived with seven PRs already waiting. Seven pushes are too few to set a new median.
 
 | Started, UTC | Revision                         | Ordinary shards | Unit runner min | First start to last finish | All Linux min |
 | ------------ | -------------------------------- | --------------- | --------------- | -------------------------- | ------------- |
@@ -116,6 +131,8 @@ The first three pushes of this PR below overlapped other agents' PRs on the old 
 | 13:23        | This PR, `d059966ae8`            | 9 ARM           | 72.2            | 650 s                      | 113.9         |
 | 13:44        | This PR, `ed2f13bbaa`, quiet     | 13 ARM          | 78.8            | 425 s                      | 123.4         |
 | 13:55        | This PR, `9c296bf4a5`            | 13 ARM          | 88.4            | 440 s                      | 133.8         |
+| 14:16        | This PR, `02bc07930b`            | 9 ARM           | 70.6            | 864 s                      | 114.1         |
+| 15:14        | This PR, `422ffe22df`, busiest   | 7 ARM           | 69.3            | 1,027 s                    | 142.8         |
 
 When runners are free, 24 shards still finish up to 80 s sooner. The cost is every other PR's wait: the 12:52 push held 31 of 40 Linux slots, and the two that followed waited up to 177 and 360 s for a runner.
 
@@ -123,7 +140,9 @@ With three PRs active the planner [measured 11 free slots](https://github.com/zp
 
 The duplicate full suites above ran from 12:56 to 13:42. In the 13:06 and 13:23 rows, #1174 went green in 1,849 s and this PR in 1,199 s, although this PR also ran all the macOS lanes.
 
-**macOS is still the limit for heavy PRs.** This PR runs every macOS lane, so its totals sit above the baseline median. Lane by lane, the medians add up to 46.4 minutes against 52.3 in the baseline.
+**In the busiest window, ordinary unit shards used 69.3 runner minutes, against 104 to 110 on the old workflows.** Five of those PRs had arrived 25 to 29 minutes before the 15:14 push and planned 23 shards each instead of 7. This PR's shards were done 1,895 s after its push, and theirs after 1,744 to 4,539 s. It came last, as the queue began to drain, so this is one case, not a rate.
+
+**macOS is still the limit for heavy PRs.** This PR runs every macOS lane, so its totals sit above the baseline median. Lane by lane, the medians add up to 46.3 minutes against 52.3 in the baseline.
 
 | Push         | macOS min | macOS queue p90 | All green |
 | ------------ | --------- | --------------- | --------- |
@@ -132,14 +151,17 @@ The duplicate full suites above ran from 12:56 to 13:42. In the 13:06 and 13:23 
 | `d059966ae8` | 61.7      | 473 s           | 1,199 s   |
 | `ed2f13bbaa` | 39.2      | 240 s           | 637 s     |
 | `9c296bf4a5` | 57.1      | 206 s           | 1,170 s   |
+| `02bc07930b` | 44.8      | 197 s           | 1,156 s   |
 
-The iOS WebView job failed once on the second and fifth pushes and passed on retry. Everything else was done at 1,114 and 852 s. The second then waited 139 s for a Linux runner for its 4-second final gate. The third includes the 14.2 idle minutes above; only the last two have the wait that removes them.
+The iOS WebView job failed once on the second and fifth pushes and passed on retry. Everything else was done at 1,114 and 852 s. The second then waited 139 s for a Linux runner for its 4-second final gate. The third includes the 14.2 idle minutes above; every push after it has the wait that removes them.
 
-| Target for a heavy PR       | Median of the five pushes                   |
+The seventh push, `422ffe22df`, isn't in the table because its integration lane failed. The test helper added three Git worktrees at once, and one `git worktree add` read another's half-written metadata. That stage failed the same way in the shared-app trial, 2 of 47 runs since Dec 21 23:00Z, and each failure costs another macOS lane. The helper now registers worktrees one at a time and still writes their files in parallel. Linux figures below cover seven pushes, macOS and all-green figures six.
+
+| Target for a heavy PR       | Median of this PR's pushes                  |
 | --------------------------- | ------------------------------------------- |
-| Linux under 100 min         | Missed: 123.4 (113.9–133.8), baseline 138.6 |
-| macOS under 25 min          | Missed: 53.4 (39.2–61.7), baseline 43.3     |
-| All green under 600 s       | Missed: 1,170 (637–1,678), baseline 1,396   |
+| Linux under 100 min         | Missed: 123.4 (113.9–142.8), baseline 138.6 |
+| macOS under 25 min          | Missed: 49.1 (39.2–61.7), baseline 43.3     |
+| All green under 600 s       | Missed: 1,163 (637–1,678), baseline 1,396   |
 | macOS queue p90 under 120 s | Missed: see the replay below                |
 
 ## What would need more capacity
