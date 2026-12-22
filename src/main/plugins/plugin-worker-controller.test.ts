@@ -67,6 +67,7 @@ function controller(options: {
 }): PluginWorkerController {
   return new PluginWorkerController({
     entryPath: '/host-entry.js',
+    profileDirectory: '/profile',
     workerFactory: options.factory,
     registry: createPluginExtensionRegistry(),
     contentVerifier: { verify: options.verify } as unknown as PluginContentVerifier,

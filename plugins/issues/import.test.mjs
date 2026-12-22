@@ -3,6 +3,7 @@ import { reviewSetup } from './src/import/review.mjs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -489,3 +490,79 @@ test(
     assert.equal(readFileSync(path, 'utf8'), 'replacement')
   }
 )
+
+test('first start without an old tracker is empty and stays that way', async (t) => {
+  const profile = mkdtempSync(join(tmpdir(), 'fresh-'))
+  t.after(() => rmSync(profile, { force: true, recursive: true }))
+  const result = await setup({ profile, action: 'auto' })
+  assert.equal(result.migration, 'empty')
+  assert.deepEqual(await setup({ profile, action: 'auto' }), result)
+})
+
+test('first start imports the old tracker once and keeps its identities', async (t) => {
+  const { profile, directory } = fixture(t)
+  const [first, second] = await Promise.all([
+    setup({ profile, action: 'auto' }),
+    setup({ profile, action: 'auto' })
+  ])
+  assert.deepEqual(second, first)
+  assert.deepEqual(await setup({ profile, action: 'auto' }), first)
+  assert.ok(existsSync(join(directory, `backup-${first.fingerprint}`, 'issues.db')))
+  const live = openStore(directory)
+  assert.deepEqual(
+    live
+      .prepare('SELECT uid,number FROM issues ORDER BY uid')
+      .all()
+      .map((row) => [row.uid, row.number]),
+    [
+      ['a', 8],
+      ['b', 9]
+    ]
+  )
+  live.close()
+})
+
+test('a refused old tracker publishes nothing and imports once it is repaired', async (t) => {
+  const { profile, source, path, db, directory } = fixture(t)
+  db.close()
+  const original = readFileSync(path)
+  writeFileSync(path, 'not a database')
+  await assert.rejects(setup({ profile, action: 'auto' }))
+  renameSync(path, `${path}-journal`)
+  await assert.rejects(setup({ profile, action: 'auto' }), /Source database missing/)
+  rmSync(`${path}-journal`)
+  writeFileSync(path, original)
+  if (process.getuid() !== 0) {
+    chmodSync(source, 0)
+    try {
+      await assert.rejects(setup({ profile, action: 'auto' }), { code: 'EACCES' })
+    } finally {
+      chmodSync(source, 0o700)
+    }
+  }
+  assert.equal(receipt(directory), null)
+  assert.equal((await setup({ profile, action: 'auto' })).counts.issues, 2)
+})
+
+test('first start replaces staging left by an interrupted import of older data', async (t) => {
+  const { profile, db, directory } = fixture(t)
+  const { approval } = await setup({ profile })
+  await assert.rejects(
+    setup({
+      profile,
+      action: 'apply',
+      approval,
+      progress({ phase }) {
+        if (phase === 'sealed') {
+          throw new Error('stop')
+        }
+      }
+    }),
+    /stop/
+  )
+  db.exec("UPDATE issues SET title='newer' WHERE uid='a'")
+  await setup({ profile, action: 'auto' })
+  const live = openStore(directory)
+  assert.equal(live.prepare("SELECT title FROM issues WHERE uid='a'").get().title, 'newer')
+  live.close()
+})

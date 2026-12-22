@@ -124,6 +124,7 @@ export class PluginService {
     })
     this.workerController = new PluginWorkerController({
       entryPath: options.hostEntryPath ?? '',
+      profileDirectory: options.profileDirectory ?? options.userDataPath,
       maxActive: options.maxActiveWorkers,
       idleReapMs: options.idleReapMs,
       workerFactory: options.workerFactory,
