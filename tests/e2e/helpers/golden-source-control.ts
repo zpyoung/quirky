@@ -223,9 +223,9 @@ export async function openGoldenSourceControl(
     state.setRightSidebarTab('source-control')
     state.setRightSidebarOpen(true)
   })
-  await expect(page.getByRole('textbox', { name: 'Commit message' })).toBeVisible({
-    timeout: 10_000
-  })
+  await expect(
+    page.getByRole('button', { name: `Switch branch: ${fixture.branchName}` })
+  ).toBeVisible({ timeout: 10_000 })
   await expect
     .poll(
       () =>
@@ -238,4 +238,14 @@ export async function openGoldenSourceControl(
       { timeout: 10_000, message: 'Automatic Git status refresh did not complete' }
     )
     .toBe(true)
+  // a clean branch offers Publish Branch in place of the message box
+  const hasChanges = execFileSync('git', ['status', '--porcelain'], {
+    cwd: fixture.worktreePath,
+    encoding: 'utf8'
+  })
+  if (hasChanges) {
+    await expect(page.getByRole('textbox', { name: 'Commit message' })).toBeVisible({
+      timeout: 10_000
+    })
+  }
 }
