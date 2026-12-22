@@ -5,9 +5,9 @@ import { FULL_SHARD_COUNT } from './ci-unit-selection.mjs'
 export const FULL_SHARD_CHOICES = [8, 10, 14]
 const PINNED_SHARD_COUNTS = ['5', '8', '10', '14', '20', '22', '24']
 
-// Fitted to PR shards on ARM; see the CI feedback evidence before changing them.
-const WORKERS_PER_SHARD = 4
-const ADDED_SHARD_MS = 82_000
+// Fitted to 34 full x64 runs, and within 10% of ARM shards at 14 wide.
+const WORKERS_PER_SHARD = 3
+const ADDED_SHARD_MS = 102_000
 const SLOWEST_SHARD_FACTOR = 1.28
 const ACCEPTED_DELAY = 1.1
 
