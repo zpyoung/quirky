@@ -2,6 +2,7 @@ import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-te
 import { test, expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 import { githubProjectIdentityKey } from '../../src/shared/github/project-identity'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 import type { GitHubProjectTable } from '../../src/shared/github/project-types'
 import type { GitHubWorkItem, GitHubWorkItemDetails } from '../../src/shared/github/work-item-types'
 
@@ -84,8 +85,9 @@ const table: GitHubProjectTable = {
 }
 
 async function installGitHubFixture(app: ElectronApplication): Promise<void> {
+  await installRuntimeCallStubs(app)
   await app.evaluate(
-    ({ ipcMain }, { table, repository, prTitle, issueTitle }) => {
+    (_electron, { table, repository, prTitle, issueTitle }) => {
       const comment = {
         id: 501,
         author: 'reviewer',
@@ -129,16 +131,11 @@ async function installGitHubFixture(app: ElectronApplication): Promise<void> {
               ]
             })
       })
-      const responses = {
-        'gh:repoSlug': () => repository,
-        'gh:listProjectViews': () => ({ ok: true, views: [table.selectedView] }),
-        'gh:getProjectViewTable': () => ({ ok: true, data: table }),
-        'gh:workItemDetails': (args: { type: 'issue' | 'pr' }) => details(args.type)
-      }
-      for (const [channel, handler] of Object.entries(responses)) {
-        ipcMain.removeHandler(channel)
-        ipcMain.handle(channel, (_event, args) => handler(args))
-      }
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+      stubs['github.repoSlug'] = () => repository
+      stubs['github.project.listViews'] = () => ({ ok: true, views: [table.selectedView] })
+      stubs['github.project.viewTable'] = () => ({ ok: true, data: table })
+      stubs['github.workItemDetails'] = (params) => details(params.type === 'pr' ? 'pr' : 'issue')
     },
     { table, repository: REPOSITORY, prTitle: PR_TITLE, issueTitle: ISSUE_TITLE }
   )

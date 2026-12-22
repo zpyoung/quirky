@@ -151,7 +151,7 @@ for (const selectedHost of ['A', 'B'] as const) {
       console.log(
         '[switched-host-positive-read]',
         await serverCall(page, otherProjects.environmentId, 'files.read', {
-          worktree: `id:${worktreeId}`,
+          worktree: `id:${folderWorkspaceKey(otherProjects.folderId)}`,
           relativePath: `INITIAL_${otherName}.txt`
         })
       )
