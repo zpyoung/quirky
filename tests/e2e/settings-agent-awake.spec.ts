@@ -158,7 +158,7 @@ test.describe('Agent awake setting', () => {
     await dismissTransientAnnouncement(quirkyPage)
     await quirkyPage.getByPlaceholder('Search settings').fill('awake')
 
-    await expect(quirkyPage.getByText('Keep computer awake').first()).toBeVisible()
+    await quirkyPage.getByRole('option', { name: /Keep computer awake/ }).click()
 
     const keepAwakeModes = quirkyPage.getByRole('radiogroup', {
       name: 'Keep computer awake'
