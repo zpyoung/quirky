@@ -16,7 +16,9 @@ import {
   boundPayload,
   digestPayload
 } from '../native-chat/agent-session-journal/journal-payload-bounds'
+import type { AgentSessionJournal } from '../native-chat/agent-session-journal/journal-store'
 import { jsonBytes } from '../native-chat/agent-session-wire/json-string-shortening'
+import { readAgentDataRows } from '../native-chat/agent-session-wire/structured-agent-session-agent-data'
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcContentSchema, piRpcToolEventSchema } from './rpc-protocol'
 
@@ -41,9 +43,7 @@ const resultSchema = z.object({ details: z.unknown() })
 type Value = { format: AgentDataFormat; value: unknown }
 type Held = { format: AgentDataFormat; bytes: number }
 type Owed = { body: AgentJournalAgentDataItem; bytes: number }
-type Journal = {
-  visitItems(visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void): void
-}
+type Journal = Pick<AgentSessionJournal, 'visitItems' | 'item'>
 
 export type PiRpcAgentDataDeps = {
   apply: (events: ProviderTimelineEvent[]) => void
@@ -251,15 +251,12 @@ export class PiRpcAgentData {
       return
     }
     this.seeded = true
-    const rows: (Held & { key: string; sequence: number })[] = []
-    journal.visitItems((_itemId, sequence, body) => {
-      if (body.kind === 'agent-data' && !body.removed && !this.held.has(body.key)) {
-        rows.push({ key: body.key, format: body.format, bytes: sentBytes(body), sequence })
+    for (const [key, { body }] of readAgentDataRows(journal)) {
+      if (body.kind === 'agent-data' && !this.held.has(key)) {
+        const bytes = sentBytes(body)
+        this.held.set(key, { format: body.format, bytes })
+        this.heldBytes += bytes
       }
-    })
-    for (const { key, format, bytes } of rows.sort((a, b) => a.sequence - b.sequence)) {
-      this.held.set(key, { format, bytes })
-      this.heldBytes += bytes
     }
   }
 

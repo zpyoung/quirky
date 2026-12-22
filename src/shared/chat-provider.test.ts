@@ -19,6 +19,10 @@ describe('chatIdentityLabel', () => {
     )
   })
 
+  it.each(['pi', 'unknown'])('shows a given engine name %s as written', (name) => {
+    expect(chatIdentityLabel({ engine: 'claude' }, undefined, name)).toBe(`Chat · ${name}`)
+  })
+
   it('shows the raw model id when no display name is known', () => {
     expect(chatIdentityLabel({ engine: 'codex', model: 'gpt-5.6-sol' })).toBe(
       'Chat · Codex gpt-5.6-sol'

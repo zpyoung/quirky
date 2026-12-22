@@ -2,7 +2,10 @@
 // Nothing here is journaled.
 
 import { z } from 'zod'
-import type { SubagentTranscriptFrame } from '../../shared/agent-session-subagent-transcript'
+import {
+  SUBAGENT_TRANSCRIPT_MAX_ROLE_LENGTH,
+  type SubagentTranscriptFrame
+} from '../../shared/agent-session-subagent-transcript'
 import { JsonlRpcResponseError, type JsonlRpcRecord } from '../jsonl-rpc/peer'
 import {
   boundInlineText,
@@ -22,7 +25,6 @@ const STREAMING_CUT_NOTE = '\n[Quirky: output truncated]'
 const MESSAGE_TEXT_LIMITS = { inlineHeadBytes: 256 * 1024 }
 // JSON spends up to six bytes on one, so this head fits a frame whatever it holds.
 const ESCAPED_TEXT_LIMITS = { inlineHeadBytes: Math.floor(BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 7) }
-const MAX_ROLE_LENGTH = 64
 
 const messageSchema = z.object({
   role: z.string().min(1),
@@ -115,7 +117,10 @@ export class PiRpcSubagentTranscripts {
         await this.deps.request('subagent_subscribe', { runId })
       }
     } catch (error) {
-      this.drop(runId, stream, onFrame)
+      if (this.drop(runId, stream, onFrame)) {
+        // a timed-out subscribe may still be accepted; sending now keeps this ahead of a new one
+        void this.deps.request('subagent_unsubscribe', { runId }).catch(() => {})
+      }
       throw error instanceof JsonlRpcResponseError
         ? new PiRpcSubagentStreamError('subagent_stream_unsupported')
         : error
@@ -202,7 +207,7 @@ export class PiRpcSubagentTranscripts {
         return []
       }
       const { timestamp } = message.data
-      const role = message.data.role.slice(0, MAX_ROLE_LENGTH)
+      const role = message.data.role.slice(0, SUBAGENT_TRANSCRIPT_MAX_ROLE_LENGTH)
       return [
         { role, text: framedText(text), ...(timestamp !== undefined ? { at: timestamp } : {}) }
       ]

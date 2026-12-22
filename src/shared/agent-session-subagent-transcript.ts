@@ -2,7 +2,8 @@
  *  never journaled. */
 
 import { z } from 'zod'
-import { AGENT_SESSION_ID_MAX_LENGTH } from './agent-session-wire'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT, AGENT_SESSION_ID_MAX_LENGTH } from './agent-session-wire'
+import { sliceAtCodeUnitLimit } from './surrogate-safe-text-slice'
 
 export const AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHOD = 'agentSession.subscribeSubagentTranscript'
 
@@ -17,14 +18,33 @@ export const subagentTranscriptParamsSchema = z.strictObject({
   runId: z.string().min(1).max(128)
 })
 
+export const SUBAGENT_TRANSCRIPT_MAX_ROLE_LENGTH = 64
+
+const role = z
+  .string()
+  .min(1)
+  .transform((value) =>
+    value.length <= SUBAGENT_TRANSCRIPT_MAX_ROLE_LENGTH
+      ? value
+      : // copied, because a plain slice keeps the whole long string in memory
+        Array.from(sliceAtCodeUnitLimit(value, SUBAGENT_TRANSCRIPT_MAX_ROLE_LENGTH)).join('')
+  )
+
 const message = z.object({
-  role: z.string().min(1),
+  role,
   text: z.string(),
   at: z.number().optional().catch(undefined)
 })
 
 export const subagentTranscriptFrameSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('entries'), reset: z.boolean(), messages: z.array(message) }),
+  z.object({
+    type: z.literal('entries'),
+    reset: z.boolean(),
+    messages: z.preprocess(
+      (value) => (Array.isArray(value) ? value.slice(-AGENT_SESSION_HISTORY_MAX_LIMIT) : value),
+      z.array(message)
+    )
+  }),
   z.object({ type: z.literal('streaming'), text: z.string() }),
   z.object({
     type: z.literal('ended'),

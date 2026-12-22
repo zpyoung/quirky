@@ -9,10 +9,19 @@ afterEach(() => vi.useRealTimers())
 function harness(journal: AgentJournalItemBody[] = []) {
   const events: ProviderTimelineEvent[] = []
   const diagnostic = vi.fn()
+  const rows = journal.map((body, index) => ({
+    itemId: `row-${index}`,
+    revision: 1,
+    sequence: index,
+    observedAt: index,
+    body
+  }))
   const data = new PiRpcAgentData({
     apply: (applied) => events.push(...applied),
     journal: () => ({
-      visitItems: (visit) => journal.forEach((body, index) => visit(`row-${index}`, index, body))
+      visitItems: (visit) =>
+        rows.forEach(({ itemId, sequence, body }) => visit(itemId, sequence, body)),
+      item: (itemId) => rows.find((row) => row.itemId === itemId) ?? null
     }),
     diagnostic
   })
