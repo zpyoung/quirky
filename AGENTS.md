@@ -24,6 +24,10 @@ build. To sample a flaky spec, set `-f repeat_each=5` instead of dispatching aga
 identical to one that is running or passed stops with a link to it. A full suite takes about 400
 runner minutes, so after one fails, send only its failed specs until they pass, then one full suite.
 
+`-f rerun_of=<run id>` picks those specs from a finished manual run: every spec, repeat and host
+without a complete pass. It tests that run's source unless you also set `ref`, and it never counts
+as a full suite.
+
 Tests and app code must never steal focus or reveal windows: no `show()`, `showInactive()`,
 `bringToFront()`, `app.focus()`, or OS activation. Check hidden renderers through CDP screenshots
 (the `$electron` skill and Playwright CDP), never computer-use.

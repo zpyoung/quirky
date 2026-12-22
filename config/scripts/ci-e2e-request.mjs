@@ -13,6 +13,7 @@ import {
   parseE2eSpecs,
   selectGeneralE2eSpecs
 } from './ci-e2e-job-selection.mjs'
+import { E2E_RECORD_VERSION, MARKDOWN_E2E_SPEC } from './ci-e2e-rerun.mjs'
 import { balanceFiles, readTimingBaseline } from './ci-shard-assignment.mjs'
 import { measureLinuxRunnerShare } from './ci-linux-runner-share.mjs'
 
@@ -77,33 +78,50 @@ function repeatCount(value) {
   return repeat
 }
 
-/** Turn workflow inputs into lanes and the identities that builds and duplicate requests share. */
-export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
+/**
+ * Turn workflow inputs into lanes and the identities that builds and duplicate requests share.
+ * `rerun.hosts` keeps a partial rerun on the hosts that lack a pass; its identity never matches an
+ * ordinary request, so it cannot stand in for one.
+ */
+export function planE2eRequest(env, { sourceSha, workflowBytes, timings, rerun = null }) {
   if (!/^[a-f0-9]{40}$/.test(sourceSha)) {
     throw new Error('Unresolved E2E source commit')
   }
-  const testFiles = env.TEST_FILES_JSON ?? ''
+  const hosts = rerun?.hosts
+  const testFiles = rerun ? rerun.test_files : (env.TEST_FILES_JSON ?? '')
   const specs = testFiles === '' ? [] : [...new Set(parseE2eSpecs(testFiles))].sort()
   if (testFiles !== '' && !specs.length) {
     throw new Error('test_files is an empty list; omit it to run the full suite')
   }
-  const repeat = repeatCount(env.REPEAT_EACH)
-  const general = selectGeneralE2eSpecs(specs)
-  if (repeat > 1 && !general.length) {
+  const requestedRepeat = repeatCount(env.REPEAT_EACH)
+  const repeat = rerun && requestedRepeat === 1 ? repeatCount(rerun.repeat) : requestedRepeat
+  const general = hosts ? hosts.general : selectGeneralE2eSpecs(specs)
+  if (requestedRepeat > 1 && !general.length) {
     throw new Error('repeat_each applies only to specs in the changed-spec lane')
   }
-  const sshShards =
+  const managedSpecs = hosts ? JSON.stringify(hosts.managed_specs) : testFiles
+  const requestedShards =
     env.MANAGED_SSH_SHARDS && env.MANAGED_SSH_SHARDS !== 'auto'
-      ? JSON.parse(env.MANAGED_SSH_SHARDS)
-      : managedSshShards(testFiles)
+      ? env.MANAGED_SSH_SHARDS
+      : (rerun?.managed_ssh_shards ?? 'auto')
+  const sshShards =
+    requestedShards !== 'auto' ? JSON.parse(requestedShards) : managedSshShards(managedSpecs)
   const full = testFiles === ''
-  const routes = {
-    network: full || specs.includes(NODE_NETWORK_E2E_SPEC),
-    managed: full || specs.some((spec) => spec.startsWith(MANAGED_SSH_E2E_SPEC_PREFIX)),
-    mode: full || specs.includes(QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC),
-    oracle: full || specs.includes(LAYOUT_ORACLE_HEADLESS_E2E_SPEC),
-    markdown: full || specs.includes('tests/e2e/headless-serve-mobile-markdown.spec.ts')
-  }
+  const routes = hosts
+    ? {
+        network: hosts.network,
+        managed: hosts.managed,
+        mode: hosts.mode,
+        oracle: hosts.oracle,
+        markdown: hosts.markdown
+      }
+    : {
+        network: full || specs.includes(NODE_NETWORK_E2E_SPEC),
+        managed: full || specs.some((spec) => spec.startsWith(MANAGED_SSH_E2E_SPEC_PREFIX)),
+        mode: full || specs.includes(QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC),
+        oracle: full || specs.includes(LAYOUT_ORACLE_HEADLESS_E2E_SPEC),
+        markdown: full || specs.includes(MARKDOWN_E2E_SPEC)
+      }
   const serve = routes.mode || routes.oracle || routes.markdown
   if (
     specs.some(
@@ -128,9 +146,18 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
     layoutOwner: env.LAYOUT_OWNER ?? '',
     profileMobileWeb: env.PROFILE_MOBILE_WEB === 'true'
   }
-  const suite = { ...recipe, specs, repeat, sshShards }
+  const suite = {
+    ...recipe,
+    specs,
+    repeat,
+    sshShards,
+    ...(hosts && { rerun: { of: rerun.rerun_of, hosts } })
+  }
   return {
     source_sha: sourceSha,
+    full_suite: full,
+    managed_specs: managedSpecs,
+    repeat,
     routes: { ...routes, serve, glibc: serve || routes.managed },
     needs_build: general.length > 0 || serve || routes.managed,
     lanes: planChangedLanes(general, timings, repeat),
@@ -233,14 +260,16 @@ function publish(outputs, env) {
 async function main([command, ...args], env = process.env) {
   const request = (path) => readActionsApi(path, env)
   if (command === 'plan') {
-    const [sourceSha, record] = args
+    const [sourceSha, record, rerunPath] = args
+    const rerun = rerunPath ? JSON.parse(readFileSync(rerunPath, 'utf8')) : null
     const plan = planE2eRequest(env, {
+      rerun,
       sourceSha,
       workflowBytes: readFileSync(WORKFLOW_PATH),
       timings: readTimingBaseline('e2e').timings
     })
     let parallel = FULL_SUITE_SHARDS
-    if (env.TEST_FILES_JSON === '' && plan.build_key) {
+    if (plan.full_suite && plan.build_key) {
       try {
         parallel = fullSuiteParallelism((await measureLinuxRunnerShare({ env })).slots)
       } catch (error) {
@@ -250,7 +279,17 @@ async function main([command, ...args], env = process.env) {
     }
     publish({ ...plan, max_parallel: parallel }, env)
     mkdirSync(dirname(record), { recursive: true })
-    writeFileSync(record, `${JSON.stringify({ ...plan, max_parallel: parallel }, null, 2)}\n`)
+    const recorded = {
+      version: E2E_RECORD_VERSION,
+      ...plan,
+      max_parallel: parallel,
+      request: {
+        repeat: plan.repeat,
+        managed_ssh_shards: env.MANAGED_SSH_SHARDS || 'auto'
+      },
+      rerun_of: rerun?.rerun_of ?? null
+    }
+    writeFileSync(record, `${JSON.stringify(recorded, null, 2)}\n`)
     appendFileSync(
       env.GITHUB_STEP_SUMMARY,
       `Source \`${sourceSha}\`; ${plan.lanes.length} changed-spec lanes; up to ${parallel} full-suite shards at once.\n`
