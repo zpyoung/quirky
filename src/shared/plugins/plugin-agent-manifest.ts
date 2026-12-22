@@ -34,12 +34,13 @@ function contentFile(...extensions: string[]) {
 }
 
 function isHarnessCommand(command: string): boolean {
-  if (!isOneLine(command)) {
+  // a backslash is part of a file name to the launch and a separator to the plugin's path readers.
+  if (!isOneLine(command) || command.includes('\\')) {
     return false
   }
   return command.startsWith('./')
     ? isSafePluginRelativePath(command.slice(2))
-    : !/[\\/]/.test(command) && command !== '.' && command !== '..'
+    : !command.includes('/') && command !== '.' && command !== '..'
 }
 
 const argList = z.array(z.string().max(1024)).max(32)

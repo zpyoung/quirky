@@ -198,18 +198,18 @@ names the program, so it needs `pluginApi: 2` and no worker. Declare `"agentHarn
 `contributes.agentHarnesses`. [Add an agent](plugin-development.md#add-an-agent) shows a
 complete manifest.
 
-| Field               | Value                                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `id`                | Matches `^[a-z][a-z0-9-]{0,26}$` and is unique in the plugin.                                                     |
-| `title`             | The agent's name, 1 to 40 characters on one line.                                                                 |
-| `icon`              | Optional `.svg` or `.png` in the plugin, up to 32 KiB. Phones show a generic icon for SVG.                        |
-| `driver`            | `pi-rpc` for a program that speaks Pi's RPC protocol, or `acp` for an Agent Client Protocol agent.                |
-| `command`           | A program name found on the login shell's `PATH`, or `./` and a file in the plugin. No absolute paths or `..`.    |
-| `args`              | Required, may be empty. Up to 32 strings of up to 1,024 characters each.                                          |
-| `version.args`      | The arguments that print the version. Defaults to `["--version"]`.                                                |
-| `version.label`     | Literal text that comes before the version, up to 40 characters.                                                  |
-| `version.supported` | Space-separated comparators on full versions that must all hold, such as `>=1.5.0 <2.0.0`. No `^`, `~` or `\|\|`. |
-| `install`           | Optional install command on one line, up to 512 characters. Quirky shows it and never runs it.                    |
+| Field               | Value                                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`                | Matches `^[a-z][a-z0-9-]{0,26}$` and is unique in the plugin.                                                               |
+| `title`             | The agent's name, 1 to 40 characters on one line.                                                                           |
+| `icon`              | Optional `.svg` or `.png` in the plugin, up to 32 KiB. Phones show a generic icon for SVG.                                  |
+| `driver`            | `pi-rpc` for a program that speaks Pi's RPC protocol, or `acp` for an Agent Client Protocol agent.                          |
+| `command`           | A program name found on the login shell's `PATH`, or `./` and a file in the plugin. No absolute paths, `..` or backslashes. |
+| `args`              | Required, may be empty. Up to 32 strings of up to 1,024 characters each.                                                    |
+| `version.args`      | The arguments that print the version. Defaults to `["--version"]`.                                                          |
+| `version.label`     | Literal text that comes before the version, up to 40 characters.                                                            |
+| `version.supported` | Space-separated comparators on full versions that must all hold, such as `>=1.5.0 <2.0.0`. No `^`, `~` or `\|\|`.           |
+| `install`           | Optional install command on one line, up to 512 characters. Quirky shows it and never runs it.                              |
 
 With `pi-rpc`, Quirky adds `--mode rpc` and the session flags itself. The manifest can't
 pass `--mode`, `--print`, `-p`, `--no-session`, `--session`, `-r`, `--resume`, `-c`,
@@ -243,7 +243,7 @@ an update changes that agent's title, icon, label, supported range or install co
 linked folder and an installed copy are approved separately.
 
 The dialog shows only the chat command when `version.args` is one plain flag: `--version`,
-`-v`, `-V` or `version`. Any other version check is shown as a second command.
+`-v` or `-V`. Any other version check is shown as a second command.
 
 Approval and version are checked again before each chat starts. If the program is missing
 or its version is unsupported, the chat doesn't start and Quirky shows the install command.

@@ -1,4 +1,15 @@
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -396,13 +407,12 @@ it('builds a standalone scaffold and leaves its last complete marker intact afte
   }
 })
 
-it('rebuilds a project with no sources when a declared program or icon changes', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'quirky-watch-'))
+function agentProject(root: string) {
   const put = async (path: string, content: string) => {
     await mkdir(dirname(join(root, path)), { recursive: true })
     await writeFile(join(root, path), content)
   }
-  const declare = (command: string) =>
+  const declare = (command: string, extra: { main?: string; icon?: string } = {}) =>
     put(
       'quirky-plugin.json',
       JSON.stringify({
@@ -413,6 +423,7 @@ it('rebuilds a project with no sources when a declared program or icon changes',
         name: 'Watched',
         version: '1.0.0',
         engines: { quirky: '>=1.0.0' },
+        ...(extra.main ? { main: extra.main } : {}),
         requires: { agentHarness: 1 },
         capabilities: [{ kind: 'agentHarness:run' }],
         contributes: {
@@ -420,7 +431,7 @@ it('rebuilds a project with no sources when a declared program or icon changes',
             {
               id: 'agent',
               title: 'Agent',
-              icon: 'art/icon.svg',
+              ...(extra.icon ? { icon: extra.icon } : {}),
               driver: 'acp',
               command,
               args: [],
@@ -430,6 +441,92 @@ it('rebuilds a project with no sources when a declared program or icon changes',
         }
       })
     )
+  return { put, declare }
+}
+
+it('gives a rebuild and its running copy a program made executable after the first build', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'quirky-mode-'))
+  const root = join(base, 'source')
+  const { put, declare } = agentProject(root)
+  const executable = async (folder: string) =>
+    ((await stat(join(folder, 'bin', 'agent'))).mode & 0o111) !== 0
+  const running = async () => {
+    const [plugin] = await discoverPlugins({
+      pluginsDir: join(base, 'installed'),
+      devPluginPaths: [root],
+      hostVersion: '2026.1212.0'
+    })
+    if (!plugin || isInvalidDiscoveredPlugin(plugin)) {
+      throw new Error(plugin?.error ?? 'missing plugin')
+    }
+    return plugin.rootDir
+  }
+  try {
+    await declare('./bin/agent')
+    await put('bin/agent', 'one')
+    await chmod(join(root, 'bin', 'agent'), 0o644)
+    const first = await buildPlugin(root, '2026.1212.0')
+    expect(await executable(await running())).toBe(false)
+
+    await chmod(join(root, 'bin', 'agent'), 0o755)
+    const second = await buildPlugin(root, '2026.1212.0')
+    expect(second.hash).toBe(first.hash)
+    expect(await executable(second.path)).toBe(true)
+    expect(await executable(await running())).toBe(true)
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('watches sources added to an agent-only project, through their removal and return', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'quirky-watch-src-'))
+  const { put, declare } = agentProject(root)
+  const rebuiltWith = (content: string) =>
+    vi.waitFor(
+      async () => {
+        const marker = await readPluginReady(root)
+        const worker = join(root, '.quirky', 'builds', marker!.hash, 'worker.mjs')
+        expect(await readFile(worker, 'utf8')).toContain(content)
+      },
+      { timeout: 10_000, interval: 50 }
+    )
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const failed = vi.spyOn(console, 'error').mockImplementation(() => {})
+  let stop = () => {}
+  let watching: Promise<void> | undefined
+  try {
+    await declare('agent')
+    await mkdir(join(root, 'node_modules'))
+    await symlink(resolve('node_modules', 'esbuild'), join(root, 'node_modules', 'esbuild'), 'dir')
+    watching = watchPlugin(root, '2026.1212.0', new Promise<void>((done) => (stop = done)))
+    await vi.waitFor(() => expect(console.log).toHaveBeenCalled(), { timeout: 10_000 })
+
+    await put('src/worker.ts', "export default 'added-source'")
+    await declare('agent', { main: 'worker.mjs' })
+    await rebuiltWith('added-source')
+    await put('src/worker.ts', "export default 'edited-source'")
+    await rebuiltWith('edited-source')
+
+    failed.mockClear()
+    await rm(join(root, 'src'), { recursive: true })
+    await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 10_000 })
+    await put('src/worker.ts', "export default 'returned-source'")
+    await rebuiltWith('returned-source')
+    await put('src/worker.ts', "export default 'last-source'")
+    await rebuiltWith('last-source')
+  } finally {
+    stop()
+    await watching
+    vi.restoreAllMocks()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('rebuilds a project with no sources when a declared program or icon changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'quirky-watch-'))
+  const project = agentProject(root)
+  const { put } = project
+  const declare = (command: string) => project.declare(command, { icon: 'art/icon.svg' })
   const built = async (path: string) => {
     const marker = await readPluginReady(root)
     return readFile(join(root, '.quirky', 'builds', marker!.hash, path), 'utf8')

@@ -95,13 +95,31 @@ export async function readContainedPluginArtifactText(
   return Buffer.concat(chunks, totalBytes).toString('utf8')
 }
 
+/** Refuses an absolute `path` whose real file isn't a regular file inside the plugin and within
+ *  `maxBytes`; returns that real file. */
+export async function assertContainedPluginFile(
+  rootDir: string,
+  path: string,
+  maxBytes: number
+): Promise<string> {
+  return containedRealFile(await realpath(resolve(rootDir)), path, maxBytes)
+}
+
 async function resolvePathFromRealRoot(
   rootDir: string,
   rootReal: string,
   relativePath: string,
   maxBytes: number
 ): Promise<string> {
-  const artifactReal = await realpath(resolve(rootDir, ...relativePath.split(/[\\/]/)))
+  return containedRealFile(rootReal, resolve(rootDir, ...relativePath.split(/[\\/]/)), maxBytes)
+}
+
+async function containedRealFile(
+  rootReal: string,
+  path: string,
+  maxBytes: number
+): Promise<string> {
+  const artifactReal = await realpath(path)
   const fromRoot = relative(rootReal, artifactReal)
   if (
     fromRoot.length === 0 ||

@@ -40,7 +40,7 @@ export type PluginApprovalHost = {
   onChanged(listener: () => void): () => void
 }
 
-const PLAIN_VERSION_FLAGS: ReadonlySet<string> = new Set(['--version', '-v', '-V', 'version'])
+const PLAIN_VERSION_FLAGS: ReadonlySet<string> = new Set(['--version', '-v', '-V'])
 
 /** What a person is shown of the version check; nothing for an unchanged plain flag. */
 function shownVersionCommand(
