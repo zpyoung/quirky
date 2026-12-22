@@ -127,6 +127,13 @@ async function burst(
 describe('Pi turn ownership', () => {
   const agentStart = { type: 'agent_start' }
   const user = { type: 'message_end', message: { role: 'user', content: 'from an extension' } }
+  const note = {
+    type: 'message_end',
+    message: { role: 'custom', customType: 'note', content: 'x' }
+  }
+  const dialog = { type: 'extension_ui_request', id: 'd1', method: 'confirm', title: 'Run?' }
+  const approval = async (h: Awaited<ReturnType<typeof setup>>) =>
+    (await h.rig.rows()).find((row) => row.body.kind === 'approval')
   const reply = (disposition: string) => ({
     type: 'response',
     command: 'prompt',
@@ -143,13 +150,9 @@ describe('Pi turn ownership', () => {
     expect(h.connection.closed).toBe(false)
   })
 
-  it('leaves a dialog open across the split and refuses a command while the agent works', async () => {
+  it('keeps a dialog answerable across the split and refuses a command while the agent works', async () => {
     const h = await setup()
-    const custom = {
-      type: 'message_end',
-      message: { role: 'custom', customType: 'note', content: 'x' }
-    }
-    await feed(h.connection, [agentStart, custom])
+    await feed(h.connection, [agentStart, note])
     const command: StructuredAgentSessionCommandRun = {
       clientMessageId: 'compact',
       turnId: 'compact-turn',
@@ -160,29 +163,72 @@ describe('Pi turn ownership', () => {
     await expect(h.adapter.compact({ sessionId, fence: 7, command })).rejects.toThrow(
       'still working'
     )
-    h.connection.receive({
-      type: 'extension_ui_request',
-      id: 'd1',
-      method: 'confirm',
-      title: 'Run?'
-    })
+    h.connection.receive(dialog)
     await send(h.adapter, 'send-1')
     await feed(h.connection, [user])
     expect(h.connection.sent.filter((frame) => frame.type === 'extension_ui_response')).toEqual([])
     expect(await h.rig.turns()).toHaveLength(2)
+    const asked = await approval(h)
+    expect(asked?.body).toMatchObject({ resolution: { state: 'pending' } })
+
+    const commit = vi.fn(async () => {})
+    await h.adapter.answerPrompt({
+      sessionId,
+      fence: 7,
+      itemId: asked?.itemId ?? '',
+      kind: 'approval',
+      response: { kind: 'option', optionId: 'yes' },
+      commit
+    })
+    expect(commit).toHaveBeenCalledOnce()
+    expect(h.connection.sent).toContainEqual({
+      type: 'extension_ui_response',
+      id: 'd1',
+      confirmed: true
+    })
+  })
+
+  it.each([
+    ['the run that took the split ends', { type: 'agent_settled' }],
+    ['the child exits', null]
+  ])('cancels a dialog carried across the split when %s', async (_when, end) => {
+    const h = await setup()
+    await feed(h.connection, [agentStart, note])
+    h.connection.receive(dialog)
+    await send(h.adapter, 'send-1')
+    await feed(h.connection, [user])
+    expect((await approval(h))?.body).toMatchObject({ resolution: { state: 'pending' } })
+    if (end) {
+      await feed(h.connection, [end])
+    } else {
+      h.connection.exit()
+      await h.adapter.drainObservedExits()
+    }
+    expect((await approval(h))?.body).toMatchObject({ resolution: { state: 'cancelled' } })
+  })
+
+  it('cancels a dialog carried across the split on Stop', async () => {
+    const h = await setup()
+    await feed(h.connection, [agentStart, note])
+    h.connection.receive(dialog)
+    await send(h.adapter, 'send-1')
+    await feed(h.connection, [user])
+    await h.adapter.cancelTurn({ sessionId, fence: 7 })
+    expect((await approval(h))?.body).toMatchObject({ resolution: { state: 'cancelled' } })
+    expect(h.connection.sent).toContainEqual({
+      type: 'extension_ui_response',
+      id: 'd1',
+      cancelled: true
+    })
   })
 
   it('accepts a handled command without giving it the agent’s turn', async () => {
     const h = await setup()
-    const custom = {
-      type: 'message_end',
-      message: { role: 'custom', customType: 'note', content: 'x' }
-    }
     h.connection.requestOverride = (command) =>
       command === 'get_state'
         ? Promise.resolve({ sessionFile: '/s.jsonl', isStreaming: true, isCompacting: false })
         : undefined
-    await feed(h.connection, [agentStart, custom])
+    await feed(h.connection, [agentStart, note])
     await send(h.adapter, 'send-1', '/status')
     await feed(h.connection, [reply('handled')])
     expect(accepted(h)).toEqual(['send-1'])

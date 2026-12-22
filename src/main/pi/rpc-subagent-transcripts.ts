@@ -5,9 +5,13 @@ import { z } from 'zod'
 import type { SubagentTranscriptFrame } from '../../shared/agent-session-subagent-transcript'
 import { JsonlRpcResponseError, type JsonlRpcRecord } from '../jsonl-rpc/peer'
 import {
+  boundInlineText,
   JOURNAL_RUNNING_PREVIEW_LIMITS,
   utf8Head
 } from '../native-chat/agent-session-journal/journal-payload-bounds'
+import { BOUNDED_FRAME_CONTENT_BUDGET_BYTES } from '../native-chat/agent-session-wire/agent-session-history-page-bounds'
+import { jsonBytes } from '../native-chat/agent-session-wire/json-string-shortening'
+import { chunkedByBytes } from '../native-chat/agent-session-wire/structured-agent-session-agent-data'
 import { piRpcContentSchema } from './rpc-protocol'
 
 /** Pi's own bound on streams open at once. */
@@ -15,6 +19,10 @@ const MAX_STREAMS = 8
 /** A settled run's last entries can still be on their way. */
 export const PI_RPC_SUBAGENT_END_DELAY_MS = 1_000
 const STREAMING_CUT_NOTE = '\n[Quirky: output truncated]'
+const MESSAGE_TEXT_LIMITS = { inlineHeadBytes: 256 * 1024 }
+// JSON spends up to six bytes on one, so this head fits a frame whatever it holds.
+const ESCAPED_TEXT_LIMITS = { inlineHeadBytes: Math.floor(BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 7) }
+const MAX_ROLE_LENGTH = 64
 
 const messageSchema = z.object({
   role: z.string().min(1),
@@ -63,6 +71,13 @@ function textOf(message: z.infer<typeof messageSchema>): string {
   return typeof content === 'string'
     ? content
     : content.flatMap((block) => (block.text === undefined ? [] : [block.text])).join('\n')
+}
+
+function framedText(text: string): string {
+  const cut = boundInlineText(text, MESSAGE_TEXT_LIMITS).text
+  return jsonBytes(cut) < ESCAPED_TEXT_LIMITS.inlineHeadBytes * 6
+    ? cut
+    : boundInlineText(text, ESCAPED_TEXT_LIMITS).text
 }
 
 export class PiRpcSubagentTranscripts {
@@ -186,10 +201,21 @@ export class PiRpcSubagentTranscripts {
       if (!message.success || !text) {
         return []
       }
-      const { role, timestamp } = message.data
-      return [{ role, text, ...(timestamp !== undefined ? { at: timestamp } : {}) }]
+      const { timestamp } = message.data
+      const role = message.data.role.slice(0, MAX_ROLE_LENGTH)
+      return [
+        { role, text: framedText(text), ...(timestamp !== undefined ? { at: timestamp } : {}) }
+      ]
     })
-    this.emit(stream, { type: 'entries', reset: parsed.data.reset, messages })
+    // Only the first part may reset: each later one appends, as every released reader does.
+    const parts = chunkedByBytes(messages, BOUNDED_FRAME_CONTENT_BUDGET_BYTES)
+    for (const [index, part] of parts.entries()) {
+      this.emit(stream, {
+        type: 'entries',
+        reset: index === 0 && parsed.data.reset,
+        messages: part
+      })
+    }
     if (this.deps.hasFinished(parsed.data.runId)) {
       this.finish(parsed.data.runId)
     }

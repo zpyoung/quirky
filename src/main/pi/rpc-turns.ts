@@ -309,7 +309,8 @@ export class PiRpcTurns {
       }
       this.origin = 'send'
     } else if (this.active && this.origin === 'agent' && this.delivery.awaitsEcho) {
-      this.deps.lane.apply(this.endEvents())
+      // Pi's dialogs outlive this split: only the run that was on screen ends.
+      this.deps.lane.apply(this.endEvents(true))
       this.active = undefined
       this.open(at, 'send')
     }
@@ -350,7 +351,7 @@ export class PiRpcTurns {
   }
 
   /** What ends the open turn: the agent data it owes, its error row, then the turn itself. */
-  private endEvents(): ProviderTimelineEvent[] {
+  private endEvents(requestsStayOpen?: true): ProviderTimelineEvent[] {
     this.deps.data?.flush()
     const outcome = this.stopped
       ? 'cancellation'
@@ -374,7 +375,8 @@ export class PiRpcTurns {
       type: 'turn.end',
       at: Date.now(),
       state: this.stopped ? 'interrupted' : 'completed',
-      outcome
+      outcome,
+      ...(requestsStayOpen ? { requestsStayOpen } : {})
     })
     return events
   }

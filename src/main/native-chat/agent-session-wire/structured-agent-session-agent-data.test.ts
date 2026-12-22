@@ -304,6 +304,18 @@ describe('agent data on a subscription', () => {
     })
   })
 
+  it('sends what shrank before what grew, so a reader at its limit has room', async () => {
+    await publishData('grows', 'x')
+    await publishData('shrinks', 'x'.repeat(100))
+    const reader = subscribe()
+    await publishData('grows', 'x'.repeat(100))
+    await publishData('new', 'x')
+    await publishData('shrinks', 'x')
+    const [changed] = reader.publish()
+    const set = changed?.type === 'batch' ? changed.agentDataChange?.set : undefined
+    expect(set?.map((value) => value.key)).toEqual(['shrinks', 'grows', 'new'])
+  })
+
   it('removes a value its reader holds once no newer one can be sent', async () => {
     await publishData('a', 'one')
     const reader = subscribe()

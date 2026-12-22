@@ -191,14 +191,19 @@ export function decideTurnEnd(
     ...(event.outcome !== undefined ? { outcome: event.outcome } : {}),
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {})
   }
+  const { requestsStayOpen } = event
   return {
     ends: { turnItemId: turn.itemId, current: !state.open || state.open.itemId === turn.itemId },
     settle: {
       what: 'turn-end',
       resolve: (journal) =>
-        providerTimelineSettlement(journal, { turnItemId: turn.itemId }, { turns: [turn], end })
+        providerTimelineSettlement(
+          journal,
+          { turnItemId: turn.itemId },
+          { turns: [turn], end, requestsStayOpen }
+        )
     },
-    commit: (next) => next.endTurn(turn)
+    commit: (next) => next.endTurn(turn, requestsStayOpen)
   }
 }
 

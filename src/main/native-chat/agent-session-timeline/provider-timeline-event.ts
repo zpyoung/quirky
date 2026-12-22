@@ -95,6 +95,8 @@ export type ProviderTimelineEvent =
       outcome?: AgentJournalTurnOutcome
       /** The provider's own measured duration. */
       durationMs?: number
+      /** The provider still waits on what this turn asked, so those requests stay pending. */
+      requestsStayOpen?: true
     }
   /** Work began. Work that outlives its turn (a backgrounded task) is a background-task row — a
    *  message carrying a `background-task` block with its own run state — beside the tool call that
