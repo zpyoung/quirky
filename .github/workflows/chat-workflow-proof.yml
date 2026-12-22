@@ -9,6 +9,7 @@ on:
       - 'config/plugin-projects.json'
       - 'config/scripts/check-workflow-extraction.mjs'
       - '.github/workflows/release-javascript.yml'
+      - '.github/scripts/await-job-runners.sh'
       - '.github/scripts/await-run-artifact.sh'
       - 'plugins/**'
   push:
@@ -47,8 +48,26 @@ jobs:
       part: companion
       expose_store: true
 
+  # Linux can be full while macOS is free, so ask for a Mac only once both bundles have runners.
+  bundle-runners:
+    if: *portable
+    runs-on: ubuntu-slim
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/await-job-runners.sh 'stock-javascript / bundle' 'companion-javascript / bundle'
+
   packaged:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: bundle-runners
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 50
     steps:

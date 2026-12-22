@@ -51,9 +51,12 @@ it.each(workflows)('$file starts CI when ready and cancels it when drafted', ({ 
       'converted_to_draft'
     ])
   )
-  expect(Object.values(workflow.jobs).some((job) => !job.needs && admitted(job.if, false))).toBe(
-    true
-  )
+  // A job with a status function starts even when a fork or rerun skips the jobs it needs.
+  expect(
+    Object.values(workflow.jobs).some(
+      (job) => (!job.needs || /!cancelled\(\)/.test(job.if)) && admitted(job.if, false)
+    )
+  ).toBe(true)
   const concurrency = workflow.concurrency['cancel-in-progress']
   expect(typeof concurrency === 'boolean' ? concurrency : admitted(concurrency, true)).toBe(true)
 })
@@ -199,6 +202,26 @@ it.each(['stock-javascript', 'companion-javascript'])(
     expect(builds({ event: 'workflow_dispatch' })).toBe('false')
   }
 )
+
+it.each([
+  ['macos-packaged-startup.yml', packagedStartup, 'packaged-startup'],
+  ['chat-workflow-proof.yml', chatProof, 'packaged']
+])('%s asks for a Mac once its Linux bundles have runners', (_file, workflow, mac) => {
+  const { 'bundle-runners': gate, [mac]: job } = workflow.jobs
+  expect(gate.if).toBe(workflow.jobs['stock-javascript'].if)
+  expect(gate['runs-on']).toBe('ubuntu-slim')
+  expect(job.needs).toBe('bundle-runners')
+  for (const result of ['success', 'failure', 'skipped']) {
+    expect(admitted(job.if, false, { 'bundle-runners': { result } }), result).toBe(true)
+  }
+  const waited = job.steps.flatMap(
+    (step) => step.env?.PRODUCER ?? step.run?.match(/'[^']+ \/ bundle'/g) ?? []
+  )
+  expect(waited).toHaveLength(2)
+  for (const producer of waited) {
+    expect(gate.steps.at(-1).run).toContain(producer)
+  }
+})
 
 it('runs every packaged qualification stage exactly once across the parallel lanes', () => {
   const { lane } = packagedStartup.jobs['packaged-startup'].strategy.matrix
