@@ -21,23 +21,8 @@ import { SettingsGroup } from './SettingsGroup'
 import { SettingsNavigationRow } from './SettingsNavigationRow'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { translate } from '@/i18n/i18n'
-import { catalogEntry } from './settings-search-catalog'
 import { EditorAutoSaveRow } from './editor-setting-rows'
-import { switchRow } from './settings-row-schema'
-
-const EditorPreviewTabsEnabledRow = switchRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.GeneralPane.', {
-      title: ['editor_preview_tabs', 'Reuse a preview tab when browsing files'],
-      description: [
-        'editor_preview_tabs_description',
-        'Single-clicking a file in the Explorer, or following a link in Markdown source, reuses one italic preview tab per group instead of opening a new one. Editing, double-clicking, or pinning keeps that tab open. Turn this off to give every file its own tab.'
-      ],
-      extraKeywords: ['preview', 'tab', 'editor', 'explorer', 'reuse', 'replace', 'italic']
-    }),
-  read: (settings) => settings.editorPreviewTabsEnabled ?? true,
-  write: (editorPreviewTabsEnabled) => ({ editorPreviewTabsEnabled })
-})
+import { EditorPreviewTabsEnabledRow } from './general-setting-rows'
 
 export {
   createAutoSaveDelayDraftState,

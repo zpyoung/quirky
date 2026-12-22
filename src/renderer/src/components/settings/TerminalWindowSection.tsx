@@ -15,63 +15,11 @@ type TerminalWindowSectionProps = {
 }
 
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
-import { catalogEntry } from './settings-search-catalog'
-import { numberRow } from './settings-row-schema'
-
-const TerminalBackgroundOpacityRow = numberRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalWindowSection.', {
-      title: ['ea7b1a158e', 'Background Opacity'],
-      description: ['03acb60aa0', 'Controls the transparency of the terminal background.'],
-      extraKeywords: ['opacity', 'transparency', 'background', 'alpha']
-    }),
-  rowDescription: () =>
-    translate(
-      'auto.components.settings.TerminalWindowSection.809f37738d',
-      'Controls the transparency of the terminal background. 1 is fully opaque, 0 is fully transparent.'
-    ),
-  read: (settings) => settings.terminalBackgroundOpacity ?? 1,
-  write: (terminalBackgroundOpacity) => ({ terminalBackgroundOpacity }),
-  defaultValue: 1,
-  min: 0,
-  max: 1,
-  step: 0.05,
-  suffix: '0 to 1'
-})
-
-const TerminalPaddingXRow = numberRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalWindowSection.', {
-      title: ['36b8402015', 'Horizontal Padding'],
-      description: ['25e2f8e8e1', 'Horizontal padding around the terminal grid in pixels.'],
-      extraKeywords: ['padding', 'horizontal', 'spacing', 'margin']
-    }),
-  rowDescription: null,
-  read: (settings) => settings.terminalPaddingX ?? 4,
-  write: (terminalPaddingX) => ({ terminalPaddingX }),
-  defaultValue: 4,
-  min: 0,
-  max: 512,
-  step: 1,
-  suffix: 'px'
-})
-
-const TerminalPaddingYRow = numberRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalWindowSection.', {
-      title: ['1afcc1d973', 'Vertical Padding'],
-      description: ['1846f6ee6a', 'Vertical padding around the terminal grid in pixels.'],
-      extraKeywords: ['padding', 'vertical', 'spacing', 'margin']
-    }),
-  rowDescription: null,
-  read: (settings) => settings.terminalPaddingY ?? 4,
-  write: (terminalPaddingY) => ({ terminalPaddingY }),
-  defaultValue: 4,
-  min: 0,
-  max: 512,
-  step: 1,
-  suffix: 'px'
-})
+import {
+  TerminalBackgroundOpacityRow,
+  TerminalPaddingXRow,
+  TerminalPaddingYRow
+} from './terminal-setting-rows'
 
 export function TerminalWindowSection({
   settings,

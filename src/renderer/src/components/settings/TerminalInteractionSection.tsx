@@ -6,141 +6,26 @@ import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
 import { matchesSettingsSearch } from './settings-search'
-import { getTerminalScrollOnUserInputSearchEntry } from './terminal-pane-appearance-search'
 import { getTerminalRightClickToPasteSearchEntry } from './terminal-windows-search'
-import { OSC52_CLIPBOARD_SETTING_ID } from '../terminal-pane/osc52-clipboard-setting-anchor'
 import { isMacPlatform } from '../terminal-pane/terminal-link-open-hints'
 import { translate } from '@/i18n/i18n'
 import {
   DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
   DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
   normalizeTerminalFastScrollSensitivity,
-  normalizeTerminalScrollSensitivity,
-  resolveTerminalScrollOnUserInput
+  normalizeTerminalScrollSensitivity
 } from '@/lib/pane-manager/pane-terminal-options'
 import {
   TERMINAL_TUI_MOUSE_WHEEL_MULTIPLIER,
   normalizeTerminalTuiMouseWheelMultiplier
 } from '@/lib/pane-manager/pane-terminal-mouse-wheel'
-import { catalogEntry } from './settings-search-catalog'
-import { switchRow } from './settings-row-schema'
-
-const ScrollOnUserInputRow = switchRow({
-  copy: () => ({
-    ...getTerminalScrollOnUserInputSearchEntry()[0],
-    title: translate(
-      'components.settings.TerminalInteraction.scrollOnUserInput',
-      'Scroll to Bottom on Input'
-    )
-  }),
-  rowDescription: () =>
-    translate(
-      'components.settings.TerminalInteraction.scrollOnUserInputDescription',
-      'Typing or pasting while scrolled up jumps to the latest output. Turn off to keep your place.'
-    ),
-  read: (settings) => resolveTerminalScrollOnUserInput(settings.terminalScrollOnUserInput),
-  write: (terminalScrollOnUserInput) => ({ terminalScrollOnUserInput })
-})
-
-const TerminalFocusFollowsMouseRow = switchRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalPane.', {
-      title: ['8eefeaa3da', 'Focus Follows Mouse'],
-      description: [
-        '9129b7e805',
-        'Hovering a terminal pane activates it without needing to click.'
-      ],
-      extraKeywords: ['focus', 'follows', 'mouse', 'hover', 'pane', 'ghostty', 'active']
-    }),
-  read: (settings) => settings.terminalFocusFollowsMouse,
-  write: (terminalFocusFollowsMouse) => ({ terminalFocusFollowsMouse })
-})
-
-const TerminalClipboardOnSelectRow = switchRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalPane.', {
-      title: ['902f5dee1f', 'Copy on Select'],
-      description: [
-        'components.settings.TerminalInteraction.copyOnSelectDescription',
-        'Automatically copy text you select in a terminal or chat to the clipboard.'
-      ],
-      extraKeywords: [
-        'clipboard',
-        'copy',
-        'select',
-        'selection',
-        'highlight',
-        'chat',
-        'auto',
-        'automatic',
-        'x11',
-        'linux',
-        'gnome',
-        'paste'
-      ]
-    }),
-  read: (settings) => settings.terminalClipboardOnSelect,
-  write: (terminalClipboardOnSelect) => ({ terminalClipboardOnSelect })
-})
-
-const TerminalCopyTrimsGutterRow = switchRow({
-  copy: () =>
-    catalogEntry('components.settings.TerminalInteraction.', {
-      title: ['copyTrimsGutter', 'Trim Gutter on Copy'],
-      description: [
-        'copyTrimsGutterDescription',
-        'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
-      ],
-      extraKeywords: [
-        'clipboard',
-        'copy',
-        'gutter',
-        'indent',
-        'margin',
-        'leading',
-        'whitespace',
-        'spaces',
-        'selection',
-        'paste'
-      ]
-    }),
-  read: (settings) => settings.terminalCopyTrimsGutter,
-  write: (terminalCopyTrimsGutter) => ({ terminalCopyTrimsGutter })
-})
-
-const TerminalAllowOsc52ClipboardRow = switchRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalPane.', {
-      title: ['3338dcf8c1', 'Allow TUI Clipboard Writes (OSC 52)'],
-      description: [
-        '69c64a479c',
-        'Let Zellij, tmux, Neovim, fzf, and Grok copy to the system clipboard over the PTY (including over SSH).'
-      ],
-      extraKeywords: [
-        'osc 52',
-        'osc52',
-        'clipboard',
-        'zellij',
-        'tmux',
-        'neovim',
-        'nvim',
-        'fzf',
-        'grok',
-        'ssh',
-        'remote',
-        'copy',
-        'paste'
-      ]
-    }),
-  rowDescription: () =>
-    translate(
-      'auto.components.settings.TerminalPane.6e6480a7df',
-      'Let programs in the terminal (Zellij, tmux, Neovim, fzf, Grok, SSH) copy to your system clipboard.'
-    ),
-  read: (settings) => settings.terminalAllowOsc52Clipboard,
-  write: (terminalAllowOsc52Clipboard) => ({ terminalAllowOsc52Clipboard }),
-  id: OSC52_CLIPBOARD_SETTING_ID
-})
+import {
+  ScrollOnUserInputRow,
+  TerminalFocusFollowsMouseRow,
+  TerminalClipboardOnSelectRow,
+  TerminalCopyTrimsGutterRow,
+  TerminalAllowOsc52ClipboardRow
+} from './terminal-setting-rows'
 
 type TerminalInteractionSectionProps = {
   settings: GlobalSettings

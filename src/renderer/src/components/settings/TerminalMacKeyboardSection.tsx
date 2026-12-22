@@ -3,37 +3,7 @@ import { useDetectedOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-
 import { translate } from '@/i18n/i18n'
 import { SearchableSetting } from './SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
-import { catalogEntry } from './settings-search-catalog'
-import { switchRow } from './settings-row-schema'
-
-const TerminalJISYenToBackslashRow = switchRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalPane.', {
-      title: ['19f4935159', 'JIS Yen (¥) to Backslash (\\\\)'],
-      description: [
-        '1c337bef4a',
-        'Controls whether pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
-      ],
-      extraKeywords: [
-        'terminal',
-        'yen',
-        'backslash',
-        'japanese',
-        'keyboard',
-        'mac',
-        'macos',
-        'jis',
-        'intl'
-      ]
-    }),
-  rowDescription: () =>
-    translate(
-      'auto.components.settings.TerminalPane.4263e940e0',
-      'Pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
-    ),
-  read: (settings) => settings.terminalJISYenToBackslash ?? false,
-  write: (terminalJISYenToBackslash) => ({ terminalJISYenToBackslash })
-})
+import { TerminalJISYenToBackslashRow } from './terminal-setting-rows'
 
 type TerminalMacKeyboardSectionProps = {
   settings: GlobalSettings

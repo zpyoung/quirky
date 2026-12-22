@@ -6,37 +6,7 @@ import {
 } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
 import { translate } from '@/i18n/i18n'
-import { catalogEntry } from './settings-search-catalog'
-import { numberRow, switchRow } from './settings-row-schema'
-
-const TerminalCursorBlinkRow = switchRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalAppearanceSection.', {
-      title: ['74736cc9b1', 'Blinking Cursor'],
-      description: ['2de6b5a699', 'Uses the blinking variant of the selected cursor shape.'],
-      extraKeywords: ['terminal', 'cursor', 'blink']
-    }),
-  rowDescription: null,
-  read: (settings) => settings.terminalCursorBlink,
-  write: (terminalCursorBlink) => ({ terminalCursorBlink })
-})
-
-const TerminalCursorOpacityRow = numberRow({
-  copy: () =>
-    catalogEntry('auto.components.settings.TerminalAppearanceSection.', {
-      title: ['b9f1804422', 'Cursor Opacity'],
-      description: ['04cdf85dec', 'Opacity of the terminal cursor.'],
-      extraKeywords: ['terminal', 'cursor', 'opacity', 'transparency']
-    }),
-  rowDescription: null,
-  read: (settings) => settings.terminalCursorOpacity ?? 1,
-  write: (terminalCursorOpacity) => ({ terminalCursorOpacity }),
-  defaultValue: 1,
-  min: 0,
-  max: 1,
-  step: 0.05,
-  suffix: '0-1'
-})
+import { TerminalCursorBlinkRow, TerminalCursorOpacityRow } from './terminal-setting-rows'
 
 type TerminalCursorAppearanceSectionProps = {
   settings: GlobalSettings
