@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import type {
   ApprovedPluginAgent,
@@ -9,6 +10,7 @@ import type {
   PluginApprovalState,
   PluginApprovalSubject
 } from '../../shared/plugins/plugin-approval'
+import { PLUGIN_VIEW_SCHEME } from '../../shared/plugins/plugin-chat-view'
 import type { PluginActivationState } from '../../shared/plugins/plugin-consent-state'
 import { resolveLoginShellEnvironment } from '../startup/login-shell-environment'
 import { pluginApprovalSubjectKey } from './plugin-approval-settings'
@@ -16,6 +18,7 @@ import {
   hasPluginSubjects,
   pluginAgentCommandLine,
   readPluginSubjects,
+  readPluginViewFile,
   type PluginSubject,
   type PluginViewSubject
 } from './plugin-approval-subjects'
@@ -25,9 +28,6 @@ import {
   type ValidDiscoveredPlugin
 } from './plugin-discovery'
 import type { PluginServiceOptions } from './plugin-service-options'
-
-/** Serves an approved view's files as `<scheme>://<content hash>/<percent-encoded path>`. */
-export const PLUGIN_VIEW_SCHEME = 'quirky-plugin-view'
 
 /** What approvals read from the service that owns plugins. */
 export type PluginApprovalHost = {
@@ -184,6 +184,27 @@ class HostPluginApprovals implements PluginApprovals {
         }
   }
 
+  /** An approved view's entry or style by the content hash in its address, hashed again on this
+   *  read; null for anything else. */
+  async readViewFile(contentHash: string, path: string): Promise<Buffer | null> {
+    const serves = (subject: PluginViewSubject): boolean =>
+      subject.contentHash === contentHash && this.approvedView(viewKeyOf(subject)) !== null
+    for (const subject of this.current()) {
+      if (subject.kind !== 'view' || !serves(subject)) {
+        continue
+      }
+      const expected = subject.files.find(([file]) => file === path)?.[1]
+      if (!expected) {
+        continue
+      }
+      const content = await readPluginViewFile(subject.plugin.rootDir, path)
+      const actual = createHash('sha256').update(content).digest('hex')
+      // Approval can be withdrawn while the file is being read.
+      return actual === expected && this.approvedView(viewKeyOf(subject)) !== null ? content : null
+    }
+    return null
+  }
+
   private refresh(): Promise<void> {
     this.queued ??= this.tail.then(() => {
       this.queued = null
@@ -259,7 +280,13 @@ class HostPluginApprovals implements PluginApprovals {
         ...base,
         title: view.title,
         ...(problem ? { problem } : {}),
-        view: { linked: plugin.isDev, defaultFor: [...view.defaultFor] }
+        view: {
+          linked: plugin.isDev,
+          defaultFor: [...view.defaultFor],
+          ...(problem === 'contract-unsupported'
+            ? { requiresKit: plugin.manifest.requires?.chatView }
+            : {})
+        }
       }
     }
     const { harness, resolvedPath, sharedFolder } = subject
@@ -297,8 +324,12 @@ class HostPluginApprovals implements PluginApprovals {
   }
 }
 
+export type PluginViewFileReader = (contentHash: string, path: string) => Promise<Buffer | null>
+
 /** Approvals for the host's plugins. `onChanged` fires when what is approved, or its state on disk,
  *  changes; before the first read of the files nothing is listed as approved. */
-export function createPluginApprovals(host: PluginApprovalHost): PluginApprovals {
+export function createPluginApprovals(
+  host: PluginApprovalHost
+): PluginApprovals & { readViewFile: PluginViewFileReader } {
   return new HostPluginApprovals(host)
 }

@@ -15,6 +15,7 @@ import {
   PluginApprovalSectionLabel,
   PluginApprovalWarning
 } from './plugin-approval-dialog-frame'
+import { PluginApprovalValueSentence } from './plugin-approval-value-sentence'
 
 const CODE_BLOCK =
   'whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs'
@@ -38,19 +39,29 @@ function AgentProgram({ row }: { row: PluginApprovalRow }): React.JSX.Element | 
         </PluginApprovalSectionLabel>
         <pre className={CODE_BLOCK}>{pluginCommandText(commandLine)}</pre>
         {previousCommandLine ? (
-          <p className="break-all text-xs text-muted-foreground">
-            {translate('auto.components.settings.PluginApproval.before', 'Before: {{value0}}', {
-              value0: pluginCommandText(previousCommandLine)
-            })}
+          <p className="text-xs text-muted-foreground">
+            <PluginApprovalValueSentence
+              value={pluginCommandText(previousCommandLine)}
+              sentence={(value0) =>
+                translate('auto.components.settings.PluginApproval.before', 'Before: {{value0}}', {
+                  value0
+                })
+              }
+            />
           </p>
         ) : null}
         {resolvedPath ? (
-          <p className="break-all text-xs text-muted-foreground">
-            {translate(
-              'auto.components.settings.PluginApproval.foundAt',
-              'Found at {{value0}}. Quirky asks again if this command changes.',
-              { value0: visiblePluginText(resolvedPath) }
-            )}
+          <p className="text-xs text-muted-foreground">
+            <PluginApprovalValueSentence
+              value={visiblePluginText(resolvedPath)}
+              sentence={(value0) =>
+                translate(
+                  'auto.components.settings.PluginApproval.foundAt',
+                  'Found at {{value0}}. Quirky asks again if this command changes.',
+                  { value0 }
+                )
+              }
+            />
           </p>
         ) : null}
       </div>
@@ -148,12 +159,17 @@ export function PluginAgentApprovalDialog({
           <PluginApprovalSectionLabel>
             {translate('auto.components.settings.PluginApproval.alsoUses', 'It also uses')}
           </PluginApprovalSectionLabel>
-          <p className="break-all text-sm leading-6 text-muted-foreground">
-            {translate(
-              'auto.components.settings.PluginApproval.piFolder',
-              'Your Pi folder, {{value0}}: sign-ins, settings, extensions and sessions.',
-              { value0: visiblePluginText(agent.sharedFolder) }
-            )}
+          <p className="text-sm leading-6 text-muted-foreground">
+            <PluginApprovalValueSentence
+              value={visiblePluginText(agent.sharedFolder)}
+              sentence={(value0) =>
+                translate(
+                  'auto.components.settings.PluginApproval.piFolder',
+                  'Your Pi folder, {{value0}}: sign-ins, settings, extensions and sessions.',
+                  { value0 }
+                )
+              }
+            />
           </p>
         </div>
       ) : null}

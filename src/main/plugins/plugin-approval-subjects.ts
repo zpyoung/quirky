@@ -9,6 +9,11 @@ import {
   type PluginAgentHarness,
   type PluginChatViewContribution
 } from '../../shared/plugins/plugin-agent-manifest'
+import {
+  CHAT_VIEW_REQUIRES_FILE,
+  PLUGIN_CHAT_VIEW_KIT_MAJORS,
+  REACT_INTERNALS_MARKERS
+} from '../../shared/plugins/plugin-chat-view'
 import { buildPiRpcLaunch } from '../pi/rpc-launch'
 import {
   PLUGIN_PANEL_ENTRY_MAX_BYTES,
@@ -18,13 +23,7 @@ import { resolveCommandPath } from './plugin-command-path'
 import { MAX_PLUGIN_TOTAL_BYTES } from './plugin-content-hash'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 
-const REQUIRES_FILE = 'chat-view.requires.json'
 const REQUIRES_MAX_BYTES = 256 * 1024
-// The names React 18 and 19 give the internals every bundled copy of it carries.
-const REACT_INTERNALS_MARKERS = [
-  '__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED',
-  '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE'
-]
 
 const requiresSchema = z.array(z.string())
 
@@ -46,7 +45,9 @@ export type PluginViewSubject = {
   view: PluginChatViewContribution
   /** Null when `problem` is set. */
   fingerprint: string | null
-  problem?: 'bundled-react' | 'files-missing'
+  problem?: 'contract-unsupported' | 'bundled-react' | 'files-missing'
+  /** The entry and style as read, each with its SHA-256. */
+  files: readonly (readonly [path: string, sha256: string])[]
   /** Names the view's current files, which a linked folder changes under one fingerprint. */
   contentHash: string
   requires: string[]
@@ -79,6 +80,10 @@ async function hashFile(path: string): Promise<string> {
     hash.update(chunk)
   }
   return hash.digest('hex')
+}
+
+export async function readPluginViewFile(rootDir: string, path: string): Promise<Buffer> {
+  return readContained(rootDir, path, PLUGIN_PANEL_ENTRY_MAX_BYTES)
 }
 
 async function readContained(rootDir: string, path: string, maxBytes: number): Promise<Buffer> {
@@ -147,7 +152,7 @@ async function readAgentSubject(
 }
 
 async function readRequires(rootDir: string, entry: string): Promise<string[]> {
-  const path = posix.join(posix.dirname(entry), REQUIRES_FILE)
+  const path = posix.join(posix.dirname(entry), CHAT_VIEW_REQUIRES_FILE)
   try {
     const bytes = await readContained(rootDir, path, REQUIRES_MAX_BYTES)
     return requiresSchema.parse(JSON.parse(bytes.toString('utf8')))
@@ -165,23 +170,28 @@ async function readViewSubject(
 ): Promise<PluginViewSubject> {
   const { rootDir, pluginKey, manifest } = plugin
   const subject = { kind: 'view' as const, plugin, view }
-  const unavailable = (problem: 'bundled-react' | 'files-missing'): PluginViewSubject => ({
+  const unavailable = (problem: NonNullable<PluginViewSubject['problem']>): PluginViewSubject => ({
     ...subject,
     fingerprint: null,
     problem,
+    files: [],
     contentHash: '',
     requires: []
   })
+  const kit = manifest.requires?.chatView
+  if (kit === undefined || !PLUGIN_CHAT_VIEW_KIT_MAJORS.includes(kit)) {
+    return unavailable('contract-unsupported')
+  }
   let files: [string, string][]
   let requires: string[]
   try {
-    const entry = await readContained(rootDir, view.entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
+    const entry = await readPluginViewFile(rootDir, view.entry)
     if (REACT_INTERNALS_MARKERS.some((marker) => entry.includes(marker))) {
       return unavailable('bundled-react')
     }
     files = [[view.entry, createHash('sha256').update(entry).digest('hex')]]
     if (view.style) {
-      const style = await readContained(rootDir, view.style, PLUGIN_PANEL_ENTRY_MAX_BYTES)
+      const style = await readPluginViewFile(rootDir, view.style)
       files.push([view.style, createHash('sha256').update(style).digest('hex')])
     }
     requires = await readRequires(rootDir, view.entry)
@@ -191,7 +201,8 @@ async function readViewSubject(
   const source = plugin.isDev ? ['linked', plugin.devPath ?? rootDir] : files
   return {
     ...subject,
-    fingerprint: `sha256-${digest(['view', pluginKey, view.id, manifest.requires?.chatView, source])}`,
+    fingerprint: `sha256-${digest(['view', pluginKey, view.id, kit, source])}`,
+    files,
     contentHash: digest(files),
     requires
   }

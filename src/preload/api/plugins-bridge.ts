@@ -24,6 +24,16 @@ export const pluginsApi = {
   approvals: () => ipcRenderer.invoke('plugins:approvals'),
   decideApproval: (decision) => ipcRenderer.invoke('plugins:decideApproval', decision),
   runningAgentChats: (target) => ipcRenderer.invoke('plugins:runningAgentChats', target),
+  chatViews: () => ipcRenderer.invoke('plugins:chatViews'),
+  onChatViewsChanged: (callback): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('plugins:chatViewsChanged', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:chatViewsChanged', listener)
+    }
+  },
+  setMountedChatViews: (mounted) => ipcRenderer.invoke('plugins:setMountedChatViews', mounted),
+  turnOnChatView: (viewKey) => ipcRenderer.invoke('plugins:turnOnChatView', viewKey),
   setEnabled: (args) => ipcRenderer.invoke('plugins:setEnabled', args),
   readPanelEntry: (args: {
     pluginKey: string

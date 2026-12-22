@@ -43,7 +43,14 @@ export const pluginApprovalRowSchema = z.object({
       sharedFolder: z.string().optional()
     })
     .optional(),
-  view: z.object({ linked: z.boolean(), defaultFor: z.array(z.string()) }).optional()
+  view: z
+    .object({
+      linked: z.boolean(),
+      defaultFor: z.array(z.string()),
+      /** The kit major the view needs, set when this Quirky doesn't have it. */
+      requiresKit: z.number().int().positive().optional()
+    })
+    .optional()
 })
 
 /** Strict: a decision grants trust, so nothing unread rides along. */

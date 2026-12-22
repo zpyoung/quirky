@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
 import type { PluginApprovalRow } from '../../../../shared/plugins/plugin-approval'
-import { PLUGIN_V2_CONTRACTS } from '../../../../shared/plugins/plugin-manifest-fields'
+import { PLUGIN_CHAT_VIEW_KIT_MAJORS } from '../../../../shared/plugins/plugin-chat-view'
 import { translate } from '@/i18n/i18n'
 import { Checkbox } from '../ui/checkbox'
 import { Label } from '../ui/label'
@@ -20,9 +20,13 @@ function viewProblemMessage(row: PluginApprovalRow): string | null {
   switch (row.problem) {
     case 'contract-unsupported':
       return translate(
-        'auto.components.settings.PluginApproval.viewKitMismatch',
-        'This view needs a newer chat view kit than this Quirky’s chat-view@{{value0}}. {{value1}} will use the built-in view until you update Quirky.',
-        { value0: PLUGIN_V2_CONTRACTS.get('chatView'), value1: row.pluginName }
+        'auto.components.settings.PluginApproval.viewKitNeeded',
+        'This view needs chat-view@{{value0}}. This Quirky has chat-view@{{value1}}. {{value2}} will use the built-in view until you update Quirky.',
+        {
+          value0: row.view?.requiresKit,
+          value1: Math.max(...PLUGIN_CHAT_VIEW_KIT_MAJORS),
+          value2: row.pluginName
+        }
       )
     case 'bundled-react':
       return translate(

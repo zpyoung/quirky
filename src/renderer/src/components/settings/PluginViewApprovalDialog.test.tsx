@@ -65,10 +65,17 @@ describe('PluginViewApprovalDialog', () => {
     expect(decideApproval).toHaveBeenCalledWith(expect.objectContaining({ decision: 'decline' }))
   })
 
-  it('names the kit version mismatch and cannot be allowed', async () => {
-    await renderDialog({ ...viewRow, fingerprint: null, problem: 'contract-unsupported' })
+  it('names the kit version needed and the one here, and cannot be allowed', async () => {
+    await renderDialog({
+      ...viewRow,
+      fingerprint: null,
+      problem: 'contract-unsupported',
+      view: { linked: false, defaultFor: ['pi-bolt'], requiresKit: 2 }
+    })
 
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('chat-view@1')
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
+      'This view needs chat-view@2. This Quirky has chat-view@1.'
+    )
     await clickElement(acknowledgement())
     expect(findButton('Allow view').disabled).toBe(true)
   })

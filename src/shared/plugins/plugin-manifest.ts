@@ -234,7 +234,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     return
   }
   for (const [name, major] of Object.entries(manifest.requires ?? {})) {
-    if (PLUGIN_V2_CONTRACTS.get(name) !== major) {
+    // a view built for another kit major stays listed, so its approval can name both versions
+    if (name !== 'chatView' && PLUGIN_V2_CONTRACTS.get(name) !== major) {
       reject(`unsupported_contract: ${name}@${major}`)
     }
   }
