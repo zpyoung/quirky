@@ -10,6 +10,7 @@ import type { GitHubWorkItem } from '../../src/shared/github/work-item-types'
 import type { GitHubOwnerRepo } from '../../src/shared/github/pull-request-types'
 import type { TaskSourceContext } from '../../src/shared/task-source-context'
 import type { Repo } from '../../src/shared/repo-types'
+import type { GitHubIssueUpdate } from '../../src/shared/issue-mutation-types'
 
 const fixture = vi.hoisted(() => {
   const state: {
@@ -82,6 +83,7 @@ import { getTaskSourceCacheScope } from '../../src/shared/task-source-context'
 import { listLabels, listAssignableUsers } from '../../src/main/github/issue-field-options'
 import { useRepoLabels, useRepoAssignees } from '../../src/renderer/src/hooks/useIssueMetadata'
 import { updateIssue } from '../../src/main/github/issue-update'
+import { localRuntimeApi } from '../../src/renderer/src/runtime/local-runtime-call.test-fixture'
 import { materializeTaskPageItemList } from '../../src/renderer/src/components/task-page-github-work-item-mutations'
 import {
   resetTaskPageGitHubMutationRegistryForTests,
@@ -132,7 +134,17 @@ const upstream: GitHubWorkItem = {
 }
 const issueRepo = { owner: 'fork-owner', repo: 'widgets', host: 'github.com' }
 
-type MetadataArgs = { repoPath: string; ownerRepo?: GitHubOwnerRepo }
+type IssueUpdateArgs = {
+  repo: string
+  number: number
+  updates: GitHubIssueUpdate
+  ownerRepo?: GitHubOwnerRepo
+}
+type MetadataArgs = { repo: string; ownerRepo?: GitHubOwnerRepo }
+
+function selectedPath(selector: string): string {
+  return selector.slice('path:'.length)
+}
 
 beforeEach(() => {
   fixture.preference = 'upstream'
@@ -145,9 +157,9 @@ beforeEach(() => {
     fixture.requests.push({ args, host: options.host })
     return { stdout: '', stderr: '' }
   })
-  fixture.apiUpdate = vi.fn((args: Parameters<typeof window.api.gh.updateIssue>[0]) =>
+  fixture.apiUpdate = vi.fn((args: IssueUpdateArgs) =>
     updateIssue(
-      args.repoPath,
+      selectedPath(args.repo),
       args.number,
       args.updates,
       null,
@@ -158,13 +170,14 @@ beforeEach(() => {
   )
   vi.stubGlobal('window', {
     api: {
-      gh: {
-        updateIssue: fixture.apiUpdate,
-        listLabels: (args: MetadataArgs) =>
-          listLabels(args.repoPath, fixture.preference, null, {}, args.ownerRepo),
-        listAssignableUsers: (args: MetadataArgs) =>
-          listAssignableUsers(args.repoPath, fixture.preference, null, {}, args.ownerRepo)
-      }
+      runtime: localRuntimeApi({
+        'github.updateIssue': (args: IssueUpdateArgs) =>
+          Reflect.apply(fixture.apiUpdate, undefined, [args]),
+        'github.listLabels': (args: MetadataArgs) =>
+          listLabels(selectedPath(args.repo), fixture.preference, null, {}, args.ownerRepo),
+        'github.listAssignableUsers': (args: MetadataArgs) =>
+          listAssignableUsers(selectedPath(args.repo), fixture.preference, null, {}, args.ownerRepo)
+      })
     }
   })
 })
@@ -342,7 +355,12 @@ it('keeps Project row metadata on the existing slug route', async () => {
   const labels = vi.fn().mockResolvedValue({ ok: true, labels: [] })
   const users = vi.fn().mockResolvedValue({ ok: true, users: [] })
   vi.stubGlobal('window', {
-    api: { gh: { listLabelsBySlug: labels, listAssignableUsersBySlug: users } }
+    api: {
+      runtime: localRuntimeApi({
+        'github.project.listLabelsBySlug': labels,
+        'github.project.listAssignableUsersBySlug': users
+      })
+    }
   })
   renderEditSection({
     item: fork,

@@ -486,7 +486,7 @@ describe('ensureHooksConfirmed', () => {
 
     await ensureHooksConfirmed(state, 'repo-1', 'issueCommand', 'ssh:server')
 
-    expect(readIssueCommandMock).toHaveBeenCalledWith({ repoId: 'repo-1', hostId: 'ssh:server' })
+    expect(readIssueCommandMock).toHaveBeenCalledWith({ repo: 'repo-1', repoHostId: 'ssh:server' })
   })
 
   it('approves and returns the exact issue-command bytes from one host-qualified read', async () => {
@@ -525,10 +525,7 @@ describe('ensureHooksConfirmed', () => {
       trustDecision: 'run'
     })
     expect(readIssueCommandMock).toHaveBeenCalledTimes(1)
-    expect(readIssueCommandMock).toHaveBeenCalledWith({
-      repoId: 'repo-1',
-      hostId: 'ssh:server'
-    })
+    expect(readIssueCommandMock).toHaveBeenCalledWith({ repo: 'repo-1', repoHostId: 'ssh:server' })
   })
 
   it('does not reuse repo-wide trust across duplicate execution hosts', async () => {

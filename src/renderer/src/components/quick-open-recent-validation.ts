@@ -72,7 +72,11 @@ export async function mergeQuickOpenRecentCandidates(args: {
         return settled
       },
       load,
-      dispose: () => controller.abort()
+      dispose: () => {
+        if (!settled) {
+          controller.abort()
+        }
+      }
     }
   }
   const request = args.cache.current

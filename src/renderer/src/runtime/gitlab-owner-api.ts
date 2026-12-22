@@ -23,7 +23,7 @@ function withoutOwnerHost(params: unknown): unknown {
 }
 
 /** Names a local or `ssh:` repo to this machine's runtime by its id and owning host. */
-function localRepoParams(params: unknown): unknown {
+function localRepoParams(params: unknown, selectorHostId: string | undefined): unknown {
   if (!params || typeof params !== 'object' || !('repo' in params)) {
     return params
   }
@@ -38,13 +38,15 @@ function localRepoParams(params: unknown): unknown {
   } = params as ForgeRepoSelector & { repo: string }
   const source = sourceContext?.provider === 'gitlab' ? sourceContext : undefined
   const id = repoId?.trim() || source?.repoId?.trim()
-  const repoHostId = repoOwnerExecutionHostId ?? source?.hostId
+  // Why the fallback: several operations name the owner only when choosing the machine.
+  const repoHostId = repoOwnerExecutionHostId ?? source?.hostId ?? selectorHostId
   return { ...rest, repo: id ? `id:${id}` : repo, ...(repoHostId ? { repoHostId } : {}) }
 }
 
-function localGitLabApi(): GitLabApi {
+function localGitLabApi(selectorHostId: string | undefined): GitLabApi {
   return createRuntimeGitLabApi({
-    call: (method, params) => callRuntimeRpc({ kind: 'local' }, method, localRepoParams(params)),
+    call: (method, params) =>
+      callRuntimeRpc({ kind: 'local' }, method, localRepoParams(params, selectorHostId)),
     supportsCapability: () => Promise.resolve(true)
   })
 }
@@ -75,5 +77,5 @@ export function gitLabApiFor(selector: ForgeRepoSelector): GitLabApi {
   }
   return target.kind === 'environment'
     ? runtimeGitLabApi(target.environmentId, selector.sourceContext?.repoId?.trim() || null)
-    : localGitLabApi()
+    : localGitLabApi(selector.sourceContext?.hostId ?? selector.repoOwnerExecutionHostId)
 }

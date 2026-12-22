@@ -45,8 +45,6 @@ describe('web preload API composition', () => {
       'browser',
       'emulator',
       'gh',
-      'linear',
-      'jira',
       'hooks',
       'stats',
       'memory',

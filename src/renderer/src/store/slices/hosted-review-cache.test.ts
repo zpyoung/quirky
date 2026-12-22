@@ -8,16 +8,20 @@ import {
 } from './hosted-review-request-state'
 import { getHostedReviewCacheKey } from './hosted-review-cache-identity'
 import type { HostedReviewInfo } from '../../../../shared/hosted-review'
-import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 const runtimeRpc = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn()
 }))
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: runtimeRpc.callRuntimeRpc }))
+// Why: `runtimeRpc` records only what reaches a paired server; this machine's calls hit `mockApi`.
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: (target: { kind: string }, method: string, ...rest: unknown[]) =>
+    target.kind === 'local'
+      ? Reflect.apply(Reflect.get(mockApi.hostedReview, method.split('.')[1]), undefined, [rest[0]])
+      : runtimeRpc.callRuntimeRpc(target, method, ...rest)
+}))
 
 const mockApi = {
-  runtime: localHostedReviewRuntimeApi((): object => mockApi.hostedReview),
   hostedReview: {
     forBranch: vi.fn(),
     getCreationEligibility: vi.fn(),

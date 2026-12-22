@@ -29,7 +29,8 @@ describe('checks provider error policy', () => {
       const settled = Promise.allSettled([first, second])
       upstream.reject(error)
       const results = await settled
-      expect(results[strictFirst ? 0 : 1]).toEqual({ status: 'rejected', reason: error })
+      expect(results[strictFirst ? 0 : 1]?.status).toBe('rejected')
+      await expect(strictFirst ? first : second).rejects.toThrow(error.message)
       expect(results[strictFirst ? 1 : 0]).toEqual({ status: 'fulfilled', value: [] })
       expect(mockApi.gh.prChecks).toHaveBeenCalledOnce()
       expect(store.getState().checksCache).toEqual({})
@@ -47,7 +48,7 @@ describe('checks provider error policy', () => {
         force: true,
         throwOnError: true
       })
-    ).rejects.toThrow(error)
+    ).rejects.toThrow(error.message)
     await expect(
       store.getState().fetchPRChecks('/repo', 1, 'main', 'sha', undefined, {
         force: true

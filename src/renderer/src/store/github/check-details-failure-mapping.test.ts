@@ -110,6 +110,14 @@ function hostileError(message = 'SYNTHETIC_SECRET_message') {
   })
 }
 
+// Why: an error envelope flattens a rejection to its message; only a failed send keeps the value.
+function rejectLocalSend(reason: unknown): void {
+  mockApi.gh.prCheckDetails.mockRejectedValue(reason)
+  vi.spyOn(mockApi.runtime, 'call').mockImplementation(({ params }) =>
+    Reflect.apply(mockApi.gh.prCheckDetails, undefined, [params])
+  )
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
@@ -222,7 +230,7 @@ for (const surface of surfaces) {
       it('replaces a checked abort with the existing fresh fixed abort', async () => {
         const original = hostileError()
         original.name = 'AbortError'
-        mockApi.gh.prCheckDetails.mockRejectedValue(original)
+        rejectLocalSend(original)
         runtimeEnvironmentSubscribe.mockRejectedValue(original)
         const loader = createLoader(surface, transport)
         loader.start()
@@ -250,7 +258,7 @@ for (const surface of surfaces) {
         new Error(`${timeoutMessage} SYNTHETIC_SECRET_suffix`),
         new Error('SYNTHETIC_SECRET prose AbortError or timeout, not classification')
       ])('requires checked exact localized/abort classification (%#)', async (original) => {
-        mockApi.gh.prCheckDetails.mockRejectedValue(original)
+        rejectLocalSend(original)
         runtimeEnvironmentSubscribe.mockRejectedValue(original)
         const loader = createLoader(surface, transport)
         loader.start()
