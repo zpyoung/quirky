@@ -103,7 +103,7 @@ async function terminalWait(
 }
 
 // Each case owns its PTY and runtime; overlap the real idle observation windows.
-describe.skipIf(process.platform === 'win32')('tui-idle against a real agent pty', () => {
+describe.skipIf(false)('tui-idle against a real agent pty', () => {
   it.concurrent('does not satisfy while the real process streams under a name-only title', async (context) => {
     const { expect } = context
     const { runtime, transcript, handle } = await startRealAgentPane(context, 'quiet', 60_000)

@@ -15,7 +15,6 @@ vi.mock('./transcript-watch-engine', () => ({
 }))
 
 import { subscribeNativeChatTranscript } from './transcript-watch'
-import { WslTranscriptFsError } from './wsl-transcript-fs-gate'
 
 type Snapshot = [NativeChatMessage[], boolean, number, string | undefined]
 
@@ -100,20 +99,5 @@ describe('unflushed transcript settles the view', () => {
     await vi.advanceTimersByTimeAsync(5_000)
 
     expect(pending).not.toHaveBeenCalled()
-  })
-
-  it('keeps the WSL gate message instead of overwriting it with the empty window', async () => {
-    const stalled = new WslTranscriptFsError('timeout', 'WSL transcript files are unavailable.')
-    mocks.install.mockRejectedValue(stalled)
-    const pending = vi.fn()
-    const snapshots: Snapshot[] = []
-    const subscription = await subscribeCollecting(snapshots, pending)
-
-    await vi.advanceTimersByTimeAsync(5_000)
-
-    expect(snapshots).toEqual([[[], false, 0, stalled.message]])
-    expect(pending).not.toHaveBeenCalled()
-
-    subscription.unsubscribe()
   })
 })

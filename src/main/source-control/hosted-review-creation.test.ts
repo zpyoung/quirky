@@ -279,67 +279,6 @@ describe('createHostedReview', () => {
     expect(createGitHubPullRequestMock).toHaveBeenCalledOnce()
   })
 
-  it('routes local WSL git and GitHub review creation through the selected runtime', async () => {
-    await expect(
-      createHostedReview(
-        '/repo',
-        {
-          provider: 'github',
-          base: 'main',
-          head: 'feature',
-          title: 'Feature'
-        },
-        'local',
-        { localGitExecOptions: { wslDistro: 'Ubuntu' } }
-      )
-    ).resolves.toEqual({
-      ok: true,
-      number: 12,
-      url: 'https://github.com/acme/quirky/pull/12'
-    })
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'],
-      {
-        cwd: '/repo',
-        wslDistro: 'Ubuntu'
-      }
-    )
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['status', '--porcelain', '-z'],
-      expect.objectContaining({ cwd: '/repo', wslDistro: 'Ubuntu' })
-    )
-    expect(getUpstreamStatusMock).toHaveBeenCalledWith('/repo', undefined, {
-      wslDistro: 'Ubuntu'
-    })
-    expect(getProjectSlugMock).toHaveBeenCalledWith('/repo', null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-    expect(getRepoSlugMock).toHaveBeenCalledWith('/repo', null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-    expect(getHostedReviewForBranchMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        repoPath: '/repo',
-        branch: 'feature',
-        localGitExecOptions: { wslDistro: 'Ubuntu' },
-        // Why: a stale no-review answer here would leave Create enabled after a
-        // review was opened outside Quirky, so eligibility takes the fast tier.
-        active: true
-      })
-    )
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      ['auth', 'status', '--hostname', 'github.com'],
-      { cwd: '/repo', wslDistro: 'Ubuntu', host: 'github.com' }
-    )
-    expect(createGitHubPullRequestMock).toHaveBeenCalledWith(
-      '/repo',
-      expect.objectContaining({ provider: 'github', head: 'feature' }),
-      'local',
-      { localGitExecOptions: { wslDistro: 'Ubuntu' } }
-    )
-  })
-
   it('creates a pull request on a GitHub Enterprise Server remote (#8312)', async () => {
     mockGitHubEnterpriseProvider()
 

@@ -6,7 +6,6 @@ import {
   createSetupRunnerScript,
   ensurePathWithinWorkspaceMock,
   listWorktrees,
-  resolveSetupRunnerShell,
   runResolvedHook,
   setPlatform,
   shouldRunSetupForCreate
@@ -68,8 +67,6 @@ describe('QuirkyRuntimeService', () => {
       expect.objectContaining({ id: 'repo-1', path: '/tmp/repo' }),
       '/tmp/workspaces/runtime-hook-test',
       'pnpm worktree:setup',
-      undefined,
-      undefined,
       undefined,
       null
     )
@@ -165,84 +162,6 @@ describe('QuirkyRuntimeService', () => {
     )
   })
 
-  it('passes the selected Windows setup shell into runtime runner generation', async () => {
-    setPlatform('win32')
-    const runtimeStore = {
-      ...store,
-      getSettings: () => ({
-        ...store.getSettings(),
-        terminalWindowsShell: 'git-bash'
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore as never)
-    const activateWorktree = vi.fn()
-    runtime.setNotifier({
-      worktreesChanged: vi.fn(),
-      reposChanged: vi.fn(),
-      activateWorktree,
-      createTerminal: vi.fn(),
-      splitTerminal: vi.fn(),
-      renameTerminal: vi.fn(),
-      focusTerminal: vi.fn(),
-      closeTerminal: vi.fn(),
-      sleepWorktree: vi.fn(),
-      terminalFitOverrideChanged: vi.fn(),
-      terminalDriverChanged: vi.fn()
-    })
-    runtime.attachWindow(1)
-
-    computeWorktreePathMock.mockReturnValue('C:\\workspaces\\runtime-hook-activate')
-    ensurePathWithinWorkspaceMock.mockReturnValue('C:\\workspaces\\runtime-hook-activate')
-    mockWorktreeSetupHook('pnpm worktree:setup')
-    vi.mocked(resolveSetupRunnerShell).mockReturnValue({ family: 'posix' })
-    vi.mocked(createSetupRunnerScript).mockReturnValue({
-      runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix' },
-      envVars: {
-        QUIRKY_ROOT_PATH: 'C:\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\workspaces\\runtime-hook-activate'
-      }
-    })
-    vi.mocked(listWorktrees).mockResolvedValueOnce([
-      {
-        path: 'C:/workspaces/runtime-hook-activate',
-        head: 'def',
-        branch: 'runtime-hook-activate',
-        isBare: false,
-        isMainWorktree: false
-      }
-    ])
-
-    const result = await runtime.createManagedWorktree({
-      repoSelector: 'id:repo-1',
-      name: 'runtime-hook-activate',
-      runHooks: true,
-      activate: true
-    })
-
-    expect(createSetupRunnerScript).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'repo-1', path: '/tmp/repo' }),
-      'C:\\workspaces\\runtime-hook-activate',
-      'pnpm worktree:setup',
-      undefined,
-      { family: 'posix' },
-      undefined,
-      null
-    )
-    expect(result.setup).toMatchObject({
-      runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix' }
-    })
-    // Main never tried to start setup (no terminal host), so the window is handed nothing.
-    expect(activateWorktree).toHaveBeenCalledWith(
-      'repo-1',
-      expect.any(String),
-      undefined,
-      undefined,
-      undefined
-    )
-  })
-
   it('follows normal setup policy for CLI-created worktrees without activating them', async () => {
     const runtime = new QuirkyRuntimeService(store)
     const activateWorktree = vi.fn()
@@ -305,8 +224,6 @@ describe('QuirkyRuntimeService', () => {
       '/tmp/workspaces/runtime-hook-skip',
       'pnpm worktree:setup',
       undefined,
-      undefined,
-      undefined,
       null
     )
     expect(runResolvedHook).not.toHaveBeenCalled()
@@ -360,86 +277,8 @@ describe('QuirkyRuntimeService', () => {
     })
   })
 
-  it('uses returned WSL setup shell metadata when runtime spawns setup', async () => {
-    setPlatform('win32')
-    const runtime = new QuirkyRuntimeService(store)
-    const revealTerminalSession = vi.fn().mockResolvedValue({ tabId: 'tab-created-worktree' })
-    const spawn = vi
-      .fn()
-      .mockResolvedValueOnce({ id: 'pty-primary' })
-      .mockResolvedValueOnce({ id: 'pty-setup' })
-    runtime.setPtyController({
-      spawn,
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null
-    })
-    runtime.setNotifier({
-      worktreesChanged: vi.fn(),
-      reposChanged: vi.fn(),
-      activateWorktree: vi.fn(),
-      createTerminal: vi.fn(),
-      revealTerminalSession,
-      splitTerminal: vi.fn(),
-      renameTerminal: vi.fn(),
-      focusTerminal: vi.fn(),
-      closeTerminal: vi.fn(),
-      sleepWorktree: vi.fn(),
-      terminalFitOverrideChanged: vi.fn(),
-      terminalDriverChanged: vi.fn()
-    })
-    runtime.attachWindow(1)
-
-    computeWorktreePathMock.mockReturnValue('C:\\workspaces\\runtime-hook-wsl')
-    ensurePathWithinWorkspaceMock.mockReturnValue('C:\\workspaces\\runtime-hook-wsl')
-    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
-    vi.mocked(createSetupRunnerScript).mockReturnValue({
-      runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix', executable: 'wsl.exe' },
-      envVars: {
-        QUIRKY_ROOT_PATH: 'C:\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\workspaces\\runtime-hook-wsl'
-      }
-    })
-    vi.mocked(listWorktrees).mockResolvedValue([
-      {
-        path: 'C:/workspaces/runtime-hook-wsl',
-        head: 'def',
-        branch: 'runtime-hook-wsl',
-        isBare: false,
-        isMainWorktree: false
-      }
-    ])
-
-    const result = await runtime.createManagedWorktree({
-      repoSelector: 'id:repo-1',
-      name: 'runtime-hook-wsl',
-      approvedSetupHash
-    })
-
-    expect(result.setup).toBeUndefined()
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(2))
-    expect(spawn).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        command: 'bash /mnt/c/repo/.git/quirky/setup-runner.sh',
-        env: expect.objectContaining({
-          QUIRKY_ROOT_PATH: 'C:\\repo',
-          QUIRKY_WORKTREE_PATH: 'C:\\workspaces\\runtime-hook-wsl'
-        }),
-        tabId: expect.stringMatching(UUID_RE),
-        leafId: expect.any(String),
-        worktreeId: result.worktree.id
-      })
-    )
-  })
-
   it('uses the shell-aware setup runner for windowless creates without a startup command', async () => {
-    // Regression (C1): with no authoritative window and no startup command the
-    // create fell back to runHook, which hardcodes cmd.exe on Windows and so ran
-    // batch even when the configured terminal resolves to Git Bash.
-    setPlatform('win32')
+    setPlatform('linux')
     const runtime = new QuirkyRuntimeService(store)
     const revealTerminalSession = vi.fn().mockResolvedValue({ tabId: 'tab-windowless' })
     const spawn = vi
@@ -468,22 +307,20 @@ describe('QuirkyRuntimeService', () => {
     })
     // Deliberately no attachWindow: this is the windowless/CLI create path.
 
-    computeWorktreePathMock.mockReturnValue('C:\\workspaces\\runtime-hook-windowless')
-    ensurePathWithinWorkspaceMock.mockReturnValue('C:\\workspaces\\runtime-hook-windowless')
+    computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-hook-windowless')
+    ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-hook-windowless')
     const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
-    vi.mocked(resolveSetupRunnerShell).mockReturnValue({ family: 'posix' })
     vi.mocked(createSetupRunnerScript).mockReturnValue({
-      runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix' },
+      runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
-        QUIRKY_ROOT_PATH: 'C:\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\workspaces\\runtime-hook-windowless'
+        QUIRKY_ROOT_PATH: '/tmp/repo',
+        QUIRKY_WORKTREE_PATH: '/tmp/workspaces/runtime-hook-windowless'
       }
     })
     vi.mocked(listWorktrees).mockResolvedValue([
       {
-        path: 'C:/workspaces/runtime-hook-windowless',
+        path: '/tmp/workspaces/runtime-hook-windowless',
         head: 'def',
         branch: 'runtime-hook-windowless',
         isBare: false,
@@ -500,10 +337,8 @@ describe('QuirkyRuntimeService', () => {
 
     expect(createSetupRunnerScript).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'repo-1' }),
-      'C:\\workspaces\\runtime-hook-windowless',
+      '/tmp/workspaces/runtime-hook-windowless',
       'pnpm worktree:setup',
-      undefined,
-      { family: 'posix' },
       undefined,
       null
     )
@@ -513,7 +348,7 @@ describe('QuirkyRuntimeService', () => {
     expect(spawn).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        command: 'bash /c/repo/.git/quirky/setup-runner.sh',
+        command: 'bash /tmp/repo/.git/quirky/setup-runner.sh',
         worktreeId: result.worktree.id
       })
     )

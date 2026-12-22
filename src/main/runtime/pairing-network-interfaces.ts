@@ -5,15 +5,11 @@ import {
   selectAutoAdvertisedPairingAddress
 } from '../../shared/pairing-address-auto-selection'
 import { isTailnetIPv4Address } from '../../shared/tailnet-address'
-import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
 
 export type NetworkInterface = {
   name: string
   address: string
-  hasDefaultRoute?: boolean
 }
-
-export type DefaultRouteInterfaceLookup = () => Promise<ReadonlySet<string> | null>
 
 function isUsableIPv6Address(address: string): boolean {
   // Why: link-local IPv6 needs an unadvertised scope id, so a QR hostname cannot connect to it.
@@ -36,20 +32,10 @@ function isProxyFakeIpIPv4Address(address: string): boolean {
 
 /** `listenerHost` is the WS listener's network bind; only addresses of a family it accepts are offered. */
 export async function getPairingNetworkInterfaces(
-  listenerHost: string,
-  getDefaultRouteInterfaceNames: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
+  listenerHost: string
 ): Promise<NetworkInterface[]> {
   const result: NetworkInterface[] = []
   const interfaces = networkInterfaces()
-  const hasHyperVInterface = Object.keys(interfaces).some((name) => /^vEthernet /i.test(name))
-  // Why: an unavailable route query is unknown, so no vEthernet adapter receives reachability proof.
-  const defaultRouteInterfaceNames = hasHyperVInterface
-    ? await getDefaultRouteInterfaceNames()
-    : new Set<string>()
-  const normalizedDefaultRouteInterfaceNames =
-    defaultRouteInterfaceNames === null
-      ? null
-      : new Set([...defaultRouteInterfaceNames].map((name) => name.toLowerCase()))
 
   for (const [name, addrs] of Object.entries(interfaces)) {
     for (const addr of addrs ?? []) {
@@ -65,33 +51,20 @@ export async function getPairingNetworkInterfaces(
       if (!listenerServesFamily(listenerHost, addr.family)) {
         continue
       }
-      result.push({
-        name,
-        address: addr.address,
-        ...(normalizedDefaultRouteInterfaceNames?.has(name.toLowerCase())
-          ? { hasDefaultRoute: true }
-          : {})
-      })
+      result.push({ name, address: addr.address })
     }
   }
   return result.sort((a, b) => rankInterface(a) - rankInterface(b))
 }
 
-function rankInterface({ name, address, hasDefaultRoute }: NetworkInterface): number {
+function rankInterface({ name, address }: NetworkInterface): number {
   if (isTailnetIPv4Address(address)) {
     return 0
   }
-  const bridgePenalty = isVirtualBridgeInterface(name, hasDefaultRoute) ? 2 : 0
+  const bridgePenalty = isVirtualBridgeInterface(name) ? 2 : 0
   return (address.includes(':') ? 2 : 1) + bridgePenalty
 }
 
-export async function getDefaultPairingAddress(
-  listenerHost: string,
-  getDefaultRouteInterfaceNames: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
-): Promise<string | null> {
-  return (
-    selectAutoAdvertisedPairingAddress(
-      await getPairingNetworkInterfaces(listenerHost, getDefaultRouteInterfaceNames)
-    ) ?? null
-  )
+export async function getDefaultPairingAddress(listenerHost: string): Promise<string | null> {
+  return selectAutoAdvertisedPairingAddress(await getPairingNetworkInterfaces(listenerHost)) ?? null
 }

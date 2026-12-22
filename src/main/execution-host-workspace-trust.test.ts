@@ -60,7 +60,7 @@ function thisHost(overrides: Partial<WorkspaceTrustHost> = {}): () => WorkspaceT
   return () => ({
     homes: [state.home],
     agentHome: state.home,
-    claudeConfig: () => ({ configFile: join(state.home, '.claude.json'), keyStyle: 'posix' }),
+    claudeConfig: () => ({ configFile: join(state.home, '.claude.json') }),
     codexConfigFiles: () => [join(state.home, '.codex', 'config.toml')],
     deadlineMs: 1_500,
     ...overrides

@@ -1,10 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { QuirkyRuntimeWithGetWorktreePs } from '../workspaces/workspace-process-listing'
-import { getProviderForPty } from '../../ipc/pty/provider/registry'
-import { LocalPtyProvider } from '../../providers/local-pty-provider'
-import { inspectPtyProviderProcess } from '../../providers/pty-process-inspection'
-import { inspectionShowsShellAlone } from '../run-terminal-shell-alone'
 import {
   assertCliConversationWritersExited,
   posixCliWriterShellAlone,
@@ -20,7 +16,7 @@ import {
 export abstract class QuirkyRuntimeWithStructuredSessionCliWriterHost extends QuirkyRuntimeWithGetWorktreePs {
   private cliWriterPtyPane(ptyId: string | null | undefined): CliWriterPane | null {
     const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-    return pty?.connected && !pty.connectionId && !pty.isWsl && pty.incarnationId
+    return pty?.connected && !pty.connectionId && pty.incarnationId
       ? {
           ptyId: pty.ptyId,
           incarnationId: pty.incarnationId,
@@ -113,23 +109,6 @@ export abstract class QuirkyRuntimeWithStructuredSessionCliWriterHost extends Qu
                 state.phase === 'stopping')
           ),
         shellAlone: async (pane) => {
-          if (process.platform === 'win32') {
-            const provider = getProviderForPty(pane.ptyId)
-            const inspection = await inspectPtyProviderProcess(provider, pane.ptyId, {
-              expectedIncarnationId: pane.incarnationId,
-              scanChildProcesses: true,
-              ignoreDetached: true
-            })
-            const evidence = inspection.foregroundProcessEvidence
-            return (
-              inspectionShowsShellAlone(inspection) &&
-              (provider instanceof LocalPtyProvider ||
-                (evidence?.ptyId === pane.ptyId &&
-                  evidence.ptyIncarnationId === pane.incarnationId &&
-                  evidence.verdict === 'unverifiable' &&
-                  evidence.reason === 'windows_ssh_foreground_unavailable'))
-            )
-          }
           const processes = await this.ptyController?.listProcesses?.(LOCAL_EXECUTION_HOST_ID)
           const entry = processes?.find((candidate) => candidate.id === pane.ptyId)
           const pty = this.ptysById.get(pane.ptyId)

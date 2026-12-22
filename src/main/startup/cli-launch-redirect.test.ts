@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   getCliLaunchArgs,
@@ -17,37 +17,37 @@ const linux = {
     return posix.join(this.resourcesPath, 'app.asar.unpacked', 'out', 'cli', 'index.js')
   }
 }
-const windows = {
-  resourcesPath: 'C:\\Users\\me\\AppData\\Local\\Programs\\Quirky\\resources',
-  execPath: 'C:\\Users\\me\\AppData\\Local\\Programs\\Quirky\\Quirky.exe',
+const darwin = {
+  resourcesPath: '/Applications/Quirky.app/Contents/Resources',
+  execPath: '/Applications/Quirky.app/Contents/MacOS/Quirky',
   get cliEntryPath(): string {
-    return win32.join(this.resourcesPath, 'app.asar.unpacked', 'out', 'cli', 'index.js')
+    return posix.join(this.resourcesPath, 'app.asar.unpacked', 'out', 'cli', 'index.js')
   }
 }
 
 const linuxOptions = { platform: 'linux' as const, isPackaged: true, commandNames: COMMAND_NAMES }
-const windowsOptions = { platform: 'win32' as const, isPackaged: true, commandNames: COMMAND_NAMES }
+const darwinOptions = { platform: 'darwin' as const, isPackaged: true, commandNames: COMMAND_NAMES }
 
 describe('CLI launch redirect: entry-path form', () => {
   it('detects a launch that received the unpacked CLI entrypoint', () => {
     expect(
       getCliLaunchArgs(
-        [windows.execPath, windows.cliEntryPath.toUpperCase(), 'status', '--json'],
-        windows.cliEntryPath,
-        windowsOptions
+        [darwin.execPath, darwin.cliEntryPath, 'status', '--json'],
+        darwin.cliEntryPath,
+        darwinOptions
       )
     ).toEqual(['status', '--json'])
   })
 
   it('ignores normal desktop launches', () => {
     expect(
-      getCliLaunchArgs([windows.execPath, '--updated'], windows.cliEntryPath, windowsOptions)
+      getCliLaunchArgs([darwin.execPath, '--updated'], darwin.cliEntryPath, darwinOptions)
     ).toBeNull()
   })
 
   it('ignores the entrypoint when it is only the executable itself (argv[0])', () => {
     expect(
-      getCliLaunchArgs([windows.cliEntryPath, 'status'], windows.cliEntryPath, windowsOptions)
+      getCliLaunchArgs([darwin.cliEntryPath, 'status'], darwin.cliEntryPath, darwinOptions)
     ).toBeNull()
   })
 
@@ -241,16 +241,10 @@ describe('CLI launch redirect: command form', () => {
     )
   })
 
-  it('does not apply the command form on macOS or Windows', () => {
-    for (const platform of ['darwin', 'win32'] as const) {
-      expect(
-        getCliLaunchArgs([linux.execPath, 'status'], linux.cliEntryPath, {
-          platform,
-          isPackaged: true,
-          commandNames: COMMAND_NAMES
-        })
-      ).toBeNull()
-    }
+  it('does not apply the command form on macOS', () => {
+    expect(
+      getCliLaunchArgs([linux.execPath, 'status'], linux.cliEntryPath, darwinOptions)
+    ).toBeNull()
   })
 
   it('never redirects an unpackaged build', () => {

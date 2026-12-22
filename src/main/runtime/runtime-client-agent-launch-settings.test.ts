@@ -4,7 +4,6 @@ import { createGlobalSettingsFixture } from '../../shared/global-settings-test-f
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import { structuredAgentConfiguredArgs } from '../native-chat/structured-agent-configured-args'
 import { resolveTuiAgentLaunchEnv } from '../../shared/tui-agent-launch-defaults'
-import { agentLaunchSettingsMutationUpdates } from '../../shared/agent-launch-settings'
 import { AgentLaunchSettingsMutation } from '../../shared/rpc-contract/agent-launch-settings-params'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc/runtime-rpc-mobile-method-allowlist'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -212,16 +211,6 @@ describe('execution-host agent launch settings', () => {
       controller.mutateAgentLaunch({ type: 'arguments', agent: 'claude', value: '--new' })
     ).rejects.toThrow('disk full')
     expect(host.agentDefaultArgs?.claude).toBe('--host-old')
-  })
-
-  it('uses host Windows environment name rules', () => {
-    const settings = { agentDefaultEnv: { claude: { Path: 'old', API_KEY: 'keep' } } }
-    const updates = agentLaunchSettingsMutationUpdates(
-      settings,
-      { type: 'environment-set', agent: 'claude', name: 'PATH', value: 'new' },
-      'win32'
-    )
-    expect(updates.agentDefaultEnv?.claude).toEqual({ PATH: 'new', API_KEY: 'keep' })
   })
 
   it('preserves valid environment names that also name object properties', async () => {

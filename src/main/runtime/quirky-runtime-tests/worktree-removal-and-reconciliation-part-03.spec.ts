@@ -17,13 +17,11 @@ import {
   removeWorktree,
   rm,
   runHook,
-  setPlatform,
   tmpdir,
   writeFile
 } from '../quirky-runtime-test-mocks.spec'
 import {
   TEST_REPO_ID,
-  TEST_REPO_PATH,
   TEST_WORKTREE_ID,
   createStaleRuntimeWorktreeStore,
   deferred,
@@ -36,47 +34,6 @@ import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-iden
 // connected session has always read the host's `$HOME`. The removal guards refuse without it.
 
 describe('QuirkyRuntimeService', () => {
-  it('routes runtime preserved-branch force-delete through the selected WSL project runtime', async () => {
-    setPlatform('win32')
-    const runtimeStore = {
-      ...store,
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = createWorktreeRemovalRuntime(runtimeStore)
-    vi.mocked(removeWorktree).mockResolvedValue({
-      preservedBranch: { branchName: 'feature/test', head: 'def456' }
-    })
-    const gitExec = vi.spyOn(gitRunner, 'gitExecFileAsync').mockResolvedValue({
-      stdout: '',
-      stderr: ''
-    })
-
-    await runtime.removeManagedWorktree(TEST_WORKTREE_ID)
-    await runtime.forceDeletePreservedBranch(TEST_WORKTREE_ID, 'feature/test', 'def456')
-
-    const runGit = forceDeleteLocalBranchMock.mock.calls[0]?.[3]
-    expect(runGit).toEqual(expect.any(Function))
-    await runGit?.(['status'], TEST_REPO_PATH)
-    expect(gitExec).toHaveBeenCalledWith(['status'], {
-      cwd: TEST_REPO_PATH,
-      wslDistro: 'Ubuntu'
-    })
-  })
-
   it('rejects stale preserved-branch runtime cleanup actions with an old head', async () => {
     const runtime = createWorktreeRemovalRuntime()
     vi.mocked(removeWorktree).mockResolvedValue({

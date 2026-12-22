@@ -10,7 +10,6 @@ import { QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from './build-
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/worktree-terminals-sleeping-error'
 import type { TerminalWorkspaceLaunchScope } from '../../runtime-legacy-worker-terminal-recovery-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch-runtime'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/runtime-types'
@@ -27,8 +26,7 @@ import type { WorkspaceLayoutStream } from '../../workspace-layout-stream'
 
 export abstract class QuirkyRuntimeWithRestoredPaneStart extends QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
   protected abstract resolveAgentLaunchRuntime(
-    scope: TerminalWorkspaceLaunchScope,
-    agent: TuiAgent | undefined
+    scope: TerminalWorkspaceLaunchScope
   ): AgentLaunchRuntime
   protected abstract resolvePaneOwnedResumeStartup(
     ...args: Parameters<MobileSessionNavigation['resolvePaneOwnedResumeStartup']>
@@ -140,7 +138,7 @@ export abstract class QuirkyRuntimeWithRestoredPaneStart extends QuirkyRuntimeWi
         // untappable; fall back to the plain-shell materialize. A runtime that needs repair
         // rethrows its message here instead of leaving a plain shell under the agent icon.
         if (workspace) {
-          this.resolveAgentLaunchRuntime(workspace, tab.launchAgent)
+          this.resolveAgentLaunchRuntime(workspace)
         }
       }
     }

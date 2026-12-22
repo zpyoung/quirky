@@ -100,7 +100,7 @@ describe('worker-stop on a structured worker this runtime cannot reach', () => {
       deps: {
         store: {
           getRecord: () => ({
-            location: { executionHostId: 'local', wslDistro: null },
+            location: { executionHostId: 'local' },
             lease: { runtimeKind: 'native', claimStatus: 'live', deathEvidence: null }
           })
         }

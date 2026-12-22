@@ -62,7 +62,7 @@ export type ClientHostedPageAdoptionLease = {
  *
  * Deliberately no `reclaimFrom`: reclaim rekeys a live guest onto a new authority, but it requires
  * the execution-host key to be unchanged, and no kind of key survives a restart
- * (`browserNetworkExecutionHostKey`). `native`/`wsl` keys name the runtime that minted them; an SSH
+ * (`browserNetworkExecutionHostKey`). `native` keys name the runtime that minted them; an SSH
  * key names the target instead, but carries the provider epoch, which is freshly random per process.
  * The plan must therefore close the orphaned guest and restore the tab at its last URL. The tab
  * survives; the DOM behind it cannot.

@@ -15,10 +15,7 @@ import type { AgentLaunchRuntime } from '../../shared/agent-launch-runtime'
 import type { resolveStartupAgentLaunchRuntime } from './agent-launch-scope-runtime'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from '../../shared/tui-agent-startup'
 import { planStartupWithPromptCandidate } from '../../shared/startup-line-prompt-carry'
-import {
-  launchHostProvesAgentInFront,
-  nameLocalTypedLineShell
-} from './agent-launch-typed-line-shell'
+import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { detectAgentsOnHost } from '../preflight/workspace-agent-detection'
 import type { RuntimeStore } from './runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -37,7 +34,7 @@ type StartupEnvironment = {
   settings: ReturnType<RuntimeStore['getSettings']>
   /** Where the agent runs: what its command is quoted for, and the fact the create spawns with, or
    *  the repair error its startup fails with. */
-  getLaunchRuntime: (agent: TuiAgent) => ReturnType<typeof resolveStartupAgentLaunchRuntime>
+  getLaunchRuntime: () => ReturnType<typeof resolveStartupAgentLaunchRuntime>
   /** Replaces the configured arguments for this launch; `null` means none. */
   agentArgs?: string | null
   /** An automation's saved extras, merged over the launch's arguments. */
@@ -86,7 +83,7 @@ export async function buildWorktreeStartupForDraft(
   agent: TuiAgent
   startup: AttributedWorktreeStartupLaunch
   draftPaste?: WorktreeStartupDraftPaste
-  launchRuntime: AgentLaunchRuntime | Error
+  launchRuntime: AgentLaunchRuntime
 } | null> {
   const content = environment.draft.trim()
   if (!content) {
@@ -98,7 +95,7 @@ export async function buildWorktreeStartupForDraft(
     return null
   }
 
-  const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
+  const { platform, shell, launchRuntime } = environment.getLaunchRuntime()
   const launchArgs = resolveAgentStartupPlanInputs({
     agent,
     settings,
@@ -169,13 +166,13 @@ export function buildWorktreeStartupForAgent(
   agent: TuiAgent
   startup: AttributedWorktreeStartupLaunch
   followup?: WorktreeStartupFollowup
-  launchRuntime: AgentLaunchRuntime | Error
+  launchRuntime: AgentLaunchRuntime
 } {
   const { agent, repo, settings, launchOverrides } = environment
   if (!isTuiAgentEnabled(agent, settings.disabledTuiAgents)) {
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
-  const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
+  const { platform, shell, launchRuntime } = environment.getLaunchRuntime()
   const base = resolveAgentStartupPlanInputs({
     agent,
     settings,
@@ -201,14 +198,11 @@ export function buildWorktreeStartupForAgent(
     const offered = planStartupWithPromptCandidate(planInputs, prompt, {
       shellName: nameLocalTypedLineShell({
         isRemote: repoIsRemote(repo),
-        ...(!(launchRuntime instanceof Error) && launchRuntime.pty.shellOverride
+        ...(launchRuntime.pty.shellOverride
           ? { shellOverride: launchRuntime.pty.shellOverride }
           : {})
       }),
-      provesAgentInFront: launchHostProvesAgentInFront({
-        isRemote: repoIsRemote(repo),
-        launchPlatform: platform
-      })
+      provesAgentInFront: true
     })
     startupPlan = offered.plan
     if (startupPlan && prompt.trim()) {
@@ -260,7 +254,7 @@ export function resolveWorktreeCreateAgentStartup(
     agent: TuiAgent
     startup: WorktreeStartupLaunch
     followup?: WorktreeStartupFollowup
-    launchRuntime: AgentLaunchRuntime | Error
+    launchRuntime: AgentLaunchRuntime
   }
 ) {
   if (args.startup || !args.startupAgent) {

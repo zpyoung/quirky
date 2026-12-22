@@ -679,52 +679,6 @@ describe('QuirkyRuntimeService', () => {
     )
   })
 
-  it('sleeps a Windows-equivalent provider worktree identity after one request', async () => {
-    const windowsPath = 'C:\\Repo\\Feature'
-    const windowsWorktreeId = `${TEST_REPO_ID}::${windowsPath}`
-    vi.mocked(listWorktrees).mockResolvedValue([
-      ...MOCK_GIT_WORKTREES,
-      {
-        path: windowsPath,
-        head: 'windows-head',
-        branch: 'feature/windows',
-        isBare: false,
-        isMainWorktree: false
-      }
-    ])
-    const runtime = new QuirkyRuntimeService(store)
-    const processLists = [
-      [
-        {
-          id: 'windows-pty',
-          cwd: 'C:/REPO/FEATURE',
-          title: 'Shell',
-          worktreeId: `${TEST_REPO_ID}::c:/repo/feature`
-        }
-      ],
-      []
-    ]
-    const stopAndWait = vi.fn(async (ptyId: string) => {
-      runtime.onPtyExit(ptyId, -1)
-      return true
-    })
-    runtime.setPtyController({
-      write: () => true,
-      kill: () => false,
-      stopAndWait,
-      getForegroundProcess: async () => null,
-      listProcesses: async () => processLists.shift() ?? []
-    })
-
-    await expect(
-      runtime.sleepTerminalsForWorktree(`id:${windowsWorktreeId}`)
-    ).resolves.toMatchObject({ stoppedPtyIds: ['windows-pty'], postStopVerified: true })
-    expect(stopAndWait).toHaveBeenCalledWith(
-      'windows-pty',
-      expect.objectContaining({ keepHistory: true, deadlineMs: expect.any(Number) })
-    )
-  })
-
   it('prefers migrated persisted ownership over a provider worktree id frozen at spawn', async () => {
     const priorWorktreeId = `${TEST_REPO_ID}::/tmp/worktree-before-rename`
     const migratedPtyId = `${priorWorktreeId}@@daemon-controller-pty`

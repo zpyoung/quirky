@@ -7,7 +7,6 @@ import { BACKGROUND_OPEN_ARG } from '../shared/background-open-argv'
 
 export type AppRelaunchReason =
   | 'admin-restart'
-  | 'gpu-fallback'
   | 'profile-switch'
   | 'profile-transfer'
   | 'renderer-request'
@@ -15,7 +14,6 @@ export type AppRelaunchReason =
 // profile switches and transfers restart into another profile, so CLI callers must not wait for this one
 const SAME_PROFILE_RELAUNCH_REASONS: ReadonlySet<AppRelaunchReason> = new Set([
   'admin-restart',
-  'gpu-fallback',
   'renderer-request'
 ])
 

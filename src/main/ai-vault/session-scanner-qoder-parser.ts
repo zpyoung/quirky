@@ -1,6 +1,6 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
 import { createInterface } from 'node:readline'
 import type { ExecutionHostId } from '../../shared/execution-host'
-import { openTranscriptReadStream } from '../native-chat/wsl-transcript-fs-access'
 import { accumulatorSessionIdentity, updateTimeline } from './session-scanner-accumulator'
 import {
   cloneClaudeSessionParseState,
@@ -81,7 +81,7 @@ export async function parseQoderSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink
 ) {
-  const stream = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
+  const stream = openTranscriptReadStream(file.path, { encoding: 'utf-8' })
   const lines = createInterface({ input: stream, crlfDelay: Infinity })
   try {
     return await parseLines(file, lines, platform, {}, messages)

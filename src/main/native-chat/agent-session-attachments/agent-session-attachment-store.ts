@@ -8,7 +8,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { constants, createWriteStream } from 'node:fs'
-import { appendFile, lstat, mkdir, open, rm, writeFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, open, rm, writeFile, rename } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { extname, join } from 'node:path'
 import {
@@ -23,7 +23,6 @@ import {
   readAuthorizedDocPreviewFileChunk,
   type DocPreviewFileChunk
 } from '../../../shared/doc-preview-file-access'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/windows-retry-file-operations'
 import { IMAGE_FILE_MIME_TYPES } from '../../../shared/image-file-extensions'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
@@ -151,11 +150,7 @@ export class AgentSessionAttachmentStore {
         throw new Error('Attachment upload is incomplete')
       }
       const finalPath = join(upload.uploadDir, upload.name)
-      // An antivirus or indexer briefly holding the part file on Windows must not lose the upload.
-      await renameFileWithWindowsRetryAsync(
-        join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
-        finalPath
-      )
+      await rename(join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), finalPath)
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
       await removeQuietly(upload.uploadDir)
@@ -174,7 +169,7 @@ export class AgentSessionAttachmentStore {
       await mkdir(uploadDir, { recursive: true, mode: 0o700 })
       const partPath = join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
       await writeFile(partPath, bytes, { flag: 'wx', mode: 0o600 })
-      await renameFileWithWindowsRetryAsync(partPath, finalPath)
+      await rename(partPath, finalPath)
     } catch (error) {
       await removeQuietly(uploadDir)
       throw error
@@ -190,7 +185,7 @@ export class AgentSessionAttachmentStore {
       await mkdir(uploadDir, { recursive: true })
       try {
         // Rename is the commit: nothing fallible may follow a successful move.
-        await renameFileWithWindowsRetryAsync(sourcePath, finalPath)
+        await rename(sourcePath, finalPath)
         return finalPath
       } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'EXDEV')) {
@@ -232,7 +227,7 @@ export class AgentSessionAttachmentStore {
       } finally {
         await handle.close()
       }
-      await renameFileWithWindowsRetryAsync(partPath, finalPath)
+      await rename(partPath, finalPath)
       return finalPath
     } catch (error) {
       await removeQuietly(uploadDir)

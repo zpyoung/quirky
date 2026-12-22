@@ -22,7 +22,7 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
 
   protected abstract getOrchestrationCompatibilityHostScope(
     pty: RuntimePtyWorktreeRecord
-  ): OrchestrationCompatibilityTerminalAuthority['hostScope'] | null
+  ): OrchestrationCompatibilityTerminalAuthority['hostScope']
 
   registerPty(
     ptyId: string,
@@ -39,8 +39,7 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
         incarnationId: PtyIncarnationId
         launchAgent: TuiAgent
       }
-    },
-    isWsl?: boolean
+    }
   ): void {
     this.assertPtyDidNotExitBeforeRegistration(ptyId, binding?.incarnationId)
     const existingPty = this.ptysById.get(ptyId)
@@ -103,7 +102,6 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
       ...(binding && this.pendingMobileTerminalCreatesByKey.has(`${worktreeId}::${binding.tabId}`)
         ? { runtimeSessionOwned: true }
         : {}),
-      ...(isWsl !== undefined ? { isWsl } : {}),
       ...(binding && paneKey
         ? {
             tabId: binding.tabId,
@@ -114,7 +112,7 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
       ...(binding?.incarnationId ? { incarnationId: binding.incarnationId } : {})
     })
     const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
-    if (paneKey && binding?.incarnationId && hostScope) {
+    if (paneKey && binding?.incarnationId) {
       this._orchestrationDb?.retainReplacedWorkerTerminalResources({
         paneKey,
         worktreeId,

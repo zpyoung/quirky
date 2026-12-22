@@ -93,7 +93,7 @@ describe('ZCode AI Vault SQLite worker', () => {
         agent: 'zcode',
         dbPath,
         sessionId: 'legacy-session',
-        platform: 'win32'
+        platform: 'linux'
       })
       expect(captured.ok).toBe(true)
       if (!captured.ok) {

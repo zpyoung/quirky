@@ -27,7 +27,7 @@ const { structuredWorkerIdentities } = await import('../../structured-worker-ide
 const { sealedChildEnv } = await import('../../structured-session-child-env.test-support')
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a host stub carrying only the members the worker start reaches.
-function installHost(location = { executionHostId: 'local', wslDistro: null as string | null }) {
+function installHost(location = { executionHostId: 'local' }) {
   const dispose = vi.fn()
   const subscribe = vi.fn(async () => dispose)
   hostRef.current = {
@@ -99,12 +99,7 @@ describe('structured worker session', () => {
     expect(envAtSpawn?.QUIRKY_TERMINAL_HANDLE).toBe(created.identity.handle)
     // This app's own launcher by absolute path, so a login shell's profile cannot swap in a global.
     expect(envAtSpawn?.QUIRKY_CLI_COMMAND).toBe(
-      join(
-        getAppEnvironment().getPath('userData'),
-        'cli',
-        'bin',
-        process.platform === 'win32' ? 'quirky-dev.cmd' : 'quirky-dev'
-      )
+      join(getAppEnvironment().getPath('userData'), 'cli', 'bin', 'quirky-dev')
     )
     expect(envAtSpawn?.QUIRKY_PANE_KEY).toBeUndefined()
     releaseStructuredWorkerSession('d_spawn')
@@ -112,7 +107,7 @@ describe('structured worker session', () => {
 
   it('forgets the identity and discards the session when the start fails', async () => {
     // A session that resolves outside the local host is not a worker this runtime can own.
-    installHost({ executionHostId: 'local', wslDistro: 'Ubuntu' })
+    installHost({ executionHostId: 'local' })
     const closed: string[] = []
     ;(hostRef.current as { close: (id: string) => Promise<void> }).close = async (id) => {
       closed.push(id)
@@ -125,7 +120,7 @@ describe('structured worker session', () => {
         dispatchId: 'd_fail',
         onJournalActivity: () => {}
       })
-    ).rejects.toThrow(/local execution host outside WSL/)
+    ).rejects.toThrow(/local execution host /)
     // Neither a live provider child nor a registry entry may outlive the failed start.
     expect(closed).toHaveLength(1)
     expect(structuredWorkerIdentities.getBySessionId(closed[0]!)).toBeNull()
@@ -219,7 +214,7 @@ describe('structured worker session', () => {
     installHost()
     ;(hostRef.current as { deps: { store: { getRecord: () => unknown } } }).deps.store.getRecord =
       () => ({
-        location: { executionHostId: 'ssh-1', wslDistro: null },
+        location: { executionHostId: 'ssh-1' },
         lease: { runtimeFence: 2, runtimeKind: 'native', claimStatus: 'live' }
       })
     await expect(

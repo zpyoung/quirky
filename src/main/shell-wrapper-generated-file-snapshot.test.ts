@@ -112,11 +112,7 @@ function foreignGlobalsWritten(content: string): string[] {
   return [...names].sort()
 }
 
-// Why: all three generators are POSIX-only (the launch configs skip wrapping on
-// win32), and native Windows path separators would make the fixtures unstable.
-const describePosix = process.platform === 'win32' ? describe.skip : describe
-
-describePosix('generated shell wrapper files', () => {
+describe('generated shell wrapper files', () => {
   let root = ''
   let previousUserDataPath: string | undefined
 

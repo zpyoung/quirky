@@ -29,7 +29,7 @@ export function readJudgmentAccess(databasePath: string): JudgmentAccess {
     if (!metadata.isFile() || metadata.size > 8192) {
       throw new Error('Invalid judgment access store')
     }
-    if (process.platform !== 'win32' && (metadata.mode & 0o077) !== 0) {
+    if ((metadata.mode & 0o077) !== 0) {
       throw new Error('Judgment access store must be private (chmod 600)')
     }
     const parsed = JudgmentAccessSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')))

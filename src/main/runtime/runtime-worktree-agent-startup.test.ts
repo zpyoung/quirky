@@ -36,7 +36,7 @@ function makeRepo(fields: Partial<Repo>): Repo {
 
 const LINUX_FACT: AgentLaunchRuntime = {
   platform: 'linux',
-  pty: { shellOverride: undefined, terminalWindowsWslDistro: null }
+  pty: { shellOverride: undefined }
 }
 const LINUX = { platform: 'linux' as const, shell: 'posix' as const, launchRuntime: LINUX_FACT }
 
@@ -122,17 +122,17 @@ describe('buildWorktreeStartupForAgent host resolution', () => {
 
 // Relied on by C2/C4: a host-built startup is typed into the shell it was quoted for.
 it('quotes a worktree startup for its fact, not the Settings shell, and hands the fact on', () => {
-  const pty = { shellOverride: 'powershell.exe', terminalWindowsWslDistro: null }
-  const launchRuntime: AgentLaunchRuntime = { platform: 'win32', pty }
+  const pty = { shellOverride: '/bin/zsh' }
+  const launchRuntime: AgentLaunchRuntime = { platform: 'darwin', pty }
   const result = buildWorktreeStartupForAgent({
-    repo: makeRepo({ path: 'C:\\repo' }),
-    settings: { ...settings, terminalWindowsShell: 'wsl.exe' },
+    repo: makeRepo({ path: '/repo' }),
+    settings: { ...settings },
     agent: 'claude',
     prompt: "fix Bob's bug",
-    getLaunchRuntime: () => ({ platform: 'win32', shell: 'powershell', launchRuntime }),
+    getLaunchRuntime: () => ({ platform: 'darwin', shell: 'posix', launchRuntime }),
     toSessionOptions: () => undefined
   })
-  expect(result.startup.command).toContain("'fix Bob''s bug'")
+  expect(result.startup.command).toContain("'fix Bob'\\''s bug'")
   expect(result.launchRuntime).toBe(launchRuntime)
 })
 
@@ -147,7 +147,7 @@ describe('buildWorktreeStartupForAgent prompt carry', () => {
         ...LINUX,
         launchRuntime: {
           ...LINUX_FACT,
-          pty: { shellOverride: terminalDefaultShell, terminalWindowsWslDistro: null }
+          pty: { shellOverride: terminalDefaultShell }
         }
       }),
       toSessionOptions: () => undefined,
@@ -211,7 +211,7 @@ describe('buildWorktreeStartupForDraft agent detection', () => {
       launchOverrides: { model: 'sonnet', optionValues: { effort: 'low' } },
       getLaunchRuntime: () => LINUX
     })
-    const command = tokenizeStartupCommand(result?.startup.command ?? '', 'posix')
+    const command = tokenizeStartupCommand(result?.startup.command ?? '')
     expect(command.ok).toBe(true)
     if (command.ok) {
       const index = command.tokens.indexOf('--model')

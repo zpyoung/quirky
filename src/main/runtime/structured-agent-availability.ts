@@ -20,7 +20,7 @@ export type StructuredAgentAvailabilityReader = (
 ) => void
 
 // Why: these pick the profile-loading shell the check's environment is captured from.
-const SHELL_SETTINGS = ['terminalWindowsShell', 'terminalWindowsPowerShellImplementation'] as const
+const SHELL_SETTINGS = [] as const
 /** Every setting the snapshot reads, so a change to any of them can change it. */
 const HEALTH_SETTINGS = [
   'agentCmdOverrides',
@@ -30,7 +30,7 @@ const HEALTH_SETTINGS = [
   ...SHELL_SETTINGS
 ] as const satisfies readonly (keyof GlobalSettings)[]
 
-// Why native: health is this machine's; a workspace's WSL or remote route is the client's rule.
+// Why native: health is this machine's; a workspace's remote route is the client's rule.
 const HOST_LOCATION: AgentSessionExecutionLocation = {
   executionHostId: LOCAL_EXECUTION_HOST_ID,
   wslDistro: null,

@@ -312,9 +312,6 @@ describe('profile state database', () => {
   })
 
   it('restricts the database and WAL sidecars on POSIX', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const directory = createDirectory()
     const dbPath = profileStateDatabaseFile(directory)
     const opened = openProfileStateDatabase(dbPath, 'profile-a')

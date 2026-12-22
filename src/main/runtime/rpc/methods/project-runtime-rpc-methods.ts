@@ -24,7 +24,7 @@ export const PROJECT_RUNTIME_METHODS = [
     permission: 'workspace',
     params: ProjectUpdate,
     handler: (params, { runtime }) => ({
-      project: runtime.updateProject(params.projectId, params.updates)
+      project: runtime.updateProject(params.projectId)
     })
   }),
   defineMethod({

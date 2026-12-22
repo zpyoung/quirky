@@ -35,7 +35,7 @@ async function runGeneratedScript(
   environment: NodeJS.ProcessEnv = baseEnvironment()
 ) {
   const script = join(directory, 'managed-statusline.sh')
-  writeExecutable(script, getManagedStatusLineScript('posix'))
+  writeExecutable(script, getManagedStatusLineScript())
   return runProcess({
     program: '/bin/sh',
     args: [script],
@@ -129,7 +129,7 @@ describe('session info chained statusline script', () => {
   })
 
   it('injects POSIX chaining between capture and every POST gate', () => {
-    const script = getManagedStatusLineScript('posix')
+    const script = getManagedStatusLineScript()
     const capture = script.indexOf('payload=${payload%?}')
     const chain = script.indexOf(SESSION_INFO_STATUSLINE_CHAIN_ENV)
     const payloadGate = script.indexOf('case "$payload" in')
@@ -141,23 +141,5 @@ describe('session info chained statusline script', () => {
     expect(script).toContain('sleep 1')
     expect(script).toContain('if [ "$quirky_statusline_chain_status" -eq 0 ]')
     expect(script).toContain('*\'"context_window"\'*')
-  })
-
-  it('chains through cmd builtins after capture and before throttle, spawning no interpreter', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const script = getManagedStatusLineScript('local')
-    const capture = script.indexOf('QUIRKY_STATUSLINE_PAYLOAD_FILE%" 2>nul')
-    const chain = script.indexOf(SESSION_INFO_STATUSLINE_CHAIN_ENV)
-    const throttle = script.indexOf('set "QUIRKY_STATUSLINE_STAMP_FILE=')
-
-    expect(capture).toBeLessThan(chain)
-    expect(chain).toBeLessThan(throttle)
-    expect(script).not.toMatch(/powershell(\.exe)?/i)
-    expect(script).toContain('"%ComSpec%" /d /s /c ""%USERPROFILE%')
-    expect(script).toContain('< "%QUIRKY_STATUSLINE_PAYLOAD_FILE%""')
-    expect(script).toContain(`  set "${SESSION_INFO_STATUSLINE_CHAIN_ENV}=1"`)
-    expect(script).toContain('if not errorlevel 1 type "%TEMP%\\quirky-statusline-chain-')
-    expect(script).toContain('del "%TEMP%\\quirky-statusline-chain-')
-    expect(script).toContain('context_window')
   })
 })

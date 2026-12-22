@@ -43,7 +43,6 @@ const NATIVE: AgentSessionExecutionLocation = {
   workspaceId: 'workspace-1',
   workspaceKind: 'git-worktree'
 }
-const WSL: AgentSessionExecutionLocation = { ...NATIVE, wslDistro: 'Ubuntu-22.04' }
 const SSH: AgentSessionExecutionLocation = { ...NATIVE, executionHostId: 'ssh:build-box' }
 const FOLDER: AgentSessionExecutionLocation = {
   ...NATIVE,
@@ -689,7 +688,6 @@ describe('restart reconciliation', () => {
 
 describe('host and workspace isolation', () => {
   it.each([
-    ['WSL', WSL],
     ['SSH', SSH],
     ['another workspace', FOLDER],
     ['another workspace kind', { ...NATIVE, workspaceKind: 'folder' }]
@@ -708,10 +706,9 @@ describe('host and workspace isolation', () => {
     ).rejects.toThrow('agent_session_conflict')
   })
 
-  it('keeps native, WSL, and SSH sessions in separate scopes', async () => {
+  it('keeps native, SSH, and folder sessions in separate scopes', async () => {
     const store = await open()
     await establishOwner(store, { sessionId: '__proto__' })
-    await establishOwner(store, { sessionId: 'session-wsl', location: WSL, spawnToken: 'spawn-b' })
     await establishOwner(store, { sessionId: 'session-ssh', location: SSH, spawnToken: 'spawn-c' })
     await establishOwner(store, {
       sessionId: 'session-folder',
@@ -720,7 +717,6 @@ describe('host and workspace isolation', () => {
     })
 
     expect(store.listByScope(NATIVE).map((record) => record.sessionId)).toEqual(['__proto__'])
-    expect(store.listByScope(WSL).map((record) => record.sessionId)).toEqual(['session-wsl'])
     expect(store.listByScope(SSH).map((record) => record.sessionId)).toEqual(['session-ssh'])
     expect(store.listByScope(FOLDER).map((record) => record.sessionId)).toEqual(['session-folder'])
     expect((await open()).getRecord('__proto__')).not.toBeNull()

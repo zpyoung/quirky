@@ -112,26 +112,6 @@ describe('Antigravity IDE history discovery', () => {
     }
   })
 
-  it('discovers IDE and 2.0 history in the selected WSL home without falling into sibling artifacts', async () => {
-    const home = await temporaryHome()
-    const wslHome = join(home, 'wsl-home')
-    for (const origin of origins) {
-      await writeAntigravityTranscript(
-        join(wslHome, '.gemini', origin, 'brain'),
-        conversationId,
-        records(origin)
-      )
-    }
-    const result = await scanAiVaultSessions({
-      ...isolatedScanRoots(home),
-      wslHomeDirs: [wslHome],
-      includeAntigravityIdeSessions: true,
-      platform: 'linux'
-    })
-    expect(result.sessions).toHaveLength(3)
-    expect(result.sessions.every((session) => session.filePath.startsWith(wslHome))).toBe(true)
-  })
-
   it('selects an older full sibling even when the raw discovery cap only retained its compact file', async () => {
     const home = await temporaryHome()
     const brain = join(home, '.gemini', 'antigravity-ide', 'brain')
@@ -150,7 +130,7 @@ describe('Antigravity IDE history discovery', () => {
     expect(result.sessions[0]?.filePath).toBe(full)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'lists all origins despite a FIFO metadata cache and retains transcript workspace fallback',
     async () => {
       const home = await temporaryHome()

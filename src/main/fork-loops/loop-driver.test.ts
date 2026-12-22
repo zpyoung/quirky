@@ -239,7 +239,6 @@ function createHarness(options: {
       workspace: {
         kind: 'git',
         workspacePath: '/work',
-        pathFlavor: 'posix',
         fs: {
           readFile: async (path) => ({ content: logFiles.get(path) ?? '', isBinary: false }),
           writeFile: async (path, content) => {

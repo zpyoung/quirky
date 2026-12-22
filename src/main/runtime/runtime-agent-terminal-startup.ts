@@ -1,11 +1,7 @@
 import type { SessionOptionValue } from '../../shared/native-chat-session-options'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
-import {
-  agentLaunchQuotingShell,
-  remoteExecutionPlatform,
-  type AgentLaunchRuntime
-} from '../../shared/agent-launch-runtime'
+import type { AgentLaunchRuntime } from '../../shared/agent-launch-runtime'
 import type { RuntimeStore } from './runtime-store-contract'
 import type { TerminalWorkspaceLaunchScope } from './runtime-legacy-worker-terminal-recovery-types'
 import type { TerminalCreateOptions } from './runtime-terminal-contracts'
@@ -15,24 +11,15 @@ import {
   planExecutionHostStartupWithPromptCandidate
 } from '../opencode/opencode-model-startup-plan'
 import { agentPromptRidesLaunchCommand } from '../../shared/tui-agent-startup'
-import {
-  launchHostProvesAgentInFront,
-  nameLocalTypedLineShell
-} from './agent-launch-typed-line-shell'
+import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { resolveTerminalStartupCwd } from '../../shared/terminal-startup-cwd'
 import { resolveAgentStartupPlanInputs } from '../../shared/agent-startup-plan-inputs'
 import { terminalShellOverrideRefusal } from './terminal-shell-override-host-support'
 import {
-  resolveLocalProjectRuntimeForWorktreeId,
-  resolvePlainTerminalPtyOptions
-} from '../local-project-runtime-resolution'
-import {
   agentLaunchPlatformForScope,
-  agentLaunchProjectRuntime,
   resolveAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
-import { resolveStartupShell } from '../../shared/tui-agent-startup-shell'
 import { assertTuiAgentLaunchEnabled } from '../agent-launch/disabled-agent-launch-refusal'
 import { hostAgentLaunchMetadata } from '../agent-launch/agent-launch-metadata'
 
@@ -72,7 +59,7 @@ export async function resolveAgentTerminalCreateOptions(
       ? resolveBareAgentLaunchCommand({
           command: opts.command,
           settings: store.getSettings(),
-          platform: agentLaunchPlatformForScope(store, workspace),
+          platform: agentLaunchPlatformForScope(workspace),
           isRemote: Boolean(workspace.connectionId)
         })
       : null)
@@ -83,12 +70,6 @@ export async function resolveAgentTerminalCreateOptions(
     shellOverride: opts.shellOverride,
     connectionId: workspace.connectionId,
     platform: process.platform,
-    projectRuntime:
-      opts.shellOverride && store
-        ? plannedAgent || opts.launchRuntime
-          ? agentLaunchProjectRuntime(store, workspace, plannedAgent ?? opts.launchAgent)
-          : resolveLocalProjectRuntimeForWorktreeId(store, workspace.id)
-        : undefined,
     cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
     workspacePath: workspace.path
   })
@@ -114,9 +95,7 @@ export async function resolveAgentTerminalCreateOptions(
   }
   const runtime =
     opts.launchRuntime ??
-    (plannedAgent
-      ? resolveAgentLaunchRuntime(store, workspace, opts.shellOverride, plannedAgent)
-      : undefined)
+    (plannedAgent ? resolveAgentLaunchRuntime(store, workspace, opts.shellOverride) : undefined)
   const launch =
     plannedAgent && runtime
       ? await buildRuntimeAgentTerminalStartupOptions(
@@ -131,7 +110,7 @@ export async function resolveAgentTerminalCreateOptions(
   if (!launch.launchAgent) {
     return launch
   }
-  const qoderLaunch = await resolveQoderLaunchCommand(launch, workspace, store, runtime)
+  const qoderLaunch = await resolveQoderLaunchCommand(launch, workspace)
   return runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
 }
 
@@ -183,7 +162,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
       platform: runtime.platform,
       isRemote,
       ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
-      shell: agentLaunchQuotingShell(runtime),
+      shell: 'posix',
       sessionOptions: host.toSessionOptions(opts.launchPreferences)
     }),
     prompt: opts.startupPrompt ?? '',
@@ -208,10 +187,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
               isRemote,
               ...(runtime.pty.shellOverride ? { shellOverride: runtime.pty.shellOverride } : {})
             }),
-            provesAgentInFront: launchHostProvesAgentInFront({
-              isRemote,
-              launchPlatform: runtime.platform
-            })
+            provesAgentInFront: true
           }
         })
   if (!startupPlan) {
@@ -245,9 +221,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
 /** Qoder ships under two command names; the launch runs whichever the machine that runs it has. */
 function resolveQoderLaunchCommand(
   launch: TerminalCreateOptions,
-  workspace: TerminalWorkspaceLaunchScope,
-  store: RuntimeStore,
-  runtime: AgentLaunchRuntime | undefined
+  workspace: TerminalWorkspaceLaunchScope
 ): Promise<TerminalCreateOptions> {
   if (launch.launchAgent !== 'qoder') {
     return Promise.resolve(launch)
@@ -255,21 +229,12 @@ function resolveQoderLaunchCommand(
   if (workspace.connectionId) {
     return resolveQoderTerminalCommand(launch, {
       connectionId: workspace.connectionId,
-      shell: resolveStartupShell(remoteExecutionPlatform(workspace.path))
+      shell: 'posix'
     })
   }
   // A command its caller quoted runs under the spawn's own rule; its tokens are what is searched.
-  const fact = runtime ?? {
-    platform: agentLaunchPlatformForScope(store, workspace),
-    pty: resolvePlainTerminalPtyOptions(
-      store,
-      store.getSettings(),
-      workspace.id,
-      launch.shellOverride
-    )
-  }
   return resolveQoderTerminalCommand(launch, {
     context: {},
-    shell: agentLaunchQuotingShell(fact)
+    shell: 'posix'
   })
 }

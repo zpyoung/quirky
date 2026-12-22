@@ -63,19 +63,16 @@ describe('judgment credential isolation', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses shared credentials until permissions are private',
-    () => {
-      const path = judgmentAccessPath(databasePath)
-      writeFileSync(path, JSON.stringify({ enabled: true, apiKey: 'private-key' }), { mode: 0o600 })
-      chmodSync(path, 0o644)
-      expect(() => readJudgmentAccess(databasePath)).toThrow()
-      chmodSync(path, 0o600)
-      expect(readJudgmentAccess(databasePath)).toEqual({
-        enabled: true,
-        provider: 'typesafe',
-        apiKey: 'private-key'
-      })
-    }
-  )
+  it.skipIf(false)('refuses shared credentials until permissions are private', () => {
+    const path = judgmentAccessPath(databasePath)
+    writeFileSync(path, JSON.stringify({ enabled: true, apiKey: 'private-key' }), { mode: 0o600 })
+    chmodSync(path, 0o644)
+    expect(() => readJudgmentAccess(databasePath)).toThrow()
+    chmodSync(path, 0o600)
+    expect(readJudgmentAccess(databasePath)).toEqual({
+      enabled: true,
+      provider: 'typesafe',
+      apiKey: 'private-key'
+    })
+  })
 })

@@ -32,8 +32,7 @@ const project: Project = {
   badgeColor: '#000000',
   sourceRepoIds: ['repo-1'],
   createdAt: 0,
-  updatedAt: 0,
-  localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+  updatedAt: 0
 }
 
 function makeStore(overrides: Partial<Project> = {}): unknown {
@@ -41,7 +40,7 @@ function makeStore(overrides: Partial<Project> = {}): unknown {
     getRepos: () => [repo],
     getRepo: (id: string) => (id === repo.id ? repo : undefined),
     getProjects: () => [{ ...project, ...overrides }],
-    getSettings: () => ({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
+    getSettings: () => ({})
   }
 }
 

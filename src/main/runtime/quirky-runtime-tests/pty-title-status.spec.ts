@@ -1,54 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { listWorktrees } from '../quirky-runtime-test-mocks.spec'
 import { TEST_REPO_ID, createRuntime, syncSinglePty } from '../quirky-runtime-test-fixtures.spec'
 
 describe('QuirkyRuntimeService', () => {
-  it('associates controller PTYs with mixed-case Windows and UNC cwd paths', async () => {
-    vi.mocked(listWorktrees).mockResolvedValue([
-      {
-        path: 'C:\\Repo',
-        head: 'abc',
-        branch: 'feature/windows',
-        isBare: false,
-        isMainWorktree: true
-      },
-      {
-        path: '//Server/Share/Repo',
-        head: 'def',
-        branch: 'feature/unc',
-        isBare: false,
-        isMainWorktree: false
-      }
-    ])
-    const runtime = createRuntime()
-    runtime.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null,
-      listProcesses: async () => [
-        { id: 'pty-windows', cwd: 'c:\\repo\\src', title: 'Windows shell' },
-        { id: 'pty-unc', cwd: '//server/share/repo/src', title: 'UNC shell' }
-      ]
-    })
-    runtime.attachWindow(1)
-    runtime.markGraphReady(1)
-
-    const terminals = await runtime.listTerminals()
-
-    expect(terminals.terminals).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          worktreeId: `${TEST_REPO_ID}::C:\\Repo`,
-          worktreePath: 'C:\\Repo'
-        }),
-        expect.objectContaining({
-          worktreeId: `${TEST_REPO_ID}:://Server/Share/Repo`,
-          worktreePath: '//Server/Share/Repo'
-        })
-      ])
-    )
-  })
-
   it('uses OSC titles rather than controller process names for rendererless PTYs', async () => {
     const ptyId = `${TEST_REPO_ID}::/tmp/worktree-a@@pty-bg`
     const runtime = createRuntime()

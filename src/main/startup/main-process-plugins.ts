@@ -80,7 +80,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
               pr.number,
               pr.prRepo ?? null,
               getGitHubRepoConnectionId(repo),
-              ...getGitHubLocalGitOptionArgs(store, repo)
+              ...getGitHubLocalGitOptionArgs(repo)
             )
         })
       }),

@@ -184,7 +184,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       ...(launchSource ? { launchSource } : {}),
       ...(launchOverrides ? { launchOverrides } : {}),
       settings: this.store.getSettings(),
-      getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent)
+      getLaunchRuntime: () => this.resolveStartupAgentLaunchRuntime(repo)
     })
   }
 
@@ -221,8 +221,8 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       ...(launchOverrides ? { launchOverrides } : {}),
       ...(launchInputs?.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
       settings: this.store.getSettings(),
-      getLaunchRuntime: (agent) =>
-        this.resolveStartupAgentLaunchRuntime(repo, agent, launchInputs?.launchScope),
+      getLaunchRuntime: () =>
+        this.resolveStartupAgentLaunchRuntime(repo, launchInputs?.launchScope),
       toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
     })
   }
@@ -235,7 +235,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const { platform, shell } = this.resolveStartupAgentLaunchRuntime(repo, automation.agentId)
+    const { platform, shell } = this.resolveStartupAgentLaunchRuntime(repo)
     return resolveAutomationRunLaunchSettings({
       automation,
       settings: this.store.getSettings(),
@@ -328,25 +328,10 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
   readLaunchedAgentForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground> {
     return readLaunchedAgentForeground(
       this.ptyController,
-      this.launchedAgentHost(ptyId),
+      !!this.ptysById.get(ptyId)?.connectionId,
       ptyId,
       agent
     )
-  }
-
-  /** Whether the pane's execution host can find a launched agent in front: a Windows one cannot. */
-  launchedAgentHostProvesAgent(ptyId: string): boolean {
-    return !this.launchedAgentHost(ptyId).windows
-  }
-
-  private launchedAgentHost(ptyId: string): { remote: boolean; windows: boolean } {
-    const pty = this.ptysById.get(ptyId)
-    const remote = !!pty?.connectionId
-    // A local WSL pane still runs on a Windows host, whose process reads cannot see into it.
-    return {
-      remote,
-      windows: remote ? this.pathFlavorForPty(pty) === 'win32' : process.platform === 'win32'
-    }
   }
 
   protected sendStartupFollowupWhenReady(handle: string, followup: WorktreeStartupFollowup): void {
@@ -368,7 +353,6 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       primaryTerminalHandle?: string | null
       hasStartupTerminal: boolean
       setupOnly?: boolean
-      setupCommandPlatform: 'windows' | 'posix'
       observeSetupCompletion?: boolean
       // Why: when the agent startup is sequenced to wait for setup
       // (waitForAgentStartup), the startup PTY runs a wrapper that already embeds

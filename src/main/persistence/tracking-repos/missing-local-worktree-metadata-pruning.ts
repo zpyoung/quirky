@@ -1,11 +1,9 @@
-import { isWindowsAbsolutePathLike } from '../../../shared/cross-platform-path'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import { getRepoKind } from '../../../shared/repo-kind'
 import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/ssh-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import { isWslUncPath } from '../../../shared/wsl-paths'
 import { isFinalAutomationRunStatus } from '../../../shared/automations-types'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-identity-metadata'
 import {
@@ -100,19 +98,12 @@ function routingStillMatches(
   )
 }
 
-function isValidCandidateId(
-  repoId: string,
-  worktreeId: string,
-  platform: NodeJS.Platform
-): boolean {
+function isValidCandidateId(repoId: string, worktreeId: string): boolean {
   const parsed = splitWorktreeId(worktreeId)
   return Boolean(
     parsed?.repoId === repoId &&
     parsed.worktreePath.length > 0 &&
-    !isWslUncPath(parsed.worktreePath) &&
-    (platform === 'win32'
-      ? isWindowsAbsolutePathLike(parsed.worktreePath)
-      : parsed.worktreePath.startsWith('/')) &&
+    parsed.worktreePath.startsWith('/') &&
     !worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
   )
 }
@@ -143,7 +134,7 @@ export function selectProbeableLocalWorktreeMetadataCandidates(
   const aliasesByWorktreeId = indexMetadataAliasesForWorktreeIds(state, candidateIds)
   return scan.metadata.filter(
     ({ worktreeId }) =>
-      isValidCandidateId(scan.repo.id, worktreeId, platform) &&
+      isValidCandidateId(scan.repo.id, worktreeId) &&
       !sessionOwners.has(worktreeId) &&
       isLocallyRemovableWorktreeMetadataRow(
         state,
@@ -175,7 +166,7 @@ export function pruneSessionlessMissingLocalWorktreeMetadataForRepo(
   for (const expectation of missingMetadata) {
     const { worktreeId } = expectation
     if (
-      !isValidCandidateId(scan.repo.id, worktreeId, platform) ||
+      !isValidCandidateId(scan.repo.id, worktreeId) ||
       sessionOwners.has(worktreeId) ||
       !removeRevalidatedLocalWorktreeMetadata(
         state,

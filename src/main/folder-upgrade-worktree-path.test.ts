@@ -14,12 +14,12 @@ afterEach(() => {
 })
 const repo: Repo = {
   id: 'folder',
-  path: 'C:\\projects\\draft',
+  path: '/projects/draft',
   displayName: 'draft',
   badgeColor: 'blue',
   addedAt: 0,
   kind: 'git',
-  folderUpgradeGitRootPath: 'C:/projects/draft'
+  folderUpgradeGitRootPath: '/projects/draft/'
 }
 function row(path: string): GitWorktreeInfo {
   return { path, branch: 'draft', head: 'abc', isBare: false, isMainWorktree: false }
@@ -27,7 +27,7 @@ function row(path: string): GitWorktreeInfo {
 
 describe('upgraded folder path projection', () => {
   it('leaves existing Git repos and unrelated linked checkouts untouched', () => {
-    const rows = [row('C:/projects/draft'), row('C:/projects/other')]
+    const rows = [row('/projects/draft/'), row('/projects/other')]
     expect(
       preserveFolderUpgradeWorktreePath({ ...repo, folderUpgradeGitRootPath: undefined }, rows)
     ).toBe(rows)
@@ -35,11 +35,11 @@ describe('upgraded folder path projection', () => {
       { ...rows[0], path: repo.path },
       rows[1]
     ])
-    expect(rows[0].path).toBe('C:/projects/draft')
+    expect(rows[0].path).toBe('/projects/draft/')
   })
 
-  it('is idempotent and does not publish both Windows separator spellings', () => {
-    const rows = [row(repo.path), row('c:/projects/draft')]
+  it('is idempotent and does not publish both trailing-slash spellings', () => {
+    const rows = [row(repo.path), row('/projects/draft/')]
     const projected = preserveFolderUpgradeWorktreePath(repo, rows)
     expect(projected).toEqual([row(repo.path)])
     expect(preserveFolderUpgradeWorktreePath(repo, projected)).toEqual(projected)

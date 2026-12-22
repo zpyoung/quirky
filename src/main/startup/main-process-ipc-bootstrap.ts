@@ -13,23 +13,16 @@ import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session
 
 export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
-    await Promise.all([
-      state.firstWindowStartupServicesReady,
-      state.managedWslCliStartupBarrierReady
-    ])
+    await state.firstWindowStartupServicesReady
   })
   // Why separate from the first-window barrier: host Git needs the shell-PATH
-  // generation and the managed WSL CLI registration, not a daemon PTY provider
-  // or a hook-server bind. Bundling them made worktree hydration wait on a
+  // generation, not a daemon PTY provider or a hook-server bind. Bundling them made worktree hydration wait on a
   // terminal service it never calls.
   ipcMain.handle('app:awaitGitEnvironmentStartupBarrier', async () => {
-    await Promise.all([state.shellPathReady, state.managedWslCliStartupBarrierReady])
+    await state.shellPathReady
   })
   ipcMain.handle('app:prepareTerminalStartupRestoration', async () => {
-    await Promise.all([
-      state.firstWindowStartupServicesReady,
-      state.managedWslCliStartupBarrierReady
-    ])
+    await state.firstWindowStartupServicesReady
     await state.runtime?.prepareStructuredAgentSessionStartupRestoration()
   })
   // Whether this runtime holds a structured chat (a saved record or one a client created here), which
@@ -51,7 +44,6 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', () =>
     recoverLegacyWorkerTerminalsForRendererStartup({
       firstWindowStartupServicesReady: state.firstWindowStartupServicesReady,
-      managedWslCliStartupBarrierReady: state.managedWslCliStartupBarrierReady,
       localPtyProviderStartupReady: state.localPtyProviderStartupReady,
       reconcile: async () => {
         try {

@@ -1,4 +1,3 @@
-import { SCAN_ISSUE_LIMIT } from './session-scan-issues'
 import { createAiVaultScopeCwdMatcher } from '../../shared/ai-vault-scope-cwd-match'
 import type { AiVaultScanIssue, AiVaultSession } from '../../shared/ai-vault-types'
 import type { ExecutionHostId } from '../../shared/execution-host'
@@ -131,7 +130,7 @@ async function walkInScopeSessions(
     listed: false,
     settled: (candidate, parsed) => aiVaultScanWorkload(signal)?.settle(candidate, 'walk', parsed),
     selectCandidate: (candidate) => mayBeInScope(candidate, inScope, args.platform, signal),
-    admitSession: (session) => inScope(session.cwd, session.filePath)
+    admitSession: (session) => inScope(session.cwd)
   })
   return sessions
     .sort((left, right) => sessionSortTime(right) - sessionSortTime(left))
@@ -208,25 +207,19 @@ export async function prepareScopeScan(
     }
   }
   const inventories: CwdBucketInventory[] = []
-  let issueLimit = SCAN_ISSUE_LIMIT
   let index = 0
   for (const source of Object.values(AI_VAULT_SCOPE_CWD_SOURCES)) {
     if (source.kind !== 'bucket') {
       continue
     }
-    const inventory = await inventoryCwdBucketFiles(
-      source.layout,
-      {
-        rootDirs: args.discoveries
-          .filter((discovery) => discovery.agent === source.layout.agent)
-          .map((discovery) => discovery.rootDir),
-        scopePaths,
-        limit: args.limit,
-        signal: args.options.signal
-      },
-      issueLimit
-    )
-    issueLimit -= inventory.issues.length
+    const inventory = await inventoryCwdBucketFiles(source.layout, {
+      rootDirs: args.discoveries
+        .filter((discovery) => discovery.agent === source.layout.agent)
+        .map((discovery) => discovery.rootDir),
+      scopePaths,
+      limit: args.limit,
+      signal: args.options.signal
+    })
     inventories.push(inventory)
     if (workload) {
       for (const paths of inventory.directories) {
@@ -291,7 +284,7 @@ async function mayBeInScope(
     }
     known = resolve()
   }
-  return typeof known === 'string' || (known.cwd !== null && inScope(known.cwd, file.path))
+  return typeof known === 'string' || (known.cwd !== null && inScope(known.cwd))
 }
 
 function stampMatchesFile(

@@ -66,8 +66,7 @@ describe('QuirkyRuntimeService', () => {
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-headless-startup-setup')
     const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
-      runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix', executable: 'wsl.exe' },
+      runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
         QUIRKY_ROOT_PATH: '/tmp/repo',
         QUIRKY_WORKTREE_PATH: '/tmp/workspaces/runtime-headless-startup-setup'
@@ -119,11 +118,11 @@ describe('QuirkyRuntimeService', () => {
     expect(nonceMatch?.[1]).toBeTruthy()
     expect(startupCommand.length).toBeLessThan(256)
     expect(startupScript).toContain('exec claude')
-    expect(startupScript).toContain('/mnt/c/tmp/repo/.git/quirky/setup-runner.sh')
+    expect(startupScript).toContain('/tmp/repo/.git/quirky/setup-runner.sh')
     expect(spawn.mock.calls[1]![0]).toMatchObject({
       command: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}"'`
     })
-    expect(setupScript).toContain('bash /mnt/c/tmp/repo/.git/quirky/setup-runner.sh')
+    expect(setupScript).toContain('bash /tmp/repo/.git/quirky/setup-runner.sh')
     expect(setupScript).toContain(`${nonceMatch![1]} "$status"`)
     expect(result.setup).toBeUndefined()
   })
@@ -203,11 +202,11 @@ describe('QuirkyRuntimeService', () => {
 
   it('observes setup completion through the launch shell the runner was written for', async () => {
     const runtime = new QuirkyRuntimeService(store)
-    const revealTerminalSession = vi.fn().mockResolvedValue({ tabId: 'tab-observed-wsl-shell' })
+    const revealTerminalSession = vi.fn().mockResolvedValue({ tabId: 'tab-observed-shell' })
     const spawn = vi
       .fn()
-      .mockResolvedValueOnce({ id: 'pty-observed-wsl-startup' })
-      .mockResolvedValueOnce({ id: 'pty-observed-wsl-setup' })
+      .mockResolvedValueOnce({ id: 'pty-observed-startup' })
+      .mockResolvedValueOnce({ id: 'pty-observed-setup' })
     runtime.setPtyController({
       spawn,
       write: () => true,
@@ -229,22 +228,21 @@ describe('QuirkyRuntimeService', () => {
       terminalDriverChanged: vi.fn()
     })
 
-    computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-observed-wsl-shell')
-    ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-observed-wsl-shell')
+    computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-observed-shell')
+    ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-observed-shell')
     const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
-      runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix', executable: 'wsl.exe' },
+      runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
         QUIRKY_ROOT_PATH: '/tmp/repo',
-        QUIRKY_WORKTREE_PATH: '/tmp/workspaces/runtime-observed-wsl-shell'
+        QUIRKY_WORKTREE_PATH: '/tmp/workspaces/runtime-observed-shell'
       }
     })
     vi.mocked(listWorktrees).mockResolvedValue([
       {
-        path: '/tmp/workspaces/runtime-observed-wsl-shell',
+        path: '/tmp/workspaces/runtime-observed-shell',
         head: 'def',
-        branch: 'runtime-observed-wsl-shell',
+        branch: 'runtime-observed-shell',
         isBare: false,
         isMainWorktree: false
       }
@@ -252,7 +250,7 @@ describe('QuirkyRuntimeService', () => {
 
     await runtime.createManagedWorktree({
       repoSelector: 'id:repo-1',
-      name: 'runtime-observed-wsl-shell',
+      name: 'runtime-observed-shell',
       setupDecision: 'run',
       approvedSetupHash,
       startup: { command: 'claude' },
@@ -262,7 +260,7 @@ describe('QuirkyRuntimeService', () => {
 
     await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(2))
     const setupCommand = (spawn.mock.calls[1]![0] as { command: string }).command
-    expect(setupCommand).toContain('bash /mnt/c/tmp/repo/.git/quirky/setup-runner.sh')
+    expect(setupCommand).toContain('bash /tmp/repo/.git/quirky/setup-runner.sh')
     expect(setupCommand).toContain('__QUIRKY_SETUP_COMPLETE__:')
   })
 

@@ -44,9 +44,6 @@ describe('local-file-sink — basic write', () => {
   })
 
   it('creates trace directories and files with private POSIX permissions', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const file = join(dir, 'logs', 'test.ndjson')
     const sink = createLocalFileSink({
       filePath: file,
@@ -60,9 +57,6 @@ describe('local-file-sink — basic write', () => {
   })
 
   it('tightens permissions on an existing rotated trace family', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const file = join(dir, 'test.ndjson')
     const rotated = `${file}.1`
     writeFileSync(file, '{}\n')

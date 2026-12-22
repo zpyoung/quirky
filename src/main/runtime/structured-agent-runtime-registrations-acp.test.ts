@@ -132,7 +132,7 @@ describe('ACP agents in the runtime registrations', () => {
       workspaceId: 'workspace-1',
       workspaceKind: 'folder'
     } as const
-    expect(supportsLocation({ ...local, wslDistro: 'Ubuntu' })).toBe(false)
+    expect(supportsLocation({ ...local })).toBe(false)
     expect(supportsLocation({ ...local, executionHostId: 'ssh:box' })).toBe(false)
   })
 })

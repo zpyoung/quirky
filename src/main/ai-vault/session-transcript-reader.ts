@@ -1,5 +1,5 @@
+import { readTranscriptSlice } from '../native-chat/transcript-fs-access'
 import { createHash } from 'node:crypto'
-import { readTranscriptSlice } from '../native-chat/wsl-transcript-fs-access'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import { parseAgentSessionFile } from './session-scanner-agent-parser'
 import { consumeCompleteJsonlLines } from './session-scanner-jsonl-reader'
@@ -83,8 +83,7 @@ export async function readResumableTranscript(
     file.mtimeMs >= resume.mtimeMs &&
     // A changed timestamp without growth signals a rewrite, even at a valid line boundary.
     (file.mtimeMs === resume.mtimeMs || file.sizeBytes > (resume.sizeBytes ?? resume.byteOffset)) &&
-    (resume.byteOffset === 0 ||
-      (await endsWithNewlineAt(file.path, resume.byteOffset, args.signal)))
+    (resume.byteOffset === 0 || (await endsWithNewlineAt(file.path, resume.byteOffset)))
 
   // Clone before consuming: a failed read must not corrupt the cached state,
   // or the next resume would double-count the lines applied before the error.
@@ -245,11 +244,7 @@ function nonEmpty(offsets: ReadonlySet<number>): ReadonlySet<number> | undefined
 // grown rewrite keeping '\n' at exactly this byte would slip through, but
 // agent transcripts are append-only so that trade is accepted (worst case is
 // a stale vault row until the file is next truncated or the app restarts).
-async function endsWithNewlineAt(
-  path: string,
-  offset: number,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const slice = await readTranscriptSlice(path, offset - 1, 1, 'scan', signal)
+async function endsWithNewlineAt(path: string, offset: number): Promise<boolean> {
+  const slice = await readTranscriptSlice(path, offset - 1, 1)
   return slice.length === 1 && slice[0] === NEWLINE_BYTE
 }

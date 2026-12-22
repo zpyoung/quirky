@@ -4,15 +4,6 @@ import type { Repo } from '../shared/repo-types'
 import type { WorktreePortBlock } from '../shared/worktree/port-block-types'
 import { portBlockEnv } from './ports/worktree-port-blocks'
 
-// Why: kept in sync with pty/wsl-quirky-env.ts, which path-translates the same keys for WSL.
-// QUIRKY_WORKSPACE_NAME is a display name and the credential-guard policy is an enum — never paths.
-export const SETUP_RUNNER_PATH_ENV_KEYS = [
-  'QUIRKY_ROOT_PATH',
-  'QUIRKY_WORKTREE_PATH',
-  'CONDUCTOR_ROOT_PATH',
-  'GHOSTX_ROOT_PATH'
-] as const
-
 export function getSetupEnvVars(
   repo: Pick<Repo, 'path'>,
   worktreePath: string,

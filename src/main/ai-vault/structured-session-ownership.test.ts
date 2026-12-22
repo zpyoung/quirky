@@ -336,7 +336,7 @@ describe('Session History ownership read from the agent registration', () => {
 
   it.each([
     `/usr/local/bin/claude --resume ${PROVIDER_SESSION}`,
-    `C:\\bin\\CLAUDE.EXE -r ${PROVIDER_SESSION}`
+    `/opt/bin/CLAUDE -r ${PROVIDER_SESSION}`
   ])("recognises the registered binary by its path's last name: %s", async (command) => {
     installOwnership({ provider: 'claude' })
 

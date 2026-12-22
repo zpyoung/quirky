@@ -35,18 +35,16 @@ vi.mock('electron', () => ({
   }
 }))
 
-let desktopHistory: string
-
 function zshHostStore(): ReturnType<typeof createStore> {
   return createStore({ paneShellPath: () => '/usr/bin/zsh' })
 }
 
-async function stageZsh(
+function stageZsh(
   store: ReturnType<typeof createStore>,
   content: string
-): Promise<{ input: ReturnType<typeof manifest>; key: string; bytes: Buffer }> {
+): { input: ReturnType<typeof manifest>; key: string; bytes: Buffer } {
   const input = manifest()
-  const [blob] = await encodedHistories(desktopHistory, [
+  const [blob] = encodedHistories([
     { worktreeId: DORMANT_WORKTREE_ID, file: 'zsh_history', content }
   ])
   stage(store, input, [blob])
@@ -56,18 +54,16 @@ async function stageZsh(
 describe('installing moved shell history safely', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'quirky-migration-history-safety-'))
-    desktopHistory = mkdtempSync(join(tmpdir(), 'quirky-desktop-history-'))
   })
 
   afterEach(() => {
     rmSync(testState.dir, { recursive: true, force: true })
-    rmSync(desktopHistory, { recursive: true, force: true })
     rmSync(getHistoryRoot(), { recursive: true, force: true })
   })
 
   it('waits while a shell runs in the worktree and installs once the last one exits', async () => {
     const store = zshHostStore()
-    const { input, key } = await stageZsh(store, ZSH)
+    const { input, key } = stageZsh(store, ZSH)
     let live = true
     const worktreeHasLiveShells = (worktreeId: string): boolean =>
       live && worktreeId === DORMANT_WORKTREE_ID
@@ -99,7 +95,7 @@ describe('installing moved shell history safely', () => {
 
   it('records the installed blob, so a retry after a shell trimmed the file never re-prepends', async () => {
     const store = zshHostStore()
-    const { input, key, bytes } = await stageZsh(store, ZSH)
+    const { input, key, bytes } = stageZsh(store, ZSH)
     store.commitStagedQuirkydMigrationCatalog(input)
     await store.flushPendingOrThrowAsync()
     store.installQuirkydMigrationReceivedBlobs(input, { worktreeHasLiveShells: noLiveShells })
@@ -124,7 +120,7 @@ describe('installing moved shell history safely', () => {
 
   it('ends the moved history with a newline before it lands', async () => {
     const store = zshHostStore()
-    const { input } = await stageZsh(store, ': 1:0;no newline')
+    const { input } = stageZsh(store, ': 1:0;no newline')
     store.commitStagedQuirkydMigrationCatalog(input)
     await store.flushPendingOrThrowAsync()
     store.installQuirkydMigrationReceivedBlobs(input, { worktreeHasLiveShells: noLiveShells })
@@ -132,24 +128,21 @@ describe('installing moved shell history safely', () => {
     expect(hostHistory(DORMANT_WORKTREE_ID, 'zsh_history')).toBe(': 1:0;no newline\n')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'writes through a symlinked history file and keeps the link',
-    async () => {
-      const store = zshHostStore()
-      const { input } = await stageZsh(store, ZSH)
-      const target = join(testState.dir, 'dotfiles-zsh_history')
-      writeFileSync(target, ': 2:0;host\n')
-      const directory = hostHistoryDirectory(DORMANT_WORKTREE_ID)
-      mkdirSync(directory, { recursive: true })
-      const link = join(directory, 'zsh_history')
-      symlinkSync(target, link)
+  it('writes through a symlinked history file and keeps the link', async () => {
+    const store = zshHostStore()
+    const { input } = stageZsh(store, ZSH)
+    const target = join(testState.dir, 'dotfiles-zsh_history')
+    writeFileSync(target, ': 2:0;host\n')
+    const directory = hostHistoryDirectory(DORMANT_WORKTREE_ID)
+    mkdirSync(directory, { recursive: true })
+    const link = join(directory, 'zsh_history')
+    symlinkSync(target, link)
 
-      store.commitStagedQuirkydMigrationCatalog(input)
-      await store.flushPendingOrThrowAsync()
-      store.installQuirkydMigrationReceivedBlobs(input, { worktreeHasLiveShells: noLiveShells })
+    store.commitStagedQuirkydMigrationCatalog(input)
+    await store.flushPendingOrThrowAsync()
+    store.installQuirkydMigrationReceivedBlobs(input, { worktreeHasLiveShells: noLiveShells })
 
-      expect(lstatSync(link).isSymbolicLink()).toBe(true)
-      expect(readFileSync(target, 'utf8')).toBe(`${ZSH}: 2:0;host\n`)
-    }
-  )
+    expect(lstatSync(link).isSymbolicLink()).toBe(true)
+    expect(readFileSync(target, 'utf8')).toBe(`${ZSH}: 2:0;host\n`)
+  })
 })

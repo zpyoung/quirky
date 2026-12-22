@@ -18,8 +18,7 @@ export function readRuntimeDesktopSidebarFacts(store: RuntimeStore): DesktopSide
   return readDesktopSidebarFacts({
     store,
     sshTargets: listRegisteredSshTargets(),
-    sshStateOf: getRegisteredSshState,
-    wslStatuses: []
+    sshStateOf: getRegisteredSshState
   })
 }
 
@@ -100,7 +99,7 @@ export function sidebarInputsFeedDomains(
     },
     {
       name: 'desktop',
-      // Each field its own entity; the WSL registry announces no change.
+      // Each field its own entity.
       read: () => readRuntimeDesktopSidebarFacts(requireStore()),
       watch: (changed) => {
         const store = sources.store()

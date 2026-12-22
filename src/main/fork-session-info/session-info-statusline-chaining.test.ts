@@ -73,10 +73,7 @@ describe('session info statusline chaining', () => {
 
     const agentHooksDir = join(home, '.quirky', 'agent-hooks')
     const metadataPath = join(agentHooksDir, 'claude-statusline-chain.json')
-    const runnerPath = join(
-      agentHooksDir,
-      process.platform === 'win32' ? 'claude-statusline-user.cmd' : 'claude-statusline-user.sh'
-    )
+    const runnerPath = join(agentHooksDir, 'claude-statusline-user.sh')
     const installed = readSettings().statusLine as { command: string }
     const metadata = JSON.parse(readFileSync(metadataPath, 'utf-8')) as {
       statusLine: Record<string, unknown>
@@ -87,10 +84,8 @@ describe('session info statusline chaining', () => {
     expect(metadata.statusLine).toEqual(original)
     expect(readFileSync(runnerPath, 'utf-8')).toContain(original.command)
     expect(existsSync(join(agentHooksDir, 'claude-statusline.installed'))).toBe(true)
-    if (process.platform !== 'win32') {
-      expect(statSync(metadataPath).mode & 0o777).toBe(0o600)
-      expect(statSync(runnerPath).mode & 0o777).toBe(0o700)
-    }
+    expect(statSync(metadataPath).mode & 0o777).toBe(0o600)
+    expect(statSync(runnerPath).mode & 0o777).toBe(0o700)
   })
 
   it('reports drift and explicit enable recaptures the edited command', () => {
@@ -113,16 +108,9 @@ describe('session info statusline chaining', () => {
     expect(existsSync(join(home, '.quirky', 'agent-hooks', 'claude-statusline-chain.json'))).toBe(
       false
     )
-    expect(
-      existsSync(
-        join(
-          home,
-          '.quirky',
-          'agent-hooks',
-          process.platform === 'win32' ? 'claude-statusline-user.cmd' : 'claude-statusline-user.sh'
-        )
-      )
-    ).toBe(false)
+    expect(existsSync(join(home, '.quirky', 'agent-hooks', 'claude-statusline-user.sh'))).toBe(
+      false
+    )
   })
 
   it('does not restore over a drifted user slot and cleans captured files', () => {

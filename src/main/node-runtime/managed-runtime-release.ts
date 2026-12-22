@@ -118,7 +118,7 @@ export function copyBesidePinnedMembers(
     const members = pin && 'members' in pin ? pin.members : []
     const whole = members.every((member) => {
       const file = statSync(join(dirname(real), basename(member.path)))
-      return file.isFile() && (process.platform === 'win32' || (file.mode & 0o111) !== 0)
+      return file.isFile() && (file.mode & 0o111) !== 0
     })
     return whole ? real : null
   } catch {
@@ -211,11 +211,7 @@ function readRelease(folder: string, version: string): ReleaseRead {
           return false
         }
         const file = lstatSync(join(folder, ...segments))
-        return (
-          file.isFile() &&
-          file.size === member.bytes &&
-          (process.platform === 'win32' || (file.mode & 0o111) !== 0)
-        )
+        return file.isFile() && file.size === member.bytes && (file.mode & 0o111) !== 0
       })
     return whole ? { releaseId: receipt.data.releaseId } : 'broken'
   } catch (error) {

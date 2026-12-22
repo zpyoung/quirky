@@ -23,14 +23,12 @@ describe('getRuntimeGitConflictOperation', () => {
       resolveRuntimeGitTarget: async () => ({
         worktree: { path: '/home/me/repo/feature' },
         executionHostId: 'local',
-        localGitOptions: { wslDistro: 'Ubuntu' }
+        localGitOptions: {}
       })
     } as never)
 
     await expect(commands.getRuntimeGitConflictOperation('id:wt-1')).resolves.toBe('merge')
 
-    expect(detectConflictOperationMock).toHaveBeenCalledWith('/home/me/repo/feature', {
-      wslDistro: 'Ubuntu'
-    })
+    expect(detectConflictOperationMock).toHaveBeenCalledWith('/home/me/repo/feature', {})
   })
 })

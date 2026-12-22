@@ -1,7 +1,7 @@
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import { buildAiVaultResumeCommand } from '../../shared/ai-vault-resume-command'
 import { generatedSessionTitle } from './session-scanner-accumulator'
-import { readCursorChatMeta, wasCursorChatMetaRefused } from './session-scanner-cursor-chat-meta'
+import { readCursorChatMeta } from './session-scanner-cursor-chat-meta'
 import { devinSessionsIndexForSidecar } from './session-scanner-devin-db'
 import { enrichDroidSessionFromSettings } from './session-scanner-droid-settings'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
@@ -75,14 +75,8 @@ export async function enrichSessionFromSidecar(
     return { session: foldSession, refused: false }
   }
   const meta = await readCursorChatMeta(candidate.file.path, signal)
-  if (!meta) {
-    return {
-      session: foldSession,
-      refused: wasCursorChatMetaRefused(candidate.file.path)
-    }
-  }
   return {
-    session: mergeCursorChatMeta(foldSession, meta, platform),
+    session: meta ? mergeCursorChatMeta(foldSession, meta, platform) : foldSession,
     refused: false
   }
 }

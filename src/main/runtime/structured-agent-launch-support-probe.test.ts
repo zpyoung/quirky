@@ -82,62 +82,59 @@ afterEach(async () => {
 const base = { nativeChatInheritShellEnvironment: true, nativeChatShellEnvironmentVariables: [] }
 
 // Real `--version` runs against stand-in scripts: the whole create check, not a mocked probe.
-describe.skipIf(process.platform === 'win32')(
-  'OpenCode create check and launch, real probe',
-  () => {
-    it('asks the OpenCode the per-agent PATH names, not the one first on the shell PATH', async () => {
-      const settings = {
-        ...base,
-        agentDefaultEnv: { opencode: { PATH: `${privateBin}:/usr/bin:/bin` } }
-      }
-      expect(
-        await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))
-      ).toBe(true)
-      expect((await launchWith(settings)).command).toBe(join(privateBin, 'opencode'))
-    })
+describe.skipIf(false)('OpenCode create check and launch, real probe', () => {
+  it('asks the OpenCode the per-agent PATH names, not the one first on the shell PATH', async () => {
+    const settings = {
+      ...base,
+      agentDefaultEnv: { opencode: { PATH: `${privateBin}:/usr/bin:/bin` } }
+    }
+    expect(await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))).toBe(
+      true
+    )
+    expect((await launchWith(settings)).command).toBe(join(privateBin, 'opencode'))
+  })
 
-    it('keeps a refused release first on PATH on the terminal chat when nothing points elsewhere', async () => {
-      const settings = { ...base, agentDefaultEnv: {} }
-      expect(
-        await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))
-      ).toBe(false)
-    })
+  it('keeps a refused release first on PATH on the terminal chat when nothing points elsewhere', async () => {
+    const settings = { ...base, agentDefaultEnv: {} }
+    expect(await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))).toBe(
+      false
+    )
+  })
 
-    it('runs a stable 2.x first on PATH in the structured chat', async () => {
-      await fakeOpencode(shellBin, '2.0.21')
-      const settings = { ...base, agentDefaultEnv: {} }
-      expect(
-        await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))
-      ).toBe(true)
-      expect((await launchWith(settings)).command).toBe(join(shellBin, 'opencode'))
-    })
+  it('runs a stable 2.x first on PATH in the structured chat', async () => {
+    await fakeOpencode(shellBin, '2.0.21')
+    const settings = { ...base, agentDefaultEnv: {} }
+    expect(await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))).toBe(
+      true
+    )
+    expect((await launchWith(settings)).command).toBe(join(shellBin, 'opencode'))
+  })
 
-    it('checks and launches the binary the Command setting names', async () => {
-      const settings = {
-        ...base,
-        agentDefaultEnv: {},
-        agentCmdOverrides: { opencode: join(privateBin, 'opencode') }
-      }
-      expect(
-        await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))
-      ).toBe(true)
-      expect((await launchWith(settings)).command).toBe(join(privateBin, 'opencode'))
-    })
+  it('checks and launches the binary the Command setting names', async () => {
+    const settings = {
+      ...base,
+      agentDefaultEnv: {},
+      agentCmdOverrides: { opencode: join(privateBin, 'opencode') }
+    }
+    expect(await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))).toBe(
+      true
+    )
+    expect((await launchWith(settings)).command).toBe(join(privateBin, 'opencode'))
+  })
 
-    it('refuses the launch with the setting named when the Command is not runnable', async () => {
-      const settings = {
-        ...base,
-        agentDefaultEnv: {},
-        agentCmdOverrides: { opencode: join(root, 'missing', 'opencode') }
-      }
-      // Admitted, so the chat states why rather than silently opening a terminal.
-      expect(
-        await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))
-      ).toBe(true)
-      await expect(launchWith(settings)).rejects.toMatchObject({
-        name: 'AgentSessionPreSpawnError',
-        reason: 'agentCommandNotRunnable'
-      })
+  it('refuses the launch with the setting named when the Command is not runnable', async () => {
+    const settings = {
+      ...base,
+      agentDefaultEnv: {},
+      agentCmdOverrides: { opencode: join(root, 'missing', 'opencode') }
+    }
+    // Admitted, so the chat states why rather than silently opening a terminal.
+    expect(await structuredAgentSupportsLaunch('opencode', workspace, runtimeWith(settings))).toBe(
+      true
+    )
+    await expect(launchWith(settings)).rejects.toMatchObject({
+      name: 'AgentSessionPreSpawnError',
+      reason: 'agentCommandNotRunnable'
     })
-  }
-)
+  })
+})

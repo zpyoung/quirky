@@ -56,10 +56,8 @@ vi.mock('../project-runtime-git-options', () => ({
 // launch no Git work.
 const listLocalRepoWorktreesStrictMock = vi.fn()
 vi.mock('../repo-worktrees', () => ({
-  listLocalRepoWorktreesStrict: (
-    repo: unknown,
-    options?: { signal?: AbortSignal; wslDistro?: string }
-  ) => listLocalRepoWorktreesStrictMock(repo, options)
+  listLocalRepoWorktreesStrict: (repo: unknown, options?: { signal?: AbortSignal }) =>
+    listLocalRepoWorktreesStrictMock(repo, options)
 }))
 
 // The runtime option helper accepts Store; mocks keep this fixture scoped to hydration reads.
@@ -248,32 +246,6 @@ describe('hydrateLocalPtyRegistryAtBoot', () => {
 
     expect(listRegisteredPtys()).toEqual([expect.objectContaining({ ptyId })])
     expect(listLocalRepoWorktreesStrictMock).toHaveBeenCalledTimes(2)
-  })
-
-  it('forwards the WSL project runtime and live deadline signal to strict enumeration', async () => {
-    const { hydrate } = await loadFresh()
-    const ptyId = 'repo-a::/mnt/c/repo-a@@00000001'
-    const store = makeStore([{ id: 'repo-a', path: '/mnt/c/repo-a' }])
-    getDaemonProviderMock.mockReturnValue(
-      makeProvider([
-        { sessionId: ptyId, pid: 4001, cwd: '/mnt/c/repo-a' } as unknown as SessionInfo
-      ])
-    )
-    getLocalProjectWorktreeGitOptionsMock.mockReturnValue({ wslDistro: 'Ubuntu' })
-    listLocalRepoWorktreesStrictMock.mockResolvedValue([
-      { path: '/mnt/c/repo-a', head: '', branch: '', isBare: false, isMainWorktree: true }
-    ])
-
-    await hydrate(store)
-
-    const [repo, options] = listLocalRepoWorktreesStrictMock.mock.calls[0] as [
-      Repo,
-      { signal: AbortSignal; wslDistro?: string }
-    ]
-    expect(getLocalProjectWorktreeGitOptionsMock).toHaveBeenCalledWith(store, repo)
-    expect(options.wslDistro).toBe('Ubuntu')
-    expect(options.signal).toBeInstanceOf(AbortSignal)
-    expect(options.signal.aborted).toBe(false)
   })
 
   it('resolves by the boot deadline and lets a later call retry stalled enumeration', async () => {
@@ -592,30 +564,6 @@ describe('hydrateLocalPtyRegistryAtBoot', () => {
     expect(entry!.worktreeId).toBe('repo-a::/local/Triton')
   })
 
-  it('matches Windows worktree path spelling while preserving the daemon worktree id', async () => {
-    const { hydrate, listRegisteredPtys } = await loadFresh()
-    const worktreeId = 'repo-a::C:/Users/Neil/Quirky'
-    const ptyId = `${worktreeId}@@cafebabe`
-    getDaemonProviderMock.mockReturnValue(
-      makeProvider([
-        { sessionId: ptyId, pid: 4242, cwd: 'C:/Users/Neil/Quirky' } as unknown as SessionInfo
-      ])
-    )
-    listLocalRepoWorktreesStrictMock.mockResolvedValue([
-      {
-        path: 'c:\\users\\neil\\quirky',
-        head: '',
-        branch: '',
-        isBare: false,
-        isMainWorktree: true
-      }
-    ])
-
-    await hydrate(makeStore([{ id: 'repo-a', path: 'C:\\Users\\Neil\\Quirky' }]))
-
-    expect(listRegisteredPtys()).toEqual([expect.objectContaining({ ptyId, worktreeId })])
-  })
-
   it('fails closed when live worktrees collide on one normalized key', async () => {
     const { hydrate, listRegisteredPtys } = await loadFresh()
     const ptyId = 'repo-a::C:/Users/Neil/Quirky@@cafebabe'
@@ -644,34 +592,6 @@ describe('hydrateLocalPtyRegistryAtBoot', () => {
     await hydrate(makeStore([{ id: 'repo-a', path: 'C:/Users/Neil/Quirky' }]))
 
     expect(listRegisteredPtys()).toHaveLength(0)
-  })
-
-  it('matches local WSL UNC aliases without treating WSL as a remote host', async () => {
-    const { hydrate, listRegisteredPtys } = await loadFresh()
-    const worktreeId = 'repo-a::\\\\wsl$\\Ubuntu\\home\\neil\\quirky'
-    const ptyId = `${worktreeId}@@cafebabe`
-    getDaemonProviderMock.mockReturnValue(
-      makeProvider([
-        {
-          sessionId: ptyId,
-          pid: 4242,
-          cwd: '\\\\wsl$\\Ubuntu\\home\\neil\\quirky'
-        } as unknown as SessionInfo
-      ])
-    )
-    listLocalRepoWorktreesStrictMock.mockResolvedValue([
-      {
-        path: '\\\\wsl.localhost\\ubuntu\\home\\neil\\quirky',
-        head: '',
-        branch: '',
-        isBare: false,
-        isMainWorktree: true
-      }
-    ])
-
-    await hydrate(makeStore([{ id: 'repo-a', path: '\\\\wsl$\\Ubuntu\\home\\neil\\quirky' }]))
-
-    expect(listRegisteredPtys()).toEqual([expect.objectContaining({ ptyId, worktreeId })])
   })
 
   it('preserves an exact repo-backed folder instance id from local-host metadata', async () => {

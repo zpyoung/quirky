@@ -92,7 +92,7 @@ describe('installMainThreadHangWatchdog', () => {
     delete process.env.QUIRKY_HANG_WATCHDOG_CHECK_INTERVAL_MS
   })
 
-  it.each(['win32', 'linux'] as const)('creates no worker or timers on %s', (platform) => {
+  it.each(['linux'] as const)('creates no worker or timers on %s', (platform) => {
     for (const isPackaged of [false, true]) {
       for (const forced of [false, true]) {
         appMock.isPackaged = isPackaged

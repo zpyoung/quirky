@@ -103,12 +103,11 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
       modelCatalog: claudeModelCatalogDiscovery,
       ...CLAUDE_CLI_CONVERSATIONS,
       supportsLocation: supportsClaudeStructuredLocation,
-      resolveAccountHome: async ({ launchEnv, location }, services) =>
+      resolveAccountHome: async ({ launchEnv }, services) =>
         agentSessionAccountHome(
           CLAUDE_STRUCTURED_AGENT,
           resolveStructuredClaudeAccountHomePath({
             launchEnv,
-            wslDistro: location?.wslDistro ?? null,
             getClaudeConfigDirectory: services.getClaudeConfigDirectory
           })
         )

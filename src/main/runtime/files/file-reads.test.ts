@@ -16,7 +16,7 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true })
 })
 
-it.skipIf(process.platform === 'win32')('rejects a FIFO without waiting for a writer', async () => {
+it.skipIf(false)('rejects a FIFO without waiting for a writer', async () => {
   invalidateAuthorizedRootsCache()
   base = await realpath(await mkdtemp(join(tmpdir(), 'quirky-runtime-fifo-')))
   const root = join(base, 'project')

@@ -107,7 +107,6 @@ describe('agent-session creates with a desktop-prepared accountEnv', () => {
     const runtime = createRuntime()
     runtime.setHostAccountLaunchEnv(
       HostAccountLaunchEnvParams.parse({
-        wslDistro: 'Ubuntu',
         claude: {},
         terminal: { CODEX_HOME: ACCOUNT_ENV.CODEX_HOME }
       })

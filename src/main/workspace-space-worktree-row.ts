@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import type { Repo } from '../shared/repo-types'
 import type { Worktree } from '../shared/worktree/types'
 import type {
@@ -11,15 +11,11 @@ import type { WorkspaceSpaceEntryScan } from '../shared/workspace-space-entry-tr
 import { getWorktreeExecutionHostId } from '../shared/execution-host'
 
 export function basenameWorkspaceFilesystemPath(pathValue: string): string {
-  return looksLikeWindowsPath(pathValue) ? win32.basename(pathValue) : posix.basename(pathValue)
+  return posix.basename(pathValue)
 }
 
 export function joinWorkspaceFilesystemPath(parent: string, child: string): string {
-  return looksLikeWindowsPath(parent) ? win32.join(parent, child) : posix.join(parent, child)
-}
-
-function looksLikeWindowsPath(pathValue: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(pathValue) || pathValue.startsWith('\\\\')
+  return posix.join(parent, child)
 }
 
 export function toWorkspaceSpaceItem(stats: WorkspaceSpaceEntryScan): WorkspaceSpaceItem {

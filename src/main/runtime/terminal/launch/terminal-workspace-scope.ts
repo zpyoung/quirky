@@ -13,7 +13,6 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host'
 import { resolveRuntimeBrowserNetworkExecutionHost } from '../../runtime-browser-network-execution-host'
-import { resolveLocalProjectRuntimeForWorktreeId } from '../../../local-project-runtime-resolution'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import {
   resolveWorktreeHostRouting,
@@ -75,14 +74,7 @@ export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWork
       runtimeId: this.getRuntimeId(),
       runtimeRevision: this.getStartedAt(),
       executionHostId,
-      ...(worktree
-        ? {
-            projectRuntime: resolveLocalProjectRuntimeForWorktreeId(
-              this.requireStore(),
-              worktree.id
-            )
-          }
-        : {}),
+      ...(worktree ? {} : {}),
       ...(parsedHost?.kind === 'ssh'
         ? { sshState: getRegisteredSshState(parsedHost.targetId) }
         : {})
@@ -247,7 +239,7 @@ export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWork
     ) {
       return worktreeId
     }
-    // Why: clients normalize Windows paths, but tab maps retain the host's original spelling.
+    // Why: clients normalize paths, but tab maps retain the host's original spelling.
     const knownIds = new Set([
       ...this.mobileSessionTabsByWorktree.keys(),
       ...Object.keys(this.getOwnWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree ?? {})

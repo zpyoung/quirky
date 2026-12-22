@@ -1,5 +1,5 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import type { IFilesystemProvider } from '../providers/filesystem-provider-contract'
 
 const LOOPS_EXCLUDE_LINE = '/.quirky/loops/'
@@ -22,7 +22,6 @@ export type LoopGitRunner = (
 export type LoopWorkspaceTarget = {
   kind: 'git' | 'folder'
   workspacePath: string
-  pathFlavor: 'posix' | 'win32'
   fs: LoopHostFilesystem
   runGit: LoopGitRunner | null
 }
@@ -65,17 +64,12 @@ export function createLocalLoopFilesystem(): LoopHostFilesystem {
   }
 }
 
-function pathFor(target: Pick<LoopWorkspaceTarget, 'pathFlavor'>): typeof posix {
-  return target.pathFlavor === 'win32' ? win32 : posix
-}
-
 /** Resolves a path git printed, which is relative to the workspace unless git made it absolute. */
 export function resolveGitReportedPath(
-  target: Pick<LoopWorkspaceTarget, 'pathFlavor' | 'workspacePath'>,
+  target: Pick<LoopWorkspaceTarget, 'workspacePath'>,
   reported: string
 ): string {
-  const flavor = pathFor(target)
-  return flavor.isAbsolute(reported) ? reported : flavor.join(target.workspacePath, reported)
+  return posix.isAbsolute(reported) ? reported : posix.join(target.workspacePath, reported)
 }
 
 function assertSafeSlug(slug: string): void {
@@ -86,15 +80,15 @@ function assertSafeSlug(slug: string): void {
 
 function loopDirectory(target: LoopWorkspaceTarget, slug: string): string {
   assertSafeSlug(slug)
-  return pathFor(target).join(target.workspacePath, '.quirky', 'loops', slug)
+  return posix.join(target.workspacePath, '.quirky', 'loops', slug)
 }
 
 export function loopNotesPath(target: LoopWorkspaceTarget, slug: string): string {
-  return pathFor(target).join(loopDirectory(target, slug), 'notes.md')
+  return posix.join(loopDirectory(target, slug), 'notes.md')
 }
 
 export function loopLogPath(target: LoopWorkspaceTarget, slug: string): string {
-  return pathFor(target).join(loopDirectory(target, slug), 'log.md')
+  return posix.join(loopDirectory(target, slug), 'log.md')
 }
 
 // A stat failure means "absent"; a read failure on a file that exists must surface so a
@@ -123,7 +117,7 @@ async function excludeLoopsDirectory(
     return
   }
   const prefix = existing === null || existing === '' || existing.endsWith('\n') ? '' : '\n'
-  await target.fs.createDir(pathFor(target).dirname(excludePath))
+  await target.fs.createDir(posix.dirname(excludePath))
   await target.fs.writeFile(excludePath, `${existing ?? ''}${prefix}${LOOPS_EXCLUDE_LINE}\n`)
 }
 

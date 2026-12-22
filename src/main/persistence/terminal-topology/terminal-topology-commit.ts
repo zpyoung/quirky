@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type {
   TerminalLeafMoveRequest,
@@ -32,7 +32,6 @@ import type { SessionHostPartitionOperations } from '../loading-store/session-ho
 import { planTerminalLeafMove, writeMovedLeafProfileRecords } from './terminal-leaf-move'
 import { writeRestorable } from './restorable-write'
 import { assignWorkspaceSessionPartition } from './terminal-topology-membership'
-import { keepWslMoveFrozenSessionsForStore } from '../moving-wsl-projects/wsl-move-session-freeze'
 import { resolveWindowPaneDetach, type WindowPaneDetachCommand } from './window-pane-detach'
 import {
   fencedIfLayoutOwner,
@@ -220,17 +219,6 @@ export function topologyCommitContext({
   }
 }
 
-// A paused WSL move keeps its local rows as the quiesce left them.
-export function keepFrozen(
-  hostId: ExecutionHostId,
-  session: WorkspaceSessionState,
-  context: TerminalTopologyCommitContext
-): WorkspaceSessionState {
-  return hostId === LOCAL_EXECUTION_HOST_ID
-    ? keepWslMoveFrozenSessionsForStore(session, context.getSession(hostId))
-    : session
-}
-
 function commitLeafMove(
   request: TerminalLeafMoveRequest,
   context: TerminalTopologyCommitContext
@@ -247,7 +235,7 @@ function commitLeafMove(
     writeRestorable(
       () => context.getSession(hostId),
       (value) => context.markDirty(assignWorkspaceSessionPartition(state, hostId, value)),
-      keepFrozen(hostId, session, context)
+      session
     )
   )
   restores.push(...writeMovedLeafProfileRecords(request, context))
@@ -317,7 +305,7 @@ function commitLayoutCommand(
     writeRestorable(
       () => context.getSession(hostId),
       (value) => context.markDirty(assignWorkspaceSessionPartition(context.state, hostId, value)),
-      keepFrozen(hostId, change.session!, context)
+      change.session!
     )
   )
   return { value: routed, rollback: () => restores.forEach((restore) => restore()) }
@@ -334,7 +322,7 @@ function commitPaneChange<T>(
   const restore = writeRestorable(
     () => context.getSession(hostId),
     (value) => context.markDirty(assignWorkspaceSessionPartition(context.state, hostId, value)),
-    keepFrozen(hostId, change.session, context)
+    change.session
   )
   return { value: change.value, rollback: restore }
 }

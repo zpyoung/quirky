@@ -7,9 +7,7 @@ const launchSettings = new Set([
   'agentDefaultArgs',
   'agentDefaultEnv',
   'nativeChatInheritShellEnvironment',
-  'nativeChatShellEnvironmentVariables',
-  'terminalWindowsShell',
-  'terminalWindowsPowerShellImplementation'
+  'nativeChatShellEnvironmentVariables'
 ])
 
 export function retireAtRestCommandSettings(keys: Iterable<string>): void {

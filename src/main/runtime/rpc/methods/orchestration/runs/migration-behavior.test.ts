@@ -173,9 +173,9 @@ describe('orchestration migration behavior', () => {
     })
     const task = db.createTask({ spec: 'remote work', runId: run.id })
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockReturnValue({
-      environmentId: 'environment_windows',
-      name: 'windows',
-      peerFingerprint: 'windows_peer'
+      environmentId: 'environment_linux',
+      name: 'linux',
+      peerFingerprint: 'linux_peer'
     })
     vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
       capabilities: [ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY]
@@ -186,9 +186,9 @@ describe('orchestration migration behavior', () => {
         params: {
           task: task.id,
           from: 'term_coord',
-          on: 'windows',
+          on: 'linux',
           worktree: 'new-top-level',
-          repo: 'id:windows-repo',
+          repo: 'id:linux-repo',
           name: 'remote-work',
           agent: 'codex'
         },
@@ -220,9 +220,9 @@ describe('orchestration migration behavior', () => {
     })
     const task = db.createTask({ spec: 'remote work', runId: run.id })
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockReturnValue({
-      environmentId: 'environment_windows',
-      name: 'windows',
-      peerFingerprint: 'windows_peer'
+      environmentId: 'environment_linux',
+      name: 'linux',
+      peerFingerprint: 'linux_peer'
     })
     vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
       capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY]
@@ -233,9 +233,9 @@ describe('orchestration migration behavior', () => {
         params: {
           task: task.id,
           from: 'term_coord',
-          on: 'windows',
+          on: 'linux',
           worktree: 'new-top-level',
-          repo: 'id:windows-repo',
+          repo: 'id:linux-repo',
           name: 'remote-work',
           agent: 'codex'
         },
@@ -269,9 +269,9 @@ describe('orchestration migration behavior', () => {
     const runtime = new QuirkyRuntimeService(null, undefined, {
       orchestrationEnvironmentTransport: {
         resolve: () => ({
-          environmentId: 'environment_windows',
-          name: 'windows',
-          peerFingerprint: 'windows_peer'
+          environmentId: 'environment_linux',
+          name: 'linux',
+          peerFingerprint: 'linux_peer'
         }),
         call: async (_selector, method, params) => {
           calls.push({ method, params })
@@ -308,9 +308,9 @@ describe('orchestration migration behavior', () => {
       params: {
         task: task.id,
         from: 'term_coord',
-        on: 'windows',
+        on: 'linux',
         worktree: 'new-top-level',
-        repo: 'id:windows-repo',
+        repo: 'id:linux-repo',
         name: 'remote-work',
         agent: 'codex'
       },

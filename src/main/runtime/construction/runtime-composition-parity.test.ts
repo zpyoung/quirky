@@ -51,7 +51,7 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
   {
     wiring: 'ctor:prepareClaudeAuth',
     missingOn: 'quirkyd',
-    reason: 'quirkyd passes it to registerHeadlessPtyRuntime instead, and only off WSL.'
+    reason: 'quirkyd passes it to registerHeadlessPtyRuntime instead.'
   },
   {
     wiring: 'ctor:onPtyStopped',

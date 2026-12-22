@@ -65,19 +65,6 @@ describe('resolveReleaseApiToken', () => {
     await expect(resolveReleaseApiToken(T0)).resolves.toBeNull()
   })
 
-  it('caches the successful WSL scope alongside the token', async () => {
-    ghExecMock.mockResolvedValue({
-      stdout: 'gho_wsl\n',
-      stderr: '',
-      rateLimitScope: 'wsl:ubuntu:github.com'
-    })
-
-    const expected = { token: 'gho_wsl', rateLimitScope: 'wsl:ubuntu:github.com' }
-    await expect(resolveReleaseApiToken(T0)).resolves.toEqual(expected)
-    await expect(resolveReleaseApiToken(T0 + TTL_MS - 1)).resolves.toEqual(expected)
-    expect(ghExecMock).toHaveBeenCalledTimes(1)
-  })
-
   it('shares one in-flight read between concurrent callers', async () => {
     let finish: (value: { stdout: string; stderr: string }) => void = () => {}
     ghExecMock.mockReturnValue(

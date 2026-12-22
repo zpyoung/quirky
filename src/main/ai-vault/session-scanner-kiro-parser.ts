@@ -1,6 +1,5 @@
+import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { wslGatedReadFile } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import { kiroTranscriptPathForMetadata } from '../../shared/ai-vault-session-log-resource'
 import type { ExecutionHostId } from '../../shared/execution-host'
@@ -135,11 +134,7 @@ export async function parseKiroSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  const accumulator = createKiroAccumulator(
-    file,
-    await wslGatedReadFile(file.path, 'utf-8', 'scan'),
-    messages
-  )
+  const accumulator = createKiroAccumulator(file, await readFile(file.path, 'utf-8'), messages)
   if (!accumulator) {
     return null
   }
@@ -156,8 +151,8 @@ export async function parseKiroSessionFile(
     }
   } catch (error) {
     // The metadata is written before the first turn; a missing transcript is a valid
-    // empty session, while a WSL gate refusal must stay visible.
-    if (error instanceof WslTranscriptFsError || !isMissingPathError(error)) {
+    // empty session, while any other read failure must stay visible.
+    if (!isMissingPathError(error)) {
       throw error
     }
   }

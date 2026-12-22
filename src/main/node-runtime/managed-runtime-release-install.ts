@@ -235,8 +235,6 @@ async function verifyMembers(
   for (const member of pin.members) {
     const path = join(root, ...member.path.split('/'))
     await verifyFileSha256(path, member.sha256, `${label} ${member.path}`, signal)
-    if (process.platform !== 'win32') {
-      await chmod(path, 0o755)
-    }
+    await chmod(path, 0o755)
   }
 }

@@ -20,7 +20,7 @@ warmUpdaterModule()
 
 describe('updater SQLite downgrade protection', () => {
   beforeEach(() => resetUpdaterMocks())
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'refuses a JSON-only pinned build on %s before configuring its feed',
     async (platform) => {
       const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)

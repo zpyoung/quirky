@@ -71,29 +71,6 @@ describe('Antigravity AI Vault parser', () => {
     ])
   })
 
-  it('derives the conversation id from Windows paths and quotes the resume command', async () => {
-    const session = await parseAntigravitySessionContent(
-      file(
-        `C:\\Users\\Ada\\.gemini\\antigravity-cli\\brain\\${SESSION_ID}\\.system_generated\\logs\\transcript.jsonl`
-      ),
-      jsonLines([
-        {
-          source: 'USER',
-          type: 'REQUEST',
-          created_at: '2026-07-15T11:39:10Z',
-          content: 'Windows prompt'
-        }
-      ]),
-      'win32'
-    )
-
-    expect(session).toMatchObject({
-      sessionId: SESSION_ID,
-      title: 'Windows prompt',
-      resumeCommand: `agy --conversation "${SESSION_ID}"`
-    })
-  })
-
   it('rejects files outside the targeted Antigravity transcript layout', async () => {
     await expect(
       parseAntigravitySessionContent(

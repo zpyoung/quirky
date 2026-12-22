@@ -16,8 +16,8 @@ export function createAppMenuQuitItem(
   return {
     label:
       exitLabel ?? translateMain('menu.quitApp', `Quit ${macAppName}`, { appName: macAppName }),
-    // Same accelerator Electron gives role 'quit' (none on Windows).
-    ...(process.platform === 'win32' ? {} : { accelerator: 'CmdOrCtrl+Q' }),
+    // Same accelerator Electron gives role 'quit'.
+    accelerator: 'CmdOrCtrl+Q',
     click: () => onQuit()
   }
 }

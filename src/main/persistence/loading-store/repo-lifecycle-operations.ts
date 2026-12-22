@@ -1,4 +1,3 @@
-import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type { ProjectHostSetup, ProjectHostSetupUpdateArgs } from '../../../shared/project-types'
 import type { Repo } from '../../../shared/repo-types'
 import type { RepoHostTarget } from '../../../shared/repo-host-identity'
@@ -26,22 +25,13 @@ import {
 } from '../../local-worktree-scan-generation'
 
 import type { StoreRuntimeState } from './store-runtime-state'
+import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { WriteSchedulingOperations } from './write-scheduling'
 import { scheduleSave } from './write-scheduling'
 import { pruneDeregisteredRepoUiResidue } from './repo-lifecycle-ui-residue'
-import { isWslMoveProjectSessionFrozen } from '../moving-wsl-projects/wsl-move-scope-guard'
 import { dropQuirkydTerminalRestoreHintsForWorktrees } from '../migrating-quirkyd-catalog/quirkyd-terminal-restore-hint-store'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 
-// A paused WSL move keeps its local rows for a downgrade.
-function removeLocalRepoSession(
-  session: WorkspaceSessionState,
-  repoId: string
-): WorkspaceSessionState {
-  return isWslMoveProjectSessionFrozen({ repoId })
-    ? session
-    : removeRepoFromWorkspaceSession(session, repoId)
-}
 type RepoLifecycleOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'gitUsernameCache'
@@ -56,6 +46,17 @@ const repoLifecycleOperationsContext = Symbol('RepoLifecycleOperations')
 type RepoLifecycleOperationsContext = {
   runtime: RepoLifecycleOperationsRuntime
   scheduling: WriteSchedulingOperations
+}
+
+function removeRepoFromEverySession(
+  state: Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'>,
+  repoId: string
+): void {
+  state.workspaceSession = removeRepoFromWorkspaceSession(state.workspaceSession, repoId)
+  state.workspaceSessionsByHostId = removeRepoFromHostWorkspaceSessions(
+    state.workspaceSessionsByHostId,
+    repoId
+  )
 }
 
 export class RepoLifecycleOperations {
@@ -105,15 +106,7 @@ export class RepoLifecycleOperations {
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
     pruneWorktreeStateForRepo(this, id, idStillPresent || pairedHost ? hostId : null)
     if (!idStillPresent && !pairedHost) {
-      this[repoLifecycleOperationsContext].runtime.state.workspaceSession = removeLocalRepoSession(
-        this[repoLifecycleOperationsContext].runtime.state.workspaceSession,
-        id
-      )
-      this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId =
-        removeRepoFromHostWorkspaceSessions(
-          this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId,
-          id
-        )
+      removeRepoFromEverySession(this[repoLifecycleOperationsContext].runtime.state, id)
     } else if (pairedHost) {
       const session =
         this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId?.[hostId]
@@ -143,11 +136,7 @@ export class RepoLifecycleOperations {
       retireLocalWorktreeScanGeneration(repoId)
       dropRepoRestoreHints(this, repoId)
       pruneWorktreeStateForRepo(this, repoId, null)
-      state.workspaceSession = removeLocalRepoSession(state.workspaceSession, repoId)
-      state.workspaceSessionsByHostId = removeRepoFromHostWorkspaceSessions(
-        state.workspaceSessionsByHostId,
-        repoId
-      )
+      removeRepoFromEverySession(state, repoId)
     }
     pruneDeregisteredRepoUiResidue(state.ui, orphanRepoIds)
     return [...orphanRepoIds]

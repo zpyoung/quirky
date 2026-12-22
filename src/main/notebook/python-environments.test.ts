@@ -25,26 +25,19 @@ describe('findWorkspaceInterpreters', () => {
       join('/repo/analysis/.conda/bin/python'),
       join('/.venv/bin/python')
     )
-    expect(
-      findWorkspaceInterpreters('/repo/analysis/week1/nb.ipynb', '/repo', 'darwin', exists)
-    ).toEqual([join('/repo/analysis/.conda/bin/python'), join('/repo/.venv/bin/python')])
+    expect(findWorkspaceInterpreters('/repo/analysis/week1/nb.ipynb', '/repo', exists)).toEqual([
+      join('/repo/analysis/.conda/bin/python'),
+      join('/repo/.venv/bin/python')
+    ])
   })
 
   it('only looks beside the notebook when it is outside the workspace or there is none', () => {
     const exists = existing(join('/elsewhere/.venv/bin/python'), join('/.venv/bin/python'))
-    expect(findWorkspaceInterpreters('/elsewhere/nb.ipynb', '/repo', 'linux', exists)).toEqual([
+    expect(findWorkspaceInterpreters('/elsewhere/nb.ipynb', '/repo', exists)).toEqual([
       join('/elsewhere/.venv/bin/python')
     ])
-    expect(findWorkspaceInterpreters('/elsewhere/nb.ipynb', null, 'linux', exists)).toEqual([
+    expect(findWorkspaceInterpreters('/elsewhere/nb.ipynb', null, exists)).toEqual([
       join('/elsewhere/.venv/bin/python')
-    ])
-  })
-
-  it('uses Scripts\\\\python.exe for venvs and the env root for conda on Windows', () => {
-    const exists = existing(join('/repo/.venv/Scripts/python.exe'), join('/repo/.conda/python.exe'))
-    expect(findWorkspaceInterpreters('/repo/nb.ipynb', '/repo', 'win32', exists)).toEqual([
-      join('/repo/.venv/Scripts/python.exe'),
-      join('/repo/.conda/python.exe')
     ])
   })
 })
@@ -52,10 +45,10 @@ describe('findWorkspaceInterpreters', () => {
 it('stays inside the workspace root by whole segments, not by a ".." name prefix', () => {
   const parent = resolve('/quirky-notebook-fixture')
   const root = join(parent, 'demo')
-  const rootPython = join(root, '.venv', ...venvInterpreterSegments(false))
-  const parentPython = join(parent, '.venv', ...venvInterpreterSegments(false))
+  const rootPython = join(root, '.venv', ...venvInterpreterSegments())
+  const parentPython = join(parent, '.venv', ...venvInterpreterSegments())
   const find = (notebook: string, workspaceRoot = root): string[] =>
-    findWorkspaceInterpreters(notebook, workspaceRoot, 'darwin', existing(rootPython, parentPython))
+    findWorkspaceInterpreters(notebook, workspaceRoot, existing(rootPython, parentPython))
 
   expect(find(join(root, '..notes', 'book.ipynb'))).toEqual([rootPython])
   expect(find(`${root}/../other/book.ipynb`)).toEqual([])
@@ -64,11 +57,8 @@ it('stays inside the workspace root by whole segments, not by a ".." name prefix
 
 describe('listPythonEnvironments', () => {
   let root = ''
-  const windows = process.platform === 'win32'
-  const venvPython = (): string =>
-    join(root, '.venv', ...(windows ? ['Scripts', 'python.exe'] : ['bin', 'python']))
-  const condaPython = (): string =>
-    join(root, 'nb', '.conda', ...(windows ? ['python.exe'] : ['bin', 'python']))
+  const venvPython = (): string => join(root, '.venv', 'bin', 'python')
+  const condaPython = (): string => join(root, 'nb', '.conda', 'bin', 'python')
   const programs = (): string[] => runProcessMock.mock.calls.map(([spec]) => spec.program)
 
   beforeEach(() => {
@@ -197,8 +187,7 @@ describe('installIpykernel', () => {
 
 describe('createNotebookVenv', () => {
   beforeEach(() => runProcessMock.mockReset())
-  const interpreterIn = (venv: string): string =>
-    process.platform === 'win32' ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python')
+  const interpreterIn = (venv: string): string => join(venv, 'bin', 'python')
   const ok = (stdout = '') => ({ code: 0, stdout, stderr: '' })
 
   it('creates .venv in the parent, installs ipykernel into it, and describes it', async () => {

@@ -1,15 +1,10 @@
+import { stat } from 'node:fs/promises'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat-agent-support'
 import { readOpenCodeNativeChatTranscriptFull } from './transcript-opencode'
 import type { AgentType } from '../../shared/native-chat-types'
 import { InFlightPromiseDedupe, stableInFlightKey } from '../../shared/in-flight-promise-dedupe'
 import { resolveSessionFilePath } from './session-file-resolver'
 import { readNativeChatTranscript, type ReadTranscriptResult } from './transcript-reader'
-import { wslGatedStat } from './wsl-transcript-fs-access'
-import {
-  isWslTranscriptFsRefusalMessage,
-  WslTranscriptFsError,
-  wslTranscriptFsRefusal
-} from './wsl-transcript-fs-error'
 
 // Why: both the desktop IPC handler and the runtime RPC handler read the same
 // host-filesystem transcript, so a single process-global cache keyed by the
@@ -83,14 +78,9 @@ function cacheKey(agent: AgentType, filePath: string): string {
 
 async function fileStat(filePath: string): Promise<{ mtimeMs: number; bytes: number }> {
   try {
-    const stats = await wslGatedStat(filePath, 'exact')
+    const stats = await stat(filePath)
     return { mtimeMs: stats.mtimeMs, bytes: stats.size }
-  } catch (err) {
-    // Why: swallowing a gate refusal into an unknown mtime falls through to a
-    // full read that burns a second deadline. Let the caller report it instead.
-    if (err instanceof WslTranscriptFsError) {
-      throw err
-    }
+  } catch {
     return { mtimeMs: Number.NaN, bytes: 0 }
   }
 }
@@ -115,14 +105,7 @@ export async function readNativeChatTranscriptCached(
     )
   }
   const epoch = cacheEpoch
-  let filePath: string | null
-  try {
-    filePath = await resolveSessionFilePath(agent, sessionId, { transcriptPath })
-  } catch (err) {
-    // Why: gate refusal is transient unavailability — report it without caching
-    // or `notFound` so the next call re-resolves.
-    return { error: wslTranscriptFsRefusal(err).message }
-  }
+  const filePath = await resolveSessionFilePath(agent, sessionId, { transcriptPath })
   if (!filePath) {
     // Not cached (see below): a not-yet-flushed transcript should be re-checked
     // on the next call, not pinned as a settled miss (#8401).
@@ -130,25 +113,9 @@ export async function readNativeChatTranscriptCached(
   }
 
   const key = cacheKey(agent, filePath)
-  let cached = epoch === cacheEpoch ? cache.get(key) : undefined
-  let mtimeMs: number
-  let bytes: number
-  try {
-    ;({ mtimeMs, bytes } = await fileStat(filePath))
-  } catch (err) {
-    // Why: the refusal says the distro stalled, not that this parse went stale —
-    // a complete cached transcript beats a retry banner. With nothing cached the
-    // error stands, and no `notFound`, so the next call re-stats a woken distro.
-    cached = epoch === cacheEpoch ? (cache.get(key) ?? cached) : undefined
-    if (cached) {
-      // Bump recency so a session read through a stall survives eviction.
-      setCached(key, cached)
-      return cached.result
-    }
-    return { error: wslTranscriptFsRefusal(err).message }
-  }
+  const { mtimeMs, bytes } = await fileStat(filePath)
   // Another reader can populate the cache while this caller waits for stat.
-  cached = epoch === cacheEpoch ? cache.get(key) : undefined
+  const cached = epoch === cacheEpoch ? cache.get(key) : undefined
   if (cached && Number.isFinite(mtimeMs) && cached.mtimeMs === mtimeMs && cached.bytes === bytes) {
     // Bump recency so a frequently-read session survives eviction.
     setCached(key, cached)
@@ -175,9 +142,7 @@ export async function readNativeChatTranscriptCached(
 }
 
 function isRetryableReadError(result: ReadTranscriptResult): boolean {
-  return (
-    'error' in result && (result.notFound === true || isWslTranscriptFsRefusalMessage(result.error))
-  )
+  return 'error' in result && result.notFound === true
 }
 
 /** Test-only: drop the transcript parse cache between runs. */

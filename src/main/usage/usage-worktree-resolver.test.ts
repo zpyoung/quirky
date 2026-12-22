@@ -73,13 +73,6 @@ describe('createUsageWorktreeResolver', () => {
     expect(resolveWorktree('/workspace/repo-sibling')).toBeNull()
   })
 
-  it('does not treat a different Windows drive as contained', async () => {
-    const resolveWorktree = await createUsageWorktreeResolver([worktree('C:\\repo', 1)])
-
-    expect(resolveWorktree('C:\\repo\\packages\\app')?.worktreeId).toBe('repo-1::C:\\repo')
-    expect(resolveWorktree('D:\\other\\repo')).toBeNull()
-  })
-
   it('resolves nothing when no worktree is known', async () => {
     const resolveWorktree = await createUsageWorktreeResolver([])
     expect(resolveWorktree('/workspace/repo')).toBeNull()

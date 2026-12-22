@@ -185,7 +185,7 @@ export function browserTunnelAddressBlockReason(
   return null
 }
 
-/** For routes that egress from another machine (SSH/WSL), where this host's listeners do not apply. */
+/** For routes that egress from another machine (SSH), where this host's listeners do not apply. */
 export function browserTunnelRemoteTargetBlockReason(
   host: string
 ): BrowserTunnelDestinationBlockReason | null {

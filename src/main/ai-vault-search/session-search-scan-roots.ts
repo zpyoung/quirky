@@ -1,6 +1,5 @@
 import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
 import { AI_VAULT_AGENT_SOURCES } from '../ai-vault/session-scanner-agent-sources'
-import { normalizedWslHomeDirs } from '../ai-vault/session-scanner-roots'
 import { sessionCandidatesFromDiscoveries } from '../ai-vault/session-scanner-candidates'
 import { discoverAiVaultSessionSources } from '../ai-vault/session-scanner-source-discovery'
 import type {
@@ -76,10 +75,9 @@ export function sessionSearchRootListings(
   roots: SessionSearchScanRoots,
   discoveries: readonly SessionFileDiscovery[]
 ): SessionSearchRootListing[] {
-  const wslHomeDirs = normalizedWslHomeDirs(roots.wslHomeDirs)
   const counts = new Map<string, number>()
   for (const discovery of discoveries) {
-    const constituents = constituentRoots(roots, wslHomeDirs, discovery)
+    const constituents = constituentRoots(roots, discovery)
     for (const root of constituents) {
       counts.set(root, counts.get(root) ?? 0)
     }
@@ -95,10 +93,9 @@ export function sessionSearchRootListings(
 
 function constituentRoots(
   roots: SessionSearchScanRoots,
-  wslHomeDirs: readonly string[],
   discovery: SessionFileDiscovery
 ): string[] {
-  const declared = AI_VAULT_AGENT_SOURCES[discovery.agent]?.rootDirs(roots, wslHomeDirs) ?? []
+  const declared = AI_VAULT_AGENT_SOURCES[discovery.agent]?.rootDirs(roots) ?? []
   if (declared.includes(discovery.rootDir)) {
     return [discovery.rootDir]
   }
@@ -153,22 +150,10 @@ export function sameSessionSearchRoots(
 }
 
 function comparableRootFields(roots: SessionSearchScanRoots): string[] {
-  const { wslOpenCodeReaders, ...pathRoots } = roots
-  return Object.entries(pathRoots)
+  return Object.entries(roots)
     .filter(([, value]) => value !== undefined)
     .map(
       ([key, value]) => `${key}=${JSON.stringify(Array.isArray(value) ? [...value].sort() : value)}`
-    )
-    .concat(
-      (wslOpenCodeReaders ?? []).map(
-        (reader) =>
-          `wslOpenCodeReaders=${JSON.stringify([
-            reader.distro.toLowerCase(),
-            reader.executable,
-            reader.readerPath,
-            reader.error
-          ])}`
-      )
     )
     .sort()
 }

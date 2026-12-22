@@ -26,7 +26,6 @@ type RuntimeSenderNameDeps = {
         launchAgent?: AgentType | null
         foregroundAgent?: AgentType | null
         connectionId?: string | null
-        wslDistro?: string | null
         launchToken?: string | null
       }
     | undefined
@@ -113,7 +112,7 @@ export class RuntimeOrchestrationSenderNames {
             (row) =>
               row.paneKey === paneKey &&
               (!row.worktreeId || row.worktreeId === record.worktreeId) &&
-              terminalHostConnectionMatches(row.connectionId, pty?.connectionId, pty?.wslDistro) &&
+              terminalHostConnectionMatches(row.connectionId, pty?.connectionId) &&
               (!pty?.launchToken || row.launchToken === pty.launchToken)
           )
           .sort((left, right) => right.receivedAt - left.receivedAt)[0]

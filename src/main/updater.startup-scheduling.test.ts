@@ -224,18 +224,4 @@ describe('updater', () => {
       expect(autoUpdaterMock.checkForUpdates.mock.calls.length).toBeGreaterThanOrEqual(2)
     })
   })
-
-  // Why: a no-op verifyUpdateCodeSignature override would silently accept every installer; keep electron-updater's Authenticode check (issue #631 resolved).
-  it('does not disable Windows Authenticode verification on win32', async () => {
-    vi.stubGlobal('process', { ...process, platform: 'win32' })
-
-    const { setupAutoUpdater } = await loadUpdaterModule()
-
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    setupAutoUpdater(mainWindow as never)
-
-    expect((autoUpdaterMock as Record<string, unknown>).verifyUpdateCodeSignature).toBeUndefined()
-  })
 })

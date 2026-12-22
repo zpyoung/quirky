@@ -17,11 +17,9 @@ import { bindShellProbeLifetime } from './shell-probe-lifetime'
 // loaded machine, so a cold start under load silently fell back to the seeded
 // PATH. Mirrors the budget mature GUI editors settled on for the same probe.
 //
-// The tail this lengthens is not uniform. On posix the probe is fire-and-forget
-// (index.ts) and only agent detection awaits it. On packaged Windows it also
-// gates terminal runtime services and every non-WSL git command, so the extra
-// 5s binds there — but only for a profile that already blew the old budget, and
-// those users were otherwise stuck with a wrong PATH for the whole session.
+// The probe is fire-and-forget (index.ts), so the tail this lengthens binds only
+// for a profile that already blew the old budget, and those users were otherwise
+// stuck with a wrong PATH for the whole session.
 const SPAWN_TIMEOUT_MS = 10_000
 
 // ANSI escape sequences can leak into the captured output when the user's rc
@@ -53,16 +51,12 @@ let probeQueue = Promise.resolve()
 // Snapshot PATH here instead: module init runs while the import graph is
 // evaluated, strictly before any statement in main's body, so it cannot observe the
 // seeds — and unlike an explicit hand-off from the seeding site, there is no call
-// ordering left for a later refactor to break. Windows keys it `Path`, and a Git Bash
-// user whose nvm uses the POSIX ~/.nvm/versions/node layout is seeded there too, so
-// capture the key alongside the value.
-const LAUNCH_PATH_KEY =
-  process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
-const LAUNCH_PATH = process.env[LAUNCH_PATH_KEY] ?? null
+// ordering left for a later refactor to break.
+const LAUNCH_PATH = process.env.PATH ?? null
 // Why: rc files that exec into a multiplexer or start a heavy prompt can outrun the
 // probe budget. This lets them detect the probe and take a fast path.
-export const PROBE_MARKER_ENV_VAR = 'QUIRKY_SHELL_PATH_PROBE'
-let launchPathOverride: { key: string; value: string } | null = null
+const PROBE_MARKER_ENV_VAR = 'QUIRKY_SHELL_PATH_PROBE'
+let launchPathOverride: string | null = null
 
 /** @internal - tests need a clean hydration cache between cases. */
 export function _resetHydrateShellPathCache(): void {
@@ -104,55 +98,34 @@ function parseCapturedPath(stdout: string, pathDelimiter: string = delimiter): s
 }
 
 /** @internal - tests need a launch PATH the runner's own environment cannot supply. */
-export function _setLaunchPathForTests(value: string, key = 'PATH'): void {
-  launchPathOverride = { key, value }
-}
-
-function isLaunchPathKey(name: string, key: string): boolean {
-  return process.platform === 'win32' ? name.toLowerCase() === key.toLowerCase() : name === key
-}
-
-function applyLaunchPath(env: NodeJS.ProcessEnv, key: string, value: string | null): void {
-  if (value === null) {
-    return
-  }
-  // Why: Windows resolves env names case-insensitively even though a spread is
-  // a plain object, so never leave both the captured key and another casing.
-  for (const name of Object.keys(env)) {
-    if (name !== key && isLaunchPathKey(name, key)) {
-      delete env[name]
-    }
-  }
-  env[key] = value
+export function _setLaunchPathForTests(value: string): void {
+  launchPathOverride = value
 }
 
 function shellProbeEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, [PROBE_MARKER_ENV_VAR]: '1' }
-  const key = launchPathOverride?.key ?? LAUNCH_PATH_KEY
-  const value = launchPathOverride?.value ?? LAUNCH_PATH
-  applyLaunchPath(env, key, value)
+  const value = launchPathOverride ?? LAUNCH_PATH
+  if (value !== null) {
+    env.PATH = value
+  }
   return env
 }
 
 /** Run a synchronous launcher without passing Quirky's seeded PATH to its child. */
 export function runWithLaunchPath<T>(action: () => T): T {
-  const key = launchPathOverride?.key ?? LAUNCH_PATH_KEY
-  const value = launchPathOverride?.value ?? LAUNCH_PATH
+  const value = launchPathOverride ?? LAUNCH_PATH
   if (value === null) {
     return action()
   }
-  const previous = Object.entries(process.env).filter(([name]) => isLaunchPathKey(name, key))
-  applyLaunchPath(process.env, key, value)
+  const previous = process.env.PATH
+  process.env.PATH = value
   try {
     return action()
   } finally {
-    for (const name of Object.keys(process.env)) {
-      if (isLaunchPathKey(name, key)) {
-        delete process.env[name]
-      }
-    }
-    for (const [name, previousValue] of previous) {
-      process.env[name] = previousValue
+    if (previous === undefined) {
+      delete process.env.PATH
+    } else {
+      process.env.PATH = previous
     }
   }
 }
@@ -180,7 +153,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
         detached: probe.detached
       })
     } catch {
-      // Why: a synchronous throw (EPERM from a Store pwsh.exe) must reach the fallback shell.
+      // Why: a synchronous spawn throw must reach the fallback shell.
       resolve({ segments: [], ok: false, failureReason: 'spawn_error' })
       return
     }

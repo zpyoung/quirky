@@ -188,9 +188,7 @@ async function sendToReusableSession(
       handle: session.handle,
       agent: automation.agentId,
       freshLaunch: false,
-      text,
-      // As a worker brief does: a Windows host cannot find the agent in front, only a shell.
-      unprovableHost: 'write-unless-shell'
+      text
     }))
   ) {
     return null

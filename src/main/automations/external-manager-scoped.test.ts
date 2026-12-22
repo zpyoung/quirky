@@ -118,7 +118,7 @@ describe('scoped external automations', () => {
       join(fixtureHome, '.openclaw', 'cron', 'jobs.json')
     )
     expect(runProcessMock).toHaveBeenCalledExactlyOnceWith({
-      program: process.platform === 'win32' ? 'where' : 'which',
+      program: 'which',
       args: ['openclaw'],
       timeoutMs: 5_000
     })
@@ -155,7 +155,7 @@ describe('scoped external automations', () => {
     expect(entry.manager?.id).toBe('openclaw:local')
     expect(runProcessMock).toHaveBeenCalledTimes(1)
     expect(runProcessMock.mock.calls[0]?.[0]).toEqual({
-      program: process.platform === 'win32' ? 'where' : 'which',
+      program: 'which',
       args: ['openclaw'],
       timeoutMs: 5_000
     })

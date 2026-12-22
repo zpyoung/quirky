@@ -46,7 +46,7 @@ function session(path: string) {
   const parsed = parseDevinSessionContent(
     { path, mtimeMs: 100, sizeBytes: 1, modifiedAt: new Date(100).toISOString() },
     transcript('same'),
-    'win32'
+    'linux'
   )
   if (!parsed) {
     throw new Error('Devin fixture did not parse')
@@ -55,20 +55,19 @@ function session(path: string) {
 }
 
 it('keeps the newest export, prefers agent_logs on ties, and isolates execution hosts and installs', () => {
-  const older = session('C:/Users/ada/devin/transcripts/same.json')
-  const current = session('C:/Users/ada/devin/agent_logs/devin-same.json')
+  const older = session('/home/ada/devin/transcripts/same.json')
+  const current = session('/home/ada/devin/agent_logs/devin-same.json')
   const newer = { ...older, modifiedAt: '2026-09-20T00:00:00Z' }
   const remote = { ...current, executionHostId: 'ssh:other' as const }
-  const wsl = session('\\\\wsl$\\Ubuntu\\home\\ada\\devin\\agent_logs\\devin-same.json')
-  const otherInstall = session('C:/Users/other/devin/agent_logs/devin-same.json')
+  const otherInstall = session('/home/other/devin/agent_logs/devin-same.json')
   for (const rows of [
     [older, current],
     [current, older]
   ]) {
     expect(dedupeScannedSessions(rows)).toEqual([current])
   }
-  const rows = [older, current, remote, wsl, otherInstall, newer]
-  const expected = [remote, wsl, otherInstall, newer]
+  const rows = [older, current, remote, otherInstall, newer]
+  const expected = [remote, otherInstall, newer]
   expect(dedupeScannedSessions(rows)).toEqual(expected)
   const collection = new ScannedSessionCollection()
   for (const row of rows) {

@@ -1,6 +1,6 @@
 import { link, mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AiVaultScanProgress, AiVaultScanWork } from '../../shared/ai-vault-scan-progress'
 import {
@@ -11,8 +11,6 @@ import {
   startLocalAiVaultScanProgress
 } from './ai-vault-local-scan-progress'
 import * as parseCache from './session-scanner-parse-cache'
-import * as transcriptFs from '../native-chat/wsl-transcript-fs-access'
-import { AiVaultScanTally } from './ai-vault-scan-tally'
 import { aiVaultScanWork, trackAiVaultScanProgress } from './ai-vault-scan-progress'
 import { writeOpenCodeSqliteDatabase } from './session-scanner-opencode-sqlite-fixture'
 import { scanAiVaultSessions } from './session-scanner'
@@ -217,139 +215,7 @@ describe('Session History scan progress, scanner child to window', () => {
     })
     client.dispose()
   })
-
-  it('counts inode aliases within a namespace but keeps distinct WSL distros', () => {
-    const tally = new AiVaultScanTally()
-    for (const path of [
-      '\\\\wsl$\\Ubuntu\\home\\a\\one.jsonl',
-      '\\\\wsl.localhost\\ubuntu\\home\\a\\alias.jsonl',
-      '\\\\wsl$\\Debian\\home\\a\\other.jsonl',
-      'C:\\Users\\a\\native.jsonl'
-    ]) {
-      tally.addFile('codex', { path, dev: 1, ino: 100 })
-    }
-    expect(tally.snapshot().agents).toMatchObject([{ agent: 'codex', files: 3 }])
-  })
 })
-
-it.each(['cutoff', 'bucket', 'filtered'] as const)(
-  'freezes %s work without changing cold/warm execution',
-  async (flow) => {
-    tempRoot = await mkdtemp(join(tmpdir(), 'quirky-scan-frozen-'))
-    const roots = isolatedScanRoots(tempRoot)
-    for (let index = 0; index < (flow === 'filtered' ? 27 : 6); index++) {
-      const timestamp = new Date(Date.UTC(2026, 9, 19) - index * 60_000).toISOString()
-      const cwd =
-        index >= 3 && (flow === 'bucket' || (index - 3) % 8 === 0) ? '/repo' : '/elsewhere'
-      const path =
-        flow === 'filtered'
-          ? join(roots.codexSessionsDir, `rollout-${index}.jsonl`)
-          : join(
-              roots.claudeProjectsDir,
-              cwd === '/repo' ? '-repo' : '-elsewhere',
-              `${index}.jsonl`
-            )
-      await writeJsonlFile(
-        path,
-        flow === 'filtered'
-          ? [
-              { timestamp, type: 'session_meta', payload: { id: `fixture-${index}`, cwd } },
-              {
-                timestamp,
-                type: 'event_msg',
-                payload: { type: 'user_message', message: `Generated ${index}` }
-              }
-            ]
-          : [
-              {
-                type: 'user',
-                sessionId: `fixture-${index}`,
-                timestamp,
-                cwd,
-                message: { role: 'user', content: `Generated ${index}` }
-              }
-            ]
-      )
-      await utimes(path, Date.parse(timestamp) / 1000, Date.parse(timestamp) / 1000)
-    }
-    const listed = vi.spyOn(parseCache, 'parseListedSessionFile')
-    const walked = vi.spyOn(parseCache, 'parseAgentSessionFileCached')
-    const stats = vi.spyOn(parseCache, 'createSessionParseStats')
-    const opened = vi.spyOn(transcriptFs, 'openTranscriptReadStream')
-    const ids =
-      flow === 'cutoff'
-        ? [0, 1, 2]
-        : flow === 'filtered'
-          ? [0, 1, 2, 3, 11, 19]
-          : [0, 1, 2, 3, 4, 5]
-    for (const warm of [false, true]) {
-      const reports: AiVaultScanWork[] = []
-      const signal = new AbortController().signal
-      let now = 0
-      const stop = trackAiVaultScanProgress(
-        signal,
-        (work) => reports.push(work),
-        () => (now += 1000)
-      )
-      try {
-        const result = await scanAiVaultSessions({
-          ...roots,
-          platform: 'darwin',
-          limit: 3,
-          limitPerAgent: 50,
-          signal,
-          ...(flow === 'cutoff' ? {} : { scopePaths: ['/repo'] })
-        })
-        expect(result.issues).toEqual([])
-        expect(result.sessions.map((row) => row.sessionId)).toEqual(
-          ids.map((id) => `fixture-${id}`)
-        )
-        const attempts = [...listed.mock.calls, ...walked.mock.calls].map(
-          ([candidate]) => candidate.file.path
-        )
-        expect(
-          attempts.map((path) =>
-            Number(basename(path).replace('rollout-', '').replace('.jsonl', ''))
-          )
-        ).toEqual(ids)
-        // Captured from the same generated corpus before the change; representatives move earlier.
-        expect(opened.mock.calls).toHaveLength(warm ? 0 : flow === 'bucket' ? 7 : ids.length)
-        expect(stats.mock.results.at(-1)?.value).toEqual({
-          reused: warm ? ids.length : 0,
-          incremental: 0,
-          fullParses: warm ? 0 : ids.length,
-          earlyStopped: 0,
-          bytesRead: warm ? 0 : flow === 'filtered' ? 1363 : flow === 'bucket' ? 873 : 444
-        })
-        const reading = reports.filter((work) => work.stage === 'reading')
-        const total = flow === 'filtered' ? 27 : 6
-        let settled = 0
-        for (const work of reading) {
-          expect(work.read.total).toBe(total)
-          expect(work.read.done + (work.read.skipped ?? 0)).toBeGreaterThanOrEqual(settled)
-          settled = work.read.done + (work.read.skipped ?? 0)
-          expect(work.agents.reduce((sum, agent) => sum + (agent.read?.total ?? 0), 0)).toBe(total)
-          expect(work.agents.reduce((sum, agent) => sum + (agent.read?.done ?? 0), 0)).toBe(
-            work.read.done
-          )
-          expect(work.agents.reduce((sum, agent) => sum + (agent.read?.skipped ?? 0), 0)).toBe(
-            work.read.skipped
-          )
-        }
-        expect(aiVaultScanWork(signal)?.read).toEqual({
-          done: ids.length,
-          total,
-          skipped: total - ids.length
-        })
-      } finally {
-        stop()
-      }
-      listed.mockClear()
-      walked.mockClear()
-      opened.mockClear()
-    }
-  }
-)
 
 it.each([false, true])(
   'counts repeated global visits and database sessions once (scoped=%s)',

@@ -58,7 +58,7 @@ describe('a structured worker seeds the dispatch launch preferences', () => {
 
 describe('the create the seed options land in', () => {
   const settingsResolved = {
-    location: { executionHostId: 'local', wslDistro: null, workspaceId: 'repo::wt' },
+    location: { executionHostId: 'local', workspaceId: 'repo::wt' },
     provider: 'codex',
     agent: 'codex',
     accountHome: { variable: 'CODEX_HOME', path: '/host/.codex' },

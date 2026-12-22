@@ -13,7 +13,6 @@ import {
 } from '../../../../orchestration/worker-output-cursor'
 import { redactWorkerTerminalView } from '../../../../orchestration/worker-terminal-redaction'
 import { readWorkerTranscript } from '../../../../orchestration/worker-transcript-read'
-import { isWslHookRelayConnectionId } from '../../../../../../shared/wsl-hook-relay-contract'
 
 export async function readExactWorkerOutput(args: {
   runtime: QuirkyRuntimeService
@@ -43,12 +42,8 @@ export async function readExactWorkerOutput(args: {
     }
     return fallbackOrThrow(args, 'session_not_reported')
   }
-  const isWslSession = isWslHookRelayConnectionId(session.connectionId)
-  if (isWslSession && !session.wslDistro) {
-    return fallbackOrThrow(args, 'remote_capability_unavailable')
-  }
   // Why: this process serves no SSH filesystem, so an SSH worker's transcript is unreachable.
-  if (session.connectionId && !isWslSession) {
+  if (session.connectionId) {
     return fallbackOrThrow(args, 'remote_capability_unavailable')
   }
   if (cursor?.source === 'transcript' && !cursor.boundaryCheckpoint) {
@@ -58,7 +53,6 @@ export async function readExactWorkerOutput(args: {
     agent: session.agent,
     sessionId: session.providerSession.id,
     transcriptPath: session.providerSession.transcriptPath,
-    wslDistro: session.wslDistro,
     offset: cursor?.source === 'transcript' ? cursor.position : undefined,
     expectedBoundaryCheckpoint:
       cursor?.source === 'transcript' ? (cursor.boundaryCheckpoint ?? undefined) : undefined,
@@ -97,8 +91,7 @@ export async function readExactWorkerOutput(args: {
     sessionAfterRead.providerSession.key !== session.providerSession.key ||
     sessionAfterRead.providerSession.id !== session.providerSession.id ||
     sessionAfterRead.providerSession.transcriptPath !== session.providerSession.transcriptPath ||
-    sessionAfterRead.connectionId !== session.connectionId ||
-    sessionAfterRead.wslDistro !== session.wslDistro
+    sessionAfterRead.connectionId !== session.connectionId
   ) {
     throw sourceChanged()
   }

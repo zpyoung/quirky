@@ -20,7 +20,7 @@ describe('worker-start prompt budget', () => {
       workerHandle: 'term_worker'
     })
 
-    expect(getTerminalPasteIngestMs('win32', getTerminalInputByteLength(prompt))).toBeGreaterThan(
+    expect(getTerminalPasteIngestMs(getTerminalInputByteLength(prompt))).toBeGreaterThan(
       ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
     )
     await expect(isWorkerStartTaskSpecTooLarge(spec)).resolves.toBe(true)

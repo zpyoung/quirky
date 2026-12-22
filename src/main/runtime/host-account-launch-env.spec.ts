@@ -7,7 +7,6 @@ import { QuirkyRuntimeService } from './quirky-runtime'
 
 export function registerHostAccountLaunchEnvTests(): void {
   const LAUNCH_ENV = HostAccountLaunchEnvParams.parse({
-    wslDistro: 'Ubuntu',
     claude: {
       CLAUDE_CONFIG_DIR: '/home/u/.quirky/claude/a',
       QUIRKY_CLAUDE_INJECTED_CONFIG_DIR: '/home/u/.quirky/claude/a',

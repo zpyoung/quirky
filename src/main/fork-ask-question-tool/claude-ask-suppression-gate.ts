@@ -39,14 +39,14 @@ const CLAUDE_ASK_SUPPRESSION_FLAGS = [
 export type AskGateVersionProbe = (argv: readonly string[]) => Promise<string>
 
 type AskGateHostIdentity =
-  | { readonly kind: 'local'; readonly wslDistro?: string }
+  | { readonly kind: 'local' }
   | { readonly kind: 'ssh'; readonly sshProvider: object }
 
 /** Identifies the host a managed Claude launch will run on and how to probe its
  *  effective binary's version. `commandOverride` mirrors `settings.agentCmdOverrides.claude`
  *  verbatim (including its falsy-means-unset semantics); `probe` is supplied by the caller
  *  because only it has the host-specific machinery to actually run a command there
- *  (native spawn, a WSL wrapper, or an SSH channel). */
+ *  (native spawn or an SSH channel). */
 export type AskGateHostKey = AskGateHostIdentity & {
   readonly shell: AgentStartupShell
   readonly commandOverride?: string
@@ -64,7 +64,7 @@ type AskGateHostRecord = {
 
 /** Per-host verdict cache, modeled on CodexAppServerCapabilityCache: one resolved value per
  *  host, cached until cleared. A verdict for one host must never leak to another, so native
- *  hosts and WSL distros live in a string-keyed map (per git-capability-state.ts) while SSH
+ *  hosts live in a string-keyed map (per git-capability-state.ts) while SSH
  *  hosts live in a WeakMap keyed by the caller's own provider object identity. */
 export class ClaudeAskSuppressionGateCache {
   private readonly localRecords = new Map<string, AskGateHostRecord>()
@@ -79,7 +79,7 @@ export class ClaudeAskSuppressionGateCache {
       }
       return record
     }
-    const key = host.wslDistro === undefined ? 'local' : `wsl:${host.wslDistro}`
+    const key = 'local'
     let record = this.localRecords.get(key)
     if (!record) {
       record = {}
@@ -104,7 +104,7 @@ function buildProbeArgv(host: AskGateHostKey): readonly string[] | null {
   if (!host.commandOverride) {
     return ['claude', '--version']
   }
-  const tokenized = tokenizeStartupCommand(host.commandOverride, host.shell)
+  const tokenized = tokenizeStartupCommand(host.commandOverride)
   return tokenized.ok && tokenized.tokens.length > 0 ? [...tokenized.tokens, '--version'] : null
 }
 

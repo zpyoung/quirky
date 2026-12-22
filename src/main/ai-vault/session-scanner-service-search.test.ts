@@ -147,7 +147,7 @@ it('discovers a new root through the parent exchange on manual reconciliation', 
     ['freshroots'],
     id
   )
-  currentRoots = { ...harness.roots, wslHomeDirs: [lateHome] }
+  currentRoots = { ...harness.roots }
   await call({ type: 'request', operation: 'searchReconcile' })
   const response = await searchSessions('freshroots')
   expect(response.kind).toBe('results')

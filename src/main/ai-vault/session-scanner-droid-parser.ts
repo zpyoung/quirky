@@ -1,4 +1,4 @@
-import { openTranscriptReadStream } from '../native-chat/wsl-transcript-fs-access'
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import type { ExecutionHostId } from '../../shared/execution-host'
@@ -34,13 +34,13 @@ export async function parseDroidSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
+  const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' })
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {
     return await parseDroidSessionLines({ file, lines, platform, messages })
   } finally {
     // readline.close() leaves the underlying stream open; destroy it so a
-    // mid-parse throw cannot leak the gated transcript handle.
+    // mid-parse throw cannot leak the transcript handle.
     lines.close()
     input.destroy()
   }

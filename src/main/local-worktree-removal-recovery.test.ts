@@ -52,7 +52,6 @@ describe('recoverPartialLocalWorktreeRemoval', () => {
       force: false,
       canonicalWorktreePath: '/work/feature',
       repoPath: '/repo',
-      localWorktreeGitOptions: {},
       registeredWorktree,
       deleteBranch: true,
       closeWatcher: vi.fn().mockResolvedValue(undefined),

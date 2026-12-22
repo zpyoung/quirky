@@ -1,24 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   QuirkyRuntimeService,
-  addGitHubIssueCommentMock,
-  countGitHubWorkItemsMock,
-  createGitHubIssueMock,
   getGitHubPRCheckDetailsMock,
   getGitHubWorkItemByOwnerRepoMock,
   getGitHubWorkItemDetailsMock,
   getGitHubWorkItemMock,
   getIssueMock,
-  getRepoSlugMock,
-  getRepoUpstreamMock,
-  listGitHubAssignableUsersMock,
   listGitHubIssuesMock,
-  listGitHubLabelsMock,
-  listGitHubWorkItemsMock,
   removeGitHubPRReviewersMock,
-  requestGitHubPRReviewersMock,
-  setPlatform,
-  updateGitHubIssueMock
+  requestGitHubPRReviewersMock
 } from '../quirky-runtime-test-mocks.spec'
 import { TEST_REPO_ID, TEST_REPO_PATH, store } from '../quirky-runtime-test-fixtures.spec'
 
@@ -145,157 +135,6 @@ describe('QuirkyRuntimeService', () => {
       ['alex'],
       'ssh-1',
       prRepo
-    )
-  })
-
-  it('routes runtime GitHub repo identity helpers through the selected WSL project runtime', async () => {
-    setPlatform('win32')
-    const runtimeStore = {
-      ...store,
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore as never)
-    getRepoSlugMock.mockResolvedValueOnce({ owner: 'acme', repo: 'quirky' })
-    getRepoUpstreamMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
-
-    await expect(runtime.getRepoSlug('id:repo-1')).resolves.toEqual({
-      owner: 'acme',
-      repo: 'quirky'
-    })
-    await expect(runtime.getRepoUpstream('id:repo-1')).resolves.toEqual({
-      owner: 'stablyai',
-      repo: 'quirky'
-    })
-
-    const runtimeOptions = { localGitExecOptions: { wslDistro: 'Ubuntu' } }
-    expect(getRepoSlugMock).toHaveBeenCalledWith(TEST_REPO_PATH, null, runtimeOptions)
-    expect(getRepoUpstreamMock).toHaveBeenCalledWith(TEST_REPO_PATH, null, runtimeOptions)
-  })
-
-  it('routes runtime GitHub issue and work-item actions through the selected WSL project runtime', async () => {
-    setPlatform('win32')
-    const runtimeStore = {
-      ...store,
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore as never)
-    const localGitOptions = { wslDistro: 'Ubuntu' }
-    const issueFields = { labels: ['bug'], assignees: ['octo'] }
-    const issueUpdates = { body: 'Updated body' }
-    listGitHubWorkItemsMock.mockResolvedValueOnce({ items: [] })
-    countGitHubWorkItemsMock.mockResolvedValueOnce(0)
-    listGitHubIssuesMock.mockResolvedValueOnce({ items: [] })
-    getIssueMock.mockResolvedValueOnce(null)
-    createGitHubIssueMock.mockResolvedValueOnce({
-      ok: true,
-      number: 12,
-      url: 'https://github.com/acme/quirky/issues/12'
-    })
-    updateGitHubIssueMock.mockResolvedValueOnce({ ok: true })
-    addGitHubIssueCommentMock.mockResolvedValueOnce({ ok: true })
-    listGitHubLabelsMock.mockResolvedValueOnce([])
-    listGitHubAssignableUsersMock.mockResolvedValueOnce([])
-
-    await runtime.listRepoWorkItems('id:repo-1', 7, 'is:open', 1, true)
-    await runtime.countRepoWorkItems('id:repo-1', 'is:issue')
-    await runtime.listRepoIssues('id:repo-1', 5)
-    await runtime.getRepoIssue('id:repo-1', 12)
-    await runtime.createRepoIssue('id:repo-1', 'Title', 'Body', issueFields)
-    await runtime.updateRepoIssue('id:repo-1', 12, issueUpdates)
-    await runtime.addRepoIssueComment('id:repo-1', 12, 'Comment')
-    await runtime.listRepoLabels('id:repo-1')
-    await runtime.listRepoAssignableUsers('id:repo-1')
-
-    expect(listGitHubWorkItemsMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      7,
-      'is:open',
-      1,
-      undefined,
-      null,
-      true,
-      localGitOptions
-    )
-    expect(countGitHubWorkItemsMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      'is:issue',
-      undefined,
-      null,
-      localGitOptions
-    )
-    expect(listGitHubIssuesMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      5,
-      undefined,
-      null,
-      localGitOptions
-    )
-    expect(getIssueMock).toHaveBeenCalledWith(TEST_REPO_PATH, 12, null, localGitOptions)
-    expect(createGitHubIssueMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      'Title',
-      'Body',
-      undefined,
-      null,
-      issueFields,
-      localGitOptions
-    )
-    expect(updateGitHubIssueMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      12,
-      issueUpdates,
-      null,
-      localGitOptions,
-      undefined
-    )
-    expect(addGitHubIssueCommentMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      12,
-      'Comment',
-      null,
-      null,
-      localGitOptions,
-      undefined
-    )
-    expect(listGitHubLabelsMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      undefined,
-      null,
-      localGitOptions
-    )
-    expect(listGitHubAssignableUsersMock).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      undefined,
-      null,
-      localGitOptions
     )
   })
 

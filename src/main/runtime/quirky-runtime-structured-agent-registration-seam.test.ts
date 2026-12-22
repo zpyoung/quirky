@@ -87,7 +87,6 @@ describe('the structured agent registration list', () => {
       expect(adapter.supportsLocation(LOCAL)).toBe(true)
       Object.defineProperty(process, 'arch', { configurable: true, value: 'x64' })
       expect(adapter.supportsLocation(LOCAL)).toBe(false)
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
       expect(
         await runtime.getStructuredAgentSessionCreateSupport('id:workspace-1', 'antigravity')
       ).toEqual({ supported: false, reason: 'agent' })

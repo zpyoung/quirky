@@ -1,9 +1,8 @@
 /**
  * The tab of an `agent.launch`, shown before the launch is admitted.
  *
- * Admission, workspace resolution, the mode decision and the daemon spawn each have a cold cost (a
- * Windows window still booting its first PowerShell measured ~0.55 s and ~1 s), and the tab used to
- * wait for all of them. It now waits for none: the host asks the window for the tab first, under ids
+ * Admission, workspace resolution, the mode decision and the daemon spawn each have a cold cost, and
+ * the tab used to wait for all of them. It now waits for none: the host asks the window for the tab first, under ids
  * the spawn will bake into the agent's PTY, and the pane attaches to that process when it exists.
  *
  * Only a launch with an operation id gets one, so a retry finds the tab it already showed. While the

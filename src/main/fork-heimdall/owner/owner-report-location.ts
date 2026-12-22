@@ -1,7 +1,7 @@
+import { posix } from 'node:path'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { requireLocalRuntimeGitRoute } from '../../runtime/runtime-git-command-target'
 import { resolveGitDir } from '../../git/source-control/resolve-git-dir'
-import { resolveLeasePathFlavor } from '../lease-host-filesystem'
 import type { LeaseWorkspaceTarget } from '../lease-store'
 
 export type OwnerReportLocation = {
@@ -21,25 +21,23 @@ export async function resolveOwnerReportLocation(
   target: LeaseWorkspaceTarget
 ): Promise<OwnerReportLocation> {
   if (target.kind === 'folder') {
-    const pathFlavor = resolveLeasePathFlavor(target.executionHostId, target.workspacePath)
     return {
       executionHostId: target.executionHostId,
       authorityRoot: target.workspacePath,
-      directory: pathFlavor.join(target.workspacePath, '.quirky', 'heimdall', 'owner-reports')
+      directory: posix.join(target.workspacePath, '.quirky', 'heimdall', 'owner-reports')
     }
   }
   if (!target.gitTarget) {
     throw new Error('Git owner report target has no runtime Git target')
   }
   requireLocalRuntimeGitRoute(target.gitTarget)
-  const gitDirectory = await resolveGitDir(target.workspacePath, target.gitTarget.localGitOptions)
+  const gitDirectory = await resolveGitDir(target.workspacePath)
   if (!gitDirectory) {
     throw new Error('Git did not return an absolute git directory for the owner report location')
   }
-  const pathFlavor = resolveLeasePathFlavor(target.executionHostId, gitDirectory)
   return {
     executionHostId: target.executionHostId,
     authorityRoot: gitDirectory,
-    directory: pathFlavor.join(gitDirectory, 'quirky-heimdall', 'owner-reports')
+    directory: posix.join(gitDirectory, 'quirky-heimdall', 'owner-reports')
   }
 }

@@ -36,8 +36,7 @@ export async function readWorkerTranscript(args: {
   agent: AgentType
   sessionId: string
   transcriptPath?: string
-  /** Attested local WSL distro. Keeps host path translation on the selected guest. */
-  wslDistro?: string
+
   offset?: number
   limit?: number
   /** Prior file identity from the cursor owner, when it retains that evidence. */
@@ -56,8 +55,7 @@ export async function readWorkerTranscript(args: {
   let filePath: string | null
   try {
     filePath = await resolveSessionFilePath(args.agent, args.sessionId, {
-      transcriptPath: args.transcriptPath,
-      wslDistro: args.wslDistro
+      transcriptPath: args.transcriptPath
     })
   } catch {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }

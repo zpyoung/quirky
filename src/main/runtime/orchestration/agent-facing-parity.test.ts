@@ -180,7 +180,6 @@ describe('a chat agent and a terminal agent see the same text but for how each i
       // What the PTY lane types for a local, non-WSL terminal (`getTerminalOrchestrationCliCommand`).
       const terminalCli: OrchestrationCliCommand = resolveTerminalOrchestrationCliCommand({
         connectionId: null,
-        isWsl: false,
         worktreeId: 'repo::/tmp/wt',
         runtimeCliCommand: runtimeOrchestrationCliCommand()
       })

@@ -2,18 +2,12 @@ import { extractLeadingEnvAssignments } from '../../../shared/command-environmen
 import { getCommandTokenPathBasename } from '../../../shared/command-token-scanner'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
-import {
-  resolveStartupShell,
-  type AgentStartupShell,
-  tokenizeStartupCommand
-} from '../../../shared/tui-agent-startup-shell'
+import { tokenizeStartupCommand } from '../../../shared/tui-agent-startup-shell'
 import { OrchestrationError } from './orchestration-error'
 
 export function resolveConfiguredWorkerAgent(
   selector: string,
-  overrides: Partial<Record<TuiAgent, string>>,
-  platform: NodeJS.Platform = process.platform,
-  shell?: AgentStartupShell
+  overrides: Partial<Record<TuiAgent, string>>
 ): TuiAgent | undefined {
   if (isTuiAgent(selector)) {
     return selector
@@ -23,7 +17,7 @@ export function resolveConfiguredWorkerAgent(
     if (!isTuiAgent(agent) || !command) {
       continue
     }
-    const parsed = tokenizeStartupCommand(command, resolveStartupShell(platform, shell))
+    const parsed = tokenizeStartupCommand(command)
     // A command wrapper cannot attest which CLI grammar its arguments implement.
     if (
       !parsed.ok ||
@@ -36,7 +30,7 @@ export function resolveConfiguredWorkerAgent(
       continue
     }
     const executable = parsed.tokens[0]
-    const name = getCommandTokenPathBasename(executable).replace(/\.(?:exe|cmd|bat)$/i, '')
+    const name = getCommandTokenPathBasename(executable)
     if (name === selector) {
       matches.push(agent)
     }

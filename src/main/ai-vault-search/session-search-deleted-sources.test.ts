@@ -17,7 +17,7 @@ import { SessionSearchStore } from './session-search-store'
 // The invariants this file exists to pin are written at the top of
 // session-search-deleted-sources.ts. Each one is named in the tests below.
 
-const CAN_DENY_READ = process.platform !== 'win32' && process.getuid?.() !== 0
+const CAN_DENY_READ = process.getuid?.() !== 0
 
 let harness: SessionSearchIndexerHarness
 let store: SessionSearchStore
@@ -146,8 +146,7 @@ it.skipIf(!CAN_DENY_READ)('keeps rows under a directory that refuses to list', a
 })
 
 // I2, without needing a filesystem that can produce it: a stalled network mount
-// answers EIO or a WSL gate refusal, and neither is ENOENT. This is the SSH and
-// WSL case — loss of contact is never evidence of absence.
+// answers EIO or a timeout, and neither is ENOENT. This is the SSH case — loss of contact is never evidence of absence.
 it('keeps rows when a directory answers with a transport failure', async () => {
   const root = harness.roots.claudeProjectsDir ?? ''
   const held = join(harness.claudeProjectDir, 'one.jsonl')

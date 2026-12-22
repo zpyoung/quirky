@@ -5,8 +5,8 @@ import { OrchestrationDb } from '../../../../orchestration/db'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { configureFederationWorkerRuntime } from './federation-runtime.test-support'
 
-const HANDLE = 'term_windows_worker'
-const WORKTREE = 'repo::windows-worktree'
+const HANDLE = 'term_linux_worker'
+const WORKTREE = 'repo::linux-worktree'
 
 // Why: `worker-start --on <host>` launches the agent through this attach on the worker host, so
 // it must wait for the same input box a local start waits for, or the task is typed too early.
@@ -48,7 +48,7 @@ describe('federated worker first dispatch readiness', () => {
     }
     const placement =
       'agent' in target
-        ? { worktree: 'new-top-level', repo: 'windows-repo', name: 'remote-worker', ...target }
+        ? { worktree: 'new-top-level', repo: 'linux-repo', name: 'remote-worker', ...target }
         : { worktree: WORKTREE, ...target }
     return await method.handler(
       method.params!.parse({

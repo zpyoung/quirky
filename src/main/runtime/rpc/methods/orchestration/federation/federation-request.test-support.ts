@@ -9,15 +9,15 @@ export function createFederationWorkerStartRequest(
     id: 'rpc_worker_start',
     authToken: 'coordinator-token',
     orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-    orchestrationRequestId: 'request_windows_worker',
+    orchestrationRequestId: 'request_linux_worker',
     method: 'orchestration.workerStart',
     params: {
       task: taskId,
       from: 'term_coord',
-      on: 'windows',
+      on: 'linux',
       worktree: 'new-top-level',
-      repo: 'id:windows-repo',
-      name: 'windows-audit',
+      repo: 'id:linux-repo',
+      name: 'linux-audit',
       agent: 'codex',
       ...overrides
     }

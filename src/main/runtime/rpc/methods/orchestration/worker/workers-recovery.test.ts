@@ -260,9 +260,9 @@ describe('orchestration worker recovery', () => {
       startOptions: {},
       runtimeEpoch: runtime.getRuntimeId(),
       federation: {
-        environmentId: 'environment_windows',
-        environmentName: 'windows',
-        peerFingerprint: 'windows_peer',
+        environmentId: 'environment_linux',
+        environmentName: 'linux',
+        peerFingerprint: 'linux_peer',
         protocolVersion: 1
       }
     })
@@ -270,23 +270,23 @@ describe('orchestration worker recovery', () => {
     db.beginWorkerStop(started.dispatch.id, runtime.getRuntimeId())
     db.markWorkerStopUnknown(started.dispatch.id, 'stop response lost')
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockReturnValue({
-      environmentId: 'environment_windows',
-      name: 'windows',
-      peerFingerprint: 'windows_peer'
+      environmentId: 'environment_linux',
+      name: 'linux',
+      peerFingerprint: 'linux_peer'
     })
     vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
-      runtimeEpoch: 'windows_epoch',
+      runtimeEpoch: 'linux_epoch',
       attachment: {
         state: 'stopped',
         stage: 'process_stopped',
         last_error: null,
-        worktree_id: 'repo::windows-worktree',
-        terminal_handle: 'term_windows_worker',
+        worktree_id: 'repo::linux-worktree',
+        terminal_handle: 'term_linux_worker',
         setup_state: 'running',
         effects: [],
         residualResources: []
       },
-      terminal: { handle: 'term_windows_worker', connected: false },
+      terminal: { handle: 'term_linux_worker', connected: false },
       observation: { status: 'exited', exactWorker: true }
     })
 
@@ -312,9 +312,9 @@ describe('orchestration worker recovery', () => {
       taskId: task.id,
       startOptions: {},
       federation: {
-        environmentId: 'environment_windows',
-        environmentName: 'windows',
-        peerFingerprint: 'windows_peer',
+        environmentId: 'environment_linux',
+        environmentName: 'linux',
+        peerFingerprint: 'linux_peer',
         protocolVersion: 1
       }
     })
@@ -322,20 +322,20 @@ describe('orchestration worker recovery', () => {
       dispatchId: started.dispatch.id,
       state: 'ready',
       stage: 'remote_input_accepted',
-      worktreeId: 'repo::windows-worktree',
-      terminalHandle: 'term_windows_worker'
+      worktreeId: 'repo::linux-worktree',
+      terminalHandle: 'term_linux_worker'
     })
     db.updateFederatedDispatchResources({
       dispatchId: started.dispatch.id,
-      remoteRuntimeEpoch: 'windows_epoch_old',
-      worktreeId: 'repo::windows-worktree',
-      terminalHandle: 'term_windows_worker'
+      remoteRuntimeEpoch: 'linux_epoch_old',
+      worktreeId: 'repo::linux-worktree',
+      terminalHandle: 'term_linux_worker'
     })
     const pendingShow = deferred<unknown>()
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockReturnValue({
-      environmentId: 'environment_windows',
-      name: 'windows',
-      peerFingerprint: 'windows_peer'
+      environmentId: 'environment_linux',
+      name: 'linux',
+      peerFingerprint: 'linux_peer'
     })
     vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockReturnValue(pendingShow.promise)
 
@@ -351,29 +351,29 @@ describe('orchestration worker recovery', () => {
     db.db
       .prepare(
         `UPDATE federated_dispatches
-         SET remote_runtime_epoch = 'windows_epoch_new', remote_terminal_handle = NULL
+         SET remote_runtime_epoch = 'linux_epoch_new', remote_terminal_handle = NULL
          WHERE dispatch_id = ?`
       )
       .run(started.dispatch.id)
     pendingShow.resolve({
-      runtimeEpoch: 'windows_epoch_old',
+      runtimeEpoch: 'linux_epoch_old',
       attachment: {
         state: 'ready',
         stage: 'remote_input_accepted',
         last_error: null,
-        worktree_id: 'repo::windows-worktree',
-        terminal_handle: 'term_windows_worker',
+        worktree_id: 'repo::linux-worktree',
+        terminal_handle: 'term_linux_worker',
         setup_state: 'not_applicable',
         effects: [],
         residualResources: []
       },
-      terminal: { handle: 'term_windows_worker', connected: true },
+      terminal: { handle: 'term_linux_worker', connected: true },
       observation: { status: 'live', exactWorker: true }
     })
 
     await expect(show).resolves.toMatchObject({
       worker: { stage: 'released', agentTerminalHandle: null },
-      remoteRuntimeEpoch: 'windows_epoch_new',
+      remoteRuntimeEpoch: 'linux_epoch_new',
       terminal: null,
       observation: {
         status: 'unverifiable',
@@ -382,7 +382,7 @@ describe('orchestration worker recovery', () => {
       }
     })
     expect(db.getFederatedDispatch(started.dispatch.id)).toMatchObject({
-      remote_runtime_epoch: 'windows_epoch_new',
+      remote_runtime_epoch: 'linux_epoch_new',
       remote_terminal_handle: null
     })
   })

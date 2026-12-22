@@ -19,8 +19,7 @@ import { agentSessionLaunchedAccount } from '../../../shared/agent-session-launc
  */
 export type AgentModelCatalogIdentity = {
   agent: string
-  /** Null on the native host; WSL distros each carry their own CLI. */
-  wslDistro: string | null
+
   /** Only for an agent whose models differ by folder; absent keys the account's catalog. */
   folder?: string
 } & (
@@ -37,12 +36,7 @@ export function agentModelCatalogFingerprint(identity: AgentModelCatalogIdentity
     : [identity.accountHomeVariable, identity.accountHomePath]
   return createHash('sha256')
     .update(
-      JSON.stringify([
-        identity.agent,
-        ...parts,
-        identity.wslDistro ?? '',
-        ...(identity.folder ? [identity.folder] : [])
-      ])
+      JSON.stringify([identity.agent, ...parts, '', ...(identity.folder ? [identity.folder] : [])])
     )
     .digest('hex')
 }
@@ -58,8 +52,7 @@ export function agentModelCatalogIdentityForRecord(
 ): AgentModelCatalogIdentity {
   return {
     agent: record.provider,
-    accountHome: agentSessionLaunchedAccount(record)?.home ?? record.accountHome,
-    wslDistro: record.location.wslDistro
+    accountHome: agentSessionLaunchedAccount(record)?.home ?? record.accountHome
   }
 }
 
@@ -86,8 +79,7 @@ export function agentModelCatalogSessionAccess(
     fingerprint: agentModelCatalogFingerprint({
       agent: agent.agent,
       accountHomeVariable: agent.accountHomeVariable,
-      accountHomePath,
-      wslDistro: null
+      accountHomePath
     }),
     accountHomePath
   }

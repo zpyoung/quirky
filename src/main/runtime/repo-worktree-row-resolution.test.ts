@@ -75,14 +75,12 @@ describe('host-qualified scoped worktree resolution', () => {
     const row = gitWorktree('/repo/retained')
     deps.getCachedRows = () => [row]
     deps.scanRepo.mockRejectedValueOnce(new Error('Git timed out'))
-    const rows = await resolveRepoWorktreeRows(deps, owner, deps.metaById, new Map())
+    const rows = await resolveRepoWorktreeRows(deps, owner, deps.metaById)
     expect(rows.map(({ branch, path }) => ({ branch, path }))).toEqual([
       { branch: row.branch, path: row.path }
     ])
     deps.scanRepo.mockResolvedValueOnce({ ok: true, worktrees: [] })
-    await expect(resolveRepoWorktreeRows(deps, owner, deps.metaById, new Map())).resolves.toEqual(
-      []
-    )
+    await expect(resolveRepoWorktreeRows(deps, owner, deps.metaById)).resolves.toEqual([])
   })
 
   it('projects cross-repository lineage by scanning only related repos on the selected host', async () => {
@@ -207,12 +205,7 @@ describe('host-qualified scoped worktree resolution', () => {
       }
     ).getWorktreeMetaForHost = () => remoteMeta
 
-    const rows = await resolveRepoWorktreeRows(
-      deps,
-      deps.store.getRepos()[0]!,
-      deps.metaById,
-      new Map()
-    )
+    const rows = await resolveRepoWorktreeRows(deps, deps.store.getRepos()[0]!, deps.metaById)
 
     expect(rows[0]).toMatchObject({
       displayName: 'remote workspace',
@@ -329,9 +322,7 @@ describe('host-qualified scoped worktree resolution', () => {
     const deps = createDeps(owners)
     const getRepos = vi.spyOn(deps.store, 'getRepos')
 
-    await Promise.all(
-      owners.map((owner) => resolveRepoWorktreeRows(deps, owner, deps.metaById, new Map(), 1))
-    )
+    await Promise.all(owners.map((owner) => resolveRepoWorktreeRows(deps, owner, deps.metaById, 1)))
 
     expect(getRepos).not.toHaveBeenCalled()
   })
@@ -399,18 +390,6 @@ describe('scoped worktree id resolution across path spellings (#16243)', () => {
     ).resolves.toMatchObject({ id: 'shared::/same//worktree' })
   })
 
-  // #15598/#15616: the backslash spelling is what a pre-restart Windows registration recorded.
-  it('resolves a Windows backslash id against the forward-slash spelling git reports', async () => {
-    const path = 'D:/Agentic/game2/battle-core'
-    const owner = repo('shared', 'D:/Agentic/game2', { executionHostId: 'runtime:windows' })
-    const deps = createDeps([owner])
-    deps.scanRepo.mockImplementation(async () => ({ ok: true, worktrees: [gitWorktree(path)] }))
-
-    await expect(
-      resolveScopedWorktreeIdRow(deps, 'shared::D:\\Agentic\\game2\\battle-core', 'runtime:windows')
-    ).resolves.toMatchObject({ id: `shared::${path}`, path })
-  })
-
   it.each([
     ['no repo boundary', 'not-an-id'],
     ['an empty path', 'shared::']
@@ -446,7 +425,7 @@ describe('folder-to-Git checkout identity', () => {
       deps.scanRepo.mockResolvedValue({ ok: true, worktrees: [gitWorktree(gitPath)] })
 
       const detected = buildDetectedGitWorktrees(deps.store, owner, [gitWorktree(gitPath)])
-      const rows = await resolveRepoWorktreeRows(deps, owner, deps.metaById, new Map())
+      const rows = await resolveRepoWorktreeRows(deps, owner, deps.metaById)
       for (const result of [detected, rows]) {
         expect(result).toHaveLength(1)
         expect(result[0]).toMatchObject({

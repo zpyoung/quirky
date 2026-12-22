@@ -7,7 +7,7 @@ import { Session } from '../daemon/session'
 import { confirmRootShellAloneFromProcessTable } from './run-terminal-shell-alone'
 
 // A real daemon session on a real PTY: the process table, not a fake, decides.
-const SHELL = process.platform === 'win32' ? null : (['/bin/bash'].find(existsSync) ?? null)
+const SHELL = ['/bin/bash'].find(existsSync) ?? null
 let session: Session | undefined
 let root: string | undefined
 

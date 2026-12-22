@@ -96,7 +96,7 @@ describe('PTY registration dispatch characterization', () => {
     }
 
     replaceHostScope(
-      resolve: () => { kind: 'local'; hostId: 'local'; toJSON(): { kind: 'local' } } | null
+      resolve: () => { kind: 'local'; hostId: 'local'; toJSON(): { kind: 'local' } }
     ): void {
       this.getOrchestrationCompatibilityHostScope = resolve
     }
@@ -243,7 +243,6 @@ describe('PTY registration dispatch characterization', () => {
           return TAB_ID
         }
       })
-      runtime.replaceHostScope(() => null)
       register(runtime, tab)
       expect(calls).toEqual(['captured map'])
     })
@@ -280,7 +279,6 @@ describe('PTY registration dispatch characterization', () => {
         recorded = true
         return value
       }
-      runtime.replaceHostScope(() => null)
       const tab = binding()
       Object.defineProperty(tab, 'incarnationId', {
         get() {

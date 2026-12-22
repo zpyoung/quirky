@@ -302,11 +302,7 @@ async function anyRecordIsUserDirt(
   // regular file the user created at a configured name still blocks creation.
   // Why the distro: git ran in the guest, so an untranslated lstat fails here and this
   // fail-closed check would block review creation over Quirky's own symlink.
-  const sharedLinks = new Set(
-    await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths, {
-      wslDistro: getHostedReviewLocalGitOptions(options).wslDistro
-    })
-  )
+  const sharedLinks = new Set(await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths))
   return records.some((record) => record.xy !== '??' || !sharedLinks.has(record.path))
 }
 

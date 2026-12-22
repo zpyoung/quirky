@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { lstat } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import {
   OBJECTIVE_SYMLINK_OID_ALIAS,
@@ -10,12 +10,10 @@ import { resolveWorktreeHostPath } from '../../shared/git-metadata-path'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
-  localGitOptionsForTarget,
   requireLocalRuntimeGitRoute,
   type RuntimeGitTarget
 } from '../runtime/runtime-git-command-target'
 import { requireLocalRuntimeFileRoute } from '../runtime/files/file-target'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 
 const HASH_CONCURRENCY = 8
 
@@ -50,15 +48,11 @@ function sha256(parts: readonly string[]): string {
   return hash.digest('hex')
 }
 
-export function isObjectiveMetadataPath(relativePath: string, caseInsensitive = false): boolean {
-  const candidate = caseInsensitive ? relativePath.toLowerCase() : relativePath
-  return candidate === '.quirky' || candidate.startsWith('.quirky/')
+export function isObjectiveMetadataPath(relativePath: string): boolean {
+  return relativePath === '.quirky' || relativePath.startsWith('.quirky/')
 }
 
-export function parseObjectiveDirtyPaths(
-  status: string,
-  caseInsensitivePaths: boolean
-): ParsedGitStatus {
+export function parseObjectiveDirtyPaths(status: string): ParsedGitStatus {
   const fields = status.split('\0')
   if (fields.at(-1) === '') {
     fields.pop()
@@ -157,7 +151,7 @@ export function parseObjectiveDirtyPaths(
 
   return {
     entries: entries
-      .filter((entry) => !isObjectiveMetadataPath(entry.path, caseInsensitivePaths))
+      .filter((entry) => !isObjectiveMetadataPath(entry.path))
       .sort((left, right) => {
         if (left.path !== right.path) {
           return left.path < right.path ? -1 : 1
@@ -182,11 +176,9 @@ export function objectiveGitCommandForTarget(
     throw new Error('Git and filesystem routes disagree on execution host')
   }
   requireLocalRuntimeGitRoute(gitTarget)
-  const options = localGitOptionsForTarget(gitTarget)
-  const cwd = resolveWorktreeHostPath(target.workspacePath, options) ?? target.workspacePath
+  const cwd = resolveWorktreeHostPath(target.workspacePath) ?? target.workspacePath
   return (args) =>
     gitExecFileAsync(args, {
-      ...options,
       cwd,
       admissionTier: 'background'
     })
@@ -196,10 +188,7 @@ function workspaceFilesystemRoot(target: ObjectiveWorkspaceTarget): string {
   if (!target.gitTarget) {
     return target.workspacePath
   }
-  return (
-    resolveWorktreeHostPath(target.workspacePath, localGitOptionsForTarget(target.gitTarget)) ??
-    target.workspacePath
-  )
+  return resolveWorktreeHostPath(target.workspacePath) ?? target.workspacePath
 }
 
 async function readWorkingTreeStat(
@@ -209,8 +198,7 @@ async function readWorkingTreeStat(
 ): Promise<ObservedStat> {
   const relativePath = repositoryPrefix ? posix.join(repositoryPrefix, path) : path
   const root = workspaceFilesystemRoot(target)
-  const flavor = resolveLeasePathFlavor(target.executionHostId, root)
-  const absolutePath = flavor.join(root, ...relativePath.split('/'))
+  const absolutePath = posix.join(root, ...relativePath.split('/'))
   const stat = await lstat(absolutePath)
   return {
     type: stat.isDirectory()
@@ -249,8 +237,7 @@ async function fingerprintDirtyPath(
   target: ObjectiveWorkspaceTarget,
   runGit: ObjectiveGitCommand,
   repositoryPrefix: string,
-  entry: ObjectiveDirtyPath,
-  caseInsensitivePaths: boolean
+  entry: ObjectiveDirtyPath
 ): Promise<string> {
   if (entry.deleted) {
     return 'deleted'
@@ -259,12 +246,7 @@ async function fingerprintDirtyPath(
   if (entry.submodule) {
     const nestedRunGit: ObjectiveGitCommand = (args) => runGit(['-C', entry.path, ...args])
     const nestedPrefix = repositoryPrefix ? posix.join(repositoryPrefix, entry.path) : entry.path
-    return `submodule\0${await computeGitRepositoryIdentity(
-      target,
-      nestedRunGit,
-      nestedPrefix,
-      caseInsensitivePaths
-    )}`
+    return `submodule\0${await computeGitRepositoryIdentity(target, nestedRunGit, nestedPrefix)}`
   }
 
   const stat = await readWorkingTreeStat(target, repositoryPrefix, entry.path)
@@ -281,8 +263,7 @@ async function fingerprintDirtyPath(
     return `nested-repository\0${workingMetadata}\0${await computeGitRepositoryIdentity(
       target,
       nestedRunGit,
-      nestedPrefix,
-      caseInsensitivePaths
+      nestedPrefix
     )}`
   }
 
@@ -300,8 +281,7 @@ async function fingerprintDirtyPath(
 export async function observeGitRepositoryState(
   target: ObjectiveWorkspaceTarget,
   runGit: ObjectiveGitCommand,
-  repositoryPrefix: string,
-  caseInsensitivePaths: boolean
+  repositoryPrefix: string
 ): Promise<GitWorkspaceObservation> {
   const [treeResult, statusResult] = await Promise.allSettled([
     runGit(['rev-parse', '--verify', 'HEAD^{tree}']),
@@ -319,7 +299,7 @@ export async function observeGitRepositoryState(
     throw statusResult.reason
   }
 
-  const parsed = parseObjectiveDirtyPaths(statusResult.value.stdout, caseInsensitivePaths)
+  const parsed = parseObjectiveDirtyPaths(statusResult.value.stdout)
   let treeOid = 'unborn'
   if (treeResult.status === 'fulfilled') {
     treeOid = treeResult.value.stdout.trim()
@@ -331,7 +311,7 @@ export async function observeGitRepositoryState(
   }
 
   const fingerprints = await mapWithConcurrency(parsed.entries, HASH_CONCURRENCY, (entry) =>
-    fingerprintDirtyPath(target, runGit, repositoryPrefix, entry, caseInsensitivePaths)
+    fingerprintDirtyPath(target, runGit, repositoryPrefix, entry)
   )
   return {
     treeOid,
@@ -345,15 +325,9 @@ export async function observeGitRepositoryState(
 export async function computeGitRepositoryIdentity(
   target: ObjectiveWorkspaceTarget,
   runGit: ObjectiveGitCommand,
-  repositoryPrefix: string,
-  caseInsensitivePaths: boolean
+  repositoryPrefix: string
 ): Promise<string> {
-  const observed = await observeGitRepositoryState(
-    target,
-    runGit,
-    repositoryPrefix,
-    caseInsensitivePaths
-  )
+  const observed = await observeGitRepositoryState(target, runGit, repositoryPrefix)
   const parts: string[] = [observed.treeOid, '\0']
   for (const entry of observed.dirty) {
     parts.push(entry.path, '\0', DIRTY_ENTRY_METADATA, '\0', entry.fingerprint, '\0')
@@ -364,23 +338,11 @@ export async function computeGitRepositoryIdentity(
 export async function observeGitWorkspaceState(
   target: ObjectiveWorkspaceTarget
 ): Promise<GitWorkspaceObservation> {
-  return await observeGitRepositoryState(
-    target,
-    objectiveGitCommandForTarget(target),
-    '',
-    resolveLeasePathFlavor(target.executionHostId, target.workspacePath) === win32
-  )
+  return await observeGitRepositoryState(target, objectiveGitCommandForTarget(target), '')
 }
 
 async function computeGitIdentity(target: ObjectiveWorkspaceTarget): Promise<string> {
-  const caseInsensitivePaths =
-    resolveLeasePathFlavor(target.executionHostId, target.workspacePath) === win32
-  return await computeGitRepositoryIdentity(
-    target,
-    objectiveGitCommandForTarget(target),
-    '',
-    caseInsensitivePaths
-  )
+  return await computeGitRepositoryIdentity(target, objectiveGitCommandForTarget(target), '')
 }
 
 async function computeFolderIdentity(target: ObjectiveWorkspaceTarget): Promise<string> {

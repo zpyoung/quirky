@@ -14,7 +14,7 @@ export function createMobileRpcSurfaceRuntime() {
   const selectClaudeAccount: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
   const selectCodexAccount: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
   const expectedCodexResetScope = {
-    target: { runtime: 'host' as const, wslDistro: null },
+    target: { runtime: 'host' as const },
     accountId: 'codex-account',
     accountRevision: 42,
     offerRevision: 'v1:offer'

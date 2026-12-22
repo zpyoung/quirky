@@ -230,14 +230,9 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         child = execFile(
           this.agentBrowserBin,
           ['--session', sessionName, 'close'],
-          // Why windowsHide: agent-browser is console-subsystem and Quirky's main
-          // process owns no console, so each spawn gets a fresh visible conhost
-          // that takes foreground -- keystrokes typed into a terminal at that
-          // moment land in the black box (#14543).
           {
             env: this.agentBrowserEnv,
-            timeout: STALE_SESSION_CLOSE_TIMEOUT_MS,
-            windowsHide: true
+            timeout: STALE_SESSION_CLOSE_TIMEOUT_MS
           },
           (error) =>
             finish(

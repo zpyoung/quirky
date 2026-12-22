@@ -8,12 +8,12 @@ import {
   realpathSync,
   rmdirSync,
   unlinkSync,
-  writeFileSync
+  writeFileSync,
+  renameSync
 } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { bestEffortFsyncDirectorySync, fsyncFileSync } from '../../../shared/secure-file'
-import { renameFileWithWindowsRetry } from '../../codex-accounts/fs-utils'
 import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
@@ -138,9 +138,8 @@ function ownerExited(owner: AccessOwner): boolean {
   const sameBoot = Boolean(owner.bootIdentity && owner.bootIdentity === currentBoot)
   const sameMachine = Boolean(owner.machineIdentity && owner.machineIdentity === currentMachine)
   const sameHost = owner.host === hostname()
-  // Windows has no boot UUID to verify a renamed host.
+  // Without a boot UUID a renamed host cannot be verified.
   if (
-    (process.platform === 'win32' && !sameHost) ||
     (!sameBoot && !sameHost) ||
     owner.platform !== process.platform ||
     (!sameBoot && owner.machineIdentity && currentMachine && !sameMachine)
@@ -156,7 +155,7 @@ function ownerExited(owner: AccessOwner): boolean {
   ) {
     return true
   }
-  // Windows/WSL and Linux PID namespaces cannot establish each other's process absence.
+  // Separate PID namespaces cannot establish each other's process absence.
   if (
     process.platform === 'linux' &&
     (owner.pidNamespace === null || owner.pidNamespace !== profileStateAccessPidNamespace())
@@ -170,7 +169,7 @@ function ownerExited(owner: AccessOwner): boolean {
   }
   const recordedStart = owner.processStartIdentity
   // GetProcessTimes records an absolute creation time, so it also detects reuse after reboot.
-  const canCompareStart = sameBoot || (process.platform === 'win32' && sameMachine && sameHost)
+  const canCompareStart = sameBoot || false
   const actualStart =
     !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
   return (
@@ -274,7 +273,7 @@ export function publishAccessOwner(paths: ProfileStateAccessPaths, exclusive: bo
     bestEffortFsyncDirectorySync(candidate)
     for (let attempt = 0; ; attempt += 1) {
       try {
-        renameFileWithWindowsRetry(candidate, target)
+        renameSync(candidate, target)
         published = true
         break
       } catch (error) {

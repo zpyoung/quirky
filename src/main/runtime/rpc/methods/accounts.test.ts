@@ -20,7 +20,7 @@ describe('account RPC methods', () => {
       params: { sourceHome: join(tmpdir(), 'codex-login') },
       runtimeMethod: 'addCodexAccountFromHome',
       expectedSource: join(tmpdir(), 'codex-login'),
-      expectedOptions: { runtime: undefined, wslDistro: null }
+      expectedOptions: { runtime: undefined }
     }
   ])('allows local-socket $methodName calls', async (testCase) => {
     const add = vi.fn().mockResolvedValue({ accounts: [] })
@@ -105,7 +105,7 @@ describe('account RPC methods', () => {
   it('forwards a client idempotency key when consuming a Codex reset credit', async () => {
     const idempotencyKey = '11111111-1111-4111-8111-111111111111'
     const expectedScope = {
-      target: { runtime: 'host' as const, wslDistro: null },
+      target: { runtime: 'host' as const },
       accountId: 'codex-account',
       accountRevision: 42,
       offerRevision: 'v1:offer'
@@ -132,7 +132,7 @@ describe('account RPC methods', () => {
         idempotencyKey,
         expectedScope: {
           ...expectedScope,
-          target: { runtime: 'host', wslDistro: 'Ubuntu' }
+          target: { runtime: 'host' }
         }
       })
     ).toThrow()
@@ -141,7 +141,7 @@ describe('account RPC methods', () => {
         idempotencyKey,
         expectedScope: {
           ...expectedScope,
-          target: { runtime: 'wsl', wslDistro: null }
+          target: { runtime: 'wsl' }
         }
       })
     ).toThrow()
@@ -150,46 +150,6 @@ describe('account RPC methods', () => {
       result
     )
     expect(consumeCodexRateLimitResetCredit).toHaveBeenCalledWith(idempotencyKey, expectedScope)
-  })
-
-  it('forwards the exact WSL target when selecting a Codex account', async () => {
-    const selectCodexAccountForTarget = vi
-      .fn()
-      .mockResolvedValue({ accounts: [], activeAccountId: null })
-    const runtime = { selectCodexAccountForTarget } as unknown as QuirkyRuntimeService
-    const select = method('accounts.selectCodexForTarget')
-    if (isStreamingMethod(select)) {
-      throw new Error('accounts.selectCodexForTarget must be a request method')
-    }
-    const params = {
-      accountId: null,
-      target: { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
-    }
-
-    expect(select.params?.parse(params)).toEqual(params)
-    expect(
-      select.params?.parse({
-        accountId: null,
-        target: { runtime: 'wsl', wslDistro: null }
-      })
-    ).toEqual({ accountId: null, target: { runtime: 'wsl', wslDistro: null } })
-    expect(() =>
-      select.params?.parse({
-        accountId: null,
-        target: { runtime: 'host', wslDistro: 'Ubuntu' }
-      })
-    ).toThrow()
-    expect(() =>
-      select.params?.parse({
-        accountId: null,
-        target: { runtime: 'wsl', wslDistro: '   ' }
-      })
-    ).toThrow()
-    await expect(select.handler(params, { runtime })).resolves.toEqual({
-      accounts: [],
-      activeAccountId: null
-    })
-    expect(selectCodexAccountForTarget).toHaveBeenCalledWith(null, params.target)
   })
 
   it('uses a stale-aware refresh when a connection replays the subscription', async () => {
@@ -244,7 +204,6 @@ it('takes a host launch env from the owning desktop and refuses a phone', async 
     throw new Error('accounts.setHostLaunchEnv must be a request method')
   }
   const params = {
-    wslDistro: 'Ubuntu',
     claude: {},
     terminal: { CODEX_HOME: '/home/u/.codex-b' }
   }

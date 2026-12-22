@@ -270,31 +270,6 @@ describe('structured session recovery resolution', () => {
     })
   })
 
-  it('releases a Windows owner the probe matches without signalling its saved pid', async () => {
-    const store = await openStore()
-    await liveOwner(store)
-    await latch(store)
-    const stopOwnerProcess = vi.fn()
-
-    const result = await resolveStructuredSessionRecovery(
-      deps(store, () => ({ outcome: 'identity-matched', matchedOn: ['process-start-time'] }), {
-        stopOwnerProcess,
-        platform: 'win32'
-      }),
-      SESSION
-    )
-
-    expect(result).toBe('resolved')
-    // Windows stops a tree only through a child it still holds; a saved pid is never signalled.
-    expect(stopOwnerProcess).not.toHaveBeenCalled()
-    expect(store.getRecord(SESSION)?.lease).toMatchObject({
-      claimStatus: 'released',
-      handoffStage: null,
-      ownerProcess: null,
-      deathEvidence: null
-    })
-  })
-
   it('waits out a terminal owner an older build recorded, and never stops it', async () => {
     const directory = await newStoreDirectory()
     await liveOwner(await openStore(directory))
@@ -356,71 +331,68 @@ describe('structured session recovery resolution', () => {
   })
 })
 
-describe.runIf(process.platform !== 'win32')(
-  'structured session recovery of a supervised owner',
-  () => {
-    const recordedPids: number[] = []
-    const alive = (pid: number): boolean => {
-      try {
-        process.kill(pid, 0)
-        return true
-      } catch (error) {
-        return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+describe.runIf(true)('structured session recovery of a supervised owner', () => {
+  const recordedPids: number[] = []
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch (error) {
+      return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+    }
+  }
+
+  afterEach(() => {
+    for (const pid of recordedPids.splice(0)) {
+      if (alive(pid)) {
+        process.kill(pid, 'SIGKILL')
       }
     }
+  })
 
-    afterEach(() => {
-      for (const pid of recordedPids.splice(0)) {
-        if (alive(pid)) {
-          process.kill(pid, 'SIGKILL')
-        }
-      }
+  it('evicts only after the supervisor has reaped a provider that ignores SIGTERM', async () => {
+    const launch = supervisedPosixLaunch(
+      {
+        command: process.execPath,
+        args: [
+          '-e',
+          "process.on('SIGTERM', () => {}); process.stdout.write(process.pid + '\\n'); setInterval(() => {}, 60000)"
+        ]
+      },
+      process.env
+    )
+    const supervisor = spawn(launch.command, launch.args, {
+      env: launch.env,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      detached: true
     })
-
-    it('evicts only after the supervisor has reaped a provider that ignores SIGTERM', async () => {
-      const launch = supervisedPosixLaunch(
-        {
-          command: process.execPath,
-          args: [
-            '-e',
-            "process.on('SIGTERM', () => {}); process.stdout.write(process.pid + '\\n'); setInterval(() => {}, 60000)"
-          ]
-        },
-        process.env
-      )
-      const supervisor = spawn(launch.command, launch.args, {
-        env: launch.env,
-        stdio: ['pipe', 'pipe', 'ignore'],
-        detached: true
+    recordedPids.push(supervisor.pid!)
+    const provider = await new Promise<number>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('provider never started')), 10_000)
+      supervisor.stdout.once('data', (chunk: Buffer) => {
+        clearTimeout(timeout)
+        resolve(Number(chunk.toString().trim()))
       })
-      recordedPids.push(supervisor.pid!)
-      const provider = await new Promise<number>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('provider never started')), 10_000)
-        supervisor.stdout.once('data', (chunk: Buffer) => {
-          clearTimeout(timeout)
-          resolve(Number(chunk.toString().trim()))
-        })
-      })
-      recordedPids.push(provider)
-      const store = await openStore()
-      await liveOwner(store, supervisor.pid!)
-      await latch(store)
-
-      const result = await resolveStructuredSessionRecovery(
-        {
-          store,
-          // The recorded pid is the supervisor's; its absence is the proof recovery evicts on.
-          probeRecord: async () =>
-            alive(supervisor.pid!) ? MATCHED : { outcome: 'pid-absent' as const },
-          now: () => NOW + 10_000
-        },
-        SESSION
-      )
-
-      expect(result).toBe('resolved')
-      // Evicted on proof of death, which must hold for the provider too, not only the supervisor.
-      expect(store.getRecord(SESSION)?.lease.deathEvidence).not.toBeNull()
-      expect(alive(provider)).toBe(false)
     })
-  }
-)
+    recordedPids.push(provider)
+    const store = await openStore()
+    await liveOwner(store, supervisor.pid!)
+    await latch(store)
+
+    const result = await resolveStructuredSessionRecovery(
+      {
+        store,
+        // The recorded pid is the supervisor's; its absence is the proof recovery evicts on.
+        probeRecord: async () =>
+          alive(supervisor.pid!) ? MATCHED : { outcome: 'pid-absent' as const },
+        now: () => NOW + 10_000
+      },
+      SESSION
+    )
+
+    expect(result).toBe('resolved')
+    // Evicted on proof of death, which must hold for the provider too, not only the supervisor.
+    expect(store.getRecord(SESSION)?.lease.deathEvidence).not.toBeNull()
+    expect(alive(provider)).toBe(false)
+  })
+})

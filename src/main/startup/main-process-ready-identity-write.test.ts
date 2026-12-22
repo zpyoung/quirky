@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
     devInstanceIdentity: { appUserModelId: 'app.id', appName: 'Quirky' },
     isServeMode: false,
     mainProcessI18nReady: Promise.resolve(),
-    managedWslCliReconciliationStatus: 'settled',
     initialProxyApplicationReady: Promise.resolve(),
     hangDetection: null,
     store: null

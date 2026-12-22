@@ -57,9 +57,9 @@ describe('orchestration federated worker output', () => {
     remoteCalls = []
     const transport: OrchestrationEnvironmentTransport = {
       resolve: () => ({
-        environmentId: 'environment_windows',
-        name: 'windows',
-        peerFingerprint: 'windows_peer_fingerprint'
+        environmentId: 'environment_linux',
+        name: 'linux',
+        peerFingerprint: 'linux_peer_fingerprint'
       }),
       call: async (_selector, method, params, _timeoutMs, envelope) => {
         remoteCalls.push(method)
@@ -155,11 +155,11 @@ describe('orchestration federated worker output', () => {
     const run = runId
       ? { id: runId }
       : homeDb.createRun({
-          objective: 'Mac to Windows output',
+          objective: 'Mac to Linux output',
           coordinatorHandle: 'term_coord',
           coordinatorPaneKey: 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
         })
-    return homeDb.createTask({ spec: 'Read Windows worker output', runId: run.id })
+    return homeDb.createTask({ spec: 'Read Linux worker output', runId: run.id })
   }
 
   function startRequest(taskId: string): RpcRequest {
@@ -167,15 +167,15 @@ describe('orchestration federated worker output', () => {
       id: 'rpc_worker_start',
       authToken: 'coordinator-token',
       orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-      orchestrationRequestId: 'request_windows_worker',
+      orchestrationRequestId: 'request_linux_worker',
       method: 'orchestration.workerStart',
       params: {
         task: taskId,
         from: 'term_coord',
-        on: 'windows',
+        on: 'linux',
         worktree: 'new-top-level',
-        repo: 'id:windows-repo',
-        name: 'windows-output',
+        repo: 'id:linux-repo',
+        name: 'linux-output',
         agent: 'codex'
       }
     }
@@ -184,12 +184,12 @@ describe('orchestration federated worker output', () => {
   function configureWorkerRuntime(runtime: QuirkyRuntimeService): void {
     vi.spyOn(runtime, 'validateOrchestrationAgentLauncher').mockImplementation(() => {})
     vi.spyOn(runtime, 'showRepo').mockResolvedValue({
-      id: 'windows-repo',
+      id: 'linux-repo',
       kind: 'git'
     } as never)
     vi.spyOn(runtime, 'createManagedWorktree').mockResolvedValue({
-      worktree: { id: 'repo::windows-worktree', repoId: 'repo' },
-      startupTerminal: { spawned: true, handle: 'term_windows_worker' },
+      worktree: { id: 'repo::linux-worktree', repoId: 'repo' },
+      startupTerminal: { spawned: true, handle: 'term_linux_worker' },
       setupReceipt: {
         requested: 'run',
         hookFound: false,
@@ -198,12 +198,12 @@ describe('orchestration federated worker output', () => {
       }
     } as never)
     vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
-      terminals: [{ handle: 'term_windows_worker', title: 'Codex' }],
+      terminals: [{ handle: 'term_linux_worker', title: 'Codex' }],
       totalCount: 1,
       truncated: false
     } as never)
     vi.spyOn(runtime, 'waitForTerminal').mockResolvedValue({
-      handle: 'term_windows_worker',
+      handle: 'term_linux_worker',
       condition: 'tui-idle',
       satisfied: true,
       status: 'running',
@@ -212,10 +212,10 @@ describe('orchestration federated worker output', () => {
     vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(
       'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
     )
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockReturnValue('windows_runtime:pty:1')
+    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockReturnValue('linux_runtime:pty:1')
     vi.spyOn(runtime, 'getTerminalOrchestrationCliCommand').mockReturnValue('quirky')
     vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockResolvedValue({
-      handle: 'term_windows_worker',
+      handle: 'term_linux_worker',
       accepted: true,
       bytesWritten: 1
     })
@@ -224,8 +224,8 @@ describe('orchestration federated worker output', () => {
         throw new Error('terminal_handle_stale')
       }
       return {
-        handle: 'term_windows_worker',
-        worktreeId: 'repo::windows-worktree',
+        handle: 'term_linux_worker',
+        worktreeId: 'repo::linux-worktree',
         status: 'running'
       } as never
     })
@@ -233,14 +233,14 @@ describe('orchestration federated worker output', () => {
     // verdict is intentionally treated as unverifiable for old peers.
     vi.spyOn(runtime, 'getTerminalLivenessVerdict').mockReturnValue({
       status: 'live',
-      ptyIds: ['term_windows_worker']
+      ptyIds: ['term_linux_worker']
     })
     vi.spyOn(runtime, 'readTerminal').mockImplementation(async () => {
       if (!workerTerminalAvailable) {
         throw new Error('terminal_handle_stale')
       }
       return {
-        handle: 'term_windows_worker',
+        handle: 'term_linux_worker',
         status: 'running',
         tail: ['remote output'],
         truncated: false,
@@ -321,9 +321,9 @@ describe('orchestration federated worker output', () => {
     expect(shown).toMatchObject({
       ok: true,
       result: {
-        server: { environmentId: 'environment_windows', name: 'windows' },
+        server: { environmentId: 'environment_linux', name: 'linux' },
         observation: { status: 'live', exactWorker: true },
-        terminal: { handle: 'term_windows_worker' }
+        terminal: { handle: 'term_linux_worker' }
       }
     })
     expect(read).toMatchObject({
@@ -331,7 +331,7 @@ describe('orchestration federated worker output', () => {
       result: {
         source: 'terminal',
         fallbackReason: 'session_not_reported',
-        server: { environmentId: 'environment_windows', name: 'windows' },
+        server: { environmentId: 'environment_linux', name: 'linux' },
         terminal: { tail: ['remote output'] }
       }
     })
@@ -397,21 +397,21 @@ describe('orchestration federated worker output', () => {
   it('reads the exact transcript on the worker server without leaking its path home', async () => {
     const dispatchId = await startRemoteWorker()
     const directory = await mkdtemp(join(tmpdir(), 'quirky-federated-worker-output-'))
-    const transcriptPath = join(directory, 'windows-session.jsonl')
+    const transcriptPath = join(directory, 'linux-session.jsonl')
     await writeFile(
       transcriptPath,
       `${JSON.stringify({
         type: 'event_msg',
-        payload: { id: 'remote-message', type: 'agent_message', message: 'Windows result' }
+        payload: { id: 'remote-message', type: 'agent_message', message: 'Linux result' }
       })}\n`
     )
     vi.spyOn(workerRuntime, 'getExactWorkerProviderSession').mockReturnValue({
       paneKey: 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-      processIncarnation: 'windows_runtime:pty:1',
+      processIncarnation: 'linux_runtime:pty:1',
       agent: 'codex',
       providerSession: {
         key: 'session_id',
-        id: 'windows-session',
+        id: 'linux-session',
         transcriptPath
       },
       observedAt: Date.now()
@@ -430,12 +430,12 @@ describe('orchestration federated worker output', () => {
         result: {
           source: 'transcript',
           provider: 'codex',
-          server: { environmentId: 'environment_windows' },
+          server: { environmentId: 'environment_linux' },
           transcript: {
             messages: [
               {
                 id: 'remote-message',
-                blocks: [{ type: 'text', text: 'Windows result' }]
+                blocks: [{ type: 'text', text: 'Linux result' }]
               }
             ]
           }
@@ -466,7 +466,7 @@ describe('orchestration federated worker output', () => {
       healthy as { result: { workers: { dispatchId: string; projection: unknown }[] } }
     ).result.workers.find((worker) => worker.dispatchId === firstDispatchId)
     expect(healthyWorker?.projection).toMatchObject({
-      host: { kind: 'remote', id: 'environment_windows' },
+      host: { kind: 'remote', id: 'environment_linux' },
       liveness: { verdict: 'live', source: 'execution_host' }
     })
 
@@ -482,7 +482,7 @@ describe('orchestration federated worker output', () => {
       result: {
         partialHostErrors: [
           {
-            environmentId: 'environment_windows',
+            environmentId: 'environment_linux',
             code: 'host_unavailable',
             dispatchIds: [firstDispatchId]
           }
@@ -553,7 +553,7 @@ describe('orchestration federated worker output', () => {
         }
       }
     })
-    expect(workerRuntime.closeTerminal).toHaveBeenCalledWith('term_windows_worker')
+    expect(workerRuntime.closeTerminal).toHaveBeenCalledWith('term_linux_worker')
 
     // A confirmed remote release converges the home projection and is safe to
     // replay after a response/relay race.
@@ -580,7 +580,7 @@ describe('orchestration federated worker output', () => {
     const dispatchId = await startSettledRemoteWorker()
     const capability = `dcap_${'A'.repeat(43)}`
     vi.mocked(workerRuntime.readTerminal).mockResolvedValue({
-      handle: 'term_windows_worker',
+      handle: 'term_linux_worker',
       status: 'running',
       tail: ['x'.repeat(300_000), `secret ${capability}`, 'remote output'],
       truncated: false,
