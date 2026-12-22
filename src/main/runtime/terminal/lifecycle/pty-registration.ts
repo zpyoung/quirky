@@ -164,6 +164,15 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
         currentFence.pendingRegistration = false
       }
     }
+    // Before anything below lists the terminal, or clients are given a handle this one replaces.
+    if (
+      binding &&
+      paneKey &&
+      replacementHandle?.startsWith('term_') &&
+      this.handleByPtyId.get(ptyId) !== replacementHandle
+    ) {
+      this.registerPreAllocatedHandleForPty(ptyId, replacementHandle)
+    }
     // A pane main binds lists its terminal now, in the same push as the flip below.
     startedMainTerminalSurfaces(this)?.terminalRegistered(ptyId)
     // Why: a listed surface's pending-handle → ready flip must not wait on a later renderer graph change.
@@ -171,12 +180,6 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
     // Why: the renderer's own PTY spawn is the reliable signal that the pending
     // mobile create's tab is live; publish its surface main-side (#7587).
     if (binding && paneKey) {
-      if (
-        replacementHandle?.startsWith('term_') &&
-        this.handleByPtyId.get(ptyId) !== replacementHandle
-      ) {
-        this.registerPreAllocatedHandleForPty(ptyId, replacementHandle)
-      }
       this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, binding.tabId)
     }
   }
