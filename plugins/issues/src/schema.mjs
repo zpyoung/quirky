@@ -328,3 +328,24 @@ CREATE TABLE workflow_change_log (
 INSERT INTO meta (key, value) VALUES ('workflows.paused', '0');
 INSERT INTO meta (key, value) VALUES ('workflows.host_max_active', '4');
 `
+
+// Host-bound state created after import. Kept out of the schemas a sealed import is compared against.
+export const hostWorkSchema = `
+CREATE TABLE agent_starts (
+  project_key TEXT NOT NULL, operation TEXT NOT NULL, digest TEXT NOT NULL,
+  issue_uid TEXT NOT NULL, request TEXT NOT NULL, status TEXT NOT NULL, attempt INTEGER NOT NULL,
+  reservation TEXT, agent TEXT, workspace_id TEXT, host_id TEXT, branch TEXT,
+  session_id TEXT, session_ended INTEGER NOT NULL DEFAULT 0, checked_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, operation)
+) STRICT;
+CREATE INDEX agent_starts_issue ON agent_starts (issue_uid);
+
+CREATE TABLE owner_requests (
+  project_key TEXT NOT NULL, correlation TEXT NOT NULL, subject TEXT NOT NULL,
+  answered INTEGER NOT NULL DEFAULT 0, submitted_at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, correlation)
+) STRICT;
+
+CREATE TABLE owner_request_cursors (project_key TEXT PRIMARY KEY, cursor TEXT) STRICT;
+`

@@ -9,6 +9,8 @@ import { openStore } from '../profile.mjs'
 import { installExchange } from '../issue-exchange'
 import { IssueWorkflowEngine } from './workflow-engine'
 import { workflowProviders } from './workflow-providers'
+import { applyOwnerAnswers, publishOwnerRequests } from './workflow-owner-requests'
+import { refreshSessions } from '../live-markers'
 
 const claimed = z.object({
   lease: z.strictObject({ jobId: z.uuid(), token: z.uuid() }),
@@ -61,7 +63,8 @@ export async function automationJob(context: Context, input: unknown, disposed: 
         catalog: () => catalog
       })
       const { ports, validation } = await workflowProviders(store, context, key, catalog, lease)
-      await context.jobs.verify({ lease })
+      const check = () => context.jobs.verify({ lease })
+      await check()
       const engine = new IssueWorkflowEngine({
         store,
         service,
@@ -74,12 +77,15 @@ export async function automationJob(context: Context, input: unknown, disposed: 
       try {
         await files.materialize(key)
         engine.bindPorts(ports)
+        errors += await applyOwnerAnswers(store, context, key, engine, check)
         await engine.tick()
         await files.whenIdle()
       } finally {
         await engine.settle()
         engine.dispose()
       }
+      errors += await publishOwnerRequests(store, context, key, check)
+      errors += await refreshSessions(store, context, key)
       errors += await deliverAlerts(store, key, context, lease)
     } finally {
       store.close()

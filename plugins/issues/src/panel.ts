@@ -101,7 +101,9 @@ const ownerProject = new Set([
   'start.plan',
   'start.approve',
   'start.cancel',
-  'start.pending'
+  'start.pending',
+  'agent.options',
+  'agent.start'
 ])
 const ownerRule = new Set([
   'workflow.save',

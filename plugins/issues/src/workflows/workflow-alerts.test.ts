@@ -21,7 +21,7 @@ it('delivers committed notifications only, retries a lost reply, and cancels res
     .mockRejectedValueOnce(new Error('lost reply'))
     .mockResolvedValue({ delivered: true })
   const flush = (project: string = key) =>
-    deliverAlerts(store, project, { projectAlerts: { send } }, lease)
+    deliverAlerts(store, project, { projectAlerts: { send }, contracts: {} }, lease)
   expect(() =>
     store.write(10, (scope) => {
       workflowAttention(scope, key).notify({ title: 'Rollback', body: 'discard', to: ['desktop'] })
