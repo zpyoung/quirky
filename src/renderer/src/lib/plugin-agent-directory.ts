@@ -3,7 +3,7 @@ import { notePluginAgentPermissionDriver } from '../../../shared/agent-chat-perm
 import type { AgentSessionRegisteredAgent } from '../../../shared/agent-session-registered-agents'
 import { setPluginAgentNameResolver } from '../../../shared/agent-type-label'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
+import { isPluginAgentId, pluginAgentHarnessId } from '../../../shared/plugins/plugin-agent-id'
 import { PLUGIN_AGENT_DRIVERS } from '../../../shared/plugins/plugin-agent-manifest'
 
 /**
@@ -142,15 +142,15 @@ function storedName(agent: string, executionHostId: string | undefined): string 
 }
 
 /**
- * A plugin agent's name and icon on a host: what the host lists, else the stored name, else the id.
- * Without a host, this computer's answer is preferred over another's.
+ * A plugin agent's name and icon on a host: what the host lists, else the stored name, else the id's
+ * readable part. Without a host, this computer's answer is preferred over another's.
  */
 export function pluginAgentPresentation(
   agent: string,
   executionHostId?: string
 ): PluginAgentPresentation {
   const row = listedRow(agent, executionHostId)
-  const name = row?.displayName ?? storedName(agent, executionHostId) ?? agent
+  const name = row?.displayName ?? storedName(agent, executionHostId) ?? pluginAgentHarnessId(agent)
   return { name, ...(row?.icon ? { iconUrl: row.icon } : {}) }
 }
 

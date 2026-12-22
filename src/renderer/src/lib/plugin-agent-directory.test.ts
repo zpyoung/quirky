@@ -46,8 +46,8 @@ describe("a plugin agent's name and icon", () => {
     expect(pluginAgentPresentation(AGENT, 'runtime:env-1').name).toBe('Pi-Bolt Server')
   })
 
-  it('is the stored name once the host stops listing the agent, else the id', async () => {
-    expect(pluginAgentPresentation(AGENT, 'local')).toEqual({ name: AGENT })
+  it('is the stored name once the host stops listing the agent, else the id’s readable part', async () => {
+    expect(pluginAgentPresentation(AGENT, 'local')).toEqual({ name: 'pi-bolt' })
     callRuntimeRpc.mockResolvedValueOnce({ agents: [row('Pi-Bolt')] })
     await loadHostStructuredAgents('local', HOST_CAPABILITIES, null)
     callRuntimeRpc.mockResolvedValueOnce({ agents: [] })
