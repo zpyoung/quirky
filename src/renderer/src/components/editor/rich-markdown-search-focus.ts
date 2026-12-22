@@ -1,4 +1,5 @@
 import type { EditorView } from '@tiptap/pm/view'
+import { TextSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
 
 export function focusRichMarkdownEditorFromSearch(
@@ -40,5 +41,45 @@ export function focusRichMarkdownEditorFromSearch(
   } else {
     // Native focus preserves the browser's upcoming click or drag selection.
     editorDom.focus({ preventScroll: true })
+  }
+}
+
+/**
+ * Brings the editor state's text selection up to date with the native one as focus moves to
+ * this editor's Find widget, so a later Shift click extends from where the user left the caret.
+ */
+export function syncRichMarkdownSelectionOnSearchFocus(
+  event: Pick<FocusEvent, 'target' | 'relatedTarget'>,
+  view: Pick<EditorView, 'composing' | 'dispatch' | 'dom' | 'posAtDOM' | 'state'> | null
+): void {
+  if (!view || view.composing || event.target !== view.dom) {
+    return
+  }
+  const search =
+    event.relatedTarget instanceof Element
+      ? event.relatedTarget.closest('.rich-markdown-search')
+      : null
+  const root = view.dom.closest('.rich-markdown-editor-shell')
+  if (!search || !root?.contains(search) || !(view.state.selection instanceof TextSelection)) {
+    return
+  }
+
+  // selectionchange arrives late and is ignored once the editor has lost focus
+  const native = view.dom.ownerDocument.getSelection()
+  if (
+    !native?.anchorNode ||
+    !native.focusNode ||
+    !view.dom.contains(native.anchorNode) ||
+    !view.dom.contains(native.focusNode)
+  ) {
+    return
+  }
+  const { doc } = view.state
+  const selection = TextSelection.between(
+    doc.resolve(view.posAtDOM(native.anchorNode, native.anchorOffset)),
+    doc.resolve(view.posAtDOM(native.focusNode, native.focusOffset))
+  )
+  if (!selection.eq(view.state.selection)) {
+    view.dispatch(view.state.tr.setSelection(selection))
   }
 }

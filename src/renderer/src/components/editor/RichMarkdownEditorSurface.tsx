@@ -20,7 +20,10 @@ import type { MarkdownReviewNote } from '@/lib/markdown-review-notes'
 import type { RichMarkdownAnnotationTarget } from './rich-markdown-review-annotations'
 import type { RichMarkdownReviewNotePosition } from './rich-markdown-review-note-layout'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
-import { focusRichMarkdownEditorFromSearch } from './rich-markdown-search-focus'
+import {
+  focusRichMarkdownEditorFromSearch,
+  syncRichMarkdownSelectionOnSearchFocus
+} from './rich-markdown-search-focus'
 
 function shouldFocusEmptyEditorFromSurfaceClick(
   event: React.MouseEvent<HTMLDivElement>,
@@ -196,7 +199,10 @@ export function RichMarkdownEditorSurface({
       ) : null}
       <div
         ref={rootRef}
-        onBlur={onFocusLeave}
+        onBlur={(event) => {
+          syncRichMarkdownSelectionOnSearchFocus(event.nativeEvent, editor?.view ?? null)
+          onFocusLeave(event)
+        }}
         className={`rich-markdown-editor-shell ${
           reviewRailExpanded ? 'has-rich-markdown-review-notes' : ''
         }`.trim()}
@@ -213,13 +219,6 @@ export function RichMarkdownEditorSurface({
             ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
             className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
-            // chrome holds back prosemirror's selection restore once its own mousedown
-            // has run, so shift-click from Find would extend from the document start
-            onMouseDownCapture={(event) => {
-              if (event.shiftKey) {
-                focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
-              }
-            }}
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {

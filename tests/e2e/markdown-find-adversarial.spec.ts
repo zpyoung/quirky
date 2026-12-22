@@ -50,6 +50,31 @@ async function selectedText(page: Page) {
   return page.evaluate(() => window.getSelection()?.toString() ?? '')
 }
 
+// recorded in the page, because a round trip between steps would let a late selectionchange land
+async function traceSelection(editor: Locator) {
+  await editor.evaluate((element) => {
+    const trail: string[] = []
+    const record = (step: string) => {
+      // SAFETY: tiptap assigns its Editor to the editor element's `editor` property
+      const tiptap =
+        'editor' in element
+          ? (element.editor as { state: { selection: { anchor: number; head: number } } })
+          : null
+      const native = window.getSelection()
+      trail.push(
+        `${step} state=${tiptap?.state.selection.anchor}:${tiptap?.state.selection.head}` +
+          ` native=${native?.anchorNode?.textContent?.slice(0, 20)}@${native?.anchorOffset}` +
+          `..${native?.focusNode?.textContent?.slice(0, 20)}@${native?.focusOffset}`
+      )
+      document.documentElement.dataset.selectionTrail = trail.join('\n')
+    }
+    for (const type of ['mousedown', 'mouseup', 'focusin']) {
+      window.addEventListener(type, () => record(type), true)
+    }
+    record('start')
+  })
+}
+
 async function centered(target: Locator) {
   await target.evaluate((element) => element.scrollIntoView({ block: 'center' }))
 }
@@ -112,12 +137,14 @@ test('Find preserves Shift-click, double-click, and multi-paragraph copy selecti
       .last()
       .locator('span.rounded-full')
   ).toHaveCount(0)
+  await traceSelection(editor)
   await quirkyPage.mouse.click(start.x, start.y)
   await search.focus()
   await quirkyPage.keyboard.down('Shift')
   await quirkyPage.mouse.click(end.x, end.y)
   await quirkyPage.keyboard.up('Shift')
-  expect(await selectedText(quirkyPage)).toBe(`${FIRST.slice(6)}\n\n${SECOND.slice(0, 11)}`)
+  const trail = await quirkyPage.evaluate(() => document.documentElement.dataset.selectionTrail)
+  expect(await selectedText(quirkyPage), trail).toBe(`${FIRST.slice(6)}\n\n${SECOND.slice(0, 11)}`)
   const copied = await editor.evaluate((element) => {
     const clipboard = new DataTransfer()
     element.dispatchEvent(
