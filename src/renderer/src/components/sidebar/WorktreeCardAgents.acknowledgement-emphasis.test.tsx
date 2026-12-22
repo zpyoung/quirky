@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardAgentRow } from '@/components/dashboard/useDashboardData'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { agentStore, agentView, resetAgentFixture } from './worktree-card-agents-fixture'
 import {
   clearWorktreeAgentExpansionStateForTests,
   seedWorktreeAgentExpansionStateForTests
@@ -15,30 +16,7 @@ const WORKSPACE = 'acknowledgement-workspace'
 const PANE_A = makePaneKey('tab-a', '11111111-1111-4111-8111-111111111111')
 const PANE_B = makePaneKey('tab-b', '22222222-2222-4222-8222-222222222222')
 let acknowledgements: Record<string, number> = {}
-// The store's hook turn records; renderLabels defaults them to the rendered rows' entries.
-let liveTurns: Record<string, DashboardAgentRow['entry']> = {}
-let focusedPaneKey: string | null = null
 
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      agentActivityDisplayMode: 'compact',
-      acknowledgedAgentsByPaneKey: acknowledgements,
-      agentStatusByPaneKey: liveTurns,
-      retainedAgentsByPaneKey: {},
-      agentSendPopoverTargetMode: null,
-      dropAgentStatus: vi.fn(),
-      dismissRetainedAgent: vi.fn(),
-      sendPromptToSidebarAgentTarget: vi.fn()
-    })
-}))
-vi.mock('./useWorktreeAgentRows', () => ({ useWorktreeAgentRows: () => [] }))
-vi.mock('@/lib/worktree-activation', () => ({ activateAndRevealWorktree: vi.fn() }))
-vi.mock('@/lib/activate-tab-and-focus-pane', () => ({ activateTabAndFocusPane: vi.fn() }))
-vi.mock('@/hooks/use-now', () => ({ useNow: () => 5000 }))
-vi.mock('./focused-agent-row-highlight', () => ({
-  useFocusedAgentPaneKey: () => focusedPaneKey
-}))
 vi.mock('@/components/dashboard/use-agent-row-conversation-name', () => ({
   useAgentRowConversationName: () => null
 }))
@@ -87,7 +65,8 @@ function renderLabels(
   agents: DashboardAgentRow[],
   turns = Object.fromEntries(agents.map((agent) => [agent.paneKey, agent.entry]))
 ): HTMLElement[] {
-  liveTurns = turns
+  agentStore.agentStatusByPaneKey = turns
+  agentStore.acknowledgedAgentsByPaneKey = acknowledgements
   const container = document.createElement('div')
   container.innerHTML = renderToStaticMarkup(
     <TooltipProvider>
@@ -107,9 +86,10 @@ function expectEmphasis(label: HTMLElement | undefined, unvisited: boolean): voi
 }
 
 beforeEach(() => {
+  resetAgentFixture()
+  agentStore.agentActivityDisplayMode = 'compact'
+  agentView.now = 5000
   acknowledgements = { [PANE_B]: 2000 }
-  liveTurns = {}
-  focusedPaneKey = null
   clearWorktreeAgentExpansionStateForTests()
   seedWorktreeAgentExpansionStateForTests(WORKSPACE, {
     compactRootListExpanded: true,
@@ -153,7 +133,7 @@ describe('compact acknowledgement emphasis through WorktreeCardAgents', () => {
   )
 
   it.each([false, true])('preserves focused contrast when unvisited is %s', (unvisited) => {
-    focusedPaneKey = PANE_A
+    agentView.focusedPaneKey = PANE_A
     acknowledgements = unvisited ? {} : { [PANE_A]: 2000 }
     const [label] = renderLabels([agentRow(PANE_A)])
     expect(label?.classList.contains('text-foreground')).toBe(true)
