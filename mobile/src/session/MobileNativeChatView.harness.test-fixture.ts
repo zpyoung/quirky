@@ -198,4 +198,10 @@ export async function scrollAwayFromTail(): Promise<void> {
   })
 }
 
-export { scrollToEnd, scrollToOffset, platform, pageScroller }
+// re-exported from the source: vi.mock above makes this file's own imports dynamic, so a local re-export reads undefined
+export {
+  scrollToEnd,
+  scrollToOffset,
+  platform,
+  pageScroller
+} from './MobileNativeChatView.render-stubs.test-fixture'
