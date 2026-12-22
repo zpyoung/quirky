@@ -421,7 +421,7 @@ export function MobileNativeChatView({
     tailRows
   )
   const pluginName = useMobilePluginAgentName(agent)
-  const emptyState = mobileNativeChatEmptyState(status, pluginName ?? agent ?? null, error)
+  const emptyState = mobileNativeChatEmptyState(status, agent ?? null, error, pluginName)
 
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
   // Why only Send, terminal-backed only: that send types into the agent's prompt and can answer it,

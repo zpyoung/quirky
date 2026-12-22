@@ -1,13 +1,13 @@
 /**
  * The phone's one lookup for a plugin agent's name, icon and driver, given host and agent id: the
- * host's listed row, then what was kept for an agent it no longer lists, then the id. Built-in
- * agents are never looked up here, so they keep their own names and icons. Every driver seen here
- * also decides which permission modes that agent's chats offer.
+ * host's listed row, then what was kept for an agent it no longer lists, then the id's readable
+ * part. Built-in agents are never looked up here, so they keep their own names and icons. Every
+ * driver seen here also decides which permission modes that agent's chats offer.
  */
 
 import { notePluginAgentPermissionDriver } from '../../../src/shared/agent-chat-permission-mode'
 import type { AgentSessionRegisteredAgent } from '../../../src/shared/agent-session-registered-agents'
-import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
+import { isPluginAgentId, pluginAgentHarnessId } from '../../../src/shared/plugins/plugin-agent-id'
 import {
   PLUGIN_AGENT_DRIVERS,
   type PluginAgentDriver
@@ -129,7 +129,7 @@ export function mobilePluginAgentName(agentId: string, hostId?: string | null): 
   return (
     mobilePluginAgentRow(agentId, hostId)?.displayName ??
     keptAgent(agentId, hostId)?.name ??
-    agentId
+    pluginAgentHarnessId(agentId)
   )
 }
 

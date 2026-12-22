@@ -30,8 +30,8 @@ describe('the phone agent lookup', () => {
     expect(storedMobileHostAgents('host-1')).toEqual({})
   })
 
-  it("reads the host's row, then the stored name of an absent agent, then the id", () => {
-    expect(mobilePluginAgentName(AGENT, 'host-1')).toBe(AGENT)
+  it("reads the host's row, then the stored name of an absent agent, then the id's readable part", () => {
+    expect(mobilePluginAgentName(AGENT, 'host-1')).toBe('pi-bolt')
 
     publishMobileHostAgentRows('host-1', [
       pluginAgentRow(AGENT, { displayName: 'Pi-Bolt', icon: PNG })
@@ -46,7 +46,7 @@ describe('the phone agent lookup', () => {
 
   it('answers from the named host, or from any host where the caller has none', () => {
     publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: 'Pi-Bolt' })])
-    expect(mobilePluginAgentName(AGENT, 'host-2')).toBe(AGENT)
+    expect(mobilePluginAgentName(AGENT, 'host-2')).toBe('pi-bolt')
     expect(mobilePluginAgentName(AGENT)).toBe('Pi-Bolt')
   })
 

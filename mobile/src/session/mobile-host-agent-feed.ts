@@ -120,7 +120,6 @@ function createFeed(client: RpcClient, hostId: string): MobileHostAgentFeed {
 
   // An idle host sends no further frame, so a failed read can't wait for one.
   const readFailed = (): void => {
-    listedRevision = null
     readOwed = true
     if (connected && listeners.size > 0) {
       retry = setTimeout(() => void readList(), retryDelay)
@@ -212,7 +211,9 @@ function createFeed(client: RpcClient, hostId: string): MobileHostAgentFeed {
     missedChanges = false
     seenRevision = revision
     update({ availability, rosterChanges: snapshot.rosterChanges + (rosterChanged ? 1 : 0) })
-    if (listedRevision !== (revision ?? 'unversioned')) {
+    // A failed read of this same roster waits for its retry, or frames would outrun the backoff.
+    const unread = listedRevision !== (revision ?? 'unversioned')
+    if (rosterChanged || unread || (readOwed && retry === undefined)) {
       void readList()
     }
   }

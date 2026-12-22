@@ -45,7 +45,11 @@ import { agentSessionCurrentContextRows } from './agent-session-context-clear'
 import { skillUseItemDowngradeText } from './agent-session-skill-use-item'
 import { mentionItemDowngradeText } from './agent-session-mention-item'
 import { consultItemDowngradeText } from './consult/consult-journal-items'
-import { switchItemAgentLabel, switchItemDowngradeText } from './agent-session-switch-item'
+import {
+  switchItemAgentLabel,
+  switchItemDowngradeText,
+  type AgentJournalSwitchItem
+} from './agent-session-switch-item'
 
 // Re-exported so the live-turn readers' and the unanswered-send rule's existing consumers keep one
 // import site.
@@ -86,6 +90,17 @@ export function stripBoundedTextMarker(text: string): { text: string; truncated:
   return { text: stripped, truncated: stripped.length !== text.length }
 }
 
+/** Names a client looked up for a switch row's agents; never sent. */
+export type SwitchItemAgentNames = { fromAgentName?: string; toAgentName?: string }
+
+// A looked-up name shows as written: only an id goes through the label lookup.
+function switchRowText(row: AgentJournalSwitchItem & SwitchItemAgentNames): string {
+  return switchItemDowngradeText(row, (agent) => {
+    const name = agent === row.fromAgent ? row.fromAgentName : row.toAgentName
+    return name ?? switchItemAgentLabel(agent)
+  })
+}
+
 function v1ChatItemText(body: AgentJournalItemBody): string | null {
   switch (body.kind) {
     case 'plan':
@@ -104,7 +119,7 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
     case 'test-result':
       return `${body.passed ?? 0} passed, ${body.failed ?? 0} failed`
     case 'switch':
-      return switchItemDowngradeText(body, switchItemAgentLabel)
+      return switchRowText(body)
     case 'skill-use':
       return skillUseItemDowngradeText(body)
     case 'mention':

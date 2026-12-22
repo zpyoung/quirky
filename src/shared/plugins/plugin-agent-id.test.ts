@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import { AGENT_TYPE_MAX_LENGTH } from '../agent-status-field-normalization'
 import { TUI_AGENT_CONFIG } from '../tui-agent-config'
-import { isPluginAgentId, pluginAgentId } from './plugin-agent-id'
+import { isPluginAgentId, pluginAgentHarnessId, pluginAgentId } from './plugin-agent-id'
 
 describe('pluginAgentId', () => {
   it('is the harness id and the first ten hex digits of the plugin-scoped digest', () => {
@@ -19,6 +19,14 @@ describe('pluginAgentId', () => {
     expect(id.length).toBeLessThanOrEqual(AGENT_TYPE_MAX_LENGTH - 1)
     expect(isStructuredAgentId(id)).toBe(true)
     expect(isPluginAgentId(id)).toBe(true)
+  })
+})
+
+describe('pluginAgentHarnessId', () => {
+  it('reads the harness id back out of an agent id', () => {
+    for (const harnessId of ['pi-bolt', 'a-p', 'x']) {
+      expect(pluginAgentHarnessId(pluginAgentId('opensec.pi-bolt', harnessId))).toBe(harnessId)
+    }
   })
 })
 
