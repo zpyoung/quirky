@@ -37,6 +37,14 @@ import type { AgentCatalogEntry } from '@/lib/agent-catalog'
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 const NO_MODELS: ReadonlyMap<StructuredAgentId, AgentSessionModelCatalogResult> = new Map()
 
+type SearchListings = {
+  asked: Set<StructuredAgentId>
+  waiting: StructuredAgentId[]
+  running: number
+}
+
+const newSearchListings = (): SearchListings => ({ asked: new Set(), waiting: [], running: 0 })
+
 export function useAgentLaunchPickerHost(
   target: AgentDetectionTarget | null | undefined,
   open: boolean,
@@ -204,9 +212,10 @@ export function useLaunchPickerCatalog(
   const [busy, setBusy] = useState<{ scope: string; agents: ReadonlySet<StructuredAgentId> }>()
   const requests = useRef(new Map<string, Promise<void>>())
   const activeScope = useRef<string | null>(scope)
-  const searchedScope = useRef<string | null>(null)
+  const search = useRef(newSearchListings())
   useEffect(() => {
     activeScope.current = scope
+    search.current = newSearchListings()
     return () => {
       activeScope.current = null
     }
@@ -284,20 +293,26 @@ export function useLaunchPickerCatalog(
     (state?.scope === scope ? state.catalogs.get(agent) : undefined) ??
     readHostModelCatalogSnapshot(target, agent, { newLaunch: false, worktree, seedsModel: false })
   const loadSearch = (agents: readonly StructuredAgentId[]): void => {
-    if (searchedScope.current === scope) {
-      return
-    }
-    searchedScope.current = scope
-    const pending = agents.filter((agent) => !catalogOf(agent)).values()
-    const list = async (): Promise<void> => {
-      for (const agent of pending) {
-        if (activeScope.current !== scope) {
-          break
-        }
-        await load(agent)
+    const listings = search.current
+    for (const agent of agents) {
+      if (!listings.asked.has(agent) && !catalogOf(agent)) {
+        listings.asked.add(agent)
+        listings.waiting.push(agent)
       }
     }
-    void Promise.all([list(), list()])
+    const list = async (): Promise<void> => {
+      listings.running += 1
+      let agent = listings.waiting.shift()
+      // a new host scope replaces the listings, which ends the old scope's queue
+      while (agent && search.current === listings) {
+        await load(agent)
+        agent = listings.waiting.shift()
+      }
+      listings.running -= 1
+    }
+    while (listings.running < 2 && listings.waiting.length > 0) {
+      void list()
+    }
   }
   return {
     catalogOf,
