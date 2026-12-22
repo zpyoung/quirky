@@ -174,7 +174,7 @@ describe('desktop restore admission', () => {
   })
 
   // Windows cannot tell a new boot from the same one (Fast Startup), so it never pauses.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'keeps hidden agents sleeping after a same-boot crash, but restores the visible pane',
     async () => {
       writeFileSync(

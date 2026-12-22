@@ -233,19 +233,12 @@ describe('AgentTerminalPreview clipboard routes', () => {
     expect(input).toHaveBeenCalledWith('pty-1', 'clip-text')
   })
 
-  it('encodes a leading newline for a remote Windows Codex preview without submitting', async () => {
+  it('brackets a multiline paste for a remote Codex preview without submitting', async () => {
     readClipboardText.mockResolvedValueOnce('\nsecond line')
     const view = render(
       <AgentTerminalPreview
-        ptyId="remote:windows-box@@pty-1"
-        terminalInput={{
-          hostPlatform: 'win32',
-          localWindowsConpty: false,
-          windowsShiftEnterEncoding: 'alt-enter',
-          windowsInputRecordPasteNewline: 'alt-enter',
-          ctrlEnterCsiU: false,
-          kittyKeyboardAdvertised: false
-        }}
+        ptyId="remote:linux-box@@pty-1"
+        terminalInput={{ hostPlatform: 'linux', forceBracketedMultilineTextPaste: true }}
       />
     )
     await waitFor(() => expect(terminalHarness.instances).toHaveLength(1))
@@ -257,9 +250,11 @@ describe('AgentTerminalPreview clipboard routes', () => {
     })
 
     await waitFor(() =>
-      expect(input).toHaveBeenCalledWith('remote:windows-box@@pty-1', '\x1b\rsecond line')
+      expect(input).toHaveBeenCalledWith(
+        'remote:linux-box@@pty-1',
+        '\x1b[200~\rsecond line\x1b[201~'
+      )
     )
-    expect(terminal.input).toHaveBeenCalledWith('\x1b\rsecond line')
     expect(terminal.paste).not.toHaveBeenCalled()
   })
 
@@ -337,36 +332,6 @@ describe('AgentTerminalPreview clipboard routes', () => {
 
     expect(dispatchAppMenuPasteEvent()).toBe(false)
     expect(dispatchAppMenuSelectionAction('select-all')).toBe(false)
-  })
-
-  it('pastes on plain Ctrl+V on Windows, where no Edit-menu accelerator ever fires', async () => {
-    platformState.value = 'win32'
-    const view = render(<AgentTerminalPreview ptyId="pty-1" />)
-    await waitFor(() => expect(terminalHarness.instances).toHaveLength(1))
-    const terminal = terminalHarness.instances[0]!
-    await waitFor(() => expect(terminal.customKeyHandler).not.toBeNull())
-    focusInsidePreview(view.container)
-
-    const plain = new KeyboardEvent('keydown', {
-      key: 'v',
-      code: 'KeyV',
-      ctrlKey: true,
-      cancelable: true
-    })
-    expect(terminal.customKeyHandler!(plain)).toBe(false)
-    expect(plain.defaultPrevented).toBe(true)
-    await waitFor(() => expect(terminal.paste).toHaveBeenCalledWith('clip-text'))
-
-    // The repeat is swallowed without a second clipboard read, and so is the keyup.
-    expect(
-      terminal.customKeyHandler!(
-        new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', ctrlKey: true, repeat: true })
-      )
-    ).toBe(false)
-    expect(terminal.customKeyHandler!(new KeyboardEvent('keyup', { key: 'v', code: 'KeyV' }))).toBe(
-      false
-    )
-    expect(readClipboardText).toHaveBeenCalledTimes(1)
   })
 
   it('handles the shifted paste chord on Linux', async () => {

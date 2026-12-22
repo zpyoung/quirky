@@ -20,7 +20,7 @@ describe('dropIncoherentCondaActivationEnv', () => {
       PATH: '/usr/bin'
     }
 
-    dropIncoherentCondaActivationEnv(env, 'linux')
+    dropIncoherentCondaActivationEnv(env)
 
     expect(env.CONDA_SHLVL).toBeUndefined()
     expect(env.CONDA_DEFAULT_ENV).toBeUndefined()
@@ -47,7 +47,7 @@ describe('dropIncoherentCondaActivationEnv', () => {
       CONDA_PROMPT_MODIFIER: '(ml) '
     }
 
-    dropIncoherentCondaActivationEnv(env, 'darwin')
+    dropIncoherentCondaActivationEnv(env)
 
     expect(env).toEqual({
       CONDA_SHLVL: '2',
@@ -61,7 +61,7 @@ describe('dropIncoherentCondaActivationEnv', () => {
   it("leaves conda's own CONDA_SHLVL=0 hook-ran-nothing state alone", () => {
     const env: Record<string, string> = { CONDA_SHLVL: '0', CONDA_EXE: '/opt/conda/bin/conda' }
 
-    dropIncoherentCondaActivationEnv(env, 'linux')
+    dropIncoherentCondaActivationEnv(env)
 
     expect(env).toEqual({ CONDA_SHLVL: '0', CONDA_EXE: '/opt/conda/bin/conda' })
   })
@@ -73,43 +73,15 @@ describe('dropIncoherentCondaActivationEnv', () => {
       CONDA_DEFAULT_ENV: 'base'
     }
 
-    dropIncoherentCondaActivationEnv(env, 'linux')
+    dropIncoherentCondaActivationEnv(env)
 
     expect(env).toEqual({})
-  })
-
-  it('matches case-variant keys on win32 only', () => {
-    const windowsEnv: Record<string, string> = {
-      Conda_Shlvl: '1',
-      CONDA_Default_Env: 'base',
-      Conda_Prefix_1: 'C:\\miniconda3',
-      CONDA_EXE: 'C:\\miniconda3\\Scripts\\conda.exe'
-    }
-
-    dropIncoherentCondaActivationEnv(windowsEnv, 'win32')
-
-    expect(windowsEnv).toEqual({ CONDA_EXE: 'C:\\miniconda3\\Scripts\\conda.exe' })
-
-    // Why the same input is untouched on POSIX: a lowercase name is a different variable there.
-    const posixEnv: Record<string, string> = {
-      Conda_Shlvl: '1',
-      CONDA_Default_Env: 'base',
-      Conda_Prefix_1: '/opt/miniconda3'
-    }
-
-    dropIncoherentCondaActivationEnv(posixEnv, 'linux')
-
-    expect(posixEnv).toEqual({
-      Conda_Shlvl: '1',
-      CONDA_Default_Env: 'base',
-      Conda_Prefix_1: '/opt/miniconda3'
-    })
   })
 
   it('leaves an environment with no conda state alone', () => {
     const env: Record<string, string> = { PATH: '/usr/bin', HOME: '/home/dev' }
 
-    dropIncoherentCondaActivationEnv(env, 'linux')
+    dropIncoherentCondaActivationEnv(env)
 
     expect(env).toEqual({ PATH: '/usr/bin', HOME: '/home/dev' })
   })
@@ -117,7 +89,7 @@ describe('dropIncoherentCondaActivationEnv', () => {
   it('ignores a non-numeric sentinel rather than guessing', () => {
     const env: Record<string, string> = { CONDA_SHLVL: 'weird', CONDA_DEFAULT_ENV: 'base' }
 
-    dropIncoherentCondaActivationEnv(env, 'linux')
+    dropIncoherentCondaActivationEnv(env)
 
     expect(env).toEqual({ CONDA_SHLVL: 'weird', CONDA_DEFAULT_ENV: 'base' })
   })

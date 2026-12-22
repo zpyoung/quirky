@@ -42,9 +42,8 @@ export function getLocalZshWrapperSpec(): ZshStartupHookSpec {
 
 // Why `/` concatenation rather than path.join: these paths are baked into
 // .zshenv as a shell literal and handed to bash as `--rcfile`, and the launch
-// config builds the matching values the same way (local-pty-shell-ready.ts).
-// path.join would emit backslashes on Windows, where a shell literal reads them
-// as escapes -- and would desync the written path from the launched one.
+// config builds the matching values the same way (local-pty-shell-ready.ts),
+// so the written path cannot desync from the launched one.
 // Why only .zshenv: the hook hands ZDOTDIR back on its first lines, so zsh reads
 // .zprofile, .zshrc and .zlogin from the user's own directory. Nothing Quirky
 // writes is read after this file.

@@ -113,15 +113,13 @@ export function TerminalTabLeadingIcon({
     )
   }
 
-  // Why: ShellIcon renders a colored brand-style tile for PowerShell, CMD,
-  // Git Bash, and WSL while retaining the generic terminal fallback elsewhere.
   return (
     <span
       className={`mr-1 inline-flex shrink-0 ${isActive ? '' : 'opacity-70'}`}
       data-shell-icon={shell ?? 'generic'}
       aria-hidden
     >
-      <ShellIcon shell={shell} size={12} />
+      <ShellIcon size={12} />
     </span>
   )
 }

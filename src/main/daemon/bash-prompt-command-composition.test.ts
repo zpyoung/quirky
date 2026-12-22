@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getDaemonBashShellReadyRcfileContent } from './daemon-bash-shell-ready-rcfile'
 import { getBashShellReadyRcfileContent } from '../providers/local-pty-shell-ready-bash-rcfile'
 
-const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
+const hasBash = spawnSync('bash', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
 const bashMajor = hasBash
   ? Number(spawnSync('bash', ['-lc', 'printf %s "${BASH_VERSINFO[0]}"']).stdout)
@@ -65,7 +65,7 @@ function expectLifecycle(output: string, secondExitCode = 1): void {
   ])
 }
 
-describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND composition', () => {
+describe.skipIf(false)('daemon bash PROMPT_COMMAND composition', () => {
   let tempHome: string
 
   beforeEach(() => {

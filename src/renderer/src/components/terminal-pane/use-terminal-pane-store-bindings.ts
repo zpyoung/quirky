@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { EMPTY_LAYOUT } from './layout-serialization'
 import { useAppStore } from '../../store'
 import { useLinkRoutingPreferenceDialog } from '@/components/link-routing-preference-dialog'
-import { isWindowsUserAgent } from './pane-helpers'
 import type { SessionRestoredBannerReason } from './session-restored-banner-pane-state'
 import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
 import type { TerminalPaneChatController } from './use-terminal-pane-chat-state'
@@ -31,8 +30,7 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   const settings = useAppStore((store) => store.settings)
   const requestLinkRoutingPreference = useLinkRoutingPreferenceDialog()
   const keybindings = useAppStore((store) => store.keybindings)
-  const rightClickToPaste = settings?.terminalRightClickToPaste ?? isWindowsUserAgent()
-  const forceBracketedMultilineTextPaste = isWindowsUserAgent()
+  const rightClickToPaste = settings?.terminalRightClickToPaste ?? false
   const [startup] = useState(() => useAppStore.getState().pendingStartupByTabId[tabId])
   const [shouldMeasureHiddenStartupState, setShouldMeasureHiddenStartup] = useState(
     () => startup !== undefined && !isVisible
@@ -62,7 +60,6 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
     requestLinkRoutingPreference,
     keybindings,
     rightClickToPaste,
-    forceBracketedMultilineTextPaste,
     startup,
     shouldMeasureHiddenStartup,
     setShouldMeasureHiddenStartup,

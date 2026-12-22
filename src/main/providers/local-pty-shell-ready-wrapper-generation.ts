@@ -38,8 +38,5 @@ export function ensureShellReadyWrappersAt(root = getShellReadyWrapperRoot()): b
 }
 
 export function ensureShellReadyWrappers(): boolean {
-  if (process.platform === 'win32') {
-    return false
-  }
   return ensureShellReadyWrappersAt()
 }

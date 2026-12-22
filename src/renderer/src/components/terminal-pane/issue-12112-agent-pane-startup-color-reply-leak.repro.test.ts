@@ -259,10 +259,7 @@ describe('#12112 opencode startup OSC 10/11 replies on the local path', () => {
     // cooked echo handed straight back the way its line discipline would.
     vi.useFakeTimers()
     const forward = (ownerBackend: 'posix-pty' | 'windows-conpty') => {
-      const echoOf =
-        ownerBackend === 'windows-conpty'
-          ? (reply: string): string => reply.replaceAll('\x1b', '')
-          : readlineEchoOf
+      const echoOf = readlineEchoOf
       const emitted: string[] = []
       const writes: string[] = []
       const ingress = new PtyStartupIngress({

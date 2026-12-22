@@ -11,7 +11,6 @@ import {
 import { parseForcedSearchQuery } from './tab-create-entry-forced-search'
 import {
   isTabEntryAbsolutePathLike,
-  type TabEntryLocalPlatform,
   validateNewTabEntryAbsolutePath,
   validateNewTabEntryRelativePath
 } from './tab-create-entry-path-validation'
@@ -26,7 +25,6 @@ export {
 
 export type TabEntryOptionsContext = {
   allowAbsolutePaths?: boolean
-  localPlatform?: TabEntryLocalPlatform
   searchEngine?: SearchEngine
 }
 
@@ -183,7 +181,7 @@ export function getTabEntryOptions(
       ]
     }
     try {
-      const filePath = validateNewTabEntryAbsolutePath(trimmed, context.localPlatform)
+      const filePath = validateNewTabEntryAbsolutePath(trimmed)
       return toOptions([{ kind: 'absolute-file', filePath }], limit)
     } catch (error) {
       return [blockedOption('invalid-absolute-path', errorMessage(error))]

@@ -2,10 +2,7 @@ import { detectLanguage } from '@/lib/language-detect'
 import { toWorktreeRelativePath } from '@/lib/terminal-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor'
-import {
-  validateNewTabEntryAbsolutePath,
-  type TabEntryLocalPlatform
-} from './tab-create-entry-path-validation'
+import { validateNewTabEntryAbsolutePath } from './tab-create-entry-path-validation'
 import type { statUserOpenedPath, UserOpenedPathStat } from '@/lib/user-opened-local-path'
 
 type AbsoluteFileOperations = {
@@ -22,11 +19,10 @@ export async function openAbsoluteTabEntryFile(args: {
   groupId: string
   operations: AbsoluteFileOperations
   filePath: string
-  localPlatform: TabEntryLocalPlatform
   worktreeId: string
   worktreePath: string
 }): Promise<void> {
-  const filePath = validateNewTabEntryAbsolutePath(args.filePath, args.localPlatform)
+  const filePath = validateNewTabEntryAbsolutePath(args.filePath)
   args.operations.assertAbsolutePathAllowed()
   let stat: UserOpenedPathStat
   try {

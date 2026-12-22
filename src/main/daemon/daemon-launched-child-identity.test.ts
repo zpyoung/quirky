@@ -28,7 +28,6 @@ type FakeDaemonChild = EventEmitter & {
 
 const LAUNCH_OPTIONS: DaemonChildSpawnOptions = {
   entryPath: '/fake/app/out/main/daemon-entry.js',
-  forkEntryPath: '/fake/app/out/main/daemon-entry.js',
   userDataPath: '/fake/userData',
   socketPath: '/fake/socket',
   tokenPath: '/fake/token',

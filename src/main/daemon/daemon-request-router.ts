@@ -139,8 +139,7 @@ export class DaemonRequestRouter {
           ...(request.payload.expectedIncarnationId
             ? { expectedIncarnationId: request.payload.expectedIncarnationId }
             : {}),
-          ...(request.payload.steadyState === true ? { steadyState: true } : {}),
-          ...(request.payload.ignoreDetached === true ? { ignoreDetached: true } : {})
+          ...(request.payload.steadyState === true ? { steadyState: true } : {})
         }
         return Object.keys(options).length > 0
           ? this.options.host.inspectProcess(request.payload.sessionId, options)

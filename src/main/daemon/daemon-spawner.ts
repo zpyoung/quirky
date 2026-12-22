@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { PtyProcessCeilingState } from '../../shared/pty-process-ceiling-state'
 import {
   constants,
@@ -139,13 +139,6 @@ export function getDaemonSocketPath(
   runtimeDir: string,
   generation = activeDaemonEndpoint(runtimeDir)
 ): string {
-  // Why: Windows IPC servers use named pipes rather than filesystem socket
-  // files. Include the protocol version in the endpoint name so a daemon from
-  // an older build is never reused after a breaking protocol change.
-  if (process.platform === 'win32') {
-    const suffix = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
-    return `\\\\?\\pipe\\quirky-terminal-host-v${generation}-${suffix}`
-  }
   return resolveDaemonUnixSocketPath(runtimeDir, `daemon-v${generation}.sock`)
 }
 
@@ -202,10 +195,9 @@ export function replaceDaemonPidFile(pidPath: string, pidFile: DaemonPidFile): b
     renameSync(pidPath, claimedPath)
     claimedExisting = true
   } catch (error) {
-    // Why: only a genuinely absent record is safe to treat as unclaimed. On Windows an
-    // external opener without FILE_SHARE_DELETE (AV, indexer, backup) fails the rename
-    // with EPERM/EACCES/EBUSY; falling through would then hit EEXIST on the exclusive
-    // publish and report a false ownership conflict for a record that is simply locked.
+    // Why: only a genuinely absent record is safe to treat as unclaimed. Falling through after
+    // any other rename failure would hit EEXIST on the exclusive publish and report a false
+    // ownership conflict.
     if (!isMissingFileError(error)) {
       return false
     }

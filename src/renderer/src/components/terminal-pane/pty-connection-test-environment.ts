@@ -80,7 +80,7 @@ export async function installTerminalTestGlobals(): Promise<void> {
         reportRendererSerializerReady: vi.fn().mockResolvedValue(undefined)
       },
       platform: {
-        get: vi.fn(() => ({ platform: 'win32', osRelease: '10.0.26100' }))
+        get: vi.fn(() => ({ platform: 'darwin', osRelease: '25.0.0' }))
       },
       notifications: {
         dispatch: vi.fn().mockResolvedValue({ delivered: true }),

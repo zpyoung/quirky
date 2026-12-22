@@ -90,9 +90,7 @@ export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void
         },
         resetInputModes: () => {
           session.streamPosition.invalidate({ grounded: true })
-          session.writeInputModeGround(
-            buildProcessBoundaryGround({ keepFocusReporting: session.isNativeWindowsConpty })
-          )
+          session.writeInputModeGround(buildProcessBoundaryGround({ keepFocusReporting: false }))
         }
       }
     )

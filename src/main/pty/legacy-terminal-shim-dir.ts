@@ -5,10 +5,6 @@ import {
   renderLegacyTerminalPosixTombstone,
   resolvePosixTombstoneInterpreter
 } from './legacy-terminal-posix-tombstone'
-import {
-  renderLegacyTerminalWindowsCmdTombstone,
-  renderLegacyTerminalWindowsPowerShellTombstone
-} from './legacy-terminal-windows-tombstone'
 
 const LEGACY_TERMINAL_ATTRIBUTION_ENABLE_ENV_KEY = 'QUIRKY_ENABLE_GIT_ATTRIBUTION'
 const LEGACY_TERMINAL_ATTRIBUTION_BYPASS_ENV_KEY = 'QUIRKY_ATTRIBUTION_BYPASS'
@@ -55,7 +51,6 @@ export function neutralizeLegacyTerminalShimDir(userDataPath: string): void {
     neutralized = true
     clearNeutralizationRetry()
   } catch (error) {
-    // Why: Windows can keep a running .cmd open briefly after startup.
     console.warn(
       `[legacy-terminal-shim] neutralization attempt ${neutralizationRetryAttempt + 1} failed:`,
       error instanceof Error ? error.message : String(error)
@@ -96,9 +91,7 @@ function clearNeutralizationRetry(): void {
 
 function writeNeutralWrappers(rootDir: string): void {
   const posixDir = join(rootDir, 'posix')
-  const win32Dir = join(rootDir, 'win32')
   mkdirSync(posixDir, { recursive: true })
-  mkdirSync(win32Dir, { recursive: true })
   // Why: a tombstone with no verifiable absolute interpreter would need an ambient shebang and
   // could take bash from the current directory. Falling back to the shebang of the wrapper being
   // replaced keeps a shell that has the path hashed working -- deleting the file strands it on
@@ -112,16 +105,6 @@ function writeNeutralWrappers(rootDir: string): void {
     } else {
       writeFileAtomically(posixPath, renderLegacyTerminalPosixTombstone(command, resolved), 0o755)
     }
-    writeFileAtomically(
-      join(win32Dir, `${command}.cmd`),
-      renderLegacyTerminalWindowsCmdTombstone(command),
-      0o755
-    )
-    writeFileAtomically(
-      join(win32Dir, `${command}-wrapper.ps1`),
-      renderLegacyTerminalWindowsPowerShellTombstone(command),
-      0o755
-    )
   }
 }
 
@@ -141,139 +124,85 @@ function writeFileAtomically(filePath: string, contents: string, mode: number): 
   }
 }
 
-// Why: the captured directory and the PATH entry naming it can differ by a trailing separator (or
-// its slash style on Windows). A literal compare missed that and left the shim dir on PATH. The
-// literal compare itself has to stay: a shim path may contain the PATH delimiter, which splitting
-// would fragment.
-function pathEntrySpellings(dir: string, windows: boolean): string[] {
-  const base = stripTrailingSeparators(dir, windows)
+// Why: the captured directory and the PATH entry naming it can differ by a trailing separator. A
+// literal compare missed that and left the shim dir on PATH. The literal compare itself has to
+// stay: a shim path may contain the PATH delimiter, which splitting would fragment.
+function pathEntrySpellings(dir: string): string[] {
+  const base = stripTrailingSeparators(dir)
   if (!base) {
     return [dir]
   }
-  const spellings = new Set<string>([dir, base, `${base}/`])
-  if (windows) {
-    spellings.add(`${base}\\`)
-  }
-  return [...spellings]
+  return [...new Set([dir, base, `${base}/`])]
 }
 
 // Why purely lexical, and why `..` is deliberately not collapsed: collapsing it textually is not
 // the same as resolving it. If `<shim>/posix` is a symlink, `<shim>/posix/../posix` resolves
 // somewhere else entirely, and treating it as the shim directory deletes a legitimate PATH entry
 // and leaves git unresolvable. Resolving for real is not an option either: this env is also built
-// for remote and WSL panes, where these paths do not name anything on the local filesystem.
+// for remote panes, where these paths do not name anything on the local filesystem.
 // A `..` spelling that does slip through costs nothing at runtime -- the directory now holds the
 // pass-through tombstone, and the tombstone excludes its own directory by -ef, so the lookup still
 // reaches the real git.
 export function isLegacyTerminalShimPathEntry(entry: string): boolean {
-  // Why `windows` unconditionally here: this classifier only ever matches Quirky's own
-  // `quirky-terminal-attribution/{posix,win32}` layout, and a Windows PATH can reach it through the
-  // remote env, so both slash styles must be understood regardless of the local platform.
-  const normalized = stripTrailingSeparators(entry.replaceAll('\\', '/'), true).toLowerCase()
-  return (
-    normalized.endsWith(`/${LEGACY_SHIM_ROOT_DIR}/posix`) ||
-    normalized.endsWith(`/${LEGACY_SHIM_ROOT_DIR}/win32`)
-  )
+  return stripTrailingSeparators(entry).toLowerCase().endsWith(`/${LEGACY_SHIM_ROOT_DIR}/posix`)
 }
 
 // Why: `pathEntrySpellings` can only enumerate one added separator, so an entry repeating it
 // survived the literal removal. Comparing separator-stripped forms covers any number of them.
-// Why platform-specific: a backslash is a legal filename character on POSIX, so treating it as a
-// separator there made `/tmp/captured\` and `/tmp/captured` compare equal and deleted a real
-// directory from PATH.
-function stripTrailingSeparators(value: string, windows: boolean): string {
-  return value.replace(windows ? /[\\/]+$/ : /\/+$/, '')
+// A backslash is a legal filename character, so only `/` is a separator.
+function stripTrailingSeparators(value: string): string {
+  return value.replace(/\/+$/, '')
 }
 
-function namesCapturedShimDir(entry: string, shimDirs: string[], windows: boolean): boolean {
-  const candidate = stripTrailingSeparators(entry, windows)
-  return shimDirs.some((shimDir) => {
-    const target = stripTrailingSeparators(shimDir, windows)
-    return target
-      ? windows
-        ? candidate.toLowerCase() === target.toLowerCase()
-        : candidate === target
-      : false
-  })
+function namesCapturedShimDir(entry: string, shimDir: string): boolean {
+  const target = stripTrailingSeparators(shimDir)
+  return target !== '' && stripTrailingSeparators(entry) === target
 }
 
-export function stripLegacyTerminalShimEnv(
-  env: Record<string, string>,
-  platform: NodeJS.Platform = process.platform
-): void {
-  const windows = platform === 'win32'
-  const legacyKeySet = new Set(
-    LEGACY_TERMINAL_SHIM_ENV_KEYS.map((key) => (windows ? key.toLowerCase() : key))
-  )
-  const shimDirKey = 'QUIRKY_ATTRIBUTION_SHIM_DIR'.toLowerCase()
-  const explicitShimDirs = Object.entries(env)
-    .filter(([key]) =>
-      windows ? key.toLowerCase() === shimDirKey : key === 'QUIRKY_ATTRIBUTION_SHIM_DIR'
-    )
-    .map(([, value]) => value)
-    .filter(Boolean)
-  for (const key of Object.keys(env)) {
-    if (windows ? legacyKeySet.has(key.toLowerCase()) : legacyKeySet.has(key)) {
-      delete env[key]
-    }
+export function stripLegacyTerminalShimEnv(env: Record<string, string>): void {
+  const shimDir = env.QUIRKY_ATTRIBUTION_SHIM_DIR
+  for (const key of LEGACY_TERMINAL_SHIM_ENV_KEYS) {
+    delete env[key]
   }
-  const delimiter = windows ? ';' : ':'
-  const pathKeys = windows
-    ? Object.keys(env).filter((key) => key.toLowerCase() === 'path')
-    : ['PATH']
-  for (const pathKey of pathKeys) {
-    const current = env[pathKey]
-    if (!current) {
-      continue
-    }
-    const withoutExplicitDirs = explicitShimDirs.reduce(
-      (pathValue, shimDir) =>
-        pathEntrySpellings(shimDir, windows).reduce(
-          (value, spelling) => removeLiteralPathEntry(value, spelling, delimiter, windows),
-          pathValue
-        ),
-      current
+  const current = env.PATH
+  if (!current) {
+    return
+  }
+  const withoutExplicitDir = shimDir
+    ? pathEntrySpellings(shimDir).reduce(removeLiteralPathEntry, current)
+    : current
+  const cleaned = withoutExplicitDir
+    .split(':')
+    .filter(
+      (entry) =>
+        entry &&
+        !isLegacyTerminalShimPathEntry(entry) &&
+        !(shimDir && namesCapturedShimDir(entry, shimDir))
     )
-    const cleaned = withoutExplicitDirs
-      .split(delimiter)
-      .filter(
-        (entry) =>
-          entry &&
-          !isLegacyTerminalShimPathEntry(entry) &&
-          !namesCapturedShimDir(entry, explicitShimDirs, windows)
-      )
-      .join(delimiter)
-    if (cleaned) {
-      env[pathKey] = cleaned
-    } else {
-      delete env[pathKey]
-    }
+    .join(':')
+  if (cleaned) {
+    env.PATH = cleaned
+  } else {
+    delete env.PATH
   }
 }
 
-function removeLiteralPathEntry(
-  pathValue: string,
-  entry: string,
-  delimiter: string,
-  caseInsensitive: boolean
-): string {
+function removeLiteralPathEntry(pathValue: string, entry: string): string {
   let result = pathValue
-  const needle = caseInsensitive ? entry.toLowerCase() : entry
   let searchStart = 0
   for (;;) {
-    const comparable = caseInsensitive ? result.toLowerCase() : result
-    const index = comparable.indexOf(needle, searchStart)
+    const index = result.indexOf(entry, searchStart)
     if (index === -1) {
       return result
     }
     const end = index + entry.length
-    const startsAtBoundary = index === 0 || result[index - 1] === delimiter
-    const endsAtBoundary = end === result.length || result[end] === delimiter
+    const startsAtBoundary = index === 0 || result[index - 1] === ':'
+    const endsAtBoundary = end === result.length || result[end] === ':'
     if (!startsAtBoundary || !endsAtBoundary) {
       searchStart = index + 1
       continue
     }
-    if (result[end] === delimiter) {
+    if (result[end] === ':') {
       result = result.slice(0, index) + result.slice(end + 1)
     } else if (index > 0) {
       result = result.slice(0, index - 1) + result.slice(end)

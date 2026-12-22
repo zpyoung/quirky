@@ -49,7 +49,7 @@ function trimTrailingProse(uriText: string): string {
   return uriText.slice(0, end)
 }
 
-// Reject remote hostnames in this platform-free pass; local probes cannot resolve them. OSC handling retains Windows UNC support with its platform context.
+// Reject remote hostnames in this platform-free pass; local probes cannot resolve them.
 function toFileUriLink(uriText: string, startIndex: number): ParsedTerminalFileLink | null {
   let url: URL
   try {

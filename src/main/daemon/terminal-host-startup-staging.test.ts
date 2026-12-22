@@ -39,7 +39,7 @@ afterEach(() => {
   rmSync(tempDir, { recursive: true, force: true })
 })
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
+const describePosix = describe
 
 describePosix('daemon startup command staging', () => {
   async function create(command: string, shellPath = '/bin/zsh') {

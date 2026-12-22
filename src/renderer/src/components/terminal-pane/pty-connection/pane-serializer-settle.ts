@@ -116,7 +116,7 @@ export function bindSettlePaneSerializer(session: ConnectPanePtySession): void {
     session.startupDraftPasteAttempted = true
     session.cleanupStartupDraftPasteTimers()
     // Why: xterm focus reports share this transport queue. Bypassing it can
-    // race CSI I against the draft on ConPTY and expose a literal `[I` prefix.
+    // race CSI I against the draft and expose a literal `[I` prefix.
     void sendAgentDraftPasteContent(ptyId, session.startupDraftPrompt, 'launch', async (data) => {
       const accepted = await writeTerminalPastePtyInput(session.transport, data, 'launch')
       if (accepted && !startupDraftInputRecorded) {

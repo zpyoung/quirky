@@ -189,7 +189,7 @@ export async function prepareDaemonReplacement(
       tokenPath,
       recoveryDeadlineMs
     )
-    // Why: a wedged-but-connectable daemon (Windows update relaunch) may still own live sessions, so grace-retry before replacing; a permanent wedge (#8689) exhausts the grace, and 'rejected' skips it (handshake refused = never adoptable).
+    // Why: a wedged-but-connectable daemon may still own live sessions, so grace-retry before replacing; a permanent wedge (#8689) exhausts the grace, and 'rejected' skips it (handshake refused = never adoptable).
     // Why the clock term: without it the grace is however long the probes happen to take, which
     // ran past the startup PTY gate's fail-open cap and hung terminal restore (STA-5732).
     let graceRetry = 0

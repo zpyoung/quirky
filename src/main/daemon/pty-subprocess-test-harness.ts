@@ -1,4 +1,4 @@
-// Shared node-pty stub, PowerShell path stubs and daemon env lifecycle for the
+// Shared node-pty stub, daemon env lifecycle for the
 // pty-subprocess test files. `vi.mock` calls must stay in each test file.
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { Mock } from 'vitest'
@@ -81,7 +81,6 @@ export function mockPtyProcess(pid = 12345): MockPtyProcess {
 
 export type PtySubprocessSpawnMocks = {
   spawnMock: Mock
-  isPwshAvailableMock: Mock
   resolveUnixShellPathMock: Mock
   resolveAgentForegroundProcessMock: Mock
   validateWorkingDirectoryMock: Mock
@@ -98,7 +97,6 @@ export function useDaemonPtySubprocessEnv(mocks: PtySubprocessSpawnMocks): {
 
   beforeEach(() => {
     mocks.spawnMock.mockReset()
-    mocks.isPwshAvailableMock.mockReset()
     mocks.resolveAgentForegroundProcessMock.mockReset()
     mocks.resolveAgentForegroundProcessMock.mockImplementation(
       async (_pid: number, fallbackProcess: string | null) => fallbackProcess
@@ -106,7 +104,6 @@ export function useDaemonPtySubprocessEnv(mocks: PtySubprocessSpawnMocks): {
     mocks.validateWorkingDirectoryMock.mockClear()
     mocks.resolveUnixShellPathMock.mockReset()
     mocks.resolveUnixShellPathMock.mockImplementation((shellPath: string) => shellPath)
-    mocks.isPwshAvailableMock.mockReturnValue(false)
     previousUserDataPath = process.env.QUIRKY_USER_DATA_PATH
     previousPowerlevelWizardDisable = process.env[POWERLEVEL10K_WIZARD_DISABLE_ENV]
     state.userDataPath = mkdtempSync(join(tmpdir(), 'daemon-pty-subprocess-test-'))

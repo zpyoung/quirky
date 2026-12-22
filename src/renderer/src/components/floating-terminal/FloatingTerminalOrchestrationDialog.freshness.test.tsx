@@ -15,10 +15,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/hooks/useActiveProjectSkillRuntime', () => ({
   useActiveProjectSkillRuntime: () => ({
-    agentRuntime: undefined,
-    discoveryTarget: undefined,
-    terminalShellOverride: undefined,
-    installDisabledReason: null,
     canUseLocalSkillFreshness: mocks.canUseLocalSkillFreshness
   })
 }))
@@ -33,13 +29,6 @@ vi.mock('@/hooks/useInstalledAgentSkills', () => ({
   }),
   notifyInstalledAgentSkillsChanged: vi.fn(),
   notifyInstalledAgentSkillsRefreshed: vi.fn()
-}))
-
-vi.mock('@/components/settings/CliSkillRuntimeSetup', () => ({
-  buildSkillCommandForRuntime: (command: string) => command,
-  buildSkillSetupTerminalCommand: (command: string) => command,
-  ensureWslCliAvailableForAgentSkillTerminal: vi.fn(),
-  getWslCliDistroRequest: () => undefined
 }))
 
 vi.mock('@/components/onboarding/OnboardingInlineCommandTerminal', () => ({

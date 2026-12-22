@@ -60,7 +60,6 @@ function hostChatAnswer(input: AgentLaunchRoutingInput): HostChatAnswer {
     case 'remote-execution-host':
       return 'ssh'
     case 'project-runtime':
-      return 'wsl'
     case 'runtime-capability':
     case 'client-capability':
       return 'no-chats'

@@ -191,7 +191,7 @@ function getXtermWebglCanvas(webglAddon: WebglAddon): HTMLCanvasElement | undefi
 
 function releaseXtermWebglContext(webglAddon: ManagedPaneInternal['webglAddon']): void {
   try {
-    // Why: xterm removes the canvas on dispose, but Windows/ANGLE can keep the
+    // Why: xterm removes the canvas on dispose, but ANGLE can keep the
     // driver context alive long enough for rapid terminal activation to hit
     // Chromium's active WebGL context budget (#6874).
     const renderer = (webglAddon as unknown as XtermWebglAddonInternals | null)?._renderer

@@ -6,16 +6,6 @@ export const appStoreSnapshot: {
   activeTabType: 'terminal' | 'editor' | 'browser' | 'simulator' | null
   activeRuntimeEnvironmentId: string | null
   activeWorktreeId: string | null
-  projects: {
-    id: string
-    localWindowsRuntimePreference?:
-      | { kind: 'inherit-global' | 'windows-host' }
-      | {
-          kind: 'wsl'
-          distro: string
-        }
-    sourceRepoIds?: string[]
-  }[]
   repos: { id: string; connectionId?: string | null }[]
   sshConnectionStates: Map<string, { remotePlatform?: NodeJS.Platform }>
   worktreesByRepo: Record<
@@ -44,7 +34,6 @@ export const appStoreSnapshot: {
   activeTabType: null,
   activeRuntimeEnvironmentId: null,
   activeWorktreeId: null,
-  projects: [],
   repos: [],
   sshConnectionStates: new Map(),
   worktreesByRepo: {},
@@ -69,7 +58,6 @@ const useAppStoreMock = vi.fn(
       activeTabType: 'terminal' | 'editor' | 'browser' | 'simulator' | null
       activeWorktreeId: string | null
       gitStatusByWorktree: Record<string, never[]>
-      projects: typeof appStoreSnapshot.projects
       repos: { id: string; connectionId?: string | null }[]
       sshConnectionStates: Map<string, { remotePlatform?: NodeJS.Platform }>
       worktreesByRepo: typeof appStoreSnapshot.worktreesByRepo
@@ -84,12 +72,7 @@ const useAppStoreMock = vi.fn(
       isDetectingRemoteAgents: Record<string, boolean>
       pinTab: typeof pinTabMock
       unpinTab: typeof unpinTabMock
-      settings: {
-        terminalWindowsShell: 'powershell.exe' | 'cmd.exe' | 'wsl.exe' | 'git-bash'
-        terminalWindowsPowerShellImplementation: 'auto' | 'powershell.exe' | 'pwsh.exe'
-        activeRuntimeEnvironmentId: string | null
-        localWindowsRuntimeDefault: { kind: 'windows-host' } | { kind: 'wsl'; distro: string }
-      }
+      settings: { activeRuntimeEnvironmentId: string | null }
     }) => unknown
   ) =>
     selector({
@@ -98,7 +81,6 @@ const useAppStoreMock = vi.fn(
       activeTabType: appStoreSnapshot.activeTabType,
       activeWorktreeId: appStoreSnapshot.activeWorktreeId,
       gitStatusByWorktree: {},
-      projects: appStoreSnapshot.projects,
       repos: appStoreSnapshot.repos,
       sshConnectionStates: appStoreSnapshot.sshConnectionStates,
       worktreesByRepo: appStoreSnapshot.worktreesByRepo,
@@ -113,12 +95,7 @@ const useAppStoreMock = vi.fn(
       isDetectingRemoteAgents: appStoreSnapshot.isDetectingRemoteAgents,
       pinTab: pinTabMock,
       unpinTab: unpinTabMock,
-      settings: {
-        terminalWindowsShell: 'powershell.exe',
-        terminalWindowsPowerShellImplementation: 'pwsh.exe',
-        activeRuntimeEnvironmentId: appStoreSnapshot.activeRuntimeEnvironmentId,
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      }
+      settings: { activeRuntimeEnvironmentId: appStoreSnapshot.activeRuntimeEnvironmentId }
     })
 )
 
@@ -130,7 +107,6 @@ useAppStoreExport.getState = vi.fn(() => ({
   activeTabType: appStoreSnapshot.activeTabType,
   activeWorktreeId: appStoreSnapshot.activeWorktreeId,
   gitStatusByWorktree: {},
-  projects: appStoreSnapshot.projects,
   repos: appStoreSnapshot.repos,
   sshConnectionStates: appStoreSnapshot.sshConnectionStates,
   worktreesByRepo: appStoreSnapshot.worktreesByRepo,
@@ -145,12 +121,7 @@ useAppStoreExport.getState = vi.fn(() => ({
   isDetectingRemoteAgents: appStoreSnapshot.isDetectingRemoteAgents,
   pinTab: pinTabMock,
   unpinTab: unpinTabMock,
-  settings: {
-    terminalWindowsShell: 'powershell.exe',
-    terminalWindowsPowerShellImplementation: 'pwsh.exe',
-    activeRuntimeEnvironmentId: appStoreSnapshot.activeRuntimeEnvironmentId,
-    localWindowsRuntimeDefault: { kind: 'windows-host' }
-  }
+  settings: { activeRuntimeEnvironmentId: appStoreSnapshot.activeRuntimeEnvironmentId }
 }))
 
 export function resetAppStoreSnapshot(): void {
@@ -159,7 +130,6 @@ export function resetAppStoreSnapshot(): void {
   appStoreSnapshot.activeTabType = null
   appStoreSnapshot.activeRuntimeEnvironmentId = null
   appStoreSnapshot.activeWorktreeId = null
-  appStoreSnapshot.projects = []
   appStoreSnapshot.repos = []
   appStoreSnapshot.sshConnectionStates = new Map()
   appStoreSnapshot.worktreesByRepo = {}

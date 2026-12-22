@@ -226,7 +226,7 @@ export function attachDividerDrag(
     prevFlex = prevSize
   }
 
-  // Why: WSLg's RDP input path reports press/release as a `mouse` pointer but
+  // Why: some remote-desktop input paths report press/release as a `mouse` pointer but
   // streams motion as a `pen` pointer with a different pointerId, so a strict
   // pointerId match drops every move. A foreign primary pointer may take over
   // only when neither end is touch: each pointer type has its own primary, so

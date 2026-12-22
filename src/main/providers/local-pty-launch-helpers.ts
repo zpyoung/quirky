@@ -1,6 +1,4 @@
-import { basename, delimiter, win32 as pathWin32 } from 'node:path'
-import { resolvePathEnvKey } from '../pty/windows-path-segment-merge'
-import { expandWindowsEnvironmentVariables } from '../../shared/windows-environment-expansion'
+import { basename, delimiter } from 'node:path'
 import { resolveSafePtyDefaultCwd } from './pty-default-cwd'
 import { QUIRKY_OUTPUT_ENV } from '../../shared/agent-session-caller-env'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../shared/quirkyd-managed-launch-env'
@@ -44,16 +42,13 @@ export function promoteAgentTeamsShimPath(
   if (!env.QUIRKY_AGENT_TEAMS_TEAM_ID || !requestedPath) {
     return
   }
-  const normalizedRequestedPath =
-    process.platform === 'win32'
-      ? expandWindowsEnvironmentVariables(requestedPath, env)
-      : requestedPath
-  const pathDelimiter = process.platform === 'win32' ? ';' : delimiter
+  const normalizedRequestedPath = requestedPath
+  const pathDelimiter = delimiter
   const shimDir = normalizedRequestedPath.split(pathDelimiter)[0]
   if (!shimDir) {
     return
   }
-  const pathKey = resolvePathEnvKey(env, process.platform)
+  const pathKey = 'PATH'
   const currentParts = env[pathKey]?.split(pathDelimiter).filter(Boolean) ?? []
   env[pathKey] = [shimDir, ...currentParts.filter((part) => part !== shimDir)].join(pathDelimiter)
 }
@@ -74,17 +69,12 @@ export function normalizeForegroundProcessName(
 }
 
 export function resolveForegroundFallbackProcess(
-  processName: string | null | undefined,
-  shellName: string | undefined
+  processName: string | null | undefined
 ): string | null {
-  if (process.platform !== 'win32' || normalizeForegroundProcessName(processName)) {
-    return processName || null
-  }
-  return shellName ?? processName ?? null
+  return processName || null
 }
 
-/** Basename of the spawned shell path, parsed for the *target* platform.
- *  Why: POSIX `basename` won't split a Windows `\` path (non-Windows host/CI), so it'd break the foreground comparison. */
+/** Basename of the spawned shell path. */
 export function getSpawnedShellName(shellPath: string): string {
-  return process.platform === 'win32' ? pathWin32.basename(shellPath) : basename(shellPath)
+  return basename(shellPath)
 }

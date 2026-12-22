@@ -34,11 +34,3 @@ export function isDaemonGoneError(err: unknown): boolean {
     msg === DAEMON_ENDPOINT_LOST_MESSAGE
   )
 }
-
-export function isMissingWindowsNamedPipeError(err: unknown): boolean {
-  if (process.platform !== 'win32' || !(err instanceof Error)) {
-    return false
-  }
-  const errno = err as NodeJS.ErrnoException
-  return errno.code === 'ENOENT' && errno.syscall === 'connect'
-}

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPtySubprocess } from './pty-subprocess'
 import { Session } from './session'
 
-const SHELLS = process.platform === 'win32' ? [] : ['/bin/bash', '/bin/zsh'].filter(existsSync)
+const SHELLS = ['/bin/bash', '/bin/zsh'].filter(existsSync)
 const COMMAND = "printf 'AGENT_%s\\n' STARTED"
 
 async function launch(

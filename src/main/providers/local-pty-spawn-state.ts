@@ -3,13 +3,12 @@ import {
   pendingLocalPtySpawns,
   ptyIncarnations,
   ptyProcesses,
-  ptyWslDistroById,
   type PendingLocalPtySpawn
 } from './local-pty-provider-state'
 
 const spawnReservations = new Map<string, Promise<unknown>>()
 
-/** A Windows shell receipt can arrive after another request reaches the same native spawn. */
+/** Serializes same-id spawns so a later request cannot race the one still launching. */
 export async function reserveLocalPtySpawn<T>(id: string, operation: () => Promise<T>): Promise<T> {
   const previous = spawnReservations.get(id)
   const pending = previous ? previous.catch(() => {}).then(operation) : operation()
@@ -75,7 +74,6 @@ export function reattachLocalPty(id: string, cols: number, rows: number): PtySpa
     id,
     ...(ptyIncarnations.has(id) ? { incarnationId: ptyIncarnations.get(id) } : {}),
     pid: existing.pid,
-    ...(ptyWslDistroById.has(id) ? { wslDistro: ptyWslDistroById.get(id) ?? null } : {}),
     isReattach: true,
     // Why: unlike daemon/relay attach, this one really moved the live PTY to the caller's grid.
     ...(resized ? { attachedGrid: { cols, rows } } : {})

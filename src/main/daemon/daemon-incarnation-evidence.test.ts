@@ -23,8 +23,7 @@ const auditClassifierDependencies = {
     reason: 'inspection_failed',
     evidenceSources: ['process_signal']
   }),
-  inspectEndpointState: async (context) =>
-    context.endpointKind === 'windows-named-pipe' ? 'named-pipe' : 'missing'
+  inspectEndpointState: async () => 'missing'
 } satisfies DaemonAuditClassifierDependencies
 
 function linuxStat(state: string, startTicks: string): string {
@@ -224,79 +223,5 @@ describe('daemon audit availability evidence', () => {
 
     expect(observation.state).toBe('unknown')
     expect(observation.evidenceSources).toContain('token_file')
-  })
-
-  it('accepts Windows named-pipe absence only with exact incarnation evidence', async () => {
-    const windowsContext: DaemonAuditContext = {
-      ...context,
-      endpoint: '\\\\?\\pipe\\quirky-daemon',
-      endpointKind: 'windows-named-pipe'
-    }
-    const observation = await classifyDaemonAuditFailure(
-      windowsContext,
-      'inventory_failed',
-      exactIncarnation,
-      {
-        additionalEvidenceSources: ['windows_named_pipe'],
-        endpointGoneProof: 'windows_named_pipe_missing',
-        dependencies: auditClassifierDependencies
-      }
-    )
-
-    expect(observation).toMatchObject({
-      state: 'gone',
-      reason: 'windows_named_pipe_missing',
-      endpointState: 'missing',
-      exactIncarnation
-    })
-  })
-
-  it('keeps contradictory Windows pipe and process evidence unknown', async () => {
-    const windowsContext: DaemonAuditContext = {
-      ...context,
-      endpoint: '\\\\?\\pipe\\quirky-daemon',
-      endpointKind: 'windows-named-pipe'
-    }
-    const dependencies = {
-      ...auditClassifierDependencies,
-      probeProcessIdentity: async () => ({
-        state: 'present',
-        reason: 'windows_identity_match',
-        evidenceSources: ['windows_cim', 'endpoint_identity']
-      })
-    } satisfies DaemonAuditClassifierDependencies
-
-    await expect(
-      classifyDaemonAuditFailure(windowsContext, 'inventory_failed', exactIncarnation, {
-        additionalEvidenceSources: ['windows_named_pipe'],
-        endpointGoneProof: 'windows_named_pipe_missing',
-        dependencies
-      })
-    ).resolves.toMatchObject({
-      state: 'unknown',
-      reason: 'inventory_failed',
-      processLiveness: 'present',
-      processReason: 'windows_identity_match',
-      endpointState: 'missing'
-    })
-  })
-
-  it('rejects named-pipe disappearance as a gone proof for Unix endpoints', async () => {
-    const observation = await classifyDaemonAuditFailure(
-      context,
-      'inventory_failed',
-      exactIncarnation,
-      {
-        additionalEvidenceSources: ['windows_named_pipe'],
-        endpointGoneProof: 'windows_named_pipe_missing',
-        dependencies: auditClassifierDependencies
-      }
-    )
-
-    expect(observation).toMatchObject({
-      state: 'unknown',
-      reason: 'inventory_failed',
-      processLiveness: 'unknown'
-    })
   })
 })

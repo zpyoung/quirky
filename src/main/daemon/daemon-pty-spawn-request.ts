@@ -33,7 +33,6 @@ export type DaemonPtySpawnContext = {
   attachOnly: boolean
   emulateLegacyAttachOnly: boolean
   sessionId: string
-  wslDistro: string | undefined
   restoreInfo: ColdRestoreInfo | null
   restoreSkippedForLiveSession: boolean
   effectiveCwd: string | undefined
@@ -157,10 +156,6 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: context.attachOnly ? undefined : opts.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
-        terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
-        terminalWindowsPowerShellImplementation: context.attachOnly
-          ? undefined
-          : opts.terminalWindowsPowerShellImplementation,
         shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
         ...(!context.attachOnly && context.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: context.shellReadyTimeoutMs }

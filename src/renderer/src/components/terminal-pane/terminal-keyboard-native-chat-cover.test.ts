@@ -23,7 +23,6 @@ function createHandlers(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fixture supplies the complete find path; unused runtime dependencies intentionally remain absent.
   return createTerminalKeyboardEventHandlers({
     isMac: false,
-    isWindows: false,
     shortcutPlatform: 'linux',
     keyboardScopeRef: { current: scope },
     resolveShortcutEvent: () => action,
@@ -32,21 +31,12 @@ function createHandlers(
       prepareKeyDown: vi.fn(),
       armKeyDown: vi.fn()
     },
-    observedEnterKeydownTimeStamps: new Map(),
-    modifiedEnterChordOwner: {
-      ownsRedispatchedEnter: () => false,
-      absorb: () => false,
-      claim: () => true
-    },
     deferredNewlineSender: {
       absorbRedispatchedEnter: () => false,
       defer: vi.fn()
     },
     deferredChordSender: { defer: vi.fn() },
-    getModifiedEnterChord: () => null,
-    reconcileHeldImeEnterModifiers: vi.fn(),
     optionKittyReleases: { arm: vi.fn(), armNativeDeadKey: vi.fn() },
-    terminalImeEnterModifierKeydowns: new Set(),
     paneKittyKeyboardModesRef: { current: new Map() },
     managerRef: {
       current: {

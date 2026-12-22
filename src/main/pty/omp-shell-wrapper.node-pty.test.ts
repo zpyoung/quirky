@@ -16,9 +16,9 @@ import * as pty from 'node-pty'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getPosixOmpShellWrapper } from './omp-shell-wrapper'
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
-const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
-const hasZsh = process.platform !== 'win32' && spawnSync('zsh', ['--version']).status === 0
+const describePosix = describe
+const hasBash = spawnSync('bash', ['--version']).status === 0
+const hasZsh = spawnSync('zsh', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
 const itWithZsh = hasZsh ? it : it.skip
 

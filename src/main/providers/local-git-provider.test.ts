@@ -34,7 +34,6 @@ const { git } = vi.hoisted(() => ({
     listWorktrees: vi.fn(),
     isGitRepo: vi.fn(),
     gitExecFileAsync: vi.fn(),
-    awaitWindowsHostGitEnvironmentReady: vi.fn(),
     getRemoteFileUrl: vi.fn(),
     getRemoteCommitUrl: vi.fn()
   }

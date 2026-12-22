@@ -18,7 +18,7 @@ export type DaemonAuditContext = {
   provider: 'local-daemon'
   endpoint: string
   tokenPath: string
-  endpointKind: 'unix-socket' | 'windows-named-pipe'
+  endpointKind: 'unix-socket'
   profileScope: string
 }
 
@@ -77,7 +77,6 @@ export type DaemonAuditClassifierDependencies = {
 
 export type DaemonAuditClassificationOptions = {
   additionalEvidenceSources?: readonly DaemonEvidenceSource[]
-  endpointGoneProof?: 'windows_named_pipe_missing'
   dependencies?: DaemonAuditClassifierDependencies
 }
 
@@ -96,7 +95,7 @@ export function recordAuthenticatedInventory(
     inventoryAuthority: 'authoritative',
     processLiveness: 'unknown',
     processReason: null,
-    endpointState: context.endpointKind === 'windows-named-pipe' ? 'named-pipe' : 'socket',
+    endpointState: 'socket',
     observedAtMs: Date.now()
   }
 }
@@ -120,29 +119,10 @@ export async function classifyDaemonAuditFailure(
   const reachability = reachabilityForTrigger(trigger)
   const evidenceSources = combineEvidenceSources(
     processEvidence.evidenceSources,
-    context.endpointKind === 'unix-socket' ? ['endpoint_stat'] : [],
+    ['endpoint_stat'],
     options.additionalEvidenceSources ?? []
   )
-  const windowsNamedPipeMissing =
-    options.endpointGoneProof === 'windows_named_pipe_missing' &&
-    context.endpointKind === 'windows-named-pipe'
-  const observedEndpointState = windowsNamedPipeMissing ? 'missing' : endpointState
-  if (windowsNamedPipeMissing && exactIncarnation && processEvidence.state !== 'present') {
-    return {
-      state: 'gone',
-      reason: 'windows_named_pipe_missing',
-      trigger,
-      evidenceSources,
-      context,
-      exactIncarnation,
-      reachability,
-      inventoryAuthority: 'unavailable',
-      processLiveness: 'gone',
-      processReason: 'windows_named_pipe_missing',
-      endpointState: observedEndpointState,
-      observedAtMs: Date.now()
-    }
-  }
+  const observedEndpointState = endpointState
   if (processEvidence.state === 'gone') {
     return {
       state: 'gone',
@@ -178,9 +158,6 @@ export async function classifyDaemonAuditFailure(
 async function inspectDaemonEndpointState(
   context: DaemonAuditContext
 ): Promise<DaemonEndpointState> {
-  if (context.endpointKind === 'windows-named-pipe') {
-    return 'named-pipe'
-  }
   try {
     const stats = await lstat(context.endpoint)
     return stats.isSocket() ? 'socket' : 'non-socket'

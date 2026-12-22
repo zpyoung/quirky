@@ -24,7 +24,7 @@ export const TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
 // Why: an older host strips terminal.create's unknown `shell` and answers with a terminal running
 // the host default shell. That reply is indistinguishable from success, so a client asking for a
 // shell must refuse rather than create the wrong one.
-export const TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY =
+const TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY =
   'terminal.create-shell-selection.v1' as const
 
 // Why: an older host strips terminal.split's `retrySplit` and splits again, duplicating the command.

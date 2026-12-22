@@ -516,42 +516,15 @@ describe('tab create entry classification', () => {
     ])
   })
 
-  it('classifies POSIX absolute paths only for POSIX clients', () => {
+  it('classifies POSIX absolute paths and blocks drive-letter paths', () => {
     expect(
       classifyTabEntryQuery('/tmp/notes.md', readyFiles([]), {
-        allowAbsolutePaths: true,
-        localPlatform: 'posix'
+        allowAbsolutePaths: true
       })
     ).toEqual({ kind: 'absolute-file', filePath: '/tmp/notes.md' })
     expect(
       classifyTabEntryQuery('C:\\tmp\\notes.md', readyFiles([]), {
-        allowAbsolutePaths: true,
-        localPlatform: 'posix'
-      })
-    ).toMatchObject({ kind: 'blocked', message: 'Enter an absolute path for this computer.' })
-  })
-
-  it('classifies drive and UNC paths only for Windows clients', () => {
-    for (const [query, filePath] of [
-      ['C:\\tmp\\notes.md', 'C:/tmp/notes.md'],
-      ['C:/tmp/notes.md', 'C:/tmp/notes.md'],
-      ['\\\\server\\share\\notes.md', '//server/share/notes.md'],
-      ['//server/share/notes.md', '//server/share/notes.md']
-    ]) {
-      expect(
-        classifyTabEntryQuery(query, readyFiles([]), {
-          allowAbsolutePaths: true,
-          localPlatform: 'windows'
-        })
-      ).toEqual({
-        kind: 'absolute-file',
-        filePath
-      })
-    }
-    expect(
-      classifyTabEntryQuery('/tmp/notes.md', readyFiles([]), {
-        allowAbsolutePaths: true,
-        localPlatform: 'windows'
+        allowAbsolutePaths: true
       })
     ).toMatchObject({ kind: 'blocked', message: 'Enter an absolute path for this computer.' })
   })
@@ -577,9 +550,6 @@ describe('tab create entry path validation', () => {
     for (const path of [
       '',
       '/tmp/file.ts',
-      'C:/tmp/file.ts',
-      'C:tmp/file.ts',
-      '\\\\server\\share\\file.ts',
       '~',
       '~/file.ts',
       'src/',
@@ -593,30 +563,19 @@ describe('tab create entry path validation', () => {
     }
   })
 
-  it('allows spaces and normalizes Windows separators after absolute checks', () => {
+  it('allows spaces and normalizes backslash separators after absolute checks', () => {
     expect(validateNewTabEntryRelativePath(' docs/My Note.md ')).toBe('docs/My Note.md')
     expect(validateNewTabEntryRelativePath('src\\new-file.ts')).toBe('src/new-file.ts')
   })
 
   it('normalizes absolute paths for local open', () => {
-    expect(validateNewTabEntryAbsolutePath('/tmp/notes.md', 'posix')).toBe('/tmp/notes.md')
-    expect(validateNewTabEntryAbsolutePath('C:\\tmp\\notes.md', 'windows')).toBe('C:/tmp/notes.md')
-    expect(validateNewTabEntryAbsolutePath('\\\\server\\share\\notes.md', 'windows')).toBe(
-      '//server/share/notes.md'
-    )
-    expect(validateNewTabEntryAbsolutePath('/repo/../repo/src/file.ts', 'posix')).toBe(
-      '/repo/src/file.ts'
-    )
+    expect(validateNewTabEntryAbsolutePath('/tmp/notes.md')).toBe('/tmp/notes.md')
+    expect(validateNewTabEntryAbsolutePath('/repo/../repo/src/file.ts')).toBe('/repo/src/file.ts')
   })
 
   it('rejects path families that are not native to the client', () => {
-    expect(() => validateNewTabEntryAbsolutePath('C:\\tmp\\notes.md', 'posix')).toThrow(
-      'this computer'
-    )
-    expect(() => validateNewTabEntryAbsolutePath('\\\\server\\share\\notes.md', 'posix')).toThrow(
-      'this computer'
-    )
-    expect(() => validateNewTabEntryAbsolutePath('/tmp/notes.md', 'windows')).toThrow(
+    expect(() => validateNewTabEntryAbsolutePath('C:\\tmp\\notes.md')).toThrow('this computer')
+    expect(() => validateNewTabEntryAbsolutePath('\\\\server\\share\\notes.md')).toThrow(
       'this computer'
     )
   })

@@ -42,7 +42,7 @@ const { getMacDaemonSystemResolverHealthMock } = vi.hoisted(() => ({
 }))
 
 // Why not just posix: mode 0o500 does not block writes for uid 0, so root CI containers would never hit the failure.
-const itOnUnprivilegedPosix = it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)
+const itOnUnprivilegedPosix = it.skipIf(process.getuid?.() === 0)
 
 vi.mock('./daemon-health', async (importOriginal) => {
   const actual = await importOriginal<typeof DaemonHealthModule>()

@@ -34,10 +34,6 @@ import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-co
 import { installTerminalPaneInputHandling } from './terminal-pane-pane-input'
 import { installTerminalPaneLinkHandling } from './terminal-pane-pane-links'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph'
-import {
-  REMOTE_CONPTY_UNVERIFIED_DATASET_KEY,
-  resolveRemoteDockConptyUnverifiedForWorktree
-} from './fork-terminal-dock/terminal-dock-remote-conpty'
 
 export type PaneCreatedSetupContext = TerminalPaneManagerOptionsContext
 
@@ -47,7 +43,7 @@ export function createTerminalPaneCreatedHandler(
 ): (pane: ManagedPane, spawnHints?: PaneSpawnHints) => void {
   // Split spawn hints let the renderer pane appear before a slow inherited-cwd lookup finishes.
   return (pane, spawnHints) => {
-    const { deps, refs, ptyDeps, startup, osc7UncHost } = context
+    const { deps, refs, ptyDeps, startup } = context
     const manager = deps.managerRef.current
     if (!manager) {
       return
@@ -55,16 +51,6 @@ export function createTerminalPaneCreatedHandler(
     const { settingsRef, paneCwdRef, paneKittyKeyboardModesRef, replayingPanesRef, managerRef } =
       deps
     const { deferredSplitHandoffs } = context
-    // Why: windowsPty only covers a local pane, so a remote/SSH pane needs this
-    // separate stamp for the dock's ConPTY-below-wrap-markers demotion check.
-    const dockConptyState = useAppStore.getState()
-    const remoteConptyUnverified = resolveRemoteDockConptyUnverifiedForWorktree(
-      dockConptyState,
-      deps.worktreeId
-    )
-    if (remoteConptyUnverified !== null) {
-      pane.container.dataset[REMOTE_CONPTY_UNVERIFIED_DATASET_KEY] = String(remoteConptyUnverified)
-    }
     const paneKey = makePaneKey(deps.tabId, pane.leafId)
     const restoredPtyId = ptyDeps.restoredPtyIdByLeafId?.[pane.leafId]
     const hasAuthoritativeSpawnHint = Boolean(spawnHints?.cwd || spawnHints?.ptyId || restoredPtyId)
@@ -152,7 +138,7 @@ export function createTerminalPaneCreatedHandler(
     const osc7Disposable = pane.terminal.parser.registerOscHandler(
       7,
       guardParserHandler('osc-7-cwd', (data) => {
-        const parsedCwd = parseOsc7(data, { uncHost: osc7UncHost })
+        const parsedCwd = parseOsc7(data)
         if (parsedCwd) {
           const confirmed = !isPaneReplaying(replayingPanesRef, pane.id)
           paneCwdRef.current.set(

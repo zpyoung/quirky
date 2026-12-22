@@ -203,12 +203,6 @@ describe('captureDescendantSnapshot', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('is a null no-op on Windows', async () => {
-    const readTable = vi.fn()
-    expect(await captureDescendantSnapshot(10, { readTable, platform: 'win32' })).toBeNull()
-    expect(readTable).not.toHaveBeenCalled()
-  })
-
   it('degrades to null when ps fails', async () => {
     const readTable = vi.fn().mockRejectedValue(new Error('ps exploded'))
     expect(await captureDescendantSnapshot(10, { readTable, platform: 'linux' })).toBeNull()

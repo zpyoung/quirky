@@ -12,16 +12,11 @@ vi.mock('../pty-descendant-termination', () => ({
   killWithDescendantSweep: killWithDescendantSweepMock
 }))
 
-function createMockSubprocess(
-  options: { startupCommandDeliveredInShellArgs?: boolean; shellPath?: string } = {}
-): SubprocessHandle {
+function createMockSubprocess(options: { shellPath?: string } = {}): SubprocessHandle {
   let onDataCb: ((data: string) => void) | null = null
   let onExitCb: ((code: number) => void) | null = null
   return {
     pid: 99999,
-    ...(options.startupCommandDeliveredInShellArgs
-      ? { startupCommandDeliveredInShellArgs: true }
-      : {}),
     ...(options.shellPath ? { shellPath: options.shellPath } : {}),
     getForegroundProcess: vi.fn(() => null),
     write: vi.fn(),
@@ -68,8 +63,7 @@ describe('TerminalHost', () => {
   let platformDescriptor: PropertyDescriptor | undefined
 
   beforeEach(() => {
-    // Pin POSIX so plain-shell teardown is deterministic across host OSes (matches linux CI);
-    // the Windows taskkill /T /F tree-kill path is covered in terminal-session-teardown.test.ts.
+    // Pin the platform so plain-shell teardown is deterministic across hosts (matches linux CI).
     platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
     Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
     killWithDescendantSweepMock.mockReset()
@@ -298,31 +292,6 @@ describe('TerminalHost', () => {
 
       expect(lastSubprocess.write).not.toHaveBeenCalled()
     })
-
-    it('does not write startup commands already embedded in shell args', async () => {
-      spawnFn = vi.fn(() => {
-        const sub = createMockSubprocess({
-          startupCommandDeliveredInShellArgs: true
-        }) as ReturnType<typeof createMockSubprocess> & {
-          _onDataCb: ((data: string) => void) | null
-          _onExitCb: ((code: number) => void) | null
-        }
-        lastSubprocess = sub
-        return sub
-      })
-      await host.dispose()
-      host = new TerminalHost({ spawnSubprocess: spawnFn })
-
-      await host.createOrAttach({
-        sessionId: 'session-1',
-        cols: 80,
-        rows: 24,
-        command: 'codex --no-alt-screen',
-        streamClient: { onData: vi.fn(), onExit: vi.fn() }
-      })
-
-      expect(lastSubprocess.write).not.toHaveBeenCalled()
-    })
   })
 
   describe('write', () => {
@@ -427,7 +396,7 @@ describe('TerminalHost', () => {
       ).resolves.toMatchObject({ isNew: false })
     })
 
-    // Plain-shell immediate force-kill (POSIX no-sweep + Windows taskkill tree) is covered in
+    // Plain-shell immediate force-kill (no-sweep) is covered in
     // terminal-host-session-reaping-leak.test.ts and terminal-session-teardown.test.ts.
 
     it('escalates an already-graceful termination and joins its physical exit', async () => {
