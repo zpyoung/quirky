@@ -20,25 +20,23 @@ vi.mock('expo-router', async () => {
   const { useEffect } = await import('react')
   return { useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect]) }
 })
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
-  View: 'View',
-  Platform: { OS: 'ios' },
-  Keyboard: { dismiss: vi.fn() },
-  Animated: {
-    timing: (
-      _value: unknown,
-      options: { toValue: number; duration: number; useNativeDriver: boolean }
-    ) => ({
-      start: (complete: (result: { finished: boolean }) => void) => {
-        boundary.animationStarts.push({ options, complete })
-        if (boundary.synchronous) {
-          complete({ finished: true })
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Animated: {
+      timing: (
+        _value: unknown,
+        options: { toValue: number; duration: number; useNativeDriver: boolean }
+      ) => ({
+        start: (complete: (result: { finished: boolean }) => void) => {
+          boundary.animationStarts.push({ options, complete })
+          if (boundary.synchronous) {
+            complete({ finished: true })
+          }
         }
-      }
-    })
-  }
-}))
+      })
+    }
+  })
+)
 vi.mock('../platform/clipboard', () => ({
   useClipboardWriter: () => ({ writeText: boundary.writeText }),
   useClipboardReader: () => ({ contents: async () => ({ text: false, image: false }) })

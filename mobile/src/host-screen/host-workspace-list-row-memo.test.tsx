@@ -5,31 +5,24 @@ import type { Section, Worktree } from '../worktree/workspace-list-types'
 
 const { rowRenders } = vi.hoisted(() => ({ rowRenders: vi.fn() }))
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  RefreshControl: 'RefreshControl',
-  // Renders every row through the list's own renderItem, as a mounted SectionList would.
-  SectionList: ({
-    sections,
-    keyExtractor,
-    renderItem
-  }: {
-    sections: Section[]
-    keyExtractor: (item: Worktree) => string
-    renderItem: (info: { item: Worktree }) => ReactNode
-  }) =>
-    sections.flatMap((section) =>
-      section.data.map((item) =>
-        createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    SectionList: ({
+      sections,
+      keyExtractor,
+      renderItem
+    }: {
+      sections: Section[]
+      keyExtractor: (item: Worktree) => string
+      renderItem: (info: { item: Worktree }) => ReactNode
+    }) =>
+      sections.flatMap((section) =>
+        section.data.map((item) =>
+          createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))
+        )
       )
-    ),
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({}))
-vi.mock('../platform/haptics', () => ({ triggerMediumImpact: vi.fn() }))
+  })
+)
 vi.mock('../components/AgentSpinner', () => ({ AgentSpinner: () => null }))
 vi.mock('../components/MobileRepoIcon', () => ({ MobileRepoIcon: () => null }))
 vi.mock('../components/WorktreeAgentList', () => ({ WorktreeAgentList: () => null }))

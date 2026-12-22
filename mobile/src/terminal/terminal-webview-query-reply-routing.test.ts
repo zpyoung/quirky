@@ -3,21 +3,20 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TerminalWebView } from './TerminalWebView'
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-  StyleSheet: {
-    absoluteFillObject: {
-      bottom: 0,
-      left: 0,
-      position: 'absolute',
-      right: 0,
-      top: 0
-    },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    StyleSheet: {
+      absoluteFillObject: {
+        bottom: 0,
+        left: 0,
+        position: 'absolute',
+        right: 0,
+        top: 0
+      },
+      create: (styles: unknown) => styles
+    }
+  })
+)
 
 vi.mock('react-native-webview', async () => {
   const React = await import('react')
@@ -26,10 +25,6 @@ vi.mock('react-native-webview', async () => {
   )
   return { WebView, default: WebView }
 })
-
-vi.mock('lucide-react-native', () => ({
-  RefreshCw: 'RefreshCw'
-}))
 
 let renderer: ReactTestRenderer | null = null
 

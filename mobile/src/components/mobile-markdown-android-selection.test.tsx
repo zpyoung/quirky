@@ -6,15 +6,11 @@ import { MobileMarkdown } from './MobileMarkdown'
 // Why Android here: the sibling selectable test runs as iOS and proves prose IS selectable there;
 // this one proves the transcript carries no selectable span on Android, where a selectable
 // TextView selects words while the transcript scrolls — and that other surfaces are untouched.
-vi.mock('react-native', () => ({
-  Linking: { openURL: () => Promise.resolve() },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' }
+  })
+)
 
 vi.mock('./pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
 

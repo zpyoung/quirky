@@ -21,10 +21,6 @@ vi.mock('expo-secure-store', () => ({
   ...secureStoreMock
 }))
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' }
-}))
-
 vi.mock('./host-credential-cleanup', () => ({
   cancelPendingHostCredentialCleanup: vi.fn().mockResolvedValue(undefined),
   recordHostCredentialCleanupIntent: vi.fn().mockResolvedValue(undefined),

@@ -4,13 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionLogEntry } from '../transport/types'
 import { ConnectionLog } from './ConnectionLog'
 
-vi.mock('react-native', () => ({
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
 const entries: ConnectionLogEntry[] = [
   { id: 'event-1', ts: 1, level: 'info', message: 'Opening WebSocket' }
 ]

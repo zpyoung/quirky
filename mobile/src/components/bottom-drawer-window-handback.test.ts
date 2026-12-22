@@ -5,24 +5,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const withTimingCalls = vi.hoisted(() => [] as { to: number; duration: number | undefined }[])
 const sharedWrites = vi.hoisted(() => [] as { key: string; value: unknown }[])
 
-vi.mock('react-native', () => ({
-  BackHandler: { addEventListener: () => ({ remove: () => {} }) },
-  Keyboard: {
-    addListener: () => ({ remove: () => {} }),
-    dismiss: () => {},
-    metrics: () => null
-  },
-  Modal: 'Modal',
-  Platform: { OS: 'ios', select: (options: { ios?: unknown }) => options.ios },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: {
-    create: <T>(styles: T) => styles,
-    absoluteFillObject: {}
-  },
-  View: 'View',
-  useWindowDimensions: () => ({ width: 440, height: 956 })
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    StyleSheet: {
+      create: <T>(styles: T) => styles,
+      absoluteFillObject: {}
+    },
+    useWindowDimensions: () => ({ width: 440, height: 956 })
+  })
+)
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 62, bottom: 34, left: 0, right: 0 })
 }))

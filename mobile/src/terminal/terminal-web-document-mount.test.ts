@@ -47,13 +47,6 @@ vi.mock('./document/create-terminal-document', async (importOriginal) => {
   }
 })
 
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
-}))
 vi.mock('expo-router', async () => {
   const { useEffect } = await import('react')
   return { useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect]) }

@@ -25,24 +25,12 @@ const { agentSpinnerRender, agentStateDotRender, metaGlyphsRender } = vi.hoisted
   metaGlyphsRender: vi.fn()
 }))
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    StyleSheet: { create: <T>(styles: T) => styles }
+  })
+)
 
-vi.mock('lucide-react-native', () => ({
-  Bell: 'Bell',
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight',
-  GitBranch: 'GitBranch',
-  GitPullRequest: 'GitPullRequest',
-  Monitor: 'Monitor',
-  Server: 'Server'
-}))
-
-vi.mock('../platform/haptics', () => ({ triggerMediumImpact: vi.fn() }))
 vi.mock('./AgentSpinner', () => ({
   AgentSpinner: (props: unknown) => {
     agentSpinnerRender(props)

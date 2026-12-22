@@ -10,13 +10,6 @@ import {
 } from '../worktree/home-worktree-info'
 import { MobileHostCard } from './MobileHostCard'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({ Monitor: 'Monitor', MoreVertical: 'MoreVertical' }))
 vi.mock('./StatusDot', () => ({ StatusDot: 'StatusDot' }))
 
 const host: HostProfile = {

@@ -9,14 +9,6 @@ const doubles = vi.hoisted(
   } => ({ forceReconnect: null, loadStatus: () => Promise.resolve() })
 )
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }))
 // The panel's collaborators, each rendering nothing: what is under test is its own status gate.
 vi.mock('./MobileSourceControlHeader', () => ({ MobileSourceControlHeader: () => null }))
 vi.mock('./MobileSourceControlContent', () => ({ MobileSourceControlContent: () => null }))

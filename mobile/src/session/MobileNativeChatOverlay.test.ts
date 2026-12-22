@@ -8,14 +8,6 @@ import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import type { MobileNativeChatController } from './use-mobile-native-chat-controller'
 import type { MobileChatFork } from './use-mobile-chat-fork'
 
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-  StyleSheet: { create: (styles: unknown) => styles, absoluteFillObject: {} },
-  View: 'View',
-  Pressable: 'Pressable',
-  Text: 'Text'
-}))
-
 vi.mock('./MobileNativeChatView', () => ({
   MobileNativeChatView: (props: { composerTray?: { content?: ReactNode } }) =>
     createElement('ChatView', props, props.composerTray?.content)

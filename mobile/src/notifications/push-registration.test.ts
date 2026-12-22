@@ -1,6 +1,3 @@
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null) }
-}))
 vi.mock('./desktop-notification-channel', () => ({
   ensureDesktopNotificationChannel: vi.fn(async () => {})
 }))
@@ -30,10 +27,6 @@ vi.mock('../storage/preferences', () => ({
   savePushNotificationsEnabled: vi.fn(),
   loadRemotePushHostRegistrations: vi.fn(),
   saveRemotePushHostRegistrations: vi.fn()
-}))
-
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: vi.fn(() => ({ remove: vi.fn() })) }
 }))
 
 vi.mock('./push-token', () => ({

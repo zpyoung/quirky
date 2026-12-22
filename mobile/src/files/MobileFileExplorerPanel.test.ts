@@ -28,8 +28,7 @@ const mockTransport = vi.hoisted(
 
 vi.mock('react-native', async () => {
   const React = await import('react')
-  return {
-    ActivityIndicator: 'ActivityIndicator',
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     FlatList: (props: {
       data: unknown[]
       keyExtractor: (item: unknown, index: number) => string
@@ -49,21 +48,9 @@ vi.mock('react-native', async () => {
             props.renderItem({ item, index, separators: {} })
           )
         )
-      ),
-    Pressable: 'Pressable',
-    StyleSheet: {
-      create: (styles: unknown) => styles,
-      hairlineWidth: 1
-    },
-    Text: 'Text',
-    TextInput: 'TextInput',
-    View: 'View'
-  }
+      )
+  })
 })
-
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView'
-}))
 
 vi.mock('expo-router', () => ({
   useRouter: () => ({
@@ -72,27 +59,12 @@ vi.mock('expo-router', () => ({
   })
 }))
 
-vi.mock('lucide-react-native', () => ({
-  ChevronDown: 'ChevronDown',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  Ellipsis: 'Ellipsis',
-  File: 'File',
-  FileText: 'FileText',
-  Folder: 'Folder',
-  Image: 'Image',
-  X: 'X'
-}))
-
 vi.mock('./MobileFileExplorerActions', () => ({ MobileFileExplorerActions: () => null }))
 vi.mock('../components/host-protocol-gates-context', () => ({
   useOptionalHostProtocolGates: () => ({
     hostCapabilities: mockTransport.capabilities,
     statusPending: false
   })
-}))
-vi.mock('../platform/haptics', () => ({
-  triggerSelection: vi.fn()
 }))
 
 vi.mock('../transport/host-client-hooks', () => ({

@@ -9,23 +9,6 @@ const asyncStorage = vi.hoisted(() => ({
   removeItem: vi.fn().mockResolvedValue(undefined)
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: asyncStorage }))
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: { currentState: 'active' },
-  FlatList: 'FlatList',
-  Image: 'Image',
-  Keyboard: { dismiss: vi.fn() },
-  Linking: { openURL: vi.fn() },
-  Modal: 'Modal',
-  ScrollView: 'ScrollView',
-  Platform: { OS: 'ios', select: (options: { ios?: unknown }) => options.ios },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Switch: 'Switch',
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
 // Every icon in the drawer tree renders as a host element named after itself.
 vi.mock(
   'lucide-react-native',

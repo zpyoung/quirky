@@ -3,13 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppUpdateSettingsRows, type AppUpdateCheckRowStatus } from './app-update-settings-rows'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
 const NOW = Date.UTC(2026, 8, 28, 12)
 const HOUR = 60 * 60 * 1000
 

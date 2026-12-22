@@ -29,25 +29,13 @@ vi.mock('expo-router', () => ({ useRouter: () => router, usePathname: () => '/' 
 
 // The house pattern for a screen test: react-native is Flow source vitest cannot parse, so the
 // host components become strings and the tree below is the panel's own structure.
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  RefreshControl: 'RefreshControl',
-  SectionList: 'SectionList',
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  Platform: { OS: 'web', select: (choices: Record<string, unknown>) => choices.web },
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'web', select: (choices: Record<string, unknown>) => choices.web }
+  })
+)
 vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }))
 vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Play: 'Icon', RefreshCw: 'Icon' }))
-vi.mock('../platform/haptics', () => ({ triggerError: () => {}, triggerSuccess: () => {} }))
 // Its asset table `require()`s PNGs, which Metro resolves and vitest does not; the session list
 // below the header never renders here anyway, because no client means no sessions.
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))

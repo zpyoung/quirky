@@ -12,15 +12,6 @@ import {
   type MobileNativeChatReplyReveals
 } from './mobile-native-chat-reply-reveals'
 
-vi.mock('react-native', () => ({
-  Image: 'Image',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('lucide-react-native', () => ({ Copy: 'Copy', Check: 'Check' }))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText: vi.fn() }) }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({

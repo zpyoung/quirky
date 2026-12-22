@@ -10,22 +10,11 @@ import { MobileNativeChatBackgroundTasks } from './MobileNativeChatBackgroundTas
 const NOW = 10_000_000
 const windowWidth = vi.hoisted(() => ({ value: 430 }))
 
-vi.mock('react-native', () => ({
-  Dimensions: { get: () => ({ width: windowWidth.value, height: 900 }) },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Activity: 'Activity',
-  Bot: 'Bot',
-  ChevronDown: 'ChevronDown',
-  CircleHelp: 'CircleHelp',
-  SquareTerminal: 'SquareTerminal',
-  Workflow: 'Workflow'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Dimensions: { get: () => ({ width: windowWidth.value, height: 900 }) }
+  })
+)
 vi.mock('../components/AgentStateDot', () => ({
   AGENT_WORKING_COLOR: '#6fb3ff',
   AgentStateDot: 'AgentStateDot'

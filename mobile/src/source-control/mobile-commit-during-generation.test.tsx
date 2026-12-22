@@ -4,11 +4,6 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileGenerateCommitMessageResult } from './mobile-commit-message-ai'
 
-// Why: react-native is Flow source vitest will not parse; haptics reaches expo-haptics through it.
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios },
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
 vi.mock('expo-router', () => ({
   useRouter: () => ({
     back: () => undefined,
@@ -21,7 +16,6 @@ vi.mock('expo-router', () => ({
     setParams: () => undefined
   })
 }))
-vi.mock('../platform/haptics', () => ({ triggerError: vi.fn(), triggerSuccess: vi.fn() }))
 const ai = vi.hoisted(() => {
   const held: {
     resolve: ((result: MobileGenerateCommitMessageResult) => void) | null

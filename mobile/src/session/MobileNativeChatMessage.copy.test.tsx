@@ -8,16 +8,9 @@ const { writeText, alert } = vi.hoisted(() => ({
   writeText: vi.fn<(text: string) => Promise<void>>(),
   alert: vi.fn()
 }))
-vi.mock('react-native', () => ({
-  Alert: { alert },
-  Image: 'Image',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('lucide-react-native', () => ({ Copy: 'Copy', Check: 'Check' }))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({ Alert: { alert } })
+)
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText }) }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({

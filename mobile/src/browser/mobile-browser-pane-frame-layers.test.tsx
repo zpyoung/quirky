@@ -25,39 +25,18 @@ const appState = vi.hoisted(() => {
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
 vi.mock('./MobileBrowserOptionsMenu', () => ({ MobileBrowserOptionsMenu: () => null }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: {
-    currentState: 'active',
-    addEventListener: (_event: string, listener: (state: string) => void) => {
-      appState.listener = listener
-      return { remove: () => {} }
-    }
-  },
-  Image: 'Image',
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  PixelRatio: { get: () => 2 },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: {
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  Ellipsis: 'Ellipsis',
-  Keyboard: 'Keyboard',
-  Monitor: 'Monitor',
-  RefreshCw: 'RefreshCw',
-  Smartphone: 'Smartphone'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    AppState: {
+      currentState: 'active',
+      addEventListener: (_event: string, listener: (state: string) => void) => {
+        appState.listener = listener
+        return { remove: () => {} }
+      }
+    },
+    Platform: { OS: 'android' }
+  })
+)
 
 /**
  * One layer's native state, and the last value a render sent for each prop it models. A source

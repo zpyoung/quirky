@@ -4,19 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileOnboardingPage } from './MobileOnboardingPage'
 
 vi.mock('react-native', async () => {
-  const React = await import('react')
   class AnimatedValue {
     interpolate() {
       return 0
     }
     setValue() {}
   }
-  return {
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     AccessibilityInfo: {
       addEventListener: vi.fn(() => ({ remove: vi.fn() })),
       isReduceMotionEnabled: vi.fn(() => Promise.resolve(true))
     },
-    ActivityIndicator: 'ActivityIndicator',
     Animated: {
       Value: AnimatedValue,
       View: 'AnimatedView',
@@ -26,20 +24,9 @@ vi.mock('react-native', async () => {
       sequence: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
       timing: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() }))
     },
-    Easing: { cubic: (t: number) => t, in: (e: unknown) => e, out: (e: unknown) => e },
-    Image: 'Image',
-    Pressable: 'Pressable',
-    ScrollView: ({ children, ...props }: { children?: unknown }) =>
-      React.createElement('ScrollView', props, children),
-    StyleSheet: { create: (styles: unknown) => styles },
-    Text: 'Text',
-    View: 'View'
-  }
+    Easing: { cubic: (t: number) => t, in: (e: unknown) => e, out: (e: unknown) => e }
+  })
 })
-
-vi.mock('lucide-react-native', () => ({
-  MessageSquare: 'MessageSquare'
-}))
 
 vi.mock('../components/QuirkyLogo', () => ({ QuirkyLogo: 'QuirkyLogo' }))
 

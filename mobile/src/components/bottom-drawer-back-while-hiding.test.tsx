@@ -12,16 +12,12 @@ vi.mock('../platform/keyboard-occlusion', () => ({
   currentSoftKeyboardHeight: () => 0,
   subscribeSoftKeyboard: () => () => {}
 }))
-vi.mock('react-native', () => ({
-  Keyboard: { dismiss: () => {} },
-  Modal: 'Modal',
-  Platform: { OS: 'android', select: (options: { android?: unknown }) => options.android },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFillObject: {} },
-  View: 'View',
-  useWindowDimensions: () => ({ width: 412, height: 900 })
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android', select: (options: { android?: unknown }) => options.android },
+    useWindowDimensions: () => ({ width: 412, height: 900 })
+  })
+)
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 })
 }))

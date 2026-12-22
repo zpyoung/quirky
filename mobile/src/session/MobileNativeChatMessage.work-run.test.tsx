@@ -14,49 +14,16 @@ vi.mock('react-native', async () => {
   const React = await import('react')
   const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
     React.createElement('Text', props, children)
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     Animated: {
       Text,
       Value: class {
         setValue(): void {}
       }
     },
-    Image: 'Image',
-    Platform: { OS: 'ios' },
-    Pressable: 'Pressable',
-    ScrollView: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('ScrollView', props, children),
-    Text,
-    View: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
     useWindowDimensions: () => ({ width: 400, height: 800 })
-  }
+  })
 })
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
-vi.mock('lucide-react-native', () => ({
-  Bot: 'Bot',
-  Brain: 'Brain',
-  Check: 'Check',
-  ChevronRight: 'ChevronRight',
-  Circle: 'Circle',
-  CircleCheck: 'CircleCheck',
-  CircleDot: 'CircleDot',
-  Eye: 'Eye',
-  FileMinus2: 'FileMinus2',
-  FilePen: 'FilePen',
-  FilePlus2: 'FilePlus2',
-  Folder: 'Folder',
-  Globe: 'Globe',
-  ListChecks: 'ListChecks',
-  MessageSquareMore: 'MessageSquareMore',
-  Pencil: 'Pencil',
-  Plug: 'Plug',
-  Search: 'Search',
-  SquareTerminal: 'SquareTerminal',
-  Wrench: 'Wrench'
-}))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 // Android: a long press opens the row's actions sheet instead of selecting text.
 vi.mock('../components/inline-text-selection', () => ({ INLINE_TEXT_SELECTION: false }))

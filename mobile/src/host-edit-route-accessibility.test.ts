@@ -11,21 +11,6 @@ const dependencies = vi.hoisted(() => ({
   updateHostNameAndEndpoint: vi.fn()
 }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  KeyboardAvoidingView: 'KeyboardAvoidingView',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ bottom: 0, left: 0, right: 0, top: 0 })
-}))
 vi.mock('./layout/side-safe-area', () => ({
   SideSafeArea: ({ children }: { children: unknown }) => children
 }))
@@ -34,10 +19,6 @@ vi.mock('./host-screen/MobileComputerManagement', () => ({ MobileComputerManagem
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ hostId: 'host-1' }),
   useRouter: () => ({ back: dependencies.back })
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ChevronLeft: 'ChevronLeft'
 }))
 
 vi.mock('./transport/host-store', () => ({

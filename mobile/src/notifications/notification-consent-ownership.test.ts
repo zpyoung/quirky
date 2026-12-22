@@ -23,24 +23,12 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     })
   }
 }))
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
-  AccessibilityInfo: {
-    addEventListener: () => ({ remove: vi.fn() }),
-    isReduceMotionEnabled: async () => false
-  },
-  Animated: { Value: class {}, View: 'View', multiply: () => 0 },
-  BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View',
-  Switch: 'Switch',
-  ScrollView: 'ScrollView',
-  Pressable: 'Pressable',
-  Alert: { alert: vi.fn() },
-  Linking: { openSettings: vi.fn() },
-  useWindowDimensions: () => ({ width: 390, height: 844 })
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Animated: { Value: class {}, View: 'View', multiply: () => 0 },
+    Linking: { openSettings: vi.fn() }
+  })
+)
 vi.mock('expo-router', () => ({
   useFocusEffect: vi.fn(),
   useLocalSearchParams: () => ({ hostId: 'host', steps: 'notifications' }),

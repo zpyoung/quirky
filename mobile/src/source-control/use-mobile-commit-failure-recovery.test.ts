@@ -5,7 +5,6 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import type { MobileCommitFailureRecovery } from './mobile-commit-failure-recovery'
 
-vi.mock('../platform/haptics', () => ({ triggerError: vi.fn(), triggerSuccess: vi.fn() }))
 vi.mock('../components/host-protocol-gates-context', () => ({
   useHostProtocolGates: () => ({
     hostCapabilities: [

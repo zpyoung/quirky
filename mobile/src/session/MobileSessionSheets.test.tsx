@@ -14,13 +14,6 @@ const sheets = vi.hoisted(
   })
 )
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles }
-}))
 vi.mock('lucide-react-native', () => ({
   Bot: 'Icon',
   Copy: 'Icon',
@@ -37,7 +30,6 @@ vi.mock('../agent-history/MobileAgentSessionHistoryIcon', () => ({
 }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({}) }))
-vi.mock('../platform/haptics', () => ({ triggerSuccess: () => {}, triggerError: () => {} }))
 vi.mock('../components/ActionSheetModal', () => ({
   ActionSheetModal: ({
     title,

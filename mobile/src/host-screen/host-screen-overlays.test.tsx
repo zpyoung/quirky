@@ -2,32 +2,11 @@ import { createElement, useEffect } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active' },
-  Linking: { openURL: vi.fn() },
-  Platform: { OS: 'ios', select: (options: { ios?: unknown }) => options.ios },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked' }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('../storage/preferences', () => ({ savePinnedIds: async () => {} }))
 vi.mock('../transport/host-removal-lifecycle', () => ({ removeHostAndCloseClient: async () => {} }))
 vi.mock('../host-route-exit', () => ({ leaveHostRoute: () => {} }))
-vi.mock('lucide-react-native', () => ({
-  Archive: 'Archive',
-  ArchiveRestore: 'ArchiveRestore',
-  Bell: 'Bell',
-  BellOff: 'BellOff',
-  List: 'List',
-  Moon: 'Moon',
-  Pencil: 'Pencil',
-  Pin: 'Pin',
-  PinOff: 'PinOff'
-}))
 vi.mock('../agent-history/worktree-navigation-actions', () => ({
   buildWorktreeNavigationActions: () => []
 }))

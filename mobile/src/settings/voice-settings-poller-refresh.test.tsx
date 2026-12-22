@@ -18,19 +18,6 @@ vi.mock('@quirky/expo-two-way-audio', () => ({
   speechCancel: () => {},
   speechFeed: () => {}
 }))
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable',
-  Switch: 'Switch',
-  ScrollView: 'ScrollView',
-  ActivityIndicator: 'ActivityIndicator',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 })
-}))
 vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', ChevronRight: 'Icon' }))
 vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: () => null }))
 vi.mock('../components/VoiceModelList', () => ({ VoiceModelList: () => null }))

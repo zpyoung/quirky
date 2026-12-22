@@ -13,23 +13,20 @@ const native = vi.hoisted(() => {
   }
 })
 
-vi.mock('react-native', () => ({
-  BackHandler: {
-    addEventListener: (event: string, handler: () => boolean) =>
-      native.addEventListener(event, handler)
-  },
-  Keyboard: { dismiss: () => {} },
-  get Platform() {
-    return {
-      OS: native.platform.os,
-      select: (options: Record<string, unknown>) => options[native.platform.os] ?? options.default
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    BackHandler: {
+      addEventListener: (event: string, handler: () => boolean) =>
+        native.addEventListener(event, handler)
+    },
+    get Platform() {
+      return {
+        OS: native.platform.os,
+        select: (options: Record<string, unknown>) => options[native.platform.os] ?? options.default
+      }
     }
-  },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFillObject: {} },
-  View: 'View',
-  useWindowDimensions: () => ({ width: 390, height: 844 })
-}))
+  })
+)
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
   useSafeAreaInsets: () => ({ top: 62, bottom: 34, left: 0, right: 0 })
@@ -45,17 +42,6 @@ vi.mock('react-native-gesture-handler', () => {
     GestureHandlerRootView: 'GestureHandlerRootView'
   }
 })
-vi.mock('react-native-reanimated', () => ({
-  default: { View: 'AnimatedView', ScrollView: 'AnimatedScrollView' },
-  useSharedValue: (initial: number) => ({ value: initial }),
-  useAnimatedStyle: () => ({}),
-  useAnimatedScrollHandler: () => () => {},
-  withSpring: (to: number) => to,
-  withTiming: (to: number) => to,
-  runOnJS: (fn: () => void) => fn,
-  interpolate: () => 0,
-  Extrapolation: { CLAMP: 'clamp' }
-}))
 
 import { RightDrawer } from './RightDrawer'
 

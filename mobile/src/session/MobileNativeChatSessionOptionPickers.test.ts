@@ -18,28 +18,6 @@ import type {
 
 const drawer = vi.hoisted(() => ({ afterClose: undefined as (() => void) | undefined }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Keyboard: { dismiss: vi.fn() },
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Switch: 'Switch',
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  ChevronUp: 'ChevronUp',
-  ClipboardList: 'ClipboardList',
-  FilePenLine: 'FilePenLine',
-  Hand: 'Hand',
-  ShieldAlert: 'ShieldAlert',
-  ShieldCheck: 'ShieldCheck',
-  X: 'X'
-}))
 vi.mock('../components/BottomDrawer', async () => {
   const React = await import('react')
   return {

@@ -14,15 +14,6 @@ import { AvatarClaimSourceContext, avatarClaimRender } from './AvatarClaim'
 
 const reads = vi.hoisted(() => ({ check: vi.fn(), logEntry: vi.fn() }))
 
-vi.mock('react-native', () => ({
-  Linking: { openURL: async () => {} },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
 vi.mock('../components/pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
 vi.mock('./avatar-claim-reads', () => ({
   readAvatarCheck: reads.check,

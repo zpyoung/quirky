@@ -10,36 +10,11 @@ import type { ReviewScreenState } from '../session/mobile-diff-review-screen-mod
 // controller and keyed drawer; only the native drawer is mocked, and its finished hide animation is
 // played by calling its `onHidden`.
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  KeyboardAvoidingView: 'KeyboardAvoidingView',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T>(styles: T) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  Copy: 'Copy',
-  Edit3: 'Edit3',
-  FileText: 'FileText',
-  Plus: 'Plus',
-  Send: 'Send',
-  Trash2: 'Trash2',
-  X: 'X'
-}))
-vi.mock('expo-haptics', () => ({
-  impactAsync: vi.fn(async () => {}),
-  notificationAsync: vi.fn(async () => {}),
-  selectionAsync: vi.fn(async () => {}),
-  performAndroidHapticsAsync: vi.fn(async () => {}),
-  AndroidHaptics: {},
-  ImpactFeedbackStyle: {},
-  NotificationFeedbackType: {}
-}))
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    StyleSheet: { create: <T>(styles: T) => styles, hairlineWidth: 1 }
+  })
+)
 vi.mock('./mobile-diff-review-screen-styles', () => ({
   mobileDiffReviewStyles: new Proxy({}, { get: () => ({}) })
 }))

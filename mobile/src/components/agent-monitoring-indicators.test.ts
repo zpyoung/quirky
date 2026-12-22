@@ -19,21 +19,20 @@ const { animationLoop, animationTiming, setValue } = vi.hoisted(() => ({
   setValue: vi.fn()
 }))
 
-vi.mock('lucide-react-native', () => ({ Activity: 'Activity' }))
-vi.mock('react-native', () => ({
-  Animated: {
-    Value: function Value() {
-      return { interpolate: vi.fn(() => 'rotation'), setValue }
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Animated: {
+      Value: function Value() {
+        return { interpolate: vi.fn(() => 'rotation'), setValue }
+      },
+      View: 'AnimatedView',
+      loop: animationLoop,
+      timing: animationTiming
     },
-    View: 'AnimatedView',
-    loop: animationLoop,
-    timing: animationTiming
-  },
-  Easing: { linear: 'linear' },
-  Platform: { OS: 'ios' },
-  StyleSheet: { create: <T>(styles: T) => styles },
-  View: 'View'
-}))
+    Easing: { linear: 'linear' },
+    StyleSheet: { create: <T>(styles: T) => styles }
+  })
+)
 
 describe('mobile monitoring indicators', () => {
   let renderer: MonitoringTestRenderer | null = null

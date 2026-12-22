@@ -6,26 +6,22 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState, RpcResponse } from '../transport/types'
 import { MobileGitHistoryList } from './MobileGitHistoryList'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  FlatList: ({
-    data,
-    renderItem
-  }: {
-    data: { id: string }[]
-    renderItem: (info: { item: { id: string } }) => ReactElement
-  }) =>
-    createElement(
-      'FlatList',
-      null,
-      data.map((item) => createElement('Row', { key: item.id }, renderItem({ item })))
-    ),
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({ ChevronDown: 'ChevronDown', ChevronRight: 'ChevronRight' }))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    FlatList: ({
+      data,
+      renderItem
+    }: {
+      data: { id: string }[]
+      renderItem: (info: { item: { id: string } }) => ReactElement
+    }) =>
+      createElement(
+        'FlatList',
+        null,
+        data.map((item) => createElement('Row', { key: item.id }, renderItem({ item })))
+      )
+  })
+)
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText: vi.fn() }) }))
 const transport = vi.hoisted(
   (): { forceReconnect: ((hostId: string) => Promise<void>) | null } => ({

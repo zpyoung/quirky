@@ -8,35 +8,14 @@ import type { MobileSessionController } from '../session/use-mobile-session-cont
 import { MobileSessionHeader } from '../session/MobileSessionHeader'
 import HostGroupLayout from '../../app/h/_layout'
 
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  ScrollView: 'ScrollView',
-  Pressable: 'Pressable',
-  Platform: {
-    OS: 'web',
-    select: (values: Record<string, unknown>) => values.web ?? values.default
-  },
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 })
-}))
-vi.mock('lucide-react-native', () => ({
-  ChevronLeft: 'ChevronLeft',
-  Folder: 'Folder',
-  File: 'File',
-  FileText: 'FileText',
-  GitBranch: 'GitBranch',
-  Globe: 'Globe',
-  MoreHorizontal: 'MoreHorizontal',
-  PanelLeftOpen: 'PanelLeftOpen',
-  PanelRight: 'PanelRight',
-  Plus: 'Plus',
-  Terminal: 'Terminal'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: {
+      OS: 'web',
+      select: (values: Record<string, unknown>) => values.web ?? values.default
+    }
+  })
+)
 vi.mock('expo-router', () => ({
   useGlobalSearchParams: () => ({ hostId: 'host' }),
   usePathname: () => '/h/host/session/workspace'
@@ -70,10 +49,6 @@ vi.mock('../navigation/host-stack', () => ({
     })
 }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('../platform/haptics', () => ({
-  triggerMediumImpact: () => {},
-  triggerSelection: () => {}
-}))
 // the header's tab bar swipes through gesture-handler and reanimated, whose native builds vitest can't load
 vi.mock('react-native-gesture-handler', () => {
   const chain: Record<string, unknown> = {}

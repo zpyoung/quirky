@@ -1,13 +1,6 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
+import { describe, expect, it } from 'vitest'
 
 import { AuthFailedBanner } from './AuthFailedBanner'
 

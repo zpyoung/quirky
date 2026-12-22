@@ -2,19 +2,11 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
-  Switch: 'Switch',
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' }
+  })
+)
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../platform/use-reduced-motion', () => ({ useReducedMotionEnabled: () => false }))
 // The slide settles at once, so a back press unmounts the page in the same act.

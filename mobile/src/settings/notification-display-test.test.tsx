@@ -7,12 +7,6 @@ const mocks = vi.hoisted(() => ({
   loadHosts: vi.fn(),
   clients: [] as { state: string; client: { sendRequest: ReturnType<typeof vi.fn> } }[]
 }))
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value, absoluteFillObject: {} }
-}))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: mocks.loadHosts }))
 vi.mock('../transport/use-all-host-clients', () => ({ useAllHostClients: () => mocks.clients }))
 

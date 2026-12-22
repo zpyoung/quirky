@@ -34,15 +34,14 @@ const hosts = vi.hoisted(() => {
   }
   return { View: make('View'), Text: make('Text'), Pressable: make('Pressable') }
 })
-vi.mock('react-native', () => ({
-  AppState: { addEventListener: () => ({ remove: () => {} }) },
-  View: hosts.View,
-  Text: hosts.Text,
-  Pressable: hosts.Pressable,
-  Switch: hosts.View,
-  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFillObject: {} },
-  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios }
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    View: hosts.View,
+    Text: hosts.Text,
+    Pressable: hosts.Pressable,
+    Switch: hosts.View
+  })
+)
 vi.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void) => useEffect(effect, [effect])
 }))

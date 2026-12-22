@@ -7,32 +7,11 @@ import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 
 let fontScale = 1
-vi.mock('react-native', () => ({
-  useWindowDimensions: () => ({ fontScale }),
-  ActivityIndicator: 'ActivityIndicator',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  AlertCircle: 'AlertCircle',
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight',
-  CornerDownRight: 'CornerDownRight',
-  ListEnd: 'ListEnd',
-  MoreHorizontal: 'MoreHorizontal',
-  Pencil: 'Pencil',
-  Play: 'Play',
-  Send: 'Send',
-  Trash2: 'Trash2',
-  X: 'X'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    useWindowDimensions: () => ({ fontScale })
+  })
+)
 
 vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
 

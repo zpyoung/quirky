@@ -5,22 +5,6 @@ import type { PRComment } from '../../../../src/shared/github/comment-types'
 import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-item-types'
 import { PRCommentsSection } from './PRCommentsSection'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: {
-    currentState: 'active',
-    addEventListener: () => ({ remove: () => {} })
-  },
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight'
-}))
-
 vi.mock('../../session/pr-comment-actions', () => ({
   canAddRootComment: () => false
 }))

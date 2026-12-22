@@ -10,17 +10,15 @@ const doubles = vi.hoisted((): Doubles => ({
   alerts: []
 }))
 
-vi.mock('react-native', () => ({
-  Alert: {
-    alert: (...args: unknown[]) => {
-      doubles.alerts.push(args)
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Alert: {
+      alert: (...args: unknown[]) => {
+        doubles.alerts.push(args)
+      }
     }
-  },
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }))
+  })
+)
 vi.mock('./host-screen-header', () => ({ HostScreenHeader: () => null }))
 vi.mock('./host-workspace-list', () => ({ HostWorkspaceList: () => null }))
 vi.mock('./host-screen-overlays', () => ({ HostScreenOverlays: () => null }))

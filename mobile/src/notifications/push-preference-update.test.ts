@@ -20,9 +20,6 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     })
   }
 }))
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: vi.fn(() => ({ remove: vi.fn() })) }
-}))
 
 vi.mock('./push-token', () => ({
   getDevicePushToken: vi.fn(async () => ({

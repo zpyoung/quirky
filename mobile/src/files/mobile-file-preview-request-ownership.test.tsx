@@ -11,26 +11,7 @@ vi.mock('../transport/host-client-hooks', () => ({
   useForceReconnect: () => null,
   useHostClient: () => ({ client: connection.client, state: 'connected', clientId: null })
 }))
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  BackHandler: { addEventListener: () => ({ remove() {} }) },
-  Alert: { alert() {} },
-  Image: 'Image',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  useWindowDimensions: () => ({ width: 390, height: 844 })
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 })
-}))
 vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Save: 'Icon' }))
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 vi.mock('../navigation/route-handoff', () => ({
   useRouteHandoff: () => ({ back() {}, canGoBack: () => false, push() {} })
 }))

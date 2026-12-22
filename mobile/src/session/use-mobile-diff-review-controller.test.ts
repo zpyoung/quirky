@@ -11,17 +11,6 @@ vi.mock('./mobile-diff-review-loaders', () => ({
   loadMobileDiffReviewSnapshot: loadSnapshot,
   loadMobileDiffReviewDiff: vi.fn().mockResolvedValue({ kind: 'idle' })
 }))
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
-vi.mock('expo-haptics', () => ({
-  impactAsync: vi.fn(),
-  notificationAsync: vi.fn(),
-  selectionAsync: vi.fn(),
-  performAndroidHapticsAsync: vi.fn(),
-  AndroidHaptics: {},
-  ImpactFeedbackStyle: {},
-  NotificationFeedbackType: {}
-}))
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 
 const client = { sendRequest: vi.fn() } as unknown as RpcClient
 

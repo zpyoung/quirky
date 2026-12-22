@@ -19,14 +19,13 @@ const wallUpdate = vi.hoisted(() => {
 // The release the installed app's update check found; the real hook imports the checker module.
 vi.mock('../app-update/use-wall-app-update', () => ({ useWallAppUpdate: () => wallUpdate.current }))
 
-vi.mock('react-native', () => ({
-  Linking: { openURL: nativeTestState.openUrl },
-  Platform: nativeTestState.platform,
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Linking: { openURL: nativeTestState.openUrl },
+    Platform: nativeTestState.platform,
+    StyleSheet: { create: <T>(styles: T) => styles }
+  })
+)
 
 vi.mock('expo-router', () => ({
   router: { replace: vi.fn() },

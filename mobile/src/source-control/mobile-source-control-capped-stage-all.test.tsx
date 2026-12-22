@@ -1,11 +1,6 @@
 import { createElement, useRef } from 'react'
 import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi, type Mock } from 'vitest'
-// Why: react-native is Flow source vitest will not parse; haptics reaches expo-haptics through it.
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios },
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
 vi.mock('expo-router', () => ({
   useRouter: () => ({
     back: () => undefined,
@@ -17,13 +12,6 @@ vi.mock('expo-router', () => ({
     canGoBack: () => false,
     setParams: () => undefined
   })
-}))
-vi.mock('../platform/haptics', () => ({
-  triggerSuccess: () => undefined,
-  triggerError: () => undefined,
-  triggerSelection: () => undefined,
-  triggerWarning: () => undefined,
-  triggerImpact: () => undefined
 }))
 
 import { useRouteHandoff } from '../navigation/route-handoff'

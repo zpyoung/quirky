@@ -9,16 +9,6 @@ import {
   type MobileTerminalLinkOpenMode
 } from '../storage/preferences'
 
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (value: unknown) => value }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 })
-}))
 vi.mock('expo-router', () => ({ useRouter: () => ({ back() {} }) }))
 vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', ChevronRight: 'Icon', Globe: 'Icon' }))
 vi.mock('../components/PickerModal', () => ({ PickerModal: () => null }))

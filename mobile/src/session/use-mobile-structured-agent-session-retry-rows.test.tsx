@@ -7,10 +7,6 @@ import type { AgentSessionSubscribeEvent } from '../../../src/shared/agent-sessi
 import type { RpcClient } from '../transport/rpc-client'
 import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null), setItem: vi.fn(), removeItem: vi.fn() }
-}))
-
 function retry(sequence: number, attempt: number): AgentJournalRenderItem {
   return {
     itemId: `retry-${sequence}`,

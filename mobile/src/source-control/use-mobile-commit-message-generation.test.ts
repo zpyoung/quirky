@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileGenerateCommitMessageResult } from './mobile-commit-message-ai'
 
-vi.mock('../platform/haptics', () => ({ triggerError: vi.fn(), triggerSuccess: vi.fn() }))
 const reply = vi.hoisted(() => {
   const held: {
     resolve: ((result: MobileGenerateCommitMessageResult) => void) | null

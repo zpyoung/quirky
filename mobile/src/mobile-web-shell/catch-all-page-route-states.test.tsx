@@ -33,23 +33,6 @@ const dependencies = vi.hoisted((): Dependencies => {
   }
 })
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-  BackHandler: { addEventListener: () => ({ remove: () => {} }) },
-  Keyboard: { addListener: () => ({ remove: () => {} }) },
-  Linking: { openURL: vi.fn() },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View',
-  useWindowDimensions: () => ({ width: 390, height: 844 })
-}))
-vi.mock('expo-clipboard', () => ({
-  setStringAsync: () => Promise.resolve(true),
-  getStringAsync: () => Promise.resolve('')
-}))
 vi.mock('expo-haptics', () => ({
   impactAsync: () => Promise.resolve(),
   notificationAsync: () => Promise.resolve(),
@@ -84,9 +67,6 @@ vi.mock('expo-file-system', () => ({
     delete(): void {}
   },
   Paths: { cache: 'file:///cache' }
-}))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} }
 }))
 // The notice banner above a served page draws one icon; nothing here measures it.
 vi.mock('lucide-react-native', () => ({ X: 'Icon' }))

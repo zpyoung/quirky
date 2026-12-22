@@ -10,10 +10,6 @@ import {
 } from './mobile-native-chat-draft-store'
 import { useMobileChatRewind } from './use-mobile-chat-rewind'
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
-}))
-
 const items: AgentJournalRenderItem[] = [
   {
     itemId: 'message',

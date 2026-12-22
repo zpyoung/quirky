@@ -2,12 +2,6 @@ import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
 vi.mock('lucide-react-native', () => {
   const icons = [
     'CalendarClock',

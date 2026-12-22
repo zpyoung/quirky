@@ -16,19 +16,6 @@ vi.mock('@quirky/expo-two-way-audio', () => ({
   speechCancel: () => {},
   speechFeed: () => {}
 }))
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable',
-  Switch: 'Switch',
-  ScrollView: 'ScrollView',
-  ActivityIndicator: 'ActivityIndicator',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
-  AppState: { addEventListener: () => ({ remove() {} }) }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 })
-}))
 vi.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void) => useEffect(callback, [callback])
 }))

@@ -18,10 +18,6 @@ vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY'
 }))
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' }
-}))
-
 describe('updateHostNameAndEndpoint', () => {
   beforeEach(() => {
     vi.mocked(AsyncStorage.getItem).mockReset()

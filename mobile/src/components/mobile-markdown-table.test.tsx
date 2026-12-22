@@ -4,16 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { MobileMarkdown } from './MobileMarkdown'
 import { styles } from './mobile-markdown-styles'
 
-vi.mock('react-native', () => ({
-  Linking: { openURL: () => Promise.resolve() },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
 vi.mock('./pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
 
 /** Each rendered table row's cell styles, header row first. */

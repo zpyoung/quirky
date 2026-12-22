@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { useTerminalWebViewController } from './use-terminal-webview-controller'
 
-vi.mock('react-native', () => ({ AppState: { currentState: 'active' } }))
 vi.mock('./terminal-webview-engine-error-state', () => ({
   useTerminalWebViewEngineErrorState: () => ({
     clearEngineError: vi.fn(),

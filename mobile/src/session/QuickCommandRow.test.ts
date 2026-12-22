@@ -7,21 +7,11 @@ import { QuickCommandRow } from './QuickCommandRow'
 const clipboard = vi.hoisted(() => ({ setStringAsync: vi.fn(() => Promise.resolve(true)) }))
 const haptics = vi.hoisted(() => ({ notificationAsync: vi.fn(() => Promise.resolve()) }))
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T>(styles: T) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  Copy: 'Copy',
-  Pencil: 'Pencil',
-  Play: 'Play',
-  Trash2: 'Trash2'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    StyleSheet: { create: <T>(styles: T) => styles, hairlineWidth: 1 }
+  })
+)
 
 vi.mock('expo-clipboard', () => clipboard)
 

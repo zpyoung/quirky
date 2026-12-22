@@ -2,31 +2,6 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Bold: 'Bold',
-  Code2: 'Code2',
-  FileCode2: 'FileCode2',
-  Heading1: 'Heading1',
-  Heading2: 'Heading2',
-  Heading3: 'Heading3',
-  ImageIcon: 'ImageIcon',
-  Italic: 'Italic',
-  Link: 'Link',
-  List: 'List',
-  ListOrdered: 'ListOrdered',
-  ListTodo: 'ListTodo',
-  Pilcrow: 'Pilcrow',
-  Quote: 'Quote',
-  Strikethrough: 'Strikethrough'
-}))
-
 import {
   MOBILE_RICH_MARKDOWN_TOOLBAR_COMMANDS,
   MobileRichMarkdownToolbar

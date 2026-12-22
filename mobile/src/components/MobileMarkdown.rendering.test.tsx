@@ -6,15 +6,11 @@ import { MobileMarkdown } from './MobileMarkdown'
 
 const openURL = vi.fn((_url: string) => Promise.resolve())
 
-vi.mock('react-native', () => ({
-  Linking: { openURL: (url: string) => openURL(url) },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Linking: { openURL: (url: string) => openURL(url) }
+  })
+)
 vi.mock('./pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
 
 let renderer: ReactTestRenderer | null = null

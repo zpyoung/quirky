@@ -4,19 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import { DescriptorRows } from './MobileNativeChatSessionOptionRows'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Switch: 'Switch',
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight'
-}))
-
 const FAST: SessionOptionDescriptor = {
   id: 'fastMode',
   label: 'Fast mode',

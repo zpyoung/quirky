@@ -24,22 +24,11 @@ const state = vi.hoisted(
     session: null
   })
 )
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  RefreshControl: 'RefreshControl',
-  SectionList: 'SectionList',
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  Platform: { OS: 'web', select: (choices: Record<string, unknown>) => choices.web },
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'web', select: (choices: Record<string, unknown>) => choices.web }
+  })
+)
 vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }))
 vi.mock('lucide-react-native', () => ({
   ArrowDownWideNarrow: 'Icon',

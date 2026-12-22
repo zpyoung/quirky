@@ -16,7 +16,6 @@ vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../platform/clipboard', () => ({
   useClipboardWriter: () => ({ writeText: vi.fn() })
 }))
-vi.mock('../platform/haptics', () => ({ triggerSuccess: vi.fn(), triggerError: vi.fn() }))
 
 type ReaderScope = Parameters<typeof useMobileSessionDocumentReaders>[0]
 type ActionsScope = Parameters<typeof useMobileSessionMarkdownActions>[0]

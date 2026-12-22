@@ -1,17 +1,9 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../src/shared/avatar/avatar-agent-contract'
 import { AvatarFloorHoldCard } from './AvatarFloorHoldCard'
 import { withoutOldClientLine, type AvatarFloorHold } from './avatar-floor-holds'
-
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('../platform/haptics', () => ({ triggerError: () => {}, triggerSelection: () => {} }))
 
 const COMMAND_LINES = 'Approve this command?\n$ pnpm run deploy --prod'
 

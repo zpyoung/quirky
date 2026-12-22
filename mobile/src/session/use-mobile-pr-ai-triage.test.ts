@@ -4,8 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState, RpcResponse } from '../transport/types'
 
-vi.mock('../platform/haptics', () => ({ triggerError: vi.fn(), triggerSuccess: vi.fn() }))
-
 import { useMobilePrAiTriage, type MobilePrAiTriage } from './use-mobile-pr-ai-triage'
 
 const LAUNCH_CAPABILITIES = [

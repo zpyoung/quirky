@@ -4,15 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MarkdownReader } from './MobileSessionMarkdownReader'
 import type { MarkdownDocState } from './mobile-session-route-types'
 
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable',
-  ActivityIndicator: 'ActivityIndicator',
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 }
-}))
-vi.mock('lucide-react-native', () => ({ RefreshCw: 'RefreshCw' }))
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 vi.mock('../components/MobileRichMarkdownEditor', () => ({
   MobileRichMarkdownEditor: 'MobileRichMarkdownEditor'
 }))

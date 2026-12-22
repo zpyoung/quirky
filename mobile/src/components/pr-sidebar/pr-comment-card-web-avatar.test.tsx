@@ -19,14 +19,9 @@ import type { PRComment } from '../../../../src/shared/github/comment-types'
 
 const PLATFORM = { OS: 'ios' }
 
-vi.mock('react-native', () => ({
-  Image: 'Image',
-  Platform: PLATFORM,
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
+vi.mock('react-native', async () =>
+  (await import('../../test-support/native-module-stubs')).reactNativeStub({ Platform: PLATFORM })
+)
 vi.mock('lucide-react-native', () => ({
   Check: 'Icon',
   CornerDownRight: 'Icon',

@@ -5,12 +5,6 @@ import { NotificationDeliverySection } from './NotificationDeliverySection'
 import { DEFAULT_NOTIFICATION_DELIVERY } from './notification-delivery-preferences'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
-vi.mock('react-native', () => ({
-  StyleSheet: { create: (value: unknown) => value },
-  View: 'View',
-  Text: 'Text',
-  Switch: 'Switch'
-}))
 
 it('shows only phone-specific controls while desktop owns category eligibility', () => {
   const onChange = vi.fn()

@@ -21,7 +21,7 @@ vi.mock('react-native', async () => {
     }
     setValue() {}
   }
-  return {
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     AccessibilityInfo: {
       addEventListener: vi.fn(() => ({ remove: vi.fn() })),
       isReduceMotionEnabled: vi.fn(
@@ -38,11 +38,8 @@ vi.mock('react-native', async () => {
       sequence: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
       timing: mocks.timing
     },
-    Easing: { cubic: (t: number) => t, in: (e: unknown) => e, out: (e: unknown) => e },
-    StyleSheet: { create: (styles: unknown) => styles },
-    Text: 'Text',
-    View: 'View'
-  }
+    Easing: { cubic: (t: number) => t, in: (e: unknown) => e, out: (e: unknown) => e }
+  })
 })
 
 vi.mock('../components/QuirkyLogo', () => ({ QuirkyLogo: 'QuirkyLogo' }))

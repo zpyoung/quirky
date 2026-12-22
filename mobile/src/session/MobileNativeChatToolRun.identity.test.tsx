@@ -3,21 +3,21 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatBlock } from '../../../src/shared/native-chat-types'
 
-vi.mock('react-native', () => ({
-  Animated: {
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Animated: {
+      Text: 'span',
+      Value: class {
+        setValue(): void {}
+      }
+    },
+    Pressable: 'button',
+    ScrollView: 'div',
     Text: 'span',
-    Value: class {
-      setValue(): void {}
-    }
-  },
-  Platform: { OS: 'ios' },
-  Pressable: 'button',
-  ScrollView: 'div',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'span',
-  View: 'div',
-  useWindowDimensions: () => ({ width: 400, height: 800 })
-}))
+    View: 'div',
+    useWindowDimensions: () => ({ width: 400, height: 800 })
+  })
+)
 vi.mock('lucide-react-native', () => ({
   Bot: () => null,
   Brain: () => null,

@@ -8,9 +8,6 @@ vi.mock('expo-notifications', () => ({
   getPresentedNotificationsAsync: vi.fn(),
   dismissNotificationAsync: vi.fn()
 }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} }
-}))
 const publicKeyB64 = Buffer.alloc(32, 1).toString('base64')
 const hostFingerprint = deriveHostFingerprint(publicKeyB64)
 const id = {

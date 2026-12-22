@@ -10,23 +10,20 @@ const nativeWebViewMethods = vi.hoisted(() => ({
   reload: vi.fn<() => void>()
 }))
 
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active' },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  StyleSheet: {
-    absoluteFillObject: {
-      bottom: 0,
-      left: 0,
-      position: 'absolute',
-      right: 0,
-      top: 0
-    },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    StyleSheet: {
+      absoluteFillObject: {
+        bottom: 0,
+        left: 0,
+        position: 'absolute',
+        right: 0,
+        top: 0
+      },
+      create: (styles: unknown) => styles
+    }
+  })
+)
 
 vi.mock('react-native-webview', async () => {
   const React = await import('react')
@@ -36,10 +33,6 @@ vi.mock('react-native-webview', async () => {
   })
   return { WebView, default: WebView }
 })
-
-vi.mock('lucide-react-native', () => ({
-  RefreshCw: 'RefreshCw'
-}))
 
 // Why: mounting TerminalWebView arms the web-ready watchdog; tests must
 // unmount so the timer can't survive into later tests and fire in teardown.

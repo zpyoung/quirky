@@ -1,20 +1,6 @@
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    Pressable: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('Pressable', props, children),
-    Text: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('Text', props, children),
-    View: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles }
-  }
-})
-vi.mock('lucide-react-native', () => ({ X: 'X' }))
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { HostRouteNoticeBanner } from './HostRouteNoticeBanner'
 

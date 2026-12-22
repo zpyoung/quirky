@@ -27,15 +27,6 @@ const refusalScreen = vi.hoisted(
   }
 )
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} }
-}))
-
-vi.mock('react-native', () => ({
-  StyleSheet: { create: (styles: unknown) => styles },
-  View: 'View'
-}))
-
 // The workspace route reads the desktop's connection to decide whether a server is reachable.
 vi.mock('../transport/host-client-hooks', () => ({
   useHostClient: () => ({ client: null, state: 'disconnected' })

@@ -29,13 +29,6 @@ vi.mock('expo-router', () => ({
     return null
   }
 }))
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active' },
-  StyleSheet: { create: (styles: unknown) => styles },
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable'
-}))
 vi.mock('../transport/host-client-hooks', () => ({
   useHostClient: () => ({ client: route.client, state: 'connected' })
 }))

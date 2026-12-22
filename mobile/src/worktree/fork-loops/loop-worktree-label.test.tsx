@@ -1,15 +1,6 @@
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    Text: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('Text', props, children),
-    StyleSheet: { create: (styles: unknown) => styles }
-  }
-})
+import { afterEach, describe, expect, it } from 'vitest'
 
 import type { LoopWorktreeSummary, PauseReason } from '../../../../src/shared/fork-loops/loop-types'
 import { LoopWorktreeLabel, formatLoopWorktreeLabel } from './loop-worktree-label'

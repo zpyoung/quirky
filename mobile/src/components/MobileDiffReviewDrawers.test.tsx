@@ -11,15 +11,6 @@ const sheet = vi.hoisted(() => {
   return state
 })
 
-vi.mock('react-native', () => ({
-  KeyboardAvoidingView: 'KeyboardAvoidingView',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
 vi.mock('lucide-react-native', () => ({
   Check: 'Icon',
   Copy: 'Icon',

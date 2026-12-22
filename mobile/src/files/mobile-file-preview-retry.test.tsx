@@ -14,25 +14,7 @@ const transport = vi.hoisted(
   })
 )
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  BackHandler: { addEventListener: () => ({ remove: () => {} }) },
-  Image: 'Image',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  useWindowDimensions: () => ({ width: 390, height: 844 })
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 })
-}))
 vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Save: 'Icon' }))
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 vi.mock('../navigation/route-handoff', () => ({
   useRouteHandoff: () => ({ back: () => {}, canGoBack: () => false, push })
 }))

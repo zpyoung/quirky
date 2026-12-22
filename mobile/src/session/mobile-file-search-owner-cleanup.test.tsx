@@ -5,49 +5,6 @@ import type { RpcClient } from '../transport/rpc-client'
 import { MobileNativeChatComposer } from './MobileNativeChatComposer'
 import { useMobileNativeChatFileSearch } from './use-mobile-native-chat-file-search'
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    AccessibilityInfo: {
-      isReduceMotionEnabled: async () => false,
-      addEventListener: () => ({ remove: () => {} })
-    },
-    ActivityIndicator: 'ActivityIndicator',
-    AppState: {
-      currentState: 'active',
-      addEventListener: () => ({ remove: () => {} })
-    },
-    Image: 'Image',
-    Text: 'Text',
-    TextInput: 'TextInput',
-    View: 'View',
-    Pressable: 'Pressable',
-    Keyboard: { dismiss: vi.fn() },
-    ScrollView: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('ScrollView', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-  }
-})
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  CircleAlert: 'CircleAlert',
-  FileText: 'FileText',
-  ImagePlus: 'ImagePlus',
-  Laptop: 'Laptop',
-  Mic: 'Mic',
-  Package: 'Package',
-  Plus: 'Plus',
-  RotateCcw: 'RotateCcw',
-  ShieldAlert: 'ShieldAlert',
-  Smartphone: 'Smartphone',
-  Terminal: 'Terminal',
-  Square: 'Square',
-  X: 'X'
-}))
 vi.mock('../components/BottomDrawer', async () => {
   const React = await import('react')
   return {

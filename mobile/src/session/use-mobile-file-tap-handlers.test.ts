@@ -6,7 +6,6 @@ import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 const push = vi.fn()
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }))
-vi.mock('../platform/haptics', () => ({ triggerSelection: vi.fn() }))
 
 type Handlers = ReturnType<typeof useMobileFileTapHandlers>
 

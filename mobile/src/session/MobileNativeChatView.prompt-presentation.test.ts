@@ -7,27 +7,13 @@ import { useMobileNativeChatPromptPresentation } from './use-mobile-native-chat-
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 vi.mock('react-native', async () => {
   const React = await import('react')
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-    ActivityIndicator: 'ActivityIndicator',
-    Image: 'Image',
-    Platform: { OS: 'ios' },
-    Keyboard: { dismiss: vi.fn() },
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     FlatList: React.forwardRef((props, ref) => {
       React.useImperativeHandle(ref, () => ({ scrollToEnd: vi.fn(), scrollToOffset: vi.fn() }), [])
       return React.createElement('FlatList', props)
-    }),
-    Pressable: 'Pressable',
-    ScrollView: 'ScrollView',
-    TextInput: 'TextInput',
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-    Text: 'Text',
-    View: 'View'
-  }
+    })
+  })
 })
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
 vi.mock('react-native-gesture-handler', () => {
   type GestureChain = {
     runOnJS: () => GestureChain

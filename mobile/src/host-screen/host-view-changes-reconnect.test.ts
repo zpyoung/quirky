@@ -5,9 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../../src/shared/sidebar-inputs-switch', () => ({
   QUIRKY_SIDEBAR_INPUTS_IS_MAIN: true
 }))
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
-}))
 vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 vi.mock('../cache/worktree-cache', () => ({
   getCachedWorktrees: () => null,

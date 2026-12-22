@@ -27,16 +27,6 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     })
   }
 }))
-vi.mock('react-native', () => ({
-  View: 'View',
-  Text: 'Text',
-  Pressable: 'Pressable',
-  Switch: 'Switch',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 })
-}))
 vi.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'View' }))
 vi.mock('react-native-reanimated', () => ({
   default: { ScrollView: 'ScrollView' },

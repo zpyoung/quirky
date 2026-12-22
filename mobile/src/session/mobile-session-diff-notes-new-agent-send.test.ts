@@ -11,13 +11,6 @@ import { useMobileSessionDiffComments } from './use-mobile-session-diff-comments
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 import { useMobileSessionTerminalCreateActions } from './use-mobile-session-terminal-create-actions'
 
-vi.mock('../platform/haptics', () => ({
-  triggerSuccess: vi.fn(),
-  triggerError: vi.fn(),
-  triggerSelection: vi.fn()
-}))
-vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }))
-vi.mock('lucide-react-native', () => ({ Bot: 'Bot' }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 
 const LAUNCH_CAPABILITIES = [

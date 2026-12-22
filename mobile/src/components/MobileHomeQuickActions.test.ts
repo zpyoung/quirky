@@ -4,18 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostProfile } from '../transport/types'
 import { MobileHomeQuickActions } from './MobileHomeQuickActions'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Plus: 'Plus',
-  QrCode: 'QrCode'
-}))
-
 vi.mock('./PickerModal', async () => {
   const React = await import('react')
   return {

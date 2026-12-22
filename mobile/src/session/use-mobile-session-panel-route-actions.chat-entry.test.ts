@@ -11,7 +11,6 @@ import type { MobileNewTabOption } from './mobile-new-tab-agent-options'
 import { NEW_CHAT_HOST_UPDATE_MESSAGE } from './mobile-new-chat-launch'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 
-vi.mock('lucide-react-native', () => ({ Bot: 'Bot', MessageSquare: 'MessageSquare' }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn().mockResolvedValue(null) }

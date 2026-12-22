@@ -27,10 +27,6 @@ function withText(body: AgentSessionQueuedMessage['body'], text: string) {
   return edited.body
 }
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
-}))
-
 describe('mobile in-place queued Edit', () => {
   let renderer: ReactTestRenderer | undefined
   let hook: ReturnType<typeof useMobileStructuredAgentSession> | undefined

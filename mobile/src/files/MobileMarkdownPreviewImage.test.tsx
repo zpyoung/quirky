@@ -4,16 +4,13 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Image: Object.assign((props: ImageProps) => createElement('Image', props), {
-    getSize: (_uri: string, loaded: (width: number, height: number) => void) => loaded(600, 220)
-  }),
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Image: Object.assign((props: ImageProps) => createElement('Image', props), {
+      getSize: (_uri: string, loaded: (width: number, height: number) => void) => loaded(600, 220)
+    })
+  })
+)
 vi.mock('../components/MobileLoadErrorState', () => ({ MobileLoadErrorState: 'LoadError' }))
 vi.mock('../session/MobileNativeChatImageViewer', () => ({
   MobileNativeChatImageViewer: 'ImageViewer'

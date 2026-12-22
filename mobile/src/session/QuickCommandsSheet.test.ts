@@ -22,15 +22,12 @@ const command: TerminalQuickCommand = {
   scope: { type: 'global' }
 }
 
-vi.mock('react-native', () => ({
-  Alert: { alert: mocks.alert },
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({ ChevronLeft: 'ChevronLeft' }))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Alert: { alert: mocks.alert },
+    StyleSheet: { create: <T>(styles: T) => styles }
+  })
+)
 
 vi.mock('../components/BottomDrawer', () => ({
   BottomDrawer: ({ children }: { children: ReactNode }) => children

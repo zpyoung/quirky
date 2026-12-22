@@ -19,35 +19,11 @@ vi.mock('./use-browser-binary-screencast-grant', () => ({
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
 vi.mock('./MobileBrowserOptionsMenu', () => ({ MobileBrowserOptionsMenu: () => null }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-  Image: 'Image',
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  PixelRatio: { get: () => 2 },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: {
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-// Why: covers icons reached transitively too (the view-mode switch), not just the pane's own
-// imports — vitest throws on the first unmocked export rather than rendering without it.
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  Ellipsis: 'Ellipsis',
-  Keyboard: 'Keyboard',
-  Monitor: 'Monitor',
-  RefreshCw: 'RefreshCw',
-  Smartphone: 'Smartphone'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' }
+  })
+)
 
 type Subscription = {
   listener: (payload: unknown) => void

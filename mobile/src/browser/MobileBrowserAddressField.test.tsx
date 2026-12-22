@@ -9,16 +9,9 @@ const platform = vi.hoisted(() => ({ OS: 'ios' }))
 
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
 
-vi.mock('react-native', () => ({
-  Platform: platform,
-  StyleSheet: {
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({ Platform: platform })
+)
 
 function addressInput(os: string): Record<string, unknown> {
   platform.OS = os

@@ -3,22 +3,9 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MobileFileMarkdownPreview } from './MobileFileMarkdownPreview'
 
-vi.mock('react-native', () => ({
-  Alert: { alert },
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  Text: 'Text',
-  StyleSheet: { create: (value: unknown) => value },
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Code: 'Code',
-  Pencil: 'Pencil',
-  Copy: 'Copy',
-  Check: 'Check'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({ Alert: { alert } })
+)
 
 const { writeText, alert } = vi.hoisted(() => ({ writeText: vi.fn(), alert: vi.fn() }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText }) }))

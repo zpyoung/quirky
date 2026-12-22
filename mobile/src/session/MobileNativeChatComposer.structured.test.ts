@@ -14,56 +14,6 @@ function MobileNativeChatComposer({
   return createElement(NativeChatComposer, { ...props, getComposerEditGeneration })
 }
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    AccessibilityInfo: {
-      isReduceMotionEnabled: async () => false,
-      addEventListener: () => ({ remove: () => {} })
-    },
-    ActivityIndicator: 'ActivityIndicator',
-    AppState: {
-      currentState: 'active',
-      addEventListener: () => ({ remove: () => {} })
-    },
-    Image: 'Image',
-    Keyboard: { dismiss: vi.fn() },
-    Pressable: 'Pressable',
-    ScrollView: ({ children, ...props }: { children?: React.ReactNode }) =>
-      React.createElement('ScrollView', props, children),
-    StyleSheet: {
-      create: (styles: unknown) => styles,
-      hairlineWidth: 1
-    },
-    Text: 'Text',
-    TextInput: 'TextInput',
-    View: 'View'
-  }
-})
-
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  AtSign: 'AtSign',
-  Image: 'Image',
-  Paperclip: 'Paperclip',
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  CircleAlert: 'CircleAlert',
-  FileText: 'FileText',
-  Laptop: 'Laptop',
-  Mic: 'Mic',
-  Package: 'Package',
-  Plus: 'Plus',
-  RotateCcw: 'RotateCcw',
-  ShieldAlert: 'ShieldAlert',
-  Smartphone: 'Smartphone',
-  Square: 'Square',
-  Terminal: 'Terminal',
-  X: 'X'
-}))
-
 vi.mock('../components/mounted-bottom-drawer', () => ({ MountedBottomDrawer: 'BottomDrawer' }))
 vi.mock('../components/bottom-drawer-modal-host-scope', () => ({
   useBottomDrawerModalHost: () => null

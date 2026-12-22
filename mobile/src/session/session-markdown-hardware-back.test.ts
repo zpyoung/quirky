@@ -27,7 +27,6 @@ vi.mock('react-native', () => ({
 vi.mock('../platform/clipboard', () => ({
   useClipboardWriter: () => ({ writeText: async () => {} })
 }))
-vi.mock('../platform/haptics', () => ({ triggerSuccess: () => {}, triggerError: () => {} }))
 vi.mock('./mobile-session-write-operations', () => ({ markdownTabSave: () => ({}) }))
 
 import {

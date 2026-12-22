@@ -14,22 +14,6 @@ const dependencies = vi.hoisted(() => ({
   subscriptionListeners: new Array<(payload: unknown) => void>()
 }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-  Pressable: 'Pressable',
-  RefreshControl: 'RefreshControl',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
-  useSafeAreaInsets: () => ({ bottom: 0, left: 0, right: 0, top: 0 })
-}))
-
 vi.mock('expo-router', async () => {
   const React = await import('react')
   return {
@@ -49,14 +33,6 @@ vi.mock('../navigation/route-handoff', () => ({
 vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: () => null }))
 
 vi.mock('../platform/random-v4-uuid', () => ({ randomV4Uuid: dependencies.uuid }))
-
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronLeft: 'ChevronLeft',
-  RefreshCw: 'RefreshCw',
-  RotateCcw: 'RotateCcw',
-  User: 'User'
-}))
 
 vi.mock('../transport/host-store', () => ({ loadHosts: dependencies.loadHosts }))
 

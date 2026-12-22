@@ -7,22 +7,6 @@ import { buildMergeabilityRefreshCommands } from './pr-conflict-presentation'
 
 const clipboard = vi.hoisted(() => ({ writeText: vi.fn() }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  Copy: 'Copy',
-  FileWarning: 'FileWarning',
-  Sparkles: 'Sparkles'
-}))
-
 vi.mock('../../platform/clipboard', () => ({ useClipboardWriter: () => clipboard }))
 
 vi.mock('./PRSection', () => ({

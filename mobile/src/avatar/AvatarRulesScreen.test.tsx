@@ -10,19 +10,6 @@ const mocks = vi.hoisted(() => {
   return { rules }
 })
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({ ChevronLeft: 'ChevronLeft' }))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
-vi.mock('../platform/haptics', () => ({ triggerError: () => {}, triggerSelection: () => {} }))
 vi.mock('./use-avatar', () => ({
   readAvatarRules: async () => ({ kind: 'answered', rules: mocks.rules }),
   confirmAvatarRule: vi.fn(),

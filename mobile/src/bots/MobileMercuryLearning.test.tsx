@@ -11,13 +11,6 @@ import type { RpcResponse } from '../transport/types'
 import { recordBotsCapability } from './bot-hosts'
 import { MobileMercuryLearning } from './MobileMercuryLearning'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
 // the bots list carries whole bot definitions; the history panel reads only names and engines
 vi.mock('./mobile-bot-operations', () => {
   const passThrough = (method: string) => ({

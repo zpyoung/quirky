@@ -8,16 +8,6 @@ import { WorktreeAgentList } from './WorktreeAgentList'
 // Disclosures persist in a module cache across list remounts; isolate each test.
 beforeEach(clearDisclosuresForTests)
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight'
-}))
 vi.mock('./AgentStateDot', () => ({ AgentStateDot: () => null }))
 vi.mock('./MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 const { useSharedNow } = vi.hoisted(() => ({ useSharedNow: vi.fn(() => 120_100) }))

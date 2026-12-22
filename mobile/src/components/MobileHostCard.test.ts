@@ -7,18 +7,6 @@ import {
   resetHostDescriptorStoreForTests
 } from '../transport/host-descriptor-store'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Monitor: 'Monitor',
-  MoreVertical: 'MoreVertical'
-}))
-
 vi.mock('./StatusDot', () => ({
   StatusDot: 'StatusDot'
 }))

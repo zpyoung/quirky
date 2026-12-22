@@ -10,62 +10,38 @@ import type {
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  SectionList: (props: SectionListProps<MobileBranchEntryView | MobileGitStatusEntryView>) =>
-    createElement(
-      'SectionList',
-      props,
-      typeof props.ListFooterComponent === 'function'
-        ? createElement(props.ListFooterComponent)
-        : props.ListFooterComponent,
-      props.sections.map((section) =>
-        createElement(
-          'Section',
-          { key: section.key },
-          props.renderSectionHeader?.({ section }),
-          section.data.slice(0, 20).map((item, index) =>
-            createElement(
-              'Row',
-              { key: item.path },
-              props.renderItem?.({
-                item,
-                index,
-                section,
-                separators: { highlight: noop, unhighlight: noop, updateProps: noop }
-              })
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    SectionList: (props: SectionListProps<MobileBranchEntryView | MobileGitStatusEntryView>) =>
+      createElement(
+        'SectionList',
+        props,
+        typeof props.ListFooterComponent === 'function'
+          ? createElement(props.ListFooterComponent)
+          : props.ListFooterComponent,
+        props.sections.map((section) =>
+          createElement(
+            'Section',
+            { key: section.key },
+            props.renderSectionHeader?.({ section }),
+            section.data.slice(0, 20).map((item, index) =>
+              createElement(
+                'Row',
+                { key: item.path },
+                props.renderItem?.({
+                  item,
+                  index,
+                  section,
+                  separators: { highlight: noop, unhighlight: noop, updateProps: noop }
+                })
+              )
             )
           )
         )
       )
-    ),
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-vi.mock('expo-clipboard', () => ({ setStringAsync: async () => {} }))
+  })
+)
 vi.mock('../components/ConfirmModal', () => ({ ConfirmModal: () => null }))
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: 'ArrowDown',
-  ArrowDownUp: 'ArrowDownUp',
-  ArrowUp: 'ArrowUp',
-  Check: 'Check',
-  ChevronRight: 'ChevronRight',
-  CloudUpload: 'CloudUpload',
-  FileText: 'FileText',
-  GitBranch: 'GitBranch',
-  GitPullRequestArrow: 'GitPullRequestArrow',
-  History: 'History',
-  Minus: 'Minus',
-  MoreHorizontal: 'MoreHorizontal',
-  Plus: 'Plus',
-  RefreshCw: 'RefreshCw',
-  Sparkles: 'Sparkles',
-  Trash2: 'Trash2'
-}))
 
 const noop = () => {}
 const unusedAsync = async (): Promise<never> => {

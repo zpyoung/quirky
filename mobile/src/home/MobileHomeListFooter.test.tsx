@@ -6,20 +6,6 @@ import type { HostProfile } from '../transport/types'
 import { MobileHomeQuickActions } from '../components/MobileHomeQuickActions'
 import { MobileHomeListFooter } from './MobileHomeListFooter'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ChevronRight: 'ChevronRight',
-  ListTodo: 'ListTodo',
-  Plus: 'Plus',
-  QrCode: 'QrCode'
-}))
-
 vi.mock('../components/TaskProviderLogo', () => ({ TaskProviderLogo: 'TaskProviderLogo' }))
 vi.mock('./MobileHomeResumeCard', () => ({ MobileHomeResumeCard: 'MobileHomeResumeCard' }))
 

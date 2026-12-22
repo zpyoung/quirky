@@ -5,26 +5,14 @@ import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
 
 const { writeText, alert } = vi.hoisted(() => ({ writeText: vi.fn(), alert: vi.fn() }))
-vi.mock('react-native', () => ({
-  Alert: { alert },
-  ActivityIndicator: 'ActivityIndicator',
-  Modal: 'Modal',
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Alert: { alert },
+    Platform: { OS: 'android' }
+  })
+)
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 16, left: 0, right: 0 })
-}))
-vi.mock('lucide-react-native', () => ({
-  Copy: 'Copy',
-  TextSelect: 'TextSelect',
-  X: 'X',
-  Edit3: 'Edit3',
-  Trash2: 'Trash2'
 }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText }) }))
 // Keep the real drawer lifecycle; only native animation completion is driven by the test.

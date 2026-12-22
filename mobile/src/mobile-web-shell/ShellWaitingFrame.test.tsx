@@ -5,30 +5,25 @@ import { colors } from '../theme/mobile-theme'
 
 const fades = vi.hoisted(() => ({ stops: 0, finished: true }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Easing: { in: (fn: unknown) => fn, quad: 'quad' },
-  Animated: {
-    View: 'Animated.View',
-    Value: class {
-      setValue(): void {}
-    },
-    timing: () => ({
-      start: (done?: (result: { finished: boolean }) => void) => {
-        done?.({ finished: fades.finished })
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Easing: { in: (fn: unknown) => fn, quad: 'quad' },
+    Animated: {
+      View: 'Animated.View',
+      Value: class {
+        setValue(): void {}
       },
-      stop: () => {
-        fades.stops += 1
-      }
-    })
-  },
-  StyleSheet: {
-    create: (styles: unknown) => styles,
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }
-  },
-  Text: 'Text',
-  View: 'View'
-}))
+      timing: () => ({
+        start: (done?: (result: { finished: boolean }) => void) => {
+          done?.({ finished: fades.finished })
+        },
+        stop: () => {
+          fades.stops += 1
+        }
+      })
+    }
+  })
+)
 
 const { ShellPageCover } = await import('./ShellWaitingFrame')
 

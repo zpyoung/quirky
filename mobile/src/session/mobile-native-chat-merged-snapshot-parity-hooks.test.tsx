@@ -26,30 +26,17 @@ import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 import type { MobileNativeChatController } from './use-mobile-native-chat-controller'
 import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null), setItem: vi.fn(), removeItem: vi.fn() }
-}))
 // The chat view's own test mocks: the FlatList is a host element whose props the test reads.
 vi.mock('react-native', async () => {
   const React = await import('react')
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-    ActivityIndicator: 'ActivityIndicator',
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     FlatList: React.forwardRef((props, ref) => {
       React.useImperativeHandle(ref, () => ({ scrollToEnd: vi.fn(), scrollToOffset: vi.fn() }), [])
       return React.createElement('FlatList', props)
-    }),
-    Platform: { OS: 'ios' },
-    Pressable: 'Pressable',
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1, absoluteFillObject: {} },
-    Text: 'Text',
-    View: 'View'
-  }
+    })
+  })
 })
 vi.mock('../platform/use-reduced-motion', () => ({ useReducedMotionEnabled: () => null }))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
 vi.mock('react-native-gesture-handler', () => {
   const chain = { runOnJS: () => chain, onStart: () => chain, onUpdate: () => chain }
   return {
@@ -58,12 +45,6 @@ vi.mock('react-native-gesture-handler', () => {
     GestureHandlerRootView: 'GestureHandlerRootView'
   }
 })
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: 'ArrowDown',
-  ChevronsDownUp: 'ChevronsDownUp',
-  ChevronsUpDown: 'ChevronsUpDown',
-  Square: 'Square'
-}))
 vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
 vi.mock('./MobileNativeChatContextTools', () => ({ MobileNativeChatContextTools: 'ContextTools' }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({

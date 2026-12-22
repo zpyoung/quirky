@@ -24,22 +24,16 @@ vi.mock('react-native', async () => {
     (name: string) =>
     ({ children, ...props }: { children?: React.ReactNode }) =>
       React.createElement(name, props, children)
-  // The one mock that forwards a ref: the editor's `dismissKeyboard` blurs through it, and a
-  // function component would have swallowed it.
   const TextInput = React.forwardRef<unknown, { children?: React.ReactNode }>(
     ({ children, ...props }, ref) => React.createElement('TextInput', { ...props, ref }, children)
   )
-  return {
-    // The native preview's external-link opener reaches for this at module load, and a named import
-    // missing from a mocked module throws before any case runs.
-    Linking: { openURL: async () => true },
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     Pressable: host('Pressable'),
     ScrollView: host('ScrollView'),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
     Text: host('Text'),
     TextInput,
     View: host('View')
-  }
+  })
 })
 
 // The preview's toggle carries two icons, and `lucide-react-native` imports a `LucideProvider` its

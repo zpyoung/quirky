@@ -18,16 +18,6 @@ import {
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Modal: 'Modal',
-  Pressable: 'Pressable',
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-}))
-vi.mock('lucide-react-native', () => ({ CircleDot: 'CircleDot', TriangleAlert: 'TriangleAlert' }))
 vi.mock('../hooks/use-now', () => ({ useNow: () => 61_000 }))
 vi.mock('./MobileNativeChatProse', () => ({ Prose: 'Prose' }))
 vi.mock('../components/BottomDrawer', () => ({

@@ -34,7 +34,6 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     })
   }
 }))
-vi.mock('react-native', () => ({ AppState: { currentState: 'active' } }))
 vi.mock('./push-token', () => ({ getDevicePushToken: vi.fn(), addPushTokenListener: vi.fn() }))
 const token: MobilePushToken = {
   platform: 'ios',

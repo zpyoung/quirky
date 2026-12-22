@@ -28,19 +28,6 @@ vi.mock('./use-html-preview-link-grant', () => ({
   useHtmlPreviewLinkGrant: () => shell.opensLinks
 }))
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    View: ({ children, ...props }: { children?: React.ReactNode }) =>
-      React.createElement('View', props, children),
-    Text: ({ children, ...props }: { children?: React.ReactNode }) =>
-      React.createElement('Text', props, children),
-    Pressable: ({ children, ...props }: { children?: React.ReactNode }) =>
-      React.createElement('Pressable', props, children),
-    StyleSheet: { create: (styles: unknown) => styles }
-  }
-})
-
 vi.mock('lucide-react-native', () => ({
   Code: () => null,
   Eye: () => null

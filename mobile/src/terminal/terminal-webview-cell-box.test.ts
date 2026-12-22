@@ -9,17 +9,15 @@ const nativeWebViewMethods = vi.hoisted(() => ({
   reload: vi.fn<() => void>()
 }))
 
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active' },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: {
-    absoluteFillObject: { bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' },
+    StyleSheet: {
+      absoluteFillObject: { bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 },
+      create: (styles: unknown) => styles
+    }
+  })
+)
 
 vi.mock('react-native-webview', async () => {
   const React = await import('react')
@@ -29,8 +27,6 @@ vi.mock('react-native-webview', async () => {
   })
   return { WebView, default: WebView }
 })
-
-vi.mock('lucide-react-native', () => ({ RefreshCw: 'RefreshCw' }))
 
 const FRAME = { width: 427, height: 710 }
 const scale = 1

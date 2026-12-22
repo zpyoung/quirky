@@ -2,12 +2,6 @@ import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
 // The substitution the page bundler makes for itself, made here by name: this suite runs under the
 // native resolution, so the sibling has to be named to be the one the banner renders.
 vi.mock('./AuthFailedBannerActions', async () => await import('./AuthFailedBannerActions.web'))

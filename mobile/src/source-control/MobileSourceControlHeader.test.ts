@@ -3,19 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileSourceControlHeader } from './MobileSourceControlHeader'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ChevronLeft: 'ChevronLeft',
-  ExternalLink: 'ExternalLink',
-  RefreshCw: 'RefreshCw',
-  X: 'X'
-}))
-
 vi.mock('./mobile-source-control-styles', () => ({ styles: new Proxy({}, { get: () => ({}) }) }))
 
 /**

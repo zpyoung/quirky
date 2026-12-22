@@ -22,10 +22,6 @@ import {
   snapshotEvent
 } from './use-mobile-structured-agent-session-queued.test-fixture'
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null), setItem: vi.fn(), removeItem: vi.fn() }
-}))
-
 function childView(id: string): AgentChildWorkView {
   return {
     id,

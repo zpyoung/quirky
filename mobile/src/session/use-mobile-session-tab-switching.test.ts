@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../platform/haptics', () => ({
-  triggerSelection: vi.fn()
-}))
 import { hookMount, performHookAction } from '../test-support/rpc-recording/hook-mount'
 import { mountFixture } from '../test-support/rpc-recording/recorder-fixture-shape'
 import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'

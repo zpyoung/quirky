@@ -14,28 +14,24 @@ const mocks = vi.hoisted(() => ({
   setRemotePushEnabled: vi.fn()
 }))
 
-vi.mock('react-native', () => ({
-  AccessibilityInfo: {
-    addEventListener: vi.fn(() => ({ remove: vi.fn() })),
-    isReduceMotionEnabled: vi.fn(() => Promise.resolve(mocks.reducedMotionEnabled))
-  },
-  Animated: {
-    Value: class {
-      constructor(public current: number) {}
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    AccessibilityInfo: {
+      addEventListener: vi.fn(() => ({ remove: vi.fn() })),
+      isReduceMotionEnabled: vi.fn(() => Promise.resolve(mocks.reducedMotionEnabled))
     },
-    View: 'AnimatedView',
-    // Lazy like a real Animated node, so translateX tracks later timing updates.
-    multiply: (value: { current: number }, factor: number) => ({ value, factor }),
-    timing: mocks.animatedTiming
-  },
-  BackHandler: {
-    addEventListener: vi.fn(() => ({ remove: vi.fn() }))
-  },
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View',
-  useWindowDimensions: () => ({ width: mocks.windowWidth, height: 844 })
-}))
+    Animated: {
+      Value: class {
+        constructor(public current: number) {}
+      },
+      View: 'AnimatedView',
+      // Lazy like a real Animated node, so translateX tracks later timing updates.
+      multiply: (value: { current: number }, factor: number) => ({ value, factor }),
+      timing: mocks.animatedTiming
+    },
+    useWindowDimensions: () => ({ width: mocks.windowWidth, height: 844 })
+  })
+)
 
 vi.mock('expo-router', () => ({
   useFocusEffect: vi.fn(),
@@ -43,7 +39,6 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ replace: mocks.replace })
 }))
 
-vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }))
 vi.mock('../components/QuirkyLogo', () => ({ QuirkyLogo: 'QuirkyLogo' }))
 vi.mock('./MobileOnboardingPage', () => ({ MobileOnboardingPage: 'MobileOnboardingPage' }))
 vi.mock('../notifications/mobile-notifications', () => ({

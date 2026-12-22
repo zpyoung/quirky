@@ -13,9 +13,6 @@ import {
 } from './new-tab-agent-host-launch'
 import type { PendingSessionSelection } from './pending-session-selection'
 
-// haptics imports react-native, which vitest can't parse
-vi.mock('../platform/haptics', () => ({ triggerSuccess: vi.fn(), triggerError: vi.fn() }))
-
 const CHAT_HOST = [
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,

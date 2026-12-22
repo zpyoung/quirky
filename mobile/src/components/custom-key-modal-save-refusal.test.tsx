@@ -54,15 +54,15 @@ const hosts = vi.hoisted(() => {
   }
 })
 
-vi.mock('react-native', () => ({
-  View: hosts.View,
-  Text: hosts.Text,
-  Pressable: hosts.Pressable,
-  TextInput: hosts.TextInput,
-  Switch: hosts.Switch,
-  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFillObject: {} },
-  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios }
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    View: hosts.View,
+    Text: hosts.Text,
+    Pressable: hosts.Pressable,
+    TextInput: hosts.TextInput,
+    Switch: hosts.Switch
+  })
+)
 vi.mock('lucide-react-native', () => ({ ChevronLeft: hosts.View }))
 vi.mock('./BottomDrawer', () => ({ BottomDrawer: hosts.View }))
 

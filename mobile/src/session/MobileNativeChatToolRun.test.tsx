@@ -15,7 +15,6 @@ const scrolls = vi.hoisted(() => ({ toEnd: vi.fn(), to: vi.fn() }))
 
 vi.mock('react-native', async () => {
   const React = await import('react')
-  // A class, so the run's box can call it the way it calls a real ScrollView.
   class ScrollView extends React.Component<{ children?: ReactNode }> {
     scrollToEnd = scrolls.toEnd
     scrollTo = scrolls.to
@@ -25,7 +24,7 @@ vi.mock('react-native', async () => {
   }
   const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
     React.createElement('Text', props, children)
-  return {
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     Animated: {
       Text,
       Value: class {
@@ -35,38 +34,10 @@ vi.mock('react-native', async () => {
       sequence: () => ({ start: vi.fn(), stop: vi.fn() }),
       timing: () => ({ start: vi.fn(), stop: vi.fn() })
     },
-    Platform: { OS: 'ios' },
-    Pressable: 'Pressable',
     ScrollView,
-    Text,
-    View: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
     useWindowDimensions: () => ({ width: 400, height: 800 })
-  }
+  })
 })
-vi.mock('lucide-react-native', () => ({
-  Bot: 'Bot',
-  Brain: 'Brain',
-  Check: 'Check',
-  ChevronRight: 'ChevronRight',
-  Circle: 'Circle',
-  CircleCheck: 'CircleCheck',
-  CircleDot: 'CircleDot',
-  Eye: 'Eye',
-  FileMinus2: 'FileMinus2',
-  FilePen: 'FilePen',
-  FilePlus2: 'FilePlus2',
-  Folder: 'Folder',
-  Globe: 'Globe',
-  ListChecks: 'ListChecks',
-  MessageSquareMore: 'MessageSquareMore',
-  Pencil: 'Pencil',
-  Plug: 'Plug',
-  Search: 'Search',
-  SquareTerminal: 'SquareTerminal',
-  Wrench: 'Wrench'
-}))
 
 vi.mock('../components/MobileSourceCopyButton', () => ({ MobileSourceCopyButton: 'CopyButton' }))
 vi.mock('../platform/external-link', () => ({ openExternalLink: vi.fn() }))

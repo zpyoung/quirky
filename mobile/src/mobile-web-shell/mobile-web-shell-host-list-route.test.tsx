@@ -14,15 +14,6 @@ const dependencies = vi.hoisted((): RouteDependencies => ({
   refusals: 0
 }))
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} }
-}))
-
-vi.mock('react-native', () => ({
-  StyleSheet: { create: (styles: unknown) => styles },
-  View: 'View'
-}))
-
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ hostId: dependencies.hostId })
 }))

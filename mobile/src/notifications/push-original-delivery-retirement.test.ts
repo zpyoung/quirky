@@ -13,9 +13,6 @@ vi.mock('expo-notifications', () => ({
   getPresentedNotificationsAsync: native.presented,
   dismissNotificationAsync: native.dismiss
 }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} }
-}))
 
 const deliveryIdentity = NotificationGetMissedSinceParams.shape.deliveredPushes.unwrap().element
 const retirementSchema = z.object({

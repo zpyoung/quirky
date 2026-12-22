@@ -22,11 +22,6 @@ vi.mock('expo-router', async () => {
   return { useFocusEffect: (callback: () => () => void) => useEffect(callback, [callback]) }
 })
 
-vi.mock('../platform/haptics', () => ({
-  triggerSuccess: vi.fn(),
-  triggerError: vi.fn()
-}))
-
 function noPendingSelection(): { current: PendingSessionSelection | null } {
   return { current: null }
 }

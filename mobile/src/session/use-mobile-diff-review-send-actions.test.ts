@@ -30,11 +30,6 @@ function requestPortRpcClient(sendRequest: RpcClient['sendRequest']): RpcClient 
 
 type SendActions = ReturnType<typeof useMobileDiffReviewSendActions>
 
-vi.mock('../platform/haptics', () => ({
-  triggerError: vi.fn(),
-  triggerSelection: vi.fn(),
-  triggerSuccess: vi.fn()
-}))
 // Resolving `true`, which is what the pasteboard answers when it took the text: the seam reads
 // that boolean, and a mock resolving `undefined` put every copy down the refusal arm unseen.
 const clipboardMock = vi.hoisted(() => ({ setStringAsync: vi.fn() }))

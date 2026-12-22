@@ -13,17 +13,6 @@ vi.mock('expo-router', () => ({
       }
     }, [effect, focus.current])
 }))
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: 'ArrowDown',
-  ArrowDownUp: 'ArrowDownUp',
-  ArrowUp: 'ArrowUp',
-  Check: 'Check',
-  CloudUpload: 'CloudUpload',
-  GitBranch: 'GitBranch',
-  GitPullRequestArrow: 'GitPullRequestArrow',
-  History: 'History',
-  RefreshCw: 'RefreshCw'
-}))
 
 it('refreshes the staging area when returning from review without remounting the screen', async () => {
   const client = createFakeRpcClient()

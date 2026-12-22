@@ -20,7 +20,6 @@ const route = vi.hoisted(() => {
 })
 
 vi.mock('../navigation/route-handoff', () => ({ useRouteHandoff: () => route.router }))
-vi.mock('../platform/haptics', () => ({ triggerError: vi.fn(), triggerSelection: vi.fn() }))
 
 import { useMobileSourceControlOpeners } from './use-mobile-source-control-openers'
 

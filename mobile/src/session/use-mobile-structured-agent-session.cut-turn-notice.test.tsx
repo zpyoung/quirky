@@ -8,10 +8,6 @@ import type { RpcResponse } from '../transport/types'
 import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
 import { ANSWERED_PROMPT_ITEMS } from './mobile-native-chat-answered-prompts.test-fixture'
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null), setItem: vi.fn(), removeItem: vi.fn() }
-}))
-
 const SCOPE = { kind: 'turn' as const, turnItemId: 'turn-1' }
 const ITEMS: AgentJournalRenderItem[] = [
   {

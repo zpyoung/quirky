@@ -10,18 +10,16 @@ const nativeTestState = vi.hoisted(() => ({
   platform: { OS: 'ios' as 'ios' | 'android' }
 }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Linking: { openURL: nativeTestState.openUrl },
-  Platform: nativeTestState.platform,
-  Pressable: 'Pressable',
-  StyleSheet: {
-    create: <T>(styles: T) => styles,
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }
-  },
-  Text: 'Text',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Linking: { openURL: nativeTestState.openUrl },
+    Platform: nativeTestState.platform,
+    StyleSheet: {
+      create: <T>(styles: T) => styles,
+      absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }
+    }
+  })
+)
 
 vi.mock('expo-router', () => ({
   router: { replace: vi.fn() },

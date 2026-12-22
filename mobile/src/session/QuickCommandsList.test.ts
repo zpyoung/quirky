@@ -3,29 +3,14 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH, QuickCommandsList } from './QuickCommandsList'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  StyleSheet: {
-    create: <T>(styles: T) => styles,
-    hairlineWidth: 1
-  },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  Copy: 'Copy',
-  Pencil: 'Pencil',
-  Play: 'Play',
-  Plus: 'Plus',
-  Search: 'Search',
-  Trash2: 'Trash2'
-}))
-
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    StyleSheet: {
+      create: <T>(styles: T) => styles,
+      hairlineWidth: 1
+    }
+  })
+)
 
 // The row buzzes when a copy is refused, and the real module reads `__DEV__` at import.
 vi.mock('expo-haptics', () => ({

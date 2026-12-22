@@ -8,13 +8,12 @@ type TestSink = {
   dispose: ReturnType<typeof vi.fn>
 }
 const downloads = vi.hoisted((): { sinks: TestSink[] } => ({ sinks: [] }))
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'Spinner',
-  Pressable: 'Button',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (styles: unknown) => styles }
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    ActivityIndicator: 'Spinner',
+    Pressable: 'Button'
+  })
+)
 vi.mock('./MobileMediaPlayback', () => ({ MobileMediaPlayback: 'Player' }))
 vi.mock('./MobilePdfPreview', () => ({ MobilePdfPreview: 'PdfPreview' }))
 vi.mock('./mobile-media-preview-cache', () => ({

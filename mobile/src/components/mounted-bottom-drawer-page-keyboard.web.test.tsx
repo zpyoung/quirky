@@ -9,16 +9,9 @@ vi.mock('react-native', async () => {
   const { default: Keyboard }: { default: unknown } =
     // @ts-expect-error TS7016: react-native-web ships no type declarations.
     await import('react-native-web/dist/exports/Keyboard')
-  return {
-    BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     Keyboard,
-    Modal: 'Modal',
     Platform: { OS: 'web', select: (options: { web?: unknown }) => options.web },
-    Pressable: 'Pressable',
-    ScrollView: 'ScrollView',
-    StyleSheet: { create: <T,>(styles: T) => styles, absoluteFillObject: {} },
-    View: 'View',
-    // Subscribed, as react-native-web's is: the shell shortening the WebView is a resize.
     useWindowDimensions: () => {
       const read = () => ({ width: window.innerWidth, height: window.innerHeight })
       const [size, setSize] = React.useState(read)
@@ -29,7 +22,7 @@ vi.mock('react-native', async () => {
       }, [])
       return size
     }
-  }
+  })
 })
 vi.mock(
   '../platform/keyboard-occlusion',

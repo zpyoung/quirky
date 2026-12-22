@@ -2,13 +2,6 @@ import { createElement, useRef } from 'react'
 import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { createFakeBridgePortPair } from '../mobile-web-shell/bridge/bridge-port-pair-test-harness'
-// Why these and only these: react-native is Flow source vitest will not parse, and the haptics seam
-// reaches expo-haptics through it. Everything between the bridge and the error surface — the client,
-// `sendGitRequest`, `runGitWorkflow` — is the real module.
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios },
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
 // The seam's native file is the router and nothing else, so mocking expo-router under it is how
 // this gets a `RouteHandoff` without asserting one into existence. No target is pressed here.
 vi.mock('expo-router', () => ({
@@ -22,13 +15,6 @@ vi.mock('expo-router', () => ({
     canGoBack: () => false,
     setParams: () => undefined
   })
-}))
-vi.mock('../platform/haptics', () => ({
-  triggerSuccess: () => undefined,
-  triggerError: () => undefined,
-  triggerSelection: () => undefined,
-  triggerWarning: () => undefined,
-  triggerImpact: () => undefined
 }))
 
 import { BRIDGE_MAX_MESSAGE_BYTES } from '../mobile-web-shell/bridge/bridge-caps'

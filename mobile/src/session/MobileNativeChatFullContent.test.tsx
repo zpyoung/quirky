@@ -7,14 +7,6 @@ import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-rea
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatUserMessageFold } from './MobileNativeChatUserMessageFold'
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
 const message: NativeChatMessage = {
   id: 'message',
   role: 'assistant',

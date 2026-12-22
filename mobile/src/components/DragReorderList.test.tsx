@@ -27,14 +27,6 @@ const probe = vi.hoisted(
   })
 )
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    View: ({ children, ...props }: { children?: ReactNode }) =>
-      React.createElement('View', props, children),
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
-  }
-})
 vi.mock('react-native-gesture-handler', async () => {
   const React = await import('react')
   return {
@@ -101,7 +93,6 @@ vi.mock('react-native-reanimated', async () => {
   }
 })
 vi.mock('lucide-react-native', () => ({ GripVertical: () => null }))
-vi.mock('../platform/haptics', () => ({ triggerMediumImpact: vi.fn(), triggerSelection: vi.fn() }))
 
 import { DragReorderList } from './DragReorderList'
 

@@ -12,33 +12,12 @@ import { structuredSessionBackgroundTasksView } from '../../../src/shared/struct
 import { useMobileNativeChatComposerTray } from './use-mobile-native-chat-composer-tray'
 import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
 
-vi.mock('react-native', () => ({
-  Dimensions: { get: () => ({ width: 430, height: 900 }) },
-  useWindowDimensions: () => ({ fontScale: 1 }),
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Activity: 'Activity',
-  AlertCircle: 'AlertCircle',
-  Bot: 'Bot',
-  ChevronDown: 'ChevronDown',
-  CircleHelp: 'CircleHelp',
-  SquareTerminal: 'SquareTerminal',
-  Workflow: 'Workflow',
-  CornerDownRight: 'CornerDownRight',
-  ListEnd: 'ListEnd',
-  MoreHorizontal: 'MoreHorizontal',
-  Pause: 'Pause',
-  Pencil: 'Pencil',
-  Play: 'Play',
-  Send: 'Send',
-  Trash2: 'Trash2'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Dimensions: { get: () => ({ width: 430, height: 900 }) },
+    useWindowDimensions: () => ({ fontScale: 1 })
+  })
+)
 
 vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
 vi.mock('../components/AgentStateDot', () => ({

@@ -6,7 +6,7 @@ import type { DiffCommentActions, FileDocState } from './mobile-session-route-ty
 
 vi.mock('react-native', async () => {
   const React = await import('react')
-  return {
+  return (await import('../test-support/native-module-stubs')).reactNativeStub({
     FlatList: (props: { data: unknown[]; renderItem: (item: unknown) => ReactNode }) =>
       React.createElement(
         'FlatList',
@@ -15,24 +15,9 @@ vi.mock('react-native', async () => {
           React.createElement('Line', { key: index }, props.renderItem({ item, index }))
         )
       ),
-    Image: 'Image',
-    View: 'View',
-    Text: 'Text',
-    TextInput: 'TextInput',
-    ScrollView: 'ScrollView',
-    Pressable: 'Pressable',
-    Platform: { OS: 'web' },
-    StyleSheet: { create: (styles: unknown) => styles },
-    ActivityIndicator: 'ActivityIndicator'
-  }
+    Platform: { OS: 'web' }
+  })
 })
-vi.mock('lucide-react-native', () => ({
-  Copy: 'Copy',
-  MessageSquare: 'MessageSquare',
-  Send: 'Send',
-  Plus: 'Plus',
-  X: 'X'
-}))
 vi.mock('./mobile-session-styles', () => ({ styles: {} }))
 vi.mock('../files/MobileFileMediaPreview', () => ({ MobileFileMediaPreview: () => null }))
 vi.mock('../components/MobileHtmlPreview', () => ({ MobileHtmlPreview: () => null }))

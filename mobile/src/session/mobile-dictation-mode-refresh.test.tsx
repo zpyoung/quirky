@@ -23,17 +23,16 @@ vi.mock('expo-router', () => ({
     useEffect(() => (env.focused ? effect() : undefined), [effect, env.focused])
   }
 }))
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  AppState: {
-    addEventListener: (_event: string, listener: (state: string) => void) => {
-      env.foreground.add(listener)
-      return { remove: () => env.foreground.delete(listener) }
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    AppState: {
+      addEventListener: (_event: string, listener: (state: string) => void) => {
+        env.foreground.add(listener)
+        return { remove: () => env.foreground.delete(listener) }
+      }
     }
-  }
-}))
-vi.mock('lucide-react-native', () => ({ ImagePlus: 'ImagePlus' }))
+  })
+)
 vi.mock('../platform/speech/on-device-speech', () => ({ useOnDeviceSpeech: () => null }))
 vi.mock('../dictation/MobileDictationLiveControls', () => ({
   MobileDictationMicIcon: () => null,
