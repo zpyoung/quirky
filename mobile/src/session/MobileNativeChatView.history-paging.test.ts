@@ -16,7 +16,6 @@ import {
   update
 } from './MobileNativeChatView.harness.test-fixture'
 
-
 describe('MobileNativeChatView: history paging and anchoring', () => {
   installChatViewHooks()
 
@@ -55,9 +54,7 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
 
     expect(onLoadEarlier).toHaveBeenCalledOnce()
     expect(scrollToOffset).toHaveBeenLastCalledWith({ animated: false, offset: 950 })
-    expect(
-      labelled('Scroll to latest')
-    ).toHaveLength(0)
+    expect(labelled('Scroll to latest')).toHaveLength(0)
   })
 
   it('pages in history only from a scroll the reader made', async () => {
@@ -92,8 +89,7 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
     const page = () => hosts('ScrollView')[0]!
     const loadEarlier = () =>
       hosts('Pressable').find(
-        (node) =>
-          node.findAll((text) => text.props.children === 'Load earlier messages').length > 0
+        (node) => node.findAll((text) => text.props.children === 'Load earlier messages').length > 0
       )!
     const threeTurns = () => ({ folded: ['a1', 'a2', 'a3'].map((id) => assistantTurn(id, id)) })
     const stubSafari = () =>
@@ -170,9 +166,7 @@ describe('MobileNativeChatView: history paging and anchoring', () => {
       pageScroller.scrollHeight = 6_000
       resized()
       expect(scrollToOffset).toHaveBeenCalledTimes(3)
-      expect(
-        labelled('Scroll to latest')
-      ).toHaveLength(1)
+      expect(labelled('Scroll to latest')).toHaveLength(1)
 
       // Back at the end it follows again, and a smaller viewport pins to the live end.
       scrollTo(5_500, 6_000)

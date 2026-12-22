@@ -4,7 +4,6 @@ import type { RpcResponse } from '../transport/types'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-route-types'
 import {
   getPendingTerminalHandleRecoveryContextKey,
-  hasPendingTerminalHandleRecoveryNeed,
   PendingTerminalHandleRecoveryBudget,
   PENDING_TERMINAL_HANDLE_RECOVERY_ATTEMPTS
 } from './pending-terminal-handle-recovery'
@@ -40,13 +39,16 @@ function snapshot(terminal: string | null, type?: 'snapshot' | 'updated'): Sessi
   } as SessionTabsResult
 }
 
-describe('hasPendingTerminalHandleRecoveryNeed', () => {
+const needsRecovery = (tabs: readonly MobileSessionTab[], activeTabId: string | null) =>
+  getPendingTerminalHandleRecoveryContextKey(tabs, activeTabId) !== null
+
+describe('pending terminal handle recovery need', () => {
   it('reports a need while the active terminal tab has no handle', () => {
-    expect(hasPendingTerminalHandleRecoveryNeed([terminalTab(null)], TAB_ID)).toBe(true)
+    expect(needsRecovery([terminalTab(null)], TAB_ID)).toBe(true)
   })
 
   it('clears once the host publishes the materialized handle', () => {
-    expect(hasPendingTerminalHandleRecoveryNeed([terminalTab('term-1')], TAB_ID)).toBe(false)
+    expect(needsRecovery([terminalTab('term-1')], TAB_ID)).toBe(false)
   })
 
   it('ignores a pending terminal the user is not looking at', () => {
@@ -60,12 +62,12 @@ describe('hasPendingTerminalHandleRecoveryNeed', () => {
       isActive: false,
       documentVersion: '1'
     }
-    expect(hasPendingTerminalHandleRecoveryNeed([terminalTab(null), other], 'md-1')).toBe(false)
+    expect(needsRecovery([terminalTab(null), other], 'md-1')).toBe(false)
   })
 
   it('reports no need with no selection or an unknown selection', () => {
-    expect(hasPendingTerminalHandleRecoveryNeed([terminalTab(null)], null)).toBe(false)
-    expect(hasPendingTerminalHandleRecoveryNeed([terminalTab(null)], 'gone')).toBe(false)
+    expect(needsRecovery([terminalTab(null)], null)).toBe(false)
+    expect(needsRecovery([terminalTab(null)], 'gone')).toBe(false)
   })
 
   it('keeps recovery contexts distinct when tab identifiers contain separators', () => {
@@ -124,7 +126,7 @@ describe('pending-handle recovery through MobileSessionTabsStreamHealth', () => 
         return { accepted: true, effectiveTabs: result.tabs }
       },
       consumeAccepted: () => {},
-      hasRecoveryNeed: () => hasPendingTerminalHandleRecoveryNeed(tabs, activeTabId),
+      hasRecoveryNeed: () => needsRecovery(tabs, activeTabId),
       allowRecoveryPoll: () =>
         recoveryBudget.take(getPendingTerminalHandleRecoveryContextKey(tabs, activeTabId)).allowed
     })

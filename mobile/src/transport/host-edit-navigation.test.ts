@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  mobileHostEditHostRoute,
-  mobileHostEditRouteTarget,
-  navigateToMobileHostEdit,
-  type MobileHostEditNavigationState
-} from './host-edit-navigation'
+  hostStackHostRoute,
+  navigateToHostStackRoute,
+  type HostStackNavigationState
+} from '../navigation/host-stack-navigation'
+import { mobileHostEditRouteTarget } from './host-edit-navigation'
 
-function navigationHarness(initialState: MobileHostEditNavigationState) {
+function navigationHarness(initialState: HostStackNavigationState) {
   let stateListener = () => {}
   let state = initialState
   const unsubscribeState = vi.fn()
@@ -20,7 +20,7 @@ function navigationHarness(initialState: MobileHostEditNavigationState) {
   }
   return {
     navigation,
-    setState(nextState: MobileHostEditNavigationState) {
+    setState(nextState: HostStackNavigationState) {
       state = nextState
       stateListener()
     },
@@ -30,7 +30,7 @@ function navigationHarness(initialState: MobileHostEditNavigationState) {
 
 // Edit now waits for the nested host stack, not just the root `h` route, so every committed
 // state below carries the stack the replacement targets.
-function committedHostState(hostIdParam: string): MobileHostEditNavigationState {
+function committedHostState(hostIdParam: string): HostStackNavigationState {
   return {
     index: 1,
     routes: [
@@ -51,10 +51,11 @@ function committedHostState(hostIdParam: string): MobileHostEditNavigationState 
 function editFromList(hostId: string) {
   const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
   const push = vi.fn()
-  const controller = navigateToMobileHostEdit(
+  const controller = navigateToHostStackRoute(
     harness.navigation,
     { push, replace: vi.fn() },
-    hostId
+    hostId,
+    mobileHostEditRouteTarget(hostId)
   )
   return { ...harness, push, controller }
 }
@@ -63,7 +64,7 @@ describe('mobile host edit navigation', () => {
   it('waits for the expected host stack to commit before replacing it with Edit', () => {
     const harness = editFromList('host/1')
 
-    expect(harness.push).toHaveBeenCalledWith(mobileHostEditHostRoute('host/1'))
+    expect(harness.push).toHaveBeenCalledWith(hostStackHostRoute('host/1'))
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
 
     // The host route commits before its stack mounts; the old root-only predicate fired here.
@@ -117,7 +118,7 @@ describe('mobile host edit navigation', () => {
     const error = new Error('navigation failed')
 
     expect(() =>
-      navigateToMobileHostEdit(
+      navigateToHostStackRoute(
         harness.navigation,
         {
           push: () => {
@@ -125,7 +126,8 @@ describe('mobile host edit navigation', () => {
           },
           replace: vi.fn()
         },
-        'host-1'
+        'host-1',
+        mobileHostEditRouteTarget('host-1')
       )
     ).toThrow(error)
     expect(harness.unsubscribeState).toHaveBeenCalledOnce()

@@ -7,7 +7,6 @@ import {
   buildReplyParams,
   buildResolveParams,
   canAddRootComment,
-  canDeleteComment,
   canEditComment,
   isMutablePRConversationComment,
   isResolvableComment,
@@ -112,16 +111,15 @@ describe('isMutablePRConversationComment', () => {
   })
 })
 
-describe('canEditComment / canDeleteComment', () => {
+describe('canEditComment', () => {
   const slug = { owner: 'o', repo: 'r' }
 
   it('require both a repo slug and a mutable comment', () => {
     expect(canEditComment(comment(), slug)).toBe(true)
-    expect(canDeleteComment(comment(), slug)).toBe(true)
     expect(canEditComment(comment(), null)).toBe(false)
-    expect(canDeleteComment(comment(), undefined)).toBe(false)
+    expect(canEditComment(comment(), undefined)).toBe(false)
     expect(canEditComment(comment({ threadId: 'T_1' }), slug)).toBe(false)
-    expect(canDeleteComment(comment({ path: 'a.ts' }), slug)).toBe(false)
+    expect(canEditComment(comment({ path: 'a.ts' }), slug)).toBe(false)
   })
 })
 

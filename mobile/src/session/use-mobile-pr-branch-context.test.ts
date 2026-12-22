@@ -3,7 +3,7 @@ import type { MobileGitBranchCompareResult } from '../source-control/mobile-bran
 import type { MobileGitStatusResult } from '../source-control/mobile-git-status'
 import {
   deriveMobilePrBranchContext,
-  loadMobilePrBranchContext,
+  loadMobilePrBranchIdentity,
   loadMobilePrRepoContext
 } from './use-mobile-pr-branch-context'
 
@@ -73,8 +73,8 @@ describe('deriveMobilePrBranchContext', () => {
   })
 })
 
-describe('loadMobilePrBranchContext', () => {
-  it('keeps status and repo eligibility when branchCompare fails', async () => {
+describe('mobile PR branch context loaders', () => {
+  it('keeps git status when branchCompare fails', async () => {
     const sendRequest = vi.fn(async (method: string) => {
       if (method === 'git.status') {
         return {
@@ -91,12 +91,9 @@ describe('loadMobilePrBranchContext', () => {
       if (method === 'git.branchCompare') {
         return { ok: false, error: { message: 'compare failed' } }
       }
-      if (method === 'github.repoSlug') {
-        return { ok: true, result: { owner: 'stablyai', repo: 'quirky' } }
-      }
       return { ok: false, error: { message: `unexpected ${method}` } }
     })
-    const out = await loadMobilePrBranchContext({ sendRequest } as never, 'repo::/wt')
+    const out = await loadMobilePrBranchIdentity({ sendRequest } as never, 'repo::/wt')
     expect(sendRequest).toHaveBeenCalledWith('git.branchCompare', {
       worktree: 'id:repo::/wt',
       baseRef: 'main'
@@ -104,10 +101,7 @@ describe('loadMobilePrBranchContext', () => {
     expect(out).toEqual({
       branch: 'feat',
       headSha: 'sha-status',
-      status: expect.objectContaining({ branch: 'feat', head: 'sha-status' }),
-      isGithubRepo: true,
-      repoLoaded: true,
-      loaded: true
+      status: expect.objectContaining({ branch: 'feat', head: 'sha-status' })
     })
   })
 

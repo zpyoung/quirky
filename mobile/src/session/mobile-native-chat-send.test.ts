@@ -6,13 +6,15 @@ import {
   MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS,
   openMobileNativeChatSendBudget,
   clearMobileNativeChatInput,
-  sendMobileNativeChatMessage,
   sendMobileNativeChatMessageWithOutcome,
   typeMobileNativeChatCommandWithOutcome
 } from './mobile-native-chat-send'
 import { buildAgentTuiClearInputForText } from '../../../src/shared/agent-tui-input-clear'
 
 afterEach(() => vi.useRealTimers())
+
+const sendAccepted = async (args: Parameters<typeof sendMobileNativeChatMessageWithOutcome>[0]) =>
+  (await sendMobileNativeChatMessageWithOutcome(args)) === 'accepted'
 
 const TARGET = { terminal: 'term', text: 'hello' }
 const SEND_OPTIONS = { timeoutMs: MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS, budgetSpansConnect: true }
@@ -32,7 +34,7 @@ describe('sendMobileNativeChatMessage', () => {
     const extras = { resolvedLaunchDraft: { text: 'seed', createdAt: 7 } }
 
     await expect(
-      sendMobileNativeChatMessage({
+      sendAccepted({
         client,
         ...TARGET,
         ...extras,
@@ -47,14 +49,12 @@ describe('sendMobileNativeChatMessage', () => {
   })
 
   it('returns false when the terminal rejects the send', async () => {
-    await expect(
-      sendMobileNativeChatMessage({ client: answering(REFUSED), ...TARGET })
-    ).resolves.toBe(false)
+    await expect(sendAccepted({ client: answering(REFUSED), ...TARGET })).resolves.toBe(false)
   })
 
   it('returns false when the RPC fails', async () => {
     const client = failing(new Error('disconnected'))
-    await expect(sendMobileNativeChatMessage({ client, ...TARGET })).resolves.toBe(false)
+    await expect(sendAccepted({ client, ...TARGET })).resolves.toBe(false)
   })
 
   it('reports a definite rejection when the RPC failed before the frame was written', async () => {
@@ -69,8 +69,8 @@ describe('sendMobileNativeChatMessage', () => {
     await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
       'unknown'
     )
-    // The boolean wrapper still treats unknown as not-accepted.
-    await expect(sendMobileNativeChatMessage({ client, ...TARGET })).resolves.toBe(false)
+    // Unknown is still not accepted.
+    await expect(sendAccepted({ client, ...TARGET })).resolves.toBe(false)
   })
 
   it('reports an unknown outcome when the request timeout expires', async () => {
@@ -94,7 +94,7 @@ describe('sendMobileNativeChatMessage', () => {
     await expect(sendMobileNativeChatMessageWithOutcome({ client, ...TARGET })).resolves.toBe(
       'unknown'
     )
-    await expect(sendMobileNativeChatMessage({ client, ...TARGET })).resolves.toBe(false)
+    await expect(sendAccepted({ client, ...TARGET })).resolves.toBe(false)
   })
 
   it('treats a cross-bundle cutover error (matched by message) as unknown', async () => {
@@ -119,7 +119,7 @@ describe('sendMobileNativeChatMessage', () => {
 
   it('never bundles terminal controls into the submitted body', async () => {
     const client = answering()
-    await sendMobileNativeChatMessage({ client, ...TARGET })
+    await sendAccepted({ client, ...TARGET })
     expect(client.sendRequest).toHaveBeenCalledWith(
       'terminal.send',
       { ...TARGET, enter: true },
@@ -130,7 +130,7 @@ describe('sendMobileNativeChatMessage', () => {
   it('sends the text verbatim when clearInputFirst is not set', async () => {
     // A clear byte here would kill an image already pasted onto the input line.
     const client = answering()
-    await sendMobileNativeChatMessage({ client, terminal: 'term', text: 'what is this' })
+    await sendAccepted({ client, terminal: 'term', text: 'what is this' })
     const [sent] = terminalSends(client)
     expect(sent?.text).toBe('what is this')
     expect(sent?.text.startsWith('\x15')).toBe(false)
@@ -139,7 +139,7 @@ describe('sendMobileNativeChatMessage', () => {
   it('sends a single non-submitting Escape for prompt cancellation', async () => {
     const client = answering()
     const escape = { terminal: 'term', text: String.fromCharCode(27), enter: false }
-    await sendMobileNativeChatMessage({ client, ...escape })
+    await sendAccepted({ client, ...escape })
     expect(client.sendRequest).toHaveBeenCalledWith('terminal.send', escape, SEND_OPTIONS)
   })
 

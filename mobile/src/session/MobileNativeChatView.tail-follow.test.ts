@@ -16,7 +16,6 @@ import {
   update
 } from './MobileNativeChatView.harness.test-fixture'
 
-
 describe('MobileNativeChatView: tail-follow', () => {
   installChatViewHooks()
 
@@ -53,9 +52,7 @@ describe('MobileNativeChatView: tail-follow', () => {
 
     expect(scrollToOffset).toHaveBeenCalledOnce()
     expect(scrollToOffset).toHaveBeenLastCalledWith({ animated: false, offset: 1_300 })
-    expect(
-      labelled('Scroll to latest')
-    ).toHaveLength(0)
+    expect(labelled('Scroll to latest')).toHaveLength(0)
   })
 
   it('keeps tail-follow paused across the drag-to-momentum handoff', async () => {
@@ -65,9 +62,7 @@ describe('MobileNativeChatView: tail-follow', () => {
     scrollToEnd.mockClear()
 
     act(() => list().props.onScrollBeginDrag?.({}))
-    expect(
-      labelled('Scroll to latest')
-    ).toHaveLength(0)
+    expect(labelled('Scroll to latest')).toHaveLength(0)
 
     act(() => {
       list().props.onScroll(scrollEvent(700, 1_200))
@@ -105,9 +100,7 @@ describe('MobileNativeChatView: tail-follow', () => {
 
     expect(scrollToEnd).not.toHaveBeenCalled()
     expect(scrollToOffset).not.toHaveBeenCalled()
-    expect(
-      labelled('Scroll to latest')
-    ).toHaveLength(1)
+    expect(labelled('Scroll to latest')).toHaveLength(1)
   })
 
   it('uses finger-release metrics when no momentum event follows', async () => {
@@ -147,9 +140,7 @@ describe('MobileNativeChatView: tail-follow', () => {
 
     expect(scrollToEnd).toHaveBeenCalledOnce()
     expect(scrollToEnd).toHaveBeenLastCalledWith({ animated: false })
-    expect(
-      labelled('Scroll to latest')
-    ).toHaveLength(0)
+    expect(labelled('Scroll to latest')).toHaveLength(0)
   })
 
   it('uses measured content height when the first message fills an empty transcript', async () => {

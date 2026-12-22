@@ -14,7 +14,6 @@ import {
   update
 } from './MobileNativeChatView.harness.test-fixture'
 
-
 describe('MobileNativeChatView: send and read failure banners', () => {
   installChatViewHooks()
 
