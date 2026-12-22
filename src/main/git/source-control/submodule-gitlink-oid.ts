@@ -16,7 +16,7 @@ export async function readGitlinkOidFromTree(
 ): Promise<string> {
   try {
     const { stdout } = await gitExecFileAsync(
-      ['ls-tree', ref, '--', literalPathspec(submodulePath, options)],
+      ['ls-tree', ref, '--', literalPathspec(submodulePath)],
       {
         ...gitOptionsForWorktree(worktreePath, options),
         env: gitOptionalLocksDisabledEnv()
@@ -35,7 +35,7 @@ export async function readGitlinkOidFromIndex(
 ): Promise<string> {
   try {
     const { stdout } = await gitExecFileAsync(
-      ['ls-files', '-s', '--', literalPathspec(submodulePath, options)],
+      ['ls-files', '-s', '--', literalPathspec(submodulePath)],
       {
         ...gitOptionsForWorktree(worktreePath, options),
         env: gitOptionalLocksDisabledEnv()

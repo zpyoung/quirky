@@ -296,9 +296,7 @@ describe('placement on the binding write is inert', () => {
       const target = await resolvePtySpawnStartupTarget({
         worktreeId: LOCAL_WORKTREE,
         cwd: tab.startupCwd,
-        sessionId: undefined,
         shellOverride: undefined,
-        projectRuntimeSource: { kind: 'sent', projectRuntime: undefined },
         preAdopted: false,
         getSettings: undefined,
         resolveStartupCwd: (_id, cwd, fallback) =>

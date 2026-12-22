@@ -310,9 +310,7 @@ export function restoreReleaseJavascript({
     }
     rmSync(join(root, 'out'), { recursive: true, force: true })
     renameSync(staged, join(root, 'out'))
-    if (process.platform !== 'win32') {
-      chmodSync(join(root, 'out', 'cli', 'index.js'), 0o755)
-    }
+    chmodSync(join(root, 'out', 'cli', 'index.js'), 0o755)
   } finally {
     rmSync(temporary, { recursive: true, force: true })
   }

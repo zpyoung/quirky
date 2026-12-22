@@ -49,10 +49,6 @@ describe('routeMarkdownHref', () => {
       kind: 'file',
       pathText: '/Users/me/wt/src/app.tsx:12'
     })
-    expect(routeMarkdownHref('file:///C:/repo/src/index.ts')).toEqual({
-      kind: 'file',
-      pathText: 'C:/repo/src/index.ts'
-    })
   })
 
   it('drops anchors, unknown schemes, and empty hrefs', () => {

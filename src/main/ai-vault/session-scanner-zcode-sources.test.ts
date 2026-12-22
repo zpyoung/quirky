@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
-import { wslGatedAccess } from '../native-chat/wsl-transcript-fs-access'
+import { access as fsAccess } from 'node:fs/promises'
 import { zcodeDiscoveries } from './session-scanner-zcode-sources'
 
-vi.mock('../native-chat/wsl-transcript-fs-access', () => ({ wslGatedAccess: vi.fn() }))
+vi.mock('node:fs/promises', () => ({ access: vi.fn() }))
 
-const access = vi.mocked(wslGatedAccess)
+const access = vi.mocked(fsAccess)
 
 afterEach(() => access.mockReset())
 
@@ -18,7 +18,7 @@ it.each(['EACCES', 'EPERM', 'EIO'])(
     const issues: AiVaultScanIssue[] = []
 
     const [discovery] = await Promise.all(
-      zcodeDiscoveries({ zcodeDbPath: '/example/db.sqlite' }, [], 10, issues)
+      zcodeDiscoveries({ zcodeDbPath: '/example/db.sqlite' }, 10, issues)
     )
 
     expect(discovery?.files).toEqual([])
@@ -33,7 +33,7 @@ it('silently skips a ZCode database that does not exist', async () => {
   const issues: AiVaultScanIssue[] = []
 
   const [discovery] = await Promise.all(
-    zcodeDiscoveries({ zcodeDbPath: '/example/db.sqlite' }, [], 10, issues)
+    zcodeDiscoveries({ zcodeDbPath: '/example/db.sqlite' }, 10, issues)
   )
 
   expect(discovery?.files).toEqual([])

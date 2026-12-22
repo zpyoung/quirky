@@ -1,11 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { childProcessHasExited, killRoot, unrefTimeout } from './child-state'
+import { killRoot, unrefTimeout } from './child-state'
 import { admitProcessTreeKill } from './process-tree-kill-gate'
-import {
-  startWindowsTreeKill,
-  trackedWindowsTreeKill,
-  waitForWindowsTreeKill
-} from './windows-tree-kill'
 
 export { childProcessHasExited } from './child-state'
 
@@ -27,27 +22,12 @@ export function signalProcessTree(child: ChildProcess, signal?: NodeJS.Signals):
     return Promise.resolve(true)
   }
 
-  const windows = process.platform === 'win32'
-  if (windows) {
-    const tracked = trackedWindowsTreeKill(child)
-    if (tracked) {
-      return waitForWindowsTreeKill(tracked)
-    }
-  }
-
-  const scope = windows ? 'win-taskkill-tree' : 'posix-process-group'
-  // Windows can reuse the root PID once the child exits.
-  if (
-    (windows && childProcessHasExited(child)) ||
-    !admitProcessTreeKill({ pid, site: 'run-process-tree', scope })
-  ) {
+  const scope = 'posix-process-group'
+  if (!admitProcessTreeKill({ pid, site: 'run-process-tree', scope })) {
     killRoot(child, signal)
     return Promise.resolve(false)
   }
 
-  if (windows) {
-    return waitForWindowsTreeKill(startWindowsTreeKill(child, pid, () => killRoot(child, signal)))
-  }
   try {
     process.kill(-pid, signal)
     return Promise.resolve(true)
@@ -61,7 +41,7 @@ export async function forceTerminateProcessTree(child: ChildProcess): Promise<bo
     return false
   }
   const pid = child.pid
-  if (process.platform === 'win32' || !pid) {
+  if (!pid) {
     return true
   }
 
@@ -87,7 +67,6 @@ function probeGroup(pid: number, ps: string): Promise<boolean | null> {
     try {
       probe = spawn(ps, ['-axo', 'pgid=,state='], {
         stdio: ['ignore', 'pipe', 'ignore'],
-        windowsHide: true,
         shell: false
       })
     } catch {

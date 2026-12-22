@@ -4,12 +4,9 @@ import { fetchKimiRateLimits } from '../kimi-fetcher'
 import {
   isSystemDefaultClaudeAuth,
   type ClaudeRuntimeAuthPreparation,
-  type CodexAccountSelectionTarget,
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
   type OpenCodeGoResolvedConfig,
-  type NormalizedCodexAccountSelectionTarget,
-  type NormalizedClaudeAccountSelectionTarget,
   type ProviderRateLimits,
   type RateLimitState,
   toErrorMessage
@@ -44,11 +41,11 @@ function codexResetUsageVisible(
 }
 
 export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResultPolicy {
-  protected async resolveCodexHome(target?: CodexAccountSelectionTarget): Promise<{
+  protected async resolveCodexHome(): Promise<{
     skip: boolean
     homePath: string | null
   }> {
-    const resolution = await this.codexHomePathResolver?.(target)
+    const resolution = await this.codexHomePathResolver?.()
     if (!resolution) {
       return { skip: false, homePath: null }
     }
@@ -57,8 +54,8 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       : { skip: false, homePath: resolution.codexHomePath }
   }
 
-  // Why: resolving a WSL home probes wsl.exe, so it must not run before the other
-  // providers' fetches are started; chaining keeps the no-resolver path immediate.
+  // Why: home resolution must not delay starting the other providers' fetches, and
+  // chaining keeps the no-resolver path immediate.
   protected fetchKimiWithResolvedHome(): Promise<ProviderRateLimits> {
     const pendingHome = this.kimiHomeResolver?.()
     return pendingHome
@@ -66,46 +63,11 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       : fetchKimiRateLimits({ home: undefined })
   }
 
-  protected isSameCodexTarget(
-    left: NormalizedCodexAccountSelectionTarget,
-    right: NormalizedCodexAccountSelectionTarget
-  ): boolean {
-    return left.runtime === right.runtime && left.wslDistro === right.wslDistro
-  }
-
-  protected isSameClaudeTarget(
-    left: NormalizedClaudeAccountSelectionTarget,
-    right: NormalizedClaudeAccountSelectionTarget
-  ): boolean {
-    return left.runtime === right.runtime && left.wslDistro === right.wslDistro
-  }
-
-  protected getCodexProvenance(
-    target: NormalizedCodexAccountSelectionTarget,
-    codexHomePath: string | null
-  ): string {
-    const targetKey = target.runtime === 'wsl' ? `wsl:${target.wslDistro ?? '__default__'}` : 'host'
-    return codexHomePath ? `${targetKey}:managed:${codexHomePath}` : `${targetKey}:system`
-  }
-
-  protected getMissingWslCodexHomeResult(
-    target: NormalizedCodexAccountSelectionTarget
-  ): ProviderRateLimits | null {
-    if (target.runtime !== 'wsl') {
-      return null
-    }
-    return {
-      provider: 'codex',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: `WSL Codex home unavailable for ${target.wslDistro ?? 'default distro'}`,
-      status: 'error'
-    }
+  protected getCodexProvenance(codexHomePath: string | null): string {
+    return codexHomePath ? `host:managed:${codexHomePath}` : 'host:system'
   }
 
   protected async fetchCodexResetResultState(
-    target: NormalizedCodexAccountSelectionTarget,
     codexHomePath: string | null,
     stateBeforeReset: RateLimitState,
     outcome: CodexRateLimitResetOutcome
@@ -151,14 +113,12 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     }
 
     const scopedCodex = this.applyStalePolicy(fresh, stateBeforeReset.codex)
-    const currentCodexHome = await this.resolveCodexHome(target)
+    const currentCodexHome = await this.resolveCodexHome()
     // Why: a skip has no provenance to compare, so treat it as no longer active
     // rather than publishing this result against the system-default lane.
     const stillActive =
       !currentCodexHome.skip &&
-      this.isSameCodexTarget(this.codexFetchTarget, target) &&
-      this.getCodexProvenance(target, currentCodexHome.homePath) ===
-        this.getCodexProvenance(target, codexHomePath)
+      this.getCodexProvenance(currentCodexHome.homePath) === this.getCodexProvenance(codexHomePath)
     if (stillActive) {
       // Why: this post-redemption read is newer than every Codex fetch that
       // started before it, so invalidate those results before publishing it.
@@ -170,25 +130,20 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       })
     }
 
-    // Why: the caller must receive the redeemed target even if the global UI
-    // switched targets while the provider mutation was in flight.
-    return { ...stateBeforeReset, codex: scopedCodex, codexTarget: target }
+    // Why: the caller must receive the redeemed account's usage even if the global UI
+    // switched accounts while the provider mutation was in flight.
+    return { ...stateBeforeReset, codex: scopedCodex }
   }
 
   protected shouldAllowClaudePtyFallback(
     authPreparation: ClaudeRuntimeAuthPreparation | undefined
   ): boolean {
-    // Why: Windows hidden PTY support is less reliable than host/WSL shells.
-    if (process.platform === 'win32') {
-      return false
-    }
     // Why: system-default Claude isn't Quirky-managed; refresh may read existing OAuth but must not launch Claude and trigger auth/browser flows.
     return !isSystemDefaultClaudeAuth(authPreparation)
   }
 
   protected shouldAllowClaudeUsagePanelSupplement(): boolean {
-    // Why: keep this supplement off on Windows where hidden PTYs are still less reliable.
-    return process.platform !== 'win32'
+    return true
   }
 
   protected resolveOpenCodeGoConfig(): OpenCodeGoResolvedConfig {

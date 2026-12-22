@@ -147,7 +147,7 @@ export function installPreviewTerminalKeyHandler(args: {
       return consumeEvent(event)
     }
     // Why darwin-only: only macOS has a real Edit-menu Cmd+V accelerator to
-    // defer to. Windows/Linux draw their own titlebar with the menu hidden, so
+    // defer to. Linux draws its own titlebar with the menu hidden, so
     // a deferred Ctrl+V would never come back — handle it here, like the pane.
     const isMenuPasteChord =
       platform === 'darwin' &&

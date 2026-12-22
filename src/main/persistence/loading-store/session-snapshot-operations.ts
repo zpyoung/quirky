@@ -19,7 +19,6 @@ import {
   withRequiredWorkspaceSessionMaps
 } from './session-host-partitions'
 import { dropClosedTerminalTabs } from '../closed-terminal-tab-write-fence'
-import { keepWslMoveFrozenSessionsForStore } from '../moving-wsl-projects/wsl-move-session-freeze'
 import { scheduleSave } from './write-scheduling'
 import { orderTerminalRowsByTabGroups } from '../../../shared/workspace-layout/terminal-row-order'
 
@@ -60,12 +59,7 @@ export class SessionSnapshotOperations {
     if (runtime.durableMutationPhase === 'rollback') {
       this.assertSnapshotAdmission(true)
       // The fieldwise rollback already preserves newer edits; renderer rebasing would undo it.
-      this.publishSession(
-        resolved === LOCAL_EXECUTION_HOST_ID
-          ? keepWslMoveFrozenSessionsForStore(session, runtime.state.workspaceSession)
-          : session,
-        resolved
-      )
+      this.publishSession(session, resolved)
       return
     }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
@@ -106,10 +100,6 @@ export class SessionSnapshotOperations {
     // Why: a unified-tabs patch skips full normalization, so it would bypass the close fence.
     if (Object.hasOwn(patch, 'unifiedTabs')) {
       next = dropClosedTerminalTabs(next)
-    }
-    if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      const { state } = this[sessionSnapshotOperationsContext].runtime
-      next = keepWslMoveFrozenSessionsForStore(next, state.workspaceSession)
     }
     this.publishSession(next, resolved)
   }

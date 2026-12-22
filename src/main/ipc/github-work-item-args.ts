@@ -15,9 +15,7 @@ type RegisteredRepoContext = {
   issueSourcePreference?: IssueSourcePreference
 }
 
-type LocalGitExecOptions = {
-  wslDistro?: string
-}
+type LocalGitExecOptions = {}
 
 // Why: renderer input crosses the IPC boundary and is untrusted. Reject
 // non-integer or < 1 numbers, and coerce unrecognised `type` values to

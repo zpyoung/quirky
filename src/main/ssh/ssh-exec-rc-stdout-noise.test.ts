@@ -6,21 +6,7 @@ import { wrapRemoteCommandForPosixShell } from './ssh-posix-command-wrapper'
 import type { SshExecOptions } from './connection/ssh-exec-options'
 import { execCommand, isSshCommandExitError } from './remote-exec/remote-exec-command'
 import { readRemoteHomeCommand } from './ssh-remote-commands'
-import {
-  normalizeRemoteHome,
-  validateRemoteHome,
-  type RemoteHostPlatform
-} from './ssh-remote-platform'
-
-const LINUX_HOST: RemoteHostPlatform = {
-  os: 'linux',
-  arch: 'x64',
-  relayPlatform: 'linux-x64',
-  pathFlavor: 'posix',
-  commandDialect: 'posix',
-  pathSeparator: '/',
-  pathDelimiter: ':'
-}
+import { normalizeRemoteHome, validateRemoteHome } from './ssh-remote-platform'
 
 const HOME = '/home/fishu'
 
@@ -57,15 +43,12 @@ const STARTUP_NOISE: [string, string][] = [
   ['a banner with no trailing newline', "printf 'motd-without-newline'"]
 ]
 
-describe.skipIf(process.platform === 'win32')('SSH exec under noisy startup files', () => {
+describe('SSH exec under noisy startup files', () => {
   it.each(STARTUP_NOISE)('reads a valid remote home despite %s', async (_name, startup) => {
     const conn = hostWithStartupOutput(startup)
-    const home = normalizeRemoteHome(
-      await execCommand(conn, readRemoteHomeCommand(LINUX_HOST)),
-      LINUX_HOST
-    )
+    const home = normalizeRemoteHome(await execCommand(conn, readRemoteHomeCommand()))
     expect(home).toBe(HOME)
-    expect(validateRemoteHome(home, LINUX_HOST)).toBe(true)
+    expect(validateRemoteHome(home)).toBe(true)
   })
 
   it('keeps token probes exact and the exit code intact', async () => {

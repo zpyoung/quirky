@@ -12,7 +12,7 @@ import {
 } from '../../src/shared/quirkyd-artifacts.ts'
 import {
   COMPAT_SERVER_TARGETS,
-  QUIRKYD_TEMPLATE_TARGETS,
+  SERVER_TARGETS,
   pinnedNodeRuntimeAsset
 } from '../../src/shared/node-runtime-pin.ts'
 
@@ -46,7 +46,7 @@ export async function writeQuirkydTemplateTestFixture(resourcesDir, { compat = f
     )
   }
   const targets = {}
-  for (const target of [...QUIRKYD_TEMPLATE_TARGETS, ...(compat ? COMPAT_SERVER_TARGETS : [])]) {
+  for (const target of [...SERVER_TARGETS, ...(compat ? COMPAT_SERVER_TARGETS : [])]) {
     const targetDir = join(templateDir, QUIRKYD_TEMPLATE_TARGETS_DIR, target)
     const files = {}
     for (const filename of quirkydTemplateTargetFilenames(target)) {

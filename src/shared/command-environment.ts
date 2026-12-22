@@ -11,7 +11,7 @@ export function extractLeadingEnvAssignments(tokens: string[]): {
     }
     const equals = token.indexOf('=')
     const name = token.slice(0, equals)
-    // Preserve last-assignment order when Windows folds differently cased names.
+    // Preserve last-assignment order.
     assignments.delete(name)
     assignments.set(name, token.slice(equals + 1))
     index++
@@ -24,15 +24,11 @@ export function extractLeadingEnvAssignments(tokens: string[]): {
 
 export function mergeCommandEnvironment(
   base: Record<string, string | undefined> | undefined,
-  overrides: Record<string, string> | undefined,
-  platform: NodeJS.Platform
+  overrides: Record<string, string> | undefined
 ): Record<string, string | undefined> | undefined {
   if (!overrides) {
     return base
   }
   const entries = [...Object.entries(base ?? process.env), ...Object.entries(overrides)]
-  // Windows keys share one spelling so guards cannot retain differently cased aliases.
-  return Object.fromEntries(
-    platform === 'win32' ? entries.map(([key, value]) => [key.toUpperCase(), value]) : entries
-  )
+  return Object.fromEntries(entries)
 }

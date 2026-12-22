@@ -151,26 +151,6 @@ describe('getEnterpriseGitHubRepoSlug', () => {
     expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
   })
 
-  it('expands aliases in the repository WSL runtime', async () => {
-    mockOriginRemote('git@github-work:team/quirky.git')
-    commandExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: 'hostname github.com\nport 22\n',
-      stderr: ''
-    })
-
-    await expect(
-      getEnterpriseGitHubRepoSlug('/repo', null, {
-        localGitExecOptions: { wslDistro: 'Ubuntu' }
-      })
-    ).resolves.toBeNull()
-    expect(commandExecFileAsyncMock).toHaveBeenCalledWith('ssh', ['-G', '--', 'github-work'], {
-      cwd: '/repo',
-      timeout: 5_000,
-      wslDistro: 'Ubuntu'
-    })
-    expect(resolveWithSshGMock).not.toHaveBeenCalled()
-  })
-
   it('uses the unique ported auth host for a hostname-only SSH remote', async () => {
     mockOriginRemote('git@ghe.acme.com:team/quirky.git')
     mockHostAuthenticated('ghe.acme.com:8443')
@@ -243,20 +223,6 @@ describe('getEnterpriseGitHubRepoSlug', () => {
       owner: 'team',
       repo: 'quirky',
       host: 'ghe.acme.com:80'
-    })
-  })
-
-  it('probes gh in the repository WSL runtime, not the host/default distro', async () => {
-    mockOriginRemote('https://github.acme-corp.com/team/quirky.git')
-    mockHostAuthenticated()
-
-    await getEnterpriseGitHubRepoSlug('/repo', null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(['auth', 'status'], {
-      cwd: '/repo',
-      wslDistro: 'Ubuntu'
     })
   })
 
@@ -372,47 +338,6 @@ describe('isGitHubHostAuthenticated', () => {
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
     finishProbe?.()
     await expect(Promise.all([first, second])).resolves.toEqual([true, true])
-  })
-
-  it('does not share cache state across WSL distros', async () => {
-    mockHostAuthenticated()
-
-    await isGitHubHostAuthenticated('github.acme-corp.com', '/repo', null, { wslDistro: 'Ubuntu' })
-    await isGitHubHostAuthenticated('github.acme-corp.com', '/repo', null, { wslDistro: 'Debian' })
-    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(2)
-  })
-
-  it('derives cache scope from an implicit WSL UNC repository path', async () => {
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    ghExecFileAsyncMock.mockImplementation(async (_args: string[], options: { cwd?: string }) => ({
-      stdout: options.cwd?.includes('Ubuntu')
-        ? 'github.com\n  ✓ Logged in to github.com account other (keyring)'
-        : 'github.acme-corp.com\n  ✓ Logged in to github.acme-corp.com account kelora (keyring)',
-      stderr: ''
-    }))
-
-    try {
-      await expect(isGitHubHostAuthenticated('github.acme-corp.com', '/native/repo')).resolves.toBe(
-        true
-      )
-      await expect(
-        isGitHubHostAuthenticated(
-          'github.acme-corp.com',
-          String.raw`\\wsl.localhost\Ubuntu\home\me\repo`
-        )
-      ).resolves.toBe(false)
-      await expect(
-        isGitHubHostAuthenticated(
-          'github.acme-corp.com',
-          String.raw`\\wsl.localhost\Debian\home\me\repo`
-        )
-      ).resolves.toBe(true)
-
-      expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(3)
-    } finally {
-      Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-    }
   })
 
   it('does not share a cached answer between SSH connections at the same path', async () => {

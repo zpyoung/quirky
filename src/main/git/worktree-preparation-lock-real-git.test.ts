@@ -75,28 +75,25 @@ it('creates and consumes its marker without worktree lock or unlock inventory sc
   )
 })
 
-it.runIf(process.platform !== 'win32')(
-  'unlocks an owned preparation whose repository path contains a newline',
-  async () => {
-    const { repo, prepared } = await fixture('repo\nnewline')
-    const reason = createWorktreePreparationLockReason('newline-path')
-    await prepareWorktreeCreateCheckout(repo, prepared, 'main', reason)
-    const lock = await git(prepared, ['rev-parse', '--git-path', 'locked'])
-    expect(lock).toContain('\n')
-    expect(await readFile(lock, 'utf8')).toBe(`${reason}\n`)
-    const spy = vi.spyOn(runner, 'gitExecFileAsync')
+it('unlocks an owned preparation whose repository path contains a newline', async () => {
+  const { repo, prepared } = await fixture('repo\nnewline')
+  const reason = createWorktreePreparationLockReason('newline-path')
+  await prepareWorktreeCreateCheckout(repo, prepared, 'main', reason)
+  const lock = await git(prepared, ['rev-parse', '--git-path', 'locked'])
+  expect(lock).toContain('\n')
+  expect(await readFile(lock, 'utf8')).toBe(`${reason}\n`)
+  const spy = vi.spyOn(runner, 'gitExecFileAsync')
 
-    await unlockWorktreePreparation(prepared, reason, {})
-    expect(spy.mock.calls.map(([args]) => args)).toEqual([
-      ['rev-parse', '--git-path', 'locked', '--git-common-dir'],
-      ['rev-parse', '--git-path', 'locked'],
-      ['rev-parse', '--git-common-dir']
-    ])
-    await expect(readFile(lock, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(await readFile(join(prepared, 'tracked.txt'), 'utf8')).toBe('original\n')
-    expect(await git(prepared, ['status', '--porcelain'])).toBe('')
-  }
-)
+  await unlockWorktreePreparation(prepared, reason, {})
+  expect(spy.mock.calls.map(([args]) => args)).toEqual([
+    ['rev-parse', '--git-path', 'locked', '--git-common-dir'],
+    ['rev-parse', '--git-path', 'locked'],
+    ['rev-parse', '--git-common-dir']
+  ])
+  await expect(readFile(lock, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await readFile(join(prepared, 'tracked.txt'), 'utf8')).toBe('original\n')
+  expect(await git(prepared, ['status', '--porcelain'])).toBe('')
+})
 
 it('has its exact ownership marker before the atomic add returns', async () => {
   const { repo, prepared } = await fixture()
@@ -198,8 +195,7 @@ it('preserves a competing marker and registration through preparation failure an
       repoPath: repo,
       workspaceRoot: root,
       baseBranch: 'main',
-      canonicalBase: 'refs/heads/main',
-      options: {}
+      canonicalBase: 'refs/heads/main'
     })
   ).rejects.toThrow('lock owner changed')
   await _resetPreparationPoolForTests()
@@ -357,8 +353,7 @@ it.each(['expiry', 'pool reset'])('preserves a replacement marker during %s', as
       repoPath: repo,
       workspaceRoot: root,
       baseBranch: 'main',
-      canonicalBase: 'refs/heads/main',
-      options: {}
+      canonicalBase: 'refs/heads/main'
     })
     const entry = listPreparations()[0]
     const lock = await git(entry.preparedPath, ['rev-parse', '--git-path', 'locked'])

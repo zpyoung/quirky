@@ -80,7 +80,7 @@ function installStructuredCoordinator(handle: string, sessionId: string): string
       store: {
         getRecord: () => ({
           provider: 'claude',
-          location: { executionHostId: 'local', wslDistro: null },
+          location: { executionHostId: 'local' },
           lease: {
             runtimeKind: 'native',
             claimStatus: 'live',

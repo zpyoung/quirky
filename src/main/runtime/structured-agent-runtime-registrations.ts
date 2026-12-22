@@ -27,6 +27,7 @@ import {
   structuredAgentLaunchSources
 } from './structured-agent-launch-composition'
 import {
+  acpMetadata,
   STRUCTURED_AGENT_RUNTIME_CATALOG,
   type StructuredAgentRuntimeCatalogEntry
 } from './structured-agent-runtime-metadata'
@@ -160,6 +161,11 @@ function createAcpAdapter(
       onEvent: context.deliverLifecycle
     })
   }
+}
+
+/** An ACP agent's registration from its spec alone, as a plugin's declared agent has one. */
+export function acpRuntimeRegistration(spec: AcpLaunchSpec): StructuredAgentRuntimeRegistration {
+  return Object.assign(acpMetadata(spec), { createAdapter: createAcpAdapter(spec) })
 }
 
 function registrationWithAdapter(

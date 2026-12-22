@@ -1,8 +1,7 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
 import { isMissingRemoteSessionPathError } from './remote-session-file-stat'
 import { BinarySessionTranscriptError } from './remote-session-content-lines'
 import { readStreamedSessionDocument } from './session-document-stream'
-import { openTranscriptReadStream } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import { clineMessagesPathForMetadata } from '../../shared/ai-vault-session-log-resource'
 import type { ExecutionHostId } from '../../shared/execution-host'
@@ -44,8 +43,8 @@ export async function parseClineSessionFile(
 ): Promise<AiVaultSession | null> {
   return parseClineSessionDocuments(
     file,
-    openTranscriptReadStream(file.path, {}, 'scan'),
-    () => openTranscriptReadStream(clineMessagesPathForMetadata(file.path), {}, 'scan'),
+    openTranscriptReadStream(file.path, {}),
+    () => openTranscriptReadStream(clineMessagesPathForMetadata(file.path), {}),
     platform,
     {},
     signal,
@@ -184,10 +183,9 @@ export async function parseClineSessionDocuments(
     }
   } catch (error) {
     if (
-      error instanceof WslTranscriptFsError ||
-      (!(error instanceof SyntaxError) &&
-        !(error instanceof BinarySessionTranscriptError) &&
-        !isMissingRemoteSessionPathError(error))
+      !(error instanceof SyntaxError) &&
+      !(error instanceof BinarySessionTranscriptError) &&
+      !isMissingRemoteSessionPathError(error)
     ) {
       throw error
     }

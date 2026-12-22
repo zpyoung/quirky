@@ -40,36 +40,6 @@ import {
   interruptAndExpectEtx
 } from './helpers/terminal-kitty-keyboard'
 
-async function setActivePaneForegroundAgent(
-  page: Page,
-  agent: 'droid' | 'antigravity' | null
-): Promise<string> {
-  return page.evaluate((agent) => {
-    const state = window.__store?.getState()
-    const worktreeId = state?.activeWorktreeId
-    const tabId =
-      state?.activeTabType === 'terminal'
-        ? state.activeTabId
-        : worktreeId
-          ? (state?.activeTabIdByWorktree?.[worktreeId] ?? null)
-          : null
-    const manager = tabId ? window.__paneManagers?.get(tabId) : null
-    const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0] ?? null
-    if (!state || !tabId || !pane) {
-      throw new Error('No active terminal pane for foreground-agent setup')
-    }
-    const paneKey = `${tabId}:${pane.leafId}`
-    state.setPaneForegroundAgent(paneKey, {
-      agent,
-      shellForeground: false,
-      // The shortcut only emits CSI-u for a process identity confirmed to
-      // belong to this PTY; keep the fixture aligned with that trust gate.
-      routingTrusted: agent === 'droid'
-    })
-    return paneKey
-  }, agent)
-}
-
 async function focusFloatingTerminal(page: Page): Promise<void> {
   await page
     .locator(
@@ -379,9 +349,6 @@ test.describe('Terminal Shortcuts', () => {
     const ptyId = await waitForActivePanePtyId(quirkyPage)
 
     await pressAndExpectWrite(quirkyPage, electronApp, 'Shift+Enter', '\x1b\r')
-    if (process.platform === 'win32') {
-      return
-    }
 
     // Why: exercise the production PTY-output tracker, not xterm's renderer-
     // local flag state, so the test covers the bytes the shortcut policy sees.
@@ -395,62 +362,10 @@ test.describe('Terminal Shortcuts', () => {
     await pressAndExpectWrite(quirkyPage, electronApp, 'Shift+Enter', '\x1b\r')
   })
 
-  test('Droid gets CSI-u Shift+Enter on Windows without changing Antigravity', async ({
-    quirkyPage,
-    electronApp
-  }) => {
-    test.skip(process.platform !== 'win32', 'Windows ConPTY encoding contract')
-    await installMainProcessPtyWriteSpy(electronApp)
-    await waitForActivePanePtyId(quirkyPage)
-    const paneKey = await setActivePaneForegroundAgent(quirkyPage, 'droid')
-    try {
-      await pressAndExpectWrite(quirkyPage, electronApp, 'Shift+Enter', '\x1b[13;2u', 2)
-      await setActivePaneForegroundAgent(quirkyPage, 'antigravity')
-      await pressAndExpectWrite(quirkyPage, electronApp, 'Shift+Enter', '\x1b\r')
-    } finally {
-      await quirkyPage.evaluate(
-        (key) => window.__store?.getState().clearPaneForegroundAgent(key),
-        paneKey
-      )
-    }
-  })
-
-  test('Windows forwards genuine Ctrl+Alt text chords to the PTY', async ({
-    quirkyPage,
-    electronApp
-  }) => {
-    test.skip(process.platform !== 'win32', 'Windows xterm AltGr classification regression')
+  test('Ctrl+Enter sends CSI-u', async ({ quirkyPage, electronApp }) => {
     await installMainProcessPtyWriteSpy(electronApp)
     await waitForActivePanePtyId(quirkyPage)
 
-    await pressAndExpectWrite(quirkyPage, electronApp, 'Control+Alt+u', '\x1b\x15')
-    await pressAndExpectWrite(quirkyPage, electronApp, 'Control+Alt+2', '\x1b2')
-    await pressAndExpectWrite(quirkyPage, electronApp, 'Control+Alt+;', '\x1b;')
-  })
-
-  test('Ctrl+Enter protects local ConPTY shells without breaking trusted TUI chords', async ({
-    quirkyPage,
-    electronApp
-  }) => {
-    await installMainProcessPtyWriteSpy(electronApp)
-    await waitForActivePanePtyId(quirkyPage)
-
-    if (process.platform === 'win32') {
-      await pressAndExpectWrite(quirkyPage, electronApp, 'Control+Enter', '\r')
-      const paneKey = await setActivePaneForegroundAgent(quirkyPage, 'droid')
-      try {
-        // Droid queries CSI-u without activating live flags; trusted process evidence preserves cue/queue.
-        await pressAndExpectWrite(quirkyPage, electronApp, 'Control+Enter', '\x1b[13;5u')
-      } finally {
-        await quirkyPage.evaluate(
-          (key) => window.__store?.getState().clearPaneForegroundAgent(key),
-          paneKey
-        )
-      }
-      return
-    }
-
-    // Preserve the established query-only Droid/Grok contract outside local ConPTY.
     await pressAndExpectWrite(quirkyPage, electronApp, 'Control+Enter', '\x1b[13;5u')
   })
 
@@ -458,7 +373,6 @@ test.describe('Terminal Shortcuts', () => {
     quirkyPage,
     electronApp
   }) => {
-    test.skip(process.platform === 'win32', 'POSIX trap and printf fixture')
     await installMainProcessPtyWriteSpy(electronApp)
     const ptyId = await waitForActivePanePtyId(quirkyPage)
     // SIGINT during shell startup kills the shell, so interrupt only a ready prompt.
@@ -487,7 +401,6 @@ test.describe('Terminal Shortcuts', () => {
     quirkyPage,
     electronApp
   }) => {
-    test.skip(process.platform === 'win32', 'POSIX printf fixture')
     await installMainProcessPtyWriteSpy(electronApp)
     const ptyId = await waitForActivePanePtyId(quirkyPage)
     await execInTerminal(quirkyPage, ptyId, 'echo "CTRL_C_""READY"')
@@ -740,8 +653,8 @@ test.describe('Terminal Shortcuts', () => {
     await pressAndExpectWrite(quirkyPage, electronApp, 'Alt+ArrowRight', '\x1bf')
 
     // Ctrl+←/→ on non-mac → readline backward-word / forward-word (\eb / \ef).
-    // macOS reserves Ctrl+Arrow; Windows ConPTY leaves it to PSReadLine.
-    if (!isMac && process.platform !== 'win32') {
+    // macOS reserves Ctrl+Arrow.
+    if (!isMac) {
       await pressAndExpectWrite(quirkyPage, electronApp, 'Control+ArrowLeft', '\x1bb')
       await pressAndExpectWrite(quirkyPage, electronApp, 'Control+ArrowRight', '\x1bf')
     }
@@ -903,7 +816,6 @@ test.describe('Terminal Shortcuts', () => {
     quirkyPage,
     electronApp
   }) => {
-    test.skip(process.platform === 'win32', 'ConPTY panes withhold the kitty protocol')
     await installMainProcessPtyWriteSpy(electronApp)
     // Why: CI can mount the xterm surface before the pane transport has a
     // live PTY. Probe first so xterm onData cannot race a disconnected

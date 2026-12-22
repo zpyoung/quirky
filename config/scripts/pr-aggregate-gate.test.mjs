@@ -27,7 +27,7 @@ describe('explicit PR aggregate result', () => {
         ...aggregateSelectors.filter((job) => job !== 'static_analysis' && job !== 'typecheck')
       ].sort()
     )
-    for (const job of ['e2e', 'terminal_ime_native', 'windows_wsl', 'unit_selection_evidence']) {
+    for (const job of ['e2e', 'terminal_ime_native', 'unit_selection_evidence']) {
       expect(aggregateJob.needs).not.toContain(job)
     }
     expect(aggregateJob['continue-on-error']).toBeUndefined()

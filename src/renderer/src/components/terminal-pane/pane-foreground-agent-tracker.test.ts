@@ -24,7 +24,6 @@ describe('createPaneForegroundAgentTracker', () => {
   ): ReturnType<typeof createPaneForegroundAgentTracker> {
     return createPaneForegroundAgentTracker({
       getPtyId: () => ptyId,
-      isTrackablePtyId: (id) => !id.startsWith('remote:') && !id.startsWith('ssh:'),
       readForegroundProcess,
       confirmForegroundProcess,
       publish,
@@ -227,7 +226,7 @@ describe('createPaneForegroundAgentTracker', () => {
   })
 
   it('uses typed-agent text only to await process confirmation', async () => {
-    readForegroundProcess.mockResolvedValueOnce('powershell.exe').mockResolvedValueOnce('droid')
+    readForegroundProcess.mockResolvedValueOnce('zsh').mockResolvedValueOnce('droid')
     const tracker = makeTracker()
 
     tracker.onCommandStarted('droid')
@@ -587,7 +586,6 @@ describe('createPaneForegroundAgentTracker', () => {
     readForegroundProcess.mockResolvedValue('codex')
     const tracker = createPaneForegroundAgentTracker({
       getPtyId: () => ptyId,
-      isTrackablePtyId: (id) => !id.startsWith('remote:') && !id.startsWith('ssh:'),
       readForegroundProcess,
       confirmForegroundProcess,
       publish,
@@ -609,7 +607,7 @@ describe('createPaneForegroundAgentTracker', () => {
   })
 
   it('accepts a fresh shell result for a launch-known Droid pane', async () => {
-    readForegroundProcess.mockResolvedValueOnce('powershell.exe').mockResolvedValueOnce('droid')
+    readForegroundProcess.mockResolvedValueOnce('zsh').mockResolvedValueOnce('droid')
     const tracker = makeTracker(() => true)
 
     tracker.onCommandFinished()
@@ -620,7 +618,7 @@ describe('createPaneForegroundAgentTracker', () => {
 
   it('does not let removed launch identity override fresh shell evidence', async () => {
     let knownIdentity = true
-    readForegroundProcess.mockResolvedValueOnce('powershell.exe').mockResolvedValueOnce('droid')
+    readForegroundProcess.mockResolvedValueOnce('zsh').mockResolvedValueOnce('droid')
     const tracker = makeTracker(() => knownIdentity)
 
     tracker.onCommandFinished()
@@ -632,7 +630,7 @@ describe('createPaneForegroundAgentTracker', () => {
   })
 
   it('marks a confirmed shell without repeating a post-boundary scan', async () => {
-    readForegroundProcess.mockResolvedValue('powershell.exe')
+    readForegroundProcess.mockResolvedValue('zsh')
     const tracker = makeTracker(() => true)
 
     tracker.onCommandFinished()
@@ -700,7 +698,7 @@ describe('createPaneForegroundAgentTracker', () => {
 
   it('rebuilds visible launch identity through provisional daemon shell results', async () => {
     readForegroundProcess
-      .mockResolvedValueOnce('powershell.exe')
+      .mockResolvedValueOnce('zsh')
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce('droid')
     const tracker = makeTracker(() => false)
@@ -720,23 +718,6 @@ describe('createPaneForegroundAgentTracker', () => {
     })
   })
 
-  it('never reads or publishes for remote or ssh panes', async () => {
-    ptyId = 'remote:web-env-1@@terminal-1'
-    const tracker = makeTracker()
-
-    tracker.onCommandStarted()
-    tracker.onCommandFinished()
-    await flushSettleRead(COMMAND_SETTLE_MS + WRAPPER_RESOLVE_RETRY_MS)
-
-    ptyId = 'ssh:conn@@pty-9'
-    tracker.onCommandStarted()
-    tracker.onCommandFinished()
-    await flushSettleRead(COMMAND_SETTLE_MS + WRAPPER_RESOLVE_RETRY_MS)
-
-    expect(readForegroundProcess).not.toHaveBeenCalled()
-    expect(publish).not.toHaveBeenCalled()
-  })
-
   it('does not let forged OSC 133/777 output assert remote identity', async () => {
     ptyId = 'ssh:conn-1@@pty-9'
     const remoteRead = vi.fn().mockResolvedValue({
@@ -745,7 +726,6 @@ describe('createPaneForegroundAgentTracker', () => {
     })
     const tracker = createPaneForegroundAgentTracker({
       getPtyId: () => ptyId,
-      isTrackablePtyId: () => true,
       isRemotePtyId: () => true,
       getExpectedIncarnationId: () => 'inc-remote',
       readForegroundProcess: remoteRead,

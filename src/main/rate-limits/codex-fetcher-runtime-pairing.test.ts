@@ -100,34 +100,6 @@ describe('codex rate-limit spawn runtime pairing', () => {
     await resultPromise
   })
 
-  it('hands an npm .cmd shim to the spawn chokepoint unwrapped, paired with its node', async () => {
-    // Why win32 specifically: only here could a pre-wrap turn the program into
-    // cmd.exe, which hides the shim from spawnProcess's resolver.
-    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    try {
-      const { bin, cli } = makeVersionManagerCli('codex.cmd')
-      resolveCodexCommandMock.mockReturnValue(cli)
-      const rpcChild = makeRpcChild()
-      childSpawnMock.mockReturnValue(rpcChild)
-
-      const resultPromise = fetchCodexRateLimits()
-      await vi.advanceTimersByTimeAsync(0)
-
-      const spawnCommand = childSpawnMock.mock.calls[0]?.[0] as string
-      expect(spawnCommand).toBe(cli)
-      const spawnEnv = childSpawnMock.mock.calls[0]?.[2]?.env as NodeJS.ProcessEnv
-      expect((spawnEnv.Path ?? spawnEnv.PATH)?.split(';')[0]).toBe(bin)
-
-      rpcChild.emit('close')
-      await resultPromise
-    } finally {
-      if (originalPlatform) {
-        Object.defineProperty(process, 'platform', originalPlatform)
-      }
-    }
-  })
-
   it('leaves PATH alone when the CLI resolves to a bare command name', async () => {
     resolveCodexCommandMock.mockReturnValue('codex')
     const rpcChild = makeRpcChild()

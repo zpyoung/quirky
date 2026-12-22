@@ -1,4 +1,4 @@
-import { join, posix, resolve, win32 } from 'node:path'
+import { join, resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Store } from '../persistence'
 import type { Repo } from '../../shared/repo-types'
@@ -25,18 +25,13 @@ const mocks = vi.hoisted(() => ({
   stat: vi.fn(),
   realpath: vi.fn(),
   workspaceRoot: vi.fn(),
-  pathSettings: vi.fn(),
-  projectRuntimes: vi.fn()
+  pathSettings: vi.fn()
 }))
 vi.mock('node:fs/promises', () => ({ stat: mocks.stat, realpath: mocks.realpath }))
 vi.mock('../repo-worktrees', () => ({ listRepoWorktreeGraph: mocks.graph, isRepoRoot: vi.fn() }))
 vi.mock('./worktree-logic', () => ({
   computeWorkspaceRoot: mocks.workspaceRoot,
   getWorktreePathSettings: mocks.pathSettings
-}))
-vi.mock('../project-runtime-git-options', () => ({
-  getWorktreeMirrorDistroForRuntime: vi.fn(),
-  resolveLocalProjectRuntimesForRepos: mocks.projectRuntimes
 }))
 
 /**
@@ -143,7 +138,6 @@ beforeEach(() => {
   mocks.graph.mockResolvedValue([])
   mocks.stat.mockResolvedValue({})
   mocks.realpath.mockImplementation(async (path: string) => path)
-  mocks.projectRuntimes.mockReturnValue(new Map())
   mocks.pathSettings.mockImplementation(
     (_repo: Repo, settings: { workspaceDir: string }) => settings
   )
@@ -338,32 +332,22 @@ describe('workspace-directory fallback', () => {
     ).toEqual([])
   })
 
-  // Why guarded rather than injected: this is the end-to-end claim that the foreign-flavour string
-  // never reaches `resolve`, so it has to run against the real host path module — and on Windows the
-  // same string is a legitimate root. The flavour matrix below covers both hosts unguarded.
-  it.skipIf(process.platform === 'win32')(
-    'does not anchor a Windows-style workspace directory under the POSIX main-process cwd',
-    () => {
-      const store = storeFor([], [], [], { workspaceDir: 'C:\\workspaces' })
-      expect(getAllowedRoots(store)).toEqual([])
-      // The cross-platform predicate used to grant exactly this: `<cwd>/C:\workspaces`.
-      expect(isPathAllowed(join(resolve('C:\\workspaces'), 'file'), store)).toBe(false)
-    }
-  )
+  // Why end to end: the claim is that the foreign-flavour string never reaches `resolve`.
+  it('does not anchor a Windows-style workspace directory under the POSIX main-process cwd', () => {
+    const store = storeFor([], [], [], { workspaceDir: 'C:\\workspaces' })
+    expect(getAllowedRoots(store)).toEqual([])
+    // The cross-platform predicate used to grant exactly this: `<cwd>/C:\workspaces`.
+    expect(isPathAllowed(join(resolve('C:\\workspaces'), 'file'), store)).toBe(false)
+  })
 
   it.each([
-    ['POSIX absolute on POSIX', posix, '/quirky-ws', true],
-    ['relative on POSIX', posix, '../quirky-ws', false],
-    ['Windows drive on POSIX', posix, 'C:\\quirky-ws', false],
-    ['Windows UNC on POSIX', posix, '\\\\wsl$\\Ubuntu\\home\\me\\ws', false],
-    ['POSIX absolute on Windows', win32, '/quirky-ws', true],
-    ['relative on Windows', win32, '..\\quirky-ws', false],
-    ['Windows drive on Windows', win32, 'C:\\quirky-ws', true],
-    ['Windows UNC on Windows', win32, '\\\\wsl$\\Ubuntu\\home\\me\\ws', true]
+    ['POSIX absolute', '/quirky-ws', true],
+    ['relative', '../quirky-ws', false],
+    ['foreign drive-letter', 'C:\\quirky-ws', false]
   ])(
-    'grants an unanchored %s workspace directory only when that host reads it as absolute',
-    (_case, hostPath, dir, granted) => {
-      expect(resolveUnanchoredWorkspaceRoot(dir, hostPath) !== null).toBe(granted)
+    'grants an unanchored %s workspace directory only when it is absolute',
+    (_case, dir, granted) => {
+      expect(resolveUnanchoredWorkspaceRoot(dir) !== null).toBe(granted)
     }
   )
 })

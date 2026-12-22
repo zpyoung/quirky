@@ -18,27 +18,20 @@ import { join } from 'node:path'
 
 export type StructuredClaudeAccountHomeDeps = {
   launchEnv: NodeJS.ProcessEnv
-  wslDistro: string | null
-  getClaudeConfigDirectory: (
-    target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
-  ) => string | null | undefined
+  getClaudeConfigDirectory: (target: { runtime: 'host' }) => string | null | undefined
 }
 
 export function resolveStructuredClaudeAccountHomePath(
   deps: StructuredClaudeAccountHomeDeps
 ): string {
   // Why only an account: System default keeps the launch-env and configured homes below.
-  const accountHome = deps.wslDistro ? null : getClaudeProfileRouter()?.routedHome()
+  const accountHome = getClaudeProfileRouter()?.routedHome()
   if (accountHome) {
     return accountHome
   }
   return (
     deps.launchEnv.CLAUDE_CONFIG_DIR?.trim() ||
-    deps
-      .getClaudeConfigDirectory(
-        deps.wslDistro ? { runtime: 'wsl', wslDistro: deps.wslDistro } : { runtime: 'host' }
-      )
-      ?.trim() ||
+    deps.getClaudeConfigDirectory({ runtime: 'host' })?.trim() ||
     join(homedir(), '.claude')
   )
 }
@@ -82,11 +75,7 @@ export function resolveStructuredCodexAccountKind(
 ): AgentSessionAccountKind | undefined {
   const same = (other: string): boolean =>
     normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(other)
-  if (
-    (settings.codexManagedAccounts ?? []).some(
-      (account) => account.managedHomeRuntime !== 'wsl' && same(account.managedHomePath)
-    )
-  ) {
+  if ((settings.codexManagedAccounts ?? []).some((account) => same(account.managedHomePath))) {
     return 'managed'
   }
   if (same(getSystemCodexHomePath())) {

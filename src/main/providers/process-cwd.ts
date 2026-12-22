@@ -6,8 +6,7 @@ import { LSOF_NONBLOCKING_ARGS } from '../../shared/lsof-nonblocking-args'
  * Resolve the current working directory of a local process by pid.
  *
  * Tries `/proc/<pid>/cwd` on Linux, falls back to `lsof -d cwd` on macOS.
- * Returns `''` when neither works (including Windows, where `/proc` is
- * absent and `lsof` is not native).
+ * Returns `''` when neither works.
  *
  * Results are coalesced and briefly cached per-pid: rapid repeat calls
  * (e.g. chained Cmd+D on macOS) reuse a single `lsof` child rather than

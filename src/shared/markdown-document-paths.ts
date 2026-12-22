@@ -2,7 +2,6 @@ import {
   createMarkdownDocumentListingBudget,
   retainMarkdownDocument
 } from './markdown-document-listing-limits'
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
 import { normalizeRelativePath } from './text-search-paths'
 import { basename as pathBasename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
 import type { FileDocument, MarkdownDocument } from './filesystem-entry-types'
@@ -27,13 +26,10 @@ function rootRelativePath(rootPath: string, filePath: string): string | null {
   const resolvedRoot = resolve(rootPath)
   const resolvedFile = resolve(filePath)
   const relativePath = relative(resolvedRoot, resolvedFile)
-  if (
-    !isSafeRelativePath(normalizeRelativePath(relativePath, rootPath)) ||
-    isAbsolute(relativePath)
-  ) {
+  if (!isSafeRelativePath(normalizeRelativePath(relativePath)) || isAbsolute(relativePath)) {
     return null
   }
-  return normalizeRelativePath(relativePath, rootPath)
+  return normalizeRelativePath(relativePath)
 }
 
 export function fileDocumentFromFilePath(
@@ -47,7 +43,7 @@ export function fileDocumentFromFilePath(
     rootRelativePath(rootPath, filePath) ??
     (options.outsideRootRelativePath === 'basename'
       ? basename
-      : normalizeRelativePath(relative(rootPath, filePath), rootPath))
+      : normalizeRelativePath(relative(rootPath, filePath)))
   return {
     filePath,
     relativePath,
@@ -62,7 +58,7 @@ export function markdownDocumentFromRelativePath(
   rootPath: string,
   relativePath: string
 ): MarkdownDocument | null {
-  const normalizedRelativePath = normalizeRelativePath(relativePath, rootPath)
+  const normalizedRelativePath = normalizeRelativePath(relativePath)
   // Why: SSH providers should return root-relative paths; reject escape
   // segments before building a synthetic absolute path for renderer use.
   if (!isSafeRelativePath(normalizedRelativePath)) {
@@ -74,10 +70,7 @@ export function markdownDocumentFromRelativePath(
   if (!isMarkdownExtension(extension)) {
     return null
   }
-  const normalizedRoot = rootPath.replace(
-    isWindowsAbsolutePathLike(rootPath) ? /[\\/]+$/ : /\/+$/,
-    ''
-  )
+  const normalizedRoot = rootPath.replace(/\/+$/, '')
   return {
     filePath: `${normalizedRoot}/${normalizedRelativePath}`,
     relativePath: normalizedRelativePath,

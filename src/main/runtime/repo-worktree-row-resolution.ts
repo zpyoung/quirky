@@ -20,14 +20,12 @@ import type { GitWorktreeInfo, Worktree } from '../../shared/worktree/types'
 import type { WorktreeLineage } from '../../shared/worktree/lineage-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/project-execution-runtime'
 import type { RuntimeStore } from './runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../git/worktree-path-comparison'
 import { mergeWorktree } from '../ipc/worktree-metadata-merge'
 import { pruneLineageForMissingRepoWorktrees } from '../worktree-lineage-pruning'
 import { getRepoOwnedWorktreeMeta } from '../worktree-metadata-ownership'
-import { resolveLocalProjectRuntimesForRepos } from '../project-runtime-git-options'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 
 type RepoWorktreeRowStore = Pick<
@@ -70,10 +68,7 @@ export type RepoWorktreeRow = Worktree & {
 export type RepoWorktreeRowDeps = {
   store: RepoWorktreeRowStore
   /** The cache-aware per-repo scan. Injected so this module never owns scan-cache state. */
-  scanRepo: (
-    repo: Repo,
-    projectRuntimeByRepoId: ReadonlyMap<string, ProjectExecutionRuntimeResolution>
-  ) => Promise<RuntimeWorktreeScanResult>
+  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
   getCachedRows?: (repo: Repo) => GitWorktreeInfo[] | undefined
   /** Folder workspaces are stamped from runtime-owned identity helpers, so the caller supplies them. */
   listFolderWorkspaces: (repo: Repo, repoOwnerCount: number) => Worktree[]
@@ -122,7 +117,6 @@ export async function resolveRepoWorktreeRows(
   deps: RepoWorktreeRowDeps,
   repo: Repo,
   metaById: Record<string, WorktreeMeta>,
-  projectRuntimeByRepoId: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
   repoOwnerCount = deps.store.getRepos().filter((candidate) => candidate.id === repo.id).length
 ): Promise<RepoWorktreeRow[]> {
   const { store } = deps
@@ -145,7 +139,7 @@ export async function resolveRepoWorktreeRows(
     }))
   }
   const rawScan = await withTimeout<RuntimeWorktreeScanResult | null>(
-    deps.scanRepo(repo, projectRuntimeByRepoId).catch(() => null),
+    deps.scanRepo(repo).catch(() => null),
     RESOLVED_WORKTREE_REPO_TIMEOUT_MS,
     null
   )
@@ -224,12 +218,7 @@ export async function resolveScopedWorktreeIdRow(
     return null
   }
   const repo = owners[0]
-  const ownerRows = await resolveRepoWorktreeRows(
-    deps,
-    repo,
-    store.getAllWorktreeMeta() ?? {},
-    resolveLocalProjectRuntimesForRepos(store, [repo])
-  )
+  const ownerRows = await resolveRepoWorktreeRows(deps, repo, store.getAllWorktreeMeta() ?? {})
   // Why (#16243): the scan can spell this id's path differently — the divergence `path:` absorbs.
   // One equivalent row may stand in; two is an ambiguity a scoped lookup must refuse, not guess.
   const comparisonKey = worktreeIdentityKey(worktreeId)
@@ -260,11 +249,8 @@ export async function resolveScopedWorktreeIdRow(
     return null
   }
   const metaById = store.getAllWorktreeMeta() ?? {}
-  const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(store, relatedRepos)
   const otherRows = await Promise.all(
-    relatedRepos.map((relatedRepo) =>
-      resolveRepoWorktreeRows(deps, relatedRepo, metaById, projectRuntimeByRepoId)
-    )
+    relatedRepos.map((relatedRepo) => resolveRepoWorktreeRows(deps, relatedRepo, metaById))
   )
   const projected = projectResolvedWorktreeLineage([...ownerRows, ...otherRows.flat()], lineageById)
   return projected[ownerRows.indexOf(target)] ?? null

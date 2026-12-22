@@ -142,26 +142,4 @@ describe('markdown document templates', () => {
       )
     ).resolves.toEqual([])
   })
-
-  it('keeps Windows file paths native while exposing root-relative template paths', async () => {
-    stubReadDir({
-      'C:\\repo\\.quirky\\templates': [entry('daily.md')]
-    })
-
-    await expect(
-      listMarkdownDocumentTemplates(
-        { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: 'C:\\repo' },
-        'C:\\repo'
-      )
-    ).resolves.toEqual([
-      {
-        id: '.quirky/templates/daily.md',
-        name: 'Daily',
-        filePath: 'C:\\repo\\.quirky\\templates\\daily.md',
-        relativePath: '.quirky/templates/daily.md',
-        templateRelativePath: 'daily.md',
-        basename: 'daily.md'
-      }
-    ])
-  })
 })

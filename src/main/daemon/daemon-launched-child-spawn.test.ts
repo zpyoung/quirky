@@ -13,7 +13,6 @@ vi.mock('./daemon-launch-paths', () => ({ daemonLogArgs: () => [] }))
 
 const options = {
   entryPath: '/app/daemon-entry.js',
-  forkEntryPath: '/app/daemon-entry.js',
   userDataPath: '/tmp/quirky',
   socketPath: '/tmp/quirky/daemon.sock',
   tokenPath: '/tmp/quirky/token',
@@ -89,7 +88,7 @@ describe('daemon launch environment', () => {
     spawnDaemonChildProcess(options, false)
     expect(fork).toHaveBeenCalledWith(
       expect.objectContaining({
-        modulePath: options.forkEntryPath,
+        modulePath: options.entryPath,
         execArgv: ['--no-env-file', '--config=/dev/null'],
         env: expect.objectContaining({
           BUN_BE_BUN: '1',

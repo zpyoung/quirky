@@ -41,7 +41,6 @@ const SidecarEntrySchema = z.object({
   sshAccess: SidecarSshAccessSchema.optional(),
   pendingSshAccessOperation: RuntimeSshAccessOperationSchema.optional(),
   // The managed SSH deployment's tunnel, without a `kind` so older builds read it unchanged.
-  // WSL deployments live in wsl-host-deployment-store instead.
   quirkydDeployment: RuntimeSshTunnelLinkSchema.optional(),
   // A rollback to a snapshot older than this would discard the migrated catalog.
   quirkydMigratedAt: z.string().datetime().optional(),

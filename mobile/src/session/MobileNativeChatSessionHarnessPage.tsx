@@ -5,6 +5,9 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { ChoiceRow, SessionOptionCaption } from './MobileNativeChatSessionOptionRows'
+import { MobilePluginAgentIcon } from '../components/MobilePluginAgentIcon'
+import { MobilePluginAgentTag } from './MobilePluginAgentTag'
+import { useMobileHostAgentsVersion, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import {
   mobileHarnessOlderHostNote,
   mobileHarnessLabel,
@@ -24,6 +27,8 @@ export function HarnessEntry({
   onOpen: () => void
 }): React.JSX.Element {
   useMobileColorScheme()
+  const agentHostId = useMobileScreenAgentHostId()
+  useMobileHostAgentsVersion()
   if (harnessSwitch.kind === 'older-host') {
     return (
       <View style={styles.spaced}>
@@ -49,7 +54,7 @@ export function HarnessEntry({
       </Pressable>
       {harnessSwitch.messageAgent ? (
         <ChoiceRow
-          label={`Next message: ${mobileHarnessLabel(harnessSwitch.messageAgent)}`}
+          label={`Next message: ${mobileHarnessLabel(harnessSwitch.messageAgent, agentHostId)}`}
           description="Tap to clear"
           grouped
           selected={false}
@@ -82,6 +87,8 @@ export function HarnessRows({
 }): React.JSX.Element {
   useMobileColorScheme()
   const [forMessage, setForMessage] = useState(false)
+  const agentHostId = useMobileScreenAgentHostId()
+  useMobileHostAgentsVersion()
   if (roster.status === 'loading') {
     return <SessionOptionCaption>Loading engines…</SessionOptionCaption>
   }
@@ -90,7 +97,12 @@ export function HarnessRows({
       <SessionOptionCaption>{`Couldn't read the engines on ${hostName}.`}</SessionOptionCaption>
     )
   }
-  const rows = mobileHarnessRows({ hostName, currentAgent, entries: roster.entries })
+  const rows = mobileHarnessRows({
+    hostName,
+    currentAgent,
+    entries: roster.entries,
+    agentHostId
+  })
   return (
     <View style={styles.group}>
       {onPickForMessage ? (
@@ -108,6 +120,12 @@ export function HarnessRows({
           key={row.agent}
           label={row.label}
           description={row.disabledReason ?? row.detail ?? undefined}
+          {...(row.fromPlugin
+            ? {
+                leading: <MobilePluginAgentIcon agentId={row.agent} size={18} />,
+                tag: <MobilePluginAgentTag />
+              }
+            : {})}
           selected={!forMessage && row.current}
           disabled={disabled || (!forMessage && switchDisabled) || row.disabledReason !== null}
           grouped

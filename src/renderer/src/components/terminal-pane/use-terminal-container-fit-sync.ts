@@ -50,8 +50,8 @@ export function useTerminalContainerFitSync({
     // continuous window resizes or layout animations.  Each fitPanes() call
     // triggers fitAddon.fit() -> terminal.resize() which, when the column
     // count changes, reflows the entire scrollback buffer and recalculates
-    // the viewport scroll position. On Windows, a single reflow of 10 000
-    // scrollback lines can block the renderer for 500 ms-2 s, freezing the
+    // the viewport scroll position. A single reflow of 10 000
+    // scrollback lines can block the renderer long enough to freeze the
     // UI while a sidebar opens or a window resizes.
     const RESIZE_DEBOUNCE_MS = 150
     let timerId: ReturnType<typeof setTimeout> | null = null

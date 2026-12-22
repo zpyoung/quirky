@@ -18,10 +18,7 @@ import {
   type ConnectCallbacks,
   type MockTransport
 } from './pty-connection-test-pane-fixtures'
-import {
-  resolveMockPaneWindowsShiftEnterEncoding,
-  type StoreState
-} from './pty-connection-test-store-state'
+import type { StoreState } from './pty-connection-test-store-state'
 import { buildPaneConnectionDeps } from './pty-connection-test-deps'
 import { createInitialStoreState } from './pty-connection-test-store-fixtures'
 import {
@@ -108,7 +105,6 @@ export function registerPtyConnectionCommandFinishedCleanupTests(): void {
           agent: null,
           shellForeground: false
         })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
       }
     )
 
@@ -186,11 +182,9 @@ export function registerPtyConnectionCommandFinishedCleanupTests(): void {
       const readsBeforeFinish = getForegroundProcess.mock.calls.length
       dataCallbackRef.current?.('\x1b]133;D;0\x07')
       expect(mockStoreState.clearAgentLaunchConfig).not.toHaveBeenCalled()
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
 
       await vi.advanceTimersByTimeAsync(350)
       expect(mockStoreState.clearAgentLaunchConfig).not.toHaveBeenCalled()
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
 
       expect(getForegroundProcess).toHaveBeenCalledTimes(readsBeforeFinish + 1)
       expect(mockStoreState.clearAgentLaunchConfig).not.toHaveBeenCalled()
@@ -200,13 +194,12 @@ export function registerPtyConnectionCommandFinishedCleanupTests(): void {
         routingTrusted: true,
         shellForeground: false
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
     })
 
     it('retires pane launch routing after one fresh scan confirms shell', async () => {
       vi.useFakeTimers()
       const { connectPanePty } = await import('./pty-connection')
-      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('powershell.exe')
+      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('zsh')
       const dataCallbackRef: { current: ((data: string) => void) | null } = { current: null }
       const ptyId = 'pty-droid-confirmed-shell'
       const transport = createMockTransport(ptyId)
@@ -241,7 +234,6 @@ export function registerPtyConnectionCommandFinishedCleanupTests(): void {
         agent: null,
         shellForeground: true
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
       // Why: `agentStatus:drop` deliberately preserves a live pane's per-pane caches, so a
       // process-confirmed agent exit must go through the reconcile route instead — otherwise a
       // surviving Claude latch resolves the pane's next event straight back to 'working' (STA-4612).
@@ -368,7 +360,7 @@ export function registerPtyConnectionCommandFinishedCleanupTests(): void {
       // static top-level import here is a DIFFERENT instance and the assertion goes vacuous.
       const { createCommandFinishedStatusStore } =
         await import('./command-finished-status-store-test-fixture')
-      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('powershell.exe')
+      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('zsh')
       vi.mocked(window.api.agentStatus.reconcileEndedProcess).mockClear()
       const dataCallbackRef: { current: ((data: string) => void) | null } = { current: null }
       const ptyId = 'pty-claude-row-confirmed-shell'
@@ -648,13 +640,12 @@ export function registerPtyConnectionCommandFinishedCleanupTests(): void {
         agent: null,
         shellForeground: false
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
     })
 
     it('cancels deferred cleanup on a new command and retires identity at its later shell', async () => {
       vi.useFakeTimers()
       const { connectPanePty } = await import('./pty-connection')
-      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('powershell.exe')
+      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('zsh')
       const dataCallbackRef: { current: ((data: string) => void) | null } = { current: null }
       const ptyId = 'pty-droid-superseded-confirmation'
       const transport = createMockTransport(ptyId)
@@ -684,13 +675,11 @@ export function registerPtyConnectionCommandFinishedCleanupTests(): void {
       dataCallbackRef.current?.('\x1b]133;D;0\x07')
       dataCallbackRef.current?.('\x1b]133;C\x07')
       expect(mockStoreState.clearAgentLaunchConfig).not.toHaveBeenCalled()
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
 
       dataCallbackRef.current?.('\x1b]133;D;0\x07')
       await vi.advanceTimersByTimeAsync(350 + 1200 + 6000)
 
       expect(mockStoreState.clearAgentLaunchConfig).toHaveBeenCalledExactlyOnceWith(paneKey)
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
     })
 
     it.each(['gemini', 'codex'] as const)(

@@ -29,11 +29,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       return
     }
     const isMac = navigator.userAgent.includes('Mac')
-    const shortcutPlatform: NodeJS.Platform = isMac
-      ? 'darwin'
-      : navigator.userAgent.includes('Windows')
-        ? 'win32'
-        : 'linux'
+    const shortcutPlatform: NodeJS.Platform = isMac ? 'darwin' : 'linux'
     const onKeyDown = (event: KeyboardEvent): void => {
       // the workbench stays mounted behind other pages; do not act on tabs the user cannot see
       if (

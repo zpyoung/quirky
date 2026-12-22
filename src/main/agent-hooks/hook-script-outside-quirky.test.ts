@@ -10,7 +10,7 @@ import { buildPosixHookSpoolLines } from './hook-stdin-contract'
  *  agent is launched from a plain terminal. There they must be inert and silent. */
 function runHook(dir: string, extraEnv: NodeJS.ProcessEnv = {}) {
   const script = join(dir, 'codex-hook.sh')
-  writeFileSync(script, codexInternals.getManagedScript('posix'))
+  writeFileSync(script, codexInternals.getManagedScript())
   chmodSync(script, 0o755)
   const clean: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env)) {

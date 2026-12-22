@@ -1,10 +1,5 @@
 import type { ResumableTuiAgent } from './agent-session-resume'
-import {
-  isPosixStartupShell,
-  quoteStartupArg,
-  tokenizeStartupCommand,
-  type AgentStartupShell
-} from './tui-agent-startup-shell'
+import { quoteStartupArg, tokenizeStartupCommand } from './tui-agent-startup-shell'
 
 function isClaudeResumeSelector(token: string): boolean {
   if (token === '--resume' || token.startsWith('--resume=')) {
@@ -24,23 +19,21 @@ function isClaudeExecutableToken(token: string): boolean {
   return isAgentExecutableToken(token, 'claude')
 }
 
-/** An executable token for `name` (a path, or with a Windows launcher extension). */
+/** An executable token for `name`, bare or as a path. */
 export function isAgentExecutableToken(token: string, name: string): boolean {
-  const base = (token.split(/[\\/]/).pop() ?? '').toLowerCase()
-  return base.replace(/\.(exe|cmd|bat|ps1)$/, '') === name
+  return (token.split('/').pop() ?? '').toLowerCase() === name
 }
 
 /** Accepts a claude token only in command position — index 0, right after a
- * wrapper's `--`, behind PowerShell's `&` call operator, or preceded solely by
+ * wrapper's `--`, or preceded solely by
  * NAME=value assignments — so an argument that merely ends in /claude (an ssh
  * key, a project dir) can never be mistaken for the executable. */
-function findClaudeExecutableIndex(tokens: readonly string[], shell: AgentStartupShell): number {
-  return findAgentExecutableIndex(tokens, shell, isClaudeExecutableToken)
+function findClaudeExecutableIndex(tokens: readonly string[]): number {
+  return findAgentExecutableIndex(tokens, isClaudeExecutableToken)
 }
 
 export function findAgentExecutableIndex(
   tokens: readonly string[],
-  shell: AgentStartupShell,
   isExecutable: (token: string) => boolean
 ): number {
   let commandPosition = true
@@ -50,12 +43,7 @@ export function findAgentExecutableIndex(
       if (isExecutable(token)) {
         return i
       }
-      if (
-        // Why: `NAME=value cmd` is sh-family syntax (fish included, 3.1+); on
-        // cmd/PowerShell such a token is a bogus executable name, not a prefix.
-        (isPosixStartupShell(shell) && /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) ||
-        (shell === 'powershell' && token === '&' && i === 0)
-      ) {
+      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) {
         continue
       }
       commandPosition = false
@@ -72,14 +60,13 @@ export function findAgentExecutableIndex(
 export function buildAgentResumeLaunchCommand(
   agent: ResumableTuiAgent,
   baseCommand: string,
-  resumeArgv: readonly string[],
-  shell: AgentStartupShell
+  resumeArgv: readonly string[]
 ): string {
   const argv = resumeArgv.slice(1)
   if (agent === 'claude') {
-    return buildClaudeResumeLaunchCommand(baseCommand, argv, shell)
+    return buildClaudeResumeLaunchCommand(baseCommand, argv)
   }
-  const resumeArgs = argv.map((arg) => quoteStartupArg(arg, shell)).join(' ')
+  const resumeArgs = argv.map((arg) => quoteStartupArg(arg)).join(' ')
   return resumeArgs ? `${baseCommand} ${resumeArgs}` : baseCommand
 }
 
@@ -96,28 +83,26 @@ export function buildAgentResumeLaunchCommand(
  * spliced by source span, never re-quoted. */
 export function buildClaudeResumeLaunchCommand(
   baseCommand: string,
-  resumeArgs: readonly string[],
-  shell: AgentStartupShell
+  resumeArgs: readonly string[]
 ): string {
-  const quotedResume = resumeArgs.map((arg) => quoteStartupArg(arg, shell)).join(' ')
+  const quotedResume = resumeArgs.map((arg) => quoteStartupArg(arg)).join(' ')
   if (!quotedResume) {
     return baseCommand
   }
   const appended = `${baseCommand} ${quotedResume}`
-  const tokenized = tokenizeStartupCommand(baseCommand, shell)
+  const tokenized = tokenizeStartupCommand(baseCommand)
   if (!tokenized.ok) {
     return appended
   }
   const { tokens, spans } = tokenized
-  const claudeIndex = findClaudeExecutableIndex(tokens, shell)
+  const claudeIndex = findClaudeExecutableIndex(tokens)
   if (claudeIndex === -1) {
     return appended
   }
   // Why: any token the tokenizer cannot model for this shell — an operator,
-  // comment, expansion, or cmd single-quoted region — means the splice could
-  // cut live syntax or misread a literal as a selector. The whole base must
-  // be modelable, including the executable itself; only PowerShell's leading
-  // call operator is a known-safe divergent token.
+  // comment or expansion — means the splice could cut live syntax or misread a
+  // literal as a selector. The whole base must be modelable, including the
+  // executable itself.
   for (let i = 0; i <= tokens.length; i += 1) {
     const gapStart = i === 0 ? 0 : spans[i - 1].end
     const gapEnd = i === tokens.length ? baseCommand.length : spans[i].start
@@ -127,18 +112,8 @@ export function buildClaudeResumeLaunchCommand(
     if (i === tokens.length) {
       break
     }
-    // Why: a bare `--%` makes PowerShell pass the rest of the line to the
-    // child literally, so appended quoting would arrive as literal bytes. A
-    // quoted `--%` can also stop parsing, but only before a parameter token,
-    // where the base is already mangled with or without the guard.
-    if (shell === 'powershell' && baseCommand.slice(spans[i].start, spans[i].end) === '--%') {
-      return appended
-    }
     if (spans[i].divergesFromShell) {
-      const isCallOperator = shell === 'powershell' && i === 0 && tokens[i] === '&'
-      if (!isCallOperator) {
-        return appended
-      }
+      return appended
     }
   }
   const cuts: { start: number; end: number }[] = []

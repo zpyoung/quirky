@@ -46,7 +46,7 @@ vi.mock('@/store', () => ({
 vi.mock('@/runtime/runtime-file-import-client', () => ({
   importExternalPathsToRuntime: mocks.importPaths
 }))
-vi.mock('@/lib/new-workspace', () => ({ CLIENT_PLATFORM: 'win32' }))
+vi.mock('@/lib/new-workspace', () => ({ CLIENT_PLATFORM: 'darwin' }))
 vi.mock('sonner', () => ({
   toast: { error: mocks.toastError, loading: vi.fn(), dismiss: vi.fn(), message: vi.fn() }
 }))
@@ -437,26 +437,6 @@ describe('terminal element file drops', () => {
       expectedExecutionHostId: 'ssh:target',
       expectedSshTargetId: 'target',
       expectedSshConnectionGeneration: 4
-    })
-    expect(fixture.sends[0]).toHaveBeenCalledExactlyOnceWith('/host/file.txt ', 'driving')
-  })
-  it('uses the existing WSL resolver for a local distro', async () => {
-    mocks.state.worktreesByRepo = {
-      repo: [
-        {
-          id: 'wt-1',
-          repoId: 'repo',
-          path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo',
-          hostId: 'local'
-        }
-      ]
-    }
-    const fixture = mountSurface()
-    drop(fixture.body)
-    await settle()
-    expect(mocks.resolvePaths).toHaveBeenCalledExactlyOnceWith({
-      paths: ['/client/file.txt'],
-      worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo'
     })
     expect(fixture.sends[0]).toHaveBeenCalledExactlyOnceWith('/host/file.txt ', 'driving')
   })

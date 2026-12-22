@@ -3,7 +3,7 @@
 // See design-ssh-support.md § JSON-RPC Protocol Specification.
 
 import { HEADER_LENGTH, MAX_MESSAGE_SIZE } from '../../../shared/relay-frame-decoder'
-import type { RemoteBundlePlatform } from '../../../shared/remote-bundle-artifacts'
+import type { RemoteHostPlatformId } from '../ssh-remote-platform'
 const RELAY_VERSION = '0.1.0'
 export const RELAY_SENTINEL = `QUIRKY-RELAY v${RELAY_VERSION} READY\n`
 export const RELAY_REMOTE_DIR = '.quirky-remote'
@@ -109,7 +109,7 @@ export function parseJsonRpcMessage(payload: Buffer): JsonRpcMessage {
 
 // ── Supported platforms ─────────────────────────────────────────────
 
-export function parseUnameToRelayPlatform(os: string, arch: string): RemoteBundlePlatform | null {
+export function parseUnameToRelayPlatform(os: string, arch: string): RemoteHostPlatformId | null {
   const normalizedOs = os.toLowerCase().trim()
   const normalizedArch = arch.toLowerCase().trim()
   const arm64 = normalizedArch === 'aarch64' || normalizedArch === 'arm64'
@@ -125,14 +125,6 @@ export function parseUnameToRelayPlatform(os: string, arch: string): RemoteBundl
 
   if (normalizedOs === 'linux') {
     return arm64 ? 'linux-arm64' : 'linux-x64'
-  }
-  if (
-    normalizedOs === 'windows' ||
-    normalizedOs === 'win32' ||
-    normalizedOs.startsWith('mingw') ||
-    normalizedOs.startsWith('msys')
-  ) {
-    return arm64 ? 'win32-arm64' : 'win32-x64'
   }
   return null
 }

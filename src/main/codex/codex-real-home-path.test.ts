@@ -50,39 +50,33 @@ describe('hasCustomCodexHomeOverride', () => {
     ).toBe(true)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'detects a pane-local shell startup override from its launch HOME',
-    () => {
-      const paneHome = mkdtempSync(join(tmpdir(), 'quirky-codex-pane-home-'))
-      temporaryHomes.push(paneHome)
-      writeFileSync(join(paneHome, '.zshrc'), 'export CODEX_HOME="$HOME/custom-codex-home"\n')
+  it('detects a pane-local shell startup override from its launch HOME', () => {
+    const paneHome = mkdtempSync(join(tmpdir(), 'quirky-codex-pane-home-'))
+    temporaryHomes.push(paneHome)
+    writeFileSync(join(paneHome, '.zshrc'), 'export CODEX_HOME="$HOME/custom-codex-home"\n')
 
-      expect(hasCustomCodexHomeOverrideForLaunch({ HOME: paneHome, SHELL: '/bin/zsh' })).toBe(true)
-    }
-  )
+    expect(hasCustomCodexHomeOverrideForLaunch({ HOME: paneHome, SHELL: '/bin/zsh' })).toBe(true)
+  })
 
   // Why: a fish user who exports XDG_CONFIG_HOME from config.fish never passes it to
   // a Dock-launched Quirky, so the launch env is the only place it appears. Reading the
   // main process env instead scans ~/.config and misses the override entirely.
-  it.skipIf(process.platform === 'win32')(
-    'resolves a fish override under the launch env XDG_CONFIG_HOME, not the process one',
-    () => {
-      const paneHome = mkdtempSync(join(tmpdir(), 'quirky-codex-fish-home-'))
-      temporaryHomes.push(paneHome)
-      const configHome = join(paneHome, 'xdg')
-      mkdirSync(join(configHome, 'fish'), { recursive: true })
-      writeFileSync(
-        join(configHome, 'fish', 'config.fish'),
-        'set -gx CODEX_HOME "$HOME/custom-codex-home"\n'
-      )
-      delete process.env.XDG_CONFIG_HOME
+  it('resolves a fish override under the launch env XDG_CONFIG_HOME, not the process one', () => {
+    const paneHome = mkdtempSync(join(tmpdir(), 'quirky-codex-fish-home-'))
+    temporaryHomes.push(paneHome)
+    const configHome = join(paneHome, 'xdg')
+    mkdirSync(join(configHome, 'fish'), { recursive: true })
+    writeFileSync(
+      join(configHome, 'fish', 'config.fish'),
+      'set -gx CODEX_HOME "$HOME/custom-codex-home"\n'
+    )
+    delete process.env.XDG_CONFIG_HOME
 
-      const launchEnv = {
-        HOME: paneHome,
-        SHELL: '/opt/homebrew/bin/fish',
-        XDG_CONFIG_HOME: configHome
-      }
-      expect(hasCustomCodexHomeOverrideForLaunch(launchEnv)).toBe(true)
+    const launchEnv = {
+      HOME: paneHome,
+      SHELL: '/opt/homebrew/bin/fish',
+      XDG_CONFIG_HOME: configHome
     }
-  )
+    expect(hasCustomCodexHomeOverrideForLaunch(launchEnv)).toBe(true)
+  })
 })

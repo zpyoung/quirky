@@ -73,22 +73,19 @@ describe('Hermes remote installer through a local filesystem adapter (no SSH)', 
     }
   )
 
-  it.skipIf(process.platform === 'win32').each([0o600, 0o640])(
-    'preserves mode %i despite umask',
-    async (mode) => {
-      writeFileSync(configPath, 'model: fixture\n')
-      chmodSync(configPath, mode)
-      const previous = process.umask(0o077)
-      try {
-        expect(
-          (await service.installRemote(createManagedHookLocalFilesystem(), directory)).state
-        ).toBe('installed')
-      } finally {
-        process.umask(previous)
-      }
-      expect(statSync(configPath).mode & 0o777).toBe(mode)
+  it.skipIf(false).each([0o600, 0o640])('preserves mode %i despite umask', async (mode) => {
+    writeFileSync(configPath, 'model: fixture\n')
+    chmodSync(configPath, mode)
+    const previous = process.umask(0o077)
+    try {
+      expect(
+        (await service.installRemote(createManagedHookLocalFilesystem(), directory)).state
+      ).toBe('installed')
+    } finally {
+      process.umask(previous)
     }
-  )
+    expect(statSync(configPath).mode & 0o777).toBe(mode)
+  })
 
   it.each(['plugins: [', 'plugins: unexpected\n', 'plugins:\n  enabled: [123]\n'])(
     'refuses unsafe YAML before writing plugin files (%s)',

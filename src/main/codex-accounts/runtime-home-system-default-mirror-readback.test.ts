@@ -410,10 +410,6 @@ describe('CodexRuntimeHomeService', () => {
   })
 
   it('writes auth.json with restrictive permissions', async () => {
-    if (process.platform === 'win32') {
-      return
-    }
-
     const runtimeAuthPath = getRuntimeCodexAuthPath()
     writeFileSync(getSystemCodexAuthPath(), '{"account":"system"}\n', 'utf-8')
     const store = createStore(createSettings())
@@ -426,10 +422,6 @@ describe('CodexRuntimeHomeService', () => {
   })
 
   it('tightens auth.json permissions when unchanged content is already present', async () => {
-    if (process.platform === 'win32') {
-      return
-    }
-
     const runtimeAuthPath = getRuntimeCodexAuthPath()
     writeFileSync(getSystemCodexAuthPath(), '{"account":"system"}\n', 'utf-8')
     const store = createStore(createSettings())

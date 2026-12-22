@@ -3,18 +3,13 @@ import { QuirkyRuntimeWithRegisterPty } from '../lifecycle/pty-registration'
 export abstract class QuirkyRuntimeWithPreparePtyExecutionContext extends QuirkyRuntimeWithRegisterPty {
   protected abstract disposeHeadlessTerminal(ptyId: string): void
 
-  protected abstract replaceHeadlessTerminalAfterExecutionContextChange(ptyId: string): void
-
   preparePtyExecutionContext(
     ptyId: string,
-    wslDistro: string | null,
     options: { resetIncarnation?: boolean; preserveExisting?: boolean } = {}
   ): boolean {
-    const pty = this.ptysById.get(ptyId)
-    const hadExistingContext = this.wslDistroByPtyId.has(ptyId) || pty !== undefined
+    const hadExistingContext = this.ptysById.has(ptyId)
     if (options.preserveExisting && hadExistingContext) {
-      // Why: attach-time settings are only a fallback; a live PTY's recorded
-      // execution namespace remains authoritative until its provider replies.
+      // Why: attach-time settings are only a fallback for a live PTY.
       return false
     }
 
@@ -25,25 +20,9 @@ export abstract class QuirkyRuntimeWithPreparePtyExecutionContext extends Quirky
       this.osc7ScanTailByPtyId.delete(ptyId)
       this.terminalCwdByPtyId.delete(ptyId)
       this.terminalFileUriHostnameByPtyId.delete(ptyId)
-      this.wslDistroByPtyId.delete(ptyId)
     }
 
-    const previous = this.wslDistroByPtyId.get(ptyId) ?? null
-    if (wslDistro) {
-      this.wslDistroByPtyId.set(ptyId, wslDistro)
-    } else {
-      this.wslDistroByPtyId.delete(ptyId)
-    }
-    if (pty) {
-      pty.wslDistro = wslDistro
-    }
-    if (!options.resetIncarnation && previous !== wslDistro && this.headlessTerminals.has(ptyId)) {
-      // Why: bytes parsed with two distro namespaces would leave an internally
-      // inconsistent CWD; rebuild from the provider's authoritative snapshot.
-      this.terminalCwdByPtyId.delete(ptyId)
-      this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId)
-    }
-    return options.resetIncarnation === true || !hadExistingContext || previous !== wslDistro
+    return options.resetIncarnation === true || !hadExistingContext
   }
 
   /** Record the spawn launch command so the per-PTY Command Code detector can

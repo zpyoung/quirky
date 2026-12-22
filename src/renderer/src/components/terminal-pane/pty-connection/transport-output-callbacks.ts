@@ -3,17 +3,13 @@ import type { SpawnDeferralReason } from '../../../../../shared/host-spawn-admis
 import { createTerminalStartupTiming } from '../terminal-startup-timing'
 import type { PtyReplayDataMeta, PtyTransportRecoveryState } from '../pty-transport-types'
 import type { PtyDataMeta } from '../pty-dispatcher'
-import type { PtyPaneStartup } from '../pty-connection-types'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /** Per-generation transport output callbacks and the hidden-output restore state they reset. */
 export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySession): void {
   const ownerErrors = new Set<string>()
-  session.captureTransportOutputCallbacks = (
-    onError: (message: string) => void,
-    startup: PtyPaneStartup
-  ) => {
+  session.captureTransportOutputCallbacks = (onError: (message: string) => void) => {
     // Why: a new stream generation cannot inherit an old replay's pending
     // destination-grid fit or keep its live-data waiter open.
     session.pendingHiddenSnapshotFit?.cancel()
@@ -24,8 +20,6 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
     // A rebind can reuse an id without continuing the renderer's previous byte stream.
     session.streamPosition.reset()
     session.skippedQueryCarry = null
-    const processExitState = session.createProcessExitState(startup)
-    session.currentProcessExitState = processExitState
     const isCurrent = (): boolean =>
       !session.disposed &&
       generation === session.transportStreamGeneration &&
@@ -72,7 +66,6 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
             if (data.length > 0) {
               session.startupTiming?.mark('liveData')
             }
-            processExitState.detector.observe(data)
             session.dataCallback(data, meta, generation)
           }
         },

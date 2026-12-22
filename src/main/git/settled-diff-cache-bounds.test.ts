@@ -108,8 +108,8 @@ describe('SettledDiffCache bounds', () => {
   })
 })
 
-// Why (#15036 review): the margin compares this host's clock to mtimes the WSL guest
-// wrote. A guest running ahead refuses every store for as long as the skew lasts, and
+// Why (#15036 review): the margin compares this host's clock to mtimes a network share
+// wrote. A file server running ahead refuses every store for as long as the skew lasts, and
 // without its own counter that is indistinguishable from a repo nobody has touched.
 describe('settled diff cache clock skew', () => {
   const result: GitDiffResult = diffOfSize(10)

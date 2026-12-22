@@ -135,34 +135,18 @@ export class SessionParseCacheDatabase {
     }, undefined)
   }
 
-  /** Oldest first, so repeated calls work through every stale row outside `excludeGlob`. */
-  pathsSeenBefore(cutoff: number, limit: number, excludeGlob: string): string[] {
+  /** Oldest first, so repeated calls work through every stale row. */
+  pathsSeenBefore(cutoff: number, limit: number): string[] {
     return this.run(
       (db) =>
         db
           .prepare(
             `SELECT path FROM (SELECT path, seen_at FROM rows UNION ALL SELECT path, seen_at FROM scope_cwds)
-             WHERE seen_at < ? AND path NOT GLOB ? GROUP BY path ORDER BY MIN(seen_at) LIMIT ?`
+             WHERE seen_at < ? GROUP BY path ORDER BY MIN(seen_at) LIMIT ?`
           )
-          .all(cutoff, excludeGlob, limit)
+          .all(cutoff, limit)
           .flatMap((row) => (typeof row.path === 'string' ? [row.path] : [])),
       []
-    )
-  }
-
-  /** True when any row was deleted. */
-  deleteSeenBefore(cutoff: number, glob: string): boolean {
-    return this.run(
-      (db) =>
-        ['rows', 'scope_cwds']
-          .map((table) =>
-            Number(
-              db.prepare(`DELETE FROM ${table} WHERE seen_at < ? AND path GLOB ?`).run(cutoff, glob)
-                .changes
-            )
-          )
-          .some((changes) => changes > 0),
-      false
     )
   }
 

@@ -62,8 +62,6 @@ export class CodexManagedHomePath {
   private pathsEqual(left: string, right: string): boolean {
     const resolvedLeft = resolve(left)
     const resolvedRight = resolve(right)
-    return process.platform === 'win32'
-      ? resolvedLeft.toLowerCase() === resolvedRight.toLowerCase()
-      : resolvedLeft === resolvedRight
+    return resolvedLeft === resolvedRight
   }
 }

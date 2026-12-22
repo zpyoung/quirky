@@ -75,6 +75,7 @@ export type ProviderTimelineSettlementEnding = {
   end: ProviderTimelineTurnEnd
   /** When the session's end was seen, which is when its live subagents lost contact. */
   lostAt?: number
+  requestsStayOpen?: true
 }
 
 /** The settled rows of `scope`, then each ended turn's row while the journal holds it running. */
@@ -94,10 +95,12 @@ export function providerTimelineSettlement(
         ? runningCallEnd(turnScope, (turnItemId) => journal.itemBody(turnItemId), ending.end.state)
         : null
     // Background tasks and subagents outlive turns; only the session's end leaves them past seeing.
-    const settled = !covered
-      ? null
-      : (terminalAgentJournalBody(body, end) ??
-        (scope === 'session' ? lostLiveWorkJournalBody(body, ending?.lostAt) : null))
+    const waits = ending?.requestsStayOpen && (body.kind === 'approval' || body.kind === 'question')
+    const settled =
+      !covered || waits
+        ? null
+        : (terminalAgentJournalBody(body, end) ??
+          (scope === 'session' ? lostLiveWorkJournalBody(body, ending?.lostAt) : null))
     const identity = settled ? parseAgentJournalItemKey(itemId) : null
     if (settled && identity) {
       // No linkage: a revision keeps the row's own producer.

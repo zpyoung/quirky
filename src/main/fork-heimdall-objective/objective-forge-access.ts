@@ -1,6 +1,5 @@
 import type { HostedReviewProvider } from '../../shared/hosted-review'
 import type { HostedReviewCreationProvider } from '../../shared/hosted-review-creation-providers'
-import { localGitOptionsForTarget } from '../runtime/runtime-git-command-target'
 import {
   detectHostedReviewProvider,
   getForgeProviderForRepository,
@@ -27,11 +26,9 @@ export type ObjectiveForgeAccess = {
 export function objectiveForgeContext(
   target: ObjectiveWorkspaceTarget
 ): ForgeProviderRepositoryContext {
-  const localGitOptions = target.gitTarget ? localGitOptionsForTarget(target.gitTarget) : undefined
   return {
     repoPath: target.workspacePath,
-    executionHostId: target.executionHostId,
-    ...(localGitOptions ? { localGitExecOptions: localGitOptions } : {})
+    executionHostId: target.executionHostId
   }
 }
 

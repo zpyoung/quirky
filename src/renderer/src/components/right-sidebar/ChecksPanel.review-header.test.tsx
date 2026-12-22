@@ -104,14 +104,14 @@ describe('ChecksPanelReviewHeader', () => {
       '⇧⌘+click to open in Quirky'
     )
 
-    vi.stubGlobal('navigator', { userAgent: 'Windows' })
+    vi.stubGlobal('navigator', { userAgent: 'Linux' })
     expect(renderHeader({ modifierHintDestination: 'quirky' })).toContain(
       'Shift+Ctrl+click to open in Quirky'
     )
   })
 
   it('shows the Ctrl system-browser hint off macOS', () => {
-    vi.stubGlobal('navigator', { userAgent: 'Windows' })
+    vi.stubGlobal('navigator', { userAgent: 'Linux' })
 
     const markup = renderHeader()
 

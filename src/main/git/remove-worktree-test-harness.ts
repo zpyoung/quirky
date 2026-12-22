@@ -90,7 +90,6 @@ export function resetWorktreeRemovalState(): void {
 export type WorktreeGitMocks = {
   gitExecFileAsyncMock: Mock
   gitExecFileSyncMock: Mock
-  translateWslOutputPathsMock: Mock
   statMock: Mock
   resolveGitDirMock: Mock
   /** Omit to leave the sparse-config reader untouched (suites that never read it). */
@@ -100,8 +99,6 @@ export type WorktreeGitMocks = {
 export function resetWorktreeGitMocks(mocks: WorktreeGitMocks): void {
   mocks.gitExecFileAsyncMock.mockReset()
   mocks.gitExecFileSyncMock.mockReset()
-  mocks.translateWslOutputPathsMock.mockReset()
-  mocks.translateWslOutputPathsMock.mockImplementation((output: string) => output)
   mocks.statMock.mockReset()
   // Default: no worktree has a sparse-checkout config file. Tests that need
   // sparse detection override this.

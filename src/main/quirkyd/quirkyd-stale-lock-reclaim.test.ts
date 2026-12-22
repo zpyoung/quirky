@@ -85,7 +85,7 @@ function writeLock(root: string, record: QuirkydLockRecord): string {
 }
 
 // POSIX ownership, modes and Unix sockets; the command only ever applies to Linux hosts.
-describe.skipIf(process.platform === 'win32')('reclaimStaleQuirkydInstanceLock (#32177)', () => {
+describe.skipIf(false)('reclaimStaleQuirkydInstanceLock (#32177)', () => {
   it('clears a lock from an earlier boot on this host once every check passes and --yes', async () => {
     const root = makeRoot()
     const lockPath = writeLock(root, holderRecord())

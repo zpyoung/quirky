@@ -81,22 +81,16 @@ describe('Markdown listing with bundled ripgrep', () => {
 
   it('does not follow directory links or file links', async () => {
     await put('docs/original.md')
-    await symlink(
-      join(root, 'docs'),
-      join(root, 'linked-docs'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
-    // File symlinks require privileges that Windows test runners may not have.
-    if (process.platform !== 'win32') {
-      await symlink(join(root, 'docs/original.md'), join(root, 'linked.md'))
-      await symlink(join(root, 'missing.md'), join(root, 'broken.md'))
-    }
+    await symlink(join(root, 'docs'), join(root, 'linked-docs'), 'dir')
+
+    await symlink(join(root, 'docs/original.md'), join(root, 'linked.md'))
+    await symlink(join(root, 'missing.md'), join(root, 'broken.md'))
     expect((await listMarkdownDocuments(root)).map((document) => document.relativePath)).toEqual([
       'docs/original.md'
     ])
   })
 
-  it.skipIf(process.platform === 'win32')('preserves line breaks in filenames', async () => {
+  it('preserves line breaks in filenames', async () => {
     const names = ['line\nbreak.md', 'carriage\rreturn.MDX', 'nested\nfolder/文書.md']
     for (const name of names) {
       await put(name)
@@ -110,7 +104,7 @@ describe('Markdown listing with bundled ripgrep', () => {
     await expect(listMarkdownDocuments(root)).resolves.toEqual([])
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'returns readable Markdown when ignored database directories deny access',
     async () => {
       await put('README.md')
@@ -129,18 +123,15 @@ describe('Markdown listing with bundled ripgrep', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'still rejects an unreadable root',
-    async () => {
-      await put('README.md')
-      await chmod(root, 0o000)
-      try {
-        await expect(listMarkdownDocuments(root)).rejects.toThrow()
-      } finally {
-        await chmod(root, 0o700)
-      }
+  it.skipIf(process.getuid?.() === 0)('still rejects an unreadable root', async () => {
+    await put('README.md')
+    await chmod(root, 0o000)
+    try {
+      await expect(listMarkdownDocuments(root)).rejects.toThrow()
+    } finally {
+      await chmod(root, 0o700)
     }
-  )
+  })
 
   it('rejects a missing root rather than treating it as an empty folder', async () => {
     await expect(listMarkdownDocuments(join(root, 'missing'))).rejects.toThrow()

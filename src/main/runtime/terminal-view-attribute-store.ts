@@ -28,7 +28,7 @@ let pairedViewerColors: TerminalOscColorQueryReplyColors | null = null
 let seedColors: TerminalOscColorQueryReplyColors | null = null
 let viewerColorsListener: ((colors: TerminalOscColorQueryReplyColors) => void) | null = null
 
-// Why appliers (pattern of registerConptyDa1OverrideInstaller): each push
+// Why appliers : each push
 // must also reach already-live emulators — cursor options under the replay
 // guard, plus the per-PTY override reset a theme apply implies.
 type TerminalViewAttributesApplier = (attributes: TerminalViewAttributes) => void

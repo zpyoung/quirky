@@ -1,6 +1,6 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { filterAiVaultSessions } from '../../shared/ai-vault-session-filters'
 import { AI_VAULT_AGENTS } from '../../shared/ai-vault-types'
@@ -18,51 +18,6 @@ afterEach(async () => {
 })
 
 describe('Antigravity AI Vault discovery', () => {
-  it('discovers canonical transcripts from WSL homes without indexing sibling artifacts', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'quirky-antigravity-wsl-'))
-    tempRoots.push(root)
-    const roots = isolatedScanRoots(root)
-    const wslHome = join(root, 'wsl-home')
-    const sessionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
-    const transcriptPath = await writeAntigravityTranscript(
-      join(wslHome, '.gemini', 'antigravity-cli', 'brain'),
-      sessionId,
-      [
-        {
-          source: 'USER_EXPLICIT',
-          type: 'USER_INPUT',
-          created_at: '2026-07-15T11:39:10Z',
-          content: '<USER_REQUEST>Index the WSL conversation</USER_REQUEST>'
-        }
-      ]
-    )
-    await writeFile(join(dirname(transcriptPath), 'transcript_full.jsonl'), 'duplicate')
-    await writeAntigravityHistory(join(wslHome, '.gemini', 'antigravity-cli', 'brain'), [
-      {
-        display: 'Index the WSL conversation',
-        timestamp: Date.parse('2026-07-15T11:39:10.100Z') / 1000,
-        workspace: '/home/ada/project'
-      }
-    ])
-
-    const result = await scanAiVaultSessions({
-      ...roots,
-      wslHomeDirs: [wslHome],
-      platform: 'linux'
-    })
-
-    expect(result.issues).toEqual([])
-    expect(result.sessions).toHaveLength(1)
-    expect(result.sessions[0]).toMatchObject({
-      agent: 'antigravity',
-      sessionId,
-      title: 'Index the WSL conversation',
-      cwd: '/home/ada/project',
-      resumeCommand: `agy --conversation '${sessionId}'`,
-      filePath: transcriptPath
-    })
-  })
-
   it('uses a unique history match in the default workspace view', async () => {
     const root = await mkdtemp(join(tmpdir(), 'quirky-antigravity-workspace-'))
     tempRoots.push(root)

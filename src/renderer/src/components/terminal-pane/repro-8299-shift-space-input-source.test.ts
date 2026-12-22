@@ -64,27 +64,21 @@ describe('issue #8299 Shift+Space input-source switch regression', () => {
       true,
       'false',
       0,
-      false,
       overrides
     )
     expect(action).toEqual({ type: 'switchInputSource' })
     expect(action).not.toMatchObject({ type: 'sendInput' })
   })
 
-  it('leaves unbound Shift+Space as non-action on macOS/Linux/Windows', () => {
+  it('leaves unbound Shift+Space as non-action on macOS/Linux', () => {
     // Why: native-only behavior is opt-in; non-IME users keep ordinary Space input.
-    for (const [isMac, isWindows] of [
-      [true, false],
-      [false, false],
-      [false, true]
-    ] as const) {
+    for (const isMac of [true, false]) {
       expect(
         resolveTerminalShortcutAction(
           shortcutEvent({ key: ' ', code: 'Space', shiftKey: true }),
           isMac,
           'false',
-          0,
-          isWindows
+          0
         )
       ).toBeNull()
     }
@@ -98,7 +92,6 @@ describe('issue #8299 Shift+Space input-source switch regression', () => {
         true,
         'false',
         0,
-        false,
         overrides
       )
     ).toEqual({ type: 'switchInputSource' })
@@ -112,7 +105,6 @@ describe('issue #8299 Shift+Space input-source switch regression', () => {
         false,
         'false',
         0,
-        false,
         overrides
       )
     ).toEqual({ type: 'switchInputSource' })

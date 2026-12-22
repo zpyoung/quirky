@@ -4,7 +4,7 @@ import { resolveRepoWorktreeLaunchPlatform } from './execution-host-facts'
 
 vi.mock('./new-workspace', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  CLIENT_PLATFORM: 'win32'
+  CLIENT_PLATFORM: 'darwin'
 }))
 
 type State = Parameters<typeof resolveRepoWorktreeLaunchPlatform>[0]
@@ -49,21 +49,15 @@ function state(): State {
 
 const serverRepo = { path: '/srv/repo', executionHostId: 'runtime:linux-box' }
 
-describe('resolveRepoWorktreeLaunchPlatform from a Windows client', () => {
+describe('resolveRepoWorktreeLaunchPlatform from a macOS client', () => {
   it("reads a server project's worktree as the server's OS (#27971)", () => {
-    expect(
-      resolveRepoWorktreeLaunchPlatform(state(), serverRepo, { id: 'wt', path: '/srv/wt' })
-    ).toBe('linux')
+    expect(resolveRepoWorktreeLaunchPlatform(state(), serverRepo, { id: 'wt' })).toBe('linux')
   })
 
   it("lets a worktree's own host outrank its repo's", () => {
     expect(
-      resolveRepoWorktreeLaunchPlatform(state(), serverRepo, {
-        id: 'wt',
-        path: 'C:\\wt',
-        hostId: 'local'
-      })
-    ).toBe('win32')
+      resolveRepoWorktreeLaunchPlatform(state(), serverRepo, { id: 'wt', hostId: 'local' })
+    ).toBe('darwin')
   })
 
   it("reads a server-projected SSH worktree through that server's connection", () => {
@@ -96,7 +90,6 @@ describe('resolveRepoWorktreeLaunchPlatform from a Windows client', () => {
     expect(
       resolveRepoWorktreeLaunchPlatform(nested, serverRepo, {
         id: 'wt',
-        path: '/home/a/wt',
         hostId: 'ssh:box',
         runtimeOwnerEnvironmentId: 'linux-box'
       })
@@ -105,8 +98,6 @@ describe('resolveRepoWorktreeLaunchPlatform from a Windows client', () => {
 
   it('is undefined when the server has not reported its OS', () => {
     const withheld = { ...state(), runtimeStatusByEnvironmentId: new Map() }
-    expect(
-      resolveRepoWorktreeLaunchPlatform(withheld, serverRepo, { id: 'wt', path: '/srv/wt' })
-    ).toBeUndefined()
+    expect(resolveRepoWorktreeLaunchPlatform(withheld, serverRepo, { id: 'wt' })).toBeUndefined()
   })
 })

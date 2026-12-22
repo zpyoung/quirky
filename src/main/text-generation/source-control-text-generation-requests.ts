@@ -24,7 +24,6 @@ import { formatLinkedIssueTemplateValue } from '../../shared/source-control-ai-a
 import { renderSourceControlActionCommandTemplate } from '../../shared/source-control-ai-actions'
 import { captureAgentGenerationFailureOutput } from './agent-failure-output'
 import { runGenerationRequest } from './agent-generation-request'
-export { commandBackslashMode } from './agent-generation-request'
 import type {
   CommitMessageGenerationTarget,
   GenerateBranchNameResult,

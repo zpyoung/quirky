@@ -4,7 +4,6 @@ import { getRepoExecutionHostId } from '../../shared/execution-host'
 import type { TaskSourceContext } from '../../shared/task-source-context'
 import type { Store } from '../persistence'
 import type { LocalGitExecOptions } from '../gitlab/gitlab-project-ref-resolution'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 
 export type GitLabRepoSelectorArgs = {
@@ -62,17 +61,10 @@ export function repoConnectionId(repo: Repo): string | null {
   return repo.connectionId ?? null
 }
 
-export function localGitOptionArgs(store: Store, repo: Repo): [] | [LocalGitExecOptions] {
-  const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  return localGitOptions.wslDistro ? [{ wslDistro: localGitOptions.wslDistro }] : []
+export function localGitOptionArgs(): [] | [LocalGitExecOptions] {
+  return []
 }
 
-export function hostedReviewOptionArgs(
-  store: Store,
-  repo: Repo
-): [] | [HostedReviewExecutionOptions] {
-  const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  return localGitOptions.wslDistro
-    ? [{ localGitExecOptions: { wslDistro: localGitOptions.wslDistro } }]
-    : []
+export function hostedReviewOptionArgs(): [] | [HostedReviewExecutionOptions] {
+  return []
 }

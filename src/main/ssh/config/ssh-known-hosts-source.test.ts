@@ -36,10 +36,8 @@ async function createRoot(): Promise<string> {
   return root
 }
 
-/** os.homedir() reads HOME on POSIX and USERPROFILE on Windows. */
 function pretendHomeIs(path: string): void {
   process.env.HOME = path
-  process.env.USERPROFILE = path
 }
 
 function resolvedConfig(overrides: Partial<SshResolvedConfig> = {}): SshResolvedConfig {
@@ -256,22 +254,19 @@ describe('the union of known_hosts entries', () => {
     expect(verdict(entries, 'alpha.example', ED_A)).toBe('match')
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'skips an unreadable file and keeps the rest',
-    async () => {
-      const root = await createRoot()
-      const unreadable = join(root, 'unreadable')
-      const present = join(root, 'known_hosts')
-      await writeFile(unreadable, hostLine('secret.example', ED_B))
-      await chmod(unreadable, 0o000)
-      await writeFile(present, hostLine('alpha.example', ED_A))
+  it.skipIf(process.getuid?.() === 0)('skips an unreadable file and keeps the rest', async () => {
+    const root = await createRoot()
+    const unreadable = join(root, 'unreadable')
+    const present = join(root, 'known_hosts')
+    await writeFile(unreadable, hostLine('secret.example', ED_B))
+    await chmod(unreadable, 0o000)
+    await writeFile(present, hostLine('alpha.example', ED_A))
 
-      const entries = await loadKnownHostsEntries([unreadable, present])
+    const entries = await loadKnownHostsEntries([unreadable, present])
 
-      expect(verdict(entries, 'alpha.example', ED_A)).toBe('match')
-      expect(verdict(entries, 'secret.example', ED_B)).toBe('unknown')
-    }
-  )
+    expect(verdict(entries, 'alpha.example', ED_A)).toBe('match')
+    expect(verdict(entries, 'secret.example', ED_B)).toBe('unknown')
+  })
 
   it('returns nothing when no file can be read', async () => {
     const root = await createRoot()
@@ -298,20 +293,17 @@ describe('loadKnownHostsEvidence', () => {
     expect(evidence.entries).toEqual([])
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'counts a file that exists but will not open',
-    async () => {
-      const root = await createRoot()
-      const unreadable = join(root, 'known_hosts')
-      await writeFile(unreadable, hostLine('secret.example', ED_B))
-      await chmod(unreadable, 0o000)
+  it.skipIf(process.getuid?.() === 0)('counts a file that exists but will not open', async () => {
+    const root = await createRoot()
+    const unreadable = join(root, 'known_hosts')
+    await writeFile(unreadable, hostLine('secret.example', ED_B))
+    await chmod(unreadable, 0o000)
 
-      const evidence = await loadKnownHostsEvidence([unreadable])
+    const evidence = await loadKnownHostsEvidence([unreadable])
 
-      // The entry that would have said "this key changed" could be in here; we cannot tell.
-      expect(evidence.unreadableFileCount).toBe(1)
-    }
-  )
+    // The entry that would have said "this key changed" could be in here; we cannot tell.
+    expect(evidence.unreadableFileCount).toBe(1)
+  })
 
   it('counts a path that is a directory', async () => {
     const root = await createRoot()
@@ -384,7 +376,7 @@ describe('resolveKnownHostsLookupHost', () => {
 /**
  * `ssh -G` prints UserKnownHostsFile unquoted and space-separated, even when the config quoted it —
  * verified against OpenSSH 10.2p1. So one path containing a space is indistinguishable from two
- * paths, and splitting it shreds `C:\\Users\\John Doe\\.ssh\\known_hosts` into fragments that resolve
+ * paths, and splitting it shreds `/Users/John Doe/.ssh/known_hosts` into fragments that resolve
  * to nothing. Every fragment then misses with ENOENT, which reads as "absent" rather than
  * "unreadable", so the user appears to know no hosts and a CHANGED key is accepted as first contact.
  */
@@ -449,91 +441,5 @@ describe('a known_hosts path containing a space', () => {
     } as never)
 
     expect(resolved).toEqual(['/tmp/quirky-absent-known-hosts'])
-  })
-})
-
-/**
- * Verbatim from a real Windows host — `C:\Windows\System32\OpenSSH\ssh.exe -G github.com`, OpenSSH
- * for Windows. Captured rather than constructed, because the two things that bite here could not be
- * inferred from the POSIX output: the `__PROGRAMDATA__` token arrives UNEXPANDED, and separators are
- * MIXED within one path.
- *
- * Pinning it as a literal is what makes this testable off Windows at all. The parsing and the rejoin
- * are pure string work, so the only thing a Windows runner would add is the platform's `path`
- * arithmetic — which is why this covers the input shape and does not pretend to cover more.
- */
-const WINDOWS_SSH_G_OUTPUT = [
-  'hostname github.com',
-  'port 22',
-  'hashknownhosts no',
-  'stricthostkeychecking ask',
-  'globalknownhostsfile __PROGRAMDATA__\\ssh/ssh_known_hosts __PROGRAMDATA__\\ssh/ssh_known_hosts2',
-  'userknownhostsfile C:\\Users\\neil/.ssh/known_hosts C:\\Users\\neil/.ssh/known_hosts2'
-].join('\n')
-
-describe('parsing real ssh -G output from Windows OpenSSH', () => {
-  it('expands the __PROGRAMDATA__ token rather than passing it through as a path', () => {
-    // Left literal it misses with ENOENT, and an absent file is indistinguishable from "no host is
-    // known there" — so a site-managed known_hosts is silently invisible, including one holding a
-    // rotated key that should have produced a mismatch rather than a first-contact accept.
-    const previous = process.env.ProgramData
-    process.env.ProgramData = 'C:\\ProgramData'
-    try {
-      const resolved = parseSshGOutput(WINDOWS_SSH_G_OUTPUT)
-      for (const path of resolved.globalKnownHostsFiles) {
-        expect(path).not.toContain('__PROGRAMDATA__')
-        expect(path).toContain('ProgramData')
-      }
-      expect(resolved.globalKnownHostsFiles).toHaveLength(2)
-    } finally {
-      if (previous === undefined) {
-        delete process.env.ProgramData
-      } else {
-        process.env.ProgramData = previous
-      }
-    }
-  })
-
-  it('does not rewrite a path that merely BEGINS with the token characters', () => {
-    // `startsWith` alone also matches `__PROGRAMDATA__evil/x`, rewriting a file the user never named
-    // into a directory they did not choose. The token has to be the whole path or be followed by a
-    // separator. Found by probing the expansion rather than by reading it.
-    const previous = process.env.ProgramData
-    process.env.ProgramData = 'C:\\ProgramData'
-    try {
-      const resolved = parseSshGOutput('userknownhostsfile __PROGRAMDATA__evil/known_hosts')
-      expect(resolved.userKnownHostsFiles).toEqual(['__PROGRAMDATA__evil/known_hosts'])
-    } finally {
-      if (previous === undefined) {
-        delete process.env.ProgramData
-      } else {
-        process.env.ProgramData = previous
-      }
-    }
-  })
-
-  it('keeps a drive-letter path with mixed separators intact', () => {
-    // `C:\Users\neil/.ssh/known_hosts` is what it really prints. Node's fs accepts both separators
-    // on Windows, so the requirement is that nothing here rewrites or truncates it.
-    const resolved = parseSshGOutput(WINDOWS_SSH_G_OUTPUT)
-    expect(resolved.userKnownHostsFiles).toEqual([
-      'C:\\Users\\neil/.ssh/known_hosts',
-      'C:\\Users\\neil/.ssh/known_hosts2'
-    ])
-  })
-
-  it('splits a spaced Windows home into the fragments the rejoin has to put back', () => {
-    // The security-critical shape, now confirmed against the real format: a spaced home prints
-    // unquoted, so `C:\Users\John Doe/.ssh/known_hosts` arrives as two tokens. This pins what the
-    // parser hands the rejoin; rejoinSpaceSplitPaths is covered against real spaced files above.
-    const spaced = parseSshGOutput(
-      'userknownhostsfile C:\\Users\\John Doe/.ssh/known_hosts C:\\Users\\John Doe/.ssh/known_hosts2'
-    )
-    expect(spaced.userKnownHostsFiles).toEqual([
-      'C:\\Users\\John',
-      'Doe/.ssh/known_hosts',
-      'C:\\Users\\John',
-      'Doe/.ssh/known_hosts2'
-    ])
   })
 })

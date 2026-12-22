@@ -57,7 +57,7 @@ exec /bin/sh -c "$cmd"
 function writeFakeRelay(dir: string): void {
   // Stage every companion the manifest declares — relay.js gets real content
   // below — so adding one cannot silently fail the completeness probe here.
-  for (const filename of relayArtifactFilenames(false)) {
+  for (const filename of relayArtifactFilenames()) {
     if (filename !== 'relay.js') {
       const artifactPath = join(dir, filename)
       mkdirSync(dirname(artifactPath), { recursive: true })
@@ -126,7 +126,7 @@ if (process.argv.includes('--detached')) {
 }
 
 function createRelayTree(root: string, remoteHome: string): void {
-  const platforms = ['linux-x64', 'linux-arm64', 'darwin-arm64', 'win32-x64', 'win32-arm64']
+  const platforms = ['linux-x64', 'linux-arm64', 'darwin-arm64']
   for (const platform of platforms) {
     const localDir = join(root, platform)
     mkdirSync(localDir, { recursive: true })
@@ -155,9 +155,6 @@ describe('system SSH transport integration', () => {
   let oldForceSystemTransport: string | undefined
 
   beforeEach(() => {
-    if (process.platform === 'win32') {
-      return
-    }
     tempDir = mkdtempSync(join('/tmp', 'quirky-ssh-'))
     oldHome = process.env.HOME
     oldRelayPath = process.env.QUIRKY_RELAY_PATH
@@ -174,9 +171,6 @@ describe('system SSH transport integration', () => {
   })
 
   afterEach(() => {
-    if (process.platform === 'win32') {
-      return
-    }
     if (oldHome === undefined) {
       delete process.env.HOME
     } else {
@@ -200,7 +194,7 @@ describe('system SSH transport integration', () => {
     rmSync(tempDir, { recursive: true, force: true })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'connects GSSAPI-flagged targets through system ssh without the force override',
     async () => {
       delete process.env.QUIRKY_SSH_FORCE_SYSTEM_TRANSPORT
@@ -219,19 +213,14 @@ describe('system SSH transport integration', () => {
     20_000
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'uploads a directory through the system ssh stdin/stdout path',
-    async () => {
-      const source = join(tempDir, 'source')
-      const destination = join(tempDir, 'uploaded')
-      mkdirSync(source, { recursive: true })
-      writeFileSync(join(source, 'payload.txt'), 'uploaded over system ssh')
+  it.skipIf(false)('uploads a directory through the system ssh stdin/stdout path', async () => {
+    const source = join(tempDir, 'source')
+    const destination = join(tempDir, 'uploaded')
+    mkdirSync(source, { recursive: true })
+    writeFileSync(join(source, 'payload.txt'), 'uploaded over system ssh')
 
-      await uploadDirectoryViaSystemSsh(makeTarget(), source, destination)
+    await uploadDirectoryViaSystemSsh(makeTarget(), source, destination)
 
-      expect(readFileSync(join(destination, 'payload.txt'), 'utf8')).toBe(
-        'uploaded over system ssh'
-      )
-    }
-  )
+    expect(readFileSync(join(destination, 'payload.txt'), 'utf8')).toBe('uploaded over system ssh')
+  })
 })

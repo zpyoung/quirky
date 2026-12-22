@@ -85,7 +85,7 @@ export async function planOpenCodeTerminalMcp(input: {
     if (capabilities.pluginApi === 'unknown') {
       return null
     }
-    const parsed = tokenizeStartupCommand(input.command, 'posix')
+    const parsed = tokenizeStartupCommand(input.command)
     if (!parsed.ok || !parsed.spans[0] || parsed.spans[0].divergesFromShell) {
       return null
     }

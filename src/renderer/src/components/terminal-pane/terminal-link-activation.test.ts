@@ -34,8 +34,8 @@ describe('terminal link activation', () => {
     expect(isTerminalLinkDirectActivation(event({ ctrlKey: true }))).toBe(false)
   })
 
-  it('uses Ctrl-click for direct open on Windows and Linux', () => {
-    vi.stubGlobal('navigator', { userAgent: 'Windows' })
+  it('uses Ctrl-click for direct open on Linux', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Linux' })
 
     expect(isTerminalLinkActionActivation(event())).toBe(true)
     expect(isTerminalLinkDirectActivation(event({ ctrlKey: true }))).toBe(true)

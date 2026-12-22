@@ -254,38 +254,28 @@ describe('#12112 opencode startup OSC 10/11 replies on the local path', () => {
     }
   })
 
-  it('suppresses its own cooked echo on POSIX and ConPTY', () => {
-    // No xterm, no transport: the asymmetry alone, with each backend's observed
-    // cooked echo handed straight back the way its line discipline would.
+  it('suppresses its own cooked echo on POSIX', () => {
+    // No xterm, no transport: the asymmetry alone, with the observed cooked
+    // echo handed straight back the way the line discipline would.
     vi.useFakeTimers()
-    const forward = (ownerBackend: 'posix-pty' | 'windows-conpty') => {
-      const echoOf =
-        ownerBackend === 'windows-conpty'
-          ? (reply: string): string => reply.replaceAll('\x1b', '')
-          : readlineEchoOf
-      const emitted: string[] = []
-      const writes: string[] = []
-      const ingress = new PtyStartupIngress({
-        intent: { colors: QUIRKY_TERMINAL_THEME, deadlineMs: 5_000 },
-        ownerBackend,
-        write: (data) => {
-          writes.push(data)
-          ingress.accept(echoOf(data))
-        },
-        onEmission: (emission) => emitted.push(emission.data)
-      })
-      ingress.accept(OPENCODE_STARTUP_QUERY_BURST)
-      // Why: the posix write is deferred, so draining first would make this arm
-      // assert on a stream where no reply was ever sent.
-      vi.advanceTimersByTime(0)
-      ingress.drainAndClose()
-      return { visible: emitted.join(''), writes }
-    }
+    const emitted: string[] = []
+    const writes: string[] = []
+    const ingress = new PtyStartupIngress({
+      intent: { colors: QUIRKY_TERMINAL_THEME, deadlineMs: 5_000 },
+      ownerBackend: 'posix-pty',
+      write: (data) => {
+        writes.push(data)
+        ingress.accept(readlineEchoOf(data))
+      },
+      onEmission: (emission) => emitted.push(emission.data)
+    })
+    ingress.accept(OPENCODE_STARTUP_QUERY_BURST)
+    // Why: the posix write is deferred, so draining first would assert on a stream
+    // where no reply was ever sent.
+    vi.advanceTimersByTime(0)
+    ingress.drainAndClose()
 
-    for (const ownerBackend of ['windows-conpty', 'posix-pty'] as const) {
-      const { visible, writes } = forward(ownerBackend)
-      expect(writes, ownerBackend).toEqual([OSC10_REPLY, OSC11_REPLY])
-      expect(visible, ownerBackend).not.toMatch(LEAKED_COLOR_REPLY_TEXT)
-    }
+    expect(writes).toEqual([OSC10_REPLY, OSC11_REPLY])
+    expect(emitted.join('')).not.toMatch(LEAKED_COLOR_REPLY_TEXT)
   })
 })

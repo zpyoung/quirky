@@ -17,7 +17,6 @@ import type { SettingsNavigationBuildOptions } from './settings-navigation-build
 
 export function buildInterfaceSettingsSections({
   isMac,
-  isWindows,
   isWebClient,
   hostQueuesMessages,
   managedBrowserCreationEnabled,
@@ -36,7 +35,6 @@ export function buildInterfaceSettingsSections({
       icon: Palette,
       searchEntries: getAppearancePaneSearchEntries({
         showDesktopThemeImports: showDesktopOnlySettings,
-        showSystemTray: showDesktopOnlySettings && isWindows,
         showMenuBarIcon: showDesktopOnlySettings && isMac,
         showWorkspaceCardLayout
       }),

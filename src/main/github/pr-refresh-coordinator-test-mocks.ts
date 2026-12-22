@@ -1,5 +1,4 @@
 import { vi, type Mock } from 'vitest'
-import { isWslUncPath } from '../../shared/wsl-paths'
 
 export type PRRefreshCoordinatorMocks = {
   sendMock: Mock
@@ -118,10 +117,8 @@ export function resetPRRefreshCoordinatorMocks(mocks: PRRefreshCoordinatorMocks)
   repositoryRateLimitGuardMock.mockReturnValue({ blocked: false })
   spendsSharedGitHubComQuotaMock.mockReset()
   spendsSharedGitHubComQuotaMock.mockImplementation(
-    (repository: { host?: string } | null, options?: { cwd?: string; wslDistro?: string }) =>
-      (!repository?.host || repository.host.toLowerCase() === 'github.com') &&
-      !options?.wslDistro &&
-      !(options?.cwd && isWslUncPath(options.cwd))
+    (repository: { host?: string } | null) =>
+      !repository?.host || repository.host.toLowerCase() === 'github.com'
   )
   getAllWebContentsMock.mockReturnValue([
     {

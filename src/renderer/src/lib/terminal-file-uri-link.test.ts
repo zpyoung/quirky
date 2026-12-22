@@ -36,11 +36,6 @@ describe('detectTerminalFileUriLinks', () => {
     expect(link).toMatchObject({ pathText: '/Users/dev/app.ts', line: 42, column: null })
   })
 
-  it('strips the WHATWG leading slash before a Windows drive path', () => {
-    const [link] = detectTerminalFileUriLinks('file:///C:/Users/dev/report.html')
-    expect(link.pathText).toBe('C:/Users/dev/report.html')
-  })
-
   it('trims trailing sentence punctuation but keeps the extension', () => {
     const [link] = detectTerminalFileUriLinks('see file:///tmp/out.html.')
     expect(link.displayText).toBe('file:///tmp/out.html')

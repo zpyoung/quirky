@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { resolve, win32 } from 'node:path'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { spawnMock, stopMock } = vi.hoisted(() => ({ spawnMock: vi.fn(), stopMock: vi.fn() }))
@@ -79,23 +79,6 @@ describe('Markdown document ripgrep lifecycle', () => {
     child.emit('close', 1, null)
     await expect(result).resolves.toEqual([])
   })
-
-  it.each(['C:\\repo', '\\\\server\\share\\repo'])(
-    'preserves native Windows editor path identity under %s',
-    async (windowsRoot) => {
-      const result = listMarkdownDocuments(windowsRoot)
-      child.stdout.write('./docs/README.md\0')
-      child.emit('close', 0, null)
-      expect(await result).toEqual([
-        {
-          filePath: win32.join(windowsRoot, 'docs', 'README.md'),
-          relativePath: 'docs/README.md',
-          basename: 'README.md',
-          name: 'README'
-        }
-      ])
-    }
-  )
 
   it('returns readable documents when an unrelated subtree is unreadable', async () => {
     const result = listMarkdownDocuments(root)
@@ -196,34 +179,14 @@ describe('Markdown document ripgrep lifecycle', () => {
     await expect(result).rejects.toThrow('broken pipe')
   })
 
-  it('does not confuse an unreachable WSL cwd with no matching documents', async () => {
-    const result = listMarkdownDocuments(root, { wslDistro: 'Ubuntu' })
-    child.emit('close', 97, null)
-    await expect(result).rejects.toThrow('Search root is not reachable')
-  })
-
   it.each([
-    { path: root, options: { wslDistro: 'Ubuntu' }, distro: 'Ubuntu' },
+    { path: root, options: {}, distro: 'Ubuntu' },
     { path: '\\\\wsl.localhost\\Debian\\home\\repo', options: {}, distro: 'Debian' }
-  ])('selects the Linux binary for $distro', async ({ path, options, distro }) => {
+  ])('selects the Linux binary for $distro', async ({ path, options }) => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     const result = listMarkdownDocuments(path, options)
     expect(spawnMock).toHaveBeenCalledWith(expect.any(Array), {
       cwd: path,
-      wslDistro: options.wslDistro,
-      wslDistroForOutput: distro,
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
-    child.emit('close', 1, null)
-    await result
-  })
-
-  it('keeps the host binary for a Windows-drive root under a WSL runtime', async () => {
-    const result = listMarkdownDocuments('C:\\repo', { wslDistro: 'Ubuntu' })
-    expect(spawnMock).toHaveBeenCalledWith(expect.any(Array), {
-      cwd: 'C:\\repo',
-      wslDistro: undefined,
-      wslDistroForOutput: undefined,
       stdio: ['ignore', 'pipe', 'pipe']
     })
     child.emit('close', 1, null)
@@ -258,26 +221,3 @@ it('cancels the filtered producer and permits a fresh request', async () => {
   expect(child.kill).toHaveBeenCalledWith('SIGKILL')
   expect(child.stdout.listenerCount('data')).toBe(0)
 })
-
-it.each(['abort', 'timeout', 'capacity'] as const)(
-  'uses the bundled WSL process-tree stop for Markdown %s',
-  async (reason) => {
-    vi.useFakeTimers()
-    const controller = new AbortController()
-    const result = listMarkdownDocuments(root, {
-      wslDistro: 'Ubuntu',
-      signal: controller.signal
-    })
-    const rejected = expect(result).rejects.toThrow()
-    if (reason === 'abort') {
-      controller.abort(new Error('editor closed'))
-    } else if (reason === 'timeout') {
-      await vi.advanceTimersByTimeAsync(15_000)
-    } else {
-      child.stdout.write(`./${'a'.repeat(65_537)}`)
-    }
-    await rejected
-    expect(stopMock).toHaveBeenCalledExactlyOnceWith(child, true)
-    expect(child.stdout.listenerCount('data')).toBe(0)
-  }
-)

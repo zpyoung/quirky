@@ -124,12 +124,7 @@ test.describe('Terminal restart persistence', () => {
 
       const prompt = `QUIRKY_RESTART_PROMPT_${Date.now()}_GT `
       const marker = `QUIRKY_CURSOR_RESTART_${Date.now()}`
-      const promptCommand =
-        process.platform === 'win32'
-          ? `function global:prompt { '${prompt}' }`
-          : `export PS1='${prompt}'; PROMPT='${prompt}'`
-      // Why: the Windows default shell is PowerShell, whose prompt is a
-      // function; PS1/PROMPT assignments remain the Bash/Zsh path.
+      const promptCommand = `export PS1='${prompt}'; PROMPT='${prompt}'`
       await execInTerminal(firstLaunch.page, ptyId, promptCommand)
       await waitForTerminalActiveLine(firstLaunch.page, prompt.trim())
       await execInTerminal(firstLaunch.page, ptyId, `echo ${marker}`)

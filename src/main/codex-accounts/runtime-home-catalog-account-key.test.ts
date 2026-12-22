@@ -73,7 +73,7 @@ async function wireCodexAccountKey(settings: ReturnType<typeof createSettings>) 
       services
     )
   const key = (accountHome: AgentSessionAccountHome) =>
-    agentModelCatalogFingerprint({ agent: 'codex', accountHome, wslDistro: null })
+    agentModelCatalogFingerprint({ agent: 'codex', accountHome })
   return { resolve, key, release: () => (mainProcessState.codexRuntimeHome = null) }
 }
 

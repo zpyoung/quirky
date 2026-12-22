@@ -8,7 +8,7 @@ it('keeps passive listings free of target probes and classifies opted-in authori
   const root = await mkdtemp(join(tmpdir(), 'quirky-directory-links-'))
   try {
     await mkdir(join(root, 'inside'))
-    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    const linkType = 'dir'
     await symlink(join(root, 'inside'), join(root, 'folder-link'), linkType)
     await symlink(join(root, 'missing'), join(root, 'broken-link'), linkType)
     await symlink(root, join(root, 'denied-link'), linkType)

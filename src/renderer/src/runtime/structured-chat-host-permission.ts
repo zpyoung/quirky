@@ -13,6 +13,7 @@ import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../shar
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from './runtime-rpc-client'
+import { executionHostIdForStructuredTarget } from './structured-agent-session-owner'
 import { subscribeRuntimeHostContactRegained } from './runtime-host-contact-regained'
 
 /** `unverified`: the host could not say what it runs, so nothing may start there yet. */
@@ -24,8 +25,12 @@ const HELD_RECHECK_MS = 30_000
 
 /** The mode this client asks new chats to start in; on a paired host that predates per-chat modes
  *  it is the only stated intent, since that host keeps none. */
-function requestedChatPermissionMode(agent: string): unknown {
-  return newChatPermissionModeForSettings(agent, useAppStore.getState().settings)
+function requestedChatPermissionMode(target: RuntimeClientTarget, agent: string): unknown {
+  return newChatPermissionModeForSettings(
+    agent,
+    useAppStore.getState().settings,
+    executionHostIdForStructuredTarget(target)
+  )
 }
 
 /**
@@ -35,7 +40,7 @@ function requestedChatPermissionMode(agent: string): unknown {
 export async function readStructuredChatHostPermissionVerdict(
   target: RuntimeClientTarget,
   agent: string,
-  requested: unknown = requestedChatPermissionMode(agent)
+  requested: unknown = requestedChatPermissionMode(target, agent)
 ): Promise<StructuredChatHostPermissionVerdict> {
   if (target.kind === 'local' || !agentChatPermissionModes(agent)) {
     return { kind: 'allowed' }
@@ -73,7 +78,10 @@ export function useStructuredChatHostPermissionVerdict(
 ): (StructuredChatHostPermissionVerdict | { kind: 'checking' }) & { checkAgain: () => void } {
   const gated = target.kind === 'environment' && agentChatPermissionModes(agent) !== null
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const requested = useAppStore((state) => newChatPermissionModeForSettings(agent, state.settings))
+  const executionHostId = executionHostIdForStructuredTarget(target)
+  const requested = useAppStore((state) =>
+    newChatPermissionModeForSettings(agent, state.settings, executionHostId)
+  )
   const [contact, setContact] = useState(0)
   // Contact is part of the key: a host back from a restart may be an older build, so a verdict from
   // before it never stands in for the fresh one.

@@ -64,7 +64,6 @@ type Host = RemoteHostPlatform
 
 const linux = getRemoteHostPlatform('linux-x64')
 const darwin = getRemoteHostPlatform('darwin-arm64')
-const POSIX = process.platform !== 'win32'
 
 let scratch: string
 let home: string
@@ -194,7 +193,7 @@ function legacyOwner(name: string, machineIdentity: string | null = uuidOf(name)
   )
 }
 
-describe.runIf(POSIX)('resolveQuirkydMachineHome on a home several machines share', () => {
+describe.runIf(true)('resolveQuirkydMachineHome on a home several machines share', () => {
   it('gives the first machine the login home and every other machine its own', async () => {
     const a = machine('node-a')
     const b = machine('node-b')
@@ -231,7 +230,7 @@ describe.runIf(POSIX)('resolveQuirkydMachineHome on a home several machines shar
     const { quirkydHome } = await resolveQuirkydMachineHome(b, true)
     const bSlot = computeRemoteInstallDir(QUIRKYD_INSTALL_MODEL, quirkydHome, '0.1.0+abc')
     expect(bSlot).not.toBe(aSlot)
-    const answer = await execQuirkydRemote(b, quirkydLivenessProbeCommand(darwin, bSlot))
+    const answer = await execQuirkydRemote(b, quirkydLivenessProbeCommand(bSlot))
     expect(answer.trim()).toBe('NEVER_LAUNCHED')
     expect(readFileSync(join(aSlot, QUIRKYD_PID_FILENAME), 'utf8')).toBe('999999\n')
   })
@@ -466,7 +465,7 @@ describe.runIf(POSIX)('resolveQuirkydMachineHome on a home several machines shar
     expect(await resolveQuirkydMachineHome(a, true)).toEqual(loginHomeResult())
   })
 
-  it('keeps WSL on the login home without probing or claiming', async () => {
+  it('stays on the login home without probing or claiming when not keyed by machine', async () => {
     expect(await resolveQuirkydMachineHome(machine('node-a'), false)).toEqual(loginHomeResult())
     expect(existsSync(join(home, '.quirky-remote'))).toBe(false)
   })

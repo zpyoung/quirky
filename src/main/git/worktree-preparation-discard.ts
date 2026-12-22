@@ -2,10 +2,7 @@ import { getGitCurrentBranchName } from '../../shared/git-current-branch'
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
-import { resolveWorktreeHostPath } from '../../shared/git-metadata-path'
 import { findLinkedWorktreeGitDirectory } from '../../shared/git-worktree-admin'
-import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
-import { toHostFilesystemPath } from '../host-tree-removal'
 import { gitExecFileAsync } from './runner'
 import {
   getErrorCode,
@@ -19,7 +16,6 @@ import {
   verifyWorktreePreparationLockAtPath,
   WorktreePreparationLockOwnershipError
 } from './worktree-preparation-lock'
-import { invalidateWslLinkedWorktreeGitRouting } from './wsl-linked-worktree-git-routing'
 
 export function gitCleanupOptions(
   cwd: string,
@@ -41,16 +37,11 @@ async function verifyDiscardPreparationOwner(
     if (error instanceof WorktreePreparationLockOwnershipError) {
       throw error
     }
-    const hostPath = resolveWorktreeHostPath(worktreePath, options)
-    const hostRepo = resolveWorktreeHostPath(repoPath, options)
-    if (!hostPath || !hostRepo) {
+    if (!worktreePath || !repoPath) {
       throw error
     }
     const signal = AbortSignal.timeout(options.timeout ?? WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS)
-    const absent = await waitForPromiseWithSignal(
-      lstat(toHostFilesystemPath(hostPath)),
-      signal
-    ).then(
+    const absent = await waitForPromiseWithSignal(lstat(worktreePath), signal).then(
       () => false,
       (failure: unknown) => {
         if (getErrorCode(failure) === 'ENOENT') {
@@ -62,11 +53,14 @@ async function verifyDiscardPreparationOwner(
     if (!absent) {
       throw error
     }
-    const gitDir = await findLinkedWorktreeGitDirectory(hostRepo, hostPath, { ...options, signal })
+    const gitDir = await findLinkedWorktreeGitDirectory(repoPath, worktreePath, {
+      ...options,
+      signal
+    })
     if (!gitDir) {
       throw new WorktreePreparationLockOwnershipError(error)
     }
-    const lockPath = toHostFilesystemPath(join(gitDir, 'locked'))
+    const lockPath = join(gitDir, 'locked')
     const marker = await waitForPromiseWithSignal(lstat(lockPath), signal).catch(
       (failure: unknown) => {
         throw new WorktreePreparationLockOwnershipError(failure)
@@ -92,30 +86,25 @@ export async function performDiscardPreparedWorktree(
     ...gitCleanupOptions(repoPath, options),
     timeout: options.timeout ?? WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
   }
-  try {
-    if (expectedLockReason !== undefined) {
-      await verifyDiscardPreparationOwner(
-        repoPath,
-        worktreePath,
-        expectedLockReason,
-        cleanupGitOptions
-      )
-    }
-    // Double force requires a freshly verified ownership marker.
-    await gitExecFileAsync(
-      [
-        ...windowsLongPathGitArgs(repoPath),
-        'worktree',
-        'remove',
-        '--force',
-        ...(expectedLockReason === undefined ? [] : ['--force']),
-        worktreePath
-      ],
+  if (expectedLockReason !== undefined) {
+    await verifyDiscardPreparationOwner(
+      repoPath,
+      worktreePath,
+      expectedLockReason,
       cleanupGitOptions
     )
-  } finally {
-    invalidateWslLinkedWorktreeGitRouting(worktreePath)
   }
+  // Double force requires a freshly verified ownership marker.
+  await gitExecFileAsync(
+    [
+      'worktree',
+      'remove',
+      '--force',
+      ...(expectedLockReason === undefined ? [] : ['--force']),
+      worktreePath
+    ],
+    cleanupGitOptions
+  )
 }
 
 export async function removeFailedFinalization(

@@ -1,7 +1,6 @@
 import type { Dirent, Stats } from 'node:fs'
-import { lstat, readdir, realpath, rm, stat } from 'node:fs/promises'
+import { lstat, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
 import type { SkillPackageManifestV1 } from '../../shared/skill-package-manifest'
-import { renameSkillPathWithWindowsRetry } from './skill-filesystem-retry'
 import { runSkillCandidateTasks } from './skill-candidate-concurrency'
 import {
   SKILL_PACKAGE_OBSERVATION_LIMITS,
@@ -22,19 +21,15 @@ export type SkillPathInspection = {
   realpath: string | null
   /**
    * Modification time in ms, read the same way the host's own discovery read it
-   * so a freshness comparison stays self-consistent: native `stat` (follows a
-   * symlink), WSL's `stat -c %Y` (does not). Null when it cannot be read.
+   * so a freshness comparison stays self-consistent. Null when it cannot be read.
    */
   mtimeMs: number | null
 }
 
 export type SkillInstallFilesystem = {
-  authorizeRoots?(paths: readonly string[]): void
   /**
    * Enumeration primitives for path-based deletion. Both take arrays because a
-   * guest or remote filesystem must answer a whole delete plan in one round
-   * trip — the WSL home alone contributes ~16 discovery roots, and one
-   * `wsl.exe` boot per root is the cost this shape exists to avoid.
+   * remote filesystem must answer a whole delete plan in one round trip.
    *
    * Optional: only implementations that can enumerate provide them, and the
    * delete service refuses rather than guessing when they are absent.
@@ -54,15 +49,8 @@ export type SkillInstallFilesystem = {
 
 export const nativeSkillInstallFilesystem: SkillInstallFilesystem = {
   prepareExtractedSkill: async () => undefined,
-  observeSkill: (path, files) =>
-    observeSkillPackage(
-      path,
-      SKILL_PACKAGE_OBSERVATION_LIMITS,
-      process.platform === 'win32' && files
-        ? new Set(files.filter((file) => file.executable).map((file) => file.path))
-        : undefined
-    ),
-  rename: renameSkillPathWithWindowsRetry,
+  observeSkill: (path) => observeSkillPackage(path, SKILL_PACKAGE_OBSERVATION_LIMITS, undefined),
+  rename,
   remove: (path) => rm(path, { recursive: true, force: true }),
   // Why the bounded pool rather than `Promise.all`: a delete plan enumerates
   // every discovery root, and unbounded fan-out here is the same burst of

@@ -18,6 +18,7 @@ import {
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY
 } from '../../../../shared/agent-session-runtime-capabilities'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { useStructuredLegacyLaunchStop } from '@/lib/structured-agent-session-legacy-launch-stop'
 import {
   structuredAgentSessionHostKey,
@@ -95,6 +96,8 @@ export function useStructuredAgentSession(args: {
     target,
     transportEnabled = true
   } = args
+  // A plugin's agent is named as the chat's own host lists it.
+  const agentName = structuredAgentLabel(agent, executionHostIdForStructuredTarget(target))
   const {
     state,
     stateRef,
@@ -111,7 +114,7 @@ export function useStructuredAgentSession(args: {
     target,
     isVisible,
     enabled: transportEnabled,
-    agentName: structuredAgentLabel(agent)
+    agentName
   })
   const commandPending = useRef(false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
@@ -194,7 +197,6 @@ export function useStructuredAgentSession(args: {
 
   const { pending } = sends
   const commandWrite = useStructuredAgentSessionCommandWrite(sessionId, write)
-  const agentName = structuredAgentLabel(agent)
   const sending = pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
   const conversationBusy = transportState.conversationBusy || prompts.length > 0 || sending
@@ -349,6 +351,8 @@ export function useStructuredAgentSession(args: {
     /** The host's prompts still waiting on the person and its working answer. */
     hostWork: transportState.hostWork,
     subagentRoster: transportState.subagentRoster,
+    /** What the agent published beside its transcript. */
+    agentData: transportState.agentData,
     messages,
     status: transportEnabled ? state.status : 'ready',
     /** Why the last message came back to the composer; a failed read is worded from

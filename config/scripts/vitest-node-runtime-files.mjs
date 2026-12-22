@@ -28,6 +28,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/daemon/daemon-init-provider-installation.test.ts',
   'src/main/quirkyd/quirkyd-daemon-teardown-linux.test.ts',
   'src/renderer/src/components/terminal-pane/pty-input-write-queue.test.ts',
+  // Reads a failed module back from the module cache, which Bun's loader reports differently.
+  'src/renderer/src/components/chat-plugin/plugin-chat-view-loader.test.ts',
   'src/renderer/src/lib/react-commit-cascade-observer.test.ts',
   'src/renderer/src/lib/react-commit-cascade-telemetry.test.ts',
   // These reach Node SQLite through a shared helper or a dynamic import, which the scan skips.

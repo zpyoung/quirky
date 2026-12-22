@@ -34,7 +34,7 @@ export function recordTerminalFreezeBreadcrumb(
 //
 // Also mirror into the crash-report ring: this ring is DevTools-only (readable
 // solely via window.n()), so a renderer that dies takes the WebGL history with
-// it. Windows crash F0BKR84AHEH had three GPU-process deaths in the 65s before
+// it. Crash F0BKR84AHEH had three GPU-process deaths in the 65s before
 // its renderer OOM and zero WebGL evidence in the bundle — absence of
 // instrumentation, not absence of the event.
 setTerminalWebglDiagnosticRecorder((kind, detail) => {

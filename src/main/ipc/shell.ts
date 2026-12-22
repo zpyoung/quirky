@@ -2,7 +2,7 @@ import { validatePathExistenceBatch } from '../../shared/path-existence-batch'
 import { ipcMain, shell } from 'electron'
 import { showSingleFlightOpenDialog } from './single-flight-open-dialog'
 import { constants, copyFile, readFile, stat } from 'node:fs/promises'
-import { basename, extname, isAbsolute, normalize, posix, win32 } from 'node:path'
+import { basename, extname, isAbsolute, normalize } from 'node:path'
 import { isHttpUrl } from '../plugins/plugin-external-url-policy'
 import type {
   ShellOpenExternalEditorRequest,
@@ -88,7 +88,7 @@ async function openInExternalEditor(
     if (sshTarget.owner?.type === 'on-demand-runtime') {
       return { ok: false, reason: 'remote-runtime-unsupported' }
     }
-    if (!posix.isAbsolute(request.path) && !win32.isAbsolute(request.path)) {
+    if (!isAbsolute(request.path)) {
       return { ok: false, reason: 'not-absolute' }
     }
     const remoteLaunch = resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget)
@@ -108,7 +108,6 @@ async function openInExternalEditor(
     return target
   }
   try {
-    // Why the UNC path for a WSL owner: VS Code and Cursor turn it into `--remote wsl+<distro>`.
     await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
     return { ok: true }
   } catch {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const electronMocks = vi.hoisted(() => {
   const ipcMain = {
@@ -20,14 +20,12 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import type { Repo } from '../../shared/repo-types'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 
-const originalPlatform = process.platform
-
 function makeRuntime(repos: Repo[]) {
   const store = {
     getRepo: (id: string) => repos.find((repo) => repo.id === id),
     getRepos: () => repos,
     getProjects: () => [],
-    getSettings: () => ({ localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' } })
+    getSettings: () => ({})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: detection resolution reads only the repo, project and settings members supplied here.
   const runtime = new QuirkyRuntimeService(store as never)
@@ -44,16 +42,9 @@ function worktree(fields: Partial<ResolvedWorktree>): ResolvedWorktree {
 }
 
 describe('QuirkyRuntimeService.resolveAgentDetectionHost', () => {
-  beforeEach(() => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-  })
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { value: originalPlatform })
-  })
-
   const local: Repo = {
     id: 'r1',
-    path: 'C:\\src\\r1',
+    path: '/src/r1',
     displayName: 'r1',
     badgeColor: 'blue',
     addedAt: 1,
@@ -67,7 +58,7 @@ describe('QuirkyRuntimeService.resolveAgentDetectionHost', () => {
     expect(await runtime.resolveAgentDetectionHost(FLOATING_TERMINAL_WORKTREE_ID)).toEqual({
       kind: 'local'
     })
-    expect(await runtime.resolveAgentDetectionHost('r1::C:\\gone')).toEqual({ kind: 'local' })
+    expect(await runtime.resolveAgentDetectionHost('r1::/gone')).toEqual({ kind: 'local' })
     expect(selector).toHaveBeenCalledTimes(1)
   })
 
@@ -82,16 +73,8 @@ describe('QuirkyRuntimeService.resolveAgentDetectionHost', () => {
   it("routes by the host's own worktree record", async () => {
     const ssh: Repo = { ...local, path: '/srv/r1', executionHostId: 'ssh:build-host' }
     const { runtime, selector } = makeRuntime([ssh, local])
-    selector.mockResolvedValueOnce(worktree({ repoId: 'r1', path: 'C:\\src\\r1', hostId: 'local' }))
-    expect(await runtime.resolveAgentDetectionHost('r1::C:\\src\\r1')).toEqual({
-      kind: 'local',
-      context: {
-        projectRuntime: {
-          status: 'resolved',
-          runtime: expect.objectContaining({ kind: 'wsl', distro: 'Ubuntu' })
-        }
-      }
-    })
-    expect(selector).toHaveBeenCalledWith('id:r1::C:\\src\\r1')
+    selector.mockResolvedValueOnce(worktree({ repoId: 'r1', path: '/src/r1', hostId: 'local' }))
+    expect(await runtime.resolveAgentDetectionHost('r1::/src/r1')).toEqual({ kind: 'local' })
+    expect(selector).toHaveBeenCalledWith('id:r1::/src/r1')
   })
 })

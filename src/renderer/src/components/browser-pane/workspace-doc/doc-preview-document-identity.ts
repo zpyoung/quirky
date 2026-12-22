@@ -30,7 +30,6 @@ export function buildDocPreviewDocumentIdentity({
   const fileName = basename(displayPath)
   return {
     absolutePath: filePath,
-    // Sliced rather than rebuilt from dirname so the owner's own separator survives on Windows.
     directoryPrefix: displayPath.slice(0, displayPath.length - fileName.length),
     fileName,
     hostLabel

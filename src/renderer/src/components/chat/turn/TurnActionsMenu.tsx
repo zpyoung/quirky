@@ -13,6 +13,7 @@ import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
 import { forkFailureWords } from '../session/use-chat-fork'
 import { useChatTurnEnv } from './chat-turn-env'
+import { useChatExecutionHostId } from './use-chat-execution-host-id'
 
 /**
  * What can be done from one turn once the chat has changed harness: rewind to it, fork a new chat
@@ -28,11 +29,12 @@ export function TurnActionsMenu({
 }): React.JSX.Element | null {
   const env = useChatTurnEnv()
   const confirm = useConfirmationDialog()
+  const executionHostId = useChatExecutionHostId()
   const user = turn.user
   if (!user) {
     return null
   }
-  const agentLabel = structuredAgentLabel(turn.agent)
+  const agentLabel = structuredAgentLabel(turn.agent, executionHostId)
   const crossesSwitch = env.liveAgent !== undefined && turn.agent !== env.liveAgent
   const { rewind } = env
   const rewindSurface =
@@ -43,9 +45,10 @@ export function TurnActionsMenu({
         (block) => block.type === 'prose' && completedFork.responses.has(block.itemId)
       )
     : undefined
-  const forkOffered = completedFork?.supported
-    ? response?.type === 'prose'
-    : env.hostServesV1ChatMethods
+  // Where nothing can open the new chat, as in a plugin's view, forking is left out.
+  const forkOffered =
+    env.onForked !== undefined &&
+    (completedFork?.supported ? response?.type === 'prose' : env.hostServesV1ChatMethods)
   const copy = (): void => {
     void window.api.ui
       .writeClipboardText(copyText)

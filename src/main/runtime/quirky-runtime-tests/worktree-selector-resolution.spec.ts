@@ -82,7 +82,7 @@ describe('QuirkyRuntimeService', () => {
     })
   })
 
-  it('resolves SSH-backed forward-slash UNC paths without collapsing the root, then refuses the work', async () => {
+  it('resolves SSH-backed paths from stored rows, then refuses the work', async () => {
     vi.mocked(listWorktrees).mockClear()
     vi.mocked(listWorktrees).mockRejectedValue(new Error('local git should not run for SSH repos'))
     const remoteStore = {
@@ -90,7 +90,7 @@ describe('QuirkyRuntimeService', () => {
       getRepos: () => [
         {
           id: TEST_REPO_ID,
-          path: '//Server/Share/Repo',
+          path: '/srv/Share/Repo',
           displayName: 'repo',
           badgeColor: 'blue',
           addedAt: 1,
@@ -99,7 +99,7 @@ describe('QuirkyRuntimeService', () => {
       ],
       getRepo: () => ({
         id: TEST_REPO_ID,
-        path: '//Server/Share/Repo',
+        path: '/srv/Share/Repo',
         displayName: 'repo',
         badgeColor: 'blue',
         addedAt: 1,
@@ -107,20 +107,20 @@ describe('QuirkyRuntimeService', () => {
       }),
       // Why: this process serves no SSH git, so the SSH repo resolves from its stored rows.
       getAllWorktreeMeta: () => ({
-        [`${TEST_REPO_ID}:://Server/Share/Repo`]: makeWorktreeMeta()
+        [`${TEST_REPO_ID}::/srv/Share/Repo`]: makeWorktreeMeta()
       }),
       getWorktreeMeta: () => makeWorktreeMeta()
     }
     const runtime = new QuirkyRuntimeService(remoteStore as never)
 
-    await expect(runtime.readFileExplorerDir('path://server/share/repo', 'src')).rejects.toThrow(
+    await expect(runtime.readFileExplorerDir('path:/srv/Share/Repo', 'src')).rejects.toThrow(
       SshHostNotServedError
     )
-    await expect(runtime.getRuntimeGitStatus('path://server/share/repo')).rejects.toThrow(
+    await expect(runtime.getRuntimeGitStatus('path:/srv/Share/Repo')).rejects.toThrow(
       SshHostNotServedError
     )
-    await expect(runtime.showRepo('path://server/share/repo')).resolves.toMatchObject({
-      path: '//Server/Share/Repo'
+    await expect(runtime.showRepo('path:/srv/Share/Repo')).resolves.toMatchObject({
+      path: '/srv/Share/Repo'
     })
 
     expect(listWorktrees).not.toHaveBeenCalled()

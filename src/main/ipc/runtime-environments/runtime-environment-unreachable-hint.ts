@@ -3,9 +3,6 @@ import { withRemoteRuntimeTailscaleHint } from '../../../shared/remote-runtime-t
 import { classifyRuntimeEnvironmentHost } from '../../../shared/runtime-environment-host-kind'
 import type { KnownRuntimeEnvironment } from '../../../shared/runtime-environments'
 
-const UNREACHABLE_RE =
-  /could not connect to the remote quirky runtime|remote quirky runtime closed the connection|timed out (?:waiting for|while connecting to) the remote quirky runtime/i
-
 export function withRuntimeUnreachableHint(
   environment: Pick<KnownRuntimeEnvironment, 'quirkydDeployment' | 'sshAccess'>,
   message: string,
@@ -18,10 +15,5 @@ export function withRuntimeUnreachableHint(
     case 'ssh':
       // an SSH tunnel already crosses networks; Tailscale cannot help it
       return message
-    case 'wsl':
-      // Why not Tailscale: a WSL host is a distro on this computer, reached over wsl.exe.
-      return UNREACHABLE_RE.test(message)
-        ? `${message} The Quirky server in the WSL distro ${host.deployment.distro} isn’t answering; connect it again in Settings → Remote Quirky Servers → WSL hosts.`
-        : message
   }
 }

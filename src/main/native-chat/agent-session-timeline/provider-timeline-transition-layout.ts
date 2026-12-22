@@ -61,7 +61,12 @@ export function planProviderTimelineBarrier(
     )
     return
   }
-  if (event.type !== 'input.accepted') {
+  // Neither a turn's relabel nor a conversation's row separates one message from the next.
+  const separates =
+    event.type !== 'input.accepted' &&
+    event.type !== 'turn.revise' &&
+    !(event.type === 'item.update' && event.scope === 'conversation')
+  if (separates) {
     const agentId = 'producer' in event ? event.producer?.agentId : undefined
     streams.planRelease(plan, (stream) => !stream.named && stream.producer?.agentId === agentId)
   }

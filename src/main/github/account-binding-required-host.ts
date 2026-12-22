@@ -24,7 +24,6 @@ export async function resolveGhAccountRequiredHost(
     connectionId?: string | null
     gitRemoteIdentity?: { canonicalKey: string; remoteUrl: string } | null
   },
-  localGitOptions: { wslDistro?: string },
   resolveAlias: SshAliasHostnameResolver = resolveSshConfigHostname
 ): Promise<string | undefined> {
   const host = githubHostFromIdentityKey(repo.gitRemoteIdentity?.canonicalKey)
@@ -35,11 +34,10 @@ export async function resolveGhAccountRequiredHost(
   }
   // Why: `git@github-personal:owner/repo` keeps the OpenSSH alias in the identity key.
   // No gh login is named after that alias, so filtering to it empties the dropdown.
-  // Resolve in the runtime that runs gh (WSL distro vs host) so both see the same ssh config.
+  // Resolve in the runtime that runs gh so both see the same ssh config.
   const context: SshConfigResolutionContext = {
     repoPath: repo.path,
-    connectionId: repo.connectionId ?? null,
-    ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
+    connectionId: repo.connectionId ?? null
   }
   // Why raw: the canonical key is lowercased, but OpenSSH matches Host patterns case-sensitively.
   const alias = rawSshTransportHost(remoteUrl) ?? host

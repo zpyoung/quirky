@@ -4,11 +4,7 @@ import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { createDaemonActiveProviderFixtures } from './pty-ipc-daemon-provider-fixtures'
 import { registerPtyHandlers } from './pty/register-handlers'
 import { setLocalPtyProvider } from './pty/provider/registry'
-import {
-  buildJcodeRuntimeDir,
-  JCODE_RUNTIME_DIR_ENV_KEY,
-  shouldInjectJcodeRuntimeDir
-} from '../../shared/jcode-runtime-dir'
+import { buildJcodeRuntimeDir, JCODE_RUNTIME_DIR_ENV_KEY } from '../../shared/jcode-runtime-dir'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -27,10 +23,6 @@ vi.mock('../agent-hooks/server', () =>
 )
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
-)
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
 )
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
@@ -164,7 +156,7 @@ describe('registerPtyHandlers', () => {
         expect(second?.agentSessionCreateOperationId).toBe('a'.repeat(43))
       })
       it('does not downgrade a structured claim after dispatch reaches an old daemon', async () => {
-        const daemonSpawn = setupDaemonAdapter(true, undefined, false)
+        const daemonSpawn = setupDaemonAdapter(true, false)
         let controller:
           | { spawn: (args: Record<string, unknown>) => Promise<{ id: string }> }
           | undefined
@@ -272,11 +264,9 @@ describe('registerPtyHandlers', () => {
         ).rejects.toThrow(/spawn boom/)
         expect(openCodeClearPtyMock).toHaveBeenCalled()
         expect(piClearPtyMock).toHaveBeenCalled()
-        expect(runtime.preparePtyExecutionContext).toHaveBeenLastCalledWith(
-          expect.any(String),
-          null,
-          { resetIncarnation: true }
-        )
+        expect(runtime.preparePtyExecutionContext).toHaveBeenLastCalledWith(expect.any(String), {
+          resetIncarnation: true
+        })
       })
       it('does NOT sweep per-PTY state on provider.spawn failure for CALLER-supplied sessionId', async () => {
         // Why: a caller-supplied sessionId may refer to an existing PTY whose state must survive a retry/attach failure; only minted ids get swept.
@@ -314,7 +304,6 @@ describe('registerPtyHandlers', () => {
         expect(piClearPtyMock).not.toHaveBeenCalled()
         expect(runtime.preparePtyExecutionContext).toHaveBeenLastCalledWith(
           'caller-owned-session',
-          null,
           { resetIncarnation: true }
         )
       })
@@ -392,9 +381,7 @@ describe('registerPtyHandlers', () => {
       const lanes = startLanes()
       const leafId = '11111111-2222-4333-8444-555555555555'
       const paneKey = `tab-1:${leafId}`
-      const jcodeDir = shouldInjectJcodeRuntimeDir(process.platform)
-        ? buildJcodeRuntimeDir(paneKey)
-        : undefined
+      const jcodeDir = buildJcodeRuntimeDir(paneKey)
       for (const lane of ['window', 'host'] as const) {
         await lanes.spawn(lane, {
           env: { QUIRKY_PANE_KEY: 'stale-tab:stale-leaf' },

@@ -85,26 +85,22 @@ describe('runProcess termination failure', () => {
     await expect(pending).resolves.toMatchObject({ timedOut: true })
   })
 
-  // Windows takes the taskkill branch, which never consults forceTerminateProcessTree.
-  it.skipIf(process.platform === 'win32')(
-    'settles without close after forced tree termination is verified',
-    async () => {
-      forceTerminateProcessTreeMock.mockResolvedValue(true)
-      spawnMock.mockReturnValue(mockChild())
-      const onChildTerminated = vi.fn()
-      const pending = runProcess({
-        program: 'git',
-        timeoutMs: 10,
-        terminationBarrier: true,
-        onChildTerminated
-      })
+  it('settles without close after forced tree termination is verified', async () => {
+    forceTerminateProcessTreeMock.mockResolvedValue(true)
+    spawnMock.mockReturnValue(mockChild())
+    const onChildTerminated = vi.fn()
+    const pending = runProcess({
+      program: 'git',
+      timeoutMs: 10,
+      terminationBarrier: true,
+      onChildTerminated
+    })
 
-      await vi.advanceTimersByTimeAsync(2_010)
+    await vi.advanceTimersByTimeAsync(2_010)
 
-      await expect(pending).resolves.toMatchObject({ timedOut: true })
-      expect(onChildTerminated).toHaveBeenCalledOnce()
-    }
-  )
+    await expect(pending).resolves.toMatchObject({ timedOut: true })
+    expect(onChildTerminated).toHaveBeenCalledOnce()
+  })
 
   it('settles on the barrier deadline when the root never reports', async () => {
     const onChildTerminated = vi.fn()
@@ -174,7 +170,7 @@ describe('runProcess termination failure', () => {
     const child = mockChild()
     spawnMock.mockReturnValue(child)
     const pending = runProcess({
-      program: 'wsl.exe',
+      program: 'git',
       timeoutMs: 10,
       terminationBarrier: {
         signal: vi.fn().mockResolvedValue(false),

@@ -20,11 +20,10 @@ const plan: LocalPtyLaunchPlan = {
   startupAgentRecognition: null,
   defaultCwd: '',
   cwd: '',
-  shellPath: process.platform === 'win32' ? 'cmd.exe' : '/bin/sh',
+  shellPath: '/bin/sh',
   shellArgs: [],
   effectiveCwd: '',
   validationCwd: '',
-  startupCommandDeliveredInShellArgs: false,
   shellReadyLaunch: null,
   getFallbackShellReadyConfig: undefined,
   primaryPreLaunchEnv: {}

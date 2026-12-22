@@ -37,18 +37,4 @@ describe('Explorer directory filename identity', () => {
       expect(nested).toMatchObject({ path: `${root}/a/b.txt`, relativePath: 'a/b.txt' })
     }
   )
-
-  it.each(['C:\\repo', '\\\\server\\share\\repo'])(
-    'keeps Windows relative paths canonical under %s',
-    (root) => {
-      const [node] = fileExplorerEntriesToTreeNodes(
-        [{ name: 'b.txt', isDirectory: false, isSymlink: false }],
-        `${root}\\a`,
-        0,
-        root,
-        { kind: 'local' }
-      )
-      expect(node).toMatchObject({ path: `${root}\\a\\b.txt`, relativePath: 'a/b.txt' })
-    }
-  )
 })

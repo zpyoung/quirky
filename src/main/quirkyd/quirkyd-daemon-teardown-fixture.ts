@@ -6,20 +6,10 @@
  * to its log, so a recursive delete racing it fails with ENOTEMPTY (seen on macOS).
  * An idle-retiring daemon deletes its pid record before it exits, so callers record the pid
  * before stopping quirkyd (the daemon's last client) and teardown still waits on it.
- * On Windows the daemon's cwd is the profile and its children inherit it, so a child that
- * outlives the daemon keeps the profile directory busy; teardown waits for those too.
- * Windows also keeps an exited parent's pid in its children's ppid and reuses pids, so the walk
- * drops any process created before its claimed parent: it cannot be that parent's child. POSIX
- * reparents orphans and never reads this table, so it is unaffected.
  */
+import { removeTree } from '../../shared/tree-removal'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  buildProcessTableIndex,
-  collectDescendantsFromIndex,
-  type ProcessTableIndexOf
-} from '../../shared/process-table-index'
-import { removeTree } from '../../shared/windows-transient-lock-removal'
 import { parseLinuxStartTicks } from '../agent-hooks/managed-hook-owner-identity'
 import { DaemonEndpointOwnershipError } from '../daemon/daemon-endpoint-adoption'
 import { daemonEndpointProtocol } from '../daemon/daemon-endpoint-generation'
@@ -127,62 +117,8 @@ export async function killChildAndWait(child: ReturnType<typeof spawnProcess>): 
   await exited
 }
 
-export type ProcessTableRow = {
-  pid: number
-  ppid: number
-  name: string
-  creationTimeMs?: number
-}
-
-type ProfileDaemonRecord = {
-  /** Daemon pid to the creation time of the first process seen holding it. */
-  pids: Map<number, number | undefined>
-  descendants: Map<string, ProcessTableRow>
-}
-
-const recordedProfiles = new Map<string, ProfileDaemonRecord>()
-
-const readNoProcessTable = async (): Promise<ProcessTableRow[] | null> => null
-
-let readProcessTable = readNoProcessTable
-
-/** Test-only: substitute the process table the daemon tree is read from. */
-export function __setDaemonProcessTableReaderForTests(
-  reader?: () => Promise<ProcessTableRow[] | null>
-): void {
-  readProcessTable = reader ?? readNoProcessTable
-}
-
-const identityKey = (row: ProcessTableRow): string => `${row.pid}:${row.creationTimeMs ?? ''}`
-
-/** Descendants of a daemon, skipping any row created before its claimed parent (a reused ppid). */
-function collectDaemonDescendants(
-  index: ProcessTableIndexOf<ProcessTableRow>,
-  daemonPid: number,
-  daemonCreationTimeMs: number | undefined
-): ProcessTableRow[] {
-  const holderCreated = index.byPid.get(daemonPid)?.creationTimeMs
-  // A different process now holds the daemon's pid: the daemon's own children predate it.
-  const reusedAt =
-    daemonCreationTimeMs !== undefined && holderCreated !== daemonCreationTimeMs
-      ? holderCreated
-      : undefined
-  return collectDescendantsFromIndex(index, daemonPid, (row) => {
-    const created = row.creationTimeMs
-    if (created === undefined) {
-      // Unknown age keeps the row: a real leak must still fail teardown.
-      return false
-    }
-    if (row.ppid !== daemonPid) {
-      const parentCreated = index.byPid.get(row.ppid)?.creationTimeMs
-      return parentCreated !== undefined && created < parentCreated
-    }
-    return (
-      (daemonCreationTimeMs !== undefined && created < daemonCreationTimeMs) ||
-      (reusedAt !== undefined && created >= reusedAt)
-    )
-  })
-}
+/** Daemon pids seen per profile, kept because a retiring daemon deletes its record early. */
+const recordedProfiles = new Map<string, Set<number>>()
 
 function readProfileDaemons(daemonDir: string): { pid: number; generation: number }[] {
   return (existsSync(daemonDir) ? readdirSync(daemonDir) : []).flatMap((name) => {
@@ -192,66 +128,27 @@ function readProfileDaemons(daemonDir: string): { pid: number; generation: numbe
   })
 }
 
-async function recordDaemonTree(daemonDir: string): Promise<ProfileDaemonRecord> {
-  const record = recordedProfiles.get(daemonDir) ?? { pids: new Map(), descendants: new Map() }
-  recordedProfiles.set(daemonDir, record)
+function recordDaemonPids(daemonDir: string): Set<number> {
+  const pids = recordedProfiles.get(daemonDir) ?? new Set<number>()
+  recordedProfiles.set(daemonDir, pids)
   for (const { pid } of readProfileDaemons(daemonDir)) {
-    if (!record.pids.has(pid)) {
-      record.pids.set(pid, undefined)
-    }
+    pids.add(pid)
   }
-  const rows = await readProcessTable()
-  if (rows) {
-    const index = buildProcessTableIndex(rows)
-    for (const [pid, recordedCreationTimeMs] of record.pids) {
-      const creationTimeMs = recordedCreationTimeMs ?? index.byPid.get(pid)?.creationTimeMs
-      record.pids.set(pid, creationTimeMs)
-      for (const row of collectDaemonDescendants(index, pid, creationTimeMs)) {
-        record.descendants.set(identityKey(row), row)
-      }
-    }
-  }
-  return record
-}
-
-/** Requires each recorded descendant's exit; a reused pid has a different creation time. */
-async function waitForDescendantExit(rows: ProcessTableRow[]): Promise<void> {
-  const deadline = Date.now() + EXIT_WAIT_MS
-  let remaining = rows
-  while (remaining.length > 0) {
-    const table = await readProcessTable()
-    if (!table) {
-      return
-    }
-    const live = new Set(table.map(identityKey))
-    remaining = remaining.filter((row) => live.has(identityKey(row)))
-    if (remaining.length === 0) {
-      return
-    }
-    if (Date.now() >= deadline) {
-      const names = remaining
-        .map((row) => `${row.name} ${row.pid} (ppid ${row.ppid}, created ${row.creationTimeMs})`)
-        .join(', ')
-      throw new Error(`Daemon descendants did not exit: ${names}`)
-    }
-    await sleep(POLL_MS)
-  }
+  return pids
 }
 
 /** Call before stopping quirkyd: losing its last client lets the daemon delete its pid record. */
 export async function recordProfileDaemons(userData: string): Promise<void> {
-  await recordDaemonTree(join(userData, 'daemon'))
+  recordDaemonPids(join(userData, 'daemon'))
 }
 
-/** Authenticates each profile daemon, shuts down its PTYs, and requires its whole tree's exit. */
+/** Authenticates each profile daemon, shuts down its PTYs, and requires its exit. */
 export async function killProfileDaemons(userData: string): Promise<void> {
   const daemonDir = join(userData, 'daemon')
-  const record = await recordDaemonTree(daemonDir)
+  const recorded = recordDaemonPids(daemonDir)
   recordedProfiles.delete(daemonDir)
   const daemons = readProfileDaemons(daemonDir)
-  const retiring = [...record.pids.keys()].filter(
-    (pid) => !daemons.some((daemon) => daemon.pid === pid)
-  )
+  const retiring = [...recorded].filter((pid) => !daemons.some((daemon) => daemon.pid === pid))
   const results = await Promise.allSettled([
     // Already past its pid record, so only its exit is left to prove.
     waitForProcessExit(retiring),
@@ -275,13 +172,6 @@ export async function killProfileDaemons(userData: string): Promise<void> {
   const failures = results.flatMap((result) =>
     result.status === 'rejected' ? [result.reason] : []
   )
-  if (failures.length === 0) {
-    try {
-      await waitForDescendantExit([...record.descendants.values()])
-    } catch (error) {
-      failures.push(error)
-    }
-  }
   if (failures.length > 0) {
     throw new AggregateError(failures, 'Profile daemon shutdown incomplete')
   }

@@ -208,7 +208,7 @@ describe('runtime detection across a re-pair', () => {
   it("drops a retired pairing's needs-update flag", async () => {
     const store = createTestStore()
     rpc.supports.mockResolvedValue(false)
-    rpc.status.mockResolvedValue({ capabilities: [], hostPlatform: 'win32' })
+    rpc.status.mockResolvedValue({ capabilities: [] })
     store.getState().setRuntimeEnvironments([environment(1)])
     await store.getState().ensureRuntimeDetectedAgents('detection-peer', WORKTREE)
     expect(store.getState().runtimeAgentDetectionNeedsServerUpdate[WORKSPACE_KEY]).toBe(true)

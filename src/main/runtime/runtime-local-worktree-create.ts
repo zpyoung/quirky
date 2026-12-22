@@ -4,11 +4,7 @@ import { getEffectiveHooks } from '../hooks'
 import type { Repo } from '../../shared/repo-types'
 import type { Worktree } from '../../shared/worktree/types'
 import type { RuntimeStore } from './runtime-store-contract'
-import {
-  getLocalProjectGitExecOptions,
-  getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
-} from '../project-runtime-git-options'
+import { getLocalProjectGitExecOptions } from '../project-runtime-git-options'
 import { resolveDefaultBaseRefWithLocalGit } from '../git/repo'
 import type { LocalGitExecOptions } from '../git/repo-default-base-ref'
 import { resolveLocalGitUsername } from '../git/git-username'
@@ -89,9 +85,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
     localBaseRefSuggestionDismissed:
       request.localBaseRefSuggestionDismissed ?? hostSettings.localBaseRefSuggestionDismissed
   }
-  const pathSettings = getWorktreePathSettings(repo, settings, getWorktreeMirrorDistro(store, repo))
-  const gitExecOptions = getLocalProjectGitExecOptions(store, repo)
-  const worktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const pathSettings = getWorktreePathSettings(repo, settings)
+  const gitExecOptions = getLocalProjectGitExecOptions(repo)
   args.timing.recordExecutionHost(localWorktreeCreateExecutionHost())
   // Why before any git work: an `ask` repo with no decision must refuse with nothing created, as
   // the desktop create does; checked after the add, it left an orphan worktree behind.
@@ -119,18 +114,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
     repoWorktreeBaseRef: repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => resolveDefaultBaseRefWithLocalGit(gitExecOptions),
     isBaseUsable: async (candidate) => {
-      const remoteBase = await args.resolveRemoteTrackingBase(
-        repo.path,
-        candidate,
-        worktreeGitOptions
-      )
-      if (
-        remoteBase &&
-        (await args.hasRemoteTrackingRef(repo.path, remoteBase, worktreeGitOptions))
-      ) {
+      const remoteBase = await args.resolveRemoteTrackingBase(repo.path, candidate)
+      if (remoteBase && (await args.hasRemoteTrackingRef(repo.path, remoteBase))) {
         return true
       }
-      return hasLocalWorktreeBaseRef(repo.path, candidate, worktreeGitOptions)
+      return hasLocalWorktreeBaseRef(repo.path, candidate)
     }
   })
   const [username, baseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
@@ -142,7 +130,6 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const base = await resolveRuntimeLocalWorktreeCreateBase({
     repoPath: repo.path,
     baseBranch,
-    localWorktreeGitOptions: worktreeGitOptions,
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
@@ -152,7 +139,6 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
     repoPath: repo.path,
     base,
-    localWorktreeGitOptions: worktreeGitOptions,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
     fetchRemote: args.fetchRemote,
     timing: args.timing
@@ -168,16 +154,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
       store,
       baseBranch: base.baseBranch,
       remoteTrackingBase: base.remoteTrackingBase,
-      localWorktreeGitOptions: worktreeGitOptions,
       hostedReviewExecutionContext: args.hostedReviewExecutionContext,
       pathClaim
     })
   )
-  const releaseInFlightHold = await holdInFlightWorktreeCreate(
-    repo.id,
-    candidate.worktreePath,
-    worktreeGitOptions
-  )
+  const releaseInFlightHold = await holdInFlightWorktreeCreate(repo.id, candidate.worktreePath)
   try {
     const git = await createRuntimeLocalGitWorktree({
       request,
@@ -190,7 +171,6 @@ async function performRuntimeLocalWorktreeCreate<T>(
       worktreePath: candidate.worktreePath,
       effectiveSanitizedName: candidate.effectiveSanitizedName,
       checkoutExistingBranch: candidate.checkoutExistingBranch,
-      localWorktreeGitOptions: worktreeGitOptions,
       baseRefRefresh,
       rearm: args.rearm,
       timing: args.timing
@@ -212,7 +192,6 @@ async function performRuntimeLocalWorktreeCreate<T>(
       displayNameKind: candidate.displayNameKind,
       effectiveSanitizedName: candidate.effectiveSanitizedName,
       effectiveCreatedWithAgent: args.createdWithAgent,
-      localWorktreeGitOptions: worktreeGitOptions,
       onMetadataPersisted: (worktree) => {
         releaseInFlightHold()
         return args.onWorktreeMetadataPersisted(worktree)

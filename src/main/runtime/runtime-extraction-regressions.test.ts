@@ -21,9 +21,9 @@ describe('runtime extraction regressions', () => {
       rateLimits: {}
     } as never)
 
-    await expect(
-      runtime.resolveSkillDiscoveryProviderRoots({ kind: 'native-host' })
-    ).resolves.toMatchObject({ claude: join('/accounts/claude/managed', 'skills') })
+    await expect(runtime.resolveSkillDiscoveryProviderRoots()).resolves.toMatchObject({
+      claude: join('/accounts/claude/managed', 'skills')
+    })
     expect(getRuntimeConfigDir).toHaveBeenCalledWith({ runtime: 'host' })
   })
 

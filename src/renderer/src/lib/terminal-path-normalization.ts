@@ -69,13 +69,6 @@ function inferHomePathFromCwd(cwd: string): string | null {
   }
 
   const segments = normalizeSegments(normalizedCwd.normalized)
-  if (normalizedCwd.rootKind === 'windows') {
-    const [drive, usersSegment, userSegment] = segments
-    if (!drive || !usersSegment || !userSegment || usersSegment.toLowerCase() !== 'users') {
-      return null
-    }
-    return `${drive}/${usersSegment}/${userSegment}`
-  }
 
   if (normalizedCwd.rootKind === 'posix') {
     const [rootParent, userSegment] = segments

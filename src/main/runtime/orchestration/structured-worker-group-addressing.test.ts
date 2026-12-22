@@ -73,7 +73,7 @@ function installHost(options: {
           ({
             sessionId,
             provider: 'codex',
-            location: { executionHostId: 'local', wslDistro: null },
+            location: { executionHostId: 'local' },
             lease: { ...lease, runtimeFence: 1, deathEvidence: null }
           }) as unknown as AgentSessionRecord
       }

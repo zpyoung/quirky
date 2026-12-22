@@ -524,56 +524,6 @@ describe('runtime file client', () => {
     })
   })
 
-  it('routes Windows drive paths case-insensitively through the selected runtime', async () => {
-    runtimeEnvironmentCall.mockResolvedValue({
-      id: 'rpc-1',
-      ok: true,
-      result: [],
-      _meta: { runtimeId: 'remote-runtime' }
-    })
-
-    await readRuntimeDirectory(
-      {
-        target: { kind: 'environment' as const, environmentId: 'env-1' },
-        worktreeId: 'wt-1',
-        worktreePath: 'C:\\Repo'
-      },
-      'c:\\repo\\Src'
-    )
-
-    expect(runtimeEnvironmentCall).toHaveBeenCalledWith({
-      selector: 'env-1',
-      method: 'files.readDir',
-      params: { worktree: 'id:wt-1', relativePath: 'Src' },
-      timeoutMs: 15_000
-    })
-  })
-
-  it('routes forward-slash UNC paths through the selected runtime', async () => {
-    runtimeEnvironmentCall.mockResolvedValue({
-      id: 'rpc-1',
-      ok: true,
-      result: [],
-      _meta: { runtimeId: 'remote-runtime' }
-    })
-
-    await readRuntimeDirectory(
-      {
-        target: { kind: 'environment' as const, environmentId: 'env-1' },
-        worktreeId: 'wt-1',
-        worktreePath: '//Server/Share/Repo'
-      },
-      '//server/share/repo/src'
-    )
-
-    expect(runtimeEnvironmentCall).toHaveBeenCalledWith({
-      selector: 'env-1',
-      method: 'files.readDir',
-      params: { worktree: 'id:wt-1', relativePath: 'src' },
-      timeoutMs: 15_000
-    })
-  })
-
   it('routes preview reads through the selected runtime environment', async () => {
     runtimeEnvironmentCall.mockResolvedValue({
       id: 'rpc-1',

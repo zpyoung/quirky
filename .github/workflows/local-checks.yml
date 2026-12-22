@@ -125,7 +125,6 @@ jobs:
           config/scripts/pr-aggregate-gate.test.mjs
           config/scripts/publish-complete-draft-releases.test.mjs
           config/scripts/release-cut-token-permissions.test.mjs
-          src/main/managed-server/install/quirkyd-remote-node-runtime-windows.test.ts
           src/renderer/src/components/sidebar/sidebar-list-goldens.test.tsx
           src/renderer/src/lib/worktree-runtime-owner.test.ts
           src/renderer/src/store/slices/editor-markdown-link-activation.test.ts

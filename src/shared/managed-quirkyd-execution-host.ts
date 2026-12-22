@@ -11,10 +11,8 @@ import {
 import type { ExecutionHostRegistryEntry } from './execution-host-registry'
 import type { SshConnectionState } from './ssh-types'
 
-/** The deployment fields host pairing reads; a WSL distro has no SSH host row to merge with. */
-export type ManagedQuirkydDeploymentSummary =
-  | { kind?: 'ssh'; sshTargetId: string }
-  | { kind: 'wsl' }
+/** The deployment fields host pairing reads. */
+export type ManagedQuirkydDeploymentSummary = { kind?: 'ssh'; sshTargetId: string }
 
 export type ManagedQuirkydEnvironmentSummary = {
   id: string
@@ -35,7 +33,7 @@ export function getManagedQuirkydSshTargetId(
   environment: ManagedQuirkydEnvironmentSummary
 ): string | null {
   const deployment = environment.quirkydDeployment
-  return (deployment?.kind !== 'wsl' && deployment?.sshTargetId.trim()) || null
+  return deployment?.sshTargetId.trim() || null
 }
 
 /**

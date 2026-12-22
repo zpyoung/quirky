@@ -82,8 +82,7 @@ async function removeProfileDir(userDataDir: string): Promise<void> {
       if (attempt === 4) {
         throw error
       }
-      // Why: on Windows, taskkill can return before Electron/PTY handles are
-      // fully released, making immediate temp-profile deletion flaky.
+      // Why: Electron/PTY handles can outlive close briefly, making immediate temp-profile deletion flaky.
       await delay(250)
     }
   }
@@ -212,7 +211,7 @@ export function createRestartSession(
         QUIRKY_E2E_RUNTIME_WS_PORT: String(runtimeWsPort)
       },
       timeoutMs: 30_000,
-      detached: process.platform !== 'win32',
+      detached: true,
       terminationBarrier: true
     })
   }

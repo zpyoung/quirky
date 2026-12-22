@@ -3,15 +3,16 @@ import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   WORKSPACE_ON_OTHER_RUNTIME
 } from '../../../src/shared/protocol-version'
+import type { AgentSessionRegisteredAgent } from '../../../src/shared/agent-session-registered-agents'
 import { newTabSettingsRead } from '../transport/settings-read-operations'
 import {
   type MobileRuntimeRepoSummary,
   newTabRepoListRead,
   preflightDetectAgentsRead,
   preflightDetectRemoteAgentsRead,
-  preflightRefreshAgentsRead,
-  registeredAgentIdsRead
+  preflightRefreshAgentsRead
 } from './mobile-session-read-operations'
+import { registeredAgentsRead } from './mobile-registered-agents-operations'
 import { isMobileMethodUnavailableError } from '../transport/mobile-method-unavailable'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
@@ -135,15 +136,15 @@ async function newTabInventory(
   ssh: boolean,
   args: Pick<MobileAgentLaunchContextArgs, 'client' | 'hostCapabilities'>
 ): Promise<MobileNewTabInventory> {
-  const registeredAgentIds = ssh
+  const registeredAgents = ssh
     ? null
-    : await loadRegisteredAgentIds(args.client, args.hostCapabilities)
+    : await loadRegisteredAgents(args.client, args.hostCapabilities)
   return {
     options: buildMobileNewTabOptions(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
       settings as MobileNewTabAgentSettings | undefined,
       detectedAgents,
-      { ssh, registeredAgentIds }
+      { ssh, registeredAgents }
     ),
     detectedAgents,
     ssh
@@ -151,15 +152,15 @@ async function newTabInventory(
 }
 
 /** The agents the host registered, or null when it can't say: then the built-in engines stand. */
-async function loadRegisteredAgentIds(
+async function loadRegisteredAgents(
   client: RpcClient,
   hostCapabilities: readonly string[] | null | undefined
-): Promise<string[] | null> {
+): Promise<AgentSessionRegisteredAgent[] | null> {
   if (!hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY)) {
     return null
   }
   try {
-    const verdict = registeredAgentIdsRead.interpret(await registeredAgentIdsRead.request(client))
+    const verdict = registeredAgentsRead.interpret(await registeredAgentsRead.request(client))
     return verdict.accepted ? verdict.value : null
   } catch {
     return null
@@ -213,7 +214,7 @@ async function loadDetectedAgents(
         repo
       }
     : {
-        // Why the workspace: the host resolves its project runtime (a WSL distro on Windows). An
+        // Why the workspace: the host answers for that workspace's project runtime. An
         // older host discards the params and answers with its own default, as it always has.
         ...(await probeHostAgents(client, { worktreeId }, host.refresh)),
         repo

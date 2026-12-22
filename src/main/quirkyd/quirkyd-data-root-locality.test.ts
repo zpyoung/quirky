@@ -17,13 +17,4 @@ describe('quirkydDataRootIsOnLocalDisk', () => {
       expect(quirkydDataRootIsOnLocalDisk(join(root, 'missing'))).toBe(false)
     }
   )
-
-  it('treats a Windows UNC data root as reachable from other machines', () => {
-    expect(quirkydDataRootIsOnLocalDisk('\\\\filer\\home\\quirky', 'win32')).toBe(false)
-    expect(quirkydDataRootIsOnLocalDisk('\\\\?\\UNC\\filer\\home\\quirky', 'win32')).toBe(false)
-    expect(quirkydDataRootIsOnLocalDisk('C:\\Users\\u\\AppData\\Roaming\\quirky', 'win32')).toBe(
-      true
-    )
-    expect(quirkydDataRootIsOnLocalDisk('\\\\?\\C:\\Users\\u\\quirky', 'win32')).toBe(true)
-  })
 })

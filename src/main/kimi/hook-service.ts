@@ -16,13 +16,11 @@ import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import {
-  buildWindowsAgentHookCurlPostCommand,
   createManagedCommandMatcher,
   getSharedManagedScriptPath,
   wrapPosixHookCommand,
   writeManagedScript
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readTextFileRemote,
@@ -31,9 +29,7 @@ import {
 } from '../agent-hooks/installer-utils-remote'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 import {
   applyManagedKimiHooks,
@@ -53,44 +49,22 @@ function getConfigPath(): string {
   return join(getKimiHome(), 'config.toml')
 }
 
-// Kimi runs hooks with asyncio.create_subprocess_shell: cmd.exe on Windows, sh
-// elsewhere (it needs Git Bash only for its Shell tool). SSH remotes keep the .sh.
+// Kimi runs hooks with asyncio.create_subprocess_shell, so sh.
 const POSIX_SCRIPT_FILE_NAME = 'kimi-hook.sh'
-const WINDOWS_SCRIPT_FILE_NAME = 'kimi-hook.cmd'
 
 // Ownership test for every managed-block path: status, install, remove and the
-// bounded orphan recovery all agree on what counts as an Quirky-written hook. It
-// matches every extension of the stem, so a pre-fix Windows `.sh` entry is replaced.
+// bounded orphan recovery all agree on what counts as an Quirky-written hook.
 const isManagedKimiCommand = createManagedCommandMatcher(POSIX_SCRIPT_FILE_NAME)
 
 function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(
-    process.platform === 'win32' ? WINDOWS_SCRIPT_FILE_NAME : POSIX_SCRIPT_FILE_NAME
-  )
+  return getSharedManagedScriptPath(POSIX_SCRIPT_FILE_NAME)
 }
 
 export function getManagedCommand(scriptPath: string): string {
-  // Why the direct form's forward slashes are load-bearing: ownership matches the still-escaped
-  // TOML literal, where a backslash path reads as `agent-hooks\\kimi-hook.cmd` and never matches.
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
+  return wrapPosixHookCommand(scriptPath)
 }
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      // Why: the endpoint file holds this install's live port/token; sourcing it lets a surviving PTY reach the current server (see claude/hook-service.ts).
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('kimi'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     ...buildPosixHookPayloadCapture(),
@@ -255,7 +229,7 @@ export class KimiHookService {
       const text = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
       const command = wrapPosixHookCommand(remoteScriptPath)
       // Write the script first so config.toml never points at a missing script.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
       await writeTextFileRemoteAtomic(
         sftp,
         remoteConfigPath,

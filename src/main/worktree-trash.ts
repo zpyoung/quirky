@@ -4,15 +4,13 @@
 
 import type { Stats } from 'node:fs'
 import { lstat, readdir, rmdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { removeHostTree } from './host-tree-removal'
 import { isFolderRepo } from '../shared/repo-kind'
 import { computeWorkspaceRoot, getWorktreePathSettings } from './ipc/worktree-logic'
 import type { GlobalSettings } from '../shared/global-settings-types'
 import type { Repo } from '../shared/repo-types'
-import { parseWslPath } from './wsl'
 import { getRepoRoutingConnectionId } from '../shared/execution-host'
-import { getPathOps } from './worktree-removal-home-guard'
 
 export const WORKTREE_TRASH_DIR_NAME = '.quirky-worktree-trash'
 
@@ -121,23 +119,19 @@ export async function collectWorktreeTrashSweepRoots(
     if (options.signal?.aborted) {
       break
     }
-    if (getRepoRoutingConnectionId(repo) || isFolderRepo(repo) || parseWslPath(repo.path)) {
+    if (getRepoRoutingConnectionId(repo) || isFolderRepo(repo)) {
       continue
     }
     try {
       const pathSettings = getWorktreePathSettings(repo, settings)
       const workspaceRoot = computeWorkspaceRoot(repo.path, pathSettings)
-      if (parseWslPath(workspaceRoot)) {
-        continue
-      }
       roots.add(workspaceRoot)
       if (!pathSettings.nestWorkspaces) {
         continue
       }
-      const pathOps = getPathOps(repo.path)
-      const repoName = pathOps.basename(repo.path).replace(/\.git$/, '')
+      const repoName = posix.basename(repo.path).replace(/\.git$/, '')
       if (repoName && repoName !== '.' && repoName !== '..') {
-        const repoRoot = pathOps.join(workspaceRoot, repoName)
+        const repoRoot = posix.join(workspaceRoot, repoName)
         if (await readRealDirectory(repoRoot)) {
           roots.add(repoRoot)
         }

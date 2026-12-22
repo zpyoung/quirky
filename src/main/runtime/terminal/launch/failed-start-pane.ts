@@ -58,10 +58,7 @@ export abstract class QuirkyRuntimeWithFailedStartPanes extends QuirkyRuntimeWit
     ) {
       return startKeepingFailedPane(
         opts,
-        (pane) =>
-          opts.startFailure
-            ? Promise.reject(opts.startFailure)
-            : super.createTerminal(worktreeSelector, { ...opts, ...pane }, created),
+        (pane) => super.createTerminal(worktreeSelector, { ...opts, ...pane }, created),
         (pane, error) => this.keepFailedStartPane(worktreeSelector, created, pane, opts, error)
       )
     }

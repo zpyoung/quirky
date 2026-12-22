@@ -23,7 +23,6 @@ import type {
   SubscribeNativeChatTranscriptArgs
 } from './transcript-watch-contract'
 import { createTranscriptWatchScheduler } from './transcript-watch-scheduler'
-import { WslTranscriptFsError } from './wsl-transcript-fs-gate'
 import {
   createTranscriptNativeWatcher,
   type TranscriptNativeWatcher
@@ -35,10 +34,9 @@ import { trackActiveNativeChatWatcher } from './transcript-watcher-count'
 export async function installTranscriptWatcher(
   filePath: string,
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
-  args: SubscribeNativeChatTranscriptArgs,
-  signal?: AbortSignal
+  args: SubscribeNativeChatTranscriptArgs
 ): Promise<NativeChatTranscriptSubscription | null> {
-  if (!(await transcriptWatcherPathIsInstallable(filePath, signal))) {
+  if (!(await transcriptWatcherPathIsInstallable(filePath))) {
     return null
   }
   const { onAppend, onInitialSnapshot, onReplace, initialLimit } = args
@@ -49,11 +47,8 @@ export async function installTranscriptWatcher(
   let initialDrain = true,
     initialErrorEmitted = false
   let closed = false
-  // Why: every gated call on the drain path must detach the moment we
-  // unsubscribe, instead of holding a waiter until its 30s deadline, and an
-  // aborted signal also makes the gate refuse admission for anything the
-  // in-flight drain would start after teardown.
-  const gateAbort = new AbortController()
+  // Why: reads on the drain path must stop the moment we unsubscribe.
+  const drainAbort = new AbortController()
   let reading = false
   let pendingReadRequested = false
   let rotationRetryCount = 0
@@ -83,7 +78,7 @@ export async function installTranscriptWatcher(
       (next) => {
         companion = mergeNativeChatTranscriptCompanion(companion, next)
       },
-      gateAbort.signal
+      drainAbort.signal
     )
     if (!closed && (remaining.length > 0 || companion)) {
       onAppend(remaining, companion)
@@ -98,7 +93,7 @@ export async function installTranscriptWatcher(
       false,
       undefined,
       decodeCompanion,
-      gateAbort.signal,
+      drainAbort.signal,
       (boundary) => {
         state.boundary = boundary
       }
@@ -106,7 +101,7 @@ export async function installTranscriptWatcher(
   }
 
   async function finishSuccessfulDrain(startVersion: TranscriptFileVersion): Promise<void> {
-    const completedVersion = await readTranscriptFileVersion(filePath, gateAbort.signal)
+    const completedVersion = await readTranscriptFileVersion(filePath)
     if (transcriptFileVersionChanged(completedVersion, startVersion)) {
       // Why: a write racing this drain needs another pass even when the reader
       // happened to reach its new EOF; timestamp-only rewrites may need replace.
@@ -127,8 +122,8 @@ export async function installTranscriptWatcher(
   }
 
   async function drainOnce(): Promise<void> {
-    const current = await readTranscriptFileVersion(filePath, gateAbort.signal)
-    const currentBoundary = await boundaryFingerprint(filePath, state.offset, gateAbort.signal)
+    const current = await readTranscriptFileVersion(filePath)
+    const currentBoundary = await boundaryFingerprint(filePath, state.offset)
     if (closed) {
       return
     }
@@ -206,7 +201,7 @@ export async function installTranscriptWatcher(
           (next) => {
             companion = mergeNativeChatTranscriptCompanion(companion, next)
           },
-          gateAbort.signal
+          drainAbort.signal
         )
         if (closed) {
           return
@@ -234,7 +229,7 @@ export async function installTranscriptWatcher(
         pendingReadRequested = false
         try {
           await drainOnce()
-        } catch (error) {
+        } catch {
           // Why: unlink/recreate can detach fs.watch from the pathname. Keep one
           // capped-backoff retry alive until a successor appears or we unsubscribe.
           // A still-pending initial drain also surfaces one error snapshot so a
@@ -243,10 +238,7 @@ export async function installTranscriptWatcher(
           initialErrorEmitted ||=
             !closed &&
             initialDrain &&
-            emitTranscriptUnavailableSnapshot(
-              onInitialSnapshot,
-              error instanceof WslTranscriptFsError ? error.message : 'Transcript unavailable'
-            )
+            emitTranscriptUnavailableSnapshot(onInitialSnapshot, 'Transcript unavailable')
           scheduleRotationRetry()
           break
         }
@@ -261,7 +253,7 @@ export async function installTranscriptWatcher(
       return
     }
     try {
-      const current = await readTranscriptFileVersion(filePath, gateAbort.signal)
+      const current = await readTranscriptFileVersion(filePath)
       if (closed) {
         return
       }
@@ -306,7 +298,7 @@ export async function installTranscriptWatcher(
         return
       }
       closed = true
-      gateAbort.abort(new Error('Native Chat transcript watcher unsubscribed'))
+      drainAbort.abort(new Error('Native Chat transcript watcher unsubscribed'))
       scheduler.dispose()
       nativeWatcher.dispose()
       trackActiveNativeChatWatcher(-1)

@@ -16,10 +16,7 @@ import {
   type ConnectCallbacks,
   type MockTransport
 } from './pty-connection-test-pane-fixtures'
-import {
-  resolveMockPaneWindowsShiftEnterEncoding,
-  type StoreState
-} from './pty-connection-test-store-state'
+import type { StoreState } from './pty-connection-test-store-state'
 import { buildPaneConnectionDeps } from './pty-connection-test-deps'
 import { createInitialStoreState } from './pty-connection-test-store-fixtures'
 import {
@@ -162,14 +159,14 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
       expect(mockStoreState.dropAgentStatus).not.toHaveBeenCalled()
     })
 
-    it('routes a manually typed Droid only after foreground enrichment confirms it', async () => {
+    it('trusts a manually typed Droid only after foreground enrichment confirms it', async () => {
       vi.useFakeTimers()
       const { connectPanePty } = await import('./pty-connection')
       const dataCallbackRef: { current: ((data: string) => void) | null } = { current: null }
       const pane = createPane(1)
       const ptyId = 'pty-manually-typed-droid'
       const tabId = 'tab-manually-typed-droid'
-      const foregroundResults = ['powershell.exe', 'droid']
+      const foregroundResults = ['zsh', 'droid']
       vi.mocked(window.api.pty.confirmForegroundProcess).mockImplementation(async (id: string) =>
         id === ptyId ? (foregroundResults.shift() ?? 'droid') : null
       )
@@ -192,12 +189,12 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
       await flushAsyncTicks()
 
       sendTerminalInputThroughPane(pane, 'droid\r')
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
 
       dataCallbackRef.current?.('\x1b]133;C\x07')
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
       await vi.advanceTimersByTimeAsync(350)
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
       await vi.advanceTimersByTimeAsync(1200)
       expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]).toEqual({
         agent: 'droid',
@@ -226,7 +223,7 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
       await flushAsyncTicks()
 
       sendTerminalInputThroughPane(pane, 'droid\r')
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
 
       await vi.advanceTimersByTimeAsync(350)
 
@@ -237,11 +234,10 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
         routingTrusted: true,
         shellForeground: false
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
     })
 
-    it('confirms an Quirky-launched Droid fresh spawn in a no-OSC shell (Git Bash)', async () => {
-      // Why: no-OSC shells (Git Bash/cmd) emit no command boundary, so without a fresh-spawn sample the pane never earns routing trust and Shift+Enter regresses to Esc+CR (#7620).
+    it('confirms an Quirky-launched Droid fresh spawn in a no-OSC shell', async () => {
+      // Why: no-OSC shells emit no command boundary, so without a fresh-spawn sample the pane never earns a trusted identity (#7620).
       vi.useFakeTimers()
       const { connectPanePty } = await import('./pty-connection')
       vi.mocked(window.api.pty.getForegroundProcess).mockResolvedValue('droid')
@@ -281,14 +277,13 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
         routingTrusted: true,
         shellForeground: false
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
     })
 
     it('trusts a launched Droid whose no-OSC boot only becomes foreground after retries', async () => {
       // Why: the confirmation ladder must span Droid's boot — the shell is still foreground on the first read(s) before Droid takes over.
       vi.useFakeTimers()
       const { connectPanePty } = await import('./pty-connection')
-      const foregroundResults = ['bash.exe', 'bash.exe', 'droid']
+      const foregroundResults = ['bash', 'bash', 'droid']
       vi.mocked(window.api.pty.confirmForegroundProcess).mockImplementation(
         async () => foregroundResults.shift() ?? 'droid'
       )
@@ -321,14 +316,13 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
         routingTrusted: true,
         shellForeground: false
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
     })
 
     it('stays recoverable when a launched Droid outlasts the fresh-spawn confirmation window', async () => {
-      // Why: a missed ladder (slow boot) must stay recoverable — latching a shell-confirm would clear launch identity and poison Shift+Enter for the session.
+      // Why: a missed ladder (slow boot) must stay recoverable — latching a shell-confirm would clear launch identity for the session.
       vi.useFakeTimers()
       const { connectPanePty } = await import('./pty-connection')
-      let foreground = 'bash.exe'
+      let foreground = 'bash'
       // Why both: the pane's process monitor reads the same foreground the confirm read sees.
       vi.mocked(window.api.pty.getForegroundProcess).mockImplementation(async () => foreground)
       vi.mocked(window.api.pty.confirmForegroundProcess).mockImplementation(async () => foreground)
@@ -354,12 +348,11 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
       await vi.advanceTimersByTimeAsync(350 + 1200 + 6000)
       await flushAsyncTicks()
 
-      // Benign miss: shell never latched as foreground; encoding still safe fallback.
+      // Benign miss: shell never latched as foreground.
       expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]).toEqual({
         agent: null,
         shellForeground: false
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
 
       // Droid finally boots and a focus event re-samples: trust is recoverable.
       foreground = 'droid'
@@ -373,7 +366,6 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
         routingTrusted: true,
         shellForeground: false
       })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
     })
 
     it('confirms a delayed Claude from fresh startup output after the first read window expires', async () => {
@@ -413,64 +405,22 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
       binding.dispose()
     })
 
-    it('revokes trusted Droid after accepted no-OSC exit input until shell confirmation', async () => {
+    it('trusts a launched Pi in a no-OSC shell', async () => {
       vi.useFakeTimers()
       const { connectPanePty } = await import('./pty-connection')
-      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('cmd.exe')
-      const pane = createPane(1)
-      const ptyId = 'pty-droid-exit-no-osc'
-      const tabId = 'tab-droid-exit-no-osc'
-      const paneKey = makePaneKey(tabId, LEAF_1)
-      transportFactoryQueue.push(createMockTransport(ptyId))
-
-      connectPanePty(pane as never, createManager(1) as never, createDeps({ tabId }) as never)
-      await vi.advanceTimersByTimeAsync(20)
-      await flushAsyncTicks()
-      mockStoreState.paneForegroundAgentByPaneKey[paneKey] = {
-        agent: 'droid',
-        routingTrusted: true,
-        shellForeground: false
-      }
-
-      sendTerminalInputThroughPane(pane, '\x03')
-      await flushAsyncTicks()
-
-      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]).toEqual({
-        agent: 'droid',
-        routingRevoked: true,
-        routingConfirmationPending: true,
-        shellForeground: false
-      })
-      // The provider read is asynchronous; keep the last known safe capability
-      // so a second Shift+Enter cannot become Pi's submit chord in the gap.
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
-
-      await vi.advanceTimersByTimeAsync(350 + 1200 + 6000)
-
-      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]).toEqual({
-        agent: null,
-        shellForeground: true
-      })
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
-    })
-
-    it('trusts Pi in a no-OSC shell and retires routing after accepted exit input', async () => {
-      vi.useFakeTimers()
-      const { connectPanePty } = await import('./pty-connection')
-      let foreground = 'pi'
       vi.mocked(window.api.pty.getForegroundProcess).mockResolvedValue('pi')
-      vi.mocked(window.api.pty.confirmForegroundProcess).mockImplementation(async () => foreground)
+      vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('pi')
       const pane = createPane(1)
       const ptyId = 'pty-pi-no-osc-lifecycle'
       const tabId = 'tab-pi-no-osc-lifecycle'
       const paneKey = makePaneKey(tabId, LEAF_1)
       transportFactoryQueue.push(createMockTransport(ptyId))
 
-      const binding = connectPanePty(
+      connectPanePty(
         pane as never,
         createManager(1) as never,
         createDeps({ tabId, startup: { command: 'pi', launchAgent: 'pi' } }) as never
-      ) as unknown as { requestWindowsShiftEnterReconfirmation: () => void }
+      )
       await vi.advanceTimersByTimeAsync(20)
       await flushAsyncTicks()
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Captured transport options expose onPtySpawn as an optional PTY-id callback.
@@ -483,28 +433,11 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
       )
       await flushAsyncTicks()
 
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
-
-      binding.requestWindowsShiftEnterReconfirmation()
-      await vi.advanceTimersByTimeAsync(200)
-      binding.requestWindowsShiftEnterReconfirmation()
-      await vi.advanceTimersByTimeAsync(700)
-      await flushAsyncTicks()
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
-
-      foreground = 'cmd.exe'
-      sendTerminalInputThroughPane(pane, '\x03')
-      await flushAsyncTicks()
-      // A provider read is pending; do not turn the next Pi Shift+Enter into submit.
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('csi-u')
-      await vi.advanceTimersByTimeAsync(
-        VISIBLE_PTY_SETTLE_MS + WRAPPER_RESOLVE_RETRY_MS + SECOND_WRAPPER_RETRY_MS
-      )
-      await flushAsyncTicks()
-
       expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]).toEqual({
-        agent: null,
-        shellForeground: true
+        agent: 'pi',
+        agentEvidence: 'process-read',
+        routingTrusted: true,
+        shellForeground: false
       })
     })
 
@@ -540,16 +473,16 @@ export function registerPtyConnectionForegroundAgentRoutingTests(): void {
       sendTerminalInputThroughPane(pane, 'droid\r')
       dataCallbackRef.current?.('\x1b]133;C\x07')
       await vi.advanceTimersByTimeAsync(350)
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
 
       await vi.advanceTimersByTimeAsync(1200)
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
 
       await vi.advanceTimersByTimeAsync(5999)
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
       await vi.advanceTimersByTimeAsync(1)
 
-      expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, paneKey)).toBe('alt-enter')
+      expect(mockStoreState.paneForegroundAgentByPaneKey[paneKey]?.routingTrusted).not.toBe(true)
     })
   })
 }

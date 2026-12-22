@@ -22,7 +22,6 @@ import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { uploadRelayDirectory, writeRelayFile } from './remote-install-transfers'
 import { installQuirkydBundle } from './quirkyd-remote-install'
 import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-import { decodeRemotePowerShellScript } from '../../ssh/ssh-remote-powershell'
 import { acquireInstallLock } from './remote-install-lock'
 import {
   initQuirkydHeldFenceTokenFile,
@@ -40,7 +39,7 @@ const mockWrite = vi.mocked(writeRelayFile)
 const fullVersion = '0.2.0+abcdef123456'
 
 function issuedCommands(): string[] {
-  return mockExec.mock.calls.map(([, command]) => decodeRemotePowerShellScript(command))
+  return mockExec.mock.calls.map(([, command]) => String(command))
 }
 
 beforeEach(() => {
@@ -51,11 +50,10 @@ beforeEach(() => {
 })
 
 describe.each([
-  { platform: 'linux-x64' as const, remoteDir: '/home/u/.quirky-remote/quirkyd-version' },
-  { platform: 'win32-x64' as const, remoteDir: 'C:/Users/u/.quirky-remote/quirkyd-version' }
+  { platform: 'linux-x64' as const, remoteDir: '/home/u/.quirky-remote/quirkyd-version' }
 ])('quirkyd install termination on $platform', ({ platform, remoteDir }) => {
   const host = getRemoteHostPlatform(platform)
-  const completionCommandNumber = host.os === 'win32' ? 3 : 4
+  const completionCommandNumber = 4
   const stages = [
     { stage: 'locked recheck', commands: 2 },
     { stage: 'upload', commands: 2 },
@@ -68,7 +66,7 @@ describe.each([
         conn,
         host,
         localQuirkydDir: '/local/quirkyd',
-        target: host.os === 'win32' ? 'win32-x64' : 'linux-x64-glibc',
+        target: 'linux-x64-glibc',
         nodeRuntimeArchive: async () => '/cache/node-archive',
         signal
       },
@@ -163,20 +161,17 @@ describe.each([
     expect(issuedCommands().at(-1)).toContain('.install-lock')
   })
 
-  it.skipIf(host.os === 'win32')(
-    'retains its lock after unconfirmed executable permissions',
-    async () => {
-      const error = Object.assign(new Error('SSH teardown not confirmed'), {
-        sshChannelCloseConfirmed: false
-      })
-      failStage('permissions', 3, error)
+  it.skipIf(false)('retains its lock after unconfirmed executable permissions', async () => {
+    const error = Object.assign(new Error('SSH teardown not confirmed'), {
+      sshChannelCloseConfirmed: false
+    })
+    failStage('permissions', 3, error)
 
-      await expect(install()).rejects.toBe(error)
-      expect(mockExec).toHaveBeenCalledTimes(3)
-      expect(issuedCommands().at(-1)).toContain('chmod')
-      expect(mockWrite).not.toHaveBeenCalled()
-    }
-  )
+    await expect(install()).rejects.toBe(error)
+    expect(mockExec).toHaveBeenCalledTimes(3)
+    expect(issuedCommands().at(-1)).toContain('chmod')
+    expect(mockWrite).not.toHaveBeenCalled()
+  })
 })
 
 // BUG-23: the relaunch proves a lock its own quit left only while the token is still recorded.

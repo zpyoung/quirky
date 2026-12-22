@@ -349,37 +349,34 @@ describe('PiTitlebarExtensionService', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'retries a legacy SQLite migration as a whole set after sidecar copy failure',
-    () => {
-      const overlayDir = legacySourceOverlayPath('omp', piHome)
-      mkdirSync(overlayDir, { recursive: true })
-      const walPath = join(overlayDir, 'agent.db-wal')
-      writeFileSync(join(overlayDir, 'agent.db'), 'legacy sqlite credentials')
-      writeFileSync(walPath, 'legacy sqlite wal')
-      chmodSync(walPath, 0o000)
+  it('retries a legacy SQLite migration as a whole set after sidecar copy failure', () => {
+    const overlayDir = legacySourceOverlayPath('omp', piHome)
+    mkdirSync(overlayDir, { recursive: true })
+    const walPath = join(overlayDir, 'agent.db-wal')
+    writeFileSync(join(overlayDir, 'agent.db'), 'legacy sqlite credentials')
+    writeFileSync(walPath, 'legacy sqlite wal')
+    chmodSync(walPath, 0o000)
 
-      try {
-        const svc = new PiTitlebarExtensionService()
-        svc.buildPtyEnv('pty-omp-sidecar-fail-1', piHome, 'omp')
+    try {
+      const svc = new PiTitlebarExtensionService()
+      svc.buildPtyEnv('pty-omp-sidecar-fail-1', piHome, 'omp')
 
-        expect(existsSync(join(piHome, 'agent.db'))).toBe(false)
-        expect(existsSync(join(piHome, 'agent.db-wal'))).toBe(false)
-        expect(existsSync(join(overlayDir, '.quirky-omp-overlay-migration-complete'))).toBe(false)
+      expect(existsSync(join(piHome, 'agent.db'))).toBe(false)
+      expect(existsSync(join(piHome, 'agent.db-wal'))).toBe(false)
+      expect(existsSync(join(overlayDir, '.quirky-omp-overlay-migration-complete'))).toBe(false)
 
-        chmodSync(walPath, 0o600)
-        svc.buildPtyEnv('pty-omp-sidecar-fail-2', piHome, 'omp')
+      chmodSync(walPath, 0o600)
+      svc.buildPtyEnv('pty-omp-sidecar-fail-2', piHome, 'omp')
 
-        expect(readFileSync(join(piHome, 'agent.db'), 'utf-8')).toBe('legacy sqlite credentials')
-        expect(readFileSync(join(piHome, 'agent.db-wal'), 'utf-8')).toBe('legacy sqlite wal')
-        expect(
-          readFileSync(join(overlayDir, '.quirky-omp-overlay-migration-complete'), 'utf-8')
-        ).toBe('complete\n')
-      } finally {
-        chmodSync(walPath, 0o600)
-      }
+      expect(readFileSync(join(piHome, 'agent.db'), 'utf-8')).toBe('legacy sqlite credentials')
+      expect(readFileSync(join(piHome, 'agent.db-wal'), 'utf-8')).toBe('legacy sqlite wal')
+      expect(
+        readFileSync(join(overlayDir, '.quirky-omp-overlay-migration-complete'), 'utf-8')
+      ).toBe('complete\n')
+    } finally {
+      chmodSync(walPath, 0o600)
     }
-  )
+  })
 
   it('retries a legacy SQLite migration as a whole set after sidecar stat failure', async () => {
     const overlayDir = legacySourceOverlayPath('omp', piHome)
@@ -444,75 +441,66 @@ describe('PiTitlebarExtensionService', () => {
     expect(existsSync(join(piHome, 'later-overlay-only-file'))).toBe(false)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'skips special legacy overlay entries while continuing the OMP migration',
-    () => {
-      rmSync(join(piHome, 'sessions'), { recursive: true, force: true })
-      const overlayDir = legacySourceOverlayPath('omp', piHome)
-      mkdirSync(join(overlayDir, 'sessions'), { recursive: true })
-      execFileSync('mkfifo', [join(overlayDir, 'stray-fifo')])
-      writeFileSync(join(overlayDir, 'sessions', 'legacy-session.jsonl'), 'legacy transcript')
+  it('skips special legacy overlay entries while continuing the OMP migration', () => {
+    rmSync(join(piHome, 'sessions'), { recursive: true, force: true })
+    const overlayDir = legacySourceOverlayPath('omp', piHome)
+    mkdirSync(join(overlayDir, 'sessions'), { recursive: true })
+    execFileSync('mkfifo', [join(overlayDir, 'stray-fifo')])
+    writeFileSync(join(overlayDir, 'sessions', 'legacy-session.jsonl'), 'legacy transcript')
+
+    const svc = new PiTitlebarExtensionService()
+    svc.buildPtyEnv('pty-omp-special-entry', piHome, 'omp')
+
+    expect(existsSync(join(piHome, 'stray-fifo'))).toBe(false)
+    expect(readFileSync(join(piHome, 'sessions', 'legacy-session.jsonl'), 'utf-8')).toBe(
+      'legacy transcript'
+    )
+  })
+
+  it('does not descend through existing target directory symlinks while migrating OMP state', () => {
+    rmSync(join(piHome, 'sessions'), { recursive: true, force: true })
+    const overlayDir = legacySourceOverlayPath('omp', piHome)
+    mkdirSync(join(overlayDir, 'sessions'), { recursive: true })
+    writeFileSync(join(overlayDir, 'sessions', 'legacy-session.jsonl'), 'legacy transcript')
+    const outsideDir = mkdtempSync(join(tmpdir(), 'quirky-omp-target-link-'))
+    const sessionsPath = join(piHome, 'sessions')
+
+    try {
+      symlinkSync(outsideDir, sessionsPath, 'dir')
+      const svc = new PiTitlebarExtensionService()
+      svc.buildPtyEnv('pty-omp-target-dir-symlink', piHome, 'omp')
+
+      expect(lstatSync(sessionsPath).isSymbolicLink()).toBe(true)
+      expect(existsSync(join(outsideDir, 'legacy-session.jsonl'))).toBe(false)
+    } finally {
+      rmSync(outsideDir, { recursive: true, force: true })
+    }
+  })
+
+  it('does not follow existing target symlinks while migrating OMP state', () => {
+    rmSync(join(piHome, 'sessions'), { recursive: true, force: true })
+    const overlayDir = legacySourceOverlayPath('omp', piHome)
+    mkdirSync(join(overlayDir, 'sessions'), { recursive: true })
+    writeFileSync(join(overlayDir, 'agent.db'), 'legacy sqlite credentials')
+    writeFileSync(join(overlayDir, 'sessions', 'legacy-session.jsonl'), 'legacy transcript')
+    const outsideDir = mkdtempSync(join(tmpdir(), 'quirky-omp-dangling-target-'))
+
+    try {
+      const outsideTarget = join(outsideDir, 'agent.db')
+      symlinkSync(outsideTarget, join(piHome, 'agent.db'), 'file')
 
       const svc = new PiTitlebarExtensionService()
-      svc.buildPtyEnv('pty-omp-special-entry', piHome, 'omp')
+      svc.buildPtyEnv('pty-omp-target-symlink', piHome, 'omp')
 
-      expect(existsSync(join(piHome, 'stray-fifo'))).toBe(false)
+      expect(existsSync(outsideTarget)).toBe(false)
+      expect(lstatSync(join(piHome, 'agent.db')).isSymbolicLink()).toBe(true)
       expect(readFileSync(join(piHome, 'sessions', 'legacy-session.jsonl'), 'utf-8')).toBe(
         'legacy transcript'
       )
+    } finally {
+      rmSync(outsideDir, { recursive: true, force: true })
     }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'does not descend through existing target directory symlinks while migrating OMP state',
-    () => {
-      rmSync(join(piHome, 'sessions'), { recursive: true, force: true })
-      const overlayDir = legacySourceOverlayPath('omp', piHome)
-      mkdirSync(join(overlayDir, 'sessions'), { recursive: true })
-      writeFileSync(join(overlayDir, 'sessions', 'legacy-session.jsonl'), 'legacy transcript')
-      const outsideDir = mkdtempSync(join(tmpdir(), 'quirky-omp-target-junction-'))
-      const sessionsPath = join(piHome, 'sessions')
-
-      try {
-        symlinkSync(outsideDir, sessionsPath, 'dir')
-        const svc = new PiTitlebarExtensionService()
-        svc.buildPtyEnv('pty-omp-target-dir-symlink', piHome, 'omp')
-
-        expect(lstatSync(sessionsPath).isSymbolicLink()).toBe(true)
-        expect(existsSync(join(outsideDir, 'legacy-session.jsonl'))).toBe(false)
-      } finally {
-        rmSync(outsideDir, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'does not follow existing target symlinks while migrating OMP state',
-    () => {
-      rmSync(join(piHome, 'sessions'), { recursive: true, force: true })
-      const overlayDir = legacySourceOverlayPath('omp', piHome)
-      mkdirSync(join(overlayDir, 'sessions'), { recursive: true })
-      writeFileSync(join(overlayDir, 'agent.db'), 'legacy sqlite credentials')
-      writeFileSync(join(overlayDir, 'sessions', 'legacy-session.jsonl'), 'legacy transcript')
-      const outsideDir = mkdtempSync(join(tmpdir(), 'quirky-omp-dangling-target-'))
-
-      try {
-        const outsideTarget = join(outsideDir, 'agent.db')
-        symlinkSync(outsideTarget, join(piHome, 'agent.db'), 'file')
-
-        const svc = new PiTitlebarExtensionService()
-        svc.buildPtyEnv('pty-omp-target-symlink', piHome, 'omp')
-
-        expect(existsSync(outsideTarget)).toBe(false)
-        expect(lstatSync(join(piHome, 'agent.db')).isSymbolicLink()).toBe(true)
-        expect(readFileSync(join(piHome, 'sessions', 'legacy-session.jsonl'), 'utf-8')).toBe(
-          'legacy transcript'
-        )
-      } finally {
-        rmSync(outsideDir, { recursive: true, force: true })
-      }
-    }
-  )
+  })
 
   it('rebuilding managed extensions for the same ptyId does not corrupt the user Pi dir', () => {
     const svc = new PiTitlebarExtensionService()
@@ -594,54 +582,45 @@ describe('PiTitlebarExtensionService', () => {
     expect(readFileSync(fallbackStatusPath, 'utf-8')).toContain('/hook/omp')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'writes bundled extensions through a symlinked user extensions dir',
-    () => {
-      const realExtensionsDir = mkdtempSync(join(tmpdir(), 'quirky-real-pi-extensions-'))
-      try {
-        writeFileSync(join(realExtensionsDir, 'real-user-ext.ts'), 'real user extension')
-        rmSync(join(piHome, 'extensions'), { recursive: true, force: true })
-        symlinkSync(realExtensionsDir, join(piHome, 'extensions'), 'dir')
-
-        const svc = new PiTitlebarExtensionService()
-        const env = svc.buildPtyEnv('pty-symlinked-extensions', piHome, 'pi')
-
-        expect(env.PI_CODING_AGENT_DIR).toBeUndefined()
-        expect(existsSync(join(realExtensionsDir, 'quirky-agent-status.ts'))).toBe(true)
-        expect(existsSync(join(realExtensionsDir, 'quirky-prefill.ts'))).toBe(true)
-        expect(existsSync(join(realExtensionsDir, 'quirky-titlebar-spinner.ts'))).toBe(true)
-        expect(readFileSync(join(realExtensionsDir, 'quirky-agent-status.ts'), 'utf-8')).toContain(
-          '/hook/pi'
-        )
-      } finally {
-        rmSync(realExtensionsDir, { recursive: true, force: true })
-      }
-    }
-  )
-
-  // Why: symlinkSync on Windows requires developer mode or admin — skip on
-  // Windows rather than fail for environmental reasons. The isSafeDescendCandidate
-  // unit tests above cover the Windows ordering invariant separately.
-  it.skipIf(process.platform === 'win32')(
-    'safely handles a pre-existing stale overlay with dangling symlinks',
-    () => {
-      // Why: simulate an overlay that was left behind by a prior Quirky session,
-      // where the original Pi home it mirrored has since moved. The teardown
-      // should unlink the dangling symlinks in place without trying to follow them.
-      const legacyOverlayDir = legacyOverlayPath('pi', 'pty-4')
-      mkdirSync(legacyOverlayDir, { recursive: true })
-      symlinkSync('/nonexistent-pi-target/skills', join(legacyOverlayDir, 'skills'), 'dir')
-      symlinkSync('/nonexistent-pi-target/auth.json', join(legacyOverlayDir, 'auth.json'), 'file')
+  it('writes bundled extensions through a symlinked user extensions dir', () => {
+    const realExtensionsDir = mkdtempSync(join(tmpdir(), 'quirky-real-pi-extensions-'))
+    try {
+      writeFileSync(join(realExtensionsDir, 'real-user-ext.ts'), 'real user extension')
+      rmSync(join(piHome, 'extensions'), { recursive: true, force: true })
+      symlinkSync(realExtensionsDir, join(piHome, 'extensions'), 'dir')
 
       const svc = new PiTitlebarExtensionService()
-      const env = svc.buildPtyEnv('pty-4', piHome, 'pi')
+      const env = svc.buildPtyEnv('pty-symlinked-extensions', piHome, 'pi')
 
       expect(env.PI_CODING_AGENT_DIR).toBeUndefined()
-      expect(env.QUIRKY_PI_SOURCE_AGENT_DIR).toBe(piHome)
-      expect(existsSync(legacyOverlayDir)).toBe(false)
-      expectPiHomeIntact()
+      expect(existsSync(join(realExtensionsDir, 'quirky-agent-status.ts'))).toBe(true)
+      expect(existsSync(join(realExtensionsDir, 'quirky-prefill.ts'))).toBe(true)
+      expect(existsSync(join(realExtensionsDir, 'quirky-titlebar-spinner.ts'))).toBe(true)
+      expect(readFileSync(join(realExtensionsDir, 'quirky-agent-status.ts'), 'utf-8')).toContain(
+        '/hook/pi'
+      )
+    } finally {
+      rmSync(realExtensionsDir, { recursive: true, force: true })
     }
-  )
+  })
+
+  it('safely handles a pre-existing stale overlay with dangling symlinks', () => {
+    // Why: simulate an overlay that was left behind by a prior Quirky session,
+    // where the original Pi home it mirrored has since moved. The teardown
+    // should unlink the dangling symlinks in place without trying to follow them.
+    const legacyOverlayDir = legacyOverlayPath('pi', 'pty-4')
+    mkdirSync(legacyOverlayDir, { recursive: true })
+    symlinkSync('/nonexistent-pi-target/skills', join(legacyOverlayDir, 'skills'), 'dir')
+    symlinkSync('/nonexistent-pi-target/auth.json', join(legacyOverlayDir, 'auth.json'), 'file')
+
+    const svc = new PiTitlebarExtensionService()
+    const env = svc.buildPtyEnv('pty-4', piHome, 'pi')
+
+    expect(env.PI_CODING_AGENT_DIR).toBeUndefined()
+    expect(env.QUIRKY_PI_SOURCE_AGENT_DIR).toBe(piHome)
+    expect(existsSync(legacyOverlayDir)).toBe(false)
+    expectPiHomeIntact()
+  })
 
   // Why: per-agent source dir. Quirky's user picks Pi or OMP per
   // launch (the agent kind isn't a global install-time choice), so each
@@ -770,20 +749,15 @@ describe('PiTitlebarExtensionService', () => {
     })
   })
 
-  describe('isSafeDescendCandidate (Windows junction regression guard)', () => {
-    // Why: the #1083 regression cannot reproduce on POSIX CI because
-    // fs.rmSync({recursive:true}) handles symlinks correctly on macOS/Linux.
-    // The behavior that DID cause the data loss on Windows was directory
-    // junctions reporting BOTH isSymbolicLink() === true AND isDirectory()
-    // === true from lstat/Dirent. These unit tests pin the predicate's
-    // ordering so a future refactor cannot reverse it without the test suite
-    // failing, regardless of which OS the tests run on.
-    it('rejects a Windows directory junction (symlink + directory both true)', () => {
-      const junctionLike = {
+  describe('isSafeDescendCandidate ordering', () => {
+    // Why: #1083 lost user data when a link also reporting isDirectory() was
+    // descended into, so the symlink check must win.
+    it('rejects a link that reports both symlink and directory', () => {
+      const linkedDirectory = {
         isSymbolicLink: () => true,
         isDirectory: () => true
       }
-      expect(isSafeDescendCandidate(junctionLike)).toBe(false)
+      expect(isSafeDescendCandidate(linkedDirectory)).toBe(false)
     })
 
     it('rejects a plain symlink', () => {

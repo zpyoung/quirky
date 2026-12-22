@@ -118,7 +118,7 @@ describe('launchAgentSessionContinuation', () => {
   })
 
   it('hedges instead of claiming success when the paste went out unconfirmed', async () => {
-    // Regression (#22479): on Windows the composer-ready signal can never fire, so the paste
+    // Regression (#22479): when the composer-ready signal never fires, so the paste
     // is written blind. Reporting that as a delivered handoff hid a prompt that never arrived.
     launchAgentInNewTab.mockImplementation(
       (args: {

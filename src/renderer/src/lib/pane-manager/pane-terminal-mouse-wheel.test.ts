@@ -289,7 +289,7 @@ describe('terminal mouse wheel multiplier', () => {
     ['Mac', { deltaY: -4, wheelDeltaY: 120 }],
     // Chromium divides both deltas by browser zoom, which the page cannot always know.
     ['Mac at 110% browser zoom', { deltaY: 4 / 1.1, wheelDeltaY: -109 }],
-    ['Windows', { deltaY: 100, wheelDeltaY: -120 }]
+    ['a 100px-delta notch', { deltaY: 100, wheelDeltaY: -120 }]
   ])('treats a %s notched wheel right after trackpad input as discrete', (_platform, notch) => {
     const afterTrackpad = createTerminalTuiMouseWheelDistanceState()
     resolveTerminalTuiMouseWheelReportCount(

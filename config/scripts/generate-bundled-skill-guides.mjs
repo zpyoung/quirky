@@ -244,7 +244,7 @@ async function readGuideReferences(repoRoot, guideName) {
         const sourcePath = path.join(referenceRoot, entry.name)
         const markdown = normalizeMarkdown(await readFile(sourcePath, 'utf8'))
         if (!markdown.trim()) {
-          throw new Error(`Guide reference is empty: ${toPosixRelativePath(repoRoot, sourcePath)}`)
+          throw new Error(`Guide reference is empty: ${path.relative(repoRoot, sourcePath)}`)
         }
         return { name: entry.name.slice(0, -3), relativePath: `references/${entry.name}`, markdown }
       })
@@ -294,11 +294,7 @@ async function assertStubSourcesMatchTopics(repoRoot) {
   }
 }
 
-// Why: path.relative yields `\` on Windows, but these paths are asserted in tests and pasted into commands.
 // split(sep) rather than replaceAll('\\', '/') so a POSIX filename containing a backslash survives intact.
-function toPosixRelativePath(repoRoot, filePath, pathModule = path) {
-  return pathModule.relative(repoRoot, filePath).split(pathModule.sep).join('/')
-}
 
 async function buildArtifacts(repoRoot = REPO_ROOT) {
   const guideRoot = path.join(repoRoot, 'skill-guides')
@@ -325,7 +321,7 @@ async function buildArtifacts(repoRoot = REPO_ROOT) {
     // Why: Git may render text with native EOLs despite repository policy; the
     // embedded guide and generated projection must have one platform-neutral identity.
     const markdown = normalizeMarkdown(await readFile(sourcePath, 'utf8'))
-    const frontmatter = parseFrontmatter(markdown, toPosixRelativePath(repoRoot, sourcePath))
+    const frontmatter = parseFrontmatter(markdown, path.relative(repoRoot, sourcePath))
     if (frontmatter.name !== name) {
       throw new Error(`Guide source ${name}.md declares mismatched name ${frontmatter.name}`)
     }
@@ -393,7 +389,7 @@ async function verifyArtifacts(artifacts, repoRoot = REPO_ROOT) {
   if (stale.length > 0) {
     throw new Error(
       `Generated bundled skill guides are stale:\n${stale
-        .map((filePath) => toPosixRelativePath(repoRoot, filePath))
+        .map((filePath) => path.relative(repoRoot, filePath))
         .join('\n')}\nRun node config/scripts/generate-bundled-skill-guides.mjs --write.`
     )
   }
@@ -424,7 +420,6 @@ export {
   parseFrontmatter,
   readSharedStubBlocks,
   serializeEmbeddedModule,
-  toPosixRelativePath,
   verifyArtifacts,
   writeArtifacts
 }

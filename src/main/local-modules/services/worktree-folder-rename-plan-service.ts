@@ -31,7 +31,6 @@ export type WorktreeFolderRenameResult = z.infer<typeof WorktreeFolderRenameResu
 function renameIsPermitted(input: WorktreeFolderRenameInput): boolean {
   return (
     !input.isRemote &&
-    input.platform !== 'win32' &&
     input.newPath !== '' &&
     input.newPath !== input.oldWorktreePath &&
     posix.dirname(input.newPath) === posix.dirname(input.oldWorktreePath)

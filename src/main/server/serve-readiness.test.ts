@@ -10,7 +10,6 @@ const ready: ServeReadiness = {
   runtimeId: 'runtime-1',
   boundEndpoint: 'ws://0.0.0.0:6768',
   advertisedEndpoint: 'wss://quirky.example.test/runtime',
-  managedWslCliReconciliation: 'settled',
   pairing: {
     available: true,
     url: 'quirky://pair?code=secret',
@@ -68,7 +67,6 @@ describe('ServeReadinessPublisher', () => {
       endpoint: 'ws://0.0.0.0:6768',
       boundEndpoint: 'ws://0.0.0.0:6768',
       advertisedEndpoint: 'wss://quirky.example.test/runtime',
-      managedWslCliReconciliation: 'settled',
       pairing: ready.pairing
     })
   })

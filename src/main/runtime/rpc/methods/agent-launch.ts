@@ -22,7 +22,7 @@
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch-runtime-capability'
 import { AgentLaunchTabClosedError } from '../../../../shared/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../shared/agent-launch-operation'
-import type { AgentLaunchIntent, AgentLaunchResult } from '../../../../shared/agent-launch-intent'
+import type { AgentLaunchResult } from '../../../../shared/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../shared/agent-session-operation-ledger'
 import {
   WorktreeCreateCollisionError,
@@ -52,11 +52,11 @@ import {
 import {
   AgentLaunch,
   AgentLaunchReplay,
-  type AgentLaunchParams,
   type AgentLaunchWireParams
 } from '../../../../shared/rpc-contract/agent-launch-params'
-import { isChatProviderAgent } from '../../../../shared/chat-provider'
-import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
+import { resolveChatLaunchAgent } from './agent-launch-chat-engine'
+import type { ExecutableAgentLaunchIntent } from '../../../agent-launch/agent-launch-execution'
+import { resolveUnlaunchedAgentIntent } from '../../../agent-launch/agent-launch-any-agent-intent'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { noteAgentWorkerLaunch } from './agent-worker-control'
 
@@ -90,7 +90,6 @@ import {
 import { agentLaunchWorkspaceFactory } from './agent-launch-worktree-creation'
 import { assertAgentLaunchTargetAuthorized } from './agent-launch-target-authorization'
 import { clientRendersStructuredAgent } from './structured-agent-session-policy'
-import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import {
   publishEarlyTab,
   withPlacement,
@@ -143,7 +142,7 @@ type ReplaySafeLaunch = {
 }
 
 async function runAgentLaunch(
-  intent: AgentLaunchIntent,
+  intent: ExecutableAgentLaunchIntent,
   context: RpcContext,
   view: AgentLaunchView,
   replaySafe?: ReplaySafeLaunch
@@ -164,7 +163,11 @@ async function runAgentLaunch(
       replaySafe?.terminalSpawn,
       view
     ),
-    workspaces: agentLaunchWorkspaceFactory(context, intent.agent),
+    // A workspace records a terminal agent only, so a plugin's chat records none.
+    workspaces: agentLaunchWorkspaceFactory(
+      context,
+      isTuiAgent(intent.agent) ? intent.agent : undefined
+    ),
     ...(callerRendersLaunchedChat(context, intent.agent) ? {} : { callerRendersStructured: false }),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
     onSurfacePublished: (surface) => {
@@ -206,12 +209,12 @@ async function runAgentLaunch(
  * one place that decides whether a launch runs.
  */
 function runLegacyAgentLaunch(
-  params: AgentLaunchParams,
+  params: AgentLaunchWireParams,
   context: RpcContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
   const execute = async () =>
-    runAgentLaunch(await resolveUnlaunchedIntent(params, context.runtime, null), context, {
+    runAgentLaunch(await resolveUnlaunchedAgentIntent(params, context.runtime, null), context, {
       early: null,
       presentation: params.presentation
     })
@@ -253,9 +256,10 @@ async function executeReplaySafeAgentLaunch(
   // The tab is the host's first act: admission has a cold cost the user should not watch. A chat
   // without an engine is a chat, whose tab is the session's, so it never shows one early.
   const { agent, ...unnamedAgent } = params
-  const early = isChatProviderAgent(agent)
-    ? null
-    : await publishEarlyTab({ ...unnamedAgent, agent }, context)
+  // A plugin's chat never has one either: its tab is its session's too.
+  const early = isTuiAgent(agent)
+    ? await publishEarlyTab({ ...unnamedAgent, agent }, context)
+    : null
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>
   try {
     admission = await admitAgentLaunchOperation(context, params, fingerprint, Date.now())
@@ -295,9 +299,9 @@ async function executeAdmittedAgentLaunch(
   >,
   view: AgentLaunchView
 ): Promise<AgentLaunchResult> {
-  let intent: AgentLaunchIntent
+  let intent: ExecutableAgentLaunchIntent
   try {
-    intent = await resolveUnlaunchedIntent(params, context.runtime, view.early)
+    intent = await resolveUnlaunchedAgentIntent(params, context.runtime, view.early)
   } catch (error) {
     await settleQuietly(admission.fail(agentLaunchFailureCode(error)))
     throw error
@@ -407,7 +411,7 @@ export const AGENT_LAUNCH_METHODS = [
       assertAgentLaunchTargetAuthorized(wire.target, context)
       assertRpcLaunchPermissionMode(context, wire.sessionOptions?.permissionMode)
       if (!wire.operationId) {
-        return runLegacyAgentLaunch(resolveChatLaunchEngine(wire, context.runtime), context).then(
+        return runLegacyAgentLaunch(resolveChatLaunchAgent(wire, context.runtime), context).then(
           (result) => noted(context, wire, result)
         )
       }

@@ -13,10 +13,6 @@ import {
   unmarkHiddenRendererPty
 } from '../ipc/pty-hidden-delivery-gate'
 import {
-  _resetTerminalModelQueryAuthorityForTest,
-  markNativeWindowsConptyPty
-} from './terminal-model-query-authority'
-import {
   _resetTerminalViewAttributesForTest,
   setTerminalViewAttributes
 } from './terminal-view-attribute-store'
@@ -110,7 +106,6 @@ function viewAttributes(overrides: Partial<TerminalViewAttributes> = {}): Termin
 
 afterEach(() => {
   _resetHiddenRendererPtyDeliveryGateForTest()
-  _resetTerminalModelQueryAuthorityForTest()
   _resetTerminalViewAttributesForTest()
   settingsState.terminalMainSideEffectAuthority = true
   settingsState.terminalHiddenDeliveryGate = true
@@ -450,59 +445,6 @@ describe('stale writeChain links after dispose', () => {
   })
 })
 
-describe('ConPTY DA1 override', () => {
-  it('retrofits the override when the spawn mark lands after data created the emulator', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-win-late')
-
-    // Daemon warm-reattach flush: stream data creates the emulator before
-    // the awaited spawn response marks the PTY native-Windows.
-    runtime.onPtyData('pty-win-late', 'warm reattach flush', Date.now())
-    markNativeWindowsConptyPty('pty-win-late')
-
-    runtime.onPtyData('pty-win-late', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-win-late')
-
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?61;4c'])
-  })
-
-  it('answers once at creation and after a repeated native-Windows mark', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markNativeWindowsConptyPty('pty-win-idem')
-    markHiddenRendererPty('pty-win-idem')
-
-    runtime.onPtyData('pty-win-idem', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-win-idem')
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?61;4c'])
-
-    markNativeWindowsConptyPty('pty-win-idem')
-    runtime.onPtyData('pty-win-idem', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-win-idem')
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?61;4c', '\x1b[?61;4c'])
-  })
-
-  it('lets non-primary device-attribute queries fall through to the core', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markNativeWindowsConptyPty('pty-win2')
-    markHiddenRendererPty('pty-win2')
-
-    runtime.onPtyData('pty-win2', '\x1b[>c', Date.now())
-    await settle(runtime, 'pty-win2')
-
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[>0;276;0c'])
-  })
-
-  it('keeps the override silent for delivered chunks', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markNativeWindowsConptyPty('pty-win3')
-
-    runtime.onPtyData('pty-win3', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-win3')
-
-    expect(replies).toEqual([])
-  })
-})
-
 describe('HeadlessEmulator forwarding window', () => {
   it('forwards replies only for writes flagged forwardQueryReplies', async () => {
     const onQueryReply = vi.fn()
@@ -535,24 +477,6 @@ describe('HeadlessEmulator forwarding window', () => {
       await Promise.all([seed, live])
 
       expect(onQueryReply.mock.calls.map((call) => call[0])).toEqual(['\x1b[0n'])
-    } finally {
-      emulator.dispose()
-    }
-  })
-
-  it('keeps the ConPTY override inside the forwarding window', async () => {
-    const onQueryReply = vi.fn()
-    const emulator = new HeadlessEmulator({ cols: 80, rows: 24, onQueryReply })
-    emulator.installConptyPrimaryDeviceAttributesOverride()
-    try {
-      // Unflagged (replayed/seeded) DA1 must answer no one even with the
-      // override installed.
-      await emulator.write('\x1b[c')
-      expect(onQueryReply).not.toHaveBeenCalled()
-
-      await emulator.write('\x1b[c', { forwardQueryReplies: true })
-      expect(onQueryReply).toHaveBeenCalledTimes(1)
-      expect(onQueryReply).toHaveBeenCalledWith('\x1b[?61;4c')
     } finally {
       emulator.dispose()
     }

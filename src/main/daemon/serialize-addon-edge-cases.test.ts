@@ -37,17 +37,6 @@ function roundTrip(source: Terminal): ReturnType<typeof snapshotState> {
 }
 
 describe('SerializeAddon round-trip edge cases', () => {
-  it('keeps a soft wrap after a clipped wide glyph on its own row (conpty seed 1149)', () => {
-    const source = createFuzzTerminal({ cols: 12, rows: 3, scrollback: 1000, conpty: true })
-    writeTerminal(source, 'abcdefghi中WRAPPED')
-    source.resize(10, 3)
-    const expected = snapshotState(source)
-    // The glyph's trailing half is past the grid, so the serializer blanks its last column.
-    expected.grid[0] = expected.grid[0].replace('中', ' ')
-
-    expect(roundTrip(source)).toEqual(expected)
-  })
-
   it.each([
     ['normal', ''],
     ['alternate', '\x1b[?1049h']

@@ -1,5 +1,4 @@
 import { defineMethod } from '../core'
-import { isGitBashAvailable } from '../../../git-bash'
 
 export const HOST_CAPABILITY_METHODS = [
   defineMethod({
@@ -12,6 +11,6 @@ export const HOST_CAPABILITY_METHODS = [
     name: 'host.gitBash.isAvailable',
     permission: 'workspace',
     params: null,
-    handler: async () => isGitBashAvailable()
+    handler: async () => false
   })
 ]

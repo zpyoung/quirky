@@ -9,7 +9,6 @@ export function createSessionOutputPipeline(opts: {
   cols: number
   rows: number
   scrollback?: number | undefined
-  wslDistro?: string | undefined
   historySeedChunks?: readonly string[] | undefined
   historySeedAfterContent?: true | undefined
   subprocess: SubprocessHandle
@@ -21,7 +20,6 @@ export function createSessionOutputPipeline(opts: {
     cols: opts.cols,
     rows: opts.rows,
     scrollback: opts.scrollback,
-    wslDistro: opts.wslDistro,
     historySeedChunks: opts.historySeedChunks,
     historySeedAfterContent: opts.historySeedAfterContent,
     getTerminalOwner: () => barrier?.getOwner()

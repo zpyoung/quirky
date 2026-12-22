@@ -147,52 +147,21 @@ describe('getStatus', () => {
     expect(conflictFileProbes()).toEqual([])
   })
 
-  // Why both cases normalize separators: git reports the worktree in the WSL guest namespace, and
-  // the assertion is about which path is probed, not which separator this host's `path` emits.
-  it('resolves a WSL conflict row without crossing the 9p share', async () => {
-    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  it('resolves a linked worktree conflict row without probing the file', async () => {
     readFileMock.mockResolvedValue('gitdir: /home/me/repo/.git/worktrees/feature\n')
     gitExecFileAsyncMock.mockResolvedValueOnce({
       stdout:
         'u DU N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc src/new.ts\n'
     })
 
-    try {
-      const result = await getStatus('/home/me/repo/feature', { wslDistro: 'Ubuntu' })
+    const result = await getStatus('/home/me/repo/feature')
 
-      const probed = accessMock.mock.calls.map(([target]) => String(target).replaceAll('\\', '/'))
-      // No `\\wsl.localhost` round trip per conflict row: the porcelain `mW` field already answered.
-      expect(probed).not.toContain('//wsl.localhost/Ubuntu/home/me/repo/feature/src/new.ts')
-      expect(conflictFileProbes()).toEqual([])
-      expect(result.entries[0]?.status).toBe('modified')
-      expect(result.entries[0]?.conflictKind).toBe('deleted_by_us')
-      expect(probed).toContain(
-        '//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature/MERGE_HEAD'
-      )
-    } finally {
-      platformSpy.mockRestore()
-    }
-  })
-
-  it('probes shared symlinks through the distro spelling on Windows', async () => {
-    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    readFileMock.mockResolvedValue('gitdir: /home/me/repo/.git/worktrees/feature\n')
-    lstatMock.mockResolvedValue({ isSymbolicLink: () => true })
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '? node_modules\n' })
-
-    try {
-      const result = await getStatus('/home/me/repo/feature', {
-        wslDistro: 'Ubuntu',
-        sharedLinkPaths: ['node_modules']
-      })
-
-      expect(String(lstatMock.mock.calls[0]?.[0]).replaceAll('\\', '/')).toContain(
-        '//wsl.localhost/Ubuntu/home/me/repo/feature/node_modules'
-      )
-      expect(result.entries).toEqual([])
-    } finally {
-      platformSpy.mockRestore()
-    }
+    const probed = accessMock.mock.calls.map(([target]) => String(target))
+    expect(probed).not.toContain('/home/me/repo/feature/src/new.ts')
+    expect(conflictFileProbes()).toEqual([])
+    expect(result.entries[0]?.status).toBe('modified')
+    expect(result.entries[0]?.conflictKind).toBe('deleted_by_us')
+    expect(probed).toContain('/home/me/repo/.git/worktrees/feature/MERGE_HEAD')
   })
 
   it('passes core.quotePath=false and round-trips UTF-8 paths', async () => {
@@ -326,7 +295,7 @@ describe('getStatus', () => {
 
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
       ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/feature/prompts'],
-      { cwd: '/repo', preferWslDirectGit: true }
+      { cwd: '/repo' }
     )
     expect(result.upstreamStatus).toEqual({ hasUpstream: false, ahead: 0, behind: 0 })
   })
@@ -527,29 +496,6 @@ describe('getStatus', () => {
     expect(
       gitExecFileAsyncMock.mock.calls.filter(([args]) => args.includes('--numstat'))
     ).toHaveLength(3)
-  })
-
-  it('isolates line-stat reuse between WSL distributions', async () => {
-    readFileMock.mockResolvedValue('gitdir: /repo/.git/worktrees/feature\n')
-    gitExecFileAsyncMock.mockImplementation((args: string[]) => {
-      if (args.includes('status')) {
-        return Promise.resolve({
-          stdout: '1 .M N... 100644 100644 100644 aaaa aaaa src/unstaged.ts\n'
-        })
-      }
-      if (args.includes('--numstat')) {
-        return Promise.resolve({ stdout: '3\t4\tsrc/unstaged.ts\n' })
-      }
-      return Promise.resolve({ stdout: '' })
-    })
-
-    await getStatus('/repo', { wslDistro: 'ubuntu' })
-    await getStatus('/repo', { wslDistro: 'debian', reuseLineStats: true })
-    await getStatus('/repo', { wslDistro: 'ubuntu', reuseLineStats: true })
-
-    expect(
-      gitExecFileAsyncMock.mock.calls.filter(([args]) => args.includes('--numstat'))
-    ).toHaveLength(2)
   })
 
   it('attaches numstat counts for literal paths containing rename markers', async () => {

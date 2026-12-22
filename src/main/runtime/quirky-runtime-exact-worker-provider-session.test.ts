@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { wslHookRelayConnectionId } from '../../shared/wsl-hook-relay-contract'
 import { QuirkyRuntimeWithGetTerminalInteractiveWait } from './terminal/wait/terminal-interactive-wait'
 
 const PANE_KEY = 'tab:worker'
@@ -15,10 +14,7 @@ function selectThroughRuntime(statusConnectionId: string | null): unknown {
     getTerminalPaneKey: () => PANE_KEY,
     getTerminalProcessIncarnation: () => 'pty-wsl:inc-1',
     getTerminalAgentStatusPtyId: () => PTY_ID,
-    ptysById: new Map([
-      [PTY_ID, { connectionId: null, launchToken: 'launch-1', wslDistro: 'Ubuntu' }]
-    ]),
-    wslDistroByPtyId: new Map([[PTY_ID, 'Ubuntu']]),
+    ptysById: new Map([[PTY_ID, { connectionId: null, launchToken: 'launch-1' }]]),
     getAgentStatusSnapshotFn: () => [
       {
         paneKey: PANE_KEY,
@@ -41,17 +37,5 @@ describe('exact worker provider session wiring', () => {
       agent: 'codex',
       providerSession: { id: 's1' }
     })
-  })
-
-  it('selects the WSL-relayed hook status for the same local pane', () => {
-    expect(selectThroughRuntime(wslHookRelayConnectionId('Ubuntu'))).toMatchObject({
-      agent: 'codex',
-      wslDistro: 'Ubuntu',
-      providerSession: { id: 's1' }
-    })
-  })
-
-  it('rejects a relay from a different distro', () => {
-    expect(selectThroughRuntime(wslHookRelayConnectionId('Debian'))).toBeNull()
   })
 })

@@ -1,7 +1,3 @@
-import {
-  isNativeWindowsLocalPtySpawn,
-  markNativeWindowsConptyPty
-} from '../../../runtime/terminal-model-query-authority'
 import { registerPty } from '../../../memory/pty-registry'
 import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/terminal-session-state-save-failure'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
@@ -40,7 +36,7 @@ export async function completePaneAdoption(
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
   const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
-  runtime?.preparePtyExecutionContext?.(owner.ptyId, null, {
+  runtime?.preparePtyExecutionContext?.(owner.ptyId, {
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
@@ -74,20 +70,10 @@ export async function completePaneAdoption(
           beforeAttach
         )
       : undefined
-    runtime?.preparePtyExecutionContext?.(result.id, result.wslDistro ?? null, {
-      preserveExisting: result.wslDistro === undefined
+    runtime?.preparePtyExecutionContext?.(result.id, {
+      preserveExisting: true
     })
     admitPtySpawnOwnership(runtime, result)
-    if (
-      !result.wslDistro &&
-      isNativeWindowsLocalPtySpawn({
-        connectionId: args.connectionId,
-        cwd: args.spawnOptions.cwd,
-        shellOverride: args.spawnOptions.shellOverride
-      })
-    ) {
-      markNativeWindowsConptyPty(result.id)
-    }
     seedHeadlessTerminalFromSpawnResult(runtime, result, paneKey)
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     try {

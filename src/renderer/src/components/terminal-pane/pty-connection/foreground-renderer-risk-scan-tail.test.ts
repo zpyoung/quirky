@@ -4,7 +4,7 @@ import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /**
  * The foreground renderer-risk scan classifies the carried tail SPLICED onto the
- * incoming chunk, not the raw chunk. ConPTY splits a background SGR mid-sequence
+ * incoming chunk, not the raw chunk. A PTY splits a background SGR mid-sequence
  * routinely, and the continuation carries no escape of its own — so any cheap
  * pre-gate that inspects `data` instead of `scanData` silently drops the refresh
  * for exactly the redraws this path exists to catch.

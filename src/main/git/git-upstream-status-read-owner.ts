@@ -15,10 +15,7 @@ function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
   return ['explicit-target', remoteName, branchName, remoteUrl ?? null, remoteCreated ?? null]
 }
 
-export type GitUpstreamStatusExecutionIdentity =
-  | { kind: 'native' }
-  | { kind: 'wsl'; distro: string }
-  | { kind: 'ssh-provider' }
+export type GitUpstreamStatusExecutionIdentity = { kind: 'native' } | { kind: 'ssh-provider' }
 
 export class GitUpstreamStatusReadOwner {
   private readonly inFlightReads = new InFlightPromiseDedupe<GitUpstreamStatus>()
@@ -42,4 +39,4 @@ export class GitUpstreamStatusReadOwner {
   }
 }
 
-export const nativeAndWslGitUpstreamStatusReadOwner = new GitUpstreamStatusReadOwner()
+export const gitUpstreamStatusReadOwner = new GitUpstreamStatusReadOwner()

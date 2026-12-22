@@ -465,36 +465,6 @@ describe('scroll state', () => {
     }
   )
 
-  it('uses a logical marker for backend-only ConPTY compatibility', async () => {
-    const headless = new HeadlessTerminal({
-      cols: 10,
-      rows: 5,
-      scrollback: 1000,
-      allowProposedApi: true,
-      windowsPty: { backend: 'conpty' }
-    })
-    try {
-      await writeHeadless(headless, 'prefix\r\n')
-      await writeHeadless(headless, 'ABCDEFGHIJabcdefghijKLMNOPQRSTuvwxyz\r\n')
-      for (let index = 0; index < 10; index += 1) {
-        await writeHeadless(headless, `tail-${index}\r\n`)
-      }
-      const pinnedLine = findBufferLineContaining(headless, 'abcdefghij')
-      headless.scrollToLine(pinnedLine)
-      const terminal = makeHeadlessRestorable(headless)
-      const state = captureScrollState(terminal)
-
-      expect(state.firstVisibleLogicalLineMarker).toBeDefined()
-      headless.resize(20, 5)
-      expect(restoreScrollState(terminal, state)).toBe(true)
-      expect(
-        headless.buffer.active.getLine(headless.buffer.active.viewportY)?.translateToString(true)
-      ).toBe('ABCDEFGHIJabcdefghij')
-    } finally {
-      headless.dispose()
-    }
-  })
-
   it('keeps a physical marker for the default non-reflowing cursor line', async () => {
     const headless = new HeadlessTerminal({
       cols: 10,
@@ -515,31 +485,6 @@ describe('scroll state', () => {
     } finally {
       headless.dispose()
     }
-  })
-
-  it('uses physical markers for legacy ConPTY and logical markers for modern ConPTY', async () => {
-    const captureForBuild = async (buildNumber: number): Promise<ScrollState> => {
-      const headless = new HeadlessTerminal({
-        cols: 10,
-        rows: 3,
-        scrollback: 100,
-        allowProposedApi: true,
-        windowsPty: { backend: 'conpty', buildNumber }
-      })
-      await writeHeadless(headless, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\r\n')
-      await writeHeadless(headless, 'tail-1\r\ntail-2\r\ntail-3\r\n')
-      const pinnedLine = findBufferLineContaining(headless, 'KLMNOPQRST')
-      headless.scrollToLine(pinnedLine)
-      const state = captureScrollState(makeHeadlessRestorable(headless))
-      headless.dispose()
-      return state
-    }
-
-    const legacy = await captureForBuild(19045)
-    const modern = await captureForBuild(26100)
-
-    expect(legacy.firstVisibleLogicalLineMarker).toBeUndefined()
-    expect(modern.firstVisibleLogicalLineMarker).toBeDefined()
   })
 
   it('counts a wide glyph wrap placeholder as zero logical cells', async () => {

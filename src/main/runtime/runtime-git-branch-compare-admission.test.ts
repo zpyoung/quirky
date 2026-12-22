@@ -33,7 +33,7 @@ function makeCommands(overrides: Partial<RuntimeGitTarget> = {}): RuntimeGitDiff
       }
     },
     executionHostId: 'local',
-    localGitOptions: { wslDistro: 'Ubuntu' },
+    localGitOptions: {},
     ...overrides
   } as RuntimeGitTarget
   const host = {
@@ -47,22 +47,6 @@ describe('RuntimeGitDiffCommands branch-compare admission', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getBranchCompare.mockResolvedValue({ summary: {}, entries: [] })
-  })
-
-  it('preserves a background tier with WSL routing and defaults legacy callers to interactive', async () => {
-    const commands = makeCommands()
-
-    await commands.getRuntimeGitBranchCompare('id:wt-1', 'origin/main', 'background')
-    await commands.getRuntimeGitBranchCompare('id:wt-1', 'origin/main')
-
-    expect(mocks.getBranchCompare).toHaveBeenNthCalledWith(1, 'C:\\repo', 'origin/main', {
-      wslDistro: 'Ubuntu',
-      admissionTier: 'background'
-    })
-    expect(mocks.getBranchCompare).toHaveBeenNthCalledWith(2, 'C:\\repo', 'origin/main', {
-      wslDistro: 'Ubuntu',
-      admissionTier: 'interactive'
-    })
   })
 
   it('refuses an SSH execution host without running git here', async () => {

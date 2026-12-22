@@ -22,10 +22,6 @@ import {
   isCommittedQuirkydMigration,
   listQuirkydMigrationCutoverChainForTarget
 } from './quirkyd-migration-cutover-journal'
-import {
-  withoutWslMovedFolderWorkspaces,
-  withoutWslMovedRepos
-} from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 export const appUserDataPath = (): string => getAppEnvironment().getPath('userData')
 
@@ -113,7 +109,7 @@ export function visibleRepos(
 }
 
 function reposShownWith(allRepos: Repo[], hidden: readonly HiddenSource[]): Repo[] {
-  const repos = withoutWslMovedRepos(allRepos)
+  const repos = allRepos
   if (hidden.length === 0) {
     return repos
   }
@@ -146,7 +142,7 @@ export function visibleFolderWorkspaces(
   getUserDataPath = appUserDataPath
 ): FolderWorkspace[] {
   const hidden = hiddenSources(getUserDataPath, store.getSshTargets())
-  const folderWorkspaces = withoutWslMovedFolderWorkspaces(store.getFolderWorkspaces())
+  const folderWorkspaces = store.getFolderWorkspaces()
   if (hidden.length === 0) {
     return folderWorkspaces
   }

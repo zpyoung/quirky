@@ -1,4 +1,5 @@
 import type { BrowserNetworkExecutionHost } from '../../shared/browser-network-execution-host'
+import { requireSshExecutionHost } from './browser-network-execution-route'
 
 const STORAGE_IDENTITY_VERSION = 1
 const STORAGE_IDENTITY_TAG = 'quirky-browser-execution-host-storage'
@@ -9,14 +10,14 @@ const STORAGE_IDENTITY_TAG = 'quirky-browser-execution-host-storage'
  *
  * This is deliberately narrower than `browserNetworkExecutionHostKey`, which is
  * the route/tunnel fencing key. The fencing key embeds per-boot values (native
- * and WSL `revision` = the runtime's start time, SSH `connectionGeneration` and
+ * `revision` = the runtime's start time, SSH `connectionGeneration` and
  * `providerEpoch`); hashing those into the partition name minted a fresh
  * Chromium partition on every runtime restart or SSH reconnect and silently
  * dropped cookies and localStorage.
  *
  * `runtimeId` is per-process too -- `QuirkyRuntimeService` mints it with
  * `randomUUID()` at construction and elsewhere pairs it with `pid` as a
- * process-ownership token -- so native and WSL hosts name their machine by
+ * process-ownership token -- so native hosts name their machine by
  * `authorityStorageKey`, the client's durable record of the paired server.
  *
  * Non-reusable record identity is preserved: a deleted-and-readded SSH target
@@ -30,12 +31,9 @@ export function browserNetworkExecutionHostStorageIdentity(
   if (host.kind === 'native') {
     return browserAuthorityExecutionHostStorageIdentity(authorityStorageKey)
   }
-  if (host.kind === 'wsl') {
-    return storageIdentity(['authority-wsl', authorityStorageKey, host.distro])
-  }
   // Why: providerEpoch is a per-connection fencing nonce reissued on every
   // reconnect, not a persistent record id -- targetId already carries non-reuse.
-  return storageIdentity(['ssh', host.targetId])
+  return sshExecutionHostStorageIdentity(requireSshExecutionHost(host).targetId)
 }
 
 /** Storage identity of an SSH target, for local direct-SSH callers with no authority record. */
@@ -61,10 +59,7 @@ export function legacyBrowserNetworkExecutionHostStorageIdentity(
   if (host.kind === 'native') {
     return legacyBrowserNativeExecutionHostStorageIdentity(host.runtimeId)
   }
-  if (host.kind === 'wsl') {
-    return storageIdentity(['wsl', host.runtimeId, host.distro])
-  }
-  return storageIdentity(['ssh', host.targetId])
+  return sshExecutionHostStorageIdentity(requireSshExecutionHost(host).targetId)
 }
 
 export function legacyBrowserNativeExecutionHostStorageIdentity(runtimeId: string): string {

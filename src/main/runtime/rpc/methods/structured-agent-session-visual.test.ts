@@ -146,29 +146,6 @@ describe('agentSession.readVisual', () => {
     expect(reply).toMatchObject({ ok: true, result: { ok: false, error: 'session_not_found' } })
   })
 
-  it('refuses a chat recorded on another execution host or a WSL distro', async () => {
-    const base = agentSessionRecordFixture()
-    record = {
-      ...base,
-      sessionId: SESSION,
-      location: { ...base.location, executionHostId: 'ssh:box' }
-    }
-    const ssh = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      STRUCTURED_CLIENT
-    )
-    expect(ssh).toMatchObject({ ok: true, result: { ok: false, error: 'unsupported_location' } })
-
-    record = { ...base, sessionId: SESSION, location: { ...base.location, wslDistro: 'Ubuntu' } }
-    const wsl = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      STRUCTURED_CLIENT
-    )
-    expect(wsl).toMatchObject({ ok: true, result: { ok: false, error: 'unsupported_location' } })
-  })
-
   it.each([
     ['a path', { sessionId: SESSION, file: '../chart.html' }],
     ['a non-html file', { sessionId: SESSION, file: 'chart.txt' }],

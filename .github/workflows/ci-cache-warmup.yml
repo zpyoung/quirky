@@ -19,7 +19,7 @@ on:
       - 'config/pnpmfile.cjs'
       - 'config/scripts/ensure-native-runtime.mjs'
       - 'config/scripts/rebuild-native-deps.mjs'
-      - 'config/scripts/node-pty-job-ownership.cjs'
+      - 'config/scripts/node-gyp-rebuild.mjs'
       - 'config/scripts/install-electron-package-binary.mjs'
       - 'config/scripts/electron-platform-path.mjs'
       - 'config/scripts/zip-extractor-command.mjs'
@@ -98,7 +98,7 @@ jobs:
             .github/actions/prepare-native-runtime .github/actions/prepare-git-compatibility \
             .github/actions/prepare-headless-compiler config/scripts/headless-detector-compiler-cache.mjs \
             config/scripts/ensure-native-runtime.mjs config/scripts/rebuild-native-deps.mjs \
-            config/scripts/node-pty-job-ownership.cjs >> "$GITHUB_OUTPUT"
+            config/scripts/node-gyp-rebuild.mjs >> "$GITHUB_OUTPUT"
           affected macos "${common[@]}" \
             .github/actions/cache-macos-release-inputs config/scripts/warm-macos-builder-downloads.mjs \
             config/scripts/pinned-node-downloads.mjs config/scripts/update-node-runtime-pin.mjs \

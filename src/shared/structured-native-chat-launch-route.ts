@@ -5,16 +5,17 @@
  * whether the target host and workspace can run one, for the renderer and for orchestration alike.
  */
 
-import { isAgentSessionHandleProvider } from './agent-session-provider-handle'
+import {
+  isAgentSessionHandleProvider,
+  type StructuredAgentId
+} from './agent-session-provider-handle'
 import { parseExecutionHostId } from './execution-host'
-import type { ProjectExecutionRuntimeResolution } from './project-execution-runtime'
 import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from './protocol-version'
 import { structuredChatEngineCapability } from './structured-agent-session-surface-capabilities'
-import type { TuiAgent } from './tui-agent'
 import type { WorkspaceLaunchKind } from './workspace-launch-kind'
 
 /** Why a launch that the user's default asked to be structured cannot be. */
@@ -38,7 +39,7 @@ export type StructuredNativeChatSupport =
   | { supported: false; blocker: StructuredNativeChatBlocker }
 
 export type StructuredNativeChatSupportInput = {
-  agent: TuiAgent
+  agent: StructuredAgentId
   executionHostId: string
   /** Capabilities of the host this launch would run on — a paired server's own, not this
    *  machine's. `null` = not yet established. */
@@ -47,7 +48,6 @@ export type StructuredNativeChatSupportInput = {
   clientCapabilities?: readonly string[]
   /** Host-derived. Absent means the kind was never established, which is not evidence of any kind. */
   workspaceKind?: WorkspaceLaunchKind
-  projectRuntime?: ProjectExecutionRuntimeResolution | null
   startsOutsideWorkspaceRoot?: boolean
   /** An existing PTY agent keeps its execution transport. */
   reusesTerminal?: boolean
@@ -81,10 +81,6 @@ export function resolveStructuredNativeChatSupport(
   }
   if (input.startsOutsideWorkspaceRoot === true) {
     return { supported: false, blocker: 'custom-start-directory' }
-  }
-  const projectRuntime = input.projectRuntime
-  if (projectRuntime?.status === 'repair-required' || projectRuntime?.runtime.kind === 'wsl') {
-    return { supported: false, blocker: 'project-runtime' }
   }
   if (input.hostCapabilities === null) {
     return { supported: false, blocker: 'runtime-capability-unknown' }

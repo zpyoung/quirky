@@ -4,7 +4,7 @@ import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import type { TuiAgent } from './tui-agent'
 
-describe.each(['posix', 'powershell', 'cmd'] as const)('argument values on %s', (shell) => {
+describe.each(['posix'] as const)('argument values on %s', (shell) => {
   function launchAgent(
     agent: TuiAgent,
     sessionOptions: Record<string, SessionOptionValue>,
@@ -14,7 +14,7 @@ describe.each(['posix', 'powershell', 'cmd'] as const)('argument values on %s', 
     const result = resolveAgentLaunchCommand({
       agent,
       cmdOverrides: {},
-      platform: shell === 'posix' ? 'linux' : 'win32',
+      platform: 'linux',
       shell,
       sessionOptions,
       agentArgs,
@@ -23,7 +23,7 @@ describe.each(['posix', 'powershell', 'cmd'] as const)('argument values on %s', 
     if (!result.ok) {
       throw new Error(result.error)
     }
-    return { ...result, argv: tokenizeStartupCommand(result.command, shell) }
+    return { ...result, argv: tokenizeStartupCommand(result.command) }
   }
 
   function launch(agentArgs: string, sessionOptionsOverrideAgentArgs = false) {

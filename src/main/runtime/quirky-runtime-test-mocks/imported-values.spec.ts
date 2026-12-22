@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join, win32 } from 'node:path'
+import { basename, join } from 'node:path'
 import { ipcMain } from 'electron'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status-types'
 import {
@@ -48,7 +48,7 @@ import {
   runHook,
   runResolvedHook
 } from '../../hooks'
-import { createSetupRunnerScript, resolveSetupRunnerShell } from '../../worktree-runner-script'
+import { createSetupRunnerScript } from '../../worktree-runner-script'
 import {
   getEffectiveHooksFromConfig,
   getDefaultTabsLaunch,
@@ -220,7 +220,6 @@ export const exportedProjectHostSetupProjectionFromRepos = projectHostSetupProje
 export const exportedRandomUUID = randomUUID
 export const exportedRegisterLocalPtyMemoryRow = registerLocalPtyMemoryRow
 export const exportedRemoveWorktree = removeWorktree
-export const exportedResolveSetupRunnerShell = resolveSetupRunnerShell
 export const exportedResolveWorktreeScanCacheTtlMs = resolveWorktreeScanCacheTtlMs
 export const exportedReviewHeadRemoteRefComponent = reviewHeadRemoteRefComponent
 export const exportedRm = rm
@@ -236,7 +235,6 @@ export const exportedShouldRunSetupForCreate = shouldRunSetupForCreate
 export const exportedTmpdir = tmpdir
 export const exportedUnregisterLocalPtyMemoryRow = unregisterLocalPtyMemoryRow
 export const exportedVi = vi
-export const exportedWin32 = win32
 export const exportedWorktreePathComparison = worktreePathComparison
 export const exportedWriteFile = writeFile
 

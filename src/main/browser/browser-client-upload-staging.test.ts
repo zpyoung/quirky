@@ -325,7 +325,7 @@ describe('BrowserClientUploadStaging', () => {
     expect(nodeRemovals.rm).toEqual([
       {
         target: directory,
-        options: { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }
+        options: { recursive: true, force: true }
       }
     ])
   })

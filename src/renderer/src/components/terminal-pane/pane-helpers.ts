@@ -46,12 +46,6 @@ export function fitAndFocusPanes(manager: PaneManager, ownership?: PaneFocusOwne
   focusActivePane(manager, ownership)
 }
 
-export function isWindowsUserAgent(
-  userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent
-): boolean {
-  return userAgent.includes('Windows')
-}
-
 export function isMacUserAgent(
   userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent
 ): boolean {
@@ -61,7 +55,7 @@ export function isMacUserAgent(
 export function isLinuxUserAgent(
   userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent
 ): boolean {
-  return !isMacUserAgent(userAgent) && !isWindowsUserAgent(userAgent) && userAgent.includes('Linux')
+  return !isMacUserAgent(userAgent) && userAgent.includes('Linux')
 }
 
 export function shouldPreserveEditableFocus(element: Element | null): boolean {
@@ -86,13 +80,9 @@ export function shouldPreserveEditableFocus(element: Element | null): boolean {
 }
 
 // Why: escape rules are a property of the *target* shell receiving the path,
-// not the client OS. A Windows client dropping onto a Linux SSH worktree must
+// not the client OS. A macOS client dropping onto a Linux SSH worktree must
 // produce POSIX-quoted output; passing a userAgent string here coupled escape
 // rules to the client and silently misquoted cross-platform SSH drops.
-export function shellEscapePath(path: string, targetShell: 'posix' | 'windows'): string {
-  if (targetShell === 'windows') {
-    return /^[a-zA-Z0-9_./@:\\-]+$/.test(path) ? path : `"${path}"`
-  }
-
+export function shellEscapePath(path: string): string {
   return quotePosixShellUnlessPlain(path)
 }

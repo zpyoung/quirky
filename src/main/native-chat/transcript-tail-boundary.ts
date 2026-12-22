@@ -1,5 +1,5 @@
-import { readTranscriptFile } from './wsl-transcript-fs-access'
-import type { TranscriptFileHandle } from './wsl-transcript-fs-access'
+import type { TranscriptFileHandle } from './transcript-fs-access'
+import { readTranscriptFile } from './transcript-fs-access'
 
 export const TAIL_CHUNK_BYTES = 64 * 1024
 
@@ -9,21 +9,11 @@ export const TAIL_CHUNK_BYTES = 64 * 1024
  */
 export async function readTranscriptByteAt(
   handle: TranscriptFileHandle,
-  filePath: string,
   position: number,
   signal?: AbortSignal
 ): Promise<number | null> {
   const byte = Buffer.allocUnsafe(1)
-  const { bytesRead } = await readTranscriptFile(
-    handle,
-    filePath,
-    byte,
-    0,
-    1,
-    position,
-    'exact',
-    signal
-  )
+  const { bytesRead } = await readTranscriptFile(handle, byte, 0, 1, position)
   signal?.throwIfAborted()
   return bytesRead === 1 ? byte[0] : null
 }
@@ -31,12 +21,11 @@ export async function readTranscriptByteAt(
 /** End offset (exclusive) of the last newline-terminated line at or before `end`. */
 export async function findLastCompleteLineEnd(
   handle: TranscriptFileHandle,
-  filePath: string,
   end: number,
   signal?: AbortSignal
 ): Promise<number> {
   signal?.throwIfAborted()
-  const lastByte = await readTranscriptByteAt(handle, filePath, end - 1, signal)
+  const lastByte = await readTranscriptByteAt(handle, end - 1, signal)
   if (lastByte === null) {
     // File shrank between stat and probe.
     return 0
@@ -49,16 +38,7 @@ export async function findLastCompleteLineEnd(
     signal?.throwIfAborted()
     const start = Math.max(0, cursor - TAIL_CHUNK_BYTES)
     const buffer = Buffer.allocUnsafe(cursor - start)
-    const { bytesRead } = await readTranscriptFile(
-      handle,
-      filePath,
-      buffer,
-      0,
-      buffer.length,
-      start,
-      'exact',
-      signal
-    )
+    const { bytesRead } = await readTranscriptFile(handle, buffer, 0, buffer.length, start)
     signal?.throwIfAborted()
     if (bytesRead < buffer.length) {
       // File shrank mid-walk: any boundary computed from stale offsets is wrong.

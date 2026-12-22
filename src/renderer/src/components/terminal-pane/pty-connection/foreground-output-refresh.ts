@@ -3,11 +3,7 @@ import * as unhideCoverage from './hidden-unhide-snapshot-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { recordTerminalFreezeBreadcrumb } from '../terminal-freeze-breadcrumbs'
 import { redactPtyIdForDiagnostics } from '../../../../../shared/pty-delivery-diagnostics'
-import {
-  terminalRewriteOutputRenderRefreshDecision,
-  terminalRewriteOutputPrefersRenderRefresh,
-  windowsEastAsianOutputPrefersRenderRefresh
-} from '@/lib/pane-manager/terminal-complex-script'
+import { terminalRewriteOutputRenderRefreshDecision } from '@/lib/pane-manager/terminal-complex-script'
 import { RESET_AFTER_BYTE_GAP } from '../../../../../shared/terminal-mode-reset-profiles'
 import { recordTerminalOutput } from '@/lib/pane-manager/pane-scroll'
 import { ensureArabicShapingJoinerForText } from '@/lib/pane-manager/terminal-arabic-shaping-joiner'
@@ -335,19 +331,6 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     return false
   }
 
-  session.containsNonAsciiOutput = function (data: string): boolean {
-    for (let index = 0; index < data.length; index++) {
-      if (data.charCodeAt(index) > 0x7f) {
-        return true
-      }
-    }
-    return false
-  }
-
-  function containsWindowsRewriteControl(data: string): boolean {
-    return data.includes('\r') || terminalRewriteOutputPrefersRenderRefresh(data)
-  }
-
   session.foregroundRewriteOutputPrefersRenderRefresh = function (data: string): boolean {
     const decision = terminalRewriteOutputRenderRefreshDecision(data, {
       previousChunkEndsWithCarriageReturn: session.foregroundRewriteChunkEndedWithCarriageReturn,
@@ -358,42 +341,13 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     return decision.prefersRenderRefresh
   }
 
-  session.shouldForceForegroundRenderRefresh = function (data: string): {
-    refresh: boolean
-    inPlaceRewrite: boolean
-  } {
+  session.shouldForceForegroundRenderRefresh = function (data: string): boolean {
     const rewriteOutputPrefersRenderRefresh =
       session.foregroundRewriteOutputPrefersRenderRefresh(data)
-    const recentInput =
-      performance.now() - session.lastInteractiveRedrawInputAt <=
-      FOREGROUND_INTERACTIVE_REDRAW_WINDOW_MS + terminalInputEchoAllowanceMs(session.inputEchoDelay)
-    if (session.foregroundRendererRiskOutputPrefersRenderRefresh(data)) {
-      return {
-        refresh: true,
-        inPlaceRewrite: rewriteOutputPrefersRenderRefresh
-      }
-    }
-    if (rewriteOutputPrefersRenderRefresh) {
-      // Why: xterm's buffer is right but in-place redraw cells stay stale in the renderer until a repaint (resize fixes it).
-      return { refresh: true, inPlaceRewrite: true }
-    }
-    if (
-      windowsEastAsianOutputPrefersRenderRefresh(data, {
-        isWindowsClient: session.shouldApplyWindowsRendererUnicodeRefresh,
-        isNativeWindowsConpty: session.shouldApplyNativeWindowsRewriteRefresh,
-        hadRecentInput: recentInput,
-        maxInteractiveRedrawChars: FOREGROUND_INTERACTIVE_REDRAW_CHARS
-      })
-    ) {
-      // Why: CJK/Korean from Microsoft Pinyin commits and native ConPTY output can leave stale wide-glyph cells in the Windows DOM renderer.
-      return { refresh: true, inPlaceRewrite: false }
-    }
-    return {
-      refresh:
-        session.shouldApplyNativeWindowsRewriteRefresh &&
-        session.containsNonAsciiOutput(data) &&
-        containsWindowsRewriteControl(data),
-      inPlaceRewrite: false
-    }
+    // Why: xterm's buffer is right but in-place redraw cells stay stale in the renderer until a repaint (resize fixes it).
+    return (
+      session.foregroundRendererRiskOutputPrefersRenderRefresh(data) ||
+      rewriteOutputPrefersRenderRefresh
+    )
   }
 }

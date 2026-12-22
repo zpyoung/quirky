@@ -50,7 +50,7 @@ function encodeFields(fields: readonly string[]): Buffer {
 
 function canonicalPathForPlatform(value: string): string {
   const canonical = normalize(realpathSync(value))
-  return process.platform === 'win32' ? canonical.toLocaleLowerCase('en-US') : canonical
+  return canonical
 }
 
 export function canonicalizeAgentSessionIdentity(

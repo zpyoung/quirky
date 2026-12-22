@@ -8,7 +8,6 @@ import { getProviderSessionClaimKey } from '@/lib/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-renderer-delivery-claims'
 
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
-import { SHIFT_ENTER_RECONFIRM_IDLE_MS } from './foreground-output-scan'
 import type { PanePtyBinding } from './pane-pty-binding'
 import { syncRemoteOutputCadence } from './remote-output-cadence'
 
@@ -79,7 +78,6 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
       session.consumeHibernatedAgentWake()
       consumeRestartReplacement(session)
       session.resumeDeferredSpawnOnReveal()
-      session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
     },
     reassertPtySizeAfterWindowWake() {
@@ -132,22 +130,10 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
       return null
     },
     sampleForegroundAgentOnFocus() {
-      session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
     },
     syncOutputCadence() {
       syncRemoteOutputCadence(session)
-    },
-    requestWindowsShiftEnterReconfirmation() {
-      if (session.shiftEnterReconfirmTimer !== null) {
-        clearTimeout(session.shiftEnterReconfirmTimer)
-      }
-      // Why: confirm the composer only after the Shift+Enter burst goes idle, preserving rapid multiline input.
-      session.shiftEnterReconfirmTimer = setTimeout(() => {
-        session.shiftEnterReconfirmTimer = null
-        session.requestKnownWindowsShiftEnterReconfirmation()
-        session.sampleVisiblePaneForegroundAgent()
-      }, SHIFT_ENTER_RECONFIRM_IDLE_MS)
     },
     markShortcutTerminalInputSent() {
       session.markInteractiveRedrawInput()
@@ -218,10 +204,6 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
       // Why release, not cancel: the pending settle belongs to the turn, not to
       // this pane — a park mid-settle hands it to the parked watcher instead.
       session.releaseCommandCodeDoneSettleExecutor()
-      if (session.shiftEnterReconfirmTimer !== null) {
-        clearTimeout(session.shiftEnterReconfirmTimer)
-        session.shiftEnterReconfirmTimer = null
-      }
       // Why: resolve in-flight passphrase-gate waits so their zustand subscribers + async IIFEs don't hang when the pane is torn down before SSH state changes.
       while (session.waitTeardowns.length > 0) {
         const teardown = session.waitTeardowns.pop()
@@ -254,10 +236,6 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
       if (session.agentTaskCompleteSettingsUnsubscribe !== null) {
         session.agentTaskCompleteSettingsUnsubscribe()
         session.agentTaskCompleteSettingsUnsubscribe = null
-      }
-      if (session.unsubscribeWindowsDoneTerminalModeReset !== null) {
-        session.unsubscribeWindowsDoneTerminalModeReset()
-        session.unsubscribeWindowsDoneTerminalModeReset = null
       }
       if (session.connectFrame !== null) {
         // Why: cancel the queued connect frame so a disposed pane (StrictMode/split-group remount) can't reattach the PTY and steal the live pane's handler wiring.

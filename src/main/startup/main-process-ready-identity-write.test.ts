@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
     devInstanceIdentity: { appUserModelId: 'app.id', appName: 'Quirky' },
     isServeMode: false,
     mainProcessI18nReady: Promise.resolve(),
-    managedWslCliReconciliationStatus: 'settled',
     initialProxyApplicationReady: Promise.resolve(),
     hangDetection: null,
     store: null
@@ -168,6 +167,7 @@ vi.mock('../chat-plugin/chat-release-protocol', () => ({
   installChatReleaseProtocolHandler: vi.fn()
 }))
 vi.mock('../ipc/chat-release', () => ({ registerChatReleaseHandlers: vi.fn() }))
+vi.mock('../ipc/plugin-chat-views', () => ({ installPluginViewProtocolHandler: vi.fn() }))
 vi.mock('../local-modules/desktop', () => ({ startLocalModules: vi.fn() }))
 
 // browser-session-startup and browser-session-registry are deliberately NOT mocked: they are the

@@ -1,8 +1,7 @@
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, Socket } from 'node:net'
-import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import { describe, expect, it } from 'vitest'
 import { DaemonStreamDataBatcher } from './daemon-stream-data-batcher'
@@ -23,13 +22,8 @@ describe('daemon stream backpressure with a stalled Socket reader', () => {
       // Why: the daemon stream runs over a Unix socket or named pipe. Linux TCP loopback autotunes its
       // kernel buffers to several MiB, enough to absorb the flood before the 4 MiB high-water mark.
       // A fixed POSIX root keeps the full Unix socket path below the kernel's byte limit.
-      const dir = mkdtempSync(
-        join(process.platform === 'win32' ? tmpdir() : '/tmp', 'quirky-dsbp-')
-      )
-      const socketPath =
-        process.platform === 'win32'
-          ? `\\\\.\\pipe\\${basename(dir)}.sock`
-          : join(dir, 'stream.sock')
+      const dir = mkdtempSync(join('/tmp', 'quirky-dsbp-'))
+      const socketPath = join(dir, 'stream.sock')
       const server = createServer()
       const writer = new Socket()
       let reader: Socket | undefined

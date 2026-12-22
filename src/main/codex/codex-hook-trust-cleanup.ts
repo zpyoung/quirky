@@ -15,7 +15,6 @@ import {
   CODEX_MANAGED_EVENT_LABELS,
   getCodexConfigTomlPath,
   getManagedCommand,
-  getManagedScriptPath,
   getSystemCodexConfigTomlPath
 } from './codex-hook-definition'
 import { getQuirkyManagedCodexHomePath } from './codex-home-paths'
@@ -113,7 +112,7 @@ export function removeSystemManagedHookTrustEntries(
     tomlPath,
     runtimeHomePath: systemHomePath,
     sourcePaths,
-    command: getManagedCommand(getManagedScriptPath()),
+    command: getManagedCommand(),
     managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
     timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS
   })
@@ -129,7 +128,7 @@ export function removeRuntimeManagedHookTrustEntries(
       tomlPath: getCodexConfigTomlPath(),
       runtimeHomePath: getQuirkyManagedCodexHomePath(),
       sourcePaths: [configPath],
-      command: getManagedCommand(getManagedScriptPath()),
+      command: getManagedCommand(),
       managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
       timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS,
       sourceUsesExplicitCodexHome: true

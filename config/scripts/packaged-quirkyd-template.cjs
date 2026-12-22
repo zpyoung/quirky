@@ -2,25 +2,17 @@
  * The quirkyd deployment template inside desktop builds (design D2): JS plus every target's
  * addons, never a Node runtime. SSH relays and managed quirkyd deploys materialize a target's
  * slot from it (src/main/quirkyd/quirkyd-artifact-materializer.ts, `process.resourcesPath`).
- *
- *   node config/scripts/packaged-quirkyd-template.cjs --reseal-signed <appDir> <signedListFile>
- *
- * reseals after an out-of-band signer (SignPath) rewrote template binaries in `<appDir>`.
  */
 const { createHash } = require('node:crypto')
 const { existsSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
-const { join, relative, resolve, sep } = require('node:path')
+const { join, relative, sep } = require('node:path')
 const { DARWIN_SERVER_TARGET } = require('../../src/shared/node-runtime-pin.ts')
 const {
   QUIRKYD_TEMPLATE_MANIFEST_FILENAME,
   QUIRKYD_TEMPLATE_TARGETS_DIR
 } = require('../../src/shared/quirkyd-artifacts.ts')
 const { isMachO } = require('./is-mac-mach-o.cjs')
-const { verifyPackagedQuirkydTemplate } = require('./verify-packaged-quirkyd-template.cjs')
-const {
-  compactPackagedQuirkydRipgrep,
-  resealSignedPackagedRipgrep
-} = require('./compact-packaged-quirkyd-ripgrep.cjs')
+const { compactPackagedQuirkydRipgrep } = require('./compact-packaged-quirkyd-ripgrep.cjs')
 
 const QUIRKYD_TEMPLATE_RESOURCE_DIR = 'quirkyd-template'
 const quirkydTemplateExtraResource = {
@@ -32,7 +24,7 @@ const quirkydTemplateNodeModulesExtraResource = {
   from: `${quirkydTemplateExtraResource.from}/node_modules`,
   to: `${QUIRKYD_TEMPLATE_RESOURCE_DIR}/node_modules`
 }
-// Why the whole tree: codesign rejects its ELF/PE payloads, and the darwin ones are signed in
+// Why the whole tree: codesign rejects its ELF payloads, and the darwin ones are signed in
 // afterPack so their new hashes can be resealed into the manifest before the app is sealed.
 const quirkydTemplateMacSignIgnore = ['/quirkyd-template/']
 
@@ -120,32 +112,6 @@ async function finalizePackagedQuirkydTemplate(resourcesDir, options) {
   compactPackagedQuirkydRipgrep(resourcesDir)
 }
 
-/** `inner-signing-list.txt` lines are app-relative Windows paths; keep the template's. */
-function resealSignedWindowsApp(appDir, signedListFile) {
-  const prefix = `resources/${QUIRKYD_TEMPLATE_RESOURCE_DIR}/`
-  const signedAppPaths = readFileSync(signedListFile, 'utf8')
-    .split(/\r?\n/)
-    .map((line) => line.trim().replaceAll('\\', '/'))
-  const signed = signedAppPaths
-    .filter((line) => line.startsWith(prefix))
-    .map((line) => line.slice(prefix.length))
-  const resourcesDir = join(appDir, 'resources')
-  if (!existsSync(join(resourcesDir, QUIRKYD_TEMPLATE_RESOURCE_DIR))) {
-    if (isQuirkydTemplateRequired()) {
-      throw new Error(`Signed app is missing the quirkyd deployment template under ${resourcesDir}`)
-    }
-    console.log('[packaged-quirkyd-template] skipped reseal: this build ships no quirkyd template')
-    return
-  }
-  resealQuirkydTemplateManifest(join(resourcesDir, QUIRKYD_TEMPLATE_RESOURCE_DIR), signed)
-  resealSignedPackagedRipgrep(
-    resourcesDir,
-    signedAppPaths.filter((path) => path.startsWith('resources/')).map((path) => path.slice(10))
-  )
-  verifyPackagedQuirkydTemplate(resourcesDir)
-  console.log(`[packaged-quirkyd-template] resealed ${signed.length} signed template file(s)`)
-}
-
 module.exports = {
   QUIRKYD_TEMPLATE_RESOURCE_DIR,
   assertQuirkydTemplateBuilt,
@@ -155,15 +121,5 @@ module.exports = {
   quirkydTemplateExtraResource,
   quirkydTemplateNodeModulesExtraResource,
   quirkydTemplateMacSignIgnore,
-  resealQuirkydTemplateManifest,
-  resealSignedWindowsApp
-}
-
-if (require.main === module) {
-  const [flag, appDir, signedListFile] = process.argv.slice(2)
-  if (flag !== '--reseal-signed' || !appDir || !signedListFile) {
-    console.error('usage: packaged-quirkyd-template.cjs --reseal-signed <appDir> <signedListFile>')
-    process.exit(2)
-  }
-  resealSignedWindowsApp(resolve(appDir), resolve(signedListFile))
+  resealQuirkydTemplateManifest
 }

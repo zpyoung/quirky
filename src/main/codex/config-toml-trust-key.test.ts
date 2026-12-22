@@ -53,75 +53,50 @@ describe('computeTrustKey', () => {
     ).toBe(`${join(tmpDir, 'hooks.json')}:user_prompt_submit:0:0`)
   })
 
-  // Why: ordinary Windows CI tokens cannot create file symlinks without Developer Mode.
-  it.skipIf(process.platform === 'win32')(
-    'preserves a hooks.json leaf symlink in the trust key',
-    () => {
-      const hooksPath = join(tmpDir, 'hooks.json')
-      const targetPath = join(tmpDir, 'dotfiles-hooks.json')
-      writeFileSync(targetPath, '{"hooks":{}}\n', 'utf-8')
-      symlinkSync(targetPath, hooksPath)
+  it('preserves a hooks.json leaf symlink in the trust key', () => {
+    const hooksPath = join(tmpDir, 'hooks.json')
+    const targetPath = join(tmpDir, 'dotfiles-hooks.json')
+    writeFileSync(targetPath, '{"hooks":{}}\n', 'utf-8')
+    symlinkSync(targetPath, hooksPath)
 
-      expect(
-        computeTrustKey({
-          sourcePath: hooksPath,
-          eventLabel: 'stop',
-          groupIndex: 0,
-          handlerIndex: 0,
-          command: 'irrelevant'
-        })
-      ).toBe(`${hooksPath}:stop:0:0`)
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'canonicalizes an existing POSIX path with two leading slashes',
-    () => {
-      const hooksPath = `/${join(tmpDir, 'hooks.json')}`
-      writeFileSync(hooksPath, '{"hooks":{}}\n', 'utf-8')
-
-      expect(normalizeCodexHookSourcePath(hooksPath)).toBe(join(tmpDir, 'hooks.json'))
-    }
-  )
-
-  it('uses native Windows backslashes in the trust key Codex looks up', () => {
-    // Why: Codex 0.140 writes approved Windows hook trust keys as raw native paths under [hooks.state].
-    const winPath = 'C:\\Users\\Rod\\AppData\\Roaming\\quirky\\hooks.json'
-    const key = computeTrustKey({
-      sourcePath: winPath,
-      eventLabel: 'session_start',
-      groupIndex: 0,
-      handlerIndex: 0,
-      command: 'echo'
-    })
-    expect(key).toContain('\\')
-    expect(key.startsWith('C:\\Users\\Rod\\AppData\\Roaming\\quirky\\hooks.json:')).toBe(true)
+    expect(
+      computeTrustKey({
+        sourcePath: hooksPath,
+        eventLabel: 'stop',
+        groupIndex: 0,
+        handlerIndex: 0,
+        command: 'irrelevant'
+      })
+    ).toBe(`${hooksPath}:stop:0:0`)
   })
 
-  it('preserves literal backslashes in non-Windows-style fallback paths', () => {
-    // Why: SSH/POSIX paths can legally contain `\` as a filename character;
-    // only Windows-style separators should be normalized.
+  it('canonicalizes an existing POSIX path with two leading slashes', () => {
+    const hooksPath = `/${join(tmpDir, 'hooks.json')}`
+    writeFileSync(hooksPath, '{"hooks":{}}\n', 'utf-8')
+
+    expect(normalizeCodexHookSourcePath(hooksPath)).toBe(join(tmpDir, 'hooks.json'))
+  })
+
+  it('preserves literal backslashes in fallback paths', () => {
+    // Why: SSH/POSIX paths can legally contain `\` as a filename character.
     expect(normalizeCodexHookSourcePath('/tmp/with\\literal/hooks.json')).toBe(
       '/tmp/with\\literal/hooks.json'
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'resolves an explicit home parent while preserving its hooks.json leaf symlink',
-    () => {
-      const logicalHome = join(tmpDir, 'logical-home')
-      const targetHome = join(tmpDir, 'target-home')
-      const targetHooks = join(tmpDir, 'target-hooks.json')
-      mkdirSync(targetHome)
-      writeFileSync(targetHooks, '{"hooks":{}}\n', 'utf-8')
-      symlinkSync(targetHome, logicalHome)
-      symlinkSync(targetHooks, join(targetHome, 'hooks.json'))
+  it('resolves an explicit home parent while preserving its hooks.json leaf symlink', () => {
+    const logicalHome = join(tmpDir, 'logical-home')
+    const targetHome = join(tmpDir, 'target-home')
+    const targetHooks = join(tmpDir, 'target-hooks.json')
+    mkdirSync(targetHome)
+    writeFileSync(targetHooks, '{"hooks":{}}\n', 'utf-8')
+    symlinkSync(targetHome, logicalHome)
+    symlinkSync(targetHooks, join(targetHome, 'hooks.json'))
 
-      expect(getCodexExplicitHomeHookSourcePath(join(logicalHome, 'hooks.json'))).toBe(
-        join(realpathSync.native(targetHome), 'hooks.json')
-      )
-    }
-  )
+    expect(getCodexExplicitHomeHookSourcePath(join(logicalHome, 'hooks.json'))).toBe(
+      join(realpathSync.native(targetHome), 'hooks.json')
+    )
+  })
 })
 describe('parseTrustKey', () => {
   it('parses a typical posix-style key', () => {
@@ -130,16 +105,6 @@ describe('parseTrustKey', () => {
       eventLabel: 'pre_tool_use',
       groupIndex: 0,
       handlerIndex: 0
-    })
-  })
-
-  it('parses a Windows-style sourcePath whose drive letter contains a colon', () => {
-    // Why: anchor on the LAST three colons so colons inside sourcePath round-trip.
-    expect(parseTrustKey('C:\\Users\\x\\.codex\\hooks.json:session_start:2:3')).toEqual({
-      sourcePath: 'C:\\Users\\x\\.codex\\hooks.json',
-      eventLabel: 'session_start',
-      groupIndex: 2,
-      handlerIndex: 3
     })
   })
 

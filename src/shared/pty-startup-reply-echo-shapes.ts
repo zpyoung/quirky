@@ -84,14 +84,6 @@ export function replyEchoProjections(
   reply: string,
   ownerBackend: PtyOwnerBackend
 ): readonly EchoProjection[] {
-  if (ownerBackend === 'windows-conpty') {
-    // ESC-stripped, but observed only for the ST-terminated OSC 10/11 reply that #9651
-    // was reported against — which is every OSC reply Quirky emits. Whether conhost leaves a
-    // BEL literal, carets it, or eats it is unknown, so this shares the latent defect the
-    // POSIX caret form had. Not corrected blind: #9500 Decision 3 forbids generalising the
-    // ESC-strip without evidence, and the harness that would produce it does not exist.
-    return [{ needle: reply.replaceAll('\x1b', ''), holdPartial: true }]
-  }
   if (ownerBackend !== 'posix-pty') {
     // wsl.exe is ConPTY-hosted but its echo shape is unverified; suppress nothing.
     return []

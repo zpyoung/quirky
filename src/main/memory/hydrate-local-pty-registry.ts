@@ -11,7 +11,6 @@ import type { SessionInfo } from '../daemon/types'
 import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
 import type { Store } from '../persistence'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import { listLocalRepoWorktreesStrict } from '../repo-worktrees'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
@@ -121,7 +120,6 @@ async function hydrateLocalPtyRegistry(
         throwIfSignalAborted(signal)
         const worktrees = await waitForPromiseWithSignal(
           listLocalRepoWorktreesStrict(repo, {
-            ...getLocalProjectWorktreeGitOptions(store, repo),
             signal
           }),
           signal

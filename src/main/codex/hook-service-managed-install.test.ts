@@ -1,12 +1,9 @@
+import { removeTreeSync } from '../../shared/tree-removal'
 import { describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { isCodexManagedCommand, setupCodexHookHomes } from './hook-service-test-harness'
 
 const { getPathMock, homedirMock } = vi.hoisted(() => ({
@@ -29,7 +26,6 @@ vi.mock('os', async (importOriginal) => {
 })
 
 import { CodexHookService } from './hook-service'
-import { getManagedCommand } from './codex-hook-definition'
 import { runExclusivelyForCodexTrustConfig } from './codex-trust-config-mutation-queue'
 
 const homes = setupCodexHookHomes(homedirMock, getPathMock)
@@ -198,173 +194,6 @@ describe('CodexHookService', () => {
     expect(hooksConfig._managed).toBeUndefined()
     expect(Object.keys(hooksConfig)).toEqual(['hooks'])
   })
-
-  // #6078: a spaced profile path must still reach the script through Windows' own cmd.exe.
-  it.skipIf(process.platform !== 'win32')(
-    'wraps the managed hook command when the profile path contains a space (#6078)',
-    async () => {
-      const spaceHome = join(tmpdir(), 'quirky home with spaces')
-      mkdirSync(spaceHome, { recursive: true })
-      homedirMock.mockReturnValue(spaceHome)
-      try {
-        const systemCodexHome = join(spaceHome, '.codex')
-        mkdirSync(systemCodexHome, { recursive: true })
-
-        const status = await new CodexHookService().install()
-        expect(status.state).toBe('installed')
-
-        const managedCodexHome = join(homes.userDataDir, 'codex-runtime-home', 'home')
-        const hooksConfig = JSON.parse(
-          readFileSync(join(managedCodexHome, 'hooks.json'), 'utf-8')
-        ) as { hooks: Record<string, { hooks?: { command?: string }[] }[]> }
-
-        for (const eventName of localManagedCodexEvents()) {
-          const command = hooksConfig.hooks[eventName]?.[0]?.hooks?.[0]?.command
-          expect(command).toBe(
-            getManagedCommand(join(homedir(), '.quirky', 'agent-hooks', 'codex-hook.cmd'))
-          )
-        }
-      } finally {
-        removeTreeSync(spaceHome)
-      }
-    }
-  )
-
-  // Preserve literal-path quoting when constructing commands for shell metacharacters.
-  it.skipIf(process.platform !== 'win32')(
-    'quotes the script path when the profile contains cmd metacharacters',
-    async () => {
-      const metacharHome = join(tmpdir(), 'quirky %QUIRKY_TEST% ^ home')
-      mkdirSync(metacharHome, { recursive: true })
-      homedirMock.mockReturnValue(metacharHome)
-      try {
-        const systemCodexHome = join(metacharHome, '.codex')
-        mkdirSync(systemCodexHome, { recursive: true })
-
-        const status = await new CodexHookService().install()
-        expect(status.state).toBe('installed')
-
-        const managedCodexHome = join(homes.userDataDir, 'codex-runtime-home', 'home')
-        const hooksConfig = JSON.parse(
-          readFileSync(join(managedCodexHome, 'hooks.json'), 'utf-8')
-        ) as { hooks: Record<string, { hooks?: { command?: string }[] }[]> }
-
-        for (const eventName of localManagedCodexEvents()) {
-          const command = hooksConfig.hooks[eventName]?.[0]?.hooks?.[0]?.command
-          expect(command).toBe(
-            getManagedCommand(join(homedir(), '.quirky', 'agent-hooks', 'codex-hook.cmd'))
-          )
-        }
-      } finally {
-        removeTreeSync(metacharHome)
-      }
-    }
-  )
-
-  // Why: the common case — a profile path with no spaces or cmd metacharacters
-  // — must launch the .cmd directly with no PowerShell, restoring the pre-#6078
-  // speed that Codex 0.140's synchronous "Running <event> hook" rows expose.
-  it.skipIf(process.platform !== 'win32')(
-    'launches the managed .cmd directly when the profile path is cmd-safe',
-    async () => {
-      const status = await new CodexHookService().install()
-      expect(status.state).toBe('installed')
-
-      const managedCodexHome = join(homes.userDataDir, 'codex-runtime-home', 'home')
-      const hooksConfig = JSON.parse(
-        readFileSync(join(managedCodexHome, 'hooks.json'), 'utf-8')
-      ) as { hooks: Record<string, { hooks?: { command?: string }[] }[]> }
-
-      // Why: the temp home is normally cmd-safe; guard so a runner whose tmpdir
-      // holds an exotic character still asserts the correct (fallback) branch.
-      const command = hooksConfig.hooks.Stop?.[0]?.hooks?.[0]?.command ?? ''
-      const cmdSafe = /^[A-Za-z0-9_.:\\~-]+$/.test(join(homes.tmpHome, '.quirky', 'agent-hooks'))
-      if (cmdSafe) {
-        expect(command).not.toMatch(/powershell/i)
-        expect(command).toMatch(/\/agent-hooks\/codex-hook\.cmd$/)
-      } else {
-        expect(command).toBe(
-          getManagedCommand(join(homedir(), '.quirky', 'agent-hooks', 'codex-hook.cmd'))
-        )
-      }
-    }
-  )
-
-  // Why: end-to-end proof the curl-based managed script posts the hook to the
-  // local listener with UTF-8 (CJK) payloads and a worktreeId containing spaces
-  // and a `&` — the cases the replaced PowerShell post and form quoting handled.
-  it.skipIf(process.platform !== 'win32')(
-    'posts hook payloads via the curl-based managed script preserving UTF-8 and spaced metadata',
-    async () => {
-      await new CodexHookService().install()
-      const scriptPath = join(homedir(), '.quirky', 'agent-hooks', 'codex-hook.cmd')
-      expect(existsSync(scriptPath)).toBe(true)
-
-      // Why: resolve when the listener has fully read the hook POST. spawnSync
-      // would block the event loop and starve this handler, so the child is
-      // spawned asynchronously while the server drains the request concurrently.
-      let resolveReceived: (value: { headers: Record<string, unknown>; body: string }) => void
-      const receivedPromise = new Promise<{
-        headers: Record<string, unknown>
-        body: string
-      }>((resolve) => {
-        resolveReceived = resolve
-      })
-      const server = createServer((req, res) => {
-        const chunks: Buffer[] = []
-        req.on('data', (c: Buffer) => chunks.push(c))
-        req.on('end', () => {
-          res.end('ok')
-          resolveReceived({
-            headers: req.headers,
-            body: Buffer.concat(chunks).toString('utf-8')
-          })
-        })
-      })
-      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-      const port = (server.address() as AddressInfo).port
-
-      try {
-        const payload = JSON.stringify({
-          prompt: '你好世界',
-          hook_event_name: 'UserPromptSubmit'
-        })
-        // Why: this suite may run inside an Quirky-launched terminal whose env
-        // already carries QUIRKY_AGENT_HOOK_ENDPOINT/PORT/TOKEN. The managed
-        // script sources that endpoint file, so leave it out or the hook posts
-        // to the live Quirky instead of this test's listener.
-        const cleanEnv = { ...process.env }
-        for (const key of Object.keys(cleanEnv)) {
-          if (key.startsWith('QUIRKY_')) {
-            delete cleanEnv[key]
-          }
-        }
-        const child = spawn('cmd.exe', ['/d', '/c', scriptPath], {
-          env: {
-            ...cleanEnv,
-            QUIRKY_AGENT_HOOK_PORT: String(port),
-            QUIRKY_AGENT_HOOK_TOKEN: 'tok123',
-            QUIRKY_PANE_KEY: '42:leaf-abc',
-            QUIRKY_TAB_ID: '42',
-            QUIRKY_WORKTREE_ID: 'C:\\work trees\\my repo & co',
-            QUIRKY_AGENT_HOOK_VERSION: '1'
-          }
-        })
-        child.stdin.end(payload)
-        const exitCode = await new Promise<number>((resolve) => child.on('close', resolve))
-        expect(exitCode).toBe(0)
-
-        const received = await receivedPromise
-        const params = new URLSearchParams(received.body)
-        expect(received.headers['x-quirky-agent-hook-token']).toBe('tok123')
-        expect(params.get('paneKey')).toBe('42:leaf-abc')
-        expect(params.get('worktreeId')).toBe('C:\\work trees\\my repo & co')
-        expect(JSON.parse(params.get('payload') ?? '{}').prompt).toBe('你好世界')
-      } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()))
-      }
-    }
-  )
 
   it('keeps hooks isolated by Quirky userData instead of mutating system ~/.codex', async () => {
     const systemCodexHome = join(homes.tmpHome, '.codex')

@@ -37,10 +37,6 @@ vi.mock('../agent-hooks/server', () =>
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
 )
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
-)
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
 )
@@ -526,7 +522,7 @@ describe('registerPtyHandlers', () => {
           undefined,
           undefined,
           undefined,
-          { command: 'powershell wait-wrapper' }
+          { command: 'shell wait-wrapper' }
         )
 
         expect(piBuildPtyEnvMock).toHaveBeenCalledWith(

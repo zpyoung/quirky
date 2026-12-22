@@ -6,9 +6,11 @@ import { colors } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { isChatProviderAgent } from '../../../src/shared/chat-provider'
+import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import { MOBILE_AGENT_CATALOG } from '../tasks/mobile-agent-catalog'
 import { MOBILE_AGENT_ICON_ASSETS } from './mobile-agent-icon-assets'
 import { ClaudeIcon, OpenAIIcon } from './AgentIcons'
+import { MobilePluginAgentIcon } from './MobilePluginAgentIcon'
 
 const iconAssets: Partial<Record<string, ImageSourcePropType>> = MOBILE_AGENT_ICON_ASSETS
 
@@ -94,6 +96,9 @@ function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number 
 
 export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?: number }) {
   useMobileColorScheme()
+  if (isPluginAgentId(agentId)) {
+    return <MobilePluginAgentIcon agentId={agentId} size={size} />
+  }
   if (isChatProviderAgent(agentId)) {
     return <MessageSquare size={size} color={colors.textSecondary} strokeWidth={2.1} />
   }

@@ -86,12 +86,10 @@ describe('hasLocalWorktreeBaseRef', () => {
     const sha = 'a'.repeat(40)
     resolveOnly([sha])
 
-    await expect(hasLocalWorktreeBaseRef(repoPath, sha, { wslDistro: 'Ubuntu' })).resolves.toBe(
-      true
-    )
+    await expect(hasLocalWorktreeBaseRef(repoPath, sha, {})).resolves.toBe(true)
     expect(gitExecFileAsync).toHaveBeenCalledWith(
       ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`],
-      { cwd: repoPath, wslDistro: 'Ubuntu' }
+      { cwd: repoPath }
     )
   })
 

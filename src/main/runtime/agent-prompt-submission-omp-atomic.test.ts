@@ -65,7 +65,6 @@ type BundledWriter = {
   }
   assertAgentPromptPermissionSafe: () => void
   getPtyAgent: () => 'omp'
-  getPtyWriteHostPlatform: () => 'linux'
   createAgentPromptRenderGate: () => null
   getPtyLifecycleSignal: () => AbortSignal
   assertLiveTerminalHandleTargetsPty: () => void
@@ -188,7 +187,6 @@ describe('OMP agent prompt submission', () => {
     })
     runtime.assertAgentPromptPermissionSafe = () => {}
     runtime.getPtyAgent = () => 'omp'
-    runtime.getPtyWriteHostPlatform = () => 'linux'
     runtime.createAgentPromptRenderGate = () => null
     runtime.getPtyLifecycleSignal = () => new AbortController().signal
     runtime.assertLiveTerminalHandleTargetsPty = () => {}
@@ -350,7 +348,6 @@ describe('OMP agent prompt submission', () => {
       }
     }, 'aider')
     const delayMs = getAgentPromptSubmitDelayMs(
-      process.platform,
       Buffer.byteLength(buildAgentPromptPasteBytes(prompt), 'utf8')
     )
 

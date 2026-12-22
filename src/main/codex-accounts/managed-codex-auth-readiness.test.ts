@@ -213,7 +213,7 @@ describe('waitForManagedCodexAuthReady', () => {
     const fixture = createFixture()
     expect(readStoredCodexCredentialState(join(fixture.home, 'auth.json'))).toBe('missing')
 
-    if (process.platform === 'win32' || process.getuid?.() === 0) {
+    if (process.getuid?.() === 0) {
       return
     }
     writeAuth(fixture.home, testChatGptAuth)

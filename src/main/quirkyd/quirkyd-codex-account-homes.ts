@@ -11,8 +11,7 @@ import type { QuirkydRuntimeCleanup } from './quirkyd-runtime-lifetime'
 
 /**
  * A client that selected a managed Codex account sends its home here as the launch env's
- * CODEX_HOME. This host owns that pane's status, so it keeps its hook in that home (in place, as
- * the desktop's WSL panes did) and lists the home's sessions with its own.
+ * CODEX_HOME. This host owns that pane's status, so it keeps its hook in that home (in place) and lists the home's sessions with its own.
  */
 export function quirkydCodexAccountHomes(
   getSettings: () => GlobalSettings,

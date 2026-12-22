@@ -1,68 +1,14 @@
 import type { AppState } from '../types'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
-import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../shared/local-windows-terminal-runtime'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../../shared/windows-terminal-shell'
 import { getFolderWorkspaceConnectionId } from '@/lib/folder-workspace-connection'
 import { getIndexedRepoMap, getIndexedWorktreeMap } from '../worktree-repo-index'
 
-export function isWindowsRendererRuntime(): boolean {
-  return typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
-}
-
-export function isAllowedRemoteWindowsTerminalShell(shell: string | undefined): boolean {
-  return (
-    shell === 'powershell.exe' ||
-    shell === 'pwsh.exe' ||
-    shell === 'cmd.exe' ||
-    shell === 'wsl.exe' ||
-    shell === WINDOWS_GIT_BASH_SHELL
-  )
-}
-
 export function resolveCreatedTabShellOverride(
   explicitShellOverride: string | undefined,
-  defaultWindowsShell: string | undefined,
-  isRemoteWorktree: boolean,
-  remotePlatform: NodeJS.Platform | null,
-  isWslWorktree: boolean,
-  projectRuntime: ProjectExecutionRuntimeResolution | undefined
+  isRemoteWorktree: boolean
 ): string | undefined {
-  if (isRemoteWorktree) {
-    if (remotePlatform === 'win32' && isAllowedRemoteWindowsTerminalShell(explicitShellOverride)) {
-      return explicitShellOverride
-    }
-    return undefined
-  }
-  if (isWindowsRendererRuntime()) {
-    return resolveLocalWindowsTerminalShellOverrideForTab({
-      explicitShellOverride,
-      defaultWindowsShell,
-      isWslWorktree,
-      projectRuntime
-    })
-  }
-  if (explicitShellOverride !== undefined) {
-    return explicitShellOverride
-  }
-  return undefined
-}
-
-export function worktreeUsesWslPath(
-  state: Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>,
-  worktreeId: string
-): boolean {
-  const parsed = parseWorkspaceKey(worktreeId)
-  if (parsed?.type === 'folder') {
-    const folderWorkspace = state.folderWorkspaces.find(
-      (workspace) => workspace.id === parsed.folderWorkspaceId
-    )
-    return folderWorkspace ? isWslUncPath(folderWorkspace.folderPath) : false
-  }
-  const worktree = getIndexedWorktreeMap(state.worktreesByRepo).get(worktreeId)
-  return worktree ? isWslUncPath(worktree.path) : false
+  return isRemoteWorktree ? undefined : explicitShellOverride
 }
 
 export function worktreeUsesRemoteConnection(

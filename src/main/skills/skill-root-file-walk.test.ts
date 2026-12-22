@@ -53,11 +53,7 @@ describe('findSkillFiles', () => {
     await writeFileAt(join(edge, 'SKILL.md'))
     await writeFileAt(join(target, 'SKILL.md'))
     for (let index = 0; index < 32; index += 1) {
-      await symlink(
-        target,
-        join(edge, `link${index.toString().padStart(2, '0')}`),
-        process.platform === 'win32' ? 'junction' : 'dir'
-      )
+      await symlink(target, join(edge, `link${index.toString().padStart(2, '0')}`), 'dir')
     }
     const statPaths: string[] = []
     onStat = async (path) => {
@@ -67,9 +63,7 @@ describe('findSkillFiles', () => {
     expect(await findSkillFiles(root, 4)).toEqual([join(edge, 'SKILL.md')])
     expect(statPaths).toEqual([])
     // Why not a fixed array: `readdir` order is filesystem-dependent, and both
-    // the result order and which link survives dedup follow it. NTFS enumerates
-    // its name index alphabetically, so `link00` precedes `SKILL.md` on Windows
-    // and follows it on APFS/ext4. All 32 links share one realpath, so the
+    // the result order and which link survives dedup follow it. All 32 links share one realpath, so the
     // visited set collapses them to a single entry beside the real file.
     const withinDepth = await findSkillFiles(root, 5)
     expect(withinDepth).toContain(join(edge, 'SKILL.md'))
@@ -108,11 +102,7 @@ describe('findSkillFiles', () => {
     const root = join(base, 'skills')
     await writeFileAt(join(base, 'linked', 'deep', 'SKILL.md'))
     await mkdir(root, { recursive: true })
-    await symlink(
-      join(base, 'linked'),
-      join(root, 'via-link'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(join(base, 'linked'), join(root, 'via-link'), 'dir')
     const controller = new AbortController()
     onStat = async (path) => {
       if (path.endsWith('via-link')) {

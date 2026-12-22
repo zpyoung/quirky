@@ -43,7 +43,7 @@ type PendingSearch = {
 
 export const WORK_ITEM_SEARCH_CACHE_MS = 120_000
 const MAX_BATCH = 10
-// Leave room for Windows argv escaping and the gh executable path.
+// Leave room in argv for the rest of the gh invocation.
 const MAX_BATCH_QUERY_CHARS = 12_000
 const pending = new Map<string, PendingSearch[]>()
 type SearchResponse<T> = { at: number; value: T }
@@ -185,7 +185,7 @@ function searchSelection(request: SearchRequest, index: number): string {
 async function executeSearches(batch: PendingSearch[]): Promise<void> {
   const { options } = batch[0].request
   try {
-    const guard = repositoryRateLimitGuard(options, 'graphql', options)
+    const guard = repositoryRateLimitGuard(options, 'graphql')
     if (guard.blocked) {
       throw createGhRateLimitBlockedError('graphql', guard.resetAt * 1000)
     }
@@ -221,8 +221,7 @@ async function executeSearches(batch: PendingSearch[]): Promise<void> {
     noteRepositoryRateLimitSpend(
       options,
       'graphql',
-      typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : batch.length,
-      options
+      typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : batch.length
     )
     for (const [index, entry] of batch.entries()) {
       const alias = `r${index}`

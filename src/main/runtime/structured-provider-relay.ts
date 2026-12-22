@@ -21,6 +21,7 @@ import type { ProviderRelayChannel } from '../provider-relay/provider-relay-chan
 import { providerRelaySpawnSpec } from '../provider-relay/provider-relay-spawn-spec'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
+import type { DeclaredProgramStart } from './structured-agent-declared-launch-check'
 
 export function desktopOwnsChatRelays(): boolean {
   return process.type === 'browser'
@@ -108,14 +109,16 @@ export type StructuredProviderRelayPlacement = {
 export type OpenStructuredProviderRelay = (
   input: StructuredAgentSessionAcquireInput,
   launch?: ProviderProcessLaunch,
-  inheritedEnv?: NodeJS.ProcessEnv
+  inheritedEnv?: NodeJS.ProcessEnv,
+  /** A plugin program's gate, which the daemon's spawn goes through. */
+  start?: DeclaredProgramStart
 ) => Promise<StructuredProviderRelayPlacement | null>
 
 export function openStructuredProviderRelay(
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>,
   { keepAcpPrompt = false }: { keepAcpPrompt?: boolean } = {}
 ): OpenStructuredProviderRelay {
-  return async (input, launch, inheritedEnv) => {
+  return async (input, launch, inheritedEnv, start) => {
     const { sessionId } = input.identity
     const lease = store.getRecord(sessionId)?.lease
     const owner = lease?.ownerProcess
@@ -199,13 +202,12 @@ export function openStructuredProviderRelay(
           }
         }
       })
-      input.signal?.throwIfAborted()
-      submitted = true
-      const result = await channel.spawn(
-        spec,
-        relayChatKey(sessionId, input.spawnToken),
-        input.signal
-      )
+      const spawn = () => {
+        input.signal?.throwIfAborted()
+        submitted = true
+        return channel.spawn(spec, relayChatKey(sessionId, input.spawnToken), input.signal)
+      }
+      const result = start ? await start(spec.command, spawn) : await spawn()
       if ('refused' in result) {
         await store.transitionHandoff(sessionId, (record) => {
           if (

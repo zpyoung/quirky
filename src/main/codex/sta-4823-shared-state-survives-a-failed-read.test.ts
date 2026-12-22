@@ -140,10 +140,11 @@ const realFs = await vi.importActual<typeof NodeFs>('node:fs')
 const { upsertHookTrustEntries, upsertProjectTrustLevel, readHookTrustEntries } =
   await import('./config-toml-trust')
 const {
-  writeCodexTrustGrantLedgerHome,
+  removeCodexTrustGrantLedgerHome,
   readCodexTrustGrantLedgerHome,
   getCodexTrustGrantLedgerPath
 } = await import('./codex-trust-grant-ledger')
+const { seedCodexTrustGrantLedgerHome } = await import('./codex-trust-grant-ledger.test-fixture')
 const { readHooksJson } = await import('../agent-hooks/hooks-json-read')
 const { MAX_AGENT_STATE_FILE_BYTES } = await import('../agent-state-file-reader')
 const { observeCodexSettingsBaseline } = await import('./config-settings-baseline')
@@ -259,45 +260,34 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
 describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
   const OTHER_HOME = '/some/other/managed/home'
 
-  function seedLedgerWithAnotherHome(): string {
+  function seedLedgerWithTwoHomes(): string {
     const ledgerPath = getCodexTrustGrantLedgerPath()
-    writeCodexTrustGrantLedgerHome(
-      OTHER_HOME,
-      { entries: { 'a:b': { trustedHash: 'sha256:other' } } } as never,
-      ledgerPath
-    )
+    for (const home of [OTHER_HOME, runtimeHomePath]) {
+      seedCodexTrustGrantLedgerHome(
+        home,
+        { entries: { 'a:b': { signature: 'sig', trustedHash: 'sha256:x' } } },
+        ledgerPath
+      )
+    }
     return ledgerPath
   }
 
   it('skips the write instead of dropping every other home', () => {
-    const ledgerPath = seedLedgerWithAnotherHome()
+    const ledgerPath = seedLedgerWithTwoHomes()
     const before = realFs.readFileSync(ledgerPath, 'utf-8')
     denials.denyReads(ledgerPath)
 
-    writeCodexTrustGrantLedgerHome(
-      runtimeHomePath,
-      { entries: { 'c:d': { trustedHash: 'sha256:mine' } } } as never,
-      ledgerPath
-    )
+    removeCodexTrustGrantLedgerHome(runtimeHomePath, ledgerPath)
 
-    // Before the fix the read degraded to an empty ledger and the write
-    // persisted a file holding only this home, so every other home lost its
-    // grants and would be re-prompted for trust it had already given.
     expect(realFs.readFileSync(ledgerPath, 'utf-8')).toBe(before)
   })
 
-  it('still records a home when the ledger is readable', () => {
-    const ledgerPath = seedLedgerWithAnotherHome()
+  it('still removes a home when the ledger is readable', () => {
+    const ledgerPath = seedLedgerWithTwoHomes()
 
-    // Why: the anchor. Refusing whenever a read fails would stop the ledger
-    // ever recording a grant.
-    writeCodexTrustGrantLedgerHome(
-      runtimeHomePath,
-      { entries: { 'c:d': { trustedHash: 'sha256:mine' } } } as never,
-      ledgerPath
-    )
+    removeCodexTrustGrantLedgerHome(runtimeHomePath, ledgerPath)
 
-    expect(readCodexTrustGrantLedgerHome(runtimeHomePath, ledgerPath)).not.toBeNull()
+    expect(readCodexTrustGrantLedgerHome(runtimeHomePath, ledgerPath)).toBeNull()
     expect(readCodexTrustGrantLedgerHome(OTHER_HOME, ledgerPath)).not.toBeNull()
   })
 })

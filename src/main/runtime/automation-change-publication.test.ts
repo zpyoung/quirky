@@ -25,7 +25,6 @@ import { AutomationService } from '../automations/service'
 import { Store, initDataPath } from '../persistence'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import * as worktreeChangeInvalidators from '../ipc/worktree-change-invalidators'
-import { _resetTerminalModelQueryAuthorityForTest } from './terminal-model-query-authority'
 import { _resetTerminalViewAttributesForTest } from './terminal-view-attribute-store'
 
 const testState = { dir: '' }
@@ -168,7 +167,6 @@ afterEach(async () => {
     } finally {
       registrationSpy?.mockRestore()
       registrationSpy = undefined
-      _resetTerminalModelQueryAuthorityForTest()
       _resetTerminalViewAttributesForTest()
       rmSync(testState.dir, { recursive: true, force: true })
     }

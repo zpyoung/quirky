@@ -90,7 +90,7 @@ describe('installTerminalLinkifierClickPriming', () => {
   })
 
   it('uses Ctrl on non-Mac platforms and preserves Shift for routing', () => {
-    vi.stubGlobal('navigator', { userAgent: 'Windows' })
+    vi.stubGlobal('navigator', { userAgent: 'Linux' })
     const handleMouseMove = vi.fn()
     const { terminal, registrations } = createTerminal({ _handleMouseMove: handleMouseMove })
     installTerminalLinkifierClickPriming(terminal)

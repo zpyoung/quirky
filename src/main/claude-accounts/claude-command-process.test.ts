@@ -37,7 +37,7 @@ describe('runClaudeCommandProcess', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     await runClaudeCommandProcess(
       ['auth', 'login', '--claudeai'],
-      { windowsPath: '/data/claude-profiles/a/home', linuxPath: null, wslDistro: null },
+      { configDir: '/data/claude-profiles/a/home' },
       1000
     )
     expect(spawned.specs[0]).toMatchObject({
@@ -51,7 +51,7 @@ describe('runClaudeCommandProcess', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     await runClaudeCommandProcess(
       ['auth', 'login', '--claudeai'],
-      { windowsPath: '/data/a/home', linuxPath: null, wslDistro: null },
+      { configDir: '/data/a/home' },
       1000,
       { browser: '/data/a/home/.quirky-sign-in-browser' }
     )

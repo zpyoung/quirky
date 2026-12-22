@@ -17,9 +17,7 @@ import { SavedAccountRoster } from './SavedAccountRoster'
 
 export function renderCodexAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
   const {
-    accountRuntime,
     accountRuntimeSentenceLabel,
-    accountRuntimeUnavailable,
     activeCodexAccountId,
     activeCodexAuthWarning,
     codexAction,
@@ -33,8 +31,7 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
     systemCodexIdentity,
     systemCodexMissingSignIn,
     systemCodexNeedsSignIn,
-    visibleCodexAccounts,
-    wslCapabilitiesLoading
+    codexAccounts
   } = model
   return (
     <section key="codex-accounts" id="accounts-codex" className="space-y-4 scroll-mt-6">
@@ -85,14 +82,12 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
         the status-bar account switcher. Keeping a stable DOM anchor here
         avoids dumping the user at the top of Accounts and making them hunt
         for the actual Codex account controls. */}
-        {!accountRuntimeUnavailable && accountRuntime.runtime === 'host' ? (
-          <CodexHistoryDiskUsage
-            key={
-              accountOwner.kind === 'local' ? 'local' : `environment:${accountOwner.environmentId}`
-            }
-            target={accountOwner}
-          />
-        ) : null}
+        <CodexHistoryDiskUsage
+          key={
+            accountOwner.kind === 'local' ? 'local' : `environment:${accountOwner.environmentId}`
+          }
+          target={accountOwner}
+        />
         {activeCodexAuthWarning ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -185,14 +180,11 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
                 onClick={() =>
                   void runCodexAccountAction('adding', () =>
                     window.api.codexAccounts.add({
-                      runtime: accountRuntime.runtime,
-                      wslDistro: accountRuntime.wslDistro
+                      runtime: 'host'
                     })
                   )
                 }
-                disabled={
-                  codexAction !== 'idle' || wslCapabilitiesLoading || accountRuntimeUnavailable
-                }
+                disabled={codexAction !== 'idle'}
                 className="gap-1.5"
               >
                 {codexAction === 'adding' ? (
@@ -228,12 +220,11 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
               void runCodexAccountAction('select:system', () =>
                 selectCodexProviderAccount(accountOwner, {
                   accountId: null,
-                  runtime: accountRuntime.runtime,
-                  wslDistro: accountRuntime.wslDistro
+                  runtime: 'host'
                 })
               )
             }
-            disabled={codexAction !== 'idle' || accountRuntimeUnavailable}
+            disabled={codexAction !== 'idle'}
             className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${
               systemCodexNeedsSignIn
                 ? 'border-destructive/50 bg-destructive/5'
@@ -285,7 +276,7 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
               </span>
             </div>
           </button>
-          {visibleCodexAccounts.length === 0 ? (
+          {codexAccounts.accounts.length === 0 ? (
             <div className="rounded-md border border-dashed border-border/70 px-3 py-4 text-xs text-muted-foreground">
               {isRemoteAccountScope
                 ? translate(
@@ -302,7 +293,7 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
           ) : (
             <SavedAccountRoster
               key={accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}
-              accounts={visibleCodexAccounts}
+              accounts={codexAccounts.accounts}
               renderRow={(account, index, filtering) =>
                 renderCodexAccountRow(account, model, index, filtering)
               }

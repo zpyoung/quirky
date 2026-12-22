@@ -6,7 +6,7 @@ import { gitExecFileAsync, ghExecFileAsync } from '../git/runner'
 import { extractExecError, parseRetryAfterMs } from '../git/exec-error'
 
 // Why: legacy generic execFile wrapper - only used by callers that don't need
-// WSL-aware routing. Repo-scoped callers should use the runner exports below.
+// runner routing. Repo-scoped callers should use the runner exports below.
 export const execFileAsync = promisify(execFile)
 export { ghExecFileAsync, gitExecFileAsync, extractExecError, parseRetryAfterMs }
 export {

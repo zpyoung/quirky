@@ -30,7 +30,6 @@ export type ChromiumImportContext = {
   sourceKey: EncryptionKeyResult | null
   skipped: number
   decryptFailed: number
-  appBoundFailed: number
   keyringUnavailableFailed: number
   integritySkipped: number
   nonTransplantableSkipped: number

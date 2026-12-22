@@ -185,12 +185,10 @@ function stopTestRuntime(justLaunched = false): ReturnType<typeof parseQuirkydSt
 
 describe('state snapshot commands, run for real', () => {
   it('detects candidate SQLite migration without modifying current state or the snapshot', () => {
-    sh(captureQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+    sh(captureQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
     const archive = readFileSync(join(snapshotDir, 'state.tar'))
     const compare = (): boolean =>
-      quirkydSnapshotIsUnchanged(
-        sh(compareQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
-      )
+      quirkydSnapshotIsUnchanged(sh(compareQuirkydStateSnapshotCommand(dataDir, snapshotDir)))
     expect(compare()).toBe(true)
     writeFileSync(join(dataDir, 'daemon', 'daemon.sock.token'), 'live-daemon-after-launch')
     expect(compare()).toBe(true)
@@ -214,16 +212,12 @@ describe('state snapshot commands, run for real', () => {
 
   it('requires an intact comparison snapshot before an older build can restart', () => {
     expect(
-      quirkydSnapshotIsUnchanged(
-        sh(compareQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
-      )
+      quirkydSnapshotIsUnchanged(sh(compareQuirkydStateSnapshotCommand(dataDir, snapshotDir)))
     ).toBe(false)
-    sh(captureQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+    sh(captureQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
     writeFileSync(join(snapshotDir, 'state.tar'), 'not an archive')
     expect(
-      quirkydSnapshotIsUnchanged(
-        sh(compareQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
-      )
+      quirkydSnapshotIsUnchanged(sh(compareQuirkydStateSnapshotCommand(dataDir, snapshotDir)))
     ).toBe(false)
     expect(readFileSync(join(dataDir, 'profiles', 'p1', 'quirky-data.json'), 'utf8')).toBe(
       '{"repos":"before"}'
@@ -239,7 +233,7 @@ describe('state snapshot commands, run for real', () => {
 
     expect(
       parseQuirkydSnapshotCapture(
-        sh(captureQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+        sh(captureQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
       )
     ).toBe('failed')
 
@@ -247,9 +241,7 @@ describe('state snapshot commands, run for real', () => {
     execFileSync('tar', ['-C', dataDir, '-cf', join(snapshotDir, 'state.tar'), 'profiles'])
     writeFileSync(join(external, 'quirky-data.json'), '{"candidate":true}')
     expect(
-      quirkydSnapshotIsUnchanged(
-        sh(compareQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
-      )
+      quirkydSnapshotIsUnchanged(sh(compareQuirkydStateSnapshotCommand(dataDir, snapshotDir)))
     ).toBe(false)
     expect(readFileSync(join(external, 'quirky-data.json'), 'utf8')).toBe('{"candidate":true}')
   })
@@ -257,12 +249,10 @@ describe('state snapshot commands, run for real', () => {
   it('captures, then restores state the newer build overwrote', () => {
     expect(
       parseQuirkydSnapshotCapture(
-        sh(captureQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+        sh(captureQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
       )
     ).toBe('captured')
-    expect(sh(probeQuirkydStateSnapshotCommand(host, snapshotDir, baseDir())).trim()).toBe(
-      'PRESENT'
-    )
+    expect(sh(probeQuirkydStateSnapshotCommand(snapshotDir)).trim()).toBe('PRESENT')
 
     // The new version migrates the store and adds a file of its own.
     writeFileSync(join(dataDir, 'quirky-profile-index.json'), '{"v":"migrated"}')
@@ -270,7 +260,7 @@ describe('state snapshot commands, run for real', () => {
 
     expect(
       parseQuirkydSnapshotRestore(
-        sh(restoreQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+        sh(restoreQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
       )
     ).toBe('restored')
     expect(readFileSync(join(dataDir, 'quirky-profile-index.json'), 'utf8')).toBe('{"v":"before"}')
@@ -292,7 +282,7 @@ describe('state snapshot commands, run for real', () => {
       expect(existsSync(`${databasePath}-wal`)).toBe(true)
       expect(
         parseQuirkydSnapshotCapture(
-          sh(captureQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+          sh(captureQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
         )
       ).toBe('captured')
     } finally {
@@ -310,7 +300,7 @@ describe('state snapshot commands, run for real', () => {
     }
     expect(
       parseQuirkydSnapshotRestore(
-        sh(restoreQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+        sh(restoreQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
       )
     ).toBe('restored')
 
@@ -326,11 +316,11 @@ describe('state snapshot commands, run for real', () => {
   })
 
   it('leaves the live daemon runtime dir untouched through capture and restore', () => {
-    sh(captureQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+    sh(captureQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
     // The daemon is running across the rollback and rewrites its token; a restore that
     // reached <root>/daemon would break the fence that keeps its terminals adoptable.
     writeFileSync(join(dataDir, 'daemon', 'daemon.sock.token'), 'token-after-restart')
-    sh(restoreQuirkydStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+    sh(restoreQuirkydStateSnapshotCommand(dataDir, snapshotDir, baseDir()))
     expect(readFileSync(join(dataDir, 'daemon', 'daemon.sock.token'), 'utf8')).toBe(
       'token-after-restart'
     )
@@ -341,24 +331,22 @@ describe('state snapshot commands, run for real', () => {
     mkdirSync(emptyRoot)
     expect(
       parseQuirkydSnapshotCapture(
-        sh(captureQuirkydStateSnapshotCommand(host, emptyRoot, snapshotDir, baseDir()))
+        sh(captureQuirkydStateSnapshotCommand(emptyRoot, snapshotDir, baseDir()))
       )
     ).toBe('empty')
-    expect(sh(probeQuirkydStateSnapshotCommand(host, snapshotDir, baseDir())).trim()).toBe('ABSENT')
+    expect(sh(probeQuirkydStateSnapshotCommand(snapshotDir)).trim()).toBe('ABSENT')
   })
 
   it('reports MISSING rather than claiming a restore it did not perform', () => {
     expect(
       parseQuirkydSnapshotRestore(
-        sh(restoreQuirkydStateSnapshotCommand(host, dataDir, join(root, 'nope'), baseDir()))
+        sh(restoreQuirkydStateSnapshotCommand(dataDir, join(root, 'nope'), baseDir()))
       )
     ).toBe('missing')
   })
 
   it('reads a real mtime for the store', () => {
-    const seconds = parseNewestStateMtimeSeconds(
-      sh(newestStateMtimeCommand(host, dataDir, baseDir()))
-    )
+    const seconds = parseNewestStateMtimeSeconds(sh(newestStateMtimeCommand(dataDir)))
     expect(seconds).toBeGreaterThan(1_600_000_000)
     expect(seconds).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 5)
   })
@@ -369,23 +357,19 @@ describe('state snapshot commands, run for real', () => {
     writeFileSync(join(nasty, 'quirky-profile-index.json'), '{"v":"quoted"}')
     expect(
       parseQuirkydSnapshotCapture(
-        sh(captureQuirkydStateSnapshotCommand(host, nasty, snapshotDir, baseDir()))
+        sh(captureQuirkydStateSnapshotCommand(nasty, snapshotDir, baseDir()))
       )
     ).toBe('captured')
     expect(
-      quirkydSnapshotIsUnchanged(
-        sh(compareQuirkydStateSnapshotCommand(host, nasty, snapshotDir, baseDir()))
-      )
+      quirkydSnapshotIsUnchanged(sh(compareQuirkydStateSnapshotCommand(nasty, snapshotDir)))
     ).toBe(true)
     writeFileSync(join(nasty, 'quirky-profile-index.json'), '{"v":"changed"}')
     expect(
-      quirkydSnapshotIsUnchanged(
-        sh(compareQuirkydStateSnapshotCommand(host, nasty, snapshotDir, baseDir()))
-      )
+      quirkydSnapshotIsUnchanged(sh(compareQuirkydStateSnapshotCommand(nasty, snapshotDir)))
     ).toBe(false)
     expect(
       parseQuirkydSnapshotRestore(
-        sh(restoreQuirkydStateSnapshotCommand(host, nasty, snapshotDir, baseDir()))
+        sh(restoreQuirkydStateSnapshotCommand(nasty, snapshotDir, baseDir()))
       )
     ).toBe('restored')
     expect(readFileSync(join(nasty, 'quirky-profile-index.json'), 'utf8')).toBe('{"v":"quoted"}')
@@ -402,7 +386,7 @@ describe('liveness and stop commands, run for real', () => {
         splitEntry
       )
       expect(recordedPid).toBe(runtimePid)
-      expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('LIVE')
+      expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('LIVE')
       // The prior client recognizes only quirkyd.js when deciding whether this PID was reused.
       const legacyIdentity = sh(
         `args=$(ps -o args= -p ${recordedPid}); ` +
@@ -429,7 +413,7 @@ describe('liveness and stop commands, run for real', () => {
     writeFileSync(join(versionDir, QUIRKYD_STOP_REQUEST_FILENAME), '')
     const { runtimePid } = await launchTestRuntime(false, true)
     await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('LIVE')
+    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('LIVE')
     expect(runtimePid).toBeGreaterThan(1)
   })
 
@@ -505,20 +489,18 @@ describe('liveness and stop commands, run for real', () => {
   it('reports NEVER_LAUNCHED with no launch artifacts, UNKNOWN with no pid, DEAD for an exited pid', () => {
     // A slot installed but never launched: proven exit, so GC may remove it and a wake may start it.
     rmSync(join(versionDir, QUIRKYD_READINESS_FILENAME), { force: true })
-    const neverLaunched = sh(quirkydLivenessProbeCommand(host, versionDir))
+    const neverLaunched = sh(quirkydLivenessProbeCommand(versionDir))
     expect(parseQuirkydLiveness(neverLaunched)).toBe('NEVER_LAUNCHED')
     expect(quirkydLivenessAnswerBlocksGc(neverLaunched)).toBe(false)
     writeFileSync(join(versionDir, QUIRKYD_READINESS_FILENAME), '')
-    expect(quirkydLivenessAnswerBlocksGc(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe(
-      true
-    )
-    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('UNKNOWN')
+    expect(quirkydLivenessAnswerBlocksGc(sh(quirkydLivenessProbeCommand(versionDir)))).toBe(true)
+    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('UNKNOWN')
     writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), 'not-a-pid')
-    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('UNKNOWN')
+    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('UNKNOWN')
     // A pid that has certainly exited: our own `sh` child from the line above.
     const exited = Number(sh('sh -c "echo $$"').trim())
     writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), String(exited))
-    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('DEAD')
+    expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('DEAD')
   })
 
   describe('a recorded PID that no longer exists', () => {
@@ -532,18 +514,16 @@ describe('liveness and stop commands, run for real', () => {
     ])('is DEAD when kill answers like %s', (_shell, message) => {
       writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), exitedPid())
       expect(
-        parseQuirkydLiveness(
-          sh(`${killSays(message)} ${quirkydLivenessProbeCommand(host, versionDir)}`)
-        )
+        parseQuirkydLiveness(sh(`${killSays(message)} ${quirkydLivenessProbeCommand(versionDir)}`))
       ).toBe('DEAD')
     })
 
     it('stays UNKNOWN when kill is denied rather than told the PID is gone', () => {
       writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), exitedPid())
       const denied = killSays('zsh:kill:1: kill 4242 failed: operation not permitted')
-      expect(
-        parseQuirkydLiveness(sh(`${denied} ${quirkydLivenessProbeCommand(host, versionDir)}`))
-      ).toBe('UNKNOWN')
+      expect(parseQuirkydLiveness(sh(`${denied} ${quirkydLivenessProbeCommand(versionDir)}`))).toBe(
+        'UNKNOWN'
+      )
     })
   })
 
@@ -560,7 +540,7 @@ describe('liveness and stop commands, run for real', () => {
     expect(
       parseQuirkydLiveness(
         sh(
-          `LC_ALL=de_DE.UTF-8; ${matchingPs} ${deniedKill} ${quirkydLivenessProbeCommand(host, versionDir)}`
+          `LC_ALL=de_DE.UTF-8; ${matchingPs} ${deniedKill} ${quirkydLivenessProbeCommand(versionDir)}`
         )
       )
     ).toBe('UNKNOWN')
@@ -570,7 +550,7 @@ describe('liveness and stop commands, run for real', () => {
     const stranger = spawn('/bin/sh', ['-c', 'sleep 30'], { stdio: 'ignore' })
     try {
       writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), String(stranger.pid))
-      expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('DEAD')
+      expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('DEAD')
     } finally {
       stranger.kill('SIGKILL')
     }
@@ -587,7 +567,7 @@ describe('liveness and stop commands, run for real', () => {
       )
       try {
         writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), String(child.pid))
-        expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('LIVE')
+        expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('LIVE')
 
         const exited = new Promise<NodeJS.Signals | null>((resolve) =>
           child.once('exit', (_code, signal) => resolve(signal))
@@ -598,7 +578,7 @@ describe('liveness and stop commands, run for real', () => {
           )
         ).toBe('stopped')
         expect(await exited).toBe('SIGTERM')
-        expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('DEAD')
+        expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('DEAD')
       } finally {
         child.kill('SIGKILL')
       }
@@ -620,7 +600,7 @@ describe('liveness and stop commands, run for real', () => {
       )
       expect(sh(`ps -o stat= -p ${child.pid} || echo GONE`).trim()).toMatch(/^Z/)
       expect(sh(`kill -0 ${child.pid} 2>/dev/null && echo LIVE || echo DEAD`).trim()).toBe('LIVE')
-      expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('DEAD')
+      expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(versionDir)))).toBe('DEAD')
       expect(
         parseQuirkydStopOutcome(
           sh(stopQuirkydCommand(host, versionDir, { waitSeconds: 1, justLaunched: true }))
@@ -657,10 +637,7 @@ describe('host-side readiness wait, run for real', () => {
   it('returns a finished line without waiting out its bound', () => {
     writeFileSync(readiness(), line)
     const started = Date.now()
-    const result = parseQuirkydReadinessWaitOutput(
-      host,
-      sh(quirkydReadinessWaitCommand(host, versionDir, 10))
-    )
+    const result = parseQuirkydReadinessWaitOutput(sh(quirkydReadinessWaitCommand(versionDir, 10)))
     expect(Date.now() - started).toBeLessThan(5_000)
     expect(result).toMatchObject({ state: 'ready', readiness: { runtimeId: 'r1' } })
   })
@@ -672,20 +649,17 @@ describe('host-side readiness wait, run for real', () => {
       `(sleep 1; printf '%s\\n' ${quotePosixShell(line.trimEnd().slice(10))} >> ${quotePosixShell(readiness())}) >/dev/null 2>&1 &`
     )
     expect(
-      parseQuirkydReadinessWaitOutput(host, sh(quirkydReadinessWaitCommand(host, versionDir, 10)))
+      parseQuirkydReadinessWaitOutput(sh(quirkydReadinessWaitCommand(versionDir, 10)))
     ).toMatchObject({ state: 'ready' })
     writeFileSync(readiness(), '{"type":"quirky_ser')
-    expect(
-      parseQuirkydReadinessWaitOutput(host, sh(quirkydReadinessWaitCommand(host, versionDir, 1)))
-    ).toEqual({ state: 'pending' })
+    expect(parseQuirkydReadinessWaitOutput(sh(quirkydReadinessWaitCommand(versionDir, 1)))).toEqual(
+      { state: 'pending' }
+    )
   })
 
   it('reads a missing file as pending', () => {
     expect(
-      parseQuirkydReadinessWaitOutput(
-        host,
-        sh(quirkydReadinessWaitCommand(host, `${versionDir}-none`, 0))
-      )
+      parseQuirkydReadinessWaitOutput(sh(quirkydReadinessWaitCommand(`${versionDir}-none`, 0)))
     ).toEqual({ state: 'pending' })
   })
 })

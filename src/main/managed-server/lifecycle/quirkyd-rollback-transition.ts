@@ -1,5 +1,5 @@
 /** The locked, journaled half of `rollbackQuirkyd`. */
-import { quirkydRemoteBaseDir } from '../install/quirkyd-remote-windows-node'
+import { quirkydRemoteBaseDir } from '../install/quirkyd-remote-base-dir'
 import { randomUUID } from 'node:crypto'
 import type {
   QuirkydRollbackOptions,
@@ -64,14 +64,7 @@ async function stateWritesSinceActivation(
     return null
   }
   const newest = parseNewestStateMtimeSeconds(
-    await execQuirkydRemoteOr(
-      options,
-      newestStateMtimeCommand(
-        options.host,
-        options.userDataDir,
-        quirkydRemoteBaseDir(options.host, options.remoteHome)
-      )
-    )
+    await execQuirkydRemoteOr(options, newestStateMtimeCommand(options.userDataDir))
   )
   return newest === null ? null : newest >= activatedAtSeconds
 }
@@ -86,11 +79,7 @@ export async function rollbackQuirkydLocked(
     ? parseQuirkydSnapshotPresence(
         await execQuirkydRemoteOr(
           options,
-          probeQuirkydStateSnapshotCommand(
-            options.host,
-            quirkydSnapshotPath(options, snapshot.dirName),
-            quirkydRemoteBaseDir(options.host, options.remoteHome)
-          )
+          probeQuirkydStateSnapshotCommand(quirkydSnapshotPath(options, snapshot.dirName))
         )
       )
     : 'absent'
@@ -169,10 +158,9 @@ export async function rollbackQuirkydLocked(
     await execQuirkydStateMutationOr(
       options,
       captureQuirkydStateSnapshotCommand(
-        options.host,
         options.userDataDir,
         quirkydSnapshotPath(options, transaction.rescue.dirName),
-        quirkydRemoteBaseDir(options.host, options.remoteHome)
+        quirkydRemoteBaseDir(options.remoteHome)
       )
     )
   )
@@ -194,10 +182,9 @@ export async function rollbackQuirkydLocked(
     await execQuirkydStateMutationOr(
       options,
       restoreQuirkydStateSnapshotCommand(
-        options.host,
         options.userDataDir,
         quirkydSnapshotPath(options, snapshot.dirName),
-        quirkydRemoteBaseDir(options.host, options.remoteHome)
+        quirkydRemoteBaseDir(options.remoteHome)
       )
     )
   )
@@ -238,7 +225,7 @@ export async function rollbackQuirkydLocked(
         options,
         targetDir,
         `The rollback target ${safety.target} did not come up healthy: ${reason} ${recovered} ` +
-          `Its stderr is at ${joinRemotePath(options.host, targetDir, QUIRKYD_LOG_FILENAME)}.`
+          `Its stderr is at ${joinRemotePath(targetDir, QUIRKYD_LOG_FILENAME)}.`
       )
     }
   }

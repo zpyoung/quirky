@@ -1,8 +1,6 @@
 /**
- * Windows PowerShell 5.1 does not escape inner quotes when it builds a native command line, so
- * `--payload '{"a":"b"}'` reaches the exe as `--payload {a:b}` (#16706). The value is correct when
- * printed and damaged by the time argv is parsed, which makes the resulting "invalid JSON" error
- * point at the user's input rather than at the shell that mangled it.
+ * A shell can consume a JSON value's inner quotes, so `--payload {"a":"b"}` reaches the CLI as
+ * `--payload {a:b}`. Without detection the "invalid JSON" error does not say why.
  *
  * Detection only — recovery is deliberately not attempted. Un-quoting is lossy for anything but a
  * strict grammar: `["1","2"]` and `[1,2]` arrive identically, so a general repair would silently
@@ -17,7 +15,7 @@ function splitEntries(body: string): string[] {
   return body.split(',').map((entry) => entry.trim())
 }
 
-/** Whether `raw` looks like JSON whose quotes a native argv boundary stripped. */
+/** Whether `raw` looks like JSON whose quotes were stripped. */
 export function looksQuoteStripped(raw: string): boolean {
   const trimmed = raw.trim()
   if (trimmed.includes('"')) {
@@ -54,13 +52,8 @@ export function describeQuoteStrippedJsonFlag(flagName: string, raw: string): st
   if (!looksQuoteStripped(raw)) {
     return null
   }
-  // Why conditional wording: this inspects only the value's shape, so it also fires when someone
-  // types an unquoted `[a,b]` on macOS or Linux, where PowerShell is not involved.
   return (
     `--${flagName} is not valid JSON: its quotes are missing.\n` +
-    'If you ran this from Windows PowerShell 5.1, it strips inner quotes when building a native ' +
-    'command line, so a correct value can still arrive damaged.\n' +
-    `Pass it through a variable instead: $v = '<json>'; quirky ... --${flagName} $v — or run the ` +
-    'command from cmd.exe, Git Bash, or PowerShell 7+.'
+    `Single-quote the whole value: quirky ... --${flagName} '<json>'`
   )
 }

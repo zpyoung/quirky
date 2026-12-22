@@ -98,7 +98,7 @@ describe('Open in VS Code for a workspace on a server Quirky reaches through an 
     expect(spawnMock).toHaveBeenCalledWith(
       '/usr/local/bin/code',
       ['--remote', 'ssh-remote+builder', '/home/ada/project'],
-      expect.objectContaining({ detached: true, stdio: 'ignore', windowsHide: true, shell: false })
+      expect.objectContaining({ detached: true, stdio: 'ignore', shell: false })
     )
   })
 

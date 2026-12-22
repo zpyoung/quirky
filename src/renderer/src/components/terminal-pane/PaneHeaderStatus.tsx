@@ -31,7 +31,7 @@ export const PaneHeaderLead = memo(function PaneHeaderLead({
     >
       {leadDotState ? <AgentStateDot state={leadDotState} size="md" title={null} /> : null}
       <span className="inline-flex">
-        {agent ? <AgentIcon agent={agent} size={12} /> : <ShellIcon shell={shell} size={12} />}
+        {agent ? <AgentIcon agent={agent} size={12} /> : <ShellIcon size={12} />}
       </span>
     </span>
   )

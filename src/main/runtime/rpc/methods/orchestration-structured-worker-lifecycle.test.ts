@@ -52,7 +52,7 @@ function installHost(options: {
   const record =
     options.record === undefined
       ? {
-          location: { executionHostId: 'local', wslDistro: null },
+          location: { executionHostId: 'local' },
           lease: {
             runtimeKind: 'native',
             claimStatus: options.claimStatus ?? 'live',

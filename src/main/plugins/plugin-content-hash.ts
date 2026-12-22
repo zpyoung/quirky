@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, readdir } from 'node:fs/promises'
+import { chmod, lstat, readdir, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { pluginPathSegmentError } from '../../shared/plugins/plugin-path-safety'
 
@@ -15,7 +15,7 @@ import { pluginPathSegmentError } from '../../shared/plugins/plugin-path-safety'
 export const MAX_PLUGIN_FILES = 2_000
 export const MAX_PLUGIN_TOTAL_BYTES = 50 * 1024 * 1024
 
-type PluginFile = { path: string; size: number }
+type PluginFile = { path: string; size: number; mode: number }
 
 export type PluginTreeHashResult =
   | { ok: true; hash: string; fileCount: number; totalBytes: number }
@@ -34,7 +34,7 @@ async function collectFiles(
 ): Promise<string | null> {
   const entries = await readdir(dir, { withFileTypes: true })
   // Why: localeCompare ordering varies with host locale/ICU data; content
-  // addresses must sort identically on macOS, Linux, and Windows.
+  // addresses must sort identically on macOS and Linux.
   entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
   for (const entry of entries) {
     if (dir === root && entry.name === '.git') {
@@ -63,7 +63,7 @@ async function collectFiles(
       if (counters.bytes > MAX_PLUGIN_TOTAL_BYTES) {
         return `plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit`
       }
-      files.push({ path: full, size: stat.size })
+      files.push({ path: full, size: stat.size, mode: stat.mode & 0o777 })
     } else {
       return `unsupported plugin entry type: ${relative(root, full)}`
     }
@@ -113,8 +113,7 @@ export async function hashPluginTree(
       if (totalBytes > MAX_PLUGIN_TOTAL_BYTES) {
         return { ok: false, error: `plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit` }
       }
-      // Normalize separators so the same tree hashes identically on Windows.
-      const rel = relative(root, file.path).replaceAll('\\', '/')
+      const rel = relative(root, file.path)
       hashLength(hash, Buffer.byteLength(rel, 'utf8'))
       hash.update(rel, 'utf8')
       hashLength(hash, file.size)
@@ -136,6 +135,22 @@ export async function hashPluginTree(
     }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Gives each file of `copy` the permissions it has in `source`. The tree hash covers paths and
+ *  bytes only, so a copy kept under it can be older. Both trees must already hash the same. */
+export async function copyPluginFileModes(source: string, copy: string): Promise<void> {
+  const files: PluginFile[] = []
+  const error = await collectFiles(source, source, files, { entries: 0, bytes: 0 })
+  if (error) {
+    throw new Error(error)
+  }
+  for (const { path, mode } of files) {
+    const target = join(copy, relative(source, path))
+    if (((await stat(target)).mode & 0o777) !== mode) {
+      await chmod(target, mode)
+    }
   }
 }
 

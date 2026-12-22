@@ -10,16 +10,14 @@ const {
   openMock,
   listRepoWorktreesMock,
   getStatusMock,
-  gitExecFileAsyncMock,
-  getLocalProjectWorktreeGitOptionsMock
+  gitExecFileAsyncMock
 } = vi.hoisted(() => ({
   lstatMock: vi.fn(),
   readFileMock: vi.fn(),
   openMock: vi.fn(),
   listRepoWorktreesMock: vi.fn(),
   getStatusMock: vi.fn(),
-  gitExecFileAsyncMock: vi.fn(),
-  getLocalProjectWorktreeGitOptionsMock: vi.fn()
+  gitExecFileAsyncMock: vi.fn()
 }))
 
 vi.mock('node:fs/promises', () => ({
@@ -35,10 +33,6 @@ vi.mock('../repo-worktrees', () => ({
 
 vi.mock('../git/status', () => ({ getStatus: getStatusMock }))
 vi.mock('../git/runner', () => ({ gitExecFileAsync: gitExecFileAsyncMock }))
-
-vi.mock('../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: getLocalProjectWorktreeGitOptionsMock
-}))
 
 import { scanWorkspaceCleanup } from './workspace-cleanup-scan'
 
@@ -108,7 +102,6 @@ describe('workspace cleanup execution-host routing', () => {
     ])
     getStatusMock.mockReset().mockResolvedValue(CLEAN_STATUS)
     gitExecFileAsyncMock.mockReset().mockResolvedValue({ stdout: '0\n', stderr: '' })
-    getLocalProjectWorktreeGitOptionsMock.mockReset().mockReturnValue({})
   })
 
   afterEach(() => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveAgentBackgroundLaunchHost } from './agent-background-session-launch-host'
 
-function sshState(remotePlatform: 'linux' | 'win32') {
+function sshState(remotePlatform: 'linux' | 'darwin') {
   return { status: 'connected', error: null, reconnectAttempt: 0, remotePlatform }
 }
 
@@ -63,7 +63,7 @@ function makeFolderHostState(args: {
     sshConnectionStates: new Map([
       ['m4air', sshState('linux')],
       ['openclaw', sshState('linux')],
-      ['nested', sshState('win32')]
+      ['nested', sshState('darwin')]
     ]),
     sshStateByEnvironment: new Map([
       ['vm-1', { connectionStates: new Map([['nested', sshState('linux')]]) }]
@@ -77,7 +77,6 @@ describe('resolveAgentBackgroundLaunchHost', () => {
     const host = resolveAgentBackgroundLaunchHost({
       store: makeFolderHostState({ connectionId: null, folderPath: '/project' }) as never,
       worktreeId: 'folder:folder-1',
-      worktreePath: '/project',
       repo: null
     })
 
@@ -106,7 +105,6 @@ describe('resolveAgentBackgroundLaunchHost', () => {
       resolveAgentBackgroundLaunchHost({
         store: store as never,
         worktreeId: 'folder:folder-1',
-        worktreePath: '/project',
         repo: null
       })
     ).toThrow('unavailable or ambiguous')
@@ -118,7 +116,6 @@ describe('resolveAgentBackgroundLaunchHost', () => {
     const legacy = resolveAgentBackgroundLaunchHost({
       store: makeFolderHostState({ connectionId: null, folderPath: '/project' }) as never,
       worktreeId: 'repo-1::/srv/repo',
-      worktreePath: '/srv/repo',
       repo: {
         id: 'repo-1',
         connectionId: 'm4air',
@@ -129,7 +126,6 @@ describe('resolveAgentBackgroundLaunchHost', () => {
     const unified = resolveAgentBackgroundLaunchHost({
       store: makeFolderHostState({ connectionId: null, folderPath: '/project' }) as never,
       worktreeId: 'repo-1::/srv/repo',
-      worktreePath: '/srv/repo',
       repo: {
         id: 'repo-1',
         connectionId: null,
@@ -154,7 +150,6 @@ describe('resolveAgentBackgroundLaunchHost', () => {
     const host = resolveAgentBackgroundLaunchHost({
       store: makeFolderHostState({ connectionId: null, folderPath: '/project' }) as never,
       worktreeId: 'repo-1::/srv/repo',
-      worktreePath: '/srv/repo',
       repo: {
         id: 'repo-1',
         connectionId: 'm4air',
@@ -174,7 +169,6 @@ describe('resolveAgentBackgroundLaunchHost', () => {
     const host = resolveAgentBackgroundLaunchHost({
       store: makeFolderHostState({ connectionId: null, folderPath: '/project' }) as never,
       worktreeId: 'repo-1::/srv/repo',
-      worktreePath: '/srv/repo',
       repo: {
         id: 'repo-1',
         connectionId: 'nested',
@@ -195,8 +189,7 @@ describe('resolveAgentBackgroundLaunchHost', () => {
         executionHostId: 'runtime:linux-box',
         path: '/srv/repo'
       }),
-      worktreeId: 'repo-1::/srv/repo',
-      worktreePath: '/srv/repo'
+      worktreeId: 'repo-1::/srv/repo'
     })
 
     expect(host).toMatchObject({ connectionId: null, isRemote: true, platform: 'linux' })
@@ -215,7 +208,7 @@ describe('resolveAgentBackgroundLaunchHost', () => {
           }
         ]
       },
-      runtimeStatusByEnvironmentId: new Map([['vm-1', runtimeStatus('win32')]])
+      runtimeStatusByEnvironmentId: new Map([['vm-1', runtimeStatus('darwin')]])
     }
     const host = resolveAgentBackgroundLaunchHost({
       ...asLaunchInputs(state, {
@@ -224,12 +217,11 @@ describe('resolveAgentBackgroundLaunchHost', () => {
         executionHostId: 'runtime:vm-1',
         path: '/srv/repo'
       }),
-      worktreeId: 'repo-1::/srv/repo',
-      worktreePath: '/srv/repo'
+      worktreeId: 'repo-1::/srv/repo'
     })
 
     // Why isRemote: the SSH target runs the relay shim as `quirky`, not the Linux desktop `quirky-ide`.
-    expect(host).toMatchObject({ platform: 'linux', isLocalHost: false, isRemote: true })
+    expect(host).toMatchObject({ platform: 'linux', isRemote: true })
   })
 
   it('quotes for the Quirky server that owns a folder workspace', () => {
@@ -242,8 +234,7 @@ describe('resolveAgentBackgroundLaunchHost', () => {
         }),
         null
       ),
-      worktreeId: 'folder:folder-1',
-      worktreePath: '/project'
+      worktreeId: 'folder:folder-1'
     })
 
     expect(host.platform).toBe('linux')
@@ -264,21 +255,8 @@ describe('resolveAgentBackgroundLaunchHost', () => {
             path: '/srv/repo'
           }
         ),
-        worktreeId: 'repo-1::/srv/repo',
-        worktreePath: '/srv/repo'
+        worktreeId: 'repo-1::/srv/repo'
       })
     ).toThrow('has not reported its operating system')
-  })
-
-  it('uses Linux startup quoting for a local WSL folder', () => {
-    const folderPath = '\\\\wsl.localhost\\Ubuntu\\home\\me\\project'
-    const host = resolveAgentBackgroundLaunchHost({
-      store: makeFolderHostState({ connectionId: null, folderPath }) as never,
-      worktreeId: 'folder:folder-1',
-      worktreePath: folderPath,
-      repo: null
-    })
-
-    expect(host.platform).toBe('linux')
   })
 })

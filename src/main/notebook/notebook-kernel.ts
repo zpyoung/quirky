@@ -78,7 +78,7 @@ export function startNotebookKernel({
     program: python,
     args: [bridgePath],
     cwd,
-    detached: process.platform !== 'win32'
+    detached: true
   })
   let settle: (result: KernelStartResult) => void = () => {}
   const ready = new Promise<KernelStartResult>((resolve) => {

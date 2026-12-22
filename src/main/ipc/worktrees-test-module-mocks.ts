@@ -134,7 +134,7 @@ export const gitRepoModuleMock = () => ({
     repoPath: string,
     branch: string,
     base?: string,
-    options?: { wslDistro?: string },
+    options?: {},
     allowLocalBranch?: () => Promise<boolean>
   ) => {
     // These handler tests stub ref presence; policy tests cover the absent-ref fast path.

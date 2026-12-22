@@ -37,24 +37,16 @@ export function resolvePreviewShortcutAction(
   context: PreviewShortcutContext
 ): TerminalShortcutAction | null {
   const isMac = context.clientPlatform === 'darwin'
-  const hostPlatform = context.terminalInput?.hostPlatform ?? context.clientPlatform
   return resolveTerminalShortcutAction(
     event,
     isMac,
     context.macOptionAsAlt,
     context.optionKeyLocations,
-    context.clientPlatform === 'win32',
     context.keybindings,
-    // Why: PSReadLine on a local ConPTY binds Ctrl+←/→ itself; \eb/\ef would print stray b/f.
-    () => context.terminalInput?.localWindowsConpty === true,
     context.getKittyKeyboardFlags,
     getLayoutCharacterForCode,
-    () => context.terminalInput?.windowsShiftEnterEncoding ?? 'alt-enter',
-    // Why: byte protocols follow the pty's host, which differs from the client OS on remote runtimes.
-    () => hostPlatform === 'win32',
     // Why: without it a terminal-first user's remapped tab.close chord — Ctrl+W
     // is a shell word-kill — reaches the shell in the pane but is swallowed here.
-    normalizeTerminalShortcutPolicy(context.terminalShortcutPolicy),
-    () => context.terminalInput?.ctrlEnterCsiU === true
+    normalizeTerminalShortcutPolicy(context.terminalShortcutPolicy)
   )
 }

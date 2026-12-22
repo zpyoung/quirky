@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { PANE_TERMINAL_WINDOW_OPTIONS } from '../../lib/pane-manager/pane-terminal-options'
 import {
-  CONPTY_DA1_RESPONSE,
   DEFAULT_DA1_RESPONSE,
   createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers,
@@ -38,27 +37,6 @@ describe('installTerminalCapabilityReplyHandlers', () => {
 
       expect(sendInput).toHaveBeenCalledTimes(1)
       expect(sendInput).toHaveBeenCalledWith(DEFAULT_DA1_RESPONSE)
-    } finally {
-      disposable.dispose()
-      term.dispose()
-    }
-  })
-
-  it('keeps the ConPTY basic conformance response override', async () => {
-    const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
-    const sendInput = vi.fn<(data: string) => boolean>(() => true)
-    const disposable = installTerminalCapabilityReplyHandlers({
-      terminal: term as never,
-      parser: term.parser,
-      sendInput,
-      isReplaying: () => false,
-      da1Response: CONPTY_DA1_RESPONSE
-    })
-
-    try {
-      await writeTerminal(term, '\x1b[c')
-
-      expect(sendInput).toHaveBeenCalledWith(CONPTY_DA1_RESPONSE)
     } finally {
       disposable.dispose()
       term.dispose()
@@ -126,28 +104,6 @@ describe('installTerminalCapabilityReplyHandlers', () => {
       enabled = true
       await writeTerminal(term, '\x1b[c')
       expect(sendInput).toHaveBeenLastCalledWith('\x1b[?1;2;4c')
-    } finally {
-      disposable.dispose()
-      term.dispose()
-    }
-  })
-
-  it('does not double-add Sixel to a ConPTY DA1 response that already lists it', async () => {
-    const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
-    const sendInput = vi.fn<(data: string) => boolean>(() => true)
-    const disposable = installTerminalCapabilityReplyHandlers({
-      terminal: term as never,
-      parser: term.parser,
-      sendInput,
-      isReplaying: () => false,
-      da1Response: CONPTY_DA1_RESPONSE,
-      sixelSupported: () => true
-    })
-
-    try {
-      await writeTerminal(term, '\x1b[c')
-
-      expect(sendInput).toHaveBeenCalledWith(CONPTY_DA1_RESPONSE)
     } finally {
       disposable.dispose()
       term.dispose()

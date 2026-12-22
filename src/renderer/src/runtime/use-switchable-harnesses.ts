@@ -8,6 +8,7 @@ import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
 import { chatEnginesNeedingHostUpdate } from '../../../shared/structured-agent-session-surface-capabilities'
 import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
+import { pluginAgentStatus, type PluginAgentStatus } from '@/lib/plugin-agent-status'
 import { useAppStore } from '@/store'
 import type { HostStructuredAgentAvailability } from './host-structured-agent-availability'
 import { readHostStructuredAgentsForRuntime } from './host-structured-agents'
@@ -28,6 +29,8 @@ export type SwitchableHarness = {
   reason: SwitchableHarnessReason | null
   /** What the host registered for the agent; null until it has listed it. */
   capabilities: AgentSessionCapabilities | null
+  /** Why a plugin's agent can't run; absent for built-ins and for one that can. */
+  pluginStatus?: PluginAgentStatus
 }
 
 const BUILT_IN_HARNESSES = ['claude', 'codex'] as const
@@ -43,6 +46,7 @@ export function switchableHarnessReason(reason: string | undefined): SwitchableH
       return 'signed-out'
     case 'not-on-host':
       return 'not-on-host'
+    case undefined:
     default:
       return 'check-failed'
   }
@@ -61,13 +65,31 @@ export function buildSwitchableHarnesses(input: {
   const snapshot = input.availability?.state === 'received' ? input.availability.byAgent : null
   const registeredByAgent = new Map((input.registered ?? []).map((row) => [row.agent, row]))
   const listed = [...new Set([...registeredByAgent.keys(), ...(snapshot?.keys() ?? [])])]
-  const agents = listed.length > 0 ? listed : [...BUILT_IN_HARNESSES]
+  // A host also reports agents it no longer runs, so their chats can say why; none is a target.
+  const running = listed.filter(
+    (agent) => registeredByAgent.has(agent) || snapshot?.get(agent)?.detail?.kind !== 'plugin-off'
+  )
+  const agents = running.length > 0 ? running : [...BUILT_IN_HARNESSES]
   const isBuiltIn = (agent: string): boolean => BUILT_IN_HARNESSES.some((name) => name === agent)
   const ordered = [
     ...BUILT_IN_HARNESSES.filter((name) => agents.includes(name)),
     ...agents.filter((agent) => !isBuiltIn(agent))
   ]
   const harnesses = ordered.map((agent): SwitchableHarness => {
+    const pluginStatus = pluginAgentStatus({
+      agent,
+      listed: input.registered,
+      verdicts: snapshot
+    })
+    if (pluginStatus) {
+      return {
+        agent,
+        state: 'unavailable',
+        reason: switchableHarnessReason(snapshot?.get(agent) ? 'agent' : 'not-on-host'),
+        capabilities: registeredByAgent.get(agent)?.capabilities ?? null,
+        pluginStatus
+      }
+    }
     const capabilities = registeredByAgent.get(agent)?.capabilities ?? null
     if (!snapshot) {
       return { agent, state: 'available', reason: null, capabilities }
@@ -94,14 +116,18 @@ export function buildSwitchableHarnesses(input: {
 }
 
 /**
- * The harnesses `target`'s host can run, with whether each can take a switch now and what each
- * supports. `hold` keeps the host's health stream open while the caller is on screen; without it
- * the last snapshot is still read.
+ * What `target`'s host has said about its agents: its list, its health snapshot and its
+ * capabilities. `hold` keeps the health stream open while the caller is on screen; without it the
+ * last snapshot is still read.
  */
-export function useSwitchableHarnesses(
+export function useHostAgentRoster(
   target: RuntimeClientTarget,
   options: { hold?: boolean } = {}
-): SwitchableHarness[] {
+): {
+  registered: readonly AgentSessionRegisteredAgent[] | undefined
+  availability: HostStructuredAgentAvailability | null
+  capabilities: readonly string[] | undefined
+} {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const executionHostId =
     environmentId === null ? LOCAL_EXECUTION_HOST_ID : toRuntimeExecutionHostId(environmentId)
@@ -134,8 +160,22 @@ export function useSwitchableHarnesses(
         }
       : null
   )
-  const registered = readHostStructuredAgentsForRuntime(executionHostId, facts.runtimeId)
-  const capabilities = facts.capabilities
+  return {
+    registered: readHostStructuredAgentsForRuntime(executionHostId, facts.runtimeId),
+    availability,
+    capabilities: facts.capabilities
+  }
+}
+
+/**
+ * The harnesses a chat's host can switch it to, with whether each can take a switch now and what
+ * each supports. `hold` is as for `useHostAgentRoster`.
+ */
+export function useSwitchableHarnesses(
+  target: RuntimeClientTarget,
+  options: { hold?: boolean } = {}
+): SwitchableHarness[] {
+  const { registered, availability, capabilities } = useHostAgentRoster(target, options)
   return useMemo(
     () =>
       buildSwitchableHarnesses({

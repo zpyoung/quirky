@@ -68,7 +68,6 @@ describe('Store', () => {
 
   it('migrates inherited right-click paste to each platform default once', async () => {
     for (const [platform, expected] of [
-      ['win32', true],
       ['darwin', false],
       ['linux', false]
     ] as const) {
@@ -87,23 +86,6 @@ describe('Store', () => {
         expect(store.getSettings().terminalRightClickToPasteDefaultedForPlatform).toBe(true)
       })
     }
-  })
-
-  it('preserves an explicit Windows right-click paste opt-out during migration', async () => {
-    await withPlatform('win32', async () => {
-      writeDataFile({
-        schemaVersion: 1,
-        repos: [],
-        worktreeMeta: {},
-        settings: { terminalRightClickToPaste: false },
-        ui: {},
-        githubCache: { pr: {}, issue: {} },
-        workspaceSession: {}
-      })
-      const store = await createStore()
-      expect(store.getSettings().terminalRightClickToPaste).toBe(false)
-      expect(store.getSettings().terminalRightClickToPasteDefaultedForPlatform).toBe(true)
-    })
   })
 
   it('preserves right-click paste choices after the platform migration', async () => {

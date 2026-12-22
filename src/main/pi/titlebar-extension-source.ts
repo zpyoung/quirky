@@ -64,7 +64,7 @@ export function getPiTitlebarExtensionSource(kind: PiAgentKind = 'pi'): string {
     ']',
     '',
     'const FRAME_INTERVAL_MS = 80',
-    '// Why: pi repaints the title from its own writers (session_info_changed, the win32',
+    '// Why: pi repaints the title from its own writers (session_info_changed, the',
     '// update-check restore) with no event we observe, so the marker has to be re-asserted',
     '// even when no spinner frame is due. Coarse on purpose: it only rewrites one string.',
     'const MARKER_REASSERT_MS = 1000',

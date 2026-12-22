@@ -192,7 +192,7 @@ export async function migrateForkRemoteRefspecs(
   repoPath: string,
   repoId: string,
   store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  gitOptions: {} = {}
 ): Promise<void> {
   if (!shouldMigrateNow(repoId)) {
     return

@@ -5,17 +5,14 @@ import {
 import { isAntigravityReferenceSession } from '../../../shared/antigravity-session-origin'
 import { realHomeCodexResumeEnvDeletion } from '../../../shared/ai-vault-resume-command'
 import { normalizeAiVaultResumeFilePath } from '../../../shared/ai-vault-resume-path'
-import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
 import type { AppState } from '@/store/types'
 import type { AiVaultSessionDragPayload } from '@/lib/ai-vault-session-drag'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { managedDataAccountResumeEnv } from '../../../shared/managed-data-account-resume'
-import { resolveAiVaultResumeStartupShell } from '@/lib/ai-vault-resume-shell'
 import { getAiVaultResumePlatform } from '@/lib/ai-vault-resume-platform'
 import {
   buildAiVaultLocalResumeStartup,
   getAiVaultAgentProviderSession,
-  getAiVaultResumeCodexHome,
   type AiVaultResumeCommandSession,
   type AiVaultResumeHostShell,
   type AiVaultResumeStartup
@@ -136,7 +133,6 @@ function buildAiVaultResumeForWorktree(
       },
       cwd: embedCwd ? args.session.cwd : null,
       platform: host.platform,
-      shell: host.liveShell,
       commandOverride: args.commandOverride,
       settings: args.state.settings
     })
@@ -155,7 +151,7 @@ function buildAiVaultResumeForWorktree(
   })
 }
 
-/** The platform and live shell a resume line is written for, and the Codex home it pins. */
+/** The platform a resume line is written for, and the Codex home it pins. */
 export function resolveAiVaultResumeHost(args: AiVaultResumeWorktreeArgs): AiVaultResumeHostShell {
   const isLocalSession =
     !args.session.executionHostId || args.session.executionHostId === LOCAL_EXECUTION_HOST_ID
@@ -163,22 +159,8 @@ export function resolveAiVaultResumeHost(args: AiVaultResumeWorktreeArgs): AiVau
     !isLocalSession && args.session.executionHostPlatform
       ? args.session.executionHostPlatform
       : getAiVaultResumePlatform(args.state, args.worktreeId)
-  // Why: local shell settings do not describe a remote Windows host, whose
-  // queued resume command uses the remote default PowerShell syntax.
-  const liveShell: AgentStartupShell | undefined =
-    platform === 'win32'
-      ? isLocalSession
-        ? resolveAiVaultResumeStartupShell({
-            state: args.state,
-            worktreeId: args.worktreeId,
-            platform,
-            isLocalSession
-          })
-        : 'powershell'
-      : undefined
   return {
     platform,
-    codexHome: getAiVaultResumeCodexHome(args.session.codexHome, platform),
-    liveShell
+    codexHome: args.session.codexHome
   }
 }

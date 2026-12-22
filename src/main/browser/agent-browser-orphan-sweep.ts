@@ -35,10 +35,9 @@ function parseSessionNames(stdout: string): string[] {
  * Scoping — this only runs when Quirky derived the socket directory itself
  * (`ownsSocketDirectory`), because that private per-profile directory is what
  * proves the enumeration can only see this Quirky profile's daemons. An inherited
- * `AGENT_BROWSER_SOCKET_DIR` can be shared with a second Quirky profile, and
- * Windows gets none at all (named pipes make the directory moot); both cases
- * skip the sweep rather than run a `session list` that could close a daemon Quirky
- * does not own, and stay bounded by `AGENT_BROWSER_IDLE_TIMEOUT_MS` instead.
+ * `AGENT_BROWSER_SOCKET_DIR` can be shared with a second Quirky profile; that case
+ * skips the sweep rather than run a `session list` that could close a daemon Quirky
+ * does not own, and stays bounded by `AGENT_BROWSER_IDLE_TIMEOUT_MS` instead.
  *
  * `QUIRKY_DISABLE_AGENT_BROWSER_SWEEP=1` turns it off in the field. The other two
  * behaviours this PR adds are already recoverable without a build — the idle bound

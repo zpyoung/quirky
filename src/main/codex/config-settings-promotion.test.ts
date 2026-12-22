@@ -383,68 +383,56 @@ describe('codex settings write-back promotion', () => {
     expect(readSystemConfig()).toBe('model = "o4"\n')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves a restrictive mode on the existing ~/.codex/config.toml',
-    () => {
-      writeSystemConfig('model = "gpt-5"\n')
-      chmodSync(systemConfigPath(), 0o600)
-      syncSystemConfigIntoManagedCodexHome()
+  it('preserves a restrictive mode on the existing ~/.codex/config.toml', () => {
+    writeSystemConfig('model = "gpt-5"\n')
+    chmodSync(systemConfigPath(), 0o600)
+    syncSystemConfigIntoManagedCodexHome()
 
-      simulateCodexSettingWrite('model', '"o4"')
-      syncSystemConfigIntoManagedCodexHome()
+    simulateCodexSettingWrite('model', '"o4"')
+    syncSystemConfigIntoManagedCodexHome()
 
-      expect(readSystemConfig()).toBe('model = "o4"\n')
-      expect(statSync(systemConfigPath()).mode & 0o777).toBe(0o600)
-    }
-  )
+    expect(readSystemConfig()).toBe('model = "o4"\n')
+    expect(statSync(systemConfigPath()).mode & 0o777).toBe(0o600)
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'creates a new ~/.codex/config.toml with owner-only permissions',
-    () => {
-      syncSystemConfigIntoManagedCodexHome()
+  it('creates a new ~/.codex/config.toml with owner-only permissions', () => {
+    syncSystemConfigIntoManagedCodexHome()
 
-      simulateCodexSettingWrite('model', '"o4"')
-      syncSystemConfigIntoManagedCodexHome()
+    simulateCodexSettingWrite('model', '"o4"')
+    syncSystemConfigIntoManagedCodexHome()
 
-      expect(statSync(systemConfigPath()).mode & 0o777).toBe(0o600)
-      // The created ~/.codex itself is owner-only — it will also hold
-      // auth.json once the user signs in.
-      expect(statSync(join(tmpHome, '.codex')).mode & 0o777).toBe(0o700)
-    }
-  )
+    expect(statSync(systemConfigPath()).mode & 0o777).toBe(0o600)
+    // The created ~/.codex itself is owner-only — it will also hold
+    // auth.json once the user signs in.
+    expect(statSync(join(tmpHome, '.codex')).mode & 0o777).toBe(0o700)
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'writes through a symlinked config.toml without replacing the link',
-    () => {
-      mkdirSync(join(tmpHome, '.codex'), { recursive: true })
-      const realConfigPath = join(tmpHome, 'dotfiles-config.toml')
-      writeFileSync(realConfigPath, 'model = "gpt-5"\n', 'utf-8')
-      symlinkSync(realConfigPath, systemConfigPath())
-      syncSystemConfigIntoManagedCodexHome()
+  it('writes through a symlinked config.toml without replacing the link', () => {
+    mkdirSync(join(tmpHome, '.codex'), { recursive: true })
+    const realConfigPath = join(tmpHome, 'dotfiles-config.toml')
+    writeFileSync(realConfigPath, 'model = "gpt-5"\n', 'utf-8')
+    symlinkSync(realConfigPath, systemConfigPath())
+    syncSystemConfigIntoManagedCodexHome()
 
-      simulateCodexSettingWrite('model', '"o4"')
-      syncSystemConfigIntoManagedCodexHome()
+    simulateCodexSettingWrite('model', '"o4"')
+    syncSystemConfigIntoManagedCodexHome()
 
-      expect(lstatSync(systemConfigPath()).isSymbolicLink()).toBe(true)
-      expect(readFileSync(realConfigPath, 'utf-8')).toBe('model = "o4"\n')
-    }
-  )
+    expect(lstatSync(systemConfigPath()).isSymbolicLink()).toBe(true)
+    expect(readFileSync(realConfigPath, 'utf-8')).toBe('model = "o4"\n')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves a dangling config.toml symlink and creates its target',
-    () => {
-      mkdirSync(join(tmpHome, '.codex'), { recursive: true })
-      const realConfigPath = join(tmpHome, 'dotfiles', 'config.toml')
-      symlinkSync(realConfigPath, systemConfigPath())
-      syncSystemConfigIntoManagedCodexHome()
+  it('preserves a dangling config.toml symlink and creates its target', () => {
+    mkdirSync(join(tmpHome, '.codex'), { recursive: true })
+    const realConfigPath = join(tmpHome, 'dotfiles', 'config.toml')
+    symlinkSync(realConfigPath, systemConfigPath())
+    syncSystemConfigIntoManagedCodexHome()
 
-      simulateCodexSettingWrite('model', '"o4"')
-      syncSystemConfigIntoManagedCodexHome()
+    simulateCodexSettingWrite('model', '"o4"')
+    syncSystemConfigIntoManagedCodexHome()
 
-      expect(lstatSync(systemConfigPath()).isSymbolicLink()).toBe(true)
-      expect(readFileSync(realConfigPath, 'utf-8')).toBe('model = "o4"\n')
-    }
-  )
+    expect(lstatSync(systemConfigPath()).isSymbolicLink()).toBe(true)
+    expect(readFileSync(realConfigPath, 'utf-8')).toBe('model = "o4"\n')
+  })
 
   it('inserts a missing key into a CRLF config with CRLF endings', () => {
     writeSystemConfig('model = "gpt-5"\r\n\r\n[features]\r\nhooks = true\r\n')

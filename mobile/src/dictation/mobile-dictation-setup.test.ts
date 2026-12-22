@@ -215,7 +215,7 @@ describe('rpc wrappers', () => {
 })
 
 describe('dictationModelRowAction', () => {
-  // #31174: a cloud-only host (Windows or a managed SSH server) lists only OpenAI rows.
+  // #31174: a cloud-only host (a managed SSH server) lists only OpenAI rows.
   it('lets a ready cloud model be picked like a downloaded one', () => {
     const cloud = model({
       id: 'openai-gpt-4o-mini-transcribe',

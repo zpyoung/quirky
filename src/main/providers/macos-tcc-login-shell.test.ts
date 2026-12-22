@@ -45,7 +45,7 @@ const TIMED_OUT_RESULT = {
 }
 const ACCEPTED_OUTCOME = { ok: true, conclusive: true, reason: 'accepted' } as const
 const REJECTED_OUTCOME = { ok: false, conclusive: true, reason: 'rejected' } as const
-const itOnPosixHost = process.platform === 'win32' ? it.skip : it
+const itOnPosixHost = it
 
 describe('wrapShellSpawnForMacosTccAttribution', () => {
   let origPlatform: PropertyDescriptor | undefined

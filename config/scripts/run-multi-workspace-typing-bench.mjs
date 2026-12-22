@@ -13,7 +13,7 @@
  */
 import { spawn } from 'node:child_process'
 
-const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx'
+const npxCommand = 'npx'
 
 const knobByFlag = {
   '--visited-workspaces': 'QUIRKY_TYPING_BENCH_VISITED_WORKSPACES',

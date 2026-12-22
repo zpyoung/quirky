@@ -18,7 +18,7 @@ type FolderWorkspaceCreateParams = Extract<
 
 export function agentLaunchFolderWorkspaceCreator(
   context: RpcContext,
-  agent: TuiAgent
+  agent: TuiAgent | undefined
 ): AgentLaunchWorkspaceFactory['createFolderWorkspace'] {
   return async ({ create }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`, and the intent copies the parsed payload unchanged.

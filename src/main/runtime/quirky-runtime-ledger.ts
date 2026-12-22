@@ -13,15 +13,10 @@ import { normalizeLedgerLocation } from '../../shared/ledger-locations'
 import type { OrchestrationCompatibilityEvidence } from '../../shared/orchestration-compatibility-evidence'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
-import { parseWslUncPath, toWindowsWslPath } from '../../shared/wsl-paths'
 import { LedgerRuntimeService, ledgerDirectoryForStore } from '../ledger/ledger-service'
 import type { LedgerHostIo, LedgerHostWorkspace } from '../ledger/ledger-host-context'
 import { gitExecFileAsync } from '../git/runner'
-import {
-  getLocalWorktreePathAccess,
-  toLocalWorktreeRuntimePath
-} from '../local-worktree-filesystem'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
+import { getLocalWorktreePathAccess } from '../local-worktree-filesystem'
 import type {
   ExpectedLedgerRevision,
   LedgerCatalogRemovalResult,
@@ -128,44 +123,28 @@ export abstract class QuirkyRuntimeWithLedger extends QuirkyRuntimeWithResolveWa
     if ((repo ? getRepoRoutingConnectionId(repo) : null) ?? folder?.connectionId) {
       return null
     }
-    const folderWslDistro =
-      process.platform === 'win32' && folder
-        ? parseWslUncPath(folder.folderPath)?.distro
-        : undefined
-    const localGitOptions = repo
-      ? getLocalProjectWorktreeGitOptions(this.requireStore(), repo)
-      : { wslDistro: folderWslDistro }
-    const localRootPath = toLocalWorktreeRuntimePath(rootPath, localGitOptions)
-    const localAccess = getLocalWorktreePathAccess(localGitOptions)
+    const localRootPath = rootPath
+    const localAccess = getLocalWorktreePathAccess()
     const workspace: LedgerHostWorkspace = {
       workspaceId,
       rootPath: localRootPath,
       host: 'local',
-      platform: localGitOptions.wslDistro
-        ? 'posix'
-        : process.platform === 'win32'
-          ? 'win32'
-          : 'posix',
+      platform: 'posix',
       ...(worktree?.projectId ? { projectId: worktree.projectId } : {}),
       ...(worktree?.branch ? { branch: worktree.branch } : {}),
       isGit: Boolean(worktree)
     }
     const io: LedgerHostIo = {
       readFile: async (path) => {
-        const content = await localAccess.readPath(
-          toLocalWorktreeRuntimePath(path, localGitOptions)
-        )
+        const content = await localAccess.readPath(path)
         if (typeof content !== 'string') {
           throw new Error('Local file reader returned non-text content')
         }
         return content
       },
       listDirectory: async (path) => {
-        const runtimePath = toLocalWorktreeRuntimePath(path, localGitOptions)
-        const fsPath =
-          process.platform === 'win32' && localGitOptions.wslDistro
-            ? toWindowsWslPath(runtimePath, localGitOptions.wslDistro)
-            : runtimePath
+        const runtimePath = path
+        const fsPath = runtimePath
         return (await readdir(fsPath, { withFileTypes: true })).map((entry) => ({
           name: entry.name,
           isDirectory: entry.isDirectory()
@@ -174,8 +153,7 @@ export abstract class QuirkyRuntimeWithLedger extends QuirkyRuntimeWithResolveWa
       observeRevision: async () => {
         try {
           const result = await gitExecFileAsync(['rev-parse', 'HEAD'], {
-            cwd: rootPath,
-            ...localGitOptions
+            cwd: rootPath
           })
           return result.stdout.trim() || null
         } catch {
@@ -235,13 +213,8 @@ export abstract class QuirkyRuntimeWithLedger extends QuirkyRuntimeWithResolveWa
       if (getRepoRoutingConnectionId(repo)) {
         throw new LedgerError('workspace-missing', 'Location host platform is unavailable')
       }
-      const localGitOptions = getLocalProjectWorktreeGitOptions(this.requireStore(), repo)
-      const platform = localGitOptions.wslDistro
-        ? ('posix' as const)
-        : process.platform === 'win32'
-          ? ('win32' as const)
-          : ('posix' as const)
-      return { repo, rootPath: toLocalWorktreeRuntimePath(repo.path, localGitOptions), platform }
+      const platform = 'posix' as const
+      return { repo, rootPath: repo.path, platform }
     })
     const absolute = contexts.find(
       (context) =>

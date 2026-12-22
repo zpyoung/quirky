@@ -7,7 +7,6 @@ import type {
 import { gateWorktreeRemovalOnArchiveHook } from '../worktree-archive-hook-gate'
 import type { Repo } from '../../shared/repo-types'
 import { assertWorktreeUnlockedForRemoval } from '../../shared/worktree/removal'
-import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import { removeMissingWorktreeRegistration } from '../git/worktree-removal'
 import { isCheckoutMissingGitLink } from '../git/prunable-worktree-registration-removal'
 import { listWorktreesStrict, removeWorktree } from '../git/worktree'
@@ -29,7 +28,6 @@ import {
   type MobileWorktreeRemovalReview
 } from './runtime-mobile-worktree-removal'
 import {
-  removesInBackground,
   startBackgroundWorktreeRemoval,
   waitForPendingWorktreeRemoval
 } from '../worktree-background-removal'
@@ -59,8 +57,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   registeredWorktree: GitWorktreeInfo
   removedPushTarget: GitPushTarget | undefined
   store: RuntimeStore
-  localOptions: LocalProjectWorktreeGitOptions
-  hasLocalOptions: boolean
   force: boolean
   mobileRemovalReview?: MobileWorktreeRemovalReview
   runHooks: boolean
@@ -87,7 +83,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   onRemoved: () => void
   publish: () => void
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
-  const { repo, registeredWorktree, localOptions } = args
+  const { repo, registeredWorktree } = args
   const canonicalPath = registeredWorktree.path
   const reviewed = args.requireArchiveApproval
     ? archiveCommandReview(getEffectiveHooks(repo)?.scripts.archive)
@@ -112,7 +108,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const linkedPaths = markerMissing ? [] : getWorktreeSharedLinkPaths(repo)
   const preflight = {
     target: args.target,
-    localOptions: args.hasLocalOptions ? localOptions : undefined,
     markerMissing,
     linkedPaths,
     force: args.force,
@@ -131,13 +126,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       }
       const result = captured
         ? await runResolvedHook('archive', canonicalPath, repo, archiveScript)
-        : await runHook(
-            'archive',
-            canonicalPath,
-            repo,
-            undefined,
-            args.hasLocalOptions ? localOptions : undefined
-          )
+        : await runHook('archive', canonicalPath, repo)
       archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
         worktreePath: canonicalPath,
         result,
@@ -156,9 +145,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     ...acceptedFields,
     ...(archiveHookRan ? { archiveHookRan: true as const } : {})
   }
-  const refreshedWorktrees = args.hasLocalOptions
-    ? await listWorktreesStrict(repo.path, localOptions)
-    : await listWorktreesStrict(repo.path)
+  const refreshedWorktrees = await listWorktreesStrict(repo.path)
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalPath,
@@ -176,7 +163,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       repoPath: repo.path,
       worktree: registeredWorktree,
       deleteBranch: args.deleteBranch,
-      localOptions,
       acquireWatcherRemoval: args.acquireWatcherRemoval,
       teardown: args.stopPtys
     })
@@ -214,7 +200,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   }
   const finishArgs = force === args.force ? args : { ...args, force }
   // A phone's one-shot approval must not be persisted as an unattended force retry.
-  if ((args.mobileRemovalReview && force) || !removesInBackground(canonicalPath, localOptions)) {
+  if (args.mobileRemovalReview && force) {
     const result = await finishRuntimeLocalWorktreeRemoval(finishArgs, refreshed, gate)
     args.publish()
     return { ...result, ...archiveFields }
@@ -246,7 +232,6 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'repo'
   | 'removedPushTarget'
   | 'store'
-  | 'localOptions'
   | 'force'
   | 'deleteBranch'
   | 'closeWatchers'
@@ -261,7 +246,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
   gate: { finish: (removed: boolean) => Promise<void> },
   checkoutDeleteSignal?: AbortSignal
 ): Promise<RemoveWorktreeResult> {
-  const { repo, localOptions } = args
+  const { repo } = args
   const canonicalPath = refreshed.path
   let removalResult: RemoveWorktreeResult | undefined
   let completed = false
@@ -271,7 +256,6 @@ export async function finishRuntimeLocalWorktreeRemoval(
         await removeWorktree(repo.path, canonicalPath, args.force, {
           ...(!args.deleteBranch ? { deleteBranch: args.deleteBranch } : {}),
           knownRemovedWorktree: refreshed,
-          ...localOptions,
           ...(checkoutDeleteSignal ? { checkoutDeleteSignal } : {})
         }),
         refreshed.head
@@ -282,7 +266,6 @@ export async function finishRuntimeLocalWorktreeRemoval(
         force: args.force,
         canonicalWorktreePath: canonicalPath,
         repoPath: repo.path,
-        localWorktreeGitOptions: localOptions,
         registeredWorktree: refreshed,
         deleteBranch: args.deleteBranch,
         closeWatcher: args.closeWatchers
@@ -291,15 +274,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
         removalResult = recovered
         completed = true
       } else if (isOrphanedWorktreeError(error)) {
-        await cleanupLocalOrphanedWorktreeDirectory(
-          repo.path,
-          canonicalPath,
-          localOptions,
-          args.closeWatchers
-        )
-        await removeMissingWorktreeRegistration(repo.path, canonicalPath, localOptions).catch(
-          () => {}
-        )
+        await cleanupLocalOrphanedWorktreeDirectory(repo.path, canonicalPath, args.closeWatchers)
+        await removeMissingWorktreeRegistration(repo.path, canonicalPath).catch(() => {})
         await cleanupRemovedWorktreePushTarget(args)
         args.finishRemoval(undefined, false, refreshed.head)
         completed = true
@@ -326,7 +302,6 @@ export async function cleanupRemovedWorktreePushTarget(
     args.repo.path,
     args.target.id,
     args.removedPushTarget,
-    args.store,
-    args.localOptions
+    args.store
   )
 }

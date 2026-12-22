@@ -2,7 +2,6 @@ import {
   imagePasteWritesFollowedByText,
   separateImagePasteFromFollowingText
 } from './image-paste-following-text'
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
 import { filesystemPathToFileUri } from './file-uri-path'
 
 // Whether raw-path paste is verified to create an attachment; others use file references.
@@ -50,7 +49,7 @@ export function formatAgentImagePath(agent: string | null | undefined, filePath:
     /[\s@]/.test(filePath) &&
     filePath.includes('"') &&
     filePath.includes("'") &&
-    (filePath.startsWith('/') || isWindowsAbsolutePathLike(filePath))
+    filePath.startsWith('/')
   ) {
     // OMP's mention lexer cannot escape quotes, but its path resolver decodes file URLs.
     return `@"${filesystemPathToFileUri(filePath)}"`

@@ -670,7 +670,6 @@ describe('terminal input dispatch through the current runtime', () => {
     let activityReads = 0
     Object.defineProperties(target, {
       assertAgentPromptGeneration: { value: () => {} },
-      getPtyWriteHostPlatform: { value: () => 'linux' },
       getAgentPromptActivity: {
         value: () => {
           activityReads += 1

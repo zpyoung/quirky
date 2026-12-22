@@ -63,7 +63,6 @@ describe('a real bash slept and woken by the daemon', () => {
         shellPath: '/bin/bash',
         spawnCwd: cwd,
         env: {},
-        startupCommandDeliveredInShellArgs: false,
         reportsChildExitStatus: true,
         sessionId: SESSION_ID,
         startupAgentRecognition: null

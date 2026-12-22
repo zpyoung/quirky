@@ -25,12 +25,7 @@ import type { ClaudeProfileSetupReport } from './claude-profile-setup'
 import { runClaudeProfileSetupInWorker } from './claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from './environment'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
-import {
-  findClaudeAccount,
-  getSelectedClaudeAccountIdForTarget,
-  type ClaudeAccountSelectionTarget
-} from './runtime-selection'
-import { wslClaudeProfilePointer } from './claude-profile-wsl-paths'
+import { findClaudeAccount, getSelectedClaudeAccountId } from './runtime-selection'
 import { isDirectory, listClaudeProfileHomes } from './claude-profile-installed-router'
 import {
   claudeStateFile,
@@ -98,7 +93,7 @@ export class ClaudeProfileRouter {
   }
 
   private selectedProfile(): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), { runtime: 'host' })
+    const id = getSelectedClaudeAccountId(this.args.getSettings())
     return id ? this.describe(id) : null
   }
 
@@ -288,12 +283,8 @@ export class ClaudeProfileRouter {
   }
 
   /** A pane's spawn env. Never throws, so a broken selection cannot stop a terminal opening. */
-  terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
-    // Why only the pointer: the guest's `claude` reads it, so a pane never waits on the guest.
-    if (target?.runtime === 'wsl') {
-      return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }
-    }
-    // Why the user's own value in every host pane: the claude function follows the selection over
+  terminalEnv(): ClaudeEnvPatch {
+    // Why the user's own value in every pane: the claude function follows the selection over
     // it (an rc export, or the inherited value) and restores it on System default.
     const userConfigDir = readUserClaudeConfigDirAsSet(this.env)
     const base: ClaudeEnvPatch = {
@@ -323,9 +314,6 @@ export class ClaudeProfileRouter {
     const home = this.routedHome()
     return {
       configDir: home ?? this.systemDefaultHome(),
-      runtime: 'host',
-      wslDistro: null,
-      wslLinuxConfigDir: null,
       envPatch: this.launchEnv(),
       provenance: home ? `profile:${profile?.accountId}` : 'system'
     }

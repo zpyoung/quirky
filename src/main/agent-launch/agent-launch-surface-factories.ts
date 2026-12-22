@@ -157,7 +157,7 @@ export type AgentLaunchWorkspaceFactory = {
 
 /** What every route that builds a terminal agent passes on, so the startup terminal of a new
  *  workspace and the terminal of an existing one start the same agent. */
-export function terminalLaunchInputs(intent: AgentLaunchIntent) {
+export function terminalLaunchInputs(intent: Omit<AgentLaunchIntent, 'agent'>) {
   return {
     ...(intent.sessionOptions ? { options: intent.sessionOptions } : {}),
     // `null` is a value the caller meant, so this tests for absence rather than falsiness.

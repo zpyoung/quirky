@@ -315,24 +315,4 @@ describe('Store', () => {
       )
     })
   })
-
-  it('keeps the primary-selection default disabled on Windows profiles', async () => {
-    await withPlatform('win32', async () => {
-      writeDataFile({
-        schemaVersion: 1,
-        repos: [],
-        worktreeMeta: {},
-        settings: { primarySelectionMiddleClickPaste: false },
-        ui: {},
-        githubCache: { pr: {}, issue: {} },
-        workspaceSession: {}
-      })
-
-      const store = await createStore()
-      expect(store.getSettings().primarySelectionMiddleClickPaste).toBe(false)
-      expect(store.getSettings().primarySelectionMiddleClickPasteDefaultedForTerminalDefaults).toBe(
-        false
-      )
-    })
-  })
 })

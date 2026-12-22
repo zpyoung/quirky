@@ -126,8 +126,7 @@ describe('prepareMobileAiVaultSessionResume', () => {
       agent: 'codex' as const,
       codexHome: PER_ACCOUNT_HOME,
       executionHostId: 'ssh:server-1' as AiVaultSession['executionHostId']
-    },
-    { agent: 'codex' as const, codexHome: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.codex' }
+    }
   ])('does not prepare unrepinnable session $agent at $codexHome', async (overrides) => {
     const current = legacySession(overrides)
     const sendRequest = vi.fn()

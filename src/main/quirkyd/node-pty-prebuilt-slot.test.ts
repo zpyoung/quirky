@@ -35,14 +35,6 @@ const DARWIN_ARM64: NativeHostAbi = {
   nodeAbi: '127'
 }
 
-const WIN32_X64: NativeHostAbi = {
-  platform: 'win32',
-  arch: 'x64',
-  libc: 'none',
-  glibcVersion: null,
-  nodeAbi: '137'
-}
-
 const dirs: string[] = []
 const temp = (): string => {
   const dir = mkdtempSync(join(tmpdir(), 'quirkyd-slot-'))
@@ -171,36 +163,6 @@ describe('installPrebuiltSlot', () => {
     expect(outcome).toEqual({ installed: true, slot: 'linux-x64-glibc', spawnHelper: false })
     expect(existsSync(join(nodePtyDir, 'build', 'Release', 'pty.node'))).toBe(true)
     expect(existsSync(join(nodePtyDir, 'build', 'Release', 'spawn-helper'))).toBe(false)
-  })
-
-  it('installs the Windows ConPTY runtime beside conpty.node', () => {
-    // conpty.node resolves conpty\\conpty.dll relative to its own path; flattening the
-    // directory would fail every useConptyDll spawn.
-    const prebuilds = temp()
-    const nodePtyDir = temp()
-    stageSlot(
-      prebuilds,
-      'win32-x64',
-      { platform: 'win32', arch: 'x64', libc: 'none', glibc: null, napi: 8 },
-      {
-        'conpty.node': 'conpty',
-        'conpty_console_list.node': 'list',
-        'conpty/conpty.dll': 'dll',
-        'conpty/OpenConsole.exe': 'exe'
-      }
-    )
-
-    const outcome = installPrebuiltSlot({
-      abi: WIN32_X64,
-      nodePtyDir,
-      prebuildsDir: prebuilds,
-      hostNapi: 10
-    })
-
-    expect(outcome).toEqual({ installed: true, slot: 'win32-x64', spawnHelper: false })
-    for (const file of ['conpty.node', 'conpty_console_list.node', 'conpty/conpty.dll']) {
-      expect(existsSync(join(nodePtyDir, 'build', 'Release', ...file.split('/')))).toBe(true)
-    }
   })
 
   it('will not load a glibc slot on a musl host', () => {

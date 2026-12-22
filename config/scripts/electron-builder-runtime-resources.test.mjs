@@ -1,10 +1,10 @@
+import { removeTree } from '../../src/shared/tree-removal'
 import { readFileSync, readdirSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { removeTree } from '../../src/shared/windows-transient-lock-removal.ts'
 
 const require = createRequire(import.meta.url)
 const projectRoot = resolve(import.meta.dirname, '..', '..')
@@ -22,7 +22,7 @@ const {
 } = require('../packaged-runtime-node-modules.cjs')
 
 describe('packaged runtime resources', () => {
-  it('verifies packaged main runtime deps from Windows-style asar entries', async () => {
+  it('verifies packaged main runtime deps from the asar listing', async () => {
     const resourcesDir = await mkdtemp(join(tmpdir(), 'quirky-runtime-deps-'))
     try {
       await writeFile(join(resourcesDir, 'app.asar'), '', 'utf8')
@@ -30,11 +30,11 @@ describe('packaged runtime resources', () => {
       await mkdir(join(resourcesDir, 'node_modules', 'zod'), { recursive: true })
 
       const sources = new Map([
-        ['out\\main\\index.js', 'const z = require("zod")'],
-        ['out\\main\\agent-hooks\\managed-agent-hook-controls.js', 'const YAML = require("yaml")']
+        ['out/main/index.js', 'const z = require("zod")'],
+        ['out/main/agent-hooks/managed-agent-hook-controls.js', 'const YAML = require("yaml")']
       ])
       const asar = {
-        listPackage: () => [...sources.keys()].map((entry) => `\\${entry}`),
+        listPackage: () => [...sources.keys()].map((entry) => `/${entry}`),
         extractFile: (_asarPath, internalPath) => Buffer.from(sources.get(internalPath), 'utf8')
       }
 
@@ -173,10 +173,7 @@ describe('packaged runtime resources', () => {
     }
   })
 
-  it('normalizes host-specific asar entry separators', () => {
-    expect(findAsarEntry(['\\out\\main\\index.js'], 'out/main/index.js')).toBe(
-      '\\out\\main\\index.js'
-    )
+  it('matches asar entries despite their leading slash', () => {
     expect(findAsarEntry(['/out/main/index.js'], 'out/main/index.js')).toBe('/out/main/index.js')
   })
 
@@ -208,43 +205,6 @@ describe('packaged runtime resources', () => {
       )
     } finally {
       await removeTree(resourcesDir)
-    }
-  })
-
-  it('copies the Windows node-pty ConPTY runtime beside the rebuilt addon', async () => {
-    for (const [arch, electronArch] of [
-      ['x64', 1],
-      ['arm64', 3]
-    ]) {
-      const resourcesDir = await mkdtemp(join(tmpdir(), `quirky-node-pty-conpty-${arch}-`))
-      try {
-        const nodePtyDir = join(resourcesDir, 'node_modules', 'node-pty')
-        const releaseDir = join(nodePtyDir, 'build', 'Release')
-        const conptyRoot = join(nodePtyDir, 'third_party', 'conpty', '0.1.0')
-        await mkdir(releaseDir, { recursive: true })
-        await writeFile(join(releaseDir, 'conpty.node'), 'native addon placeholder', 'utf8')
-        for (const sourceArch of ['x64', 'arm64']) {
-          const sourceDir = join(conptyRoot, `win10-${sourceArch}`)
-          await mkdir(sourceDir, { recursive: true })
-          await writeFile(join(sourceDir, 'conpty.dll'), `dll payload ${sourceArch}`, 'utf8')
-          await writeFile(
-            join(sourceDir, 'OpenConsole.exe'),
-            `console payload ${sourceArch}`,
-            'utf8'
-          )
-        }
-
-        prunePackagedNodePty(resourcesDir, 'win32', electronArch)
-
-        await expect(readFile(join(releaseDir, 'conpty', 'conpty.dll'), 'utf8')).resolves.toBe(
-          `dll payload ${arch}`
-        )
-        await expect(readFile(join(releaseDir, 'conpty', 'OpenConsole.exe'), 'utf8')).resolves.toBe(
-          `console payload ${arch}`
-        )
-      } finally {
-        await removeTree(resourcesDir)
-      }
     }
   })
 
@@ -359,7 +319,7 @@ describe('packaged runtime resources', () => {
       await expect(
         electronBuilderConfig.afterPack({
           appOutDir: root,
-          electronPlatformName: 'win32',
+          electronPlatformName: 'linux',
           arch: 'x64',
           packager: { appInfo: { productFilename: 'Quirky' } }
         })
@@ -424,16 +384,12 @@ describe('lazily required packages reach Resources/node_modules', () => {
     expect(specifiers.size).toBeGreaterThan(0)
 
     const destinations = packagedResourceDestinations('mac')
-    for (const [specifier, source] of specifiers) {
+    for (const specifier of specifiers.keys()) {
       const packageName = packageNameFromSpecifier(specifier)
       const covered =
         destinations.has(`node_modules/${packageName}`) ||
         destinations.has(`node_modules/${specifier}`)
-      if (covered) {
-        continue
-      }
-      // Only the Windows-native loaders may be absent from the mac plan.
-      expect(source, `'${specifier}' is not packaged for macOS`).toContain('windows')
+      expect(covered, `'${specifier}' is not packaged for macOS`).toBe(true)
     }
   })
 

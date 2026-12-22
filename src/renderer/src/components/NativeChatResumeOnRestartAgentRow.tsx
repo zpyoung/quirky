@@ -1,8 +1,13 @@
 import { useContext } from 'react'
-import { AgentIcon } from '@/lib/agent-catalog'
-import { agentTypeToIconAgent, formatAgentTypeLabel } from '@/lib/agent-status'
+import { formatAgentTypeLabel } from '@/lib/agent-status'
+import { AgentTypeIcon } from '@/lib/agent-type-icon'
+import {
+  pluginAgentPresentation,
+  usePluginAgentDirectoryVersion
+} from '@/lib/plugin-agent-directory'
 import { formatShortTimeAgo } from '@/lib/short-time-ago'
 import { translate } from '@/i18n/i18n'
+import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
 import type { ResumeCandidate, ResumeFailure } from './native-chat-resume-on-restart-grouping'
 import {
   resumeFailureSelectable,
@@ -20,7 +25,7 @@ import { ResumeTreeDepthContext } from './native-chat-resume-tree-state'
  *
  * The sidebar's own `CompactAgentRow` cannot be reused — it takes a `DashboardAgentRow`, which
  * requires a live pane, tab and status entry, and every chat here is by definition stopped. The
- * pieces that do NOT need a live session are reused directly: `AgentIcon`, `agentTypeToIconAgent`,
+ * pieces that do NOT need a live session are reused directly: `AgentTypeIcon`,
  * `formatAgentTypeLabel`, `formatShortTimeAgo`, and the same model treatment (monospace, truncated,
  * hidden when empty).
  *
@@ -60,7 +65,10 @@ export function ResumeCandidateRow({
   onFailureAction?: (action: ResumeFailureAction, sessionId: string) => void
   renderStatus?: (sessionId: string, title: string) => React.ReactNode
 }): React.JSX.Element {
-  const agentLabel = formatAgentTypeLabel(candidate.agent)
+  usePluginAgentDirectoryVersion()
+  const agentLabel = isPluginAgentId(candidate.agent)
+    ? pluginAgentPresentation(candidate.agent, candidate.executionHostId).name
+    : formatAgentTypeLabel(candidate.agent)
   const title =
     candidate.latestPrompt.trim() ||
     translate('auto.components.NativeChatResumeOnRestartModal.untitled', 'Untitled chat')
@@ -104,9 +112,13 @@ export function ResumeCandidateRow({
         )
       }
     >
-      {/* AgentIcon carries no label of its own, so the provider was invisible to assistive tech. */}
+      {/* AgentTypeIcon carries no label of its own, so the provider was invisible to assistive tech. */}
       <span role="img" aria-label={agentLabel} className="inline-flex shrink-0">
-        <AgentIcon agent={agentTypeToIconAgent(candidate.agent)} size={13} />
+        <AgentTypeIcon
+          agentType={candidate.agent}
+          executionHostId={candidate.executionHostId}
+          size={13}
+        />
       </span>
       <span
         className="min-w-0 flex-1 truncate text-xs"

@@ -70,20 +70,17 @@ describe('wrapRemoteCommandForPosixShell', () => {
     expect(wrapped).not.toContain('base64')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'reconstructs multiline UTF-8 and shell metacharacters exactly',
-    () => {
-      const expected = "line one\nline 'two' \"$`\\ ! ☃\n"
-      const command = `printf '%s' ${quotePosixShell(expected)}`
-      const result = runThroughShell('/bin/sh', command)
+  it.skipIf(false)('reconstructs multiline UTF-8 and shell metacharacters exactly', () => {
+    const expected = "line one\nline 'two' \"$`\\ ! ☃\n"
+    const command = `printf '%s' ${quotePosixShell(expected)}`
+    const result = runThroughShell('/bin/sh', command)
 
-      expect(result.status).toBe(0)
-      expect(result.stderr).toBe('')
-      expect(result.stdout).toBe(expected)
-    }
-  )
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe('')
+    expect(result.stdout).toBe(expected)
+  })
 
-  it.skipIf(process.platform === 'win32')('keeps stdin free for relay protocol bytes', () => {
+  it.skipIf(false)('keeps stdin free for relay protocol bytes', () => {
     const command = 'IFS= read -r frame; printf \'frame:%s\' "$frame"'
     const result = runThroughShell('/bin/sh', command, 'rpc-payload\n')
 
@@ -91,7 +88,7 @@ describe('wrapRemoteCommandForPosixShell', () => {
     expect(result.stdout).toBe('frame:rpc-payload')
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'passes a long command through a gateway with a 10 KiB exec limit without consuming stdin',
     () => {
       const expected = "line '$`\\ ! ☃\n".repeat(1_000)
@@ -112,7 +109,7 @@ describe('wrapRemoteCommandForPosixShell', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')('preserves trailing newlines in a long command', () => {
+  it.skipIf(false)('preserves trailing newlines in a long command', () => {
     const command = `# ${'padding'.repeat(2_000)}\nprintf '%s' trailing\\\n`
     const result = runThroughShell('/bin/sh', command)
 
@@ -121,53 +118,44 @@ describe('wrapRemoteCommandForPosixShell', () => {
     expect(result.stdout).toBe('trailing')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'reports a host without the decoders before running anything',
-    () => {
-      const command = `# ${'padding'.repeat(2_000)}\nprintf 'must not run'`
-      const result = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(command)], {
-        encoding: 'utf8',
-        env: { ...process.env, PATH: '' }
-      })
+  it.skipIf(false)('reports a host without the decoders before running anything', () => {
+    const command = `# ${'padding'.repeat(2_000)}\nprintf 'must not run'`
+    const result = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(command)], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: '' }
+    })
 
-      expect(result.status).toBe(REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT)
-      expect(result.stderr).toContain(REMOTE_COMMAND_DECODER_UNAVAILABLE)
-      expect(result.stdout).toBe('')
-    }
-  )
+    expect(result.status).toBe(REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT)
+    expect(result.stderr).toContain(REMOTE_COMMAND_DECODER_UNAVAILABLE)
+    expect(result.stdout).toBe('')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'fails without running the script if the payload does not decode',
-    () => {
-      const bin = shimDir({ base64: "cat >/dev/null; printf 'not gzip'" })
-      const command = `# ${'padding'.repeat(2_000)}\nprintf 'must not run'`
-      const result = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(command)], {
-        encoding: 'utf8',
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` }
-      })
+  it.skipIf(false)('fails without running the script if the payload does not decode', () => {
+    const bin = shimDir({ base64: "cat >/dev/null; printf 'not gzip'" })
+    const command = `# ${'padding'.repeat(2_000)}\nprintf 'must not run'`
+    const result = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(command)], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` }
+    })
 
-      expect(result.status).not.toBe(0)
-      expect(result.stdout).toBe('')
-    }
-  )
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toBe('')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'decodes with `base64 -D` where `-d` is refused, as on macOS before 13',
-    () => {
-      const real = spawnSync('/bin/sh', ['-c', 'command -v base64'], { encoding: 'utf8' })
-      const bin = shimDir({
-        base64: `[ "$1" = -D ] || { echo "base64: invalid option -- d" >&2; exit 64; }; exec ${real.stdout.trim()} -d`
-      })
-      const command = `# ${'padding'.repeat(2_000)}\nprintf 'ran'`
-      const result = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(command)], {
-        encoding: 'utf8',
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` }
-      })
+  it.skipIf(false)('decodes with `base64 -D` where `-d` is refused, as on macOS before 13', () => {
+    const real = spawnSync('/bin/sh', ['-c', 'command -v base64'], { encoding: 'utf8' })
+    const bin = shimDir({
+      base64: `[ "$1" = -D ] || { echo "base64: invalid option -- d" >&2; exit 64; }; exec ${real.stdout.trim()} -d`
+    })
+    const command = `# ${'padding'.repeat(2_000)}\nprintf 'ran'`
+    const result = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(command)], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` }
+    })
 
-      expect(result.stdout).toBe('ran')
-      expect(result.status).toBe(0)
-    }
-  )
+    expect(result.stdout).toBe('ran')
+    expect(result.status).toBe(0)
+  })
 
   it('sends a long command plain when asked to', () => {
     const wrapped = wrapRemoteCommandForPosixShell(`# ${'padding'.repeat(2_000)}`, {
@@ -177,7 +165,7 @@ describe('wrapRemoteCommandForPosixShell', () => {
     expect(wrapped).not.toContain('base64')
   })
 
-  it.skipIf(process.platform === 'win32' || !existsSync('/bin/tcsh'))(
+  it.skipIf(!existsSync('/bin/tcsh'))(
     'keeps every login-shell word bounded for long metacharacter-heavy commands',
     () => {
       const expected = '$"`'.repeat(2_000)
@@ -190,7 +178,7 @@ describe('wrapRemoteCommandForPosixShell', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32' || !existsSync('/bin/tcsh'))(
+  it.skipIf(!existsSync('/bin/tcsh'))(
     'bounds login-shell words when the compressed payload spans multiple chunks',
     () => {
       const expected = Array.from({ length: 200 }, (_, i) =>
@@ -219,7 +207,7 @@ describe('wrapRemoteCommandForPosixShell', () => {
     '/usr/local/bin/fish',
     '/opt/homebrew/bin/fish'
   ]) {
-    it.skipIf(process.platform === 'win32' || !existsSync(shell)).each([1, 1_000])(
+    it.skipIf(!existsSync(shell)).each([1, 1_000])(
       `survives the real ${shell} parser with %i repetitions`,
       (repetitions) => {
         const expected = "first\nsecond '$`\\n\\\\ ! ☃\n".repeat(repetitions)

@@ -17,11 +17,11 @@ export function openCodeStartupPromptEnv(
   prompt: string,
   env: Record<string, string> | null | undefined
 ): { env?: Record<string, string> } {
-  const parsed = tokenizeStartupCommand(command, shell)
+  const parsed = tokenizeStartupCommand(command)
   if (
     (agent !== 'opencode' && agent !== 'opencode2') ||
     !parsed.ok ||
-    isOpenCodeRunCommand(parsed.tokens, shell)
+    isOpenCodeRunCommand(parsed.tokens)
   ) {
     return env ? { env: { ...env } } : {}
   }

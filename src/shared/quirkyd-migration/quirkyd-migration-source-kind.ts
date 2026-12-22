@@ -7,7 +7,6 @@
  * non-SSH source without it fails that destination's parse instead of importing as an SSH host.
  */
 import type {
-  QuirkydMigrationLocalWslManifestSource,
   QuirkydMigrationManifestSource,
   QuirkydMigrationSshManifestSource
 } from './quirkyd-migration-manifest'
@@ -59,18 +58,9 @@ export function requiredQuirkydMigrationSourceCapability(
     : QUIRKYD_MIGRATION_SOURCE_KIND_CAPABILITIES[kind]
 }
 
-export function isQuirkydMigrationLocalWslSource(
-  source: QuirkydMigrationManifestSource
-): source is QuirkydMigrationLocalWslManifestSource {
-  return 'kind' in source && source.kind === 'local-wsl'
-}
-
 /** For the SSH conversion's own steps: a WSL manifest reaching them is a bug, never a fallback. */
 export function requireQuirkydMigrationSshSource(
   source: QuirkydMigrationManifestSource
 ): QuirkydMigrationSshManifestSource {
-  if (isQuirkydMigrationLocalWslSource(source)) {
-    throw new Error('quirkyd_migration_source_not_ssh')
-  }
   return source
 }

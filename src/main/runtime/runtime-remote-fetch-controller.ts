@@ -57,7 +57,7 @@ export class RuntimeRemoteFetchController {
     remote: string,
     gitOptions: CanonicalRepoKeyOptions = {}
   ): Promise<string> {
-    const runtimeKey = gitOptions.wslDistro ? `wsl:${gitOptions.wslDistro}` : 'local'
+    const runtimeKey = 'local'
     const cacheKey = `${runtimeKey}::${repoPath}::${remote}`
     const cached = this.canonicalFetchKeyCache.get(cacheKey)
     const resolved = cached ?? `${await this.getCanonicalRepoKey(repoPath, gitOptions)}::${remote}`
@@ -76,8 +76,7 @@ export class RuntimeRemoteFetchController {
         setRepoRefMaintenanceBusyProbe(key, () => this.hasInflightFetchForRepo(key))
         armLocalRepoRefMaintenance({
           key,
-          repoPath,
-          ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {})
+          repoPath
         })
       })
       .catch(() => {

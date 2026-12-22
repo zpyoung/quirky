@@ -222,9 +222,6 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
         }
         if (!adoptedStablePane) {
           this.registerPreAllocatedHandleForPty(result.id, preAllocatedHandle)
-          if (result.wslDistro) {
-            this.preparePtyExecutionContext(result.id, result.wslDistro)
-          }
           this.registerPty(result.id, workspace.id, workspace.connectionId, {
             tabId,
             leafId,

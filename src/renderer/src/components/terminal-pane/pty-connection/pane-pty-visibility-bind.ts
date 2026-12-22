@@ -75,7 +75,6 @@ export function installPanePtyVisibilityBind(session: ConnectPanePtySession): vo
         return false
       }
     }
-    session.bindProcessExitState(ptyId, replacementPtyId)
     if (session.activePanePtyBinding && session.activePanePtyBinding !== ptyId) {
       session.reportPanePtyVisibility(session.activePanePtyBinding, false)
     }
@@ -129,16 +128,14 @@ export function installPanePtyVisibilityBind(session: ConnectPanePtySession): vo
     session.agentCompletionCoordinator.startProcessTracking()
     // Why: fresh spawns normally rely on a future OSC 133 command-start read to
     // identify the launched agent; only adopted or restored PTYs may already be
-    // inside Codex with no new foreground signal. But no-OSC shells (Git Bash,
-    // cmd.exe) never emit a command-start, so an expected-agent pane spawned into
-    // one would never gain fresh evidence authorizing trusted Windows CSI-u
-    // routing for the launched agent, so Shift+Enter could submit (#7620, #9703).
-    // Seed the SAME command-start confirmation the manually-typed launch path
-    // uses (onCommandStarted): its bounded retry ladder spans agent boot, and a
-    // miss publishes shellForeground:false — recoverable by later focus/reveal
-    // samples. A visible-pty sample would instead let a slow boot latch a
-    // known-agent shell-confirm that clears launch identity and blocks recovery.
-    // A real OSC 133;C, if it arrives, simply supersedes this.
+    // inside Codex with no new foreground signal. But no-OSC shells never emit a
+    // command-start, so an expected-agent pane spawned into one would never gain
+    // fresh process evidence. Seed the SAME command-start confirmation the
+    // manually-typed launch path uses (onCommandStarted): its bounded retry ladder
+    // spans agent boot, and a miss publishes shellForeground:false — recoverable by
+    // later focus/reveal samples. A visible-pty sample would instead let a slow boot
+    // latch a known-agent shell-confirm that clears launch identity and blocks
+    // recovery. A real OSC 133;C, if it arrives, simply supersedes this.
     if (options.sampleVisibleForegroundAgent === true) {
       session.sampleVisiblePaneForegroundAgent()
     } else if (options.seedInitialAgentStatus === true) {

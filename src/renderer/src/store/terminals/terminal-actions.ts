@@ -86,10 +86,7 @@ export type TerminalActions = {
       forceHostRuntime?: boolean
     }
   ) => TerminalTab
-  openNewTerminalTabInActiveWorkspace: (
-    target: TabCreationTarget,
-    shellOverride?: string
-  ) => Promise<string | undefined>
+  openNewTerminalTabInActiveWorkspace: (target: TabCreationTarget) => Promise<string | undefined>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (
     tabId: string,

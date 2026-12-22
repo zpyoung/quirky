@@ -45,26 +45,6 @@ describe('detectFilePathSegments', () => {
     ])
   })
 
-  it('detects Windows relative, drive, and UNC paths', () => {
-    const segments = detectFilePathSegments(
-      String.raw`Edit src\app\Main.tsx, C:\repo\config.json, and \\server\share\docs\readme.md`
-    )
-
-    expect(segments.filter((segment) => segment.type === 'file')).toEqual([
-      { type: 'file', value: String.raw`src\app\Main.tsx`, path: String.raw`src\app\Main.tsx` },
-      {
-        type: 'file',
-        value: String.raw`C:\repo\config.json`,
-        path: String.raw`C:\repo\config.json`
-      },
-      {
-        type: 'file',
-        value: String.raw`\\server\share\docs\readme.md`,
-        path: String.raw`\\server\share\docs\readme.md`
-      }
-    ])
-  })
-
   it('detects POSIX absolute paths', () => {
     expect(detectFilePathSegments('Wrote /Users/me/wt/src/app.tsx today')).toEqual([
       { type: 'text', value: 'Wrote ' },
@@ -79,10 +59,7 @@ describe('detectFilePathSegments', () => {
     ])
   })
 
-  it('detects files directly under explicit Windows and relative roots', () => {
-    expect(detectFilePathSegments(String.raw`C:\root.ts`)).toEqual([
-      { type: 'file', value: String.raw`C:\root.ts`, path: String.raw`C:\root.ts` }
-    ])
+  it('detects files directly under explicit relative roots', () => {
     expect(detectFilePathSegments('./root.ts')).toEqual([
       { type: 'file', value: './root.ts', path: 'root.ts' }
     ])
@@ -98,12 +75,12 @@ describe('detectFilePathSegments', () => {
       { type: 'text', value: ' here' }
     ])
     expect(
-      detectFilePathSegments('/wt/src/app.tsx:120:7 and C:\\repo\\a.ts:3').filter(
+      detectFilePathSegments('/wt/src/app.tsx:120:7 and /repo/a.ts:3').filter(
         (s) => s.type === 'file'
       )
     ).toEqual([
       { type: 'file', value: '/wt/src/app.tsx:120:7', path: '/wt/src/app.tsx:120:7' },
-      { type: 'file', value: 'C:\\repo\\a.ts:3', path: 'C:\\repo\\a.ts:3' }
+      { type: 'file', value: '/repo/a.ts:3', path: '/repo/a.ts:3' }
     ])
   })
 
@@ -217,12 +194,6 @@ describe('isFilePathCodeSpan', () => {
     expect(isFilePathCodeSpan('src/app/Main.tsx')).toBe(true)
   })
 
-  it('accepts Windows paths in code spans', () => {
-    expect(isFilePathCodeSpan(String.raw`src\app\Main.tsx`)).toBe(true)
-    expect(isFilePathCodeSpan(String.raw`C:\repo\Main.tsx`)).toBe(true)
-    expect(isFilePathCodeSpan(String.raw`\\server\share\Main.tsx`)).toBe(true)
-  })
-
   it('accepts a bare filename code span', () => {
     expect(isFilePathCodeSpan('package.json')).toBe(true)
   })
@@ -249,7 +220,7 @@ describe('isFilePathCodeSpan', () => {
     expect(isFilePathCodeSpan('src/foo.ts:42')).toBe(true)
     expect(isFilePathCodeSpan('src/foo.ts:42:7')).toBe(true)
     expect(isFilePathCodeSpan('MobileNativeChatComposer.tsx:23')).toBe(true)
-    expect(isFilePathCodeSpan(String.raw`C:\repo\Main.tsx:12`)).toBe(true)
+    expect(isFilePathCodeSpan('/repo/Main.tsx:12')).toBe(true)
   })
 
   it('rejects emails and git URLs with a mid-token @', () => {
@@ -272,19 +243,6 @@ describe('splitFilePathLineSuffix', () => {
     })
   })
 
-  it('keeps Windows drive colons intact', () => {
-    expect(splitFilePathLineSuffix(String.raw`C:\repo\a.ts`)).toEqual({
-      path: String.raw`C:\repo\a.ts`,
-      line: null,
-      column: null
-    })
-    expect(splitFilePathLineSuffix(String.raw`C:\repo\a.ts:12`)).toEqual({
-      path: String.raw`C:\repo\a.ts`,
-      line: 12,
-      column: null
-    })
-  })
-
   it('ignores non-numeric and zero suffixes', () => {
     expect(splitFilePathLineSuffix('src/foo.ts')).toEqual({
       path: 'src/foo.ts',
@@ -302,7 +260,6 @@ describe('splitFilePathLineSuffix', () => {
 describe('normalizeFilePath', () => {
   it('strips a leading ./', () => {
     expect(normalizeFilePath('./a/b.ts')).toBe('a/b.ts')
-    expect(normalizeFilePath(String.raw`.\a\b.ts`)).toBe(String.raw`a\b.ts`)
   })
 
   it('leaves other paths unchanged', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { AI_VAULT_AGENTS } from '../../shared/ai-vault-types'
-import * as transcriptFs from '../native-chat/wsl-transcript-fs-access'
+import * as transcriptFs from '../native-chat/transcript-fs-access'
 import { parseAgentSessionFile } from '../ai-vault/session-scanner-agent-parser'
 import { AI_VAULT_AGENT_SOURCES } from '../ai-vault/session-scanner-agent-sources'
 import { discoverFiles } from '../ai-vault/session-scanner-discovery'
@@ -37,7 +37,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...original, ...tracked, default: { ...original.default, ...tracked } }
 })
 vi.mock('node:fs/promises', { spy: true })
-vi.mock('../native-chat/wsl-transcript-fs-access', { spy: true })
+vi.mock('../native-chat/transcript-fs-access', { spy: true })
 
 let root: string
 let vault: EveryAgentVault
@@ -71,7 +71,6 @@ function contentReadPaths(): unknown[] {
     ...vi.mocked(fs.open).mock.calls.map(([path]) => path),
     ...vi.mocked(fs.openSync).mock.calls.map(([path]) => path),
     ...vi.mocked(fs.createReadStream).mock.calls.map(([path]) => path),
-    ...vi.mocked(transcriptFs.wslGatedReadFile).mock.calls.map(([path]) => path),
     ...vi.mocked(transcriptFs.openTranscriptFile).mock.calls.map(([path]) => path),
     ...vi.mocked(transcriptFs.openTranscriptReadStream).mock.calls.map(([path]) => path),
     ...vi.mocked(transcriptFs.readTranscriptSlice).mock.calls.map(([path]) => path)
@@ -87,7 +86,7 @@ it.each(AI_VAULT_AGENTS.filter((agent) => SELF_CONTAINED_TRANSCRIPT_AGENTS[agent
     }
     expect(source.contentDependencyPath).toBeUndefined()
     const discoveries = await Promise.all(
-      source.rootDirs(vault.roots, []).map((rootDir) =>
+      source.rootDirs(vault.roots).map((rootDir) =>
         discoverFiles({
           ...source,
           rootDir,

@@ -31,9 +31,6 @@ export function getControlSocketPath(
   resolvedConfig?: SystemSshResolvedConfig | null,
   gssapiOnly = false
 ): string | null {
-  if (process.platform === 'win32') {
-    return null
-  }
   const uid = process.getuid?.()
   if (uid === undefined) {
     return null

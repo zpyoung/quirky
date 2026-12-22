@@ -2,6 +2,7 @@
 // registration even when it cannot delete a file, so Quirky must keep the leftover listed and
 // retryable itself. macOS only: `chflags uchg` is the portable way to make a file undeletable for
 // the file's owner; worktree-failed-removal.test.ts covers the same rules with Git mocked.
+import { removeTree } from '../../shared/tree-removal'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
@@ -11,7 +12,6 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 import type { GitPushTarget } from '../../shared/worktree/types'
-import { removeTree } from '../../shared/windows-transient-lock-removal'
 import type { Store } from '../persistence'
 import type * as HostTreeRemoval from '../host-tree-removal'
 import { removeHostTree } from '../host-tree-removal'
@@ -394,8 +394,6 @@ describe.skipIf(process.platform !== 'darwin')('a worktree delete Git fails part
       removedPushTarget: pushTarget,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delete reads only repos and worktree metadata from the store here.
       store: storeStub(pushTarget) as unknown as RuntimeStore,
-      localOptions: {},
-      hasLocalOptions: false,
       force: true,
       runHooks: false,
       allowFailedArchiveHook: false,

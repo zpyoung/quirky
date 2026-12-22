@@ -161,7 +161,6 @@ describe('remote runtime pane binding ownership', () => {
           updateTabPtyId: store.getState().updateTabPtyId
         },
         activePanePtyBinding: old,
-        bindProcessExitState: vi.fn(),
         setPanePtyFitBinding: vi.fn(),
         registerSideEffectFactConsumerForPty: vi.fn(),
         syncHiddenRendererPtyDelivery: vi.fn(),
@@ -184,7 +183,6 @@ describe('remote runtime pane binding ownership', () => {
         expect(store.getState().tabsByWorktree['wt-1'][0].ptyId).toBe(initial)
         expect(store.getState().ptyIdsByTabId['tab-1']).toEqual([initial, sibling])
         expect(session.activePanePtyBinding).toBe(initial)
-        expect(session.bindProcessExitState).toHaveBeenCalledWith(initial, old)
         expect(session.agentCompletionCoordinator.startProcessTracking).toHaveBeenCalledOnce()
         expect(onError).not.toHaveBeenCalled()
         const refuse = (streamId: number, callbacks = subscriptionCallbacks) =>
@@ -331,12 +329,9 @@ describe('remote runtime pane binding ownership', () => {
             ...(await importOriginal<object>()),
             useCallback: (callback: unknown) => callback
           }))
-          vi.doMock('./use-wsl-host-unavailable-reason', () => ({
-            useWslHostUnavailableReason: () => null
-          }))
           const { TerminalPaneRecoveryPortals } = await import('./TerminalPaneRuntimePortals')
           const portals = TerminalPaneRecoveryPortals({
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only recovery fields are read; the portal and WSL hook are inert rendering dependencies.
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only recovery fields are read; the portal is an inert rendering dependency.
             controller: {
               managedPanes: [{ id: 1 }],
               ptyRecoveryStatesByPaneId: { 1: transport.getRecoveryState?.() },

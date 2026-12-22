@@ -41,8 +41,8 @@ export function ptySessionIdForAgentCreateOperation(
  * superset of the per-feature containment checks.
  *
  * Note: real worktreeIds are `${repo.id}::${absolutePath}` so minted
- * session ids contain `/` on POSIX and `\` on Windows. Rejecting
- * those chars outright would break every real daemon spawn with a
+ * session ids contain `/`. Rejecting
+ * that char outright would break every real daemon spawn with a
  * worktree. We instead compute `join(userDataPath, id)` and assert
  * the normalized result is a strict subpath — this rejects `..`
  * sequences, absolute-path injection, and NUL truncation attacks
@@ -58,11 +58,8 @@ export function isSafePtySessionId(id: string, userDataPath: string): boolean {
   const resolvedRoot = resolve(userDataPath)
   const resolvedTarget = resolve(join(userDataPath, id))
   const rel = relative(resolvedRoot, resolvedTarget)
-  // Why: `path.relative` can return an absolute path when the target lives
-  // on a different drive or under a UNC share on Windows (e.g. relative
-  // from C:\userdata to D:\evil yields "D:\evil", which does NOT start with
-  // ".."). Reject any absolute result — a legitimate subpath under
-  // userData always produces a relative result on every platform.
+  // Why: a legitimate subpath under userData always produces a relative result, so reject
+  // any absolute one.
   if (rel === '' || isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) {
     return false
   }

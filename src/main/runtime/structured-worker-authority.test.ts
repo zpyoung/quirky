@@ -21,8 +21,7 @@ function installRecordProvider(provider: string | null): void {
   hostRef.current = {
     deps: {
       store: {
-        getRecord: () =>
-          provider ? { provider, location: { executionHostId: 'local', wslDistro: null } } : null
+        getRecord: () => (provider ? { provider, location: { executionHostId: 'local' } } : null)
       }
     }
   }
@@ -93,6 +92,14 @@ describe('structuredWorkerAgent', () => {
     })
     expect(structuredWorkerAgent(identity)).toBe('codex')
   })
+
+  it.each(['pi-bolt-p0123456789', 'an-agent-this-build-does-not-know'])(
+    'never renames a %s worker to Claude',
+    (provider) => {
+      installRecordProvider(provider)
+      expect(structuredWorkerAgent(rehydratedIdentity())).toBe(provider)
+    }
+  )
 
   it('falls back to claude only when no record can name the provider', () => {
     installRecordProvider(null)

@@ -32,7 +32,6 @@ function parentOf(path: string): string {
 export function run(input: Input): Output {
   if (
     input.isRemote ||
-    input.platform === 'win32' ||
     input.newPath === '' ||
     input.newPath === input.oldWorktreePath ||
     parentOf(input.newPath) !== parentOf(input.oldWorktreePath)

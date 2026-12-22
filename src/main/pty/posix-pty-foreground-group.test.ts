@@ -79,17 +79,6 @@ describe('signalPosixPtyForegroundGroup', () => {
     }
   })
 
-  it('falls back to the root pid on Windows', async () => {
-    // Why: a negative pid is invalid there, and SIGTERM/SIGINT mean terminate.
-    const fallback = vi.fn()
-    await signalPosixPtyForegroundGroup(84644, '/dev/ttys318', 'SIGWINCH', fallback, {
-      platform: 'win32',
-      currentPid: 4242,
-      readProcessTable: table
-    })
-    expect(fallback).toHaveBeenCalledOnce()
-  })
-
   it('falls back when the slave device name is unknown', async () => {
     const fallback = vi.fn()
     await signalPosixPtyForegroundGroup(84644, undefined, 'SIGWINCH', fallback, {

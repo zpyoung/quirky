@@ -1,4 +1,4 @@
-import { resolveStartupShell, tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
+import { tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
 import { runProcess } from '@quirky/process-host'
 import { resolveCommandOnLocalPath } from '../ipc/command-path-resolver'
 
@@ -7,16 +7,11 @@ export async function resolveOpenCodeDirectModelExecutable(options: {
   model: string
   env: NodeJS.ProcessEnv
   cwd?: string
-  wsl?: { distro?: string }
 }): Promise<string | null> {
-  // WSL needs the same guest account/profile environment as its actual launch.
-  if (options.wsl || !options.cwd) {
+  if (!options.cwd) {
     return null
   }
-  const parsed = tokenizeStartupCommand(
-    options.command ?? '',
-    resolveStartupShell(process.platform)
-  )
+  const parsed = tokenizeStartupCommand(options.command ?? '')
   if (
     !parsed.ok ||
     parsed.tokens.length !== 1 ||

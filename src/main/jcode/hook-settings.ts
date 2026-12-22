@@ -32,7 +32,7 @@ export function getJcodeRemoteConfigPath(remoteHome: string): string {
 }
 
 export function getJcodeManagedScriptFileName(): string {
-  return process.platform === 'win32' ? `${JCODE_SCRIPT_BASE}.cmd` : `${JCODE_SCRIPT_BASE}.sh`
+  return `${JCODE_SCRIPT_BASE}.sh`
 }
 
 export function getJcodePosixManagedScriptFileName(): string {
@@ -49,11 +49,9 @@ export function getSharedJcodeScriptPath(scriptFileName: string): string {
 
 // Why quoted: jcode executes hook commands directly (no shell), but it tokenizes the
 // configured string shell-style first — parse_hook_command in jcode-terminal-launch
-// splits on unquoted whitespace AND consumes every unquoted backslash as an escape, so
-// a bare `C:\Users\me\.quirky\agent-hooks\jcode-hook.cmd` reaches exec as
-// `C:Usersme.quirkyagent-hooksjcode-hook.cmd` and no Windows hook ever fires. Single
-// quotes pass the path through verbatim (backslashes are literal inside them); a path
-// that itself contains one falls back to double quotes, where \ and " are the escapes.
+// splits on unquoted whitespace AND consumes every unquoted backslash as an escape. Single
+// quotes pass the path through verbatim; a path that itself contains one falls back to double
+// quotes, where \ and " are the escapes.
 export function getJcodeManagedCommand(scriptPath: string): string {
   return scriptPath.includes("'")
     ? `"${scriptPath.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
@@ -64,10 +62,6 @@ export function getJcodeRemoteManagedCommand(scriptPath: string): string {
   return getJcodeManagedCommand(scriptPath)
 }
 
-// Why the separator normalize: the stored command is a native path, so on Windows it
-// carries backslashes and a `/`-only needle never matches its own managed entry.
 export function isJcodeManagedCommand(command: string | null | undefined): boolean {
-  return (
-    typeof command === 'string' && command.replaceAll('\\', '/').includes('agent-hooks/jcode-hook')
-  )
+  return typeof command === 'string' && command.includes('agent-hooks/jcode-hook')
 }

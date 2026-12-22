@@ -45,33 +45,6 @@ describe('skill package identity', () => {
     expect(binary.classification).toBe('binary')
   })
 
-  it('infers shebang scripts as executable on Windows filesystems', async () => {
-    const root = await temporarySkill()
-    await writeFile(join(root, 'SKILL.md'), 'skill\n')
-    await writeFile(join(root, 'run.sh'), '#!/bin/sh\necho ok\n')
-
-    const observed = await observeSkillPackage(root, undefined, undefined, undefined, 'win32', true)
-
-    expect(observed.files.find((file) => file.path === 'run.sh')?.executable).toBe(true)
-    expect(observed.files.find((file) => file.path === 'SKILL.md')?.executable).toBe(false)
-  })
-
-  it('matches receipt executable paths case-insensitively on Windows', async () => {
-    const root = await temporarySkill()
-    await writeFile(join(root, 'SKILL.md'), 'skill\n')
-    await writeFile(join(root, 'run.sh'), '#!/bin/sh\necho ok\n')
-
-    const observed = await observeSkillPackage(
-      root,
-      undefined,
-      new Set(['Run.sh']),
-      undefined,
-      'win32'
-    )
-
-    expect(observed.files.find((file) => file.path === 'run.sh')?.executable).toBe(true)
-  })
-
   it('orders package files by locale-independent code units', async () => {
     const root = await temporarySkill()
     await writeFile(join(root, 'apple.md'), 'apple')
@@ -85,11 +58,9 @@ describe('skill package identity', () => {
   it('rejects links and bounded-observation overflows', async () => {
     const root = await temporarySkill()
     await writeFile(join(root, 'SKILL.md'), 'skill')
-    if (process.platform !== 'win32') {
-      await symlink(join(root, 'SKILL.md'), join(root, 'linked.md'))
-      await expect(observeSkillPackage(root)).rejects.toThrow('skill-package-link')
-      await rm(join(root, 'linked.md'))
-    }
+    await symlink(join(root, 'SKILL.md'), join(root, 'linked.md'))
+    await expect(observeSkillPackage(root)).rejects.toThrow('skill-package-link')
+    await rm(join(root, 'linked.md'))
     await expect(
       observeSkillPackage(root, {
         maximumDepth: 1,
@@ -101,7 +72,7 @@ describe('skill package identity', () => {
     ).rejects.toThrow('skill-package-entry-limit')
   })
 
-  it.runIf(process.platform !== 'win32')('rejects hardlinks, FIFOs, and Unix sockets', async () => {
+  it('rejects hardlinks, FIFOs, and Unix sockets', async () => {
     const root = await temporarySkill()
     const source = join(root, 'SKILL.md')
     await writeFile(source, 'skill')
@@ -160,11 +131,9 @@ describe('skill package identity', () => {
       'SKILL.md'
     ])
 
-    if (process.platform !== 'win32') {
-      await rm(join(root, '._scripts'), { recursive: true })
-      await symlink(join(root, 'SKILL.md'), join(root, '._DS_Store'))
-      await expect(observeSkillPackage(root)).rejects.toThrow('skill-package-link')
-    }
+    await rm(join(root, '._scripts'), { recursive: true })
+    await symlink(join(root, 'SKILL.md'), join(root, '._DS_Store'))
+    await expect(observeSkillPackage(root)).rejects.toThrow('skill-package-link')
   })
 
   it('still reports a genuinely modified skill as unmatched', async () => {
@@ -201,7 +170,7 @@ describe('skill package identity', () => {
     expect(matchesBundledSkillFiles(await observeSkillPackage(partial), official.files)).toBe(false)
   })
 
-  it.runIf(process.platform !== 'win32')('tracks executable mode in package identity', async () => {
+  it('tracks executable mode in package identity', async () => {
     const root = await temporarySkill()
     await mkdir(join(root, 'scripts'))
     const script = join(root, 'scripts', 'run.sh')

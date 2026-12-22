@@ -119,12 +119,12 @@ describe('network Git SSH policy', () => {
     )
   })
 
-  it('merges quoted ssh.exe command shapes for opted-in network calls', async () => {
+  it('merges quoted ssh executable paths for opted-in network calls', async () => {
     const child = createMockChildProcess(1234)
     let capturedEnv: NodeJS.ProcessEnv | undefined
     execFileMock.mockImplementation((_cmd, args, opts, cb) => {
       if (args[0] === 'config') {
-        cb(null, 'core.sshcommand\n"C:/Program Files/Git/usr/bin/ssh.exe" -F ~/.ssh/config\0', '')
+        cb(null, 'core.sshcommand\n"/opt/My Tools/bin/ssh" -F ~/.ssh/config\0', '')
       } else {
         capturedEnv = opts.env
         cb(null, '', '')
@@ -139,35 +139,7 @@ describe('network Git SSH policy', () => {
     })
 
     expect(capturedEnv?.GIT_SSH_COMMAND).toBe(
-      '"C:/Program Files/Git/usr/bin/ssh.exe" -o BatchMode=yes -F ~/.ssh/config'
-    )
-  })
-
-  it('merges unquoted Windows ssh.exe paths for opted-in network calls', async () => {
-    const child = createMockChildProcess(1234)
-    let capturedEnv: NodeJS.ProcessEnv | undefined
-    execFileMock.mockImplementation((_cmd, args, opts, cb) => {
-      if (args[0] === 'config') {
-        cb(
-          null,
-          `core.sshcommand\n${String.raw`C:\Git\usr\bin\ssh.exe -i C:\Users\me\.ssh\work_key`}\0`,
-          ''
-        )
-      } else {
-        capturedEnv = opts.env
-        cb(null, '', '')
-      }
-      return child
-    })
-
-    await gitExecFileAsync(['fetch', 'origin'], {
-      cwd: '/repo',
-      env: {},
-      useConfiguredSshCommandForNetwork: true
-    })
-
-    expect(capturedEnv?.GIT_SSH_COMMAND).toBe(
-      String.raw`'C:\Git\usr\bin\ssh.exe' -o BatchMode=yes -i 'C:\Users\me\.ssh\work_key'`
+      '"/opt/My Tools/bin/ssh" -o BatchMode=yes -F ~/.ssh/config'
     )
   })
 

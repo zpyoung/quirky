@@ -29,16 +29,12 @@ function editorTab(
   }
 }
 
-const POSIX_ROOT = '/tmp/wt-1'
-const WINDOWS_ROOT = 'C:\\repos\\wt-1'
-const WSL_ROOT = '\\\\wsl.localhost\\Ubuntu\\home\\ada\\wt-1'
-
 describe('dropFileEntriesCoveredByTabResults', () => {
   it('drops the file row that duplicates an open editor tab', () => {
     const options = [existingFile('src/zebra.ts'), existingFile('src/other.ts')]
 
     expect(
-      dropFileEntriesCoveredByTabResults(options, [editorTab('src/zebra.ts')], POSIX_ROOT).map(
+      dropFileEntriesCoveredByTabResults(options, [editorTab('src/zebra.ts')]).map(
         (option) => option.id
       )
     ).toEqual(['existing-file:src/other.ts'])
@@ -48,8 +44,7 @@ describe('dropFileEntriesCoveredByTabResults', () => {
     expect(
       dropFileEntriesCoveredByTabResults(
         [existingFile('src/zebra.ts')],
-        [editorTab('src\\zebra.ts')],
-        POSIX_ROOT
+        [editorTab('src\\zebra.ts')]
       )
     ).toEqual([])
   })
@@ -70,9 +65,7 @@ describe('dropFileEntriesCoveredByTabResults', () => {
       }
     ]
 
-    expect(
-      dropFileEntriesCoveredByTabResults(options, [editorTab('src/zebra.ts')], POSIX_ROOT)
-    ).toHaveLength(3)
+    expect(dropFileEntriesCoveredByTabResults(options, [editorTab('src/zebra.ts')])).toHaveLength(3)
   })
 
   it('never lets a terminal, browser or simulator result suppress a file entry', () => {
@@ -107,40 +100,15 @@ describe('dropFileEntriesCoveredByTabResults', () => {
     ]
 
     expect(
-      dropFileEntriesCoveredByTabResults([existingFile('src/zebra.ts')], results, POSIX_ROOT)
+      dropFileEntriesCoveredByTabResults([existingFile('src/zebra.ts')], results)
     ).toHaveLength(1)
   })
 
-  it('dedupes case-only differences on a Windows worktree', () => {
+  it('keeps case-only differences', () => {
     expect(
       dropFileEntriesCoveredByTabResults(
         [existingFile('src/Zebra.ts')],
-        [editorTab('SRC/zebra.ts')],
-        WINDOWS_ROOT
-      )
-    ).toEqual([])
-  })
-
-  it('keeps case-only differences on case-sensitive worktrees', () => {
-    for (const root of [POSIX_ROOT, WSL_ROOT]) {
-      expect(
-        dropFileEntriesCoveredByTabResults(
-          [existingFile('src/Zebra.ts')],
-          [editorTab('src/zebra.ts')],
-          root
-        )
-      ).toHaveLength(1)
-    }
-  })
-
-  // A Windows client can drive a case-sensitive SSH worktree, so the client
-  // platform must never decide the fold.
-  it('keeps case-only differences when the worktree path is unknown', () => {
-    expect(
-      dropFileEntriesCoveredByTabResults(
-        [existingFile('src/Zebra.ts')],
-        [editorTab('src/zebra.ts')],
-        null
+        [editorTab('src/zebra.ts')]
       )
     ).toHaveLength(1)
   })
@@ -149,8 +117,7 @@ describe('dropFileEntriesCoveredByTabResults', () => {
     expect(
       dropFileEntriesCoveredByTabResults(
         [existingFile('src/café.ts'.normalize('NFD'))],
-        [editorTab('src/café.ts'.normalize('NFC'))],
-        POSIX_ROOT
+        [editorTab('src/café.ts'.normalize('NFC'))]
       )
     ).toEqual([])
   })
@@ -158,6 +125,6 @@ describe('dropFileEntriesCoveredByTabResults', () => {
   it('returns the same array when no tab result carries a path', () => {
     const options = [existingFile('src/zebra.ts')]
 
-    expect(dropFileEntriesCoveredByTabResults(options, [], POSIX_ROOT)).toBe(options)
+    expect(dropFileEntriesCoveredByTabResults(options, [])).toBe(options)
   })
 })

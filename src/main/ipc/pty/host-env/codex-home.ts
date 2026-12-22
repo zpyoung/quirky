@@ -13,16 +13,6 @@ import {
 } from '../../../codex/codex-pane-account-registry'
 import { resolveCodexPaneLaunchAccount } from '../../../codex/codex-pane-launch-account'
 import { getSystemCodexHomePath } from '../../../codex/codex-home-paths'
-import { isHostCodexHomeForWsl, isWslCodexHomeForHost } from '../../../pty/codex-home-wsl-env'
-import { isWslShellName } from '../../../../shared/local-windows-terminal-runtime'
-import { parseWslPath } from '../../../wsl'
-
-export function shouldSkipCodexHomeEnvForWindowsShell(
-  shellPath: string | undefined,
-  cwd: string | undefined
-): boolean {
-  return isWslShellName(shellPath) || (typeof cwd === 'string' && parseWslPath(cwd) !== null)
-}
 
 // Why: with the real-home flag ON, a host system-default launch resolves to a
 // null managed home. Signal the env builder to strip a nested-Quirky-inherited
@@ -63,32 +53,17 @@ export function getLocalQuirkyCodexHomeEnvKeysToDelete(env: Record<string, strin
   return keysToDelete
 }
 
-export function getCodexSelectionTargetForPty(
-  shellPath: string | undefined,
-  cwd: string | undefined,
-  wslDistro?: string | null
-): CodexAccountSelectionTarget {
-  const wslPath = typeof cwd === 'string' ? parseWslPath(cwd) : null
-  if (isWslShellName(shellPath) || wslPath) {
-    return { runtime: 'wsl', wslDistro: wslPath?.distro ?? wslDistro ?? null }
-  }
+export function getCodexSelectionTargetForPty(): CodexAccountSelectionTarget {
   return { runtime: 'host' }
 }
 
 export function getCompatibleSelectedCodexHomePath(
-  target: CodexAccountSelectionTarget,
   selectedCodexHomePath: string | null
 ): string | null {
   if (!selectedCodexHomePath) {
     return null
   }
-  const wslInfo = parseWslPath(selectedCodexHomePath)
-  if (target.runtime === 'wsl') {
-    return wslInfo || !isHostCodexHomeForWsl(selectedCodexHomePath) ? selectedCodexHomePath : null
-  }
-  return wslInfo || (process.platform === 'win32' && isWslCodexHomeForHost(selectedCodexHomePath))
-    ? null
-    : selectedCodexHomePath
+  return selectedCodexHomePath
 }
 
 export const MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE =

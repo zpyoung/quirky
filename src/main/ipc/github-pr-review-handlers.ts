@@ -39,7 +39,7 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
       const ok = await setPRFileViewed({
         repoPath: repo.path,
         connectionId: getGitHubRepoConnectionId(repo),
-        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
+        localGitOptions: getGitHubLocalGitOptionArgs(repo)[0],
         prRepo: args.prRepo ?? null,
         pullRequestId: args.pullRequestId.trim(),
         path: args.path,
@@ -100,7 +100,7 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
         args.line,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       if (result.ok) {
         broadcastGitHubWorkItemMutation(
@@ -166,7 +166,7 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
         startLine: args.startLine,
         body: args.body.trim(),
         connectionId: getGitHubRepoConnectionId(repo),
-        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
+        localGitOptions: getGitHubLocalGitOptionArgs(repo)[0]
       })
       if (result.ok) {
         broadcastGitHubWorkItemMutation(

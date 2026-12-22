@@ -47,7 +47,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'info').mockImplementation(() => {})
   root = await mkdtemp(join(tmpdir(), 'quirky-pi-support-'))
-  stockPi = join(root, process.platform === 'win32' ? 'pi.cmd' : 'pi')
+  stockPi = join(root, 'pi')
   await writeFile(stockPi, '')
   await chmod(stockPi, 0o755)
 })

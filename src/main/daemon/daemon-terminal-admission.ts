@@ -120,8 +120,6 @@ export class DaemonTerminalAdmission {
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
         shellOverride: payload.shellOverride,
         terminalShellArgs: payload.terminalShellArgs,
-        terminalWindowsWslDistro: payload.terminalWindowsWslDistro,
-        terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,
         historySeedChunks,
         ...(payload.historySeedAfterContent === true ? { historySeedAfterContent: true } : {}),
@@ -180,7 +178,6 @@ export class DaemonTerminalAdmission {
       shellState: result.shellState,
       incarnationId: result.incarnationId,
       ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
-      wslDistro: result.wslDistro,
       ...(result.historySeeded !== undefined ? { historySeeded: result.historySeeded } : {}),
       ...(result.historySeedShellPosition
         ? { historySeedShellPosition: result.historySeedShellPosition }

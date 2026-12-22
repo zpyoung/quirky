@@ -7,7 +7,6 @@ import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser-use-setup-state'
 import type { InstalledAgentSkillState } from '@/hooks/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
 import { AgentSkillSetupPanel } from '@/components/settings/AgentSkillSetupPanel'
-import { buildSkillCommandForRuntime } from '@/components/settings/CliSkillRuntimeSetup'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 
@@ -18,9 +17,7 @@ export function BrowserUseSkillSetupCard(props: {
 }): JSX.Element {
   const { compact, terminalHeightPx, skill } = props
   const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const installCommand = !activeSkillRuntime.installDisabledReason
-    ? buildSkillCommandForRuntime(QUIRKY_CLI_SKILL_INSTALL_COMMAND, activeSkillRuntime.agentRuntime)
-    : QUIRKY_CLI_SKILL_INSTALL_COMMAND
+  const installCommand = QUIRKY_CLI_SKILL_INSTALL_COMMAND
 
   const handleBeforeOpenTerminal = (): void => {
     useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
@@ -42,12 +39,9 @@ export function BrowserUseSkillSetupCard(props: {
       terminalTitle="Browser Use setup"
       terminalAriaLabel="Browser Use skill install terminal"
       terminalWorktreeId="feature-wall-browser-use-skill-terminal"
-      terminalShellOverride={activeSkillRuntime.terminalShellOverride}
-      terminalRuntime={activeSkillRuntime.agentRuntime}
       installed={skill.installed}
       loading={skill.loading}
-      error={activeSkillRuntime.installDisabledReason ?? skill.error}
-      installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+      error={skill.error}
       terminalHeightPx={terminalHeightPx}
       onBeforeOpenTerminal={handleBeforeOpenTerminal}
       showRecheckWhenInstalled={false}

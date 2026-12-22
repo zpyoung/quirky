@@ -7,7 +7,7 @@ import {
 import type { CatalogOptionApply } from '../agent-session-option-catalog-types'
 import { resolveAgentSessionOptionLaunch } from '../agent-session-option-launch'
 import type { SessionOptionValue } from '../native-chat-session-options'
-import { tokenizeStartupCommand, type AgentStartupShell } from '../tui-agent-startup-shell'
+import { tokenizeStartupCommand } from '../tui-agent-startup-shell'
 
 /** Structured launch values persisted by surfaces whose raw arguments live elsewhere. */
 export type AgentLaunchOptionSelection = {
@@ -44,12 +44,12 @@ function normalizedOptionValues(value: unknown): Record<string, SessionOptionVal
   return Object.keys(normalized).length > 0 ? { ...normalized } : undefined
 }
 
-function tokenizeOverrideArgs(value: string | undefined, shell: AgentStartupShell): string[] {
+function tokenizeOverrideArgs(value: string | undefined): string[] {
   const trimmed = value?.trim()
   if (!trimmed) {
     return []
   }
-  const tokenized = tokenizeStartupCommand(trimmed, shell)
+  const tokenized = tokenizeStartupCommand(trimmed)
   return tokenized.ok ? tokenized.tokens : []
 }
 
@@ -90,10 +90,9 @@ export function agentLaunchOverridesToSessionOptionValues(
 /** Resolve structured launch values and append raw arguments with raw-args-win semantics. */
 export function resolveAgentLaunchOverrides(
   agent: AgentType,
-  overrides: AgentLaunchOverrides | null | undefined,
-  shell: AgentStartupShell = 'posix'
+  overrides: AgentLaunchOverrides | null | undefined
 ): ResolvedAgentLaunchOverrides {
-  const trailingAgentArgs = tokenizeOverrideArgs(overrides?.agentArgs, shell)
+  const trailingAgentArgs = tokenizeOverrideArgs(overrides?.agentArgs)
   const resolved = resolveAgentSessionOptionLaunch(
     agent,
     agentLaunchOverridesToSessionOptionValues(overrides),
@@ -114,11 +113,10 @@ function isOverriddenByAgentArgs(apply: CatalogOptionApply, tokens: readonly str
 /** List structured picker ids shadowed by the override's raw arguments. */
 export function describeOverriddenOptionIds(
   agent: AgentType,
-  overrides: AgentLaunchOverrides | null | undefined,
-  shell: AgentStartupShell = 'posix'
+  overrides: AgentLaunchOverrides | null | undefined
 ): string[] {
   const catalog = getAgentSessionOptionCatalog(agent)
-  const tokens = tokenizeOverrideArgs(overrides?.agentArgs, shell)
+  const tokens = tokenizeOverrideArgs(overrides?.agentArgs)
   if (!catalog || tokens.length === 0) {
     return []
   }

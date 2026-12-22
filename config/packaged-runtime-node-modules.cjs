@@ -1,16 +1,7 @@
-const {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync
-} = require('node:fs')
+const { existsSync, readFileSync, readdirSync, realpathSync, rmSync } = require('node:fs')
 const { basename, dirname, join, resolve } = require('node:path')
 const { builtinModules, createRequire } = require('node:module')
 const { assertAppleSiliconTarget } = require('./scripts/macos-arm64.cjs')
-const { PE_MACHINE, readPeMachine } = require('./scripts/windows-pe-machine.cjs')
 const { adoptPackagedNativeBuildEntries } = require('./packaged-native-build-entries.cjs')
 const {
   NATIVE_BUILD_PACKAGES,
@@ -42,21 +33,18 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   'yaml',
   'zod'
 ]
-// Why macOS only: serve-sim drives the iOS Simulator, and its native addon is a Mach-O that
-// Windows signing rejects as a PE file.
+// Why macOS only: serve-sim drives the iOS Simulator.
 const DARWIN_PACKAGED_RUNTIME_PACKAGE_ROOTS = ['serve-sim']
-const WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS = ['@vscode/windows-process-tree']
 
 const NODE_PTY_PREBUILD_PREFIX_BY_PLATFORM = {
   darwin: 'darwin-',
-  linux: 'linux-',
-  win32: 'win32-'
+  linux: 'linux-'
 }
-const NODE_PTY_CONPTY_RUNTIME_FILES = ['conpty.dll', 'OpenConsole.exe']
+// node-pty's tarball ships Windows prebuilds that no package of ours can load.
+const NODE_PTY_PREBUILD_PLATFORM_PREFIXES = ['darwin-', 'linux-', 'win32-']
 const PARCEL_WATCHER_PLATFORM_PREFIX_BY_PLATFORM = {
   darwin: 'watcher-darwin',
-  linux: 'watcher-linux',
-  win32: 'watcher-win32'
+  linux: 'watcher-linux'
 }
 const ELECTRON_ARCHITECTURE_BY_ENUM = {
   0: 'ia32',
@@ -201,8 +189,7 @@ function collectPackagedRuntimePackages(electronPlatformName = process.platform)
   // Why: cross-builds must select native dependencies from the artifact target, not the build host.
   const packageRoots = [
     ...PACKAGED_RUNTIME_PACKAGE_ROOTS,
-    ...(electronPlatformName === 'darwin' ? DARWIN_PACKAGED_RUNTIME_PACKAGE_ROOTS : []),
-    ...(electronPlatformName === 'win32' ? WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS : [])
+    ...(electronPlatformName === 'darwin' ? DARWIN_PACKAGED_RUNTIME_PACKAGE_ROOTS : [])
   ]
   for (const packageName of packageRoots) {
     visit(packageName)
@@ -286,7 +273,7 @@ function assertProcessHostOutputBuilt(packageDir = readPackage('@quirky/process-
 }
 
 function normalizeAsarEntryPath(entry) {
-  return entry.replace(/\\/g, '/').replace(/^\/+/, '')
+  return entry.replace(/^\/+/, '')
 }
 
 function findAsarEntry(entries, expectedPath) {
@@ -315,9 +302,7 @@ function verifyPackagedMainRuntimeDeps(resourcesDir, asar = require('@electron/a
       continue
     }
 
-    // Why: @electron/asar lists entries with host separators; Windows returns
-    // backslashes, and extractFile expects that same host-style path.
-    const internalPath = entry.replace(/^[\\/]+/, '')
+    const internalPath = normalizeAsarEntryPath(entry)
     const source = asar.extractFile(asarPath, internalPath).toString('utf8')
     // Why the lookbehind: Quirky has its own registry methods named `require`, so a
     // minified `registry.require('some-id')` must not read as a bare specifier.
@@ -351,14 +336,6 @@ function verifyPackagedMainRuntimeDeps(resourcesDir, asar = require('@electron/a
   }
 }
 
-function normalizeNodePtyWindowsArch(electronArch) {
-  const architecture = normalizeElectronArchitecture(electronArch)
-  if (architecture !== 'x64' && architecture !== 'arm64') {
-    throw new Error(`Unsupported packaged node-pty Windows architecture: ${architecture}`)
-  }
-  return architecture
-}
-
 function normalizeElectronArchitecture(electronArch, electronPlatformName) {
   const architecture =
     typeof electronArch === 'number'
@@ -380,9 +357,11 @@ function pruneNodePtyNativeDirectories(directory, platformPrefix, architecture, 
     return
   }
   const targetPrefix = `${platformPrefix}${architecture}`
-  const platformPrefixes = Object.values(NODE_PTY_PREBUILD_PREFIX_BY_PLATFORM)
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !platformPrefixes.some((prefix) => entry.name.startsWith(prefix))) {
+    if (
+      !entry.isDirectory() ||
+      !NODE_PTY_PREBUILD_PLATFORM_PREFIXES.some((prefix) => entry.name.startsWith(prefix))
+    ) {
       continue
     }
     const matchesTarget =
@@ -394,94 +373,10 @@ function pruneNodePtyNativeDirectories(directory, platformPrefix, architecture, 
   }
 }
 
-function findNodePtyConptySourceDir(nodePtyDir, windowsArch) {
-  const conptyRoot = join(nodePtyDir, 'third_party', 'conpty')
-  if (!existsSync(conptyRoot)) {
-    throw new Error(`Packaged node-pty is missing ${conptyRoot}`)
-  }
-  for (const entry of readdirSync(conptyRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
-      continue
-    }
-    const sourceDir = join(conptyRoot, entry.name, `win10-${windowsArch}`)
-    if (existsSync(sourceDir)) {
-      return sourceDir
-    }
-  }
-  throw new Error(`Packaged node-pty has no ConPTY payload for win10-${windowsArch}`)
-}
-
-function ensurePackagedNodePtyConptyRuntime(nodePtyDir, electronArch) {
-  const releaseDir = join(nodePtyDir, 'build', 'Release')
-  if (!existsSync(join(releaseDir, 'conpty.node'))) {
-    return
-  }
-
-  const runtimeDir = join(releaseDir, 'conpty')
-  const missingRuntimeFiles = NODE_PTY_CONPTY_RUNTIME_FILES.filter(
-    (filename) => !existsSync(join(runtimeDir, filename))
-  )
-  if (missingRuntimeFiles.length === 0) {
-    return
-  }
-
-  const windowsArch = normalizeNodePtyWindowsArch(electronArch)
-  const sourceDir = findNodePtyConptySourceDir(nodePtyDir, windowsArch)
-  mkdirSync(runtimeDir, { recursive: true })
-  for (const filename of missingRuntimeFiles) {
-    const sourceFile = join(sourceDir, filename)
-    if (!existsSync(sourceFile)) {
-      throw new Error(`Packaged node-pty is missing ${sourceFile}`)
-    }
-    // Why: node-pty's Windows addon loads conpty.dll relative to conpty.node,
-    // but its install script can run before electron-builder gathers resources.
-    copyFileSync(sourceFile, join(runtimeDir, filename))
-  }
-}
-
-/** Whether node-pty's source build holds a conpty.node the `electronArch` slice could load. */
-function conptyTargetsArch(nodePtyDir, electronArch) {
-  const releaseAddon = join(nodePtyDir, 'build', 'Release', 'conpty.node')
-  if (!existsSync(releaseAddon)) {
-    return false
-  }
-  // Null (not a PE) counts as unloadable, so a truncated or quarantined build keeps the fallback.
-  return readPeMachine(releaseAddon) === PE_MACHINE[normalizeNodePtyWindowsArch(electronArch)]
-}
-
 function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) {
   const nodePtyDir = join(resourcesDir, 'node_modules', 'node-pty')
   if (!existsSync(nodePtyDir)) {
     return
-  }
-
-  // Why delete only conpty.node: node-pty's loader tries build/Release, then
-  // build/Debug, then prebuilds/<platform>-<arch>, swallowing every failure in
-  // between. Only the source build carries Quirky's job-object exports, so an ABI
-  // mismatch or an AV quarantine of build/Release/conpty.node would silently
-  // fall through to the UNPATCHED prebuild -- teardown back to guessing by PID
-  // ancestry, with no error anywhere.
-  //
-  // Why NOT the whole prebuilds/ tree: Quirky's own patch deletes the
-  // `conpty_console_list` and winpty `pty` gyp targets, so a Windows source
-  // build emits conpty.node and nothing else. conpty_console_list.node,
-  // pty.node, winpty.dll and winpty-agent.exe exist ONLY here. Removing them
-  // silently kills console-membership probing (the forked agent throws at
-  // require, and its caller resolves null with silent: true), and removes the
-  // winpty backend that node-pty still selects below Windows build 18309.
-  //
-  // Why the arch check: a cross-HOST package can copy a build/Release that is not a Windows
-  // binary at all, so its mere presence does not mean the target can load it -- deleting the
-  // target-arch prebuild would then remove the only loadable binary. This used to approximate
-  // that with `electronArch === process.arch`, which also skipped the arm64 slice cross-built on
-  // an x64 Windows host -- a rebuild that DOES emit a correct arm64 addon. That slice kept the
-  // unpatched prebuild as a reachable fallback for any later load failure of build/Release.
-  // Read the PE header instead of guessing.
-  if (electronPlatformName === 'win32' && conptyTargetsArch(nodePtyDir, electronArch)) {
-    const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${electronArch}`)
-    for (const staleFallback of ['conpty.node', 'conpty.pdb']) {
-      rmSync(join(prebuildDir, staleFallback), { force: true })
-    }
   }
 
   const allowedPrebuildPrefix = NODE_PTY_PREBUILD_PREFIX_BY_PLATFORM[electronPlatformName]
@@ -502,14 +397,10 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
     )
   }
 
-  if (electronPlatformName === 'win32') {
-    ensurePackagedNodePtyConptyRuntime(nodePtyDir, electronArch)
-  } else {
-    // Why: conpty is Windows-only and node-pty resolves runtime binaries from
-    // build/Release or prebuilds/<platform>-<arch>, not third_party/conpty.
-    rmSync(join(nodePtyDir, 'third_party', 'conpty'), { recursive: true, force: true })
-    rmSync(join(nodePtyDir, 'deps', 'winpty'), { recursive: true, force: true })
-  }
+  // node-pty resolves runtime binaries from build/Release or prebuilds/<platform>-<arch>; these
+  // two vendored trees are dead weight in the tarball.
+  rmSync(join(nodePtyDir, 'third_party', 'conpty'), { recursive: true, force: true })
+  rmSync(join(nodePtyDir, 'deps', 'winpty'), { recursive: true, force: true })
 }
 
 function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electronArch) {
@@ -595,20 +486,13 @@ function assertPackagedNativeVariantsInstalled(electronPlatformName, electronArc
     }
   }
 
-  const missingWindowsAddons = WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS.filter(
-    (name) => electronPlatformName === 'win32' && !isInstalled(name)
-  )
-
-  if (missing.length === 0 && missingWindowsAddons.length === 0) {
+  if (missing.length === 0) {
     return
   }
-  const remedy =
-    missingWindowsAddons.length > 0
-      ? 'Windows packaging requires a Windows host for the native addons.'
-      : `Install the dependencies for ${electronPlatformName}-${architecture} with pnpm install.`
   throw new Error(
     `Packaging ${electronPlatformName}/${architecture} requires native variants that are not installed: ` +
-      `${[...new Set([...missing, ...missingWindowsAddons])].sort().join(', ')}. ${remedy}`
+      `${[...new Set(missing)].sort().join(', ')}. ` +
+      `Install the dependencies for ${electronPlatformName}-${architecture} with pnpm install.`
   )
 }
 
@@ -642,7 +526,6 @@ module.exports = {
   findAsarEntry,
   isPackagedExternalSpecifier,
   normalizeElectronArchitecture,
-  normalizeNodePtyWindowsArch,
   packageNameFromSpecifier,
   prunePackagedNodePty,
   prunePackagedParcelWatcher,

@@ -53,11 +53,8 @@ describe('workspace agent detection on a host without workspace-scoped detection
     runtimeEnvironmentCall.mockReset()
   })
 
-  it.each([
-    ['a Windows host', { hostPlatform: 'win32' as const, scoped: false }],
-    ['a host that does not report its platform', { scoped: false }]
-  ])('asks to update %s instead of answering its default list', async (_label, host) => {
-    serveHost(host)
+  it('asks to update a host that does not report its platform instead of answering its default list', async () => {
+    serveHost({ scoped: false })
     const store = createTestStore()
 
     await expect(store.getState().ensureRuntimeDetectedAgents('env-1', 'wt-1')).resolves.toEqual([])
@@ -69,7 +66,7 @@ describe('workspace agent detection on a host without workspace-scoped detection
   })
 
   it('replaces a cached list with the update notice on refresh', async () => {
-    serveHost({ hostPlatform: 'win32', scoped: false })
+    serveHost({ scoped: false })
     const store = createTestStore()
     store.setState({ runtimeDetectedAgentIds: { [KEY]: ['claude'] } })
 
@@ -110,21 +107,12 @@ describe('workspace agent detection on a host without workspace-scoped detection
     expect(store.getState().runtimeAgentDetectionNeedsServerUpdate).toEqual({})
   })
 
-  it('still answers the host default list of an old Windows host', async () => {
-    serveHost({ hostPlatform: 'win32', scoped: false })
-    const store = createTestStore()
-
-    await expect(store.getState().ensureRuntimeDetectedAgents('env-1')).resolves.toEqual(['codex'])
-
-    expect(store.getState().runtimeAgentDetectionNeedsServerUpdate).toEqual({})
-  })
-
   it('clears the notice once the host is updated', async () => {
-    serveHost({ hostPlatform: 'win32', scoped: false })
+    serveHost({ scoped: false })
     const store = createTestStore()
     await store.getState().ensureRuntimeDetectedAgents('env-1', 'wt-1')
 
-    serveHost({ hostPlatform: 'win32', scoped: true })
+    serveHost({ scoped: true })
     await expect(store.getState().ensureRuntimeDetectedAgents('env-1', 'wt-1')).resolves.toEqual([
       'codex'
     ])
@@ -166,7 +154,7 @@ describe('workspace agent detection on a host without workspace-scoped detection
   )
 
   it('drops the notice with its environment', async () => {
-    serveHost({ hostPlatform: 'win32', scoped: false })
+    serveHost({ scoped: false })
     const store = createTestStore()
     await store.getState().ensureRuntimeDetectedAgents('env-1', 'wt-1')
 

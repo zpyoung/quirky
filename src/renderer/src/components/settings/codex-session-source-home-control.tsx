@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
 import { Info } from 'lucide-react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../shared/project-execution-runtime'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
@@ -16,79 +15,23 @@ export type AgentSessionSourceHomeControl = {
 type UpdateSettings = (updates: Partial<GlobalSettings>) => void | Promise<void>
 
 /**
- * Builds the Codex session-history source control scoped to the runtime the
- * Agents pane is showing (host or the selected WSL distro), so it mirrors how
- * detected agents are scoped. History-only: it never touches auth/config.
+ * Builds the Codex session-history source control for the host the Agents pane is showing.
+ * History-only: it never touches auth/config.
  */
-// Why: the launch-time resolver matches distro keys case-insensitively, so the
-// UI must resolve to the SAME stored key. Otherwise a casing mismatch would show
-// an empty override for an active value and, on edit, create a duplicate key.
-function findWslSourceHomeKey(
-  wsl: Record<string, string> | undefined,
-  distro: string
-): string | undefined {
-  const normalized = distro.trim().toLowerCase()
-  return Object.keys(wsl ?? {}).find((key) => key.trim().toLowerCase() === normalized)
-}
-
 export function buildCodexSessionSourceHomeControl(
-  settings: Pick<GlobalSettings, 'codexSessionSourceHome' | 'localWindowsRuntimeDefault'>,
+  settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
   updateSettings: UpdateSettings
 ): AgentSessionSourceHomeControl {
-  const runtimeScope = normalizeGlobalWindowsRuntimeDefault(settings.localWindowsRuntimeDefault)
-  const sourceHome = settings.codexSessionSourceHome
-  // Why: a WSL scope with no selected distro can't target a per-distro history
-  // home, so fall back to the host control rather than a null distro key.
-  const wslDistro = runtimeScope.kind === 'wsl' ? runtimeScope.distro?.trim() : undefined
-  if (wslDistro) {
-    const existingKey = findWslSourceHomeKey(sourceHome?.wsl, wslDistro)
-    return {
-      runtimeLabel: `${wslDistro}: ~/.codex`,
-      value: (existingKey ? sourceHome?.wsl?.[existingKey] : undefined) ?? '',
-      // Save under the existing key when one matches (case-insensitively), so
-      // editing updates it in place instead of adding a differently-cased key.
-      onSave: (value: string) =>
-        saveCodexSessionSourceHome(settings, updateSettings, {
-          runtime: 'wsl',
-          distro: existingKey ?? wslDistro,
-          value
-        })
-    }
-  }
+  const current = settings.codexSessionSourceHome
   return {
     runtimeLabel: '~/.codex',
-    value: sourceHome?.host ?? '',
-    onSave: (value: string) =>
-      saveCodexSessionSourceHome(settings, updateSettings, { runtime: 'host', value })
-  }
-}
-
-function saveCodexSessionSourceHome(
-  settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
-  updateSettings: UpdateSettings,
-  args: { runtime: 'host'; value: string } | { runtime: 'wsl'; distro: string; value: string }
-): void {
-  const current = settings.codexSessionSourceHome ?? {}
-  const trimmed = args.value.trim()
-  if (args.runtime === 'host') {
-    updateSettings({ codexSessionSourceHome: { ...current, host: trimmed || undefined } })
-    return
-  }
-  const nextWsl = { ...current.wsl }
-  // Why: reuse an existing case-insensitive match so we never leave a stale
-  // duplicate key behind when the caller passes a differently-cased distro.
-  const targetKey = findWslSourceHomeKey(nextWsl, args.distro) ?? args.distro
-  if (trimmed) {
-    nextWsl[targetKey] = trimmed
-  } else {
-    delete nextWsl[targetKey]
-  }
-  updateSettings({
-    codexSessionSourceHome: {
-      ...current,
-      wsl: Object.keys(nextWsl).length > 0 ? nextWsl : undefined
+    value: current?.host ?? '',
+    onSave: (value: string) => {
+      updateSettings({
+        codexSessionSourceHome: { ...current, host: value.trim() || undefined }
+      })
     }
-  })
+  }
 }
 
 export function AgentSessionSourceHomeInput({

@@ -123,8 +123,8 @@ export class ProviderTimelineState {
     }
   }
 
-  /** The turn is over, and so is everything in it: its end settled that work. */
-  endTurn(turn: ProviderTimelineTurnRef): void {
+  /** The turn is over, and so is everything in it, save requests the provider still waits on. */
+  endTurn(turn: ProviderTimelineTurnRef, requestsStayOpen?: true): void {
     if (this.open?.itemId === turn.itemId) {
       this.open = null
       this.latest = turn
@@ -132,7 +132,7 @@ export class ProviderTimelineState {
     if (this.stopped?.itemId === turn.itemId) {
       this.stopped = null
     }
-    this.forget(turn, () => true)
+    this.forget(turn, (entry) => !requestsStayOpen || entry.kind !== 'request')
   }
 
   /** Another writer settled the open turn: it is over here and its prompts were cancelled with it,

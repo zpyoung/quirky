@@ -1,9 +1,8 @@
 /**
  * The tab of an `agent.launch`, shown before the launch is admitted.
  *
- * Admission, workspace resolution, the mode decision and the daemon spawn each have a cold cost (a
- * Windows window still booting its first PowerShell measured ~0.55 s and ~1 s), and the tab used to
- * wait for all of them. It now waits for none: the host asks the window for the tab first, under ids
+ * Admission, workspace resolution, the mode decision and the daemon spawn each have a cold cost, and
+ * the tab used to wait for all of them. It now waits for none: the host asks the window for the tab first, under ids
  * the spawn will bake into the agent's PTY, and the pane attaches to that process when it exists.
  *
  * Only a launch with an operation id gets one, so a retry finds the tab it already showed. While the
@@ -37,7 +36,7 @@ import type {
   AgentLaunchParams,
   AgentLaunchWireParams
 } from '../../../../shared/rpc-contract/agent-launch-params'
-import { isChatProviderAgent } from '../../../../shared/chat-provider'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { agentLaunchOperationCallerKey } from './agent-launch-replay'
 
 /** Whether a launch may move the host window at all: a paired device's launch moves only its own
@@ -148,7 +147,7 @@ export async function publishAgentLaunchTabEarly(
     params.reuseTerminal ||
     // An explicit chat's tab is the session's; a refusal is answered after admission, not here.
     params.surface === 'chat' ||
-    isChatProviderAgent(params.agent) ||
+    !isTuiAgent(params.agent) ||
     !readsEarlyLaunchTab(context) ||
     !runtime.canPublishAgentLaunchTab() ||
     // A running pane is attached to, never launched into; this launch is refused and must not

@@ -1,18 +1,14 @@
 // parseWorktreeList: porcelain block parsing, lock/prunable markers, NUL-delimited output.
 import { describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, gitExecFileSyncMock, translateWslOutputPathsMock } = vi.hoisted(
-  () => ({
-    gitExecFileAsyncMock: vi.fn(),
-    gitExecFileSyncMock: vi.fn(),
-    translateWslOutputPathsMock: vi.fn((output: string) => output)
-  })
-)
+const { gitExecFileAsyncMock, gitExecFileSyncMock } = vi.hoisted(() => ({
+  gitExecFileAsyncMock: vi.fn(),
+  gitExecFileSyncMock: vi.fn()
+}))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 import { parseWorktreeList } from './worktree'

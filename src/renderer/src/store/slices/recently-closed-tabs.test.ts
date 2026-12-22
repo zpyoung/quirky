@@ -190,16 +190,6 @@ describe('recently-closed history bounds', () => {
 })
 
 describe('terminal snapshot cwd remapping', () => {
-  it('handles case-insensitive Windows roots and preserves the new separator style', () => {
-    expect(
-      remapClosedTerminalTabSnapshotCwds(
-        [{ startupCwd: 'c:\\REPO\\old\\packages\\app' }],
-        'C:\\Repo\\Old\\',
-        'D:\\Worktrees\\New'
-      )
-    ).toEqual([{ startupCwd: 'D:\\Worktrees\\New\\packages\\app' }])
-  })
-
   it('does not treat a POSIX backslash as a directory separator', () => {
     const snapshot = { startupCwd: '/repo/old\\sibling' }
 

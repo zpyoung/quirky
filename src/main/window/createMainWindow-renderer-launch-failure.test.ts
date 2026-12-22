@@ -209,17 +209,6 @@ describe('renderer launch-failed recovery', () => {
     expect(onRendererRecoveryExhausted).not.toHaveBeenCalled()
   })
 
-  it('keeps Windows launch failures on the short recovery schedule', async () => {
-    const { load } = createSpawnRefusingWindow('win32')
-    const { onRendererRecoveryExhausted } = open()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(load).toHaveBeenCalledTimes(4)
-    expect(onRendererRecoveryExhausted).toHaveBeenCalledOnce()
-    expect(onRendererRecoveryExhausted).toHaveBeenCalledWith(
-      expect.objectContaining({ cause: 'launch-failed', recentRecoveryCount: 3 })
-    )
-  })
-
   it('keeps the crash-loop breaker for renderers that actually crash', async () => {
     const { handlers, load, spawn } = createSpawnRefusingWindow()
     spawn.refused = false

@@ -128,7 +128,7 @@ export async function connectManagedHost(page: Page, targetId: string): Promise<
   const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
   const environment = environments.find((entry) => {
     const deployment = entry.quirkydDeployment
-    return deployment && deployment.kind !== 'wsl' && deployment.sshTargetId === targetId
+    return deployment && deployment.sshTargetId === targetId
   })
   if (!environment) {
     throw new Error(`No managed server registered for ${targetId}`)

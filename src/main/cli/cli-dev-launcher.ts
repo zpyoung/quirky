@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
-import { escapeWindowsBatchValue, isAbsoluteForPlatform } from './cli-install-path-format'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../shared/shell-argument-quoting'
 import { BUN_STANDALONE_INTERPRETER_ARGS } from '../../shared/bun-compiled-executable'
 
@@ -14,30 +13,23 @@ export async function ensureDevLauncher(args: {
   commandName: string
 }): Promise<string | null> {
   if (
-    !isAbsoluteForPlatform(args.platform, args.execPath) ||
+    !isAbsolute(args.execPath) ||
     !isAbsolute(args.cliEntryPath) ||
     !existsSync(args.cliEntryPath)
   ) {
     return null
   }
 
-  const launcherPath = join(
-    args.userDataPath,
-    ...DEV_LAUNCHER_DIR,
-    args.platform === 'win32' ? `${args.commandName}.cmd` : args.commandName
-  )
+  const launcherPath = join(args.userDataPath, ...DEV_LAUNCHER_DIR, args.commandName)
   await mkdir(dirname(launcherPath), { recursive: true })
 
   // Why: dev builds lack the packaged resources/bin launcher, so generate one in userData to validate the flow.
-  const content =
-    args.platform === 'win32'
-      ? buildWindowsDevLauncher(args.execPath, args.cliEntryPath, args.userDataPath)
-      : buildUnixCliLauncher(args.execPath, args.cliEntryPath, args.userDataPath)
+  const content = buildUnixCliLauncher(args.execPath, args.cliEntryPath, args.userDataPath)
   await writeFile(launcherPath, content, {
     encoding: 'utf8',
-    mode: args.platform === 'win32' ? undefined : 0o755
+    mode: 0o755
   })
-  if (args.commandName === DEV_COMMAND_NAME && args.platform !== 'win32') {
+  if (args.commandName === DEV_COMMAND_NAME) {
     // Why: dev PTYs prepend this dir to PATH, so keep a local `quirky` alias without claiming the global command.
     await writeFile(join(dirname(launcherPath), 'quirky'), content, {
       encoding: 'utf8',
@@ -78,37 +70,6 @@ export QUIRKY_NODE_REPL_EXTERNAL_MODULE="\${NODE_REPL_EXTERNAL_MODULE-}"
 unset NODE_OPTIONS
 unset NODE_REPL_EXTERNAL_MODULE
 ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"
-`
-}
-
-export function buildWindowsDevLauncher(
-  execPathValue: string,
-  cliEntryPath: string,
-  userDataPath: string
-): string {
-  return `@echo off
-setlocal
-set "ELECTRON=${escapeWindowsBatchValue(execPathValue)}"
-set "CLI=${escapeWindowsBatchValue(cliEntryPath)}"
-set "QUIRKY_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"
-if not defined QUIRKY_APP_EXECUTABLE (
-  set "QUIRKY_APP_EXECUTABLE=%ELECTRON%"
-  set "QUIRKY_APP_EXECUTABLE_NEEDS_APP_ROOT=1"
-)
-set "QUIRKY_NODE_OPTIONS=%NODE_OPTIONS%"
-set "QUIRKY_NODE_REPL_EXTERNAL_MODULE=%NODE_REPL_EXTERNAL_MODULE%"
-set NODE_OPTIONS=
-set NODE_REPL_EXTERNAL_MODULE=
-set ELECTRON_RUN_AS_NODE=1
-"%ELECTRON%" "%CLI%" %*
-`
-}
-
-export function buildWindowsForwarder(launcherPath: string): string {
-  return `@echo off
-setlocal
-set "QUIRKY_LAUNCHER=${escapeWindowsBatchValue(launcherPath)}"
-"%QUIRKY_LAUNCHER%" %*
 `
 }
 

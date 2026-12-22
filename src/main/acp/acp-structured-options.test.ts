@@ -170,7 +170,7 @@ describe('what a new session with no pick says about the configured default', ()
 
   it('says nothing when the agent reports no model, so no empty default is saved', () => {
     const noModel = JSON.parse(
-      readFileSync(new URL('./fixtures/omp-v17-windows-new-no-model.json', import.meta.url), 'utf8')
+      readFileSync(new URL('./fixtures/omp-v17-new-no-model.json', import.meta.url), 'utf8')
     )
     const options = new AcpStructuredOptions()
     options.adoptSession(noModel, 'new')

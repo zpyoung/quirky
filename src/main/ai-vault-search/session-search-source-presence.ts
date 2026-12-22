@@ -5,7 +5,7 @@ import type { SessionSearchSourcePresence } from './session-search-engine-types'
  * Where each session's source stands, read from the index's own `files` table.
  *
  * Why not a stat: a search page of 20 hits would be 20 filesystem round trips
- * on the query path, and on an SSH or WSL host each one can block for as long
+ * on the query path, and on an SSH host each one can block for as long
  * as the connection takes to answer — the reviewer's F11. The index already
  * records what discovery last proved about every file it read, so the query
  * path reads that instead of asking the disk again.

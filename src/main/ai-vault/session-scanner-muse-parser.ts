@@ -1,4 +1,4 @@
-import { wslGatedReadFile } from '../native-chat/wsl-transcript-fs-access'
+import { readFile } from 'node:fs/promises'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import { unwrapMuseLogRecords } from '../../shared/muse-session-log'
 import type { ExecutionHostId } from '../../shared/execution-host'
@@ -230,13 +230,7 @@ export async function parseMuseSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  return parseMuseSessionContent(
-    file,
-    await wslGatedReadFile(file.path, 'utf-8', 'scan'),
-    platform,
-    {},
-    messages
-  )
+  return parseMuseSessionContent(file, await readFile(file.path, 'utf-8'), platform, {}, messages)
 }
 
 export function parseMuseSessionContent(

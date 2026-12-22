@@ -51,7 +51,7 @@ describe('Git network SSH policy', () => {
     'ssh -i key\nrecord-access',
     'ssh -i key && record-access',
     'wrapper --account work',
-    'plink.exe -i key',
+    'plink -i key',
     'ssh -i key | record-access',
     'ssh -i key > log',
     'ssh -i "unterminated',
@@ -63,67 +63,13 @@ describe('Git network SSH policy', () => {
 
   it('preserves quoted identity arguments while enforcing OpenSSH batch mode', () => {
     expect(
-      buildGitSshPolicyEnv(
-        {},
-        '"C:/Program Files/Git/usr/bin/ssh.exe" -i "C:/Users/test/key file" -oBatchMode=no'
-      ).env.GIT_SSH_COMMAND
-    ).toBe(
-      '"C:/Program Files/Git/usr/bin/ssh.exe" -o BatchMode=yes -i "C:/Users/test/key file" -oBatchMode=no'
-    )
-  })
-
-  it('preserves a bare UNC executable path', () => {
-    const executable = String.raw`\\server\share\ssh.exe`
-    expect(buildGitSshPolicyEnv({}, `${executable} -i key`).env.GIT_SSH_COMMAND).toBe(
-      `${quotePosixShell(executable)} -o BatchMode=yes -i key`
-    )
+      buildGitSshPolicyEnv({}, '"/opt/open ssh/bin/ssh" -i "/home/test/key file" -oBatchMode=no')
+        .env.GIT_SSH_COMMAND
+    ).toBe('"/opt/open ssh/bin/ssh" -o BatchMode=yes -i "/home/test/key file" -oBatchMode=no')
   })
 })
 
-describe.skipIf(process.platform === 'win32')('SSH policy with a real POSIX shell', () => {
-  it.each([
-    [String.raw` -i C:\keys\work`, ['-i', String.raw`C:\keys\work`]],
-    [String.raw` -i C:\keys\work\&key`, ['-i', String.raw`C:\keys\work&key`]],
-    [String.raw` -i C:\keys\work\;key`, ['-i', String.raw`C:\keys\work;key`]],
-    [String.raw` -i C:\keys\work\|key`, ['-i', String.raw`C:\keys\work|key`]],
-    [String.raw` -i C:\keys\work\<key`, ['-i', String.raw`C:\keys\work<key`]],
-    [String.raw` -i C:\keys\work\>key`, ['-i', String.raw`C:\keys\work>key`]],
-    [String.raw` -i C:\keys\work\(key`, ['-i', String.raw`C:\keys\work(key`]],
-    [String.raw` -i C:\keys\work\)key`, ['-i', String.raw`C:\keys\work)key`]],
-    [' -i C:\\keys\\work\\`key', ['-i', 'C:\\keys\\work`key']],
-    [String.raw` -iC:\keys\work`, [String.raw`-iC:\keys\work`]],
-    [String.raw` -i \\server\share\work`, ['-i', String.raw`\\server\share\work`]],
-    [String.raw` -i \\\\server\share\work`, ['-i', String.raw`\\server\share\work`]],
-    [String.raw` -i\\server\share\work`, [String.raw`-i\\server\share\work`]],
-    [
-      String.raw` -oIdentityFile=\\server\share\work`,
-      [String.raw`-oIdentityFile=\\server\share\work`]
-    ],
-    [
-      String.raw` -o IdentityFile=\\server\share\work`,
-      ['-o', String.raw`IdentityFile=\\server\share\work`]
-    ],
-    [String.raw` -FC:\ssh\config`, [String.raw`-FC:\ssh\config`]],
-    [String.raw` -oIdentityFile=C:\keys\work`, [String.raw`-oIdentityFile=C:\keys\work`]],
-    [String.raw` -o IdentityFile=C:\keys\work`, ['-o', String.raw`IdentityFile=C:\keys\work`]],
-    [String.raw` -o "IdentityFile=C:\keys\work"`, ['-o', String.raw`IdentityFile=C:\keys\work`]],
-    [
-      String.raw` -o 'ProxyCommand=C:\bin\proxy %h'`,
-      ['-o', String.raw`ProxyCommand=C:\bin\proxy %h`]
-    ]
-  ])('retains unquoted Windows option paths: %s', async (suffix, expected) => {
-    const command = buildGitSshPolicyEnv({}, `ssh${suffix}`).env.GIT_SSH_COMMAND
-    if (!command) {
-      throw new Error('Missing SSH command')
-    }
-    const result = await runProcess({
-      program: '/bin/sh',
-      args: ['-c', `ssh() { printf '%s\\0' "$@"; }; ${command}`]
-    })
-    expect(result.code).toBe(0)
-    expect(result.stdout.split('\0').slice(0, -1)).toEqual(['-o', 'BatchMode=yes', ...expected])
-  })
-
+describe.skipIf(false)('SSH policy with a real POSIX shell', () => {
   it('keeps the enforced first value even when a later option disables BatchMode', async ({
     skip
   }) => {

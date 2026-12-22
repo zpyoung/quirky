@@ -49,7 +49,7 @@ export type { DeviceScope }
 export type { DeviceEntry, DeviceKeyLookup, TokenDeviceEntry }
 
 // Why: a lastSeen refresh is pure bookkeeping, so coalesce reconnect bursts into one write instead of
-// paying a secure-file rewrite (two synchronous PowerShell ACL spawns on Windows) per connection.
+// paying a secure-file rewrite per connection.
 const LAST_SEEN_FLUSH_DELAY_MS = 250
 // Unpersisted, a restart would refuse and prune a signed-in row as an expired unused offer.
 const FIRST_SIGHTING_RETRY_MS = 60_000
@@ -426,8 +426,7 @@ export class DeviceRegistry {
   }
 
   /**
-   * Marks a device seen without blocking the caller on disk — the E2EE auth handshake runs this, and on
-   * Windows every save spawns PowerShell synchronously to reapply the registry's ACL.
+   * Marks a device seen without blocking the caller on disk; the E2EE auth handshake runs this.
    * The first-ever sighting still persists inline: rotatePendingDevice drops entries that disk says were
    * never scanned, so only that 0 -> non-zero transition is load-bearing.
    * Returns the primary row on its first sighting, so the desktop can announce the new pairing.

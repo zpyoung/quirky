@@ -81,15 +81,6 @@ describe('buildExcludePathPrefixes', () => {
     ).toEqual(['..env', '..workspace/app'])
   })
 
-  it('handles Windows-style roots and paths', () => {
-    expect(buildExcludePathPrefixes('C:\\repo', ['C:\\repo\\packages\\app'])).toEqual([
-      'packages/app'
-    ])
-    expect(
-      buildExcludePathPrefixes('//Server/Share/Repo', ['//server/share/repo/packages/app'])
-    ).toEqual(['packages/app'])
-  })
-
   it('strips trailing slashes', () => {
     expect(buildExcludePathPrefixes('/r', ['/r/a/', '/r/b///'])).toEqual(['a', 'b'])
   })
@@ -124,18 +115,6 @@ describe('shouldExcludeQuickOpenRelPath', () => {
           relPath === prefix || (relPath.length > prefix.length && relPath.startsWith(`${prefix}/`))
         expect(shouldExcludeQuickOpenRelPath(relPath, [prefix])).toBe(expected)
       }
-    }
-  })
-
-  it('preserves normalized Windows and UNC exclusion boundaries', () => {
-    for (const [root, excluded] of [
-      ['C:\\Repo', 'C:\\Repo\\trees\\one'],
-      ['\\\\server\\share\\repo', '\\\\server\\share\\repo\\trees\\one']
-    ]) {
-      const prefixes = buildExcludePathPrefixes(root, [excluded])
-      expect(prefixes).toEqual(['trees/one'])
-      expect(shouldExcludeQuickOpenRelPath('trees/one/file.ts', prefixes)).toBe(true)
-      expect(shouldExcludeQuickOpenRelPath('trees/one-more/file.ts', prefixes)).toBe(false)
     }
   })
 
@@ -241,24 +220,6 @@ describe('normalizeQuickOpenRgLine', () => {
   it('strips absolute root prefix', () => {
     expect(
       normalizeQuickOpenRgLine('/root/src/a.ts', { kind: 'absolute', rootPath: '/root' })
-    ).toBe('src/a.ts')
-  })
-
-  it('strips Windows drive absolute root prefixes', () => {
-    expect(
-      normalizeQuickOpenRgLine('C:\\repo\\src\\a.ts', {
-        kind: 'absolute',
-        rootPath: 'C:\\repo'
-      })
-    ).toBe('src/a.ts')
-  })
-
-  it('preserves Windows UNC roots while stripping absolute root prefixes', () => {
-    expect(
-      normalizeQuickOpenRgLine('\\\\server\\share\\repo\\src\\a.ts', {
-        kind: 'absolute',
-        rootPath: '\\\\server\\share\\repo'
-      })
     ).toBe('src/a.ts')
   })
 

@@ -56,11 +56,9 @@ import {
 } from './install/quirkyd-remote-launch'
 import {
   createExecProbedStageCommand,
-  installNodeRuntimeFromHostArchiveCommand,
   probeRemoteNodeRuntimeCommand,
   promoteRemoteNodeRuntimeCommand,
-  recheckAndPromoteRemoteNodeRuntimeCommand,
-  remoteNodeRuntimePresentCommand
+  recheckAndPromoteRemoteNodeRuntimeCommand
 } from './install/quirkyd-remote-node-runtime'
 import { remoteSha256Command } from './install/remote-sha256-command'
 import { hostDownloadNodeRuntimeCommand } from './install/remote-node-runtime-host-download'
@@ -68,10 +66,6 @@ import { remoteQuirkydBuildHashCommand } from './install/quirkyd-remote-build-ha
 import { remoteFreeSpaceProbeCommand } from './install/remote-install-out-of-space'
 import { sweepStaleRuntimeStagesCommand } from './install/remote-node-runtime-store-gc'
 import { quirkydProfilePreflightCommand } from './install/quirkyd-remote-preflight'
-import {
-  recordedNodeRuntimeProbeCommand,
-  recordedRemoteNodeRuntimeProbeCommand
-} from './install/quirkyd-remote-node-runtime-recorded-probe'
 import { runtimeStoreInventoryCommand } from './install/remote-node-runtime-store-inventory'
 import { posixReleaseOwnedLockCommand } from './install/remote-node-runtime-store-lock'
 import { QUIRKYD_INSTALL_MODEL } from './install/remote-install-model'
@@ -85,10 +79,7 @@ import {
   tryStealInstallLockCommand
 } from './install/remote-install-lock-commands'
 import { quirkydLogTailCommand } from './install/quirkyd-remote-log-tail'
-import {
-  quirkydReadinessWaitCommand,
-  readQuirkydReadinessNowCommand
-} from './install/quirkyd-remote-readiness-wait'
+import { quirkydReadinessWaitCommand } from './install/quirkyd-remote-readiness-wait'
 import { quirkydPosixStdioBridgeCommand } from './lifecycle/quirkyd-stdio-bridge-script'
 
 // Why 6 KB: gateways cut exec requests near 10 KB (#30491). This bounds the wire string: the
@@ -139,7 +130,7 @@ function launchSpec(nodePath: string): Parameters<typeof quirkydLaunchCommand>[1
 function promoteArgs({
   nodePath,
   target
-}: HostCase): Parameters<typeof promoteRemoteNodeRuntimeCommand>[1] {
+}: HostCase): Parameters<typeof promoteRemoteNodeRuntimeCommand>[0] {
   return {
     stageDir: `${nodePath}.stage-${token}`,
     archive: `${baseDir}/node-runtimes/archive.tar.xz`,
@@ -152,85 +143,63 @@ function promoteArgs({
 const BUILDERS: Readonly<Record<string, (c: HostCase) => string>> = {
   serializedStateMutationCommand: () => serializedStateMutationCommand(baseDir, ':', 20, fence),
   // As activation runs it: pruning every other capture but the recorded one.
-  captureQuirkydStateSnapshotCommand: ({ host }) =>
-    captureQuirkydStateSnapshotCommand(host, userDataDir, snapshotDir, baseDir, {
+  captureQuirkydStateSnapshotCommand: () =>
+    captureQuirkydStateSnapshotCommand(userDataDir, snapshotDir, baseDir, {
       snapshotsRoot: `${baseDir}/quirkyd-snapshots`,
       keep: [snapshotDir.slice(snapshotDir.lastIndexOf('/') + 1), 'pre-1.4.298-rc.3-1750000000000']
     }),
-  probeQuirkydStateSnapshotCommand: ({ host }) =>
-    probeQuirkydStateSnapshotCommand(host, snapshotDir, baseDir),
-  restoreQuirkydStateSnapshotCommand: ({ host }) =>
-    restoreQuirkydStateSnapshotCommand(host, userDataDir, snapshotDir, baseDir),
-  clearQuirkydStateSnapshotMembersCommand: ({ host }) =>
-    clearQuirkydStateSnapshotMembersCommand(host, userDataDir, baseDir),
-  compareQuirkydStateSnapshotCommand: ({ host }) =>
-    compareQuirkydStateSnapshotCommand(host, userDataDir, snapshotDir, baseDir),
-  newestStateMtimeCommand: ({ host }) => newestStateMtimeCommand(host, userDataDir, baseDir),
-  quirkydSnapshotSpaceCommand: ({ host }) =>
-    quirkydSnapshotSpaceCommand(host, userDataDir, snapshotDir, baseDir, ['keep-a', 'keep-b']) ??
-    '',
+  probeQuirkydStateSnapshotCommand: () => probeQuirkydStateSnapshotCommand(snapshotDir),
+  restoreQuirkydStateSnapshotCommand: () =>
+    restoreQuirkydStateSnapshotCommand(userDataDir, snapshotDir, baseDir),
+  clearQuirkydStateSnapshotMembersCommand: () =>
+    clearQuirkydStateSnapshotMembersCommand(userDataDir, baseDir),
+  compareQuirkydStateSnapshotCommand: () =>
+    compareQuirkydStateSnapshotCommand(userDataDir, snapshotDir),
+  newestStateMtimeCommand: () => newestStateMtimeCommand(userDataDir),
+  quirkydSnapshotSpaceCommand: () =>
+    quirkydSnapshotSpaceCommand(userDataDir, snapshotDir, baseDir, ['keep-a', 'keep-b']) ?? '',
   posixProcessGroupCommand: () => posixProcessGroupCommand('"$pid"'),
-  quirkydMachineClaimCommand: ({ host }) => quirkydMachineClaimCommand(host, home, 'k'.repeat(64)),
+  quirkydMachineClaimCommand: () => quirkydMachineClaimCommand(home, 'k'.repeat(64)),
   quirkydMachineHomeProbeCommand: ({ host }) => quirkydMachineHomeProbeCommand(host),
-  selectQuirkydSlotEntryCommand: ({ host }) => selectQuirkydSlotEntryCommand(host, slotDir),
+  selectQuirkydSlotEntryCommand: () => selectQuirkydSlotEntryCommand(slotDir),
   quirkydNodeSlotRuntimeCommand: ({ host }) => quirkydNodeSlotRuntimeCommand(host, slotDir),
   selectQuirkydSlotRuntimeCommand: ({ host, nodePath }) =>
     selectQuirkydSlotRuntimeCommand(host, slotDir, nodePath),
   // As SSH launches it; on macOS it embeds the launch-session capture and record.
-  quirkydLaunchCommand: ({ host, nodePath }) =>
-    quirkydLaunchCommand(host, launchSpec(nodePath), 'nohup', []),
-  'quirkydLaunchCommand (WSL setsid)': ({ host, nodePath }) =>
-    quirkydLaunchCommand(host, launchSpec(nodePath), 'setsid', [
-      ['QUIRKY_EXAMPLE_HOST_ENV', 'x'.repeat(200)]
-    ]),
-  readQuirkydReadinessCommand: ({ host }) => readQuirkydReadinessCommand(host, slotDir),
-  quirkydLivenessProbeCommand: ({ host }) => quirkydLivenessProbeCommand(host, slotDir),
+  quirkydLaunchCommand: ({ host, nodePath }) => quirkydLaunchCommand(host, launchSpec(nodePath)),
+  readQuirkydReadinessCommand: () => readQuirkydReadinessCommand(slotDir),
+  quirkydLivenessProbeCommand: () => quirkydLivenessProbeCommand(slotDir),
   remoteSha256Command: ({ nodePath }) => remoteSha256Command(`'${nodePath}'`),
   remoteFreeSpaceProbeCommand: ({ nodePath }) => remoteFreeSpaceProbeCommand(nodePath),
-  hostDownloadNodeRuntimeCommand: ({ host, nodePath, target }) =>
-    hostDownloadNodeRuntimeCommand(host, { stageDir: `${nodePath}.stage-${token}`, target }),
-  createExecProbedStageCommand: ({ host, nodePath }) =>
-    createExecProbedStageCommand(host, `${nodePath}.stage-${token}`),
-  probeRemoteNodeRuntimeCommand: ({ host, nodePath, target }) =>
-    probeRemoteNodeRuntimeCommand(host, nodePath, target),
-  remoteNodeRuntimePresentCommand: ({ host, nodePath }) =>
-    remoteNodeRuntimePresentCommand(host, nodePath, true),
-  promoteRemoteNodeRuntimeCommand: (c) => promoteRemoteNodeRuntimeCommand(c.host, promoteArgs(c)),
+  hostDownloadNodeRuntimeCommand: ({ nodePath, target }) =>
+    hostDownloadNodeRuntimeCommand({ stageDir: `${nodePath}.stage-${token}`, target }),
+  createExecProbedStageCommand: ({ nodePath }) =>
+    createExecProbedStageCommand(`${nodePath}.stage-${token}`),
+  probeRemoteNodeRuntimeCommand: ({ nodePath, target }) =>
+    probeRemoteNodeRuntimeCommand(nodePath, target),
+  promoteRemoteNodeRuntimeCommand: (c) => promoteRemoteNodeRuntimeCommand(promoteArgs(c)),
   recheckAndPromoteRemoteNodeRuntimeCommand: (c) =>
-    recheckAndPromoteRemoteNodeRuntimeCommand(c.host, promoteArgs(c)),
-  installNodeRuntimeFromHostArchiveCommand: ({ host, nodePath, target }) =>
-    installNodeRuntimeFromHostArchiveCommand(host, {
-      runtimeDir: nodePath,
-      archive: `${baseDir}/node-runtimes/archive.tar.xz`,
-      target,
-      token
-    }),
-  remoteQuirkydBuildHashCommand: ({ host }) => remoteQuirkydBuildHashCommand(host, slotDir),
-  sweepStaleRuntimeStagesCommand: ({ host }) =>
-    sweepStaleRuntimeStagesCommand(`${baseDir}/node-runtimes`, host),
+    recheckAndPromoteRemoteNodeRuntimeCommand(promoteArgs(c)),
+  remoteQuirkydBuildHashCommand: () => remoteQuirkydBuildHashCommand(slotDir),
+  sweepStaleRuntimeStagesCommand: () => sweepStaleRuntimeStagesCommand(`${baseDir}/node-runtimes`),
   quirkydProfilePreflightCommand: ({ host }) =>
     quirkydProfilePreflightCommand(host, slotDir, token),
-  recordedNodeRuntimeProbeCommand: ({ host, nodePath }) =>
-    recordedNodeRuntimeProbeCommand(host, nodePath, token),
-  recordedRemoteNodeRuntimeProbeCommand: ({ host, nodePath, target }) =>
-    recordedRemoteNodeRuntimeProbeCommand(host, nodePath, target),
-  runtimeStoreInventoryCommand: ({ host }) => runtimeStoreInventoryCommand(host, home),
+  runtimeStoreInventoryCommand: () => runtimeStoreInventoryCommand(home),
   stopQuirkydCommand: ({ host, nodePath }) =>
     stopQuirkydCommand(host, slotDir, { waitSeconds: 30, nodePath }),
-  acquireInstallLockParentCommand: ({ host }) => acquireInstallLockParentCommand(host, baseDir),
+  acquireInstallLockParentCommand: () => acquireInstallLockParentCommand(baseDir),
   tryCreateInstallLockCommand: ({ host }) => tryCreateInstallLockCommand(host, installLock, owner),
-  probeInstallLockExistsCommand: ({ host }) => probeInstallLockExistsCommand(host, installLock),
-  lockAgeSecondsCommand: ({ host }) => lockAgeSecondsCommand(host, installLock),
-  orphanInstallLockCommand: ({ host }) => orphanInstallLockCommand(host, installLock),
+  probeInstallLockExistsCommand: () => probeInstallLockExistsCommand(installLock),
+  lockAgeSecondsCommand: () => lockAgeSecondsCommand(installLock),
+  orphanInstallLockCommand: () => orphanInstallLockCommand(installLock),
   tryStealInstallLockCommand: ({ host }) =>
     tryStealInstallLockCommand(host, installLock, 120, owner, {
       ...owner,
       quietSeconds: 60,
       mutationLock: `${baseDir}/quirkyd-state-mutation.lock`
     }),
-  quirkydLogTailCommand: ({ host }) => quirkydLogTailCommand(host, slotDir),
-  quirkydReadinessWaitCommand: ({ host }) => quirkydReadinessWaitCommand(host, slotDir, 120),
-  readQuirkydReadinessNowCommand: ({ host }) => readQuirkydReadinessNowCommand(host, slotDir),
+  quirkydLogTailCommand: () => quirkydLogTailCommand(slotDir),
+  quirkydReadinessWaitCommand: () => quirkydReadinessWaitCommand(slotDir, 120),
   quirkydPosixStdioBridgeCommand: () => quirkydPosixStdioBridgeCommand(65535),
   posixReleaseFenceCommand: () =>
     posixReleaseFenceCommand(
@@ -238,32 +207,28 @@ const BUILDERS: Readonly<Record<string, (c: HostCase) => string>> = {
       `${baseDir}/quirkyd-activation/journal.json`,
       `${baseDir}/quirkyd-activation`
     ),
-  posixReleaseOwnedLockCommand: ({ host }) =>
-    `${posixReleaseOwnedLockCommand(host, `${baseDir}/node-runtimes/.store-lock`, owner)} || true`,
+  posixReleaseOwnedLockCommand: () =>
+    `${posixReleaseOwnedLockCommand(`${baseDir}/node-runtimes/.store-lock`, owner)} || true`,
   executablePermissionsCommand: ({ host, target }) =>
     executablePermissionsCommand(host, slotDir, target),
-  readRemoteHomeCommand: ({ host }) => readRemoteHomeCommand(host),
-  removeRemoteFileCommand: ({ host }) => removeRemoteFileCommand(host, `${slotDir}/.quirkyd-pid`),
-  removeRemoteTreeCommand: ({ host }) => removeRemoteTreeCommand(host, slotDir),
-  moveRemoteTreeCommand: ({ host }) =>
-    moveRemoteTreeCommand(host, slotDir, `${slotDir}.trash-${token}`),
-  restoreRemoteTreeCommand: ({ host }) =>
-    restoreRemoteTreeCommand(host, `${slotDir}.trash-${token}`, slotDir),
-  writeRemoteEmptyFileCommand: ({ host }) =>
-    writeRemoteEmptyFileCommand(host, `${slotDir}/.complete`),
+  readRemoteHomeCommand: () => readRemoteHomeCommand(),
+  removeRemoteFileCommand: () => removeRemoteFileCommand(`${slotDir}/.quirkyd-pid`),
+  removeRemoteTreeCommand: () => removeRemoteTreeCommand(slotDir),
+  moveRemoteTreeCommand: () => moveRemoteTreeCommand(slotDir, `${slotDir}.trash-${token}`),
+  restoreRemoteTreeCommand: () => restoreRemoteTreeCommand(`${slotDir}.trash-${token}`, slotDir),
+  writeRemoteEmptyFileCommand: () => writeRemoteEmptyFileCommand(`${slotDir}/.complete`),
   probeRemoteInstallCompleteCommand: ({ host }) =>
-    probeRemoteInstallCompleteCommand(host, slotDir, [
+    probeRemoteInstallCompleteCommand(slotDir, [
       ...QUIRKYD_INSTALL_MODEL.requiredArtifacts(host),
       QUIRKYD_INSTALL_MODEL.installCompleteFilename
     ]),
-  listRemoteInstallBaseDirsCommand: ({ host }) =>
-    listRemoteInstallBaseDirsCommand(host, baseDir, QUIRKYD_INSTALL_MODEL),
-  probeFileExistsCommand: ({ host }) => probeFileExistsCommand(host, `${slotDir}/.complete`),
+  listRemoteInstallBaseDirsCommand: () =>
+    listRemoteInstallBaseDirsCommand(baseDir, QUIRKYD_INSTALL_MODEL),
+  probeFileExistsCommand: () => probeFileExistsCommand(`${slotDir}/.complete`),
   captureQuirkydLaunchSshSessionCommand: () => captureQuirkydLaunchSshSessionCommand(),
-  writeQuirkydLaunchSshSessionCommand: ({ host }) =>
-    writeQuirkydLaunchSshSessionCommand(host, userDataDir),
-  quirkydLaunchSshSessionProbeCommand: ({ host }) =>
-    quirkydLaunchSshSessionProbeCommand(host, slotDir, userDataDir),
+  writeQuirkydLaunchSshSessionCommand: () => writeQuirkydLaunchSshSessionCommand(userDataDir),
+  quirkydLaunchSshSessionProbeCommand: () =>
+    quirkydLaunchSshSessionProbeCommand(slotDir, userDataDir),
   initialQuirkydActivationAdmissionCommand: ({ host, nodePath }) =>
     initialQuirkydActivationAdmissionCommand(host, userDataDir, slotDir, nodePath),
   makeExecStdinWriteFileCommand: () =>
@@ -277,7 +242,6 @@ const BUILDERS: Readonly<Record<string, (c: HostCase) => string>> = {
 
 // Exported builders that never produce a POSIX host op, and why.
 const NOT_POSIX_HOST_OPS: Readonly<Record<string, string>> = {
-  powerShellCommand: 'builds the Windows PowerShell exec line',
   spawnProxyCommand: 'spawns a local ProxyCommand process',
   isSnapshotCaptureCommand: 'a predicate over a command, not a builder',
   execCommand: 'the exec entry point every measured op goes through',
@@ -302,9 +266,6 @@ function exportedCommandBuilders(): string[] {
         /\.test(-fixture)?\.ts$/.test(file) ||
         file.endsWith('.spec.ts')
       ) {
-        continue
-      }
-      if (/windows/i.test(file)) {
         continue
       }
       const source = readFileSync(join(root, file), 'utf8')

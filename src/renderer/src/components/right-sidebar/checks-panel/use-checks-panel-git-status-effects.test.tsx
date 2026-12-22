@@ -65,7 +65,6 @@ function Probe({
     linkedGitLabMR: null,
     linkedPR: null,
     fallbackGitHubPRNumber: null,
-    localExecutionScope: 'host',
     ownerTarget: { kind: 'local' },
     panelContextKey: contextKey,
     panelContextKeyRef,

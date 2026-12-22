@@ -13,7 +13,6 @@
 3 tests/e2e/chinese-ime-chat-input-repro.spec.ts
 1 tests/e2e/codex-account-switch-dismiss.spec.ts
 3 tests/e2e/codex-child-approval-activity-row.unit.test.ts
-1 tests/e2e/codex-ctrl-c-status.spec.ts
 2 tests/e2e/combined-diff-scroll-restore.spec.ts
 2 tests/e2e/completed-worker-retirement-resume.spec.ts
 4 tests/e2e/cross-version-wire/agent-session-handle-replacement-downgrade.unit.test.ts
@@ -25,7 +24,6 @@
 1 tests/e2e/editable-context-paste-ownership.spec.ts
 1 tests/e2e/file-explorer-linked-watch-refresh.spec.ts
 5 tests/e2e/fixtures/daemon-generation-legacy-close-client.ts
-2 tests/e2e/fixtures/daemon-generation-reconnect-client.ts
 1 tests/e2e/fixtures/daemon-lifecycle-entry.ts
 2 tests/e2e/github-cli-stall-repro.spec.ts
 1 tests/e2e/github-created-issue-start-prefill.spec.ts
@@ -64,7 +62,7 @@
 1 tests/e2e/restored-terminal-input-readiness.unit.test.ts
 5 tests/e2e/setup-guide-sidebar.spec.ts
 1 tests/e2e/source-control-create-pr-intent-switch.spec.ts
-2 tests/e2e/ssh-quirkyd-browser-capabilities.spec.ts
+1 tests/e2e/ssh-quirkyd-browser-capabilities.spec.ts
 1 tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts
 3 tests/e2e/structured-agent-session-read-owner.unit.test.ts
 1 tests/e2e/structured-attention-read-retirement.test-fixture.tsx
@@ -73,7 +71,6 @@
 1 tests/e2e/tab-rename-paste-ownership.spec.ts
 1 tests/e2e/tab-rename.spec.ts
 3 tests/e2e/tasks-page.spec.ts
-1 tests/e2e/terminal-codex-cursor-jitter-repro.spec.ts
 4 tests/e2e/terminal-codex-hidden-startup-background.spec.ts
 1 tests/e2e/terminal-codex-local-typing-latency.spec.ts
 2 tests/e2e/terminal-codex-skill-preview-artifact-repro.spec.ts
@@ -94,4 +91,3 @@
 1 tests/e2e/terminal-warm-reattach-split-live-output.spec.ts
 1 tests/e2e/workspace-space-git-status.spec.ts
 1 tests/tools/omp-child-history-rendered/fixture.tsx
-1 tests/tools/omp-remote-sidebar-rendered/fixture.tsx

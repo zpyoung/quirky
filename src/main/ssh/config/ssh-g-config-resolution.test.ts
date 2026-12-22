@@ -175,7 +175,7 @@ describe('siteConfigMayRestrictHostKeys', () => {
   it('follows a quoted Include path that contains a space', async () => {
     // OpenSSH honours the quoted form — 10.2p1 applies `Include "<dir>/sp ace/x.conf"`. Splitting on
     // whitespace before unquoting shredded it into two tokens that resolved to nothing, and two
-    // missing paths read as "no site policy". Likelier on Windows, where `C:\\Program Files` is
+    // missing paths read as "no site policy". Likely on macOS, where `Application Support` is
     // ordinary. The unquoted form still splits, which is also what OpenSSH does.
     const spaced = join(dir, 'my confs')
     await mkdir(spaced, { recursive: true })
@@ -210,17 +210,9 @@ describe('siteConfigMayRestrictHostKeys', () => {
     await expect(siteConfigMayRestrictHostKeys([file])).resolves.toBe(true)
   })
 
-  it('keeps backslashes that are path separators rather than escapes', async () => {
-    // The Windows trap: the site config lives at C:\\ProgramData\\ssh\\ssh_config, so treating every
-    // backslash as an escape would eat the separators of any Include beneath it, resolve to nothing,
-    // and reintroduce the fail-open on the platform this matters most for. Only a backslash before
-    // whitespace escapes.
-    //
-    // Discriminating on POSIX by giving the file a literal backslash in its NAME, which is legal
-    // here: preserved, the path resolves and the directive is found; swallowed, it resolves to
-    // `winlikesite.conf`, which does not exist — and a bare `.resolves.toBe(false)` could not tell
-    // those apart, since a missing path answers false either way.
-    const literal = join(dir, 'winlike\\site.conf')
+  it('answers doubt for a literal backslash in an Include path', async () => {
+    // Legal in a POSIX file name; swallowing it would resolve to a missing file and fail open.
+    const literal = join(dir, 'back\\slash.conf')
     await writeFile(literal, 'StrictHostKeyChecking yes\n', 'utf-8')
     const file = join(dir, 'ssh_config')
     await writeFile(file, `Include ${literal}\n`, 'utf-8')
@@ -316,7 +308,7 @@ describe('siteConfigMayRestrictHostKeys', () => {
 
 /**
  * The measured oracle. Every expectation below was produced by running a real `ssh` and reading what
- * it resolved to — OpenSSH 10.2p1 for the POSIX rows, Windows OpenSSH for the win32 ones — not by
+ * it resolved to (OpenSSH 10.2p1), not by
  * reading the source or reasoning from shell conventions.
  *
  * Pinned because the tokenizer's whole job is to agree with `ssh` about which file it would read: a
@@ -324,15 +316,12 @@ describe('siteConfigMayRestrictHostKeys', () => {
  * read as "there is no site policy". Every fix in this area has been one of these.
  */
 describe('splitIncludeArguments against a measured ssh', () => {
-  const posix = (pattern: string) => splitIncludeArguments(pattern, false)
-  const windows = (pattern: string) => splitIncludeArguments(pattern, true)
+  const posix = (pattern: string) => splitIncludeArguments(pattern)
 
-  it('holds a spaced path together in all three spellings both platforms honour', () => {
-    for (const split of [posix, windows]) {
-      expect(split('"/etc/ssh/sp ace/x.conf"')).toEqual(['/etc/ssh/sp ace/x.conf'])
-      expect(split("'/etc/ssh/sp ace/x.conf'")).toEqual(['/etc/ssh/sp ace/x.conf'])
-      expect(split('/etc/ssh/sp\\ ace/x.conf')).toEqual(['/etc/ssh/sp ace/x.conf'])
-    }
+  it('holds a spaced path together in all three spellings ssh honours', () => {
+    expect(posix('"/etc/ssh/sp ace/x.conf"')).toEqual(['/etc/ssh/sp ace/x.conf'])
+    expect(posix("'/etc/ssh/sp ace/x.conf'")).toEqual(['/etc/ssh/sp ace/x.conf'])
+    expect(posix('/etc/ssh/sp\\ ace/x.conf')).toEqual(['/etc/ssh/sp ace/x.conf'])
   })
 
   it('consumes an escaped space INSIDE either quote, as ssh does', () => {
@@ -352,7 +341,7 @@ describe('splitIncludeArguments against a measured ssh', () => {
     expect(posix('/etc/a.conf /etc/b.conf')).toEqual(['/etc/a.conf', '/etc/b.conf'])
   })
 
-  it('answers doubt on POSIX for a backslash before an ordinary character', () => {
+  it('answers doubt for a backslash before an ordinary character', () => {
     // Measured: ssh resolves `conf\.d` as `conf.d`, and four backslashes are needed to survive as
     // one — argv_split and glob() each eat a level. Preserving it means looking for a path with a
     // literal backslash, missing, and reading "no site policy", which is the fail-open. We answer
@@ -361,27 +350,15 @@ describe('splitIncludeArguments against a measured ssh', () => {
     expect(posix('/etc/ssh/a\\\\b/x.conf')).toBeNull()
   })
 
-  it('keeps backslashes as separators on Windows', () => {
-    // Measured on Windows OpenSSH: `Include C:\\Users\\...\\x.conf` resolves. Answering doubt here
-    // would reinstate the lockout, since every absolute Windows Include contains backslashes.
-    expect(windows('C:\\Users\\neil\\conf\\x.conf')).toEqual(['C:\\Users\\neil\\conf\\x.conf'])
-    // Measured too: an escaped space still escapes, even amid separators.
-    expect(windows('C:\\Users\\neil\\sp\\ ace\\x.conf')).toEqual([
-      'C:\\Users\\neil\\sp ace\\x.conf'
-    ])
-  })
-
   it('answers doubt when a quote never closes, which ssh rejects outright', () => {
     expect(posix('"/etc/ssh/x.conf')).toBeNull()
-    expect(windows('"C:\\x.conf')).toBeNull()
   })
 
-  it('returns an ordinary path unchanged, on both platforms', () => {
+  it('returns an ordinary path unchanged', () => {
     // The invariant every fix in this area has had to preserve: no whitespace, quote or backslash
     // means one token, byte-for-byte.
     for (const path of ['/etc/ssh/ssh_config.d/10-site.conf', 'relative/x.conf', 'x']) {
       expect(posix(path)).toEqual([path])
-      expect(windows(path)).toEqual([path])
     }
   })
 })

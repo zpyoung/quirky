@@ -29,7 +29,7 @@ export async function setPRFileViewed(args: {
     }
   }`
   // Why: viewed toggles fire once per file while reading a diff — the highest-volume GraphQL caller here.
-  const guard = repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions)
+  const guard = repositoryRateLimitGuard(ownerRepo, 'graphql')
   if (guard.blocked) {
     console.warn(
       `${mutation} skipped: GitHub GraphQL rate limit nearly exhausted (${guard.remaining}/${guard.limit})`
@@ -38,7 +38,7 @@ export async function setPRFileViewed(args: {
   }
   await acquire()
   try {
-    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
     await ghExecFileAsync(
       [
         'api',

@@ -27,15 +27,13 @@ function createFixture() {
     ...mockPtyProcess(4242),
     destroy: vi.fn(),
     pause: vi.fn(),
-    resume: vi.fn(),
-    clear: vi.fn()
+    resume: vi.fn()
   }
   const handle = createDaemonPtySubprocessHandle({
     process: proc as unknown as pty.IPty,
     shellPath: 'bash',
     spawnCwd: process.cwd(),
     env: {},
-    startupCommandDeliveredInShellArgs: false,
     reportsChildExitStatus: true,
     sessionId: 'io-failure',
     startupAgentRecognition: null
@@ -56,7 +54,7 @@ function failIo(fixture: ReturnType<typeof createFixture>, operation: 'write' | 
 
 afterEach(() => vi.restoreAllMocks())
 
-describe.each(['darwin', 'linux', 'win32'] as const)('%s native-handle contract', (platform) => {
+describe.each(['darwin', 'linux'] as const)('%s native-handle contract', (platform) => {
   const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!
   beforeEach(() => Object.defineProperty(process, 'platform', { value: platform }))
   afterEach(() => Object.defineProperty(process, 'platform', platformDescriptor))
@@ -75,9 +73,8 @@ describe.each(['darwin', 'linux', 'win32'] as const)('%s native-handle contract'
       expect(fixture.proc.resume).toHaveBeenCalledOnce()
       fixture.handle.write('more input')
       fixture.handle.resize(120, 40)
-      fixture.handle.clear?.()
       expect(fixture.proc[operation]).toHaveBeenCalledOnce()
-      for (const suppressed of ['write', 'resize', 'clear'] as const) {
+      for (const suppressed of ['write', 'resize'] as const) {
         if (suppressed !== operation) {
           expect(fixture.proc[suppressed]).not.toHaveBeenCalled()
         }
@@ -131,7 +128,7 @@ describe.each(['darwin', 'linux', 'win32'] as const)('%s native-handle contract'
 
       fixture.handle.kill()
       expect(originalKill).toHaveBeenCalledOnce()
-      // A fresh handle exercises force-kill without Windows double-close semantics.
+      // A fresh handle exercises force-kill.
       const forced = createFixture()
       failIo(forced, operation)
       forced.handle.forceKill()
@@ -212,10 +209,9 @@ describe.each(['darwin', 'linux', 'win32'] as const)('%s native-handle contract'
       }
       const handle = createDaemonPtySubprocessHandle({
         process: proc as unknown as pty.IPty,
-        shellPath: 'pwsh.exe',
+        shellPath: 'pwsh',
         spawnCwd: process.cwd(),
         env: {},
-        startupCommandDeliveredInShellArgs: false,
         reportsChildExitStatus: true,
         sessionId: 'io-failure',
         startupAgentRecognition: null

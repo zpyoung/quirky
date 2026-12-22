@@ -1,5 +1,4 @@
 import type { MemorySnapshot } from '../../../../shared/process-stats-types'
-import { getBrowserPlatform } from './web-storage'
 
 export function createEmptyMemorySnapshot(): MemorySnapshot {
   const emptyUsage = { cpu: 0, memory: 0 }
@@ -16,7 +15,7 @@ export function createEmptyMemorySnapshot(): MemorySnapshot {
       cpuCoreCount: navigator.hardwareConcurrency || 1,
       loadAverage1m: 0
     },
-    processMemoryMetric: getBrowserPlatform() === 'win32' ? 'working-set' : 'rss',
+    processMemoryMetric: 'rss',
     totalCpu: 0,
     totalMemory: 0,
     collectedAt: Date.now()

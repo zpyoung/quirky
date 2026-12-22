@@ -7,8 +7,6 @@ import {
   chatAgentsShareConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS
 } from '../../shared/structured-agent-cli-conversation-adoption'
-import { isWslUncPath } from '../../shared/wsl-paths'
-import { needsWslHostResolution } from './host-readable-transcript-path'
 import { parseSshTranscriptPath } from './ssh-transcript-path'
 
 export type StructuredAgentCliSourceEvidence =
@@ -86,10 +84,7 @@ export function structuredAgentCliSourcePath(input: {
     )
   }
   const path = row.providerSession?.transcriptPath?.trim()
-  if (
-    path &&
-    (isWslUncPath(path) || needsWslHostResolution(path) || parseSshTranscriptPath(path))
-  ) {
+  if (path && parseSshTranscriptPath(path)) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'hostUnsupported'
     })

@@ -27,13 +27,6 @@ describe('selectDeletionRoots', () => {
     selected.forEach((entry, index) => expect(entry).toBe(nodes[index]))
   })
 
-  it('preserves WSL case-sensitive paths while accepting UNC aliases', () => {
-    const parent = node('//wsl.localhost/Ubuntu/Repo', true)
-    const child = node('//wsl$/ubuntu/Repo/file')
-    const outside = node('//wsl$/ubuntu/repo/file')
-    expect(selectDeletionRoots([parent, child, outside])).toEqual([parent, outside])
-  })
-
   it('keeps unrelated files and directories', () => {
     const nodes = [node('/repo/a.ts'), node('/repo/b.ts'), node('/repo/docs', true)]
     expect(selectDeletionRoots(nodes)).toEqual(nodes)
@@ -102,14 +95,10 @@ describe('selectDeletionRoots', () => {
     expect(selectDeletionRoots([file, dir])).toEqual([dir])
   })
 
-  it.each([
-    ['/repo/docs/', '/repo/docs/guide.md', '/repo/docs-other/guide.md'],
-    ['C:\\Repo\\Docs\\', 'c:/repo/docs/guide.md', 'C:/Repo/Docs-other/guide.md'],
-    ['\\\\Server\\Share\\Docs', '//server/share/docs/guide.md', '//server/other/docs/guide.md']
-  ])('retains path boundaries for %s', (parentPath, childPath, outsidePath) => {
-    const parent = node(parentPath, true)
-    const child = node(childPath)
-    const outside = node(outsidePath)
+  it('retains path boundaries for a directory spelled with a trailing slash', () => {
+    const parent = node('/repo/docs/', true)
+    const child = node('/repo/docs/guide.md')
+    const outside = node('/repo/docs-other/guide.md')
     expect(selectDeletionRoots([outside, child, parent])).toEqual([outside, parent])
   })
 

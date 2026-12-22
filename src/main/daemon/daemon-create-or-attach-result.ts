@@ -11,8 +11,7 @@ export type DaemonCreateOrAttachResult = {
   historySeeded?: boolean
   historySeedShellPosition?: string
   launchAgent?: TuiAgent
-  /** Undefined only when talking to a daemon predating WSL session context. */
-  wslDistro?: string | null
+
   agentSessionEnsure?: AgentSessionClaimedSpawnResult
   incarnationId?: PtyIncarnationId
   /**
@@ -29,21 +28,16 @@ export function getDaemonSessionResultMetadata(session: {
   launchAgent: TuiAgent | null
   historySeeded: boolean | undefined
   historySeedShellPosition?: string | undefined
-  wslDistro: string | null
 }): {
   launchAgent?: TuiAgent
   historySeeded?: boolean
   historySeedShellPosition?: string
-  wslDistro: string | null
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
     ...(session.historySeeded !== undefined ? { historySeeded: session.historySeeded } : {}),
     ...(session.historySeedShellPosition
       ? { historySeedShellPosition: session.historySeedShellPosition }
-      : {}),
-    // Why: null authoritatively identifies a native session; omission is
-    // reserved for older daemons that predate this wire field.
-    wslDistro: session.wslDistro
+      : {})
   }
 }

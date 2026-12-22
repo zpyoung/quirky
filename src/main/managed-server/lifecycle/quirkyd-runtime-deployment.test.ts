@@ -106,7 +106,6 @@ function readiness(endpoint = 'ws://127.0.0.1:6768') {
     runtimeId: 'runtime-1',
     boundEndpoint: endpoint,
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: {
       available: true,
       url: encodePairingOffer({

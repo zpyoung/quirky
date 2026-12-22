@@ -12,7 +12,6 @@ import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport
 } from './terminal-drop-target'
-import type { TerminalTargetShell } from './terminal-drop-shell'
 import { TERMINAL_PASTE_OPERATION_TIMEOUT_MS } from './terminal-paste-limits'
 import { runTerminalPasteOperationWithTimeout } from './terminal-paste-operation-timeout'
 import { writeTerminalPastePtyInput } from './terminal-pty-paste-writer'
@@ -30,14 +29,12 @@ export async function writeTerminalDropPathsToCapturedTarget({
   manager,
   paneTransports,
   paths,
-  targetShell,
   operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS
 }: {
   dropTarget: CapturedTerminalDropTarget
   manager: PaneManager
   paneTransports: Map<number, PtyTransport>
   paths: readonly string[]
-  targetShell: TerminalTargetShell
   operationTimeoutMs?: number
 }): Promise<TerminalDropPathWriteResult> {
   let sentAnyPath = false
@@ -67,15 +64,11 @@ export async function writeTerminalDropPathsToCapturedTarget({
     // stray space between them would land in the TUI input. Keep it when
     // either side is escaped: a shell ignores paste boundaries, so
     // `/a\ \(1\).png/b\ \(2\).png` would otherwise become one argument.
-    const imagePasteText = isImageDropPath(path)
-      ? formatImageDropPasteText(path, targetShell)
-      : null
+    const imagePasteText = isImageDropPath(path) ? formatImageDropPasteText(path) : null
     const pathIsRawPasteImage = imagePasteText === path
     const nextPath = paths[index + 1]
     const nextPathIsRawPasteImage =
-      nextPath !== undefined &&
-      isImageDropPath(nextPath) &&
-      canPasteImageDropPathRaw(nextPath, targetShell)
+      nextPath !== undefined && isImageDropPath(nextPath) && canPasteImageDropPathRaw(nextPath)
     const needsSeparatorAfterImage =
       nextPath !== undefined && !(pathIsRawPasteImage && nextPathIsRawPasteImage)
     const payload =
@@ -84,7 +77,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
             wrapTerminalBracketedPasteText(imagePasteText),
             needsSeparatorAfterImage
           )
-        : `${shellEscapePath(path, targetShell)} `
+        : `${shellEscapePath(path)} `
     const writeResult = await runTerminalPasteOperationWithTimeout(
       (signal) => writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal),
       operationTimeoutMs

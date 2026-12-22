@@ -22,7 +22,6 @@ function createUnmarkedPane(args: { visible: boolean }) {
   let coordinator: ReturnType<typeof createAgentCompletionCoordinator> | null = null
   const tracker = createPaneForegroundAgentTracker({
     getPtyId: () => 'pty-1',
-    isTrackablePtyId: () => true,
     readForegroundProcess,
     confirmForegroundProcess,
     publish: (next) => {

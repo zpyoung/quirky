@@ -93,7 +93,7 @@ describe('file explorer inline input with an IME', () => {
     expect(onSubmit).not.toHaveBeenCalled()
     await flushFrame()
 
-    // Windows/Linux order: the unmarked redispatch arrives before keyup.
+    // Linux order: the unmarked redispatch arrives before keyup.
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 })
     fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 })
     fireEvent.keyUp(input, { key: 'Enter', keyCode: 13 })

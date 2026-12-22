@@ -9,7 +9,7 @@ import { SessionInputClosedError } from './daemon-errors'
 import { createDaemonPtySubprocessHandle } from './pty-subprocess/subprocess-handle'
 import { TerminalHost } from './terminal-host'
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
+const describePosix = describe
 const SESSION_ID = 'input-closed-delivery'
 
 // #33021: a live child whose PTY master stopped taking input must not report delivered writes.
@@ -45,7 +45,6 @@ describePosix('input to a live child whose PTY master stopped taking input', () 
       shellPath: '/bin/sh',
       spawnCwd: root,
       env: {},
-      startupCommandDeliveredInShellArgs: false,
       reportsChildExitStatus: true,
       sessionId: SESSION_ID,
       startupAgentRecognition: null

@@ -16,13 +16,7 @@ describe('isRenderableImageUri', () => {
   })
 
   it('rejects bare host paths (not loadable on the device) and empty values', () => {
-    for (const uri of [
-      '/tmp/quirky-attach.png',
-      'C:\\tmp\\a.png',
-      'quirky-attach.png',
-      '',
-      undefined
-    ]) {
+    for (const uri of ['/tmp/quirky-attach.png', 'quirky-attach.png', '', undefined]) {
       expect(isRenderableImageUri(uri)).toBe(false)
     }
   })

@@ -1,19 +1,15 @@
 import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import { listWorktreesStrict } from '../git/worktree'
-import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 
 export type RuntimeWorktreeScanResult =
   | { ok: true; worktrees: GitWorktreeInfo[] }
   | { ok: false; worktrees: GitWorktreeInfo[]; error?: unknown }
 
 export async function scanLocalRepoWorktreesForResolution(
-  repoPath: string,
-  options: LocalProjectWorktreeGitOptions
+  repoPath: string
 ): Promise<RuntimeWorktreeScanResult> {
   try {
-    const worktrees = options.wslDistro
-      ? await listWorktreesStrict(repoPath, options)
-      : await listWorktreesStrict(repoPath)
+    const worktrees = await listWorktreesStrict(repoPath)
     return { ok: true, worktrees }
   } catch (error) {
     return { ok: false, worktrees: [], error }

@@ -112,9 +112,7 @@ function persistKeyPair(keyFile: string, keyPair: nacl.BoxKeyPair): void {
       flag: 'wx',
       mode: 0o600
     })
-    if (process.platform !== 'win32') {
-      chmodSync(temporaryFile, 0o600)
-    }
+    chmodSync(temporaryFile, 0o600)
     renameKeyFile(temporaryFile, keyFile)
   } finally {
     try {

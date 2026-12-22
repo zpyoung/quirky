@@ -7,7 +7,6 @@ import {
   type DirEntry
 } from './remote-file-browser-helpers'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../shared/filesystem-entry-types'
 
 export type PreviewState = {
   resolvedPath: string
@@ -20,7 +19,6 @@ export type PreviewState = {
 export type ResolvePathInputArgs = {
   raw: string
   resolvedPath: string
-  pathFlavor: FilesystemPathFlavor
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
   previewGenRef: RefObject<number>
@@ -32,14 +30,13 @@ export type ResolvePathInputArgs = {
 export async function resolvePathInput({
   raw,
   resolvedPath,
-  pathFlavor,
   fetchListing,
   homePathRef,
   previewGenRef,
   lastCommittedPrefixRef,
   setPreview
 }: ResolvePathInputArgs): Promise<void> {
-  const parsed = parsePathInput(raw, pathFlavor)
+  const parsed = parsePathInput(raw)
   if (parsed.mode !== 'path') {
     return
   }
@@ -60,8 +57,6 @@ export async function resolvePathInput({
   let basePath: string
   if (parsed.base === 'root') {
     basePath = '/'
-  } else if (parsed.base === 'drive') {
-    basePath = parsed.driveRoot ?? '/'
   } else if (parsed.base === 'home') {
     if (!homePathRef.current) {
       setPreview({
@@ -124,11 +119,11 @@ export async function resolvePathInput({
       }
       if (outcome.type === 'stay') {
         if (segment === '..') {
-          currentPath = parentPath(currentPath, listing.pathFlavor)
+          currentPath = parentPath(currentPath)
         }
         continue
       }
-      currentPath = joinPath(currentPath, outcome.name, listing.pathFlavor)
+      currentPath = joinPath(currentPath, outcome.name)
     }
 
     const finalListing = await fetchListing(currentPath)

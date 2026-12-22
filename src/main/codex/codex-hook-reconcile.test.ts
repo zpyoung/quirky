@@ -69,7 +69,7 @@ import {
 import { _internals as lookupInternals } from './codex-hook-hash-lookup'
 import { readRealHomeHooksFileProblem } from './codex-real-home-hooks-json'
 import { readCurrentCodexHookStatus } from './codex-hook-status'
-import { writeCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger'
+import { seedCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger.test-fixture'
 import { getCodexHookTrustSignature } from './codex-hook-identity'
 import {
   buildCodexManagedHook,
@@ -111,12 +111,7 @@ function writeHooks(hooks: Hooks): void {
 function olderBuildStop(): Hooks[string][number] {
   const script = join(home, '.quirky', 'agent-hooks', 'codex-hook.sh')
   return {
-    hooks: [
-      buildCodexManagedHook(
-        process.platform === 'win32' ? script : wrapPosixHookCommand(script),
-        'Stop'
-      )
-    ]
+    hooks: [buildCodexManagedHook(wrapPosixHookCommand(script), 'Stop')]
   }
 }
 
@@ -559,15 +554,12 @@ describe('a ~/.codex/hooks.json Quirky cannot add to', () => {
     expect(readRealHomeHooksFileProblem()).toBeNull()
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'is not the case for an unreadable hooks.json',
-    () => {
-      writeHooks({})
-      chmodSync(hooksPath(), 0o000)
+  it.skipIf(process.getuid?.() === 0)('is not the case for an unreadable hooks.json', () => {
+    writeHooks({})
+    chmodSync(hooksPath(), 0o000)
 
-      expect(readRealHomeHooksFileProblem()).toBeNull()
-    }
-  )
+    expect(readRealHomeHooksFileProblem()).toBeNull()
+  })
 
   it('is not the case after a write Quirky could not make', async () => {
     writeHooks({})
@@ -638,8 +630,7 @@ describe('an app start whose lookup has not answered within its wait', () => {
     }
     writeHooks({ Stop: [{ hooks: [buildCodexManagedHook(command(), 'Stop')] }] })
     upsertHookTrustEntries(tomlPath(), [{ ...stop, trustedHash: 'sha256:main-granted' }])
-    writeCodexTrustGrantLedgerHome(codexHome(), {
-      binary: null,
+    seedCodexTrustGrantLedgerHome(codexHome(), {
       entries: {
         [computeTrustKey(stop)]: {
           signature: getCodexHookTrustSignature(stop),

@@ -42,7 +42,7 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.detectAgents',
     permission: 'workspace',
     params: PreflightAgentDetection,
-    // Why the host resolves: only it knows the workspace's project runtime, including WSL.
+    // Why the host resolves: only it knows the workspace's execution host.
     handler: async (params, { runtime }) =>
       detectAgentsOnHost(
         await runtime.resolveAgentDetectionHost(params.worktreeId),

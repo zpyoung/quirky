@@ -298,14 +298,12 @@ async function heldAt(point: Point) {
 
 const child = () => host.collaboratorsForTests().sessions.get(SESSION)?.child ?? null
 const PRE_PUBLISH: readonly Point[] = ['probe', 'reprobe', 'resolver', 'spawn', 'drain']
-// The owner probe's signal and re-probe are POSIX-only: Windows never signals a saved pid.
-const POSIX = process.platform !== 'win32'
 
 describe('a send while the agent start is held', () => {
   it.each<{ point: Point; acceptedWhileHeld?: false }>([
     { point: 'closing' },
     { point: 'probe' },
-    ...(POSIX ? [{ point: 'reprobe' as const }] : []),
+    { point: 'reprobe' as const },
     { point: 'resolver' },
     { point: 'spawn' },
     { point: 'drain' },
@@ -337,7 +335,7 @@ describe('a Stop while the agent start is held', () => {
   it.each<Point>([
     // The first await after the start registers: nothing is probed, resolved or spawned yet.
     'probe',
-    ...(POSIX ? ['reprobe' as const] : []),
+    'reprobe' as const,
     'resolver',
     'spawn',
     'drain',

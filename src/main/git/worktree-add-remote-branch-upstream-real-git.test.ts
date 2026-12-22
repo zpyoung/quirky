@@ -113,8 +113,7 @@ it('tracks the remote branch when a prepared checkout finalizes the create', asy
     repoPath: repo,
     workspaceRoot: root,
     baseBranch: 'origin/alex/fix',
-    canonicalBase: 'refs/remotes/origin/alex/fix',
-    options: {}
+    canonicalBase: 'refs/remotes/origin/alex/fix'
   })
   const [prepared] = listPreparations()
   expect(prepared).toBeDefined()

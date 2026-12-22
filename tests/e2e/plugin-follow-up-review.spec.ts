@@ -12,7 +12,7 @@ import {
   structuredAgentSessionSendBody
 } from '../../src/shared/structured-agent-session-send-mutation'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 import { expect } from './helpers/quirky-app'
 import { buildPilot, pilotVersion, pilotEnv } from './helpers/run-history-pilot'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
@@ -73,7 +73,6 @@ test('resumes an agent review after hot reload and accepts a single owner decisi
   claudeStub,
   registerPostElectronShutdownCleanup
 }) => {
-  test.skip(!SUPPORTED, 'The provider fixture is POSIX only')
   test.setTimeout(150000)
   registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
   const workspaceId = `${pilotEnv.QUIRKY_PLUGIN_PROJECT_ID}::${repo}`

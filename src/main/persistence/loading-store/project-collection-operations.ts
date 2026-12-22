@@ -8,8 +8,7 @@ import type {
   ProjectHostSetupDeleteArgs,
   ProjectHostSetupDeleteResult,
   ProjectHostSetupUpdateArgs,
-  ProjectHostSetupUpdateResult,
-  ProjectUpdateArgs
+  ProjectHostSetupUpdateResult
 } from '../../../shared/project-types'
 import type { Repo } from '../../../shared/repo-types'
 import type { RepoHostTarget } from '../../../shared/repo-host-identity'
@@ -73,8 +72,8 @@ export class ProjectCollectionOperations {
     return getProjectHostOperations(this).getProjects()
   }
 
-  updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
-    return getProjectHostOperations(this).updateProject(id, updates)
+  updateProject(id: string): Project | null {
+    return getProjectHostOperations(this).updateProject(id)
   }
 
   getProjectHostSetups(): ProjectHostSetup[] {

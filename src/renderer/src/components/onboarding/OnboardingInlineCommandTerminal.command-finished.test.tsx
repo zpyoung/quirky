@@ -11,7 +11,7 @@ import {
 import { PASTE_TERMINAL_TEXT_EVENT, type PasteTerminalTextDetail } from '@/constants/terminal'
 
 const mocks = vi.hoisted(() => ({
-  createTab: vi.fn(() => ({ id: 'tab-1', shellOverride: 'wsl.exe' })),
+  createTab: vi.fn(() => ({ id: 'tab-1' })),
   closeTab: vi.fn(),
   setActiveTabForWorktree: vi.fn(),
   setTabCustomTitle: vi.fn()
@@ -78,17 +78,27 @@ describe('OnboardingInlineCommandTerminal command-finished forwarding', () => {
     vi.useRealTimers()
   })
 
-  it('prepares auto-paste again when the resolved tab shell changes', async () => {
+  it('pastes the command once per tab, and again when the command changes', async () => {
     vi.useFakeTimers()
-    mocks.createTab
-      .mockReturnValueOnce({ id: 'tab-1', shellOverride: 'wsl.exe' })
-      .mockReturnValueOnce({ id: 'tab-2', shellOverride: 'powershell.exe' })
-    const prepareCommandForShell = vi.fn(
-      (command: string, shellOverride: string | undefined) => `${shellOverride}:${command}`
-    )
+    mocks.createTab.mockReturnValue({ id: 'tab-1' })
     const pasted: PasteTerminalTextDetail[] = []
     const handlePaste = (event: Event): void => {
       pasted.push((event as CustomEvent<PasteTerminalTextDetail>).detail)
+    }
+    const render = async (command: string): Promise<void> => {
+      await act(async () => {
+        root?.render(
+          <OnboardingInlineCommandTerminal
+            command={command}
+            title="Skill setup"
+            ariaLabel="Skill setup terminal"
+          />
+        )
+      })
+      await act(async () => {})
+      await act(async () => {
+        vi.advanceTimersByTime(250)
+      })
     }
     window.addEventListener(PASTE_TERMINAL_TEXT_EVENT, handlePaste)
     container = document.createElement('div')
@@ -96,57 +106,13 @@ describe('OnboardingInlineCommandTerminal command-finished forwarding', () => {
     root = createRoot(container)
 
     try {
-      await act(async () => {
-        root?.render(
-          <OnboardingInlineCommandTerminal
-            command="npx skills add orchestration"
-            prepareCommandForShell={prepareCommandForShell}
-            shellOverride="powershell.exe"
-            title="Skill setup"
-            ariaLabel="Skill setup terminal"
-          />
-        )
-      })
-      await act(async () => {})
-      await act(async () => {
-        vi.advanceTimersByTime(250)
-      })
-      await act(async () => {
-        root?.render(
-          <OnboardingInlineCommandTerminal
-            command="npx skills add orchestration"
-            forceHostRuntime
-            prepareCommandForShell={prepareCommandForShell}
-            shellOverride="powershell.exe"
-            title="Skill setup"
-            ariaLabel="Skill setup terminal"
-          />
-        )
-      })
-      await act(async () => {})
-      await act(async () => {
-        vi.advanceTimersByTime(250)
-      })
+      await render('npx skills add orchestration')
+      await render('npx skills add orchestration')
+      expect(pasted).toEqual([{ tabId: 'tab-1', text: 'npx skills add orchestration' }])
 
-      expect(prepareCommandForShell).toHaveBeenCalledWith('npx skills add orchestration', 'wsl.exe')
-      expect(prepareCommandForShell).toHaveBeenCalledWith(
-        'npx skills add orchestration',
-        'powershell.exe'
-      )
-      expect(mocks.createTab).toHaveBeenCalledWith(
-        'ephemeral-setup-terminal:onboarding-inline-terminal',
-        undefined,
-        'powershell.exe',
-        expect.objectContaining({ forceHostRuntime: true })
-      )
-      expect(pasted).toContainEqual({
-        tabId: 'tab-1',
-        text: 'wsl.exe:npx skills add orchestration'
-      })
-      expect(pasted).toContainEqual({
-        tabId: 'tab-2',
-        text: 'powershell.exe:npx skills add orchestration'
-      })
+      await render('npx skills add linear')
+      expect(pasted).toHaveLength(2)
+      expect(pasted[1]).toEqual({ tabId: 'tab-1', text: 'npx skills add linear' })
     } finally {
       window.removeEventListener(PASTE_TERMINAL_TEXT_EVENT, handlePaste)
     }

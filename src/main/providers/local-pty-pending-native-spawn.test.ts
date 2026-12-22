@@ -22,6 +22,7 @@ vi.mock('./local-pty-launch-plan', () => ({
     shellPath: '/bin/sh',
     shellArgs: [],
     effectiveCwd: '/tmp',
+    validationCwd: '/tmp',
     cwd: '/tmp'
   })
 }))

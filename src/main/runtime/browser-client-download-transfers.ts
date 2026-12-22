@@ -60,7 +60,6 @@ export type BrowserClientDownloadChunk = {
   contentBase64: string
   offset: number
   final: boolean
-  platform: NodeJS.Platform
 }
 
 // Why: transfer ids are per-download UUIDs, so a settled id is never legitimately reused; keeping a
@@ -200,7 +199,7 @@ export class BrowserClientDownloadTransferStore {
       return null
     }
     try {
-      return await this.commit(session, expectation, input.filename, input.platform)
+      return await this.commit(session, expectation, input.filename)
     } catch (error) {
       await this.release(session)
       throw error
@@ -219,7 +218,6 @@ export class BrowserClientDownloadTransferStore {
     pageHostGeneration: number
     workspaceId: string
     filename: string
-    platform: NodeJS.Platform
   }): TransferSession {
     const key = sessionKey(input.browserPageId, input.transferId)
     const existing = this.sessions.get(key)
@@ -259,10 +257,9 @@ export class BrowserClientDownloadTransferStore {
   private async commit(
     session: TransferSession,
     expectation: RuntimeFileMutationExpectation,
-    filename: string,
-    platform: NodeJS.Platform
+    filename: string
   ): Promise<BrowserClientDownloadCommit> {
-    const safeFilename = normalizeBrowserDownloadFilename(filename, platform)
+    const safeFilename = normalizeBrowserDownloadFilename(filename)
     for (let attempt = 0; attempt < MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS; attempt += 1) {
       const candidate = buildBrowserDownloadCollisionCandidate(safeFilename, attempt)
       const finalRelativePath = `${BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY}/${candidate}`

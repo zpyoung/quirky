@@ -33,7 +33,7 @@ export const EVICTION_MARGIN_MS = 1_000
  *  clean up — so this covers the sink drain plus the longest supervised provider close, well below
  *  the global quit deadline so later phases still run. A close's tree-kill fallback is outside it:
  *  once main exits the supervisor stops its group itself, and next launch's recovery settles the
- *  lease. Windows closes have no supervisor and wait less. */
+ *  lease. An unsupervised close waits less. */
 export const CHILD_EVICTION_TIMEOUT_MS =
   SNAPSHOT_DRAIN_TIMEOUT_MS +
   Math.max(SUPERVISED_GRACEFUL_EXIT_MS, PROVIDER_SUPERVISOR_MAX_STOP_MS) +

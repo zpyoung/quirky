@@ -19,7 +19,6 @@ import {
 } from './helpers/quirkyd-managed-workspace'
 
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
 
 const DEVICES = '/root/.quirky/quirky-devices.json'
 const KEYPAIR = '/root/.quirky/quirky-e2ee-keypair.json'

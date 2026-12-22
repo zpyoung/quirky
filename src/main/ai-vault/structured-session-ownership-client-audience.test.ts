@@ -139,14 +139,11 @@ describe('Session History rows a paired client cannot open as a chat', () => {
 describe('resume commands Quirky builds for an owned row', () => {
   const shells: { platform: NodeJS.Platform; shell: AgentStartupShell }[] = [
     { platform: 'darwin', shell: 'posix' },
-    { platform: 'win32', shell: 'powershell' },
-    { platform: 'win32', shell: 'cmd' }
+    { platform: 'linux', shell: 'posix' }
   ]
   // A user's command override is the launch command's program, verbatim.
   const overrides = (binary: string): Record<AgentStartupShell, (string | undefined)[]> => ({
-    posix: [undefined, `FOO=1 /opt/bin/${binary}`, `env -i FOO=1 /opt/bin/${binary}`],
-    powershell: [undefined, `& 'C:\\Program Files\\${binary}\\${binary}.exe'`],
-    cmd: [undefined, `"C:\\Program Files\\${binary}\\${binary}.exe"`]
+    posix: [undefined, `FOO=1 /opt/bin/${binary}`, `env -i FOO=1 /opt/bin/${binary}`]
   })
 
   function builtCommands(conversation: OwnedConversation, fork = false): string[] {
@@ -162,7 +159,6 @@ describe('resume commands Quirky builds for an owned row', () => {
             sessionId: conversation.sessionId,
             cwd: '/Users/me/repo',
             platform,
-            shell,
             resumeFilePath: conversation.filePath
           })
       const tabs = overrides(agent)[shell].map((override) => {
@@ -183,8 +179,7 @@ describe('resume commands Quirky builds for an owned row', () => {
           ? buildAiVaultResumeShellCommand({
               resumeCommand: plan.launchCommand,
               cwd: '/Users/me/repo',
-              platform,
-              shell
+              platform
             })
           : null
       })
@@ -211,7 +206,7 @@ describe('resume commands Quirky builds for an owned row', () => {
   it.each(everyAgent)('refuses each one for the $rowAgent row', async (conversation) => {
     installOwnership({ handle: conversation.handle })
     const commands = builtCommands(conversation)
-    expect(commands.length).toBe(10)
+    expect(commands.length).toBe(8)
     for (const command of commands) {
       await expect(
         assertLegacyAiVaultResumeCommandAllowed(command, async () => undefined),
@@ -229,7 +224,7 @@ describe('resume commands Quirky builds for an owned row', () => {
   )('allows each copy it opens for the $rowAgent row', async (conversation) => {
     installOwnership({ handle: conversation.handle })
     const commands = builtCommands(conversation, true)
-    expect(commands.length).toBe(7)
+    expect(commands.length).toBe(6)
     for (const command of commands) {
       await expect(
         assertLegacyAiVaultResumeCommandAllowed(command, async () => undefined),

@@ -13,7 +13,7 @@ import type {
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
 import type { ExecutionHostId } from '../../../shared/execution-host'
-import { applyLayout, keepFrozen, topologyCommitContext } from './terminal-topology-commit'
+import { applyLayout, topologyCommitContext } from './terminal-topology-commit'
 import { applyLayoutRenames } from './terminal-layout-renames-commit'
 import { isTerminalClose, keptOnWriteFailure } from './terminal-close-write-failure'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
@@ -130,7 +130,7 @@ export class LayoutCommandPersistence {
         writeRestorable(
           () => commit.getSession(hostId),
           (value) => commit.markDirty(assignWorkspaceSessionPartition(commit.state, hostId, value)),
-          keepFrozen(hostId, session, commit)
+          session
         )
       )
       return { value: moved.value, rollback: () => restores.forEach((restore) => restore()) }

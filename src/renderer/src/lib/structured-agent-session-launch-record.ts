@@ -1,5 +1,6 @@
 import { isTuiAgent } from '../../../shared/tui-agent-config'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
 import type {
   StructuredAgentSessionFirstMessage,
   StructuredAgentSessionResumeSource
@@ -48,7 +49,7 @@ export type StructuredAgentLaunchPersistedRecord = {
   /** The host the chat was created on. Records written before paired hosts could hold a chat lack
    *  it and load as local, the only host a chat could then be launched on. */
   executionHostId: ExecutionHostId
-  agent: TuiAgent
+  agent: StructuredAgentId
   lifecycle: StructuredAgentLaunchPersistedLifecycle
   clientOperationId: string
   payloadFingerprint: string
@@ -136,7 +137,7 @@ export function validRecord(value: unknown): value is Omit<
       (typeof executionHostId === 'string' && parseExecutionHostId(executionHostId) !== null)) &&
     typeof sessionId === 'string' &&
     sessionId.length > 0 &&
-    isTuiAgent(agent) &&
+    (isTuiAgent(agent) || isPluginAgentId(agent)) &&
     (lifecycle === 'pending' || lifecycle === 'visibility-unknown' || lifecycle === 'failed') &&
     typeof clientOperationId === 'string' &&
     typeof payloadFingerprint === 'string' &&

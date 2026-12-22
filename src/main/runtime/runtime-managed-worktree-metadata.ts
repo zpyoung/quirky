@@ -13,12 +13,6 @@ import {
 } from '../persistence/worktree-sort-order-write'
 import type { WorktreeArchiveWarningCode } from '../../shared/runtime-worktree-contracts'
 import type { RuntimeStore } from './runtime-store-contract'
-import {
-  isWslMoveSourceHost,
-  isWslMoveWorkspaceBlocked,
-  shouldDropWslMoveProjectUpdate,
-  wslMoveProjectRefForWorkspace
-} from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { RuntimeLineageError } from './runtime-worktree-lineage-resolution'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import { applyDiffCommentChanges, type DiffCommentChanges } from '../../shared/diff-comment-changes'
@@ -59,16 +53,6 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     : undefined
   let nextParentRepoId: string | undefined
   const executionHostId = worktree.identity?.executionHostId ?? worktree.hostId
-  if (
-    isWslMoveSourceHost(executionHostId) &&
-    shouldDropWslMoveProjectUpdate(
-      args.store,
-      wslMoveProjectRefForWorkspace(worktree.id),
-      lineage ? args.updates : metaUpdates
-    )
-  ) {
-    return worktree
-  }
   const target = worktreeRowTarget(args.store, { id: worktree.id, hostId: executionHostId })
   if (!target) {
     throw new Error('selector_ambiguous')
@@ -198,7 +182,7 @@ export function persistRuntimeManagedWorktreeSortOrder(args: {
   const updates = writeWorktreeSortOrder(
     args.store,
     { orderedIds: args.orderedIds, hostIds: args.hostIds },
-    (worktreeId) => isWslMoveWorkspaceBlocked(args.store, worktreeId),
+    () => false,
     Date.now()
   )
   if (updates.length === 0) {

@@ -186,41 +186,6 @@ describe('NotificationsPane', () => {
     expect(notifications.openSystemSettings).toHaveBeenCalledTimes(1)
   })
 
-  it('uses Windows notification settings copy when the native test notification is not shown', async () => {
-    const notifications = {
-      getPermissionStatus: vi.fn(async () => ({
-        supported: true,
-        platform: 'win32' as NodeJS.Platform,
-        requested: true
-      })),
-      dispatch: vi.fn(async (_args: NotificationDispatchRequest) => ({
-        delivered: false,
-        reason: 'not-displayed' as const
-      })),
-      playSound: vi.fn(),
-      openSystemSettings: vi.fn(),
-      requestPermission: vi.fn()
-    }
-    vi.stubGlobal('window', {
-      Notification: { permission: 'granted' },
-      api: {
-        notifications,
-        shell: { pickAudio: vi.fn() }
-      }
-    })
-
-    await sendNotificationSettingsTestNotification(createSettings().notifications, 50)
-
-    expect(toastSuccess).not.toHaveBeenCalled()
-    expect(toastError).toHaveBeenCalledWith(
-      'Windows did not show the notification',
-      expect.objectContaining({
-        description: 'Enable notifications for Quirky in Windows Settings.',
-        action: expect.objectContaining({ label: 'Open Settings' })
-      })
-    )
-  })
-
   it('does not show an inert settings action on platforms without a settings shortcut', async () => {
     const notifications = {
       getPermissionStatus: vi.fn(async () => ({

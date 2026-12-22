@@ -71,7 +71,6 @@ async function callRuntime<TResult>(
 
 test('removing a project from a paired client stops its shells on the host', async (// oxlint-disable-next-line no-empty-pattern -- This test owns its host launch.
 {}, testInfo) => {
-  test.skip(process.platform === 'win32', 'reads the shell pid through POSIX `sh`')
   test.setTimeout(240_000)
   const repoPath = seededRepoPathOrSkip()
   const stage = mkdtempSync(join(tmpdir(), 'quirky-project-removal-'))

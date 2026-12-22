@@ -88,5 +88,5 @@ export function getKeybindingDefinition(actionId: KeybindingActionId): Keybindin
 }
 
 export function getKeybindingPlatform(platform: NodeJS.Platform): 'darwin' | 'linux' | 'win32' {
-  return platform === 'darwin' ? 'darwin' : platform === 'win32' ? 'win32' : 'linux'
+  return platform === 'darwin' ? 'darwin' : 'linux'
 }

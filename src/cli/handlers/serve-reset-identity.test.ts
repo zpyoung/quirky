@@ -47,7 +47,7 @@ describe('resetServeHostIdentity', () => {
     expect(new DeviceRegistry(before.dir).validateToken(before.token)).not.toBeNull()
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'leaves desktop profile permissions alone when it refuses because the desktop app runs',
     async () => {
       const before = pairedProfile()

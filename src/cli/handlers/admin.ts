@@ -104,9 +104,11 @@ async function getSettings(ctx: HandlerContext): Promise<void> {
 function setPluginEnabled(enabled: boolean): CommandHandler {
   return async ({ flags, client, json }) => {
     const pluginKey = getRequiredStringFlag(flags, 'key')
+    // Sent only when asked, so an ordinary call is unchanged for any host.
+    const stop = !enabled && flags.has('stop-running') ? { stopRunning: true } : {}
     const response = await client.call<unknown>(
       'plugins.setEnabled',
-      { pluginKey, enabled },
+      { pluginKey, enabled, ...stop },
       publicCallOptions()
     )
     printResult(response, json, () => `${enabled ? 'Enabled' : 'Disabled'} plugin ${pluginKey}`)

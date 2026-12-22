@@ -73,7 +73,6 @@ import { getIssue, listIssues } from './issues'
 import { createIssue } from './issue-create'
 import { updateIssue } from './issue-update'
 import { addIssueComment } from './issue-comment'
-import { listAssignableUsers, listLabels } from './issue-field-options'
 
 import { _resetOriginGitHubApiRepositoryCache } from './github-api-repository'
 
@@ -120,71 +119,6 @@ describe('issue source operations', () => {
     expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
       ['api', '--cache', '300s', 'repos/stablyai/quirky/issues/923'],
       { cwd: '/repo-root', host: 'github.com' }
-    )
-  })
-
-  it('routes local WSL issue operations through repo resolution and gh execution options', async () => {
-    const localGitOptions = { wslDistro: 'Ubuntu' }
-    getIssueOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
-    resolveIssueSourceMock.mockResolvedValue({
-      source: { owner: 'stablyai', repo: 'quirky' },
-      fellBack: false
-    })
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 923,
-          title: 'Use upstream issues',
-          state: 'open',
-          html_url: 'https://github.com/stablyai/quirky/issues/923',
-          labels: []
-        })
-      })
-      .mockResolvedValueOnce({ stdout: '[]' })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 924,
-          html_url: 'https://github.com/stablyai/quirky/issues/924'
-        })
-      })
-      .mockResolvedValueOnce({ stdout: '' })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          id: 1,
-          user: { login: 'octo', avatar_url: '', type: 'User' },
-          body: 'Comment',
-          created_at: '2026-06-16T00:00:00.000Z',
-          html_url: 'https://github.com/stablyai/quirky/issues/923#issuecomment-1'
-        })
-      })
-      .mockResolvedValueOnce({ stdout: 'bug\nfrontend\n' })
-      .mockResolvedValueOnce({ stdout: '{"login":"octo","avatar_url":""}\n' })
-
-    await getIssue('/repo-root', 923, null, localGitOptions)
-    await listIssues('/repo-root', 5, undefined, null, localGitOptions)
-    await createIssue(
-      '/repo-root',
-      'New issue',
-      'Body',
-      undefined,
-      null,
-      undefined,
-      localGitOptions
-    )
-    await updateIssue('/repo-root', 923, { body: 'Updated' }, null, localGitOptions)
-    await addIssueComment('/repo-root', 923, 'Comment', null, null, localGitOptions)
-    await listLabels('/repo-root', undefined, null, localGitOptions)
-    await listAssignableUsers('/repo-root', undefined, null, localGitOptions)
-
-    expect(getIssueOwnerRepoMock).toHaveBeenCalledWith('/repo-root', null, localGitOptions)
-    expect(resolveIssueSourceMock).toHaveBeenCalledWith(
-      '/repo-root',
-      undefined,
-      null,
-      localGitOptions
-    )
-    expect(ghExecFileAsyncMock.mock.calls.every((call) => call[1]?.wslDistro === 'Ubuntu')).toBe(
-      true
     )
   })
 
@@ -455,7 +389,7 @@ describe('issue source operations', () => {
   })
 
   it('preserves fields during oversized-body recovery', async () => {
-    const localGitOptions = { wslDistro: 'Ubuntu' }
+    const localGitOptions = {}
     const body = `data:image/png;base64,${'x'.repeat(100)}`
     getIssueOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
     ghExecFileAsyncMock
@@ -486,9 +420,7 @@ describe('issue source operations', () => {
     expect(ghExecFileAsyncMock.mock.calls[1][1]?.stdin).toBe(
       JSON.stringify({ title: 'Fields issue', body: '', labels: ['bug'], assignees: ['octo'] })
     )
-    expect(ghExecFileAsyncMock.mock.calls.every((call) => call[1]?.wslDistro === 'Ubuntu')).toBe(
-      true
-    )
+    expect(ghExecFileAsyncMock.mock.calls.every((call) => call[1]?.cwd === '/repo-root')).toBe(true)
     expect(resolveIssueSourceMock).toHaveBeenCalledWith(
       '/repo-root',
       undefined,

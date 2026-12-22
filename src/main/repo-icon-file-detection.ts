@@ -97,7 +97,7 @@ async function detectConventionalImageIcon(
   readIcon: (relativePath: string) => Promise<RepoIcon | null>
 ): Promise<RepoIcon | null> {
   // Why: bounded batches keep the expanded candidate list from probing serially (slow on
-  // WSL/network mounts) without flooding the filesystem.
+  // network mounts) without flooding the filesystem.
   for (
     let offset = 0;
     offset < REPO_ICON_FILE_CANDIDATES.length;

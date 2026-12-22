@@ -3,7 +3,6 @@ import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { LocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/preserved-branch-cleanup'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -16,8 +15,7 @@ import {
 import { resolveWorktreeRemovalHomeForHost } from '../../../worktree-removal-execution-host-route'
 import {
   getLocalWorktreePathAccess,
-  removeLocalWorktreePath,
-  toLocalWorktreeRuntimePath
+  removeLocalWorktreePath
 } from '../../../local-worktree-filesystem'
 import {
   cleanupUnusedWorktreePushTargetRemote,
@@ -43,8 +41,7 @@ export async function removeUnregisteredWorktree(
   removalHostId: ExecutionHostId,
   registeredWorktrees: GitWorktreeInfo[],
   removedMeta: WorktreeMeta | undefined,
-  removedPushTarget: GitPushTarget | undefined,
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions
+  removedPushTarget: GitPushTarget | undefined
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
   const removalHome = resolveWorktreeRemovalHomeForHost(removalHostId)
@@ -54,12 +51,12 @@ export async function removeUnregisteredWorktree(
       meta: removedMeta
     })
   ) {
-    const access = getLocalWorktreePathAccess(localWorktreeGitOptions)
+    const access = getLocalWorktreePathAccess()
     canCleanOrphanedDirectory =
       !isDangerousWorktreeRemovalPath(worktreePath, repo.path, removalHome) &&
       (await canSafelyRemoveOrphanedWorktreeDirectory(
-        toLocalWorktreeRuntimePath(worktreePath, localWorktreeGitOptions),
-        toLocalWorktreeRuntimePath(repo.path, localWorktreeGitOptions),
+        worktreePath,
+        repo.path,
         removalHome,
         access.statPath,
         access.readPath
@@ -76,7 +73,7 @@ export async function removeUnregisteredWorktree(
       await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
       })
-      await removeLocalWorktreePath(worktreePath, localWorktreeGitOptions)
+      await removeLocalWorktreePath(worktreePath)
       removalCompleted = true
     } finally {
       await removalGate.finish(removalCompleted)
@@ -85,8 +82,7 @@ export async function removeUnregisteredWorktree(
       repo.path,
       args.worktreeId,
       removedPushTarget,
-      store,
-      localWorktreeGitOptions
+      store
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)
@@ -107,7 +103,7 @@ export async function removeUnregisteredWorktree(
       ? { archiveHookSkipped: { reason: 'not-attempted' } }
       : {}
   }
-  if (await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)) {
+  if (await isAlreadyRemovedWorktreePath(worktreePath)) {
     if (!args.force && !removedMeta) {
       // Why: without persisted metadata, require the renderer recovery path before deleting Quirky-only state for an unregistered path.
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
@@ -117,8 +113,7 @@ export async function removeUnregisteredWorktree(
       repo.path,
       args.worktreeId,
       removedPushTarget,
-      store,
-      localWorktreeGitOptions
+      store
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)

@@ -88,7 +88,7 @@ const store = {
         >
       | undefined
   },
-  projects: [{ id: 'repo-1', localWindowsRuntimePreference: { kind: 'inherit-global' as const } }],
+  projects: [{ id: 'repo-1' }],
   repos: [{ id: 'repo-1', connectionId: null as string | null, path: '/repo' }],
   sshConnectionStates: new Map([
     ['ssh-a', { status: 'connected', remotePlatform: 'linux' }],
@@ -201,7 +201,7 @@ describe('structured chat adoption guard on the launch path', () => {
       ]
     }
     store.repos = [{ id: 'repo-1', connectionId: null, path: '/repo' }]
-    store.projects = [{ id: 'repo-1', localWindowsRuntimePreference: { kind: 'inherit-global' } }]
+    store.projects = [{ id: 'repo-1' }]
     mockCreateTab.mockReturnValue({ id: 'tab-1' })
     mockCreateUnifiedTab.mockImplementation((worktreeId, contentType, init) => {
       const tab = {

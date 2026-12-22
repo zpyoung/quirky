@@ -270,17 +270,14 @@ describe('PluginDevWatcher', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves a backslash in a POSIX plugin basename',
-    () => {
-      const backslashPath = resolve('plugins', 'demo\\name')
-      startDevWatcher(undefined, undefined, [backslashPath])
-      expect(pluginParentSubscription().options).toEqual({
-        mode: 'shallow',
-        include: ['demo\\name']
-      })
-    }
-  )
+  it.skipIf(false)('preserves a backslash in a POSIX plugin basename', () => {
+    const backslashPath = resolve('plugins', 'demo\\name')
+    startDevWatcher(undefined, undefined, [backslashPath])
+    expect(pluginParentSubscription().options).toEqual({
+      mode: 'shallow',
+      include: ['demo\\name']
+    })
+  })
 
   it('watches physical and aliased root names without duplicating their parent', async () => {
     aliasedRoot = await createAliasedWatcherRoot('quirky-plugin-dev-alias-')
@@ -324,11 +321,7 @@ describe('PluginDevWatcher', () => {
     expect(subscriptions.every((item) => item.options.mode !== 'shallow')).toBe(true)
 
     await rm(aliasedRoot.aliasRoot, { recursive: true })
-    await symlink(
-      nextRoot,
-      aliasedRoot.aliasRoot,
-      originalPlatform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(nextRoot, aliasedRoot.aliasRoot, 'dir')
     expect(await watcher.checkRootBindings()).toBe(true)
     refresh()
 
@@ -348,7 +341,7 @@ describe('PluginDevWatcher', () => {
     await mkdir(join(nestedRoot, 'other'))
     const intermediate = join(aliasedRoot.base, 'intermediate')
     const inner = join(aliasedRoot.realRoot, 'inner')
-    const linkType = originalPlatform === 'win32' ? 'junction' : 'dir'
+    const linkType = 'dir'
     await symlink(nestedRoot, intermediate, linkType)
     await symlink(intermediate, inner, linkType)
     Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
@@ -571,73 +564,6 @@ describe('PluginDevWatcher', () => {
     expect(stat).toHaveBeenCalledTimes(3)
     expect(subscribeMock).toHaveBeenCalledOnce()
     expect(refresh).not.toHaveBeenCalled()
-  })
-
-  it('refreshes Windows child creates and deletes without restarting the healthy root', async () => {
-    aliasedRoot = await createAliasedWatcherRoot('quirky-plugin-dev-windows-edits-')
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    vi.useFakeTimers()
-    const lifecycle = new PluginServiceHousekeeping()
-    housekeeping = lifecycle
-    const checkBindings = vi.spyOn(PluginDevWatcher.prototype, 'checkRootBindings')
-    const path = aliasedRoot.realRoot
-    const refresh = vi.fn(() => lifecycle.sync(options))
-    const options = { enabled: true, devPaths: [path], refresh, reapIdle: vi.fn() }
-    lifecycle.sync(options)
-    await Promise.resolve()
-    const root = pluginRootSubscription()
-
-    for (const type of ['create', 'delete'] as const) {
-      root.callback(null, [{ type, path: join(path, 'nested', 'manifest.json') }])
-      // Windows also reports the child directory name to its parent's fs.watch.
-      for (const parent of subscriptions.filter((item) => item.options.mode === 'shallow')) {
-        parent.callback(null, [{ type: 'update', path }])
-      }
-      await vi.advanceTimersByTimeAsync(300)
-    }
-
-    expect(refresh).toHaveBeenCalledTimes(2)
-    expect(root.options).toEqual({ backend: 'windows' })
-    expect(root.unsubscribe).not.toHaveBeenCalled()
-    expect(subscribeMock).toHaveBeenCalledOnce()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(checkBindings).toHaveBeenCalledOnce()
-    await expect(checkBindings.mock.results[0]?.value).resolves.toBe(false)
-    expect(refresh).toHaveBeenCalledTimes(2)
-    expect(subscribeMock).toHaveBeenCalledOnce()
-    expect(vi.getTimerCount()).toBe(1)
-  })
-
-  it('recovers a silent Windows root replacement on the existing maintenance tick', async () => {
-    aliasedRoot = await createAliasedWatcherRoot('quirky-plugin-dev-windows-replacement-')
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    vi.useFakeTimers()
-    const lifecycle = new PluginServiceHousekeeping()
-    housekeeping = lifecycle
-    const path = aliasedRoot.realRoot
-    const refresh = vi.fn(() => lifecycle.sync(options))
-    const options = { enabled: true, devPaths: [path], refresh, reapIdle: vi.fn() }
-    lifecycle.sync(options)
-    await Promise.resolve()
-    const root = pluginRootSubscription()
-    await rename(path, join(aliasedRoot.base, 'old'))
-    await mkdir(path)
-
-    await vi.advanceTimersByTimeAsync(60_000)
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
-    expect(root.unsubscribe).toHaveBeenCalledOnce()
-    expect(subscriptions.map((item) => ({ path: item.path, options: item.options }))).toEqual([
-      { path, options: { backend: 'windows' } },
-      { path, options: { backend: 'windows' } }
-    ])
-    subscriptions.at(-1)?.callback(null, [{ type: 'create', path: join(path, 'manifest.json') }])
-    await vi.advanceTimersByTimeAsync(300)
-    expect(refresh).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(refresh).toHaveBeenCalledTimes(2)
-    expect(subscribeMock).toHaveBeenCalledTimes(2)
-    lifecycle.dispose()
-    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('retries setup failures only for roots that are present', async () => {

@@ -524,8 +524,7 @@ function runOxlintScan(root, { command, prefixArgs, env }, scan, files) {
     cwd: root,
     env,
     encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
-    windowsHide: true
+    maxBuffer: 128 * 1024 * 1024
   })
   if (result.error) {
     throw result.error

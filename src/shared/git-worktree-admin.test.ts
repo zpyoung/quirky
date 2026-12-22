@@ -72,7 +72,7 @@ describe('owning-host worktree administrative reads', () => {
     )
   })
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'rejects administrative directories redirected outside the common directory',
     async () => {
       const outside = path.join(root, 'outside-administration')
@@ -85,7 +85,7 @@ describe('owning-host worktree administrative reads', () => {
     }
   )
 
-  it.runIf(process.platform !== 'win32')('rejects symlinked backlink files', async () => {
+  it.runIf(true)('rejects symlinked backlink files', async () => {
     const outside = path.join(root, 'outside-backlink')
     await writeFile(outside, `${path.join(linked, '.git')}\n`)
     await rm(path.join(admin, 'gitdir'))
@@ -95,7 +95,7 @@ describe('owning-host worktree administrative reads', () => {
     )
   })
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'rejects symlink administrative entries instead of overlooking duplicates',
     async () => {
       await symlink(admin, path.join(common, 'worktrees', 'duplicate-link'))

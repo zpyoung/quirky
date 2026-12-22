@@ -1,4 +1,3 @@
-import { isEnterOrUnknownCode } from '@/lib/ime-composition-keyboard-event'
 import {
   capturePendingTerminalImeCompositionSessions,
   hasPendingTerminalImeComposition,
@@ -83,95 +82,11 @@ export type TerminalImeDeferredNewlineSender = {
     send: () => void
   ) => void
   absorbRedispatchedEnter: (enter: TerminalImeKeyIdentity) => boolean
-  releaseRedispatchedEnter: (
-    enter: TerminalImeKeyIdentity,
-    originatingEnter?: TerminalImeKeyIdentity
-  ) => void
+  releaseRedispatchedEnter: (enter: TerminalImeKeyIdentity) => void
   clearRedispatchedEnters: () => void
 }
 
 export type TerminalImeKeyIdentity = Pick<KeyboardEvent, 'code' | 'timeStamp'>
-
-export type TerminalImeModifiedEnterKind = 'shift' | 'ctrl'
-
-export type TerminalImeModifiedEnterChord = TerminalImeKeyIdentity & {
-  kind: TerminalImeModifiedEnterKind
-  terminalModifierKeyDownObserved?: boolean
-}
-
-export type TerminalImeModifiedEnterChordOwner = {
-  claim: (chord: TerminalImeModifiedEnterChord) => boolean
-  absorb: (chord: TerminalImeModifiedEnterChord) => boolean
-  ownsRedispatchedEnter: () => boolean
-  release: (chord: TerminalImeModifiedEnterChord) => TerminalImeModifiedEnterChord | null
-  releaseForEnterKeyUp: () => TerminalImeModifiedEnterChord | null
-  clear: () => void
-}
-
-export function createTerminalImeModifiedEnterChordOwner(): TerminalImeModifiedEnterChordOwner {
-  let activeChord: TerminalImeModifiedEnterChord | null = null
-
-  return {
-    claim: (chord) => {
-      if (activeChord !== null) {
-        return false
-      }
-      activeChord = chord
-      return true
-    },
-    absorb: ({ kind }) => activeChord?.kind === kind,
-    ownsRedispatchedEnter: () => activeChord?.terminalModifierKeyDownObserved === true,
-    release: ({ kind }) => {
-      if (activeChord?.kind === kind) {
-        const releasedChord = activeChord
-        activeChord = null
-        return releasedChord
-      }
-      return null
-    },
-    releaseForEnterKeyUp: () => {
-      const releasedChord = activeChord
-      activeChord = null
-      return releasedChord
-    },
-    clear: () => {
-      activeChord = null
-    }
-  }
-}
-
-export function getTerminalImeModifiedEnterKind(
-  event: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
-): TerminalImeModifiedEnterKind | null {
-  if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    return 'shift'
-  }
-  if (event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey) {
-    return 'ctrl'
-  }
-  return null
-}
-
-export function isTerminalImeConsumedKey(event: Pick<KeyboardEvent, 'key' | 'keyCode'>): boolean {
-  return event.key === 'Process' && event.keyCode === 229
-}
-
-export function isTerminalImeProcessEnter(
-  event: Pick<
-    KeyboardEvent,
-    'key' | 'code' | 'keyCode' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'
-  >
-): boolean {
-  return (
-    isTerminalImeConsumedKey(event) &&
-    isEnterOrUnknownCode(event.code) &&
-    getTerminalImeModifiedEnterKind(event) !== null
-  )
-}
-
-export function isTerminalImeEnterKeyUp(event: Pick<KeyboardEvent, 'key' | 'keyCode'>): boolean {
-  return event.key === 'Enter' && event.keyCode === 13
-}
 
 type DeferredNewlineState = {
   inFlightSends: number
@@ -229,26 +144,7 @@ export function createTerminalImeDeferredNewlineSender(): TerminalImeDeferredNew
       cleanUpIfSettled(enter, state)
       return true
     },
-    releaseRedispatchedEnter: (enter, originatingEnter) => {
-      if (originatingEnter) {
-        const originatingState = statesByEnterCode
-          .get(originatingEnter.code)
-          ?.get(originatingEnter.timeStamp)
-        if (originatingState && originatingState.absorbCredits > 0) {
-          originatingState.absorbCredits -= 1
-          cleanUpIfSettled(originatingEnter, originatingState)
-
-          const statesByTimeStamp = statesByEnterCode.get(enter.code) ?? new Map()
-          const state = statesByTimeStamp.get(enter.timeStamp) ?? {
-            inFlightSends: 0,
-            absorbCredits: 0
-          }
-          state.absorbCredits += 1
-          statesByTimeStamp.set(enter.timeStamp, state)
-          statesByEnterCode.set(enter.code, statesByTimeStamp)
-          return
-        }
-      }
+    releaseRedispatchedEnter: (enter) => {
       if (statesByEnterCode.get(enter.code)?.has(enter.timeStamp)) {
         // Chromium's balancing Process-key keyup is copied from the same native event.
         return

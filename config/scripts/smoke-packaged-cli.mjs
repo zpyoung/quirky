@@ -15,18 +15,12 @@ function readAppDirArg(argv) {
   if (process.platform === 'darwin') {
     return 'dist/mac-arm64/Quirky.app'
   }
-  if (process.platform === 'win32') {
-    return 'dist/win-unpacked'
-  }
   return 'dist/linux-unpacked'
 }
 
 function getPackagedCliPath(appDir) {
   if (process.platform === 'darwin' || appDir.endsWith('.app')) {
     return join(appDir, 'Contents', 'Resources', 'bin', 'quirky')
-  }
-  if (process.platform === 'win32') {
-    return join(appDir, 'resources', 'bin', 'quirky.exe')
   }
   return join(appDir, 'resources', 'bin', 'quirky-ide')
 }

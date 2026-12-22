@@ -25,17 +25,6 @@ describe('browserNetworkExecutionHostStorageIdentity', () => {
     )
     expect(
       browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'runtime-a', revision: 1, distro: 'Ubuntu' },
-        storageKey
-      )
-    ).toBe(
-      browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'runtime-a', revision: 2, distro: 'Ubuntu' },
-        storageKey
-      )
-    )
-    expect(
-      browserNetworkExecutionHostStorageIdentity(
         { kind: 'ssh', targetId: 'ssh-1', providerEpoch: 'epoch-a', connectionGeneration: 1 },
         storageKey
       )
@@ -61,17 +50,6 @@ describe('browserNetworkExecutionHostStorageIdentity', () => {
         storageKey
       )
     )
-    expect(
-      browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'runtime-a', revision: 1, distro: 'Ubuntu' },
-        storageKey
-      )
-    ).toBe(
-      browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'runtime-b', revision: 9, distro: 'Ubuntu' },
-        storageKey
-      )
-    )
   })
 
   it('separates every boundary that changes storage or egress', () => {
@@ -82,18 +60,6 @@ describe('browserNetworkExecutionHostStorageIdentity', () => {
       ),
       browserNetworkExecutionHostStorageIdentity(
         { kind: 'native', runtimeId: 'runtime-a', revision: 1 },
-        otherStorageKey
-      ),
-      browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'runtime-a', revision: 1, distro: 'Ubuntu' },
-        storageKey
-      ),
-      browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'runtime-a', revision: 1, distro: 'Debian' },
-        storageKey
-      ),
-      browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'runtime-a', revision: 1, distro: 'Ubuntu' },
         otherStorageKey
       ),
       browserNetworkExecutionHostStorageIdentity(
@@ -110,14 +76,17 @@ describe('browserNetworkExecutionHostStorageIdentity', () => {
   })
 
   it('keeps delimiter-bearing components structurally distinct', () => {
+    expect(browserAuthorityExecutionHostStorageIdentity('a","b')).not.toBe(
+      legacyBrowserNativeExecutionHostStorageIdentity('a","b')
+    )
     expect(
       browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'a', revision: 1, distro: 'b","c' },
+        { kind: 'ssh', targetId: 'b","c', providerEpoch: 'e', connectionGeneration: 1 },
         'a'
       )
     ).not.toBe(
       browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'a', revision: 1, distro: 'c' },
+        { kind: 'ssh', targetId: 'c', providerEpoch: 'e', connectionGeneration: 1 },
         'a","b'
       )
     )
@@ -139,12 +108,6 @@ describe('browserNetworkExecutionHostStorageIdentity', () => {
     )
     expect(
       browserNetworkExecutionHostStorageIdentity(
-        { kind: 'wsl', runtimeId: 'r', revision: 1, distro: 'Ubuntu' },
-        storageKey
-      )
-    ).toBe(`[${tag},"authority-wsl","${storageKey}","Ubuntu"]`)
-    expect(
-      browserNetworkExecutionHostStorageIdentity(
         { kind: 'ssh', targetId: 'ssh-1', providerEpoch: 'e', connectionGeneration: 1 },
         storageKey
       )
@@ -160,40 +123,12 @@ describe('browserNetworkExecutionHostStorageIdentity', () => {
     ).toBe(`[${tag},"native","r"]`)
     expect(
       legacyBrowserNetworkExecutionHostStorageIdentity({
-        kind: 'wsl',
-        runtimeId: 'r',
-        revision: 1,
-        distro: 'Ubuntu'
-      })
-    ).toBe(`[${tag},"wsl","r","Ubuntu"]`)
-    expect(
-      legacyBrowserNetworkExecutionHostStorageIdentity({
         kind: 'ssh',
         targetId: 'ssh-1',
         providerEpoch: 'e',
         connectionGeneration: 1
       })
     ).toBe(`[${tag},"ssh","ssh-1"]`)
-  })
-
-  // Why: adoption trusts the pre-migration name, so distros sharing one would hand a
-  // second distro the first one's logged-in jar.
-  it('keeps pre-migration WSL distros apart on one runtime', () => {
-    expect(
-      legacyBrowserNetworkExecutionHostStorageIdentity({
-        kind: 'wsl',
-        runtimeId: 'r',
-        revision: 1,
-        distro: 'Ubuntu'
-      })
-    ).not.toBe(
-      legacyBrowserNetworkExecutionHostStorageIdentity({
-        kind: 'wsl',
-        runtimeId: 'r',
-        revision: 1,
-        distro: 'Debian'
-      })
-    )
   })
 
   // Why: the kind tag is the only thing keeping an SSH record out of the paired server's

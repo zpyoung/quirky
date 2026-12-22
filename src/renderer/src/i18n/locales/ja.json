@@ -227,7 +227,8 @@
         "antigravityAccount": "アカウント",
         "antigravitySignInNeeded": "チャットには、ターミナルの agy アカウントとは別の Antigravity サインインが必要です。",
         "description": "チャットの選択肢に表示するエンジンです。各 Agent 自身の行で開くものは変わりません。",
-        "toggleLabel": "チャットで {{value0}} を提供"
+        "toggleLabel": "チャットで {{value0}} を提供",
+        "fromPlugin": "{{value0}}プラグインから"
       },
       "newChatEngine": {
         "title": "新しいチャットの開始エンジン",
@@ -535,9 +536,6 @@
   "tray": {
     "openQuirky": "Quirky を開く",
     "quit": "終了",
-    "minimizeNotice": {
-      "body": "Quirky はシステムトレイで実行中です"
-    },
     "activityWaiting": "Quirky - アクティビティ待機中",
     "activityWaitingSuffix": "件のアクティビティが待機中"
   },
@@ -847,8 +845,6 @@
           "2dcd706774": "プロジェクトは別のプロファイルにも存在します",
           "presenceProfileOverflow": "{{names}} 他 {{count}} 件",
           "removeProjectFailed": "プロジェクトの削除に失敗しました",
-          "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
-          "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
           "moveToGroupOtherHost": "プロジェクトをグループに移動できませんでした",
           "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。",
           "pendingRemovalRefused": "オフライン中に削除したプロジェクトがサーバーに残りました",
@@ -1239,12 +1235,6 @@
             "unavailable": "Quirky は現在このフォルダーを確認できません。ランタイムまたは SSH 接続を確認して再試行してください。"
           }
         }
-      },
-      "projectSkillRuntime": {
-        "wslUnavailable": "このスキルをインストールするには、プロジェクトランタイムに WSL が必要です。",
-        "distroRequired": "このスキルをインストールする前に、このプロジェクトの WSL ディストリビューションを選択してください。",
-        "distroMissing": "選択した WSL ディストリビューションは利用できません。利用可能なものを選ぶか、このプロジェクトを Windows に切り替えてください。",
-        "wslDefault": "WSL のデフォルト"
       },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "一時的なVMワークスペースの起動に失敗しました"
@@ -2729,11 +2719,6 @@
         "d5253b54af": "エラー",
         "7ffc08506e": "チェック",
         "522df222b9": "スピナー",
-        "e944c2de43": "更新の確認がブロックされました",
-        "5b309b19f3": "更新がインストールされませんでした",
-        "092f09fc14": "インストーラーのパブリッシャーが Quirky と一致しないため、更新を停止しました。このダウンロードをインストールしないでください。修正版は公式リリースを確認してください。",
-        "c9ff9b9ec2": "公式リリースを確認",
-        "a05992a26b": "署名チェックを実行できませんでした。通常はウイルス対策ソフトウェアがブロックしたためです。ダウンロードを再試行するか、公式リリースからインストーラーを取得してください。",
         "5194358929": "詳細を非表示",
         "8bc9e17d8f": "詳細を表示",
         "8cf17b10af": "ローカルビルドエラー",
@@ -2841,9 +2826,7 @@
             "8a7f6bf5dc": "コピーに失敗しました",
             "224c9d0ae8": "クリップボードにコピーされました",
             "891a7d4616": "このシェルの設定を解除する",
-            "fd17b3019f": "設定解除 (PowerShell、永続的)",
-            "ae43542893": "設置場所を探す",
-            "df636f5886": "設定されているかどうかを確認する (PowerShell)"
+            "ae43542893": "設置場所を探す"
           },
           "ProjectCell": {
             "4b5b871da8": "このリポジトリにはラベルがありません。",
@@ -3581,8 +3564,6 @@
             "ownerHostMismatch": "このターミナルの保存済みセッションは別のホスト接続に属しているため、Quirky はここで再接続できません。続行するには、新規ターミナルを開いてください。"
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "Git Bash のコンソール上限に達しました",
-            "capacityDetail": "Git Bash が 128 個のコンソール上限に達しました。不要な Git Bash ターミナルを閉じてから、このターミナルを再起動してください。",
             "failedTitle": "ターミナルが終了しました",
             "failedDetail": "シェルプロセスが終了コード {{code}} で終了しました。出力は保持されています。",
             "close": "閉じる",
@@ -3792,9 +3773,6 @@
             "title": "スリープ中 — クリックして再開",
             "resume": "再開",
             "resumeAutomaticRestores": "自動復元を再開"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "オンにする"
           }
         }
       },
@@ -3918,10 +3896,7 @@
             "b426bb2615": "モバイルエミュレータに移動",
             "4833fb2cbe": "新規ブラウザタブ",
             "d364f3c8d4": "新規ターミナル",
-            "7c1313d237": "新規ターミナル:",
-            "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMDプロンプト",
             "2148f65e04": "PowerShell",
             "ab589350e5": "{{value0}} の起動コマンドを作成できませんでした。",
             "7a9b4af2af": "タブを左にスクロール",
@@ -3969,8 +3944,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "Git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "Git"
             }
           },
           "tab": {
@@ -4185,7 +4159,6 @@
             "75ded02687": "アカウントを管理…",
             "ff0fbe9311": "アクティブ",
             "7657e3db9c": "Codex アカウント",
-            "38b5647724": "Codex 使用ランタイム",
             "ba55303942": "Codex の詳細とアカウント切り替えを開く",
             "4dff061aab": "·",
             "2483c60695": "・・・",
@@ -4195,10 +4168,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5時間",
             "a79c64f87e": "Fable",
-            "c98ea88392": "他のアカウントはありません",
             "9332ba8684": "切り替え先",
             "d450654fa2": "Claude アカウント",
-            "11e2354daf": "Claude 使用ランタイム",
             "3dd7ddfae1": "Claude の詳細とアカウント切り替えを開く",
             "59c6e7b4e0": "表示されているセッションが再開されます。他のものは、ワークツリーがアクティブになると再起動します。",
             "c676918adc": "システムのデフォルト",
@@ -6062,7 +6033,6 @@
           "pathLaunchFailedDetail": "このマシンで設定されているエディターのコマンドを確認してください。",
           "pathNotFound": "ファイルまたはフォルダーが見つかりません。移動または削除された可能性があります。",
           "pathInvalid": "パスは有効なローカルパスではありません。",
-          "wsl": "WSL",
           "remoteEditorHint": "SSH ホスト上のフォルダーを開くことができるのは VS Code、Cursor、Zed のみです。"
         },
         "WorktreeTitleInlineRename": {
@@ -6213,9 +6183,7 @@
               "740e8d0d46": "ホストパスには「プロジェクトの追加」を使用します",
               "e344666fb8": "サーバーランタイムがアクティブです",
               "d0f8943f8b": "プロジェクト追加フローの準備",
-              "18d3cf40e9": "フォルダーを確認中",
-              "wslFolder": "WSL フォルダーをドロップしてプロジェクトを追加",
-              "wslFolderDescription": "\\\\wsl.localhost 以下のフォルダー"
+              "18d3cf40e9": "フォルダーを確認中"
             }
           }
         },
@@ -6256,9 +6224,7 @@
           "451a4638db": "フォルダーをドロップしてプロジェクトとして追加します。",
           "5ccb56c7be": "[プロジェクトの追加] から、ホスト上のパスを入力します。",
           "849ef13dc0": "ローカルフォルダーのドロップはサーバーランタイムでは使用できません。",
-          "c0315153d1": "一度に 1 つのフォルダーをドロップします。",
-          "windowsDriveOnWslHost": "Windows ドライブ上のフォルダーは {{value0}} ではなく、このコンピュータに残ります。",
-          "windowsDriveOnWslHostDescription": "WSL の Git は Windows ドライブ上では低速です。追加するにはホストをこのコンピュータに切り替えるか、\\\\wsl.localhost\\{{value0}} からフォルダーをドロップしてください。"
+          "c0315153d1": "一度に 1 つのフォルダーをドロップします。"
         },
         "workspace": {
           "status": {
@@ -6359,16 +6325,12 @@
           "terminalAria": "Linear Agent スキルのインストールターミナル",
           "successTitle": "Linear チケットアクセスの準備ができました",
           "successDescription": "Agent はこのワークスペースからリンクされた Linear チケットを読み取り、更新できるようになりました。",
-          "successDescriptionWsl": "WSL Agent はこのワークスペースからリンクされた Linear チケットを使用できるようになりました。",
           "successDescriptionRemote": "ホスト Agent はリンクされた Linear チケットを使用できるようになりました。リモート Agent 環境ではまだ独自の設定が必要な場合があります。",
           "successStatus": "Linear チケットアクセス準備完了",
           "done": "完了",
-          "wslCopy": "リンクされた Linear 作業からの WSL Agent 引き継ぎ用にインストールします。",
-          "wslLabel": "WSL のデフォルト",
           "toastMissingSkill": "Linear スキルがありません",
           "toastInstallSkillDescription": "Linear スキルをインストールして、Agent が Quirky CLI を通じて Linear タスクを読み書きできるようにします。",
-          "toastRemoteDescription": "{{value0}} リモート Agent 環境では独自の設定が必要な場合があります。",
-          "toastWslDescription": "{{value0}} この設定は選択した WSL Agent ランタイムで実行されます。"
+          "toastRemoteDescription": "{{value0}} リモート Agent 環境では独自の設定が必要な場合があります。"
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "プロジェクトへの接続に失敗しました。",
@@ -6398,11 +6360,7 @@
           "addRemoteHostTooltip": "ログインできるマシンには SSH を選択し、Quirky サーバーにはリモートサーバーを選択します。",
           "addSshHostDetail": "SSH 経由で既存のマシンを使用します。",
           "addRemoteServerDetail": "別のコンピュータで実行されている Quirky とペアリングします。",
-          "addRemoteHostDetail": "SSH ホストまたは Quirky サーバー",
-          "addWslHost": "WSL ディストリビューションを追加",
-          "addWslHostDetail": "WSL 2 ディストリビューション内で Quirky サーバーを実行します。実験的機能。",
-          "addRemoteHostDetailWithWsl": "SSH ホスト、Quirky サーバー、または WSL ディストリビューション",
-          "turnOnWslHosts": "オンにする"
+          "addRemoteHostDetail": "SSH ホストまたは Quirky サーバー"
         },
         "sidebarHostOptions": {
           "3e102f111c": "すべてのホスト",
@@ -6509,8 +6467,7 @@
           "3b7e4a1c96": "外部ワークツリーを非表示"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "SSH 接続に失敗しました。",
-          "wslConnectionFailed": "WSL ホストを開始できませんでした。"
+          "connectionFailed": "SSH 接続に失敗しました。"
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "ホストまたは SSH 構成エイリアスが必要です。",
@@ -6735,19 +6692,6 @@
           "add": "ホストを追加",
           "refresh": "更新"
         },
-        "wslHostRowStatus": {
-          "connecting": "起動中",
-          "reconnecting": "再接続中",
-          "distroStopped": "ディストリビューション停止中",
-          "unverifiable": "確認できません",
-          "idle": "アイドル",
-          "failed": "起動に失敗しました",
-          "kind": "WSL ディストリビューション",
-          "turnedOff": "WSL ホストは設定 → 実験的機能でオフになっています",
-          "turnedOffShort": "設定 → 実験的機能でオフ",
-          "serverFilesMissing": "このビルドの Quirky は WSL ホストを実行できません (サーバーファイルが見つかりません)。",
-          "serverFilesMissingShort": "このビルドは WSL ホストを実行できません"
-        },
         "wslHostRemoval": {
           "partial": "ホストは削除されましたが、ディストリビューション内でまだ実行中のものがあります: {{value0}}"
         },
@@ -6842,7 +6786,7 @@
           "dbdb0b0bd8": "ワークスペースIDのオーバーライド",
           "d70a5287a4": "自動検索が失敗した場合は、オプションのワークスペース ID をオーバーライドします。",
           "02cb127710": "OpenCode Go ワークスペース ID",
-          "7ce0e1907c": "）。ブラウザの DevTools → Network → opencode.ai request → Cookie ヘッダーで見つけます。 OpenCode Go 認証は Web ベースであり、Windows および WSL ターミナル間で共有されます。",
+          "7ce0e1907c": "）。ブラウザの DevTools → Network → opencode.ai request → Cookie ヘッダーで見つけます。 OpenCode Go 認証は Web ベースであり、ターミナル間で共有されます。",
           "8951c5309f": "auth=Fe26.2**…",
           "338820326a": ") または完全な Cookie ヘッダー (例:",
           "922b51e02d": "Fe26.2**…",
@@ -6885,14 +6829,6 @@
           "f921d32606": "Claude アカウントが更新されました。",
           "5bf8764953": "Codex アカウントの更新に失敗しました。",
           "9baf45d071": "このデバイス",
-          "2358ac71d2": "WSL のデフォルト",
-          "ad47a33f72": "WSL の読み込み中",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "アカウントの場所",
-          "0b4591ff93": "どのローカル環境を検査するか、および新規管理対象の Claude アカウントと Codex アカウントを追加する場所を選択します。",
-          "0c67a2a1aa": "このマシンでは WSL を利用できません。",
-          "2cd197025c": "プロバイダーアカウントを検査し、{{value0}} または WSL で追加するかどうかを選択します。",
-          "f54b4fbd71": "アカウントの場所",
           "9107406589": "Claude アカウントをロードできませんでした。",
           "b8c2905c2b": "Codex アカウントをロードできませんでした。",
           "fd62f37c24": "Codex は、この {{value0}} ログインが古いと報告しました。",
@@ -6957,7 +6893,7 @@
           "codexConfigSyncBlankSource": "{{value0}} が空のため、Codex は最後に同期した設定を使い続けています。同期フォルダーのダウンロードが完了するまでは正常な状態です。",
           "codexConfigSyncManagedHomeUnavailable": "Quirky は現在このアカウントの Codex ファイルを読み取れないため、設定が同期されていない可能性があります。ウイルス対策ソフトやバックアップツールによる一時的なロックが原因で、通常は自動的に解消されます。",
           "codexConfigSyncUnreadableSource": "{{value0}} を読み取れなかったため、Codex は最後に同期した設定を使い続けています。そのファイルの権限を確認してください。",
-          "d5267cce63": "）。認証 Cookie は引き続きワークスペースの検出をカバーします。認証だけでは使用するには不十分です。 OpenCode Go 認証は Web ベースであり、Windows および WSL ターミナル間で共有されます。",
+          "d5267cce63": "）。認証 Cookie は引き続きワークスペースの検出をカバーします。認証だけでは使用するには不十分です。 OpenCode Go 認証は Web ベースであり、ターミナル間で共有されます。",
           "62ab430f94": "ブラウザの DevTools → Network → __Host-console_session を含む任意の opencode.ai リクエストから完全な Cookie ヘッダーを貼り付けます (例:",
           "37b4b4a3f7": "認証=…; __ホストコンソール_セッション=…",
           "0335bd31d5": "レート制限を取得するために、__Host-console_session を含む完全な opencode.ai Cookie ヘッダーを貼り付けます。",
@@ -7133,8 +7069,6 @@
           },
           "workspaceCardLayoutGuidance": "ワークスペースサイドバーで管理されます。",
           "872af9556e": "システムトレイ",
-          "2edf606c46": "閉じるときにトレイへ最小化",
-          "b707773a0d": "有効にすると、ウィンドウを閉じても Quirky は終了せず、システムトレイで実行を続けます。",
           "interfaceDefaultFont": "デフォルトフォント",
           "terminalDefaultFont": "デフォルトフォント",
           "interfaceTitle": "インターフェース",
@@ -7322,7 +7256,6 @@
           "8a9b784c60": "古い",
           "d363e5929b": "CLI の登録を確認しています…",
           "6f894ef9c2": "Finderで表示",
-          "cbe55e4d48": "エクスプローラーで表示",
           "9fd4023db0": "ファイルマネージャーで表示",
           "installFailureUnknownReason": "Quirky は CLI 登録を完了できず、理由を報告しませんでした。",
           "installFailureConflictRemedy": "{{value0}} を削除して、不要になった場合は再度登録してください。",
@@ -7334,7 +7267,6 @@
           "0ed08febc5": "WSL シェルコマンドの登録に失敗しました。",
           "3728a94fb6": "WSL シェルコマンドには注意が必要です",
           "775a4cfbb8": "WSL シェルコマンドの登録は利用できません",
-          "c47127f222": "WSL のデフォルト",
           "0c9f3cf9da": "Quirky がグローバル Agent スキルをチェックしてインストールする場所を選択します。",
           "f00d6aa9b5": "このマシンでは WSL を利用できません。",
           "7c776ff9d8": "wsl",
@@ -9312,14 +9244,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "共有チャットコンテキストを維持しながら、Claude のオプションのアカウント切り替え。",
             "75682e1b62": "Claude アカウント",
-            "e02c136ad0": "認証",
-            "9f70aa706c": "プロバイダー",
-            "488a7e9206": "リナックス",
-            "0b4d948eb5": "wsl",
-            "bdbd1e668e": "Windows",
-            "593720c17f": "場所",
-            "b84a5b0c8a": "プロバイダーアカウントをこのデバイスまたは WSL で検査および追加するかどうかを選択します。",
-            "d09fb5ca92": "アカウントの場所",
             "733f9e2a93": "MiniMax 使用量",
             "f8374c3151": "ローカルのレート制限取得用に platform.minimax.io のセッション Cookie を貼り付けます。",
             "f4a8c2e1b7": "Grok (xAI) の使用状況",
@@ -9383,13 +9307,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "インストール済み",
-            "719f53350c": "パス",
-            "839e82c81f": "検出",
             "f622b8eb2a": "リナックス",
-            "d608654c03": "wsl",
-            "77c02fa3c3": "Windows",
-            "d2952dfd74": "場所",
             "96ba2373b6": "Agent",
             "cbdd7f3b9e": "インストールされている Agent がこのデバイスまたは WSL で検出されるかどうかを選択します。",
             "ef804b7337": "Agent の場所",
@@ -9437,11 +9355,6 @@
             "a79d266f71": "セッション",
             "afbf35be68": "安定したセッション",
             "agentPermissions": "Agent の権限",
-            "agentRuntime": "Agent のランタイム",
-            "agentRuntimeDescription": "デフォルトで Agent を Windows または WSL のどちらで検出および起動するかを選択します。",
-            "runtime": "ランタイム",
-            "agentLocation": "Agent の場所",
-            "installedAgentsWsl": "WSL に Agent をインストール",
             "permission": "許可",
             "permissions": "権限",
             "yolo": "ヨロ",
@@ -9587,8 +9500,6 @@
               "workspaceOptions": "ワークスペースオプション",
               "detailed": "詳細"
             },
-            "9a115966d3": "閉じるときにトレイへ最小化",
-            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Quirky は終了せず、システムトレイで実行を続けます。",
             "showPinnedWorktreesInGroups": {
               "title": "ピン留めしたワークツリーを元のリストにも表示",
               "description": "ピン留めしたワークツリーを Pinned に残したまま、すべて、プロジェクト、ステータス、PR にも表示します。",
@@ -9612,10 +9523,6 @@
             "usagePercentageDisplayDescription": "プロバイダーの制限を使用済みまたは残りの割合で表示するかを選択します。",
             "tray": {
               "tray": "トレイ",
-              "system": "システムトレイ",
-              "minimize": "最小化する",
-              "close": "近い",
-              "notification": "通知領域",
               "background": "背景"
             },
             "cursor": {
@@ -10115,8 +10022,6 @@
             "4c95d08fa2": "ワークスペースディレクトリ",
             "161a86a9da": "ピン留めしたタブを閉じる前に確認",
             "8e593f04fc": "ピン留めしたタブを閉じる前に確認ダイアログを表示します。",
-            "defaultProjectRuntime": "既定のプロジェクトランタイム",
-            "defaultProjectRuntimeDescription": "ローカル Windows プロジェクトが継承するランタイムを選択します。",
             "d2d2d929c0": "リッチ Markdown のスペルチェック",
             "4497e2e2bb": "リッチ Markdown の編集中に、ブラウザのスペルミス下線と修正候補を表示します。",
             "e61157e926": "エディターのワードラップ",
@@ -10142,12 +10047,6 @@
             "a51d23f4a1": "スペルチェック",
             "641358460a": "スペル",
             "d755962089": "赤い下線",
-            "projectRuntime": "プロジェクトのランタイム",
-            "runtime": "ランタイム",
-            "windowsHost": "ウィンドウズホスト",
-            "wsl": "wsl",
-            "distro": "ディストリビューション",
-            "execution": "実行",
             "externalKeyword": "外部の",
             "visibility": "可視性",
             "sidebar": "サイドバー",
@@ -10622,7 +10521,6 @@
             "keepForkUpToDate": "フォークを最新に保つ",
             "keepForkUpToDateDescription": "このフォークを upstream から安全に fast-forward します。",
             "projectRuntime": "プロジェクトのランタイム",
-            "projectRuntimeDescription": "このプロジェクトを Windows と WSL のどちらで実行するかを選択します。",
             "githubAccount": "GitHub アカウント",
             "githubAccountDescription": "このプロジェクトの GitHub API 呼び出し用のキーリング gh ログインをバインドします。",
             "githubAccountKeyword": "GitHub アカウント",
@@ -10644,14 +10542,7 @@
             "fastForward": "fast-forward",
             "behindUpstream": "upstream の後ろ",
             "origin": "origin",
-            "defaultBranch": "デフォルトブランチ",
-            "runtime": "ランタイム",
-            "execution": "実行",
-            "windowsHost": "ウィンドウズホスト",
-            "wsl": "wsl",
-            "distro": "ディストリビューション",
-            "agentRuntime": "Agent ランタイム",
-            "skillRuntime": "スキルランタイム"
+            "defaultBranch": "デフォルトブランチ"
           }
         },
         "runtime": {
@@ -11128,11 +11019,9 @@
           "95d3031db2": "Agent が作業している間、このコンピュータとディスプレイを起きたままにします。蓋を閉じたときの動作は、このデバイスの電源設定に従います。",
           "a42f6fbdd8": "Agent が作業している間、このコンピュータとディスプレイを起きたままにします。Quirky は電源ポリシーに従い、蓋が閉じているときもこのデバイスを起きたままにするよう要求します。",
           "modeTitle": "コンピュータをスリープさせない",
-          "modeDescriptionWindows": "[オン]、[Agent]、または [オフ] を選択します。Agent モードは、Agent が動作している間は起動したままになります。蓋を閉じる動作は、このデバイスの電源設定に従います。",
           "modeDescriptionMac": "[オン]、[Agent]、または [オフ] を選択します。Agent モードは Agent の作業中のアイドルスリープを防止するため、蓋を開けたまま長時間の実行を完了できます。蓋を閉じると、この Mac はスリープします。",
           "modeDescriptionDefault": "[オン]、[Agent]、または [オフ] を選択します。Agent が動作している間、Agent モードは起動したままになります。 Quirky はまた、電源ポリシーに従って、蓋が閉じられているときにこのデバイスが起動したままになるように要求します。",
           "lidNoteMac": "蓋を開けたままアイドルスリープを防止します。蓋を閉じると、この Mac はスリープします。",
-          "lidNoteWindows": "蓋を閉じる動作は、このデバイスの電源設定に従います。",
           "lidNoteDefault": "Quirky はまた、電源ポリシーに従って、蓋が閉じられているときにデバイスが起動したままになるようにこのデバイスに要求します。"
         },
         "AgentAwakeSetting": {
@@ -11366,9 +11255,6 @@
           "wsl": "WSL",
           "selectDistro": "ディストリビューションを選択",
           "runtimeChangeHelp": "ランタイムの変更は、このプロジェクトの新規ターミナル、Agent チェック、スキル検索に適用されます。既存のターミナルは現在のランタイムを維持します。",
-          "wslUnavailable": "WSL は利用できません。このプロジェクトをWindowsに切り替えるか、WSL を修復してください。",
-          "distroMissing": "{{value0}}は WSL にインストールされていません。インストールされたディストリビューションを選択するか、このプロジェクトをWindowsに切り替えてください。",
-          "distroRequired": "WSL ディストリビューションを選択するか、このプロジェクトをWindowsに切り替えてください。",
           "inheritedWsl": "プロジェクトオーバーライドなし。一般設定で WSL 経由で{{value0}}を選択しています。",
           "projectWsl": "このプロジェクトは WSL 経由で{{value0}}で実行されます。",
           "inheritedWindows": "プロジェクトオーバーライドなし。一般設定でWindowsを選択しています。",
@@ -11416,16 +11302,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "ローカルホストのワークツリーのラベル",
           "1db3c8b983": "ワークスペースポートをワークツリー固有の Quirky localhost URL として開くと、ブラウザのタブを区別しやすくなります。"
-        },
-        "AgentRuntimeSetting": {
-          "label": "Agent のランタイム",
-          "wsl": "WSL",
-          "loadingWsl": "WSL の読み込み中",
-          "selectDistro": "ディストリビューションを選択",
-          "windowsDescription": "ランタイムをオーバーライドしないプロジェクトの Agent を Windows 上で検出して起動します。",
-          "wslUnavailable": "このマシンでは WSL を利用できません。",
-          "distroRequired": "プロジェクトが WSL を継承できるようにするには、先に WSL ディストリビューションを選択してください。",
-          "wslDescription": "ランタイムをオーバーライドしないプロジェクトの WSL 経由で {{value0}} 内の Agent を検出して起動します。"
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "エミュレータ SDK",
@@ -11759,7 +11635,9 @@
             "storage": "プラグインの独自ストレージフォルダーにデータを保存",
             "secrets": "プラグインの独自暗号化保管庫にシークレットを保存および読み取り",
             "eventsSubscribe": "ワークツリーが作成または削除され、Agent ステータスが変更されたときに通知を受ける",
-            "settingsOwn": "プラグインの独自設定を読み取りおよび変更"
+            "settingsOwn": "プラグインの独自設定を読み取りおよび変更",
+            "agentHarnessRun": "許可した後、このコンピュータでプログラムを実行するチャット Agent を追加します",
+            "chatViewAppCode": "許可した後、Quirkyアプリのコードとしてフルアクセスで実行されるチャットビューを追加します"
           },
           "decisionFailed": "権限の選択を保存できませんでした。再試行してください。"
         },
@@ -11998,7 +11876,10 @@
             "install": "プラグインをインストール",
             "permissions": "プラグイン権限",
             "logs": "プラグインログ",
-            "development": "開発プラグイン"
+            "development": "開発プラグイン",
+            "chatViews": "チャットビュー",
+            "chatViewsDescription": "各 Agent のチャットタブを描画するビューを選びます。",
+            "chatView": "チャットビュー"
           }
         },
         "LinearAgentSkillGuide": {
@@ -12716,6 +12597,88 @@
         "SettingsSearchableSelect": {
           "noMatches": "一致する項目がありません。",
           "searchLanguages": "言語を検索…"
+        },
+        "PluginApproval": {
+          "agentChangedTitle": "{{value0}}が別のコマンドを実行しようとしています",
+          "agentRow": "Agent: {{value0}}",
+          "agentTitle": "{{value0}}に Agent の実行を許可しますか？",
+          "allowAgent": "Agent を許可",
+          "allowNewCommand": "新しいコマンドを許可",
+          "allowView": "ビューを許可",
+          "allowed": "許可済み",
+          "alreadyAllowed": "これはすでに許可されています。",
+          "alsoUses": "次のものも使用します",
+          "baseConsent": "これを有効にするには、「プラグイン」で{{value0}}も有効にする必要があります。",
+          "before": "変更前: {{value0}}",
+          "bundled": "Quirkyに同梱",
+          "changed": "変更あり",
+          "changedNote": "前回の判断以降に変更されました。もう一度確認してください。",
+          "close": "閉じる",
+          "command": "次のプログラムを起動します",
+          "declined": "拒否済み",
+          "errorFailed": "選択内容を保存できませんでした。もう一度お試しください。",
+          "errorGone": "プラグインがオフになったか、削除されたか、この項目を宣言しなくなったため、選択内容は保存されませんでした。",
+          "errorStale": "この画面を開いている間にプラグインが変更されたため、選択内容は保存されませんでした。もう一度確認してください。",
+          "errorUnavailable": "現在は許可できないため、選択内容は保存されませんでした。",
+          "foundAt": "{{value0}}にあります。このコマンドが変わると、Quirkyは改めて確認します。",
+          "fromFolder": "ローカルフォルダーからインストール",
+          "fromGit": "Gitリポジトリからインストール",
+          "fromLinkedFolder": "リンクしたフォルダーから実行",
+          "fromMarketplace": "マーケットプレイスからインストール",
+          "fullAccess": "このMacへのフルアクセス。",
+          "fullAccessDetail": "{{value0}}はPiと同様に、確認せずにツールを実行します。読み取り、変更、送信する内容をQuirkyは制限できません。",
+          "install": "自分でインストールしてから、もう一度確認してください",
+          "keepDisabled": "無効のままにする",
+          "loadFailed": "プラグインの承認状況を読み込めませんでした。",
+          "newCommand": "新しいコマンド",
+          "newVersionCommand": "新しいバージョン確認コマンド",
+          "piFolder": "Piフォルダー {{value0}}: サインイン情報、設定、拡張機能、セッション。",
+          "processAccess": "{{value0}}は権限モードに従って、ツールを使う前に確認します。ただしあなたのユーザーとして動作するプログラムなので、読み取り、変更、送信する内容をQuirkyは制限できません。",
+          "programMissing": "このMacでこのプログラムが見つからないため、まだ許可できません。",
+          "review": "確認",
+          "reviewLabel": "{{value0}}を確認",
+          "stopAllowing": "許可を取り消す",
+          "subtitle": "{{value0}}プラグイン {{value1}}",
+          "useBuiltin": "組み込みビューを使う",
+          "versionCommand": "バージョン確認のために次のコマンドを実行します",
+          "viewAcknowledgement": "このプラグインをQuirkyアプリのコードとして実行することを信頼します",
+          "viewAppCode": "このコードはQuirkyアプリの一部として実行されます。",
+          "viewAppCodeDetail": "サンドボックス化されていません。開いているすべてのチャットとワークスペースを読み取り、このMacでQuirkyができることを何でも実行できます。作者をQuirkyと同じくらい信頼できる場合にのみ許可してください。",
+          "viewAsksAgain": "ビューのコードが変わると、Quirkyは改めて確認します。",
+          "viewBundledReact": "このビューは独自のReactを同梱しているため実行できません。プラグインが修正されるまで、{{value0}}は組み込みビューを使います。",
+          "viewFilesMissing": "このビューのファイルがないか、読み取れません。プラグインが修正されるまで、{{value0}}は組み込みビューを使います。",
+          "viewLinked": "このフォルダーは自分でリンクしたため、Quirkyの確認は一度だけです。書き込める人は誰でも、実行されるコードを変更できます。",
+          "viewRow": "チャットビュー: {{value0}}",
+          "viewScopeAgents": "このMacの{{value0}}のチャットタブ。",
+          "viewScopeChosen": "このMacで、このビューを選んだチャットタブ。",
+          "viewScopeOthers": "Avatarとスマートフォンは独自のビューを使い続けます。これは設定で変更できます。",
+          "viewSeparate": "これは Agent とは別のものです。Agent は Quirky の組み込みチャットビューで動作します。",
+          "viewTitle": "{{value0}}が独自にチャットを描画することを許可しますか？",
+          "viewWhere": "表示される場所",
+          "waiting": "確認待ち",
+          "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。"
+        },
+        "PluginStopChatsDialog": {
+          "title": "実行中のチャットを停止しますか？",
+          "description": "これらのチャットでは実行中のターンがあり、この操作で停止します。チャットは引き続き読めます。",
+          "untitled": "無題のチャット",
+          "keep": "実行を続ける",
+          "stopAndTurnOff": "停止してオフにする",
+          "stopAndRemove": "停止して削除",
+          "stopAndUnlink": "停止してリンクを解除",
+          "stopAndDisallow": "停止して許可を取り消す"
+        },
+        "PluginChatViews": {
+          "ownView": "変更しない限り、独自のビューを使います",
+          "title": "チャットビュー",
+          "description": "このMacで各 Agent のチャットタブを描画するビューを選びます。リモートホストのチャットも含まれます。",
+          "empty": "このMacにはチャットビューを追加するプラグインがありません。すべてのチャットが組み込みビューを使います。",
+          "browse": "プラグインを見る",
+          "plugin": "プラグイン",
+          "viewFor": "{{agent}}のチャットビュー",
+          "pluginOption": "{{title}}（プラグイン）",
+          "others": "Avatarとペアリング済みのスマートフォンは、常に独自のビューを使います。",
+          "onComputer": "{{computer}}上"
         }
       },
       "right": {
@@ -14369,9 +14332,7 @@
           "a5e5da02f7": "連携",
           "35bbaf5ae0": "通知",
           "984338477a": "テーマ",
-          "c47e1bd149": "Agent",
-          "windowsTerminalTitle": "Windows ターミナルの既定値を設定",
-          "windowsTerminalSubtitle": "新規ペインで使う既定のシェルと、ターミナルでの右クリックの動作を選びます。"
+          "c47e1bd149": "Agent"
         },
         "OnboardingFooter": {
           "ba58547306": "戻る",
@@ -14593,7 +14554,6 @@
           "qrGeneratePrompt": "続行するにはペアリングコードを生成してください",
           "pairingCodeReady": "ペアリングコードの準備完了",
           "pairThisMac": "この Mac をペアリングします。",
-          "pairThisPc": "この PC をペアリングします。",
           "pairThisComputer": "このコンピュータをペアリングします。",
           "androidHelp": {
             "guide": "インストールガイド"
@@ -17744,8 +17704,7 @@
             "hostOnly": "Cursor のサインイン詳細は、Quirky を実行しているコンピュータでのみ読み取れます。"
           },
           "accounts": {
-            "signInHostOnly": "アカウントの追加や再サインインは、Quirky を実行しているコンピュータのデスクトップアプリでのみ利用できます。",
-            "claudeWslDefaultUnavailable": "WSL のアカウントをシステムのデフォルトに戻す操作は、デスクトップアプリでのみ利用できます。"
+            "signInHostOnly": "アカウントの追加や再サインインは、Quirky を実行しているコンピュータのデスクトップアプリでのみ利用できます。"
           }
         }
       },
@@ -17949,7 +17908,6 @@
         "stepTooltip": {
           "agent": "デフォルトの Agent",
           "theme": "外観",
-          "windowsTerminal": "Windows ターミナル",
           "notifications": "通知",
           "integrations": "連携"
         },
@@ -20039,7 +19997,38 @@
       },
       "turn": {
         "peerWaiting": "{{agent}} は 1 件のピアを待っています",
-        "peersWaiting": "{{agent}} は {{n}} 件のピアを待っています"
+        "peersWaiting": "{{agent}} は {{n}} 件のピアを待っています",
+        "continuedOnItsOwn": "{{agent}}が自分で続行しました"
+      },
+      "pluginAgent": {
+        "approval": "{{agent}}を実行するには、{{host}}で承認する必要があります。",
+        "approvalSummary": "承認が必要",
+        "askingModels": "{{agent}}にモデルを問い合わせています…",
+        "checkAgain": "もう一度確認",
+        "checking": "確認中…",
+        "continue": "別の Agent で続ける",
+        "copied": "コピーしました",
+        "copy": "コピー",
+        "installNote": "このコマンドはプラグインが提供したものです。Quirkyが代わりに実行することはありません。",
+        "installTitle": "{{host}}に{{agent}}をインストール",
+        "noModels": "モデルはまだありません",
+        "notInstalled": "{{agent}}は{{host}}にインストールされていません。",
+        "notInstalledSummary": "{{host}}に未インストール",
+        "off": "{{host}}では{{agent}}プラグインがオフか削除されています。",
+        "offSummary": "プラグインがオフ",
+        "openPlugins": "プラグインを開く",
+        "remoteCopy": "{{host}}には、プラグインと{{agent}}の独自のコピーがあります。",
+        "review": "プラグインで確認",
+        "signedOut": "{{agent}}にサインイン済みのプロバイダーがありません。ターミナルで{{agent}}にサインインしてから、もう一度確認してください。",
+        "stillReadable": "このチャットは引き続き読めます。",
+        "tag": "プラグイン",
+        "turnOn": "プラグインをオンにする",
+        "unknownVersion": "{{host}}のこのバージョンの{{agent}}はサポートされていません。",
+        "unknownVersionSummary": "このバージョンは非対応",
+        "updateTitle": "{{agent}}を更新",
+        "version": "{{host}}の{{agent}} {{version}}はサポートされていません。このプラグインには{{supported}}が必要です。",
+        "versionRange": "{{from}}以上{{to}}未満",
+        "versionSummary": "バージョン{{version}}は非対応"
       }
     },
     "terminalPaneHeader": {
@@ -20057,6 +20046,41 @@
         "timedOut": "クリーンアップに時間がかかりすぎました。聞き取ったまま挿入しました。"
       },
       "stoppedAfterSilenceSeconds": "{{seconds}} 秒間無音だったため停止しました"
+    },
+    "chatViewKit": {
+      "optionOn": "オン",
+      "optionOff": "オフ"
+    },
+    "chatPlugin": {
+      "pluginView": {
+        "menu": "ビュー: {{name}}",
+        "builtIn": "組み込み",
+        "builtInForChat": "このチャットは組み込みを使う",
+        "chooseForAgent": "{{agent}}のすべてのチャット用に選択…",
+        "tryAgain": "再試行",
+        "review": "確認",
+        "turnOn": "ビューをオンにする",
+        "details": "詳細",
+        "opening": "{{name}}のチャットビューを開いています…",
+        "loadError": "{{name}}のビューを読み込めませんでした",
+        "needsNewerQuirky": "{{name}}のビューには新しいバージョンのQuirkyが必要です",
+        "bundledReact": "{{name}}のビューは独自のReactを同梱しています",
+        "filesMissing": "{{name}}のビューのファイルが不足しています",
+        "notAllowed": "{{name}}のビューはまだ許可されていません",
+        "declined": "{{name}}のビューは許可されませんでした",
+        "changed": "{{name}}のビューは許可した後に変更されました",
+        "pluginOff": "{{name}}プラグインはオフです",
+        "crashed": "{{name}}のチャットビューが動作を停止したため、このチャットは組み込みビューに切り替わりました。失われたものはありません。",
+        "froze": "{{name}}のチャットビューを開いている間にウィンドウが応答しなくなったため、Quirkyはそのビューをオフにしました。",
+        "crashedWindow": "{{name}}のチャットビューを開いている間にウィンドウが停止したため、Quirkyはそのビューをオフにしました。",
+        "thisChatBuiltIn": "{{cause}}。そのため、このチャットは組み込みビューを使います。",
+        "theseChatsBuiltIn": "{{cause}}。そのため、これらのチャットは組み込みビューを使います。",
+        "removed": "{{name}}のビューはもうインストールされていません",
+        "chosenViewRemoved": "選択したビューはもうインストールされていません",
+        "unchecked": "{{name}}のビューを確認できませんでした",
+        "viewsUnchecked": "チャットビューを確認できませんでした",
+        "recovery": "Quirkyはプラグイン復旧モードのため、チャットは組み込みビューを使います。"
+      }
     }
   },
   "dashboardPopout": {
@@ -20493,10 +20517,7 @@
     "launchFailedMessage": "Quirky はウィンドウを描画するプロセスを起動できませんでした。",
     "launchFailedDetail": "Quirky は {{recoveryCount}} 回再試行しましたが、成功しませんでした。",
     "processLimitDetail": "ユーザーアカウントのプロセス数が上限に達したため、システムが新しいプロセスの作成を拒否しました。暴走したターミナル、開発サーバー、Agent が原因であることがよくあります。いくつか終了してから「再試行」をクリックしてください。",
-    "launchFailedGenericDetail": "システムが起動を拒否しました。メモリを空けるか他のアプリを終了してから「再試行」をクリックしてください。繰り返し発生する場合は Quirky を再インストールしてください。",
-    "lowCommitMessage": "Windows のメモリが不足しています。",
-    "lowCommitDetail": "Windows にはアプリ用に {{availableMB}} MB のメモリしか残っていないため、再ロード後にウィンドウが再びメモリ不足になりました。",
-    "lowCommitAdvice": "未使用のアプリまたは Quirky ワークスペースを閉じてメモリを解放するか、Windows ページファイルサイズを増やして、[再読み込み] をクリックします。"
+    "launchFailedGenericDetail": "システムが起動を拒否しました。メモリを空けるか他のアプリを終了してから「再試行」をクリックしてください。繰り返し発生する場合は Quirky を再インストールしてください。"
   },
   "sessionSearch": {
     "panel": {
@@ -20692,7 +20713,7 @@
       "description": "WSL 内の Quirky が更新されるまで、そこの Agent はディストリビューションの既定の Claude と Codex アカウントを使用します。"
     },
     "managedData": {
-      "description": "Quirky ホストのターミナルでこのコマンドを実行してアカウントを追加します。選択はそのホストでの新規 Agent 起動に適用されます。直接 SSH 接続とWindows上の WSL は独自の認証情報を使用します。",
+      "description": "Quirky ホストのターミナルでこのコマンドを実行してアカウントを追加します。選択はそのホストでの新規 Agent 起動に適用されます。直接 SSH 接続は独自の認証情報を使用します。",
       "copied": "コピーしました",
       "add": "アカウント追加コマンドをコピー",
       "refresh": "アカウントを更新",
@@ -20786,10 +20807,6 @@
       "title": "Quirky は共有サーバーなしで Codex を実行できるようになりました",
       "description": "これにより、Agent のステータスの信頼性が高まります。 [設定] で再度オンにできます。",
       "openSettings": "設定を開く"
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Quirky の Codex は ~/.codex を使用するようになりました",
-      "description": "Codex は、フォルダーを信頼するか、コマンドを承認するかを再度要求する場合があります。 Quirky のみに追加した MCP サーバーを再度追加します。"
     },
     "codexSharedServerBanner": {
       "title": "この Codex は他の Codex タブとサーバーを共有しています",

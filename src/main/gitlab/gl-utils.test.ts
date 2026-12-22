@@ -201,40 +201,6 @@ describe('gitlab project ref resolution', () => {
     })
   })
 
-  it('keeps local host and local WSL project-ref cache entries separate for the same path', async () => {
-    gitExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: 'git@gitlab.com:host/quirky.git\n' })
-      .mockResolvedValueOnce({ stdout: 'git@gitlab.com:wsl/quirky.git\n' })
-
-    await expect(getProjectRef('/repo')).resolves.toEqual({
-      host: 'gitlab.com',
-      path: 'host/quirky'
-    })
-    await expect(getProjectRef('/repo', undefined, null, { wslDistro: 'Ubuntu' })).resolves.toEqual(
-      {
-        host: 'gitlab.com',
-        path: 'wsl/quirky'
-      }
-    )
-    await expect(getProjectRef('/repo', undefined, null, { wslDistro: 'Ubuntu' })).resolves.toEqual(
-      {
-        host: 'gitlab.com',
-        path: 'wsl/quirky'
-      }
-    )
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
-    expect(gitExecFileAsyncMock).toHaveBeenNthCalledWith(1, ['remote', 'get-url', 'origin'], {
-      cwd: '/repo',
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS
-    })
-    expect(gitExecFileAsyncMock).toHaveBeenNthCalledWith(2, ['remote', 'get-url', 'origin'], {
-      cwd: '/repo',
-      wslDistro: 'Ubuntu',
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS
-    })
-  })
-
   it('coalesces concurrent missing remote probes for the same repo and remote', async () => {
     gitExecFileAsyncMock.mockImplementation(async () => {
       await Promise.resolve()
@@ -295,7 +261,7 @@ describe('gitlab project ref resolution', () => {
     await expect(getProjectRef('/repo')).resolves.toBeNull()
     expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
 
-    // Nothing watches `.git/config`, and SSH/WSL repos have no file to watch, so
+    // Nothing watches `.git/config`, and SSH repos have no file to watch, so
     // a remote configured after the miss is only visible once the negative ages out.
     gitExecFileAsyncMock.mockResolvedValue({ stdout: 'git@gitlab.com:fork/quirky.git\n' })
     vi.setSystemTime(1_000_000 + NEGATIVE_ENTRY_TTL_MS + 1)

@@ -2,13 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnProcess } from '@quirky/process-host'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readAgentProcess } from '../../shared/agent-process-presence-probe'
 import type { LinuxStatEvidence } from '../daemon/daemon-incarnation-evidence-types'
 import { DaemonEndpointOwnershipError } from '../daemon/daemon-endpoint-adoption'
 import { cleanupDaemonForProtocol } from '../daemon/daemon-protocol-cleanup'
 import {
-  __setDaemonProcessTableReaderForTests,
   killAndAwaitExit,
   killProfileDaemons,
   recordProfileDaemons,
@@ -176,26 +175,23 @@ describe('daemon teardown exit proof', () => {
     expect(readStat).not.toHaveBeenCalled()
   })
 
-  it.each<NodeJS.Platform>(['darwin', 'win32'])(
-    'keeps occupied %s processes pending',
-    async (platform) => {
-      vi.useFakeTimers()
-      const readStat = vi.fn(async (): Promise<LinuxStatEvidence> => ({
-        status: 'present',
-        value: zombieStat
-      }))
-      try {
-        const rejected = expect(
-          waitForProcessExit([42], { platform, signalProcess: () => {}, readStat })
-        ).rejects.toThrow('Processes did not exit: 42')
-        await vi.advanceTimersByTimeAsync(10_000)
-        await rejected
-        expect(readStat).not.toHaveBeenCalled()
-      } finally {
-        vi.useRealTimers()
-      }
+  it.each<NodeJS.Platform>(['darwin'])('keeps occupied %s processes pending', async (platform) => {
+    vi.useFakeTimers()
+    const readStat = vi.fn(async (): Promise<LinuxStatEvidence> => ({
+      status: 'present',
+      value: zombieStat
+    }))
+    try {
+      const rejected = expect(
+        waitForProcessExit([42], { platform, signalProcess: () => {}, readStat })
+      ).rejects.toThrow('Processes did not exit: 42')
+      await vi.advanceTimersByTimeAsync(10_000)
+      await rejected
+      expect(readStat).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
     }
-  )
+  })
 })
 
 describe('profile daemon cleanup after loss of contact', () => {
@@ -205,8 +201,6 @@ describe('profile daemon cleanup after loss of contact', () => {
     )
 
   // Why: the real Windows table read never settles under the fake timers some cases install.
-  beforeEach(() => __setDaemonProcessTableReaderForTests(async () => null))
-  afterEach(() => __setDaemonProcessTableReaderForTests())
 
   async function exitedChildPid(): Promise<number> {
     const child = spawnProcess({ program: process.execPath, args: ['-e', ''], timeoutMs: null })
@@ -289,43 +283,6 @@ describe('profile daemon cleanup after loss of contact', () => {
     retiring.stdin.end()
     await expect(teardown).resolves.toBeUndefined()
     expect(cleanupDaemonForProtocol).not.toHaveBeenCalled()
-  })
-
-  it('waits for a daemon child that outlives the daemon in the profile directory', async ({
-    onTestFinished
-  }) => {
-    const daemonPid = await exitedChildPid()
-    const child = { pid: 77, ppid: daemonPid, name: 'OpenConsole.exe', creationTimeMs: 1 }
-    let childReads = 3
-    const reader = vi.fn(async () => (childReads-- > 0 ? [child] : []))
-    __setDaemonProcessTableReaderForTests(reader)
-    vi.mocked(cleanupDaemonForProtocol).mockResolvedValueOnce({ cleaned: true, killedCount: 1 })
-    await killProfileDaemons(profile(daemonPid, onTestFinished))
-    expect(childReads).toBeLessThan(0)
-  })
-
-  it('names a daemon child still alive at the exit deadline', async ({ onTestFinished }) => {
-    const daemonPid = await exitedChildPid()
-    const child = { pid: 77, ppid: daemonPid, name: 'OpenConsole.exe', creationTimeMs: 1 }
-    __setDaemonProcessTableReaderForTests(async () => [child])
-    vi.mocked(cleanupDaemonForProtocol).mockResolvedValueOnce({ cleaned: true, killedCount: 1 })
-    vi.useFakeTimers()
-    try {
-      const result = killProfileDaemons(profile(daemonPid, onTestFinished)).then(
-        () => null,
-        (error: unknown) => error
-      )
-      await vi.advanceTimersByTimeAsync(10_100)
-      expect(await result).toMatchObject({
-        errors: [
-          expect.objectContaining({
-            message: `Daemon descendants did not exit: OpenConsole.exe 77 (ppid ${daemonPid}, created 1)`
-          })
-        ]
-      })
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it.for([

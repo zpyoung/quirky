@@ -21,7 +21,7 @@ import type {
   QuirkydMigrationManifest
 } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
 
-export type QuirkydMigrationBlobSource = {
+type QuirkydMigrationBlobSource = {
   /** Up to `maxBytes` bytes of the blob starting at `offset`, exactly as the descriptor hashed. */
   readChunk: (
     descriptor: QuirkydMigrationBlobDescriptor,

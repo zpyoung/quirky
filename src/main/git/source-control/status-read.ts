@@ -11,7 +11,6 @@ import {
   clearGitStatusLineStatsCacheKey,
   reuseOrRecomputeGitStatusLineStats
 } from '../../../shared/git-status-line-stats-cache'
-import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
 import { readGitCommandFailureStderr } from '../../../shared/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
@@ -34,7 +33,6 @@ import {
   createBranchLineTotalInput,
   getStatusLineStatsCacheKey
 } from './status-branch-line-total-input'
-import { reconcileDriveCheckoutSuspects } from './drive-checkout-suspect-status'
 import { markRecursiveSubmoduleRestores } from './submodule-restore-recurse'
 
 /**
@@ -59,7 +57,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
   const limit = resolveGitStatusLimit(options.limit)
   return stableInFlightKey([
     worktreePath,
-    options.wslDistro ?? '',
+    '',
     options.admissionTier ?? 'status',
     options.includeIgnored === true,
     options.includeLineStats !== false,
@@ -105,11 +103,7 @@ async function dropSharedSymlinkUntrackedEntries(
   if (candidatePaths.length === 0) {
     return
   }
-  const sharedLinks = new Set(
-    await findExistingWorktreeSymlinkPaths(worktreePath, candidatePaths, {
-      wslDistro: options.wslDistro
-    })
-  )
+  const sharedLinks = new Set(await findExistingWorktreeSymlinkPaths(worktreePath, candidatePaths))
   if (sharedLinks.size === 0) {
     return
   }
@@ -134,7 +128,7 @@ async function runGetStatus(
   worktreePath: string,
   options: GetStatusOptions = {}
 ): Promise<GitStatusResult> {
-  const lineStatsCacheKey = getStatusLineStatsCacheKey(worktreePath, options)
+  const lineStatsCacheKey = getStatusLineStatsCacheKey(worktreePath)
   const lineStatsWriteToken =
     options.includeLineStats === false ? null : beginGitStatusLineStatsCacheWrite(lineStatsCacheKey)
   let effectiveUpstreamStatus: GitUpstreamStatus | undefined
@@ -146,7 +140,7 @@ async function runGetStatus(
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
   // Why: detectConflictOperation and git status are independent, so run them concurrently to save I/O latency.
-  const conflictPromise = detectConflictOperation(worktreePath, options)
+  const conflictPromise = detectConflictOperation(worktreePath)
   const statusReadPromise = readStatusPorcelain(worktreePath, options, limit)
   const conflictOperation = await conflictPromise
   const { parser, stoppedEarly, error: statusError } = await statusReadPromise
@@ -164,8 +158,6 @@ async function runGetStatus(
 
   let entries: GitStatusEntry[] = []
   const { head, branch, upstreamName, upstreamAheadBehind } = parser.branch
-  // Why: git runs in the distro and answers in its namespace; the working-tree probes below run here.
-  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
   // Why: resolve deferred conflicts in Git's output order so the cap cannot hide
   // an early conflict behind ordinary rows that appeared later in the stream.
@@ -176,16 +168,13 @@ async function runGetStatus(
     if (record.type === 'entry') {
       entries.push(record.entry)
     } else {
-      const unmergedEntry = await parseUnmergedEntry(hostWorktreePath, record.line)
+      const unmergedEntry = await parseUnmergedEntry(worktreePath, record.line)
       if (unmergedEntry) {
         entries.push(unmergedEntry)
       }
     }
   }
 
-  if (statusSucceeded && !didHitLimit) {
-    entries = await reconcileDriveCheckoutSuspects(worktreePath, entries, options)
-  }
   if (statusSucceeded) {
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
@@ -194,12 +183,7 @@ async function runGetStatus(
   if (statusSucceeded && !didHitLimit && shouldProbeEffectiveUpstreamStatus(branch, upstreamName)) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
-      const cacheKey = getEffectiveUpstreamStatusCacheKey(
-        worktreePath,
-        branchName,
-        upstreamName,
-        options
-      )
+      const cacheKey = getEffectiveUpstreamStatusCacheKey(worktreePath, branchName, upstreamName)
       try {
         // Why: the shared probe/caches serve concurrent reads, so run it unbound from this signal — one abort mustn't reject it for others.
         const { signal: _requestSignal, ...sharedProbeOptions } = options

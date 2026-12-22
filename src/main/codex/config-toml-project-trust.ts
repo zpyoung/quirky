@@ -1,6 +1,5 @@
 import { realpathSync } from 'node:fs'
 import type { CodexProjectTrustLevel } from './config-toml-trust'
-import { normalizeCodexTrustProjectPath } from './codex-trust-identity'
 import {
   createTomlLineScanState,
   isTomlStructuralLine,
@@ -71,7 +70,6 @@ function appendProjectTrustBlock(
 }
 
 function findProjectHeaderLineEnd(content: string, projectPath: string): number | null {
-  const lookupPath = normalizeCodexTrustProjectPath(projectPath)
   let cursor = 0
   let scanState = createTomlLineScanState()
   while (cursor < content.length) {
@@ -80,7 +78,7 @@ function findProjectHeaderLineEnd(content: string, projectPath: string): number 
     const rawLine = content.slice(cursor, lineEnd)
     const line = rawLine.replace(/\r$/, '')
     const existingPath = isTomlStructuralLine(scanState) ? parseProjectTomlHeaderPath(line) : null
-    if (existingPath !== null && normalizeCodexTrustProjectPath(existingPath) === lookupPath) {
+    if (existingPath === projectPath) {
       return rawLine.endsWith('\r') ? lineEnd - 1 : lineEnd
     }
     scanState = updateTomlLineScanState(scanState, line)

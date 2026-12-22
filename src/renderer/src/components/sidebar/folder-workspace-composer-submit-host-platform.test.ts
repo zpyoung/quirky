@@ -24,13 +24,13 @@ describe('submitFolderWorkspaceCreate on an Quirky server', () => {
     const createFolderWorkspace = vi.fn(async () => makeFolderWorkspace())
     const projectGroup = {
       ...makeProjectGroup(),
-      executionHostId: 'runtime:win-box',
-      parentPath: 'D:\\platform'
+      executionHostId: 'runtime:linux-box',
+      parentPath: '/srv/platform'
     }
     useAppStore.setState({
       runtimeStatusByEnvironmentId: new Map([
         [
-          'win-box',
+          'linux-box',
           {
             checkedAt: 1,
             status: {
@@ -40,7 +40,7 @@ describe('submitFolderWorkspaceCreate on an Quirky server', () => {
               authoritativeWindowId: null,
               liveTabCount: 0,
               liveLeafCount: 0,
-              hostPlatform: 'win32'
+              hostPlatform: 'linux'
             }
           }
         ]
@@ -63,7 +63,7 @@ describe('submitFolderWorkspaceCreate on an Quirky server', () => {
     expect(mocks.activateAndRevealFolderWorkspace).toHaveBeenCalledWith(
       'folder-workspace-1',
       expect.objectContaining({
-        startup: expect.objectContaining({ command: "claude '--' 'Use Bob''s server startup'" })
+        startup: expect.objectContaining({ command: `claude -- 'Use Bob'"'"'s server startup'` })
       })
     )
   })

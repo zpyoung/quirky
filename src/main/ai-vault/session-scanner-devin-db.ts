@@ -1,6 +1,6 @@
+import { stat } from 'node:fs/promises'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { dirname, join } from 'node:path'
-import { wslGatedStat } from '../native-chat/wsl-transcript-fs-access'
 import { columnExists, tableExists } from '../opencode-usage/schema-helpers'
 import { readOpenCodeDatabase } from './session-scanner-opencode-sqlite-open'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
@@ -9,7 +9,7 @@ import { numberValue } from './session-scanner-token-values'
 import { extractString } from './session-scanner-values'
 
 // Why: Devin CLI keeps a tiny `sessions` table in sessions.db beside the
-// transcripts dir — the transcript holds no cwd on Windows installs, so the db
+// transcripts dir — a transcript may hold no cwd, so the db
 // is what lets a Devin session group under a workspace. One row per session_id
 // (the transcript filename), timestamps in unix SECONDS.
 
@@ -74,7 +74,7 @@ export async function devinSessionsDbDependencyPath(transcriptFilePath: string):
   const dbPath = devinSessionsDbPath(transcriptFilePath)
   const walPath = `${dbPath}-wal`
   try {
-    await wslGatedStat(walPath, 'scan')
+    await stat(walPath)
     return walPath
   } catch {
     // Missing wal is the common case; a refused probe degrades to watching
@@ -154,8 +154,7 @@ export function resetDevinSessionsIndexCacheForTests(): void {
 
 /**
  * Read every session row from a Devin sessions.db. Read-only plus query_only,
- * same open policy as the OpenCode db (which also picks the busy timeout: 0
- * over a WSL share, where SQLite locks can never be taken). Older schemas
+ * same open policy as the OpenCode db (which also picks the busy timeout). Older schemas
  * missing optional columns still yield rows; a db without the sessions table
  * or its id column yields an empty index.
  * @param dbPath - Absolute path to a sessions.db file.

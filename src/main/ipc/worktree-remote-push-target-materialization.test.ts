@@ -358,7 +358,6 @@ describe('materializeWorktreePushTargetRemote', () => {
       target,
       store,
       undefined,
-      {},
       ipcGitWorktreeTarget({ worktreeId: 'worktree-1' })
     )
 
@@ -401,7 +400,6 @@ describe('materializeWorktreePushTargetRemote', () => {
       target,
       store,
       undefined,
-      {},
       ipcGitWorktreeTarget({ worktreeId: 'worktree-1' })
     )
 
@@ -441,7 +439,6 @@ describe('materializeWorktreePushTargetRemote', () => {
       target,
       store,
       'repo',
-      {},
       ipcGitWorktreeTarget({ worktreeId: 'repo::/local-wt' })
     )
 
@@ -481,7 +478,6 @@ describe('materializeWorktreePushTargetRemote', () => {
       target,
       store,
       'repo',
-      {},
       ipcGitWorktreeTarget({ worktreeId: 'repo::/local-wt' })
     )
 

@@ -35,9 +35,7 @@ export type ValidateAiVaultSessionDeleteTargetArgs = {
   agent: AiVaultAgent
   filePath: string
   executionHostId: ExecutionHostId | null | undefined
-  // Passed in rather than fetched (getAiVaultWslHomeDirs) so this stays
-  // synchronous and pure.
-  wslHomeDirs?: readonly string[]
+
   // Per-agent root overrides so tests never depend on the real home directory.
   rootOptions?: AiVaultScanOptions
 }
@@ -70,13 +68,13 @@ export function validateAiVaultSessionDeleteTarget(
   // would otherwise pass `<root>/../../etc/x.jsonl`.
   const resolvedPath = resolve(filePath)
   const source = AI_VAULT_AGENT_SOURCES[agent]
-  const roots = sessionRowRootDirs(agent, args.rootOptions ?? {}, args.wslHomeDirs ?? [])
+  const roots = sessionRowRootDirs(agent, args.rootOptions ?? {})
     // Why: OMP_CODING_AGENT_DIR='/' normalizes to '', which resolve()s to the
     // process cwd — an empty root would silently allowlist it.
     .filter((rootDir) => rootDir.trim().length > 0)
     .map((rootDir) => resolve(rootDir))
   // Keep the root that actually contains this path: companion roots are derived
-  // from it, so a WSL-home session can't pair with the local host's companions.
+  // from it, so a session can't pair with another root's companions.
   const matchedRoot = roots.find((root) => isPathInsideOrEqual(root, resolvedPath))
   if (!matchedRoot) {
     return rejected(agent, 'path-outside-known-roots')
@@ -131,8 +129,8 @@ function sessionDeleteRemovals(args: {
     // `subagents/` it holds is what stops an empty <uuid>/ being left behind.
     // Derived from the scanner's subagents path so the two can't drift.
     const sessionDir = dirname(subagentTranscriptsDirFor(resolvedPath))
-    // Derived from the matched root, so a WSL-home session cleans up that
-    // distro's session-env rather than the local host's.
+    // Derived from the matched root, so a relocated home cleans up its own
+    // session-env rather than the default one.
     const sessionEnvRoot = join(dirname(matchedRoot), 'session-env')
     return [
       { path: sessionDir, kind: 'directory', roots },

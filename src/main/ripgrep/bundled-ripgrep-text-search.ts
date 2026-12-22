@@ -14,21 +14,14 @@ import {
 import {
   absorbPendingRipgrepSpawnError,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isRipgrepUnavailableExit,
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
 } from '../../shared/ripgrep-process-availability'
-import { toWindowsWslPath } from '../wsl'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
-
-// Why: names a POSIX writer can leave on NTFS that Windows rg cannot open -- reserved device names
-// such as `nul` (1), names Win32 trims (2), and WSL symlinks/FIFOs/sockets (1920), which WSL's rg
-// skips unfollowed anyway. One of them must not fail or truncate the whole search.
-const WINDOWS_UNOPENABLE_PATH_OS_ERRORS: ReadonlySet<number> = new Set([1, 2, 1920])
 // EPERM (macOS privacy-protected folders), ENOENT (deleted mid-scan), EACCES (unreadable files).
 const POSIX_UNOPENABLE_PATH_OS_ERRORS: ReadonlySet<number> = new Set([1, 2, 13])
 
@@ -38,16 +31,12 @@ export function runBundledRipgrepTextSearch({
   options,
   rootPath,
   resultRootPath,
-  wslDistro,
-  wslDistroForOutput,
   signal,
   onSpawn
 }: {
   options: SearchOptions
   rootPath: string
   resultRootPath: string
-  wslDistro?: string
-  wslDistroForOutput?: string
   signal?: AbortSignal
   onSpawn: (child: ChildProcessHandle) => () => void
 }): Promise<SearchResult> {
@@ -61,27 +50,13 @@ export function runBundledRipgrepTextSearch({
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')
-    // rg routed through wsl.exe runs on Linux and reports Linux errno values.
-    const diagnostics = new RipgrepSearchDiagnostics(
-      process.platform === 'win32' && !wslDistroForOutput
-        ? WINDOWS_UNOPENABLE_PATH_OS_ERRORS
-        : POSIX_UNOPENABLE_PATH_OS_ERRORS
-    )
+    const diagnostics = new RipgrepSearchDiagnostics(POSIX_UNOPENABLE_PATH_OS_ERRORS)
     let resolved = false
     let processErrorObserved = false
     let unavailableExitObserved = false
     let child: ChildProcessHandle | null = null
     let killTimeout: ReturnType<typeof setTimeout> | undefined
     let releaseChild: (() => void) | undefined
-
-    const transformAbsPath = wslDistroForOutput
-      ? (path: string): string | null =>
-          path.includes('\\')
-            ? null
-            : path.startsWith('/')
-              ? toWindowsWslPath(path, wslDistroForOutput)
-              : path
-      : undefined
 
     const finish = (result: SearchResult | PromiseLike<SearchResult>): void => {
       if (resolved) {
@@ -108,7 +83,7 @@ export function runBundledRipgrepTextSearch({
     const onAbort = (): void => {
       finish(Promise.reject(abortSignalReason(signal!)))
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
     }
     const resolveOnce = (code = 0, signal: NodeJS.Signals | null = null): void => {
@@ -117,7 +92,7 @@ export function runBundledRipgrepTextSearch({
     }
     const rejectUnavailable = (): void => finish(Promise.reject(bundledRipgrepUnavailableError()))
     const processLine = (line: string): void => {
-      ingestRgJsonLine(line, resultRootPath, acc, maxResults, transformAbsPath)
+      ingestRgJsonLine(line, resultRootPath, acc, maxResults, undefined)
     }
 
     // A synchronous spawn failure has no child to clean up.
@@ -125,8 +100,6 @@ export function runBundledRipgrepTextSearch({
     try {
       nextChild = spawnBundledRipgrep(rgArgs, {
         cwd: rootPath,
-        wslDistro,
-        wslDistroForOutput,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch (error) {
@@ -148,7 +121,7 @@ export function runBundledRipgrepTextSearch({
         child?.once('error', ignoreCompletedSearchTerminationError)
         resolveOnce()
         if (child) {
-          stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+          stopBundledRipgrep(child)
         }
       }
     }
@@ -182,16 +155,10 @@ export function runBundledRipgrepTextSearch({
       }
       finish(Promise.reject(error))
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
     }
     const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      // Why first: this code is above rg's own 0/1/2, so the unavailable check would otherwise
-      // read an unreachable workspace as a broken install and tell the user to reinstall Quirky.
-      if (isRipgrepMissingCwdExit(code)) {
-        finish(Promise.reject(ripgrepMissingCwdError(rootPath)))
-        return
-      }
       if (
         child &&
         isRipgrepUnavailableExit(child, code, signal, {
@@ -224,7 +191,7 @@ export function runBundledRipgrepTextSearch({
     killTimeout = setTimeout(() => {
       acc.truncated = true
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
       resolveOnce()
     }, SEARCH_TIMEOUT_MS)

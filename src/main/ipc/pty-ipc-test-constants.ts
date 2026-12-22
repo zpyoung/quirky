@@ -10,9 +10,9 @@ export type PlatformGatedTest = (
   timeout?: number
 ) => void
 
-export const isWindowsHost = process.platform === 'win32'
-export const posixOnlyIt: PlatformGatedTest = isWindowsHost ? it.skip : it
-export const TEST_MANAGED_ROOT = isWindowsHost ? 'C:\\managed' : '/managed'
+export const isWindowsHost = false
+export const posixOnlyIt: PlatformGatedTest = it
+export const TEST_MANAGED_ROOT = '/managed'
 export const BUNDLED_RESOURCES_PATH = join('/tmp', 'quirky-bundled-resources')
 // Why: this suite forces darwin before every test, including on Linux CI.
 export const BUNDLED_CLI_PATH = getBundledLauncherPath('darwin', BUNDLED_RESOURCES_PATH) as string
@@ -23,10 +23,7 @@ export const expectedOmpStatusExtension = posix.join(
   'quirky-agent-status.ts'
 )
 
-export const TEST_CODEX_HOME =
-  process.platform === 'win32'
-    ? 'C:\\Users\\test\\AppData\\Roaming\\quirky\\codex-runtime-home\\home'
-    : '/tmp/quirky-codex-home'
+export const TEST_CODEX_HOME = '/tmp/quirky-codex-home'
 export const TEST_CODEX_AUTH_JSON = JSON.stringify({
   tokens: {
     access_token: 'access',

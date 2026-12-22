@@ -1,6 +1,5 @@
 import type { ITerminalInitOnlyOptions, ITerminalOptions, ITheme } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { DashboardCardTerminalInput } from '../../../../shared/dashboard-snapshot'
 import { resolveTerminalFontWeights } from '../../../../shared/terminal-fonts'
 import { normalizeTerminalLineHeight } from '../../../../shared/terminal-line-height-settings'
 import {
@@ -11,7 +10,6 @@ import {
   resolveTerminalCursorInactiveStyle,
   resolveTerminalScrollOnUserInput
 } from '@/lib/pane-manager/pane-terminal-options'
-import { buildLocalConptyTerminalOptions } from '@/lib/pane-manager/windows-pty-compatibility'
 import { buildFontFamily } from '@/lib/monospace-font-family'
 import { resolveTerminalMinimumContrastRatio } from '../../../../shared/terminal-contrast-correction'
 
@@ -49,22 +47,14 @@ export function buildPreviewAppearanceOptions(
   }
 }
 
-// Why: local ConPTY CLIs read the advertisement but can't decode CSI-u (#2434); mirror the pane's withhold.
-export function previewAdvertisesKittyKeyboard(
-  terminalInput: DashboardCardTerminalInput | null
-): boolean {
-  return !terminalInput || terminalInput.kittyKeyboardAdvertised
-}
-
 /**
- * Full option set for the preview's xterm: the same defaults, user appearance,
- * and host compatibility flags a pane resolves, so the agent's TUI negotiates
+ * Full option set for the preview's xterm: the same defaults and user appearance
+ * a pane resolves, so the agent's TUI negotiates
  * with an identically-configured emulator. Scrollback stays preview-sized —
  * main only ever serializes a short history window into this terminal.
  */
 export function buildPreviewTerminalOptions(args: {
   settings: GlobalSettings | null
-  terminalInput: DashboardCardTerminalInput | null
   macOptionIsMeta: boolean
   theme: ITheme | null
   themeMode: 'dark' | 'light'
@@ -72,18 +62,9 @@ export function buildPreviewTerminalOptions(args: {
   rows: number
   scrollback: number
 }): ITerminalOptions & ITerminalInitOnlyOptions {
-  const hostCompatibility: Partial<ITerminalOptions> = {
-    ...(args.terminalInput?.localWindowsConpty
-      ? buildLocalConptyTerminalOptions(args.terminalInput.osRelease)
-      : {}),
-    ...(previewAdvertisesKittyKeyboard(args.terminalInput)
-      ? {}
-      : { vtExtensions: { kittyKeyboard: false } })
-  }
   return {
     ...buildDefaultTerminalOptions(),
     ...buildPreviewAppearanceOptions(args.settings, args.macOptionIsMeta),
-    ...hostCompatibility,
     cols: args.cols,
     rows: args.rows,
     scrollback: args.scrollback,

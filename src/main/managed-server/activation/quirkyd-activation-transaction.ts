@@ -26,36 +26,22 @@ import {
 import { errorMessage } from '../../../shared/error-message'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 
 export const QUIRKYD_ACTIVATION_TRANSACTION_FILENAME = 'transaction.json'
 export const QUIRKYD_ACTIVATION_TRANSACTION_DIRNAME = '.quirkyd-activation-transaction'
 
-export function quirkydActivationTransactionRoot(
-  host: RemoteHostPlatform,
-  remoteHome: string
-): string {
-  return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR, QUIRKYD_ACTIVATION_TRANSACTION_DIRNAME)
+export function quirkydActivationTransactionRoot(remoteHome: string): string {
+  return joinRemotePath(remoteHome, RELAY_REMOTE_DIR, QUIRKYD_ACTIVATION_TRANSACTION_DIRNAME)
 }
 
-export function quirkydActivationFenceLockDir(
-  host: RemoteHostPlatform,
-  remoteHome: string
-): string {
-  return joinRemotePath(
-    host,
-    quirkydActivationTransactionRoot(host, remoteHome),
-    RELAY_INSTALL_LOCK_NAME
-  )
+export function quirkydActivationFenceLockDir(remoteHome: string): string {
+  return joinRemotePath(quirkydActivationTransactionRoot(remoteHome), RELAY_INSTALL_LOCK_NAME)
 }
 
-export function quirkydActivationTransactionPath(
-  host: RemoteHostPlatform,
-  remoteHome: string
-): string {
+export function quirkydActivationTransactionPath(remoteHome: string): string {
   return joinRemotePath(
-    host,
-    quirkydActivationTransactionRoot(host, remoteHome),
+    quirkydActivationTransactionRoot(remoteHome),
     QUIRKYD_ACTIVATION_TRANSACTION_FILENAME
   )
 }

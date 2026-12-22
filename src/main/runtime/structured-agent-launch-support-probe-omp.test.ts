@@ -83,7 +83,7 @@ afterEach(async () => {
 const base = { nativeChatInheritShellEnvironment: true, nativeChatShellEnvironmentVariables: [] }
 
 // Real `--version` runs against stand-in scripts: the whole create check, not a mocked probe.
-describe.skipIf(process.platform === 'win32')('OMP create check and launch, real probe', () => {
+describe.skipIf(false)('OMP create check and launch, real probe', () => {
   it('checks and launches the binary the Command setting names', async () => {
     const settings = {
       ...base,

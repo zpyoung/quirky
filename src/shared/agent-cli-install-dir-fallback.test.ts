@@ -123,15 +123,6 @@ describe('agent CLI install-dir fallback', () => {
     })
   })
 
-  it('leaves the win32 branch on its own install dirs', () => {
-    const home = 'C:/Users/tester'
-    stage(join(home, 'AppData', 'Roaming', 'npm', 'codex.cmd'), join('/usr/local/bin', 'claude'))
-    expect(resolveAll(['codex', 'claude'], { platform: 'win32', homePath: home })).toEqual({
-      codex: join(home, 'AppData', 'Roaming', 'npm', 'codex.cmd'),
-      claude: 'claude'
-    })
-  })
-
   // Why pinned: patchPackagedProcessPath seeds these onto PATH in this order and
   // the POSIX guest prelude appends them in it, so a divergence here would spawn
   // a different binary than the packaged PATH scan for the same install.
@@ -222,36 +213,30 @@ describe('agent CLI install-dir fallback', () => {
 
   // Why through this entry point: it is what the `quirky` CLI's agent detection
   // calls, and the "absolute path means installed" contract lives here.
-  it.skipIf(process.platform === 'win32')(
-    'reports a system-installed CLI as detected, not just resolved',
-    () => {
-      stage(
-        join('/usr/local/bin', 'codex'),
-        join(MOCK_HOME, '.opencode', 'bin', 'opencode'),
-        // Why pi: it is a probed detect command on every runtime (tui-agent-config.ts,
-        // no detectUnsupportedRuntimes) and its installer defaults to ~/.vite-plus/bin,
-        // the second dir #829 named and seeded alongside ~/.opencode/bin.
-        join(MOCK_HOME, '.vite-plus', 'bin', 'pi')
-      )
-      // All three come from the fallback: the stubbed PATH holds no system dir.
-      expect(detectCommandsInInstallDirs(['codex', 'opencode', 'pi', 'cursor-agent'])).toEqual(
-        new Set(['codex', 'opencode', 'pi'])
-      )
-    }
-  )
+  it.skipIf(false)('reports a system-installed CLI as detected, not just resolved', () => {
+    stage(
+      join('/usr/local/bin', 'codex'),
+      join(MOCK_HOME, '.opencode', 'bin', 'opencode'),
+      // Why pi: it is a probed detect command on every runtime (tui-agent-config.ts,
+      // no detectUnsupportedRuntimes) and its installer defaults to ~/.vite-plus/bin,
+      // the second dir #829 named and seeded alongside ~/.opencode/bin.
+      join(MOCK_HOME, '.vite-plus', 'bin', 'pi')
+    )
+    // All three come from the fallback: the stubbed PATH holds no system dir.
+    expect(detectCommandsInInstallDirs(['codex', 'opencode', 'pi', 'cursor-agent'])).toEqual(
+      new Set(['codex', 'opencode', 'pi'])
+    )
+  })
 
   // Real host (WSL 2.7.10): the guest's ambient PATH reached a /mnt/c npm shim after the
   // filtered walk had already rejected it, reporting a Windows codex as installed.
-  it.skipIf(process.platform === 'win32')(
-    'searches the PATH detection searched, not the ambient one',
-    () => {
-      const shimDir = '/mnt/c/Users/u/AppData/Roaming/npm'
-      stage(join(shimDir, 'codex'))
-      vi.stubEnv('PATH', [GUI_LAUNCH_PATH, shimDir].join(delimiter))
-      expect(detectCommandsInInstallDirs(['codex'])).toEqual(new Set(['codex']))
-      expect(detectCommandsInInstallDirs(['codex'], GUI_LAUNCH_PATH)).toEqual(new Set())
-    }
-  )
+  it.skipIf(false)('searches the PATH detection searched, not the ambient one', () => {
+    const shimDir = '/mnt/c/Users/u/AppData/Roaming/npm'
+    stage(join(shimDir, 'codex'))
+    vi.stubEnv('PATH', [GUI_LAUNCH_PATH, shimDir].join(delimiter))
+    expect(detectCommandsInInstallDirs(['codex'])).toEqual(new Set(['codex']))
+    expect(detectCommandsInInstallDirs(['codex'], GUI_LAUNCH_PATH)).toEqual(new Set())
+  })
 
   it('carries the system install dirs into the POSIX guest fallback prelude', () => {
     const prelude = buildPosixFallbackPathPrelude()
@@ -275,9 +260,9 @@ describe('agent CLI install-dir fallback', () => {
   })
 
   // Why derived: the native and guest lists drifted apart once by hand. Every
-  // version-manager dir the native resolver knows must precede the guest's
+  // version-manager dir the native resolver knows must precede the prelude's
   // first system dir, and the guest's system block must be the native one.
-  it('keeps the WSL guest prelude in step with the native Linux lists', () => {
+  it('keeps the fallback PATH prelude in step with the native Linux lists', () => {
     const prelude = buildPosixFallbackPathPrelude()
     const asGuest = (dir: string): string => `"${dir.split('\\').join('/')}"`
     const systemDirs = getSystemCliInstallDirectories('linux', '$HOME').map(asGuest)

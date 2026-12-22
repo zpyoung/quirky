@@ -8,7 +8,7 @@ import { AGENT_STATUS_TURN_END_RUNTIME_CAPABILITY } from '../../../shared/protoc
 import type { HostTurnEndFacts } from '../../../shared/agent-status-types'
 
 // Why: a paired server (incl. SSH) that predates the turn-end stamp can't tell a later turn end
-// from a restatement. Local and WSL-relay PTYs always run this build; an unbound PTY is unknown.
+// from a restatement. Local PTYs always run this build; an unbound PTY is unknown.
 function ptyHostStampsTurnEnds(ptyId: string | null | undefined): boolean {
   if (!ptyId) {
     return false

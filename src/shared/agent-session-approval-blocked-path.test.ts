@@ -14,19 +14,6 @@ describe('approvalBlockedPathToShow', () => {
     ).toBe('C:\\qa\\demo\\.git\\config')
   })
 
-  it('hides a path the tool input already shows, including JSON-escaped Windows paths', () => {
-    const blockedPath = 'C:\\qa\\demo\\notes.md'
-    expect(
-      approvalBlockedPathToShow({
-        blockedPath,
-        detail: JSON.stringify({ file_path: blockedPath }, null, 2)
-      })
-    ).toBeNull()
-    expect(
-      approvalBlockedPathToShow({ blockedPath: '/tmp/out.txt', detail: 'echo hi > /tmp/out.txt' })
-    ).toBeNull()
-  })
-
   it('hides a path the description or reason already names', () => {
     expect(
       approvalBlockedPathToShow({ blockedPath: '/etc/hosts', description: 'Read /etc/hosts' })

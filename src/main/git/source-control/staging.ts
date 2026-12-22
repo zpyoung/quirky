@@ -12,9 +12,6 @@ import {
 import { findExistingWorktreeSymlinkPaths } from '../worktree-symlink-detection'
 import { checkIgnoredPaths } from '../check-ignored-paths'
 import { withoutPathsInsideSubmodules } from './submodule-paths'
-import { redoWriteForDriveCheckoutSuspects } from './drive-checkout-suspect-writes'
-
-const STAGE_WRITE = ['add', '--update'] as const
 
 /**
  * Stage a file.
@@ -27,10 +24,9 @@ export async function stageFile(
   invalidateGitReadCaches()
   try {
     await gitExecFileAsync(
-      ['add', '--', literalPathspec(filePath, options)],
+      ['add', '--', literalPathspec(filePath)],
       gitOptionsForWorktree(worktreePath, options)
     )
-    await redoWriteForDriveCheckoutSuspects(worktreePath, [filePath], STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
   }
@@ -47,7 +43,7 @@ export async function unstageFile(
   invalidateGitReadCaches()
   try {
     // Reset treats an unborn HEAD as an empty tree, preserving the working file.
-    await gitExecFileAsync(['reset', '--quiet', '--', literalPathspec(filePath, options)], {
+    await gitExecFileAsync(['reset', '--quiet', '--', literalPathspec(filePath)], {
       ...gitOptionsForWorktree(worktreePath, options)
     })
   } finally {
@@ -70,9 +66,8 @@ export async function bulkStageFiles(
   try {
     await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
       ...gitOptionsForWorktree(worktreePath, options),
-      stdin: encodeGitPathspecs(filePaths.map((filePath) => literalPathspec(filePath, options)))
+      stdin: encodeGitPathspecs(filePaths.map((filePath) => literalPathspec(filePath)))
     })
-    await redoWriteForDriveCheckoutSuspects(worktreePath, filePaths, STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
   }
@@ -97,9 +92,7 @@ export async function stageWorktreeChanges(
       scope === 'all' && options.sharedLinkPaths && options.sharedLinkPaths.length > 0
         ? await withoutPathsInsideSubmodules(
             worktreePath,
-            await findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths, {
-              wslDistro: options.wslDistro
-            }),
+            await findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths),
             options
           )
         : []
@@ -111,7 +104,6 @@ export async function stageWorktreeChanges(
         gitExecFileAsync(args, stdin === undefined ? gitOptions : { ...gitOptions, stdin }),
       { excludedUntrackedPaths }
     )
-    await redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
     return receipt
   } finally {
     invalidateGitReadCaches()
@@ -133,7 +125,7 @@ export async function bulkUnstageFiles(
   try {
     await gitExecFileAsync(['reset', '--quiet', '--pathspec-from-file=-', '--pathspec-file-nul'], {
       ...gitOptionsForWorktree(worktreePath, options),
-      stdin: encodeGitPathspecs(filePaths.map((filePath) => literalPathspec(filePath, options)))
+      stdin: encodeGitPathspecs(filePaths.map((filePath) => literalPathspec(filePath)))
     })
   } finally {
     invalidateGitReadCaches()

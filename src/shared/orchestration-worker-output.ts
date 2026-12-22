@@ -24,8 +24,7 @@ export type ExactWorkerProviderSession = {
   processIncarnation: string
   /** Accepted transport authority for the PTY; null is the local runtime. */
   connectionId?: string | null
-  /** Attested distro for a local PTY whose hook session arrived over WSL. */
-  wslDistro?: string
+
   agent: AgentType
   providerSession: AgentProviderSessionMetadata
   observedAt: number

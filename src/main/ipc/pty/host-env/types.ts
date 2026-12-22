@@ -25,9 +25,7 @@ export type BuildPtyHostEnvOptions = {
   launchAgent?: TuiAgent
   /** Selected execution shell, which may differ from inherited SHELL. */
   shellPath?: string
-  isWsl?: boolean
-  /** Distro for WSL spawns (null = Windows default distro); drives the WSL hook relay + endpoint repoint. Only read when isWsl. */
-  wslDistro?: string | null
+
   agentStatusHooksEnabled: boolean
   terminalInlineImages?: boolean
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */

@@ -1,10 +1,11 @@
 import type { AgentSessionPublishedWork } from './agent-session-published-work'
 import type { Subscriber } from './structured-agent-session-subscribers'
 // Which per-emit fields ride one subscriber frame: the provider command catalog,
-// the queue publication (the draft list with the queue's pause) and the strip's
-// background-task roster. Each is deduplicated against the LAST VALUE SENT to that
-// subscriber — never advanced on a frame that withheld the field, or the final
-// replacement would be suppressed — and each attaches whole to hydrating frames.
+// the queue publication (the draft list with the queue's pause), the strip's
+// background-task roster and the agent's data. Each is deduplicated against the LAST
+// VALUE SENT to that subscriber — never advanced on a frame that withheld the field,
+// or the final replacement would be suppressed — and each attaches whole to hydrating
+// frames.
 
 import type {
   AgentSessionBackgroundTaskState,
@@ -12,7 +13,16 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../shared/agent-session-wire'
 import type { QueuePublication } from './structured-agent-session-queued-publication'
-import { boundedFrames } from './agent-session-bounded-frames'
+import { boundedFrames, sideFrame } from './agent-session-bounded-frames'
+import { BOUNDED_FRAME_CONTENT_BUDGET_BYTES } from './agent-session-history-page-bounds'
+import {
+  agentDataFields,
+  readAgentDataRows,
+  splitAgentDataFields,
+  type AgentDataRows
+} from './structured-agent-session-agent-data'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../shared/remote-runtime-memory-limits'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 
 export type SubscriberFieldState = {
   sessionId: string
@@ -24,6 +34,9 @@ export type SubscriberFieldState = {
   queuePublication?: QueuePublication
   /** Fingerprint of the roster last SENT; absent until this subscriber's first frame. */
   backgroundTasks?: string
+  readsAgentData?: boolean
+  /** The agent-data rows last SENT; absent until this subscriber holds every value. */
+  agentData?: AgentDataRows
 }
 
 export type SubscriberFieldHooks = {
@@ -48,13 +61,18 @@ export function backgroundTaskFingerprint(state: AgentSessionBackgroundTaskState
   return JSON.stringify(state)
 }
 
+/** Room left beside a hydration page's rows in one outbound message. */
+const AGENT_DATA_FRAME_BYTES = REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES / 4
+
 /** Builds the frame to emit; the caller stores the returned refs only after the
  *  emit succeeded, so a dropped subscriber never advances its dedup state. */
 export function buildSubscriberFrame(
   hooks: SubscriberFieldHooks,
   subscriber: SubscriberFieldState,
   event: AgentSessionSubscribeEvent,
-  withholdQueued: boolean
+  withholdQueued: boolean,
+  /** Current agent-data rows, when this frame may carry them. */
+  agentData?: AgentDataRows
 ): SubscriberFrame {
   const commands = subscriber.boundedFrames
     ? undefined
@@ -74,23 +92,39 @@ export function buildSubscriberFrame(
   const sideQueued = attachedQueued
     ? (subscriber.projectQueuePublication?.(queued) ?? queued)
     : undefined
+  // A hydrating frame replaces what the reader holds, so it states every value again.
+  const dataFields =
+    agentData && event.type !== 'end'
+      ? agentDataFields(agentData, event.type === 'batch' ? subscriber.agentData : undefined)
+      : null
+  const dataFrames = dataFields
+    ? splitAgentDataFields(
+        dataFields,
+        subscriber.boundedFrames ? BOUNDED_FRAME_CONTENT_BUDGET_BYTES : AGENT_DATA_FRAME_BYTES
+      )
+    : []
+  const [firstData, ...moreData] = dataFrames
   return {
     frames: subscriber.boundedFrames
-      ? boundedFrames(event, { queued: sideQueued, backgroundTasks })
-      : [
-          {
-            ...event,
-            ...(includeCommands ? { commands: commands ?? null } : {}),
-            ...(sideQueued
-              ? {
-                  queuedMessages: sideQueued.queuedMessages,
-                  queuePause: sideQueued.queuePause,
-                  nextQueuedMessageId: sideQueued.nextQueuedMessageId
-                }
-              : {}),
-            ...(backgroundTasks !== undefined ? { backgroundTasks } : {})
-          }
-        ],
+      ? boundedFrames(event, { queued: sideQueued, backgroundTasks, agentData: dataFrames })
+      : event.type === 'end'
+        ? [event]
+        : [
+            {
+              ...event,
+              ...(includeCommands ? { commands: commands ?? null } : {}),
+              ...(sideQueued
+                ? {
+                    queuedMessages: sideQueued.queuedMessages,
+                    queuePause: sideQueued.queuePause,
+                    nextQueuedMessageId: sideQueued.nextQueuedMessageId
+                  }
+                : {}),
+              ...(backgroundTasks !== undefined ? { backgroundTasks } : {}),
+              ...firstData
+            },
+            ...moreData.map((fields) => sideFrame(event, fields))
+          ],
     commands,
     attachedQueued,
     queued,
@@ -149,7 +183,12 @@ export function emitSubscriberFrame(
   hooks: SubscriberFieldHooks,
   subscriber: Subscriber,
   event: AgentSessionSubscribeEvent,
-  options?: { withholdQueued?: boolean; currentWork?: AgentSessionPublishedWork }
+  options?: {
+    withholdQueued?: boolean
+    currentWork?: AgentSessionPublishedWork
+    /** Absent on a frame published for no journal write, which changes no agent data. */
+    journal?: AgentSessionJournal
+  }
 ): void {
   const marker =
     event.type !== 'end' && subscriber.readsCurrentRequests
@@ -157,11 +196,19 @@ export function emitSubscriberFrame(
       : undefined
   const includeMarker =
     marker && (event.type !== 'batch' || marker.version !== subscriber.requestVersion)
+  // Like the draft list, a batch with more pages behind it leaves them to the last one.
+  const agentData =
+    subscriber.readsAgentData &&
+    options?.journal &&
+    !(options.withholdQueued && event.type === 'batch')
+      ? readAgentDataRows(options.journal)
+      : undefined
   const built = buildSubscriberFrame(
     hooks,
     subscriber,
     includeMarker && event.type !== 'end' ? { ...event, currentRequests: marker } : event,
-    options?.withholdQueued === true
+    options?.withholdQueued === true,
+    agentData
   )
   for (const outgoing of built.frames) {
     subscriber.emit(outgoing)
@@ -175,5 +222,8 @@ export function emitSubscriberFrame(
   }
   if (built.backgroundTasks !== undefined) {
     subscriber.backgroundTasks = built.backgroundTasks
+  }
+  if (agentData) {
+    subscriber.agentData = agentData
   }
 }

@@ -1,5 +1,4 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-type-label'
-import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { narrowStructuredLaunchSeedOptions } from '../../../src/shared/native-chat-session-option-defaults'
 import {
   reserveMobileAgentLaunch,
@@ -43,12 +42,14 @@ export function newChatStartHint(option: MobileNewTabChatOption): string | undef
   if (option.engine === null) {
     return undefined
   }
-  const engine = formatAgentTypeLabel(option.engine)
+  const engine =
+    option.pluginAgents?.find((plugin) => plugin.agent === option.engine)?.name ??
+    formatAgentTypeLabel(option.engine)
   return option.model ? `${engine} · ${option.model}` : engine
 }
 
 /** The ids for one submission of a chat on `engine`. */
-export function newChatLaunchAttempt(engine: TuiAgent): NewTabChatLaunchAttempt {
+export function newChatLaunchAttempt(engine: string): NewTabChatLaunchAttempt {
   return {
     operationId: structuredSessionOperationId(),
     reservation: reserveMobileAgentLaunch(engine)
@@ -60,7 +61,7 @@ export type HeldNewChatAttempt = { key: string; attempt: NewTabChatLaunchAttempt
 
 /** Names a submission: a send with the same engine, text, model and effort is a retry of it. */
 export function newChatSubmissionKey(args: {
-  engine: TuiAgent
+  engine: string
   message: string
   model?: string
   effort?: string
@@ -72,7 +73,7 @@ export function newChatSubmissionKey(args: {
 export function attemptForSubmission(
   held: HeldNewChatAttempt | null,
   key: string,
-  engine: TuiAgent
+  engine: string
 ): NewTabChatLaunchAttempt {
   return held?.key === key ? held.attempt : newChatLaunchAttempt(engine)
 }

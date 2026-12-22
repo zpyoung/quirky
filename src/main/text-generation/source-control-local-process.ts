@@ -1,11 +1,7 @@
-import { WindowsCmdLineBreakError } from '@quirky/process-host'
 import type { CommitMessagePlan } from '../../shared/commit-message-plan'
 import { supervisedProviderSpawnFailure } from '../provider-process/provider-spawn-failure-report'
 import { stopSupervisedChildProcess } from '../provider-process/supervised-child-process-stop'
-import {
-  finalizeFromAgentOutput,
-  userFacingUnsafeWindowsBatchArgs
-} from './source-control-agent-failure'
+import { finalizeFromAgentOutput } from './source-control-agent-failure'
 import {
   createPromptFileDirectory,
   removePromptFileDirectory,
@@ -48,20 +44,7 @@ export async function killSourceControlAgentProcess(
   }
 }
 
-// Why: Windows caps the CreateProcess command line at 32,767 UTF-16 code units,
-// including the executable path, per-arg quoting, and separators. The budget
-// leaves headroom for cmd.exe `/d /c` shim wrappers.
-const WINDOWS_COMMAND_LINE_UNIT_BUDGET = 30_000
-
-function exceedsWindowsCommandLineBudget(command: string, args: string[]): boolean {
-  let units = command.length + args.length
-  for (const arg of args) {
-    units += arg.length + 2
-  }
-  return units > WINDOWS_COMMAND_LINE_UNIT_BUDGET
-}
-
-// Why separate from the Windows budget: Linux caps a SINGLE argv entry at
+// Why per argument: Linux caps a SINGLE argv entry at
 // MAX_ARG_STRLEN (32 pages, so 128 KiB on a 4-KiB-page host) and execve fails with
 // E2BIG past it, well before the much larger total-argv limit. Agents that deliver the
 // whole prompt as one argument trip this on a big staged diff, so the cap is per-arg
@@ -74,9 +57,6 @@ function exceedsLinuxArgumentBudget(args: string[]): boolean {
 
 /** The user-facing reason this plan cannot be spawned here, or null when it can. */
 function argumentBudgetFailure(plan: CommitMessagePlan): string | null {
-  if (process.platform === 'win32' && exceedsWindowsCommandLineBudget(plan.binary, plan.args)) {
-    return `${plan.label} prompt is too large for the Windows command line. Stage fewer changes and try again.`
-  }
   if (process.platform === 'linux' && exceedsLinuxArgumentBudget(plan.args)) {
     return `${plan.label} prompt is too large to pass as a single command-line argument. Stage fewer changes and try again.`
   }
@@ -89,7 +69,6 @@ export function runLocalSourceControlPlan(input: {
   env: NodeJS.ProcessEnv | undefined
   emptyResultName: string
   operation: TextGenerationOperation
-  wslDistro?: string
   laneId?: string
   holdHomeLockUntilExit: boolean
   spawnAgent: SpawnSourceControlAgent
@@ -127,21 +106,11 @@ export function runLocalSourceControlPlan(input: {
         args: plan.args,
         cwd,
         env: input.env,
-        commandEnv: plan.env,
-        wslDistro: input.wslDistro,
-        stdinMode: 'pipe',
-        useCwdForNative: true
+        stdinMode: 'pipe'
       })
     } catch (error) {
       removePromptFiles()
       markProcessClosed()
-      if (error instanceof WindowsCmdLineBreakError) {
-        resolve({
-          success: false,
-          error: userFacingUnsafeWindowsBatchArgs(plan.label)
-        })
-        return
-      }
       console.error('[commit-message] Failed to spawn local generator:', error)
       resolve({ success: false, error: couldNotStart })
       return

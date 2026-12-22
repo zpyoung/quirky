@@ -1,7 +1,7 @@
 # Placement and remote execution
 
-Load this reference before creating a new worktree or placing work through SSH,
-WSL, or another connected Quirky server.
+Load this reference before creating a new worktree or placing work through SSH
+or another connected Quirky server.
 
 ## Placement choices
 
@@ -88,7 +88,3 @@ opcodes can be silently dropped. A narrow unsupported response may degrade to a
 documented older path, but must not broaden the target or cross the execution
 boundary. Changing host-published content reaches old clients even without a
 wire-shape change, so preserve established semantics or negotiate the behavior.
-
-For WSL, use the exact executable and arguments returned by Quirky so the distro
-and packaged launcher remain bound. Do not translate a printed `quirky-ide`
-recovery command into a PATH-resolved local command.

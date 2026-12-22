@@ -28,7 +28,6 @@ import { handleTerminalFileLink } from './terminal-file-link-actions'
 import { showFileLinkOpenFailureToast } from '@/lib/file-link-open-failure-toast'
 
 export { openDetectedFilePath } from './terminal-file-open-routing'
-export { mapTerminalFilePath } from './terminal-file-open-routing'
 export { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 export { getTerminalFileOpenHint, getTerminalHtmlFileOpenHint, getTerminalUrlOpenHint }
 export { isTerminalLinkActivation } from './terminal-link-activation'
@@ -43,7 +42,6 @@ export type LinkHandlerDeps = {
   pathExistsCache: TerminalPathExistsCache
   runtimeEnvironmentId?: string | null
   terminalHomePath?: string | null
-  wslDistro?: string | null
   getRuntimeEnvironmentIdForPane?: (paneId: number) => string | null
   /** The pane's terminal on its paired server, which may grant files it printed. */
   getRuntimeTerminalHandleForPane?: (paneId: number) => string | null
@@ -122,7 +120,6 @@ export function createFilePathLinkProvider(
             worktreeId,
             worktreePath,
             runtimeEnvironmentId,
-            wslDistro: deps.wslDistro,
             homeOnHost: true
           }
           const target = resolveFileLinkTarget(parsed, linkHost)
@@ -133,7 +130,7 @@ export function createFilePathLinkProvider(
           if (!(await fileLinkTargetExists(target, pathExistsCache, pathExists, terminalHandle))) {
             return null
           }
-          const { absolutePath: mappedPath, fileContext } = target
+          const { absolutePath, fileContext } = target
 
           return {
             logicalLine,
@@ -143,7 +140,7 @@ export function createFilePathLinkProvider(
               activate: (event) => {
                 if (
                   handleTerminalFileLink(
-                    mappedPath,
+                    absolutePath,
                     target.line,
                     target.column,
                     event,
@@ -151,10 +148,10 @@ export function createFilePathLinkProvider(
                       worktreeId,
                       worktreePath,
                       runtimeEnvironmentId,
-                      wslDistro: deps.wslDistro,
                       terminalHandle,
                       sourceTabId: deps.sourceTabId,
-                      onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
+                      onOpenFailure: (failure) =>
+                        showFileLinkOpenFailureToast(absolutePath, failure)
                     },
                     deps.getLinkActionContext?.(paneId)
                   )
@@ -173,13 +170,13 @@ export function createFilePathLinkProvider(
                 const hint = target.isKnownWorktreeRoot
                   ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
                   : canOpenWithSystemDefault
-                    ? isHtmlFilePath(mappedPath)
+                    ? isHtmlFilePath(absolutePath)
                       ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
                       : showActions
                         ? openLinkHint
                         : getTerminalFileOpenHint(false)
                     : getTerminalQuirkyFileOpenHint(showActions)
-                linkTooltip.textContent = `${mappedPath} (${hint})`
+                linkTooltip.textContent = `${absolutePath} (${hint})`
                 linkTooltip.style.display = ''
               },
               leave: () => {
@@ -244,7 +241,6 @@ export function installFilePathLinkClickFallback(
         worktreeId: deps.worktreeId,
         worktreePath: deps.worktreePath,
         runtimeEnvironmentId,
-        wslDistro: deps.wslDistro,
         terminalHandle: deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null,
         pathExistsCache: deps.pathExistsCache,
         openWithSystemDefault: Boolean(event.shiftKey),

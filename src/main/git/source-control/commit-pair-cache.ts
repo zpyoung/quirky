@@ -1,7 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
-import type { GitRuntimeOptions } from '../git-runtime-options'
 import { resolveGitCommonDir, resolveGitDir } from './resolve-git-dir'
 import { canProveUnchangedByStamp, readFileStampComponent } from './worktree-diff-stamp'
 
@@ -33,20 +31,16 @@ const MAX_SCANNED_PACKED_REFS = 64
 const packedRefsWithoutReplaceRefs = new Map<string, string>()
 
 /** Read without spawning Git; null when replace refs or grafts could apply, or inputs are not provably stable. */
-export async function readCommitPairScope(
-  worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<CommitPairScope | null> {
+export async function readCommitPairScope(worktreePath: string): Promise<CommitPairScope | null> {
+  if (!worktreePath) {
+    return null
+  }
   const capturedAtMs = Date.now()
   if (GRAPH_RELOCATING_ENV.some((name) => process.env[name])) {
     return null
   }
   try {
-    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-    if (!hostWorktreePath) {
-      return null
-    }
-    const commonDir = await resolveGitCommonDir(await resolveGitDir(hostWorktreePath, options))
+    const commonDir = await resolveGitCommonDir(await resolveGitDir(worktreePath))
     const [objects, rewritePathsPresent, shallow, packedRefs] = await Promise.all([
       stat(path.join(commonDir, 'objects')),
       Promise.all(GRAPH_REWRITE_PATHS.map((input) => pathExists(path.join(commonDir, input)))),

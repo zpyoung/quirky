@@ -29,8 +29,7 @@ export function buildControllerTerminalIdentities(sessions: PtyProcessInfo[]): {
     ptyIdByControllerHandle.set(handle, session.id)
     controllerIdentityByPtyId.set(session.id, {
       handle,
-      incarnationId,
-      ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {})
+      incarnationId
     })
   }
   for (const ptyId of ambiguousControllerPtyIds) {

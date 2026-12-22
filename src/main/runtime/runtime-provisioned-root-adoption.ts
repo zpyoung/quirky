@@ -16,7 +16,6 @@ import {
 } from '../provisioned-root-checkout'
 import { gitExecFileAsync } from '../git/runner'
 import type { RuntimeStore } from './runtime-store-contract'
-import { assertWslMoveRepoWritable } from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
 
 export type RuntimeProvisionedRootRequest = ProvisionedRootRequest & { expectedPath: string }
@@ -43,7 +42,6 @@ export async function adoptRuntimeProvisionedRoot(
   if (isFolderRepo(repo) || getRepoSshConnectionId(repo)) {
     throw new Error('Provisioned-root adoption requires a Git checkout on this host.')
   }
-  assertWslMoveRepoWritable(ports.store, repo)
   if (!provisionedRootPathsEqual(repo.path, request.expectedPath)) {
     throw new Error('The recipe projectRoot does not match the imported Git checkout root.')
   }

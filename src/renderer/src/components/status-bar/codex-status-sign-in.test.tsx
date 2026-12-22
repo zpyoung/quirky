@@ -33,7 +33,6 @@ function codexAccount(id: string, updatedAt: number): CodexManagedAccountSummary
     id,
     email: `${id}@example.com`,
     managedHomeRuntime: 'host',
-    wslDistro: null,
     providerAccountId: `provider-${id}`,
     workspaceLabel: null,
     workspaceAccountId: null,
@@ -59,7 +58,6 @@ function settingsWithActive(activeAccountId: string | null): GlobalSettings {
     claudeManagedAccounts: [],
     activeClaudeManagedAccountId: null,
     localAccountRuntime: 'host',
-    localAccountWslDistro: null,
     skipCodexRateLimitResetConfirm: false
   } as unknown as GlobalSettings
 }
@@ -94,11 +92,6 @@ vi.mock('@/runtime/runtime-provider-accounts-client', () => ({
   })),
   selectCodexProviderAccount: vi.fn(async () => codexSnapshot(null)),
   selectClaudeProviderAccount: vi.fn(async () => ({ accounts: [], activeAccountId: null }))
-}))
-
-vi.mock('@/lib/windows-terminal-capabilities', () => ({
-  useWindowsTerminalCapabilities: () => ({ wslDistros: [], isLoading: false }),
-  getWindowsTerminalCapabilityOwnerKey: () => 'local'
 }))
 
 vi.mock('./tooltip', async (importOriginal) => ({
@@ -300,8 +293,7 @@ describe('status bar Codex sign-in action', () => {
           { kind: 'local' },
           {
             accountId: 'account-2',
-            runtime: 'host',
-            wslDistro: null
+            runtime: 'host'
           }
         )
       )
@@ -330,7 +322,7 @@ describe('status bar Codex sign-in action', () => {
       expect.objectContaining({
         previousAccountId: null,
         nextAccountId: 'account-2',
-        target: { runtime: 'host', wslDistro: null }
+        target: { runtime: 'host' }
       })
     )
     expect(toastError).not.toHaveBeenCalled()

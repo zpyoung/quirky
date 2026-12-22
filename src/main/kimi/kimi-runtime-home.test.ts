@@ -1,21 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getHostKimiHome, getKimiRuntimeTarget, resolveKimiHome } from './kimi-runtime-home'
-import type { GlobalSettings } from '../../shared/global-settings-types'
-
-function settings(overrides: Partial<GlobalSettings>): GlobalSettings {
-  return overrides as GlobalSettings
-}
-
-describe('getKimiRuntimeTarget', () => {
-  it('pins to host off Windows even when the setting says wsl', () => {
-    expect(
-      getKimiRuntimeTarget(
-        settings({ localAccountRuntime: 'wsl', localAccountWslDistro: 'Ubuntu' }),
-        'darwin'
-      )
-    ).toEqual({ runtime: 'host', wslDistro: null })
-  })
-})
+import { getHostKimiHome, resolveKimiHome } from './kimi-runtime-home'
 
 describe('resolveKimiHome', () => {
   const originalKimiCodeHome = process.env.KIMI_CODE_HOME
@@ -32,18 +16,9 @@ describe('resolveKimiHome', () => {
     }
   })
 
-  it('resolves the host home for a host target', async () => {
-    expect(await resolveKimiHome({ runtime: 'host', wslDistro: null })).toEqual({
+  it('resolves the host home', async () => {
+    expect(await resolveKimiHome()).toEqual({
       runtime: 'host',
-      wslDistro: null,
-      path: getHostKimiHome()
-    })
-  })
-
-  it('resolves the host home even when the target names a WSL distro', async () => {
-    expect(await resolveKimiHome({ runtime: 'wsl', wslDistro: 'Ubuntu' }, 'darwin')).toEqual({
-      runtime: 'host',
-      wslDistro: null,
       path: getHostKimiHome()
     })
   })

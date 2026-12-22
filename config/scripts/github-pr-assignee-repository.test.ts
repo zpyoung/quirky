@@ -15,8 +15,8 @@ const fixture = vi.hoisted(() => {
     apiUpdate: ReturnType<typeof vi.fn>
     patch: ReturnType<typeof vi.fn>
     preference: 'origin' | 'upstream'
-    localGitOptions: { wslDistro?: string }
-    requests: { args: string[]; host?: string; cwd?: string; wslDistro?: string }[]
+    localGitOptions: {}
+    requests: { args: string[]; host?: string; cwd?: string }[]
   } = {
     callbacks: [],
     mutation: null,
@@ -107,14 +107,12 @@ beforeEach(() => {
       options: {
         host?: string
         cwd?: string
-        wslDistro?: string
       }
     ) => {
       fixture.requests.push({
         args,
         host: options.host,
-        cwd: options.cwd,
-        wslDistro: options.wslDistro
+        cwd: options.cwd
       })
       return { stdout: '', stderr: '' }
     }
@@ -152,7 +150,7 @@ it.each([
   'keeps $owner PR assignees under $preference (remove=$assigned, legacy=$legacy)',
   async ({ owner, preference, assigned, legacy }) => {
     fixture.preference = preference
-    fixture.localGitOptions = owner === 'fork-owner' ? { wslDistro: 'Ubuntu' } : {}
+    fixture.localGitOptions = owner === 'fork-owner' ? {} : {}
     const item: GitHubWorkItem = {
       id: 'pr:5',
       type: 'pr',
@@ -186,8 +184,7 @@ it.each([
           'octo'
         ],
         host: 'github.com',
-        cwd: repoPath,
-        wslDistro: fixture.localGitOptions.wslDistro
+        cwd: repoPath
       }
     ])
     expect(fixture.apiUpdate).toHaveBeenCalledWith(

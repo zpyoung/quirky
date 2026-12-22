@@ -5,13 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../shared/repo-types'
 import type { Store } from './persistence'
 
-const { listRepoWorktreesMock, getLocalProjectWorktreeGitOptionsMock, workerState } = vi.hoisted(
-  () => ({
-    listRepoWorktreesMock: vi.fn(),
-    getLocalProjectWorktreeGitOptionsMock: vi.fn(),
-    workerState: { fail: false }
-  })
-)
+const { listRepoWorktreesMock, workerState } = vi.hoisted(() => ({
+  listRepoWorktreesMock: vi.fn(),
+  workerState: { fail: false }
+}))
 
 vi.mock('./repo-worktrees', () => ({
   createFolderWorktree: (repo: Repo) => ({
@@ -22,10 +19,6 @@ vi.mock('./repo-worktrees', () => ({
     isMainWorktree: true
   }),
   listRepoWorktrees: listRepoWorktreesMock
-}))
-
-vi.mock('./project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: getLocalProjectWorktreeGitOptionsMock
 }))
 
 vi.mock('./worker-thread-child-process/worker-thread-child-process', () => ({
@@ -74,7 +67,6 @@ describe('analyzeWorkspaceSpace', () => {
     vi.setSystemTime(new Date('2026-05-14T12:00:00Z'))
     tempDir = await mkdtemp(join(tmpdir(), 'quirky-space-'))
     listRepoWorktreesMock.mockReset()
-    getLocalProjectWorktreeGitOptionsMock.mockReset().mockReturnValue({})
     workerState.fail = false
   })
 
@@ -303,25 +295,6 @@ describe('analyzeWorkspaceSpace', () => {
     await expect(scan).rejects.toBeInstanceOf(WorkspaceSpaceScanCancelledError)
     expect(capturedSignals).toHaveLength(2)
     expect(capturedSignals.every((signal) => signal.aborted)).toBe(true)
-  })
-
-  it('routes local worktree listing through the selected WSL distro', async () => {
-    const repo: Repo = {
-      id: 'repo-1',
-      path: tempDir!,
-      displayName: 'quirky',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    getLocalProjectWorktreeGitOptionsMock.mockReturnValue({ wslDistro: 'Ubuntu' })
-    listRepoWorktreesMock.mockResolvedValue([])
-
-    await analyzeWorkspaceSpace(createStore([repo]))
-
-    expect(listRepoWorktreesMock).toHaveBeenCalledWith(repo, {
-      wslDistro: 'Ubuntu',
-      signal: undefined
-    })
   })
 
   it('isolates missing worktrees as row-level scan failures', async () => {

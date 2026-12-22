@@ -124,7 +124,7 @@ it.each(['{broken', '[]', '{"plugin": "user-package"}'])(
   }
 )
 
-it.skipIf(process.platform === 'win32')('keeps canonical TUI settings symlinks intact', () => {
+it.skipIf(false)('keeps canonical TUI settings symlinks intact', () => {
   const dir = root()
   const user = join(dir, 'user.json')
   const configDir = join(dir, 'config')
@@ -141,34 +141,31 @@ it.skipIf(process.platform === 'win32')('keeps canonical TUI settings symlinks i
   })
 })
 
-it.skipIf(process.platform === 'win32')(
-  'detaches overlay settings and rebases relative string and tuple plugins',
-  () => {
-    const dir = root()
-    const userDir = join(dir, 'user')
-    const configDir = join(dir, 'overlay')
-    mkdirSync(userDir)
-    mkdirSync(configDir)
-    const user = join(userDir, 'tui.jsonc')
-    const text =
-      '{\n// keep\n"theme":"custom","plugin":["./first.js",["../second.js",{"option":1}],"npm-package"]\n}\n'
-    writeFileSync(user, text)
-    const config = join(configDir, 'tui.jsonc')
-    symlinkSync(user, config)
-    const entry = join(configDir, 'plugins', 'quirky', 'tui.js')
-    registerOpenCodeTuiPlugin(configDir, entry, 'overlay')
-    expect(lstatSync(config).isFile()).toBe(true)
-    expect(readFileSync(user, 'utf8')).toBe(text)
-    const result = readFileSync(config, 'utf8')
-    expect(result).toContain('// keep')
-    expect(parse(result)).toEqual({
-      theme: 'custom',
-      plugin: [
-        pathToFileURL(join(userDir, 'first.js')).href,
-        [pathToFileURL(join(dir, 'second.js')).href, { option: 1 }],
-        'npm-package',
-        pathToFileURL(entry).href
-      ]
-    })
-  }
-)
+it.skipIf(false)('detaches overlay settings and rebases relative string and tuple plugins', () => {
+  const dir = root()
+  const userDir = join(dir, 'user')
+  const configDir = join(dir, 'overlay')
+  mkdirSync(userDir)
+  mkdirSync(configDir)
+  const user = join(userDir, 'tui.jsonc')
+  const text =
+    '{\n// keep\n"theme":"custom","plugin":["./first.js",["../second.js",{"option":1}],"npm-package"]\n}\n'
+  writeFileSync(user, text)
+  const config = join(configDir, 'tui.jsonc')
+  symlinkSync(user, config)
+  const entry = join(configDir, 'plugins', 'quirky', 'tui.js')
+  registerOpenCodeTuiPlugin(configDir, entry, 'overlay')
+  expect(lstatSync(config).isFile()).toBe(true)
+  expect(readFileSync(user, 'utf8')).toBe(text)
+  const result = readFileSync(config, 'utf8')
+  expect(result).toContain('// keep')
+  expect(parse(result)).toEqual({
+    theme: 'custom',
+    plugin: [
+      pathToFileURL(join(userDir, 'first.js')).href,
+      [pathToFileURL(join(dir, 'second.js')).href, { option: 1 }],
+      'npm-package',
+      pathToFileURL(entry).href
+    ]
+  })
+})

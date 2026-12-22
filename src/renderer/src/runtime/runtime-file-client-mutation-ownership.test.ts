@@ -419,24 +419,6 @@ describe('runtime file client', () => {
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
   })
 
-  it('does not fall back to client-local mutations when a remote Windows path escapes the worktree', async () => {
-    const context = {
-      target: { kind: 'environment' as const, environmentId: 'env-1' },
-      worktreeId: 'wt-1',
-      worktreePath: 'C:\\repo'
-    }
-
-    await expect(createRuntimePath(context, 'D:\\repo\\new.ts', 'file')).rejects.toThrow(
-      'outside the owning runtime worktree'
-    )
-    await expect(
-      createRuntimePath(context, '\\\\server\\share\\repo\\new.ts', 'file')
-    ).rejects.toThrow('outside the owning runtime worktree')
-
-    expect(fsCreateFile).not.toHaveBeenCalled()
-    expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
-  })
-
   it('keeps copy operations on local filesystem IPC when no runtime is active', async () => {
     await copyRuntimePath(
       {

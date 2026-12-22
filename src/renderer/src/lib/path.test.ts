@@ -9,33 +9,9 @@ describe('dirname', () => {
   it('keeps the POSIX root when given the root path directly', () => {
     expect(dirname('/')).toBe('/')
   })
-
-  it('keeps the Windows drive root when resolving a file in the drive root', () => {
-    expect(dirname('C:\\README.md')).toBe('C:')
-  })
-})
-
-describe('joinPath', () => {
-  it('joins onto a Windows drive root returned by dirname', () => {
-    expect(joinPath(dirname('C:\\README.md'), 'image.png')).toBe('C:/image.png')
-  })
 })
 
 describe('getRelativePathInsideRoot', () => {
-  it('matches Windows drive paths case-insensitively', () => {
-    expect(getRelativePathInsideRoot('C:\\Repo\\Docs\\Plan.md', 'c:\\repo')).toBe('Docs/Plan.md')
-  })
-
-  it('matches Windows drive-root paths without adding an extra separator', () => {
-    expect(getRelativePathInsideRoot('C:\\Repo\\Docs\\Plan.md', 'c:\\')).toBe('Repo/Docs/Plan.md')
-  })
-
-  it('matches Windows UNC paths case-insensitively', () => {
-    expect(
-      getRelativePathInsideRoot('\\\\Server\\Share\\Repo\\Docs\\Plan.md', '\\\\server\\share\\repo')
-    ).toBe('Docs/Plan.md')
-  })
-
   it('keeps POSIX path checks case-sensitive', () => {
     expect(getRelativePathInsideRoot('/Repo/Docs/Plan.md', '/repo')).toBeNull()
   })
@@ -58,12 +34,9 @@ it.each(['/native/repo\\root', '/ssh/repo\\root'])(
   }
 )
 
-it('treats a backslash as a name character only in absolute POSIX paths', () => {
+it('treats a backslash as a name character', () => {
   const file = '/home/u/report\\draft.txt'
   expect(joinPath(dirname(file), basename(file))).toBe(file)
   expect(dirname('/home/u\\v/a.txt')).toBe('/home/u\\v')
-  expect(dirname('C:\\a\\b.txt')).toBe('C:\\a')
-  expect(dirname('\\\\wsl.localhost\\Ubuntu\\home\\a.txt')).toBe('\\\\wsl.localhost\\Ubuntu\\home')
-  expect(dirname('//wsl.localhost/Ubuntu/home/a.txt')).toBe('//wsl.localhost/Ubuntu/home')
-  expect(dirname('docs\\a.ts')).toBe('docs')
+  expect(dirname('docs\\a.ts')).toBe('.')
 })

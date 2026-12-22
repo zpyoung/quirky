@@ -7,23 +7,14 @@ import { PassThrough } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { QuirkydStdioBridgeUnavailableError } from '../quirkyd/quirkyd-host-unavailable'
 import { checkQuirkydStdioBridge, type QuirkydStdioBridge } from './quirkyd-stdio-bridge'
-import {
-  quirkydPosixStdioBridgeCommand,
-  type QuirkydStdioBridgeMode
-} from '../managed-server/lifecycle/quirkyd-stdio-bridge-script'
-import {
-  QuirkydStdioBridgeBase64Encoder,
-  QuirkydStdioBridgeDecoder
-} from '../managed-server/lifecycle/quirkyd-stdio-bridge-stream'
+import { quirkydPosixStdioBridgeCommand } from '../managed-server/lifecycle/quirkyd-stdio-bridge-script'
+import { QuirkydStdioBridgeDecoder } from '../managed-server/lifecycle/quirkyd-stdio-bridge-stream'
 import {
   spawnLocalBridgeChannel,
   startEchoServer
 } from '../managed-server/lifecycle/quirkyd-stdio-bridge-test-channel'
-import { QUIRKYD_WINDOWS_HOST_SCRIPT } from '../managed-server/host-state/quirkyd-windows-host-script'
 import type { QuirkydHostTransport } from './quirkyd-host-transport'
 import type { RemoteCommandChannel } from '../managed-server/install/remote-install-transport'
-
-const POSIX = process.platform !== 'win32'
 let echo: { server: Server; port: number }
 let scratch: string
 
@@ -40,13 +31,10 @@ afterAll(() => {
 /** Every byte value, so a text layer anywhere in the path would show. */
 const PAYLOAD = Buffer.from(Array.from({ length: 4096 }, (_, index) => index % 256))
 
-async function roundTrip(
-  channel: RemoteCommandChannel,
-  mode: QuirkydStdioBridgeMode
-): Promise<Buffer> {
-  const decoder = new QuirkydStdioBridgeDecoder(mode)
+async function roundTrip(channel: RemoteCommandChannel): Promise<Buffer> {
+  const decoder = new QuirkydStdioBridgeDecoder()
   channel.pipe(decoder)
-  const input = mode === 'base64' ? new QuirkydStdioBridgeBase64Encoder() : new PassThrough()
+  const input = new PassThrough()
   input.pipe(channel)
   input.write(PAYLOAD)
   const received: Buffer[] = []
@@ -82,12 +70,10 @@ function connectionRunning(channel: () => RemoteCommandChannel): QuirkydHostTran
 }
 
 const posixBridge = (port: number): QuirkydStdioBridge => ({
-  command: quirkydPosixStdioBridgeCommand(port),
-  mode: 'raw',
-  wrapCommand: true
+  command: quirkydPosixStdioBridgeCommand(port)
 })
 
-describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
+describe('the POSIX stdio bridge command', () => {
   it('pipes every byte to quirkyd and back on the store’s pinned Node', async () => {
     const home = posixHome(true)
     const channel = spawnLocalBridgeChannel(
@@ -98,7 +84,7 @@ describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
         HOME: home
       }
     )
-    expect((await roundTrip(channel, 'raw')).equals(PAYLOAD)).toBe(true)
+    expect((await roundTrip(channel)).equals(PAYLOAD)).toBe(true)
   })
 
   it('proves the bridge runs even when quirkyd refuses the dial', async () => {
@@ -131,7 +117,7 @@ describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
       ['-c', quirkydPosixStdioBridgeCommand(echo.port)],
       { ...process.env, HOME: home }
     )
-    expect((await roundTrip(channel, 'raw')).equals(PAYLOAD)).toBe(true)
+    expect((await roundTrip(channel)).equals(PAYLOAD)).toBe(true)
   })
 
   it('reports a host with no pinned Node as one the bridge cannot run on', async () => {
@@ -148,22 +134,9 @@ describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
   })
 })
 
-describe('the Windows host script’s stdio-bridge op', () => {
-  it('frames every byte as base64 lines both ways', async () => {
-    const script = join(scratch, 'quirkyd-host-script.js')
-    writeFileSync(script, QUIRKYD_WINDOWS_HOST_SCRIPT)
-    const channel = spawnLocalBridgeChannel(process.execPath, [
-      script,
-      'stdio-bridge',
-      String(echo.port)
-    ])
-    expect((await roundTrip(channel, 'base64')).equals(PAYLOAD)).toBe(true)
-  })
-})
-
 describe('reading a bridge channel', () => {
   it('skips what a login profile prints before the sentinel, and keeps bytes after it', async () => {
-    const decoder = new QuirkydStdioBridgeDecoder('raw')
+    const decoder = new QuirkydStdioBridgeDecoder()
     const signals: string[] = []
     decoder.on('signal', (signal: string) => signals.push(signal))
     const out: Buffer[] = []
@@ -175,17 +148,8 @@ describe('reading a bridge channel', () => {
     expect(Buffer.concat(out)).toEqual(Buffer.from([0, 1, 0xff]))
   })
 
-  it('decodes base64 lines a PowerShell host rewrote with CRLF', async () => {
-    const decoder = new QuirkydStdioBridgeDecoder('base64')
-    const out: Buffer[] = []
-    decoder.on('data', (chunk: Buffer) => out.push(chunk))
-    decoder.end(Buffer.from('QUIRKY-STDIO-BRIDGE READY\r\nAAE=\r\n\r\n/w==\r\n'))
-    await new Promise((resolve) => decoder.on('end', resolve))
-    expect(Buffer.concat(out)).toEqual(Buffer.from([0, 1, 0xff]))
-  })
-
   it('fails a channel that prints no sentinel within its bound', async () => {
-    const decoder = new QuirkydStdioBridgeDecoder('raw')
+    const decoder = new QuirkydStdioBridgeDecoder()
     const failed = new Promise((resolve) => decoder.on('error', resolve))
     decoder.write(Buffer.alloc(70 * 1024, 0x61))
     await expect(failed).resolves.toBeInstanceOf(Error)
@@ -232,10 +196,10 @@ describe('checking a bridge before the tunnel relies on it', () => {
       posixBridge(1)
     )
     await new Promise((resolve) => setImmediate(resolve))
-    channel.stderr.write('node.exe is not recognized')
-    channel.emit('exit', 9009)
+    channel.stderr.write('node: command not found')
+    channel.emit('exit', 127)
     channel.emit('close')
-    await expect(check).rejects.toThrow(/exit 9009: node.exe is not recognized/u)
+    await expect(check).rejects.toThrow(/exit 127: node: command not found/u)
   })
 
   it('reads a script cut short with no sentinel as unverifiable, not a permanent refusal', async () => {

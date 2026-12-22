@@ -90,227 +90,60 @@ describe('resolveTerminalShortcutAction', () => {
     })
   })
 
-  it('uses the Codex-compatible Shift+Enter sequence on Windows win32-input-mode panes', () => {
-    // Default and explicit legacy encodings both keep Codex-on-PowerShell
-    // newlining instead of ignoring the chord.
-    expect(
-      resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-        false,
-        'false',
-        0,
-        true
-      )
-    ).toEqual({
-      type: 'sendInput',
-      data: '\x1b\r'
-    })
-    expect(
-      resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-        false,
-        'false',
-        0,
-        true,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        () => 'alt-enter'
-      )
-    ).toEqual({ type: 'sendInput', data: '\x1b\r' })
-  })
-
-  it('sends CSI-u Shift+Enter to Windows panes whose active agent requires it (#7620)', () => {
-    // Why: droid parses CSI-u directly and treats the Alt+Enter byte as a plain
-    // Enter that submits, so its pane capability must produce `\x1b[13;2u`.
-    expect(
-      resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-        false,
-        'false',
-        0,
-        true,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        () => 'csi-u'
-      )
-    ).toEqual({ type: 'sendInput', data: '\x1b[13;2u' })
-  })
-
-  it('uses CSI-u for a non-Windows PTY reached from Windows only while Kitty is active', () => {
-    const getWindowsShiftEnterEncoding = vi.fn(() => 'csi-u' as const)
-    const resolve = (kittyActive: boolean) =>
-      resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-        false,
-        'false',
-        0,
-        true,
-        undefined,
-        undefined,
-        () => (kittyActive ? 1 : 0),
-        undefined,
-        getWindowsShiftEnterEncoding,
-        () => false
-      )
-    expect(resolve(true)).toEqual({ type: 'sendInput', data: '\x1b[13;2u' })
-    expect(resolve(false)).toEqual({ type: 'sendInput', data: '\x1b\r' })
-    expect(getWindowsShiftEnterEncoding).not.toHaveBeenCalled()
-  })
-
-  it('uses CSI-u Shift+Enter off Windows only while Kitty keyboard is active', () => {
-    for (const encoding of [() => 'csi-u' as const, () => 'alt-enter' as const, undefined]) {
+  it('uses CSI-u Shift+Enter only while Kitty keyboard is active', () => {
+    for (const isMac of [true, false]) {
       const resolve = (kittyActive: boolean) =>
         resolveTerminalShortcutAction(
           event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-          false,
+          isMac,
           'false',
           0,
-          false,
           undefined,
-          undefined,
-          () => (kittyActive ? 1 : 0),
-          undefined,
-          encoding
+          () => (kittyActive ? 1 : 0)
         )
       expect(resolve(true)).toEqual({ type: 'sendInput', data: '\x1b[13;2u' })
       expect(resolve(false)).toEqual({ type: 'sendInput', data: '\x1b\r' })
     }
   })
 
-  it('keeps host and agent lookups off unrelated keystrokes', () => {
-    const isLocalWindowsConptyPane = vi.fn(() => true)
+  it('keeps the Kitty lookup off unrelated keystrokes', () => {
     const getKittyKeyboardFlagsActivePane = vi.fn(() => 1)
-    const getWindowsShiftEnterEncoding = vi.fn(() => 'csi-u' as const)
-    const isWindowsTerminalHost = vi.fn(() => true)
-
-    expect(
+    const resolve = (input: TerminalShortcutEvent) =>
       resolveTerminalShortcutAction(
-        event({ key: 'a', code: 'KeyA' }),
+        input,
         false,
         'false',
         0,
-        true,
         undefined,
-        isLocalWindowsConptyPane,
-        getKittyKeyboardFlagsActivePane,
-        undefined,
-        getWindowsShiftEnterEncoding,
-        isWindowsTerminalHost
+        getKittyKeyboardFlagsActivePane
       )
-    ).toBeNull()
-    expect(isLocalWindowsConptyPane).not.toHaveBeenCalled()
-    expect(getWindowsShiftEnterEncoding).not.toHaveBeenCalled()
-    expect(isWindowsTerminalHost).not.toHaveBeenCalled()
+
+    expect(resolve(event({ key: 'a', code: 'KeyA' }))).toBeNull()
     expect(getKittyKeyboardFlagsActivePane).not.toHaveBeenCalled()
 
-    expect(
-      resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-        false,
-        'false',
-        0,
-        true,
-        undefined,
-        isLocalWindowsConptyPane,
-        getKittyKeyboardFlagsActivePane,
-        undefined,
-        getWindowsShiftEnterEncoding,
-        isWindowsTerminalHost
-      )
-    ).toEqual({ type: 'sendInput', data: '\x1b[13;2u' })
-    expect(isLocalWindowsConptyPane).not.toHaveBeenCalled()
-    expect(getWindowsShiftEnterEncoding).toHaveBeenCalledTimes(1)
-    expect(isWindowsTerminalHost).toHaveBeenCalledTimes(1)
-    expect(getKittyKeyboardFlagsActivePane).not.toHaveBeenCalled()
-
-    isWindowsTerminalHost.mockReturnValue(false)
-    expect(
-      resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-        false,
-        'false',
-        0,
-        true,
-        undefined,
-        isLocalWindowsConptyPane,
-        getKittyKeyboardFlagsActivePane,
-        undefined,
-        getWindowsShiftEnterEncoding,
-        isWindowsTerminalHost
-      )
-    ).toEqual({ type: 'sendInput', data: '\x1b[13;2u' })
-    expect(isLocalWindowsConptyPane).not.toHaveBeenCalled()
-    expect(getWindowsShiftEnterEncoding).toHaveBeenCalledTimes(1)
-    expect(isWindowsTerminalHost).toHaveBeenCalledTimes(2)
+    expect(resolve(event({ key: 'Enter', code: 'Enter', shiftKey: true }))).toEqual({
+      type: 'sendInput',
+      data: '\x1b[13;2u'
+    })
     expect(getKittyKeyboardFlagsActivePane).toHaveBeenCalledTimes(1)
   })
 
-  it('honors Kitty negotiation for a Windows PTY reached from macOS', () => {
-    const getWindowsShiftEnterEncoding = vi.fn(() => 'alt-enter' as const)
-    const resolve = (kittyActive: boolean) =>
-      resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', shiftKey: true }),
-        true,
-        'false',
-        0,
-        false,
-        undefined,
-        undefined,
-        () => (kittyActive ? 1 : 0),
-        undefined,
-        getWindowsShiftEnterEncoding,
-        () => true
-      )
-    expect(resolve(true)).toEqual({ type: 'sendInput', data: '\x1b[13;2u' })
-    expect(resolve(false)).toEqual({ type: 'sendInput', data: '\x1b\r' })
-    expect(getWindowsShiftEnterEncoding).toHaveBeenCalledTimes(2)
-  })
-
-  it('protects local ConPTY shells without regressing query-only Ctrl+Enter consumers', () => {
-    const getWindowsShiftEnterEncoding = vi.fn(() => 'csi-u' as const)
-    const isLocalWindowsConptyPane = vi.fn(() => true)
-    const getKittyKeyboardFlagsActivePane = vi.fn(() => 0)
-    const hasCtrlEnterCsiUAuthority = vi.fn(() => false)
+  it('always sends CSI-u for plain Ctrl+Enter', () => {
     const csiU = { type: 'sendInput', data: '\x1b[13;5u' }
-    const legacyCr = { type: 'sendInput', data: '\r' }
-    const resolveCtrlEnter = (
-      localConpty: boolean,
-      kittyActive: boolean,
-      trustedConsumer: boolean
-    ) => {
-      isLocalWindowsConptyPane.mockReturnValue(localConpty)
-      getKittyKeyboardFlagsActivePane.mockReturnValue(kittyActive ? 1 : 0)
-      hasCtrlEnterCsiUAuthority.mockReturnValue(trustedConsumer)
-      return resolveTerminalShortcutAction(
-        event({ key: 'Enter', code: 'Enter', ctrlKey: true }),
-        false,
-        'false',
-        0,
-        true,
-        undefined,
-        isLocalWindowsConptyPane,
-        getKittyKeyboardFlagsActivePane,
-        undefined,
-        getWindowsShiftEnterEncoding,
-        () => true,
-        'quirky-first',
-        hasCtrlEnterCsiUAuthority
-      )
+    for (const kittyFlags of [0, 1]) {
+      expect(
+        resolveTerminalShortcutAction(
+          event({ key: 'Enter', code: 'Enter', ctrlKey: true }),
+          false,
+          'false',
+          0,
+          undefined,
+          () => kittyFlags
+        )
+      ).toEqual(csiU)
     }
 
-    expect(resolveCtrlEnter(true, false, false)).toEqual(legacyCr)
-    expect(resolveCtrlEnter(true, true, false)).toEqual(csiU)
-    expect(resolveCtrlEnter(true, false, true)).toEqual(csiU)
-    hasCtrlEnterCsiUAuthority.mockClear()
-    expect(resolveCtrlEnter(false, false, false)).toEqual(csiU)
-    expect(hasCtrlEnterCsiUAuthority).not.toHaveBeenCalled()
-    expect(getWindowsShiftEnterEncoding).not.toHaveBeenCalled()
-
-    // Missing pane-host context preserves the established Droid/Grok chord.
+    // Missing pane context preserves the established Droid/Grok chord.
     expect(
       resolveTerminalShortcutAction(event({ key: 'Enter', code: 'Enter', ctrlKey: true }), false)
     ).toEqual(csiU)
@@ -406,7 +239,6 @@ describe('resolveTerminalShortcutAction', () => {
         false,
         'false',
         0,
-        false,
         keybindings
       )
     ).toBeNull()
@@ -416,7 +248,6 @@ describe('resolveTerminalShortcutAction', () => {
         false,
         'false',
         0,
-        false,
         keybindings
       )
     ).toEqual({ type: 'clearActivePane' })
@@ -426,7 +257,6 @@ describe('resolveTerminalShortcutAction', () => {
         false,
         'false',
         0,
-        false,
         keybindings
       )
     ).toBeNull()
@@ -442,7 +272,6 @@ describe('resolveTerminalShortcutAction', () => {
         true,
         'false',
         0,
-        false,
         { 'terminal.equalizePaneSizes': ['Mod+Equal'] }
       )
     ).toEqual({ type: 'equalizePaneSizes' })
@@ -458,7 +287,6 @@ describe('resolveTerminalShortcutAction', () => {
         true,
         'false',
         0,
-        false,
         { 'terminal.setTitle': ['Mod+T'] }
       )
     ).toEqual({ type: 'setTitle' })
@@ -468,7 +296,6 @@ describe('resolveTerminalShortcutAction', () => {
         true,
         'false',
         0,
-        false,
         { 'terminal.clearPaneTitle': ['Mod+Alt+T'] }
       )
     ).toEqual({ type: 'clearPaneTitle' })
@@ -478,19 +305,18 @@ describe('resolveTerminalShortcutAction', () => {
         true,
         'false',
         0,
-        false,
         { 'terminal.clearPaneTitle': ['Mod+Alt+T'] }
       )
     ).toBeNull()
   })
 
   it('lets Ctrl+D pass through as EOF on non-Mac, requires Shift for split (#586)', () => {
-    // Ctrl+D without Shift on Windows/Linux must NOT trigger split — it's EOF
+    // Ctrl+D without Shift on Linux must NOT trigger split — it's EOF
     expect(
       resolveTerminalShortcutAction(event({ key: 'd', code: 'KeyD', ctrlKey: true }), false)
     ).toBeNull()
 
-    // Ctrl+Shift+D on Windows/Linux splits the pane right (vertical)
+    // Ctrl+Shift+D on Linux splits the pane right (vertical)
     expect(
       resolveTerminalShortcutAction(
         event({ key: 'd', code: 'KeyD', ctrlKey: true, shiftKey: true }),
@@ -498,7 +324,7 @@ describe('resolveTerminalShortcutAction', () => {
       )
     ).toEqual({ type: 'splitActivePane', direction: 'vertical' })
 
-    // Alt+Shift+D on Windows/Linux splits the pane down (horizontal)
+    // Alt+Shift+D on Linux splits the pane down (horizontal)
     expect(
       resolveTerminalShortcutAction(
         event({ key: 'd', code: 'KeyD', altKey: true, shiftKey: true }),
@@ -514,7 +340,7 @@ describe('resolveTerminalShortcutAction', () => {
       )
     ).toBeNull()
 
-    // Alt+D (no Shift) on Windows/Linux must pass through for readline forward-word-delete
+    // Alt+D (no Shift) on Linux must pass through for readline forward-word-delete
     expect(
       resolveTerminalShortcutAction(event({ key: 'd', code: 'KeyD', altKey: true }), false)
     ).toBeNull()
@@ -535,7 +361,7 @@ describe('resolveTerminalShortcutAction', () => {
       )
     ).toEqual({ type: 'sendInput', data: '\x1bf' })
 
-    // Linux/Windows: alt+←/→ produces the same escapes (platform-agnostic chord)
+    // Linux: alt+←/→ produces the same escapes (platform-agnostic chord)
     expect(
       resolveTerminalShortcutAction(
         event({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true }),
@@ -593,7 +419,7 @@ describe('resolveTerminalShortcutAction', () => {
       resolveTerminalShortcutAction(event({ key: '∂', code: 'KeyD', altKey: true }), true, 'false')
     ).toEqual({ type: 'sendInput', data: '\x1bd' })
 
-    // On Linux/Windows, Alt+B/F/D must still pass through
+    // On Linux, Alt+B/F/D must still pass through
     expect(
       resolveTerminalShortcutAction(event({ key: 'b', code: 'KeyB', altKey: true }), false)
     ).toBeNull()
@@ -704,7 +530,6 @@ describe('resolveTerminalShortcutAction', () => {
         true,
         'false',
         0,
-        false,
         overrides
       )
     ).toEqual({ type: 'switchInputSource' })
@@ -716,7 +541,6 @@ describe('resolveTerminalShortcutAction', () => {
         false,
         'false',
         0,
-        false,
         otherChord
       )
     ).toEqual({ type: 'switchInputSource' })
@@ -753,8 +577,6 @@ describe('kitty keyboard protocol panes', () => {
       true,
       macOptionAsAlt,
       optionKeyLocations,
-      false,
-      undefined,
       undefined,
       active
     )
@@ -877,8 +699,6 @@ describe('kitty keyboard protocol panes', () => {
         true,
         'false',
         0,
-        false,
-        undefined,
         undefined,
         kittyActive,
         layoutCharacterForCode

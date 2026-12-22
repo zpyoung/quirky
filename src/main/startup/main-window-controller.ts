@@ -25,7 +25,6 @@ import {
   getExpectedTeardownScope,
   recordProcessGoneCrash
 } from './main-window-lifecycle-flags'
-import { presentGpuFallbackRecoveredLaunchPrompt } from './gpu-lifecycle'
 import {
   resumeSyntheticTitleSpinnerTimer,
   stopSyntheticTitleSpinnerTimer
@@ -38,6 +37,10 @@ import {
 import { recordRendererLaunchFailureProbe } from '../window/renderer-launch-failure-probe'
 import { getChatReleaseService } from '../chat-plugin/chat-release-service'
 import { installChatReleaseWindowRecovery } from '../chat-plugin/chat-release-recovery'
+import {
+  installPluginViewFreezeRecovery,
+  turnOffPluginViews
+} from '../plugins/plugin-view-freeze-recovery'
 
 import { isResourceWindowVisible } from '../window/resource-view-admission'
 
@@ -91,31 +94,23 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
     shouldRecoverRenderer: (details, webContentsId) =>
       shouldRecoverRendererAfterProcessGone({
         reason: details.reason,
-        expectedTeardown: getExpectedTeardownScope(webContentsId, false)
+        expectedTeardown: getExpectedTeardownScope(webContentsId)
       }),
-    onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
-      // Why distinct names: a stalled reload or a low-commit hold never opened the breaker, and a bundle that says it did misreads the failure.
+    onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, retry }) => {
+      // Why distinct names: a stalled reload or launch backoff never opened the breaker, and a bundle that says it did misreads the failure.
       recordDurableCrashBreadcrumb(
         cause === 'reload-stalled'
           ? 'renderer_recovery_reload_exhausted'
           : cause === 'launch-failed'
             ? 'renderer_recovery_launch_backoff_exhausted'
-            : cause === 'low-commit'
-              ? 'renderer_recovery_low_commit_prompt'
-              : 'renderer_recovery_circuit_breaker_open',
+            : 'renderer_recovery_circuit_breaker_open',
         {
           reason: details.reason,
           exitCode: details.exitCode ?? null,
-          recentRecoveryCount,
-          ...lowCommit
+          recentRecoveryCount
         }
       )
-      void showRendererRecoveryPrompt(
-        recentRecoveryCount,
-        cause,
-        retry,
-        lowCommit?.availableCommitMB
-      )
+      void showRendererRecoveryPrompt(recentRecoveryCount, cause, retry)
     },
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
@@ -149,7 +144,6 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   })
   window.once('show', () => {
     logStartupMilestone('window-shown')
-    void presentGpuFallbackRecoveredLaunchPrompt(window)
   })
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
   trayCreateFallback.unref?.()
@@ -170,12 +164,22 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   })
   state.mainWindow = window
   state.hasOpenedMainWindow = true
+  // Why first: its hang timer must fire before the release trial's, so one reload follows both.
+  const pluginViewRecovery = installPluginViewFreezeRecovery({
+    window,
+    contents: window.webContents,
+    turnOff: (views, reason) => turnOffPluginViews(store, views, reason),
+    isQuitting: () => state.isQuitting
+  })
   const chatRelease = getChatReleaseService()
   const disposeChatReleaseRecovery = chatRelease
     ? installChatReleaseWindowRecovery({
         service: chatRelease,
         window,
         reload: () => {
+          if (pluginViewRecovery.isRestarting()) {
+            return
+          }
           markExpectedRendererReload(rendererWebContentsId)
           loadMainWindow(window)
         }
@@ -217,6 +221,7 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
     }
     clearExpectedRendererReload(rendererWebContentsId)
     disposeChatReleaseRecovery?.()
+    pluginViewRecovery.dispose()
     state.automations?.setWebContents(null)
     clearMainWindowAgentStatusListeners()
   })

@@ -34,9 +34,7 @@ export class DaemonEndpointLifecycle {
   constructor(private readonly options: DaemonEndpointLifecycleOptions) {}
 
   bindPath(): string {
-    return process.platform === 'win32'
-      ? this.options.socketPath
-      : getDaemonSocketBindPath(this.options.socketPath)
+    return getDaemonSocketBindPath(this.options.socketPath)
   }
 
   secureBindPath(bindPath: string): void {
@@ -48,9 +46,6 @@ export class DaemonEndpointLifecycle {
   }
 
   abandonBindPath(bindPath: string): void {
-    if (process.platform === 'win32') {
-      return
-    }
     try {
       unlinkSync(bindPath)
     } catch {
@@ -134,7 +129,7 @@ export class DaemonEndpointLifecycle {
   }
 
   startOwnershipWatch(): void {
-    if (process.platform === 'win32' || !this.ownedSocketIdentity) {
+    if (!this.ownedSocketIdentity) {
       return
     }
     this.ownershipTimer = setInterval(
@@ -145,7 +140,7 @@ export class DaemonEndpointLifecycle {
   }
 
   private checkOwnership(): void {
-    if (process.platform === 'win32' || !this.ownedSocketIdentity) {
+    if (!this.ownedSocketIdentity) {
       return
     }
     if (this.observeOwnership() !== 'lost') {
@@ -158,7 +153,7 @@ export class DaemonEndpointLifecycle {
   }
 
   private observeOwnership(): DaemonEndpointOwnershipState {
-    if (process.platform === 'win32' || !this.ownedSocketIdentity || !this.options.isServing()) {
+    if (!this.ownedSocketIdentity || !this.options.isServing()) {
       return 'indeterminate'
     }
     const state = readDaemonEndpointOwnershipState(

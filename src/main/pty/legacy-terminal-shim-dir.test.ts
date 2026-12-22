@@ -25,17 +25,8 @@ import {
   stripLegacyTerminalShimEnv
 } from './legacy-terminal-shim-dir'
 
-const itOnPosix = process.platform === 'win32' ? it.skip : it
-// Why: the failure case uses directory permissions, which Windows ignores and root bypasses.
-const itOnPosixNonRoot = process.platform === 'win32' || process.getuid?.() === 0 ? it.skip : it
-
-// Why: `expect(text.indexOf(a)).toBeLessThan(text.indexOf(b))` passes when `a` is absent, because
-// indexOf returns -1. Every ordering pin must assert both operands exist first.
-function expectOrdered(text: string, first: string, second: string): void {
-  expect(text, `missing: ${first}`).toContain(first)
-  expect(text, `missing: ${second}`).toContain(second)
-  expect(text.indexOf(first)).toBeLessThan(text.indexOf(second))
-}
+// Why: the failure case uses directory permissions, which root bypasses.
+const itOnPosixNonRoot = process.getuid?.() === 0 ? it.skip : it
 
 describe('legacy terminal shim neutralization', () => {
   const tempRoots: string[] = []
@@ -61,25 +52,15 @@ describe('legacy terminal shim neutralization', () => {
     const userData = makeUserDataDir()
     const legacyRoot = join(userData, 'quirky-terminal-attribution')
     const posixDir = join(legacyRoot, 'posix')
-    const win32Dir = join(legacyRoot, 'win32')
     mkdirSync(posixDir, { recursive: true })
-    mkdirSync(win32Dir, { recursive: true })
     writeFileSync(join(posixDir, 'git'), 'legacy attribution wrapper')
-    writeFileSync(join(win32Dir, 'gh.cmd'), 'legacy attribution wrapper')
 
     neutralizeLegacyTerminalShimDir(userData)
 
-    for (const path of [
-      join(posixDir, 'git'),
-      join(posixDir, 'gh'),
-      join(win32Dir, 'git.cmd'),
-      join(win32Dir, 'gh.cmd')
-    ]) {
+    for (const path of [join(posixDir, 'git'), join(posixDir, 'gh')]) {
       expect(existsSync(path)).toBe(true)
       expect(readFileSync(path, 'utf8')).not.toContain('Co-authored-by: Quirky')
-      if (process.platform !== 'win32') {
-        expect(statSync(path).mode & 0o111).not.toBe(0)
-      }
+      expect(statSync(path).mode & 0o111).not.toBe(0)
     }
     // Why: must not equal the retired shim's own '7', or a rolled-back build treats its wrappers
     // as current and never rewrites them.
@@ -88,7 +69,7 @@ describe('legacy terminal shim neutralization', () => {
     expect(version.trim()).not.toBe('7')
   })
 
-  itOnPosix('rejects interpreter candidates that are unusable in a shebang', () => {
+  it('rejects interpreter candidates that are unusable in a shebang', () => {
     const userData = makeUserDataDir()
     const spaced = join(userData, 'a b')
     const dirNamedBash = join(userData, 'dirbin')
@@ -97,12 +78,12 @@ describe('legacy terminal shim neutralization', () => {
     writeFileSync(join(spaced, 'bash'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
 
     // A shebang cannot quote, so a path containing whitespace is unusable.
-    expect(resolvePosixTombstoneInterpreter(spaced, [], 'linux')).toBeNull()
+    expect(resolvePosixTombstoneInterpreter(spaced, [])).toBeNull()
     // X_OK is true for a directory; it still cannot be exec'd.
-    expect(resolvePosixTombstoneInterpreter(dirNamedBash, [], 'linux')).toBeNull()
+    expect(resolvePosixTombstoneInterpreter(dirNamedBash, [])).toBeNull()
   })
 
-  itOnPosix('resolves the interpreter from absolute PATH entries only', () => {
+  it('resolves the interpreter from absolute PATH entries only', () => {
     // Why: with no well-known bash (NixOS/Guix), the fallback search must still refuse relative
     // and empty entries — those mean the current directory, the exposure being closed.
     const userData = makeUserDataDir()
@@ -131,7 +112,7 @@ describe('legacy terminal shim neutralization', () => {
     }
   })
 
-  itOnPosix('resolves its own directory even when CDPATH is set', () => {
+  it('resolves its own directory even when CDPATH is set', () => {
     // Why: with CDPATH set, cd searches it for a relative operand and echoes where it landed,
     // which the command substitution captures — wrapper_dir went wrong and git died at 127.
     const userData = makeUserDataDir()
@@ -160,7 +141,7 @@ describe('legacy terminal shim neutralization', () => {
     expect(run.status).toBe(0)
   })
 
-  itOnPosix('fails closed instead of self-executing when it resolves to itself', () => {
+  it('fails closed instead of self-executing when it resolves to itself', () => {
     // Why: this guard is what turns a bad wrapper_dir into a clean 127 rather than an unbounded
     // self-exec. Deleting it left the whole suite green, so pin it directly.
     const userData = makeUserDataDir()
@@ -198,7 +179,7 @@ describe('legacy terminal shim neutralization', () => {
     expect(wrapper).toContain('CDPATH= cd -P --')
   })
 
-  itOnPosix('rejects a distinct legacy shim directory named by the environment', () => {
+  it('rejects a distinct legacy shim directory named by the environment', () => {
     // Why: QUIRKY_ATTRIBUTION_SHIM_DIR can name a *different* directory than the wrapper's own (an
     // older install's dir inherited by a pre-upgrade pane). Nothing exercised that reject, so
     // neutering it left the suite green.
@@ -230,7 +211,7 @@ describe('legacy terminal shim neutralization', () => {
     expect(run.stdout).not.toContain('HOSTILE')
   })
 
-  itOnPosix('rejects the legacy shim directory reached by a different spelling', () => {
+  it('rejects the legacy shim directory reached by a different spelling', () => {
     // Why: the legacy-dir compare was lexical while the self-compare used -ef, so a PATH entry
     // spelled `<legacy>/../<legacy>` or reached through a symlink named the same directory but
     // survived the filter, and the still-live attribution wrapper won the lookup.
@@ -265,7 +246,7 @@ describe('legacy terminal shim neutralization', () => {
     }
   })
 
-  itOnPosix('reuses the replaced wrapper shebang when no absolute bash is verifiable', () => {
+  it('reuses the replaced wrapper shebang when no absolute bash is verifiable', () => {
     // Why: deleting the wrapper strands a shell that already hashed the path -- it reports 127
     // rather than falling through to PATH. The file being replaced ran on this host, so its own
     // shebang names an interpreter known to work here.
@@ -296,7 +277,7 @@ describe('legacy terminal shim neutralization', () => {
     expect(readVerifiedShebangInterpreter(join(userData, 'absent'))).toBeNull()
   })
 
-  itOnPosix('keeps the POSIX wrapper on a host where no absolute bash resolves', async () => {
+  it('keeps the POSIX wrapper on a host where no absolute bash resolves', async () => {
     // Why through neutralizeLegacyTerminalShimDir, not the resolver alone: CI hosts always have
     // /bin/bash, so the primary branch is always taken and deleting the fallback wiring left the
     // suite green. Forcing the resolver to null is the only way to reach it.
@@ -336,13 +317,13 @@ describe('legacy terminal shim neutralization', () => {
     // Why deliberately not collapsed: collapsing `..` textually is not resolving it. If
     // `<shim>/posix` is a symlink, `<shim>/posix/../posix` lands somewhere else, and classifying
     // it as the shim directory deletes a legitimate PATH entry and leaves git unresolvable.
-    // Resolving for real is not available here either: this env is also built for remote and WSL
+    // Resolving for real is not available here either: this env is also built for remote
     // panes whose paths do not exist on the local filesystem.
     expect(
       isLegacyTerminalShimPathEntry('/tmp/old/quirky-terminal-attribution/posix/../posix')
     ).toBe(false)
     expect(isLegacyTerminalShimPathEntry('/tmp/old/quirky-terminal-attribution/posix')).toBe(true)
-    expect(isLegacyTerminalShimPathEntry('/tmp/old/quirky-terminal-attribution/win32//')).toBe(true)
+    expect(isLegacyTerminalShimPathEntry('/tmp/old/quirky-terminal-attribution/posix//')).toBe(true)
     expect(isLegacyTerminalShimPathEntry('/usr/local/bin')).toBe(false)
   })
 
@@ -353,56 +334,46 @@ describe('legacy terminal shim neutralization', () => {
       PATH: '/custom/elsewhere///:/usr/bin',
       QUIRKY_ATTRIBUTION_SHIM_DIR: '/custom/elsewhere'
     }
-    stripLegacyTerminalShimEnv(posixEnv, 'linux')
+    stripLegacyTerminalShimEnv(posixEnv)
     expect(posixEnv.PATH).toBe('/usr/bin')
-
-    const windowsEnv = {
-      Path: 'C:\\Custom\\Else\\\\;C:\\Windows',
-      QUIRKY_ATTRIBUTION_SHIM_DIR: 'C:\\Custom\\Else'
-    }
-    stripLegacyTerminalShimEnv(windowsEnv, 'win32')
-    expect(windowsEnv.Path).toBe('C:\\Windows')
   })
 
-  itOnPosix(
-    'ignores a relative legacy shim directory instead of resolving it against the cwd',
-    () => {
-      // Why: bash resolves a relative -ef operand against the wrapper's current directory, so a
-      // relative QUIRKY_ATTRIBUTION_SHIM_DIR let the cwd decide which PATH entry counted as the legacy
-      // directory. Reproduced as SAFE vs LATER purely by changing the cwd.
-      const userData = makeUserDataDir()
-      const posixDir = join(userData, 'quirky-terminal-attribution', 'posix')
-      const safeBin = join(userData, 'safe-bin')
-      const laterBin = join(userData, 'later-bin')
-      for (const dir of [posixDir, safeBin, laterBin]) {
-        mkdirSync(dir, { recursive: true })
-      }
-      writeFileSync(join(posixDir, 'git'), 'legacy attribution wrapper')
-
-      neutralizeLegacyTerminalShimDir(userData)
-
-      writeFileSync(join(safeBin, 'git'), "#!/bin/bash\nprintf 'SAFE\\n'\n", { mode: 0o755 })
-      writeFileSync(join(laterBin, 'git'), "#!/bin/bash\nprintf 'LATER\\n'\n", { mode: 0o755 })
-
-      const outputs = [userData, join(userData, 'quirky-terminal-attribution')].map((cwd) => {
-        const run = spawnSync(join(posixDir, 'git'), ['--version'], {
-          cwd,
-          env: {
-            ...process.env,
-            QUIRKY_ATTRIBUTION_SHIM_DIR: 'safe-bin',
-            PATH: `${safeBin}:${laterBin}:/usr/bin:/bin`
-          },
-          encoding: 'utf8',
-          timeout: 20_000
-        })
-        return run.stdout.trim()
-      })
-
-      // Why identical: which binary runs must not depend on where the wrapper was invoked from.
-      expect(outputs[0]).toBe(outputs[1])
-      expect(outputs[0]).toBe('SAFE')
+  it('ignores a relative legacy shim directory instead of resolving it against the cwd', () => {
+    // Why: bash resolves a relative -ef operand against the wrapper's current directory, so a
+    // relative QUIRKY_ATTRIBUTION_SHIM_DIR let the cwd decide which PATH entry counted as the legacy
+    // directory. Reproduced as SAFE vs LATER purely by changing the cwd.
+    const userData = makeUserDataDir()
+    const posixDir = join(userData, 'quirky-terminal-attribution', 'posix')
+    const safeBin = join(userData, 'safe-bin')
+    const laterBin = join(userData, 'later-bin')
+    for (const dir of [posixDir, safeBin, laterBin]) {
+      mkdirSync(dir, { recursive: true })
     }
-  )
+    writeFileSync(join(posixDir, 'git'), 'legacy attribution wrapper')
+
+    neutralizeLegacyTerminalShimDir(userData)
+
+    writeFileSync(join(safeBin, 'git'), "#!/bin/bash\nprintf 'SAFE\\n'\n", { mode: 0o755 })
+    writeFileSync(join(laterBin, 'git'), "#!/bin/bash\nprintf 'LATER\\n'\n", { mode: 0o755 })
+
+    const outputs = [userData, join(userData, 'quirky-terminal-attribution')].map((cwd) => {
+      const run = spawnSync(join(posixDir, 'git'), ['--version'], {
+        cwd,
+        env: {
+          ...process.env,
+          QUIRKY_ATTRIBUTION_SHIM_DIR: 'safe-bin',
+          PATH: `${safeBin}:${laterBin}:/usr/bin:/bin`
+        },
+        encoding: 'utf8',
+        timeout: 20_000
+      })
+      return run.stdout.trim()
+    })
+
+    // Why identical: which binary runs must not depend on where the wrapper was invoked from.
+    expect(outputs[0]).toBe(outputs[1])
+    expect(outputs[0]).toBe('SAFE')
+  })
 
   it('keeps a POSIX directory whose name ends in a backslash', () => {
     // Why: a backslash is a legal filename character on POSIX. Treating it as a separator made
@@ -411,16 +382,11 @@ describe('legacy terminal shim neutralization', () => {
       PATH: '/tmp/captured\\',
       QUIRKY_ATTRIBUTION_SHIM_DIR: '/tmp/captured'
     }
-    stripLegacyTerminalShimEnv(env, 'linux')
+    stripLegacyTerminalShimEnv(env)
     expect(env.PATH).toBe('/tmp/captured\\')
-
-    // Why the Windows half: there a backslash really is a separator, so it must still be stripped.
-    const windowsEnv = { Path: 'C:\\captured\\', QUIRKY_ATTRIBUTION_SHIM_DIR: 'C:\\captured' }
-    stripLegacyTerminalShimEnv(windowsEnv, 'win32')
-    expect(windowsEnv.Path).toBeUndefined()
   })
 
-  itOnPosix('does not fall back to the cwd when every PATH entry is filtered out', () => {
+  it('does not fall back to the cwd when every PATH entry is filtered out', () => {
     // Why: with the shim dir as the only entry the cleaned PATH is empty; without the
     // path_entry_kept guard the lookup runs against that empty PATH and finds a cwd-local git.
     const userData = makeUserDataDir()
@@ -445,7 +411,7 @@ describe('legacy terminal shim neutralization', () => {
     expect(run.status).toBe(127)
   })
 
-  itOnPosix('hands the child the cleaned PATH, not the inherited one', () => {
+  it('hands the child the cleaned PATH, not the inherited one', () => {
     // Why: exec must carry the filtered PATH or the legacy shim dir and `.` reach the real git,
     // and anything it spawns (hooks, credential helpers) resolves against them again.
     const userData = makeUserDataDir()
@@ -472,7 +438,7 @@ describe('legacy terminal shim neutralization', () => {
     expect(run.stdout.split('PATH=')[1]?.split(':')).not.toContain('.')
   })
 
-  itOnPosix('does not let the cwd supply the script interpreter', async () => {
+  it('does not let the cwd supply the script interpreter', async () => {
     // Why: the shebang is resolved before any of the script's own PATH hygiene runs, so with
     // `env` an empty or relative PATH element lets an untrusted checkout supply bash itself.
     const userData = makeUserDataDir()
@@ -507,7 +473,7 @@ describe('legacy terminal shim neutralization', () => {
     }
   })
 
-  itOnPosix('does not let an empty PATH element resolve the command from the cwd', async () => {
+  it('does not let an empty PATH element resolve the command from the cwd', async () => {
     // Why (STA-4169): an empty PATH element means the current directory on POSIX.
     const userData = makeUserDataDir()
     const shimDir = join(userData, 'quirky-terminal-attribution', 'posix')
@@ -570,35 +536,6 @@ describe('legacy terminal shim neutralization', () => {
       encoding: 'utf8'
     })
     expect(noSlash.stdout).toContain('REAL')
-  })
-
-  it('removes every Windows PATH occurrence of both captured wrapper directories', () => {
-    const userData = makeUserDataDir()
-    const win32Dir = join(userData, 'quirky-terminal-attribution', 'win32')
-    mkdirSync(win32Dir, { recursive: true })
-
-    neutralizeLegacyTerminalShimDir(userData)
-
-    const cmd = readFileSync(join(win32Dir, 'git.cmd'), 'utf8')
-    const cmdCapture = 'set "quirky_legacy_wrapper_dir=%QUIRKY_ATTRIBUTION_SHIM_DIR%"'
-    expectOrdered(cmd, cmdCapture, 'set "QUIRKY_ATTRIBUTION_SHIM_DIR="')
-    expect(cmd).toContain('for %%P in ("%PATH:;=" "%") do (')
-    expect(cmd).toContain('if /I "%quirky_path_entry_dir%"=="%quirky_wrapper_dir%" exit /b')
-    expect(cmd).toContain('if defined quirky_legacy_wrapper_dir call :quirky_reject_legacy_dir')
-    // Why: `call :label && ...` is not valid cmd; the flag variable is what makes it work.
-    expect(cmd).toContain('if defined quirky_skip_entry exit /b')
-    expect(cmd).not.toContain('call :quirky_reject_legacy_dir &&')
-    expect(cmd).toContain('if "%quirky_path_entry_dir:~-1%."=="%quirky_sep%."')
-
-    const powershell = readFileSync(join(win32Dir, 'git-wrapper.ps1'), 'utf8')
-    expectOrdered(
-      powershell,
-      '$legacyWrapperDir = $env:QUIRKY_ATTRIBUTION_SHIM_DIR',
-      'Remove-Item "Env:$_"'
-    )
-    expect(powershell).toContain('$wrapperDirs = @($wrapperDir, $legacyWrapperDir)')
-    expect(powershell).toContain("$env:PATH = (($env:PATH -split ';') | Where-Object {")
-    expect(powershell).toContain('[StringComparison]::OrdinalIgnoreCase')
   })
 
   it('leaves an install that never ran the shim untouched', () => {
@@ -679,7 +616,7 @@ describe('legacy terminal shim neutralization', () => {
     }
   })
 
-  itOnPosix('keeps a real Bash command hash working with trailing PATH separators', async () => {
+  it('keeps a real Bash command hash working with trailing PATH separators', async () => {
     const userData = makeUserDataDir()
     const shimDir = join(userData, 'quirky-terminal-attribution', 'posix')
     const shimGit = join(shimDir, 'git')
@@ -750,7 +687,7 @@ describe('legacy terminal shim neutralization', () => {
       HOME: '/home/u'
     }
 
-    stripLegacyTerminalShimEnv(env, 'linux')
+    stripLegacyTerminalShimEnv(env)
 
     expect(env).toEqual({ PATH: '/usr/local/bin:/usr/bin', HOME: '/home/u' })
   })
@@ -762,16 +699,15 @@ describe('legacy terminal shim neutralization', () => {
       PATH: '/custom/elsewhere/:/usr/bin',
       QUIRKY_ATTRIBUTION_SHIM_DIR: '/custom/elsewhere'
     }
-    stripLegacyTerminalShimEnv(posix, 'linux')
+    stripLegacyTerminalShimEnv(posix)
     expect(posix.PATH).toBe('/usr/bin')
 
-    // And the reverse spelling, plus Windows slash style.
-    const win: Record<string, string> = {
-      Path: 'C:\\Custom\\Else;C:\\Windows',
-      QUIRKY_ATTRIBUTION_SHIM_DIR: 'C:\\Custom\\Else\\'
+    const reversed: Record<string, string> = {
+      PATH: '/custom/elsewhere:/usr/bin',
+      QUIRKY_ATTRIBUTION_SHIM_DIR: '/custom/elsewhere/'
     }
-    stripLegacyTerminalShimEnv(win, 'win32')
-    expect(win.Path).toBe('C:\\Windows')
+    stripLegacyTerminalShimEnv(reversed)
+    expect(reversed.PATH).toBe('/usr/bin')
   })
 
   it('uses the captured POSIX shim directory literally when it contains a colon', () => {
@@ -781,55 +717,16 @@ describe('legacy terminal shim neutralization', () => {
       QUIRKY_ATTRIBUTION_SHIM_DIR: shimDir
     }
 
-    stripLegacyTerminalShimEnv(env, 'linux')
+    stripLegacyTerminalShimEnv(env)
 
     expect(env).toEqual({ PATH: '/usr/local/bin:/usr/bin' })
   })
 
-  it('treats legacy Windows environment keys case-insensitively', () => {
-    const shimDir = 'C:\\Users\\quirky;user\\quirky-terminal-attribution\\win32'
-    const env: Record<string, string> = {
-      Path: `${shimDir};C:\\Windows\\System32`,
-      quirky_attribution_shim_dir: shimDir,
-      Quirky_Enable_Git_Attribution: '1',
-      quirky_real_git: 'C:\\Git\\git.exe'
-    }
-
-    stripLegacyTerminalShimEnv(env, 'win32')
-
-    expect(env).toEqual({ Path: 'C:\\Windows\\System32' })
-  })
-
-  it('strips legacy entries from every Windows PATH spelling', () => {
-    const env: Record<string, string> = {
-      PATH: 'C:\\Quirky\\quirky-terminal-attribution\\win32',
-      Path: 'C:\\Quirky\\quirky-terminal-attribution\\win32;C:\\Windows\\System32'
-    }
-
-    stripLegacyTerminalShimEnv(env, 'win32')
-
-    expect(env.PATH).toBeUndefined()
-    expect(env.Path).toBe('C:\\Windows\\System32')
-  })
-
-  it('matches a re-cased Windows shim path', () => {
-    const env: Record<string, string> = {
-      Path: 'C:\\Quirky\\Quirky-Terminal-Attribution\\Win32;C:\\Windows\\System32'
-    }
-
-    stripLegacyTerminalShimEnv(env, 'win32')
-
-    expect(env.Path).toBe('C:\\Windows\\System32')
-  })
-
   it('preserves explicit empty PATH values', () => {
-    const windowsEnv: Record<string, string> = { PATH: '', Path: 'C:\\Windows' }
     const posixEnv: Record<string, string> = { PATH: '' }
 
-    stripLegacyTerminalShimEnv(windowsEnv, 'win32')
-    stripLegacyTerminalShimEnv(posixEnv, 'linux')
+    stripLegacyTerminalShimEnv(posixEnv)
 
-    expect(windowsEnv).toEqual({ PATH: '', Path: 'C:\\Windows' })
     expect(posixEnv).toEqual({ PATH: '' })
   })
 
@@ -839,21 +736,15 @@ describe('legacy terminal shim neutralization', () => {
     const posix: Record<string, string> = {
       PATH: '/home/u/.quirky/quirky-terminal-attribution/posix/:/usr/bin'
     }
-    stripLegacyTerminalShimEnv(posix, 'linux')
+    stripLegacyTerminalShimEnv(posix)
     expect(posix.PATH).toBe('/usr/bin')
 
     // Why: more than one trailing separator is still the same directory.
     const many: Record<string, string> = {
       PATH: '/home/u/.quirky/quirky-terminal-attribution/posix///:/usr/bin'
     }
-    stripLegacyTerminalShimEnv(many, 'linux')
+    stripLegacyTerminalShimEnv(many)
     expect(many.PATH).toBe('/usr/bin')
-
-    const win: Record<string, string> = {
-      Path: 'C:\\Users\\u\\quirky-terminal-attribution\\win32\\;C:\\Windows'
-    }
-    stripLegacyTerminalShimEnv(win, 'win32')
-    expect(win.Path).toBe('C:\\Windows')
   })
 
   it('keeps neighbouring directories that merely share the name prefix', () => {
@@ -861,7 +752,7 @@ describe('legacy terminal shim neutralization', () => {
       PATH: '/opt/quirky-terminal-attribution:/opt/quirky-terminal-attribution/custom-tools:/home/u/quirky-terminal-attribution-notes/bin:/usr/bin'
     }
 
-    stripLegacyTerminalShimEnv(env, 'linux')
+    stripLegacyTerminalShimEnv(env)
 
     expect(env.PATH).toBe(
       '/opt/quirky-terminal-attribution:/opt/quirky-terminal-attribution/custom-tools:/home/u/quirky-terminal-attribution-notes/bin:/usr/bin'
@@ -870,7 +761,7 @@ describe('legacy terminal shim neutralization', () => {
 
   it('leaves an unrelated PATH untouched', () => {
     const env: Record<string, string> = { PATH: '/usr/local/bin:/usr/bin' }
-    stripLegacyTerminalShimEnv(env, 'linux')
+    stripLegacyTerminalShimEnv(env)
     expect(env.PATH).toBe('/usr/local/bin:/usr/bin')
   })
 })

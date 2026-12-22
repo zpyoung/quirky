@@ -53,43 +53,9 @@ export function safelyRevealWindow(window: BrowserWindow): void {
   }
 }
 
-function pulseAlwaysOnTop(window: BrowserWindow, setTimer: FocusTimer): void {
-  if (window.isDestroyed() || window.isAlwaysOnTop()) {
-    return
-  }
-
-  try {
-    window.setAlwaysOnTop(true)
-  } catch {
-    return
-  }
-
-  setTimer(() => {
-    if (!window.isDestroyed()) {
-      window.setAlwaysOnTop(false)
-    }
-  }, 250)
-}
-
-function retryFocus(window: BrowserWindow, app: Pick<App, 'focus'>, setTimer: FocusTimer): void {
-  setTimer(() => {
-    if (window.isDestroyed()) {
-      return
-    }
-    safelyFocusApp(app)
-    safelyRevealWindow(window)
-  }, 100)
-}
-
 // Why: shared so the sync success path and the async retry/adopt callback can't
-// drift on win32 reinforcement (moveTop/pulseAlwaysOnTop) or the 100ms focus retry.
-function activateWindow(
-  window: BrowserWindow,
-  app: Pick<App, 'focus'>,
-  platform: NodeJS.Platform,
-  setTimer: FocusTimer,
-  background: boolean
-): void {
+// drift on foreground behaviour or the 100ms focus retry.
+function activateWindow(window: BrowserWindow, app: Pick<App, 'focus'>, background: boolean): void {
   if (background) {
     // A minimized window stays minimized: restoring it would pull the user's attention.
     if (
@@ -104,17 +70,6 @@ function activateWindow(
   }
   safelyFocusApp(app)
   safelyRevealWindow(window)
-  // Why: moveTop/always-on-top/refocus are foreground reinforcement; in a
-  // background launch they would drag the window over the developer's work.
-  if (platform === 'win32' && !isBackgroundLaunch()) {
-    try {
-      window.moveTop()
-    } catch {
-      // Older Electron versions or destroyed windows may reject this; focus retry remains.
-    }
-    pulseAlwaysOnTop(window, setTimer)
-    retryFocus(window, app, setTimer)
-  }
 }
 
 // Why: a second-instance/activate reopen can race transient startup pressure
@@ -146,12 +101,12 @@ function openWindowWithRetry(
       // would orphan the one already on screen.
       const existing = opts.getWindow()
       if (existing && !existing.isDestroyed()) {
-        activateWindow(existing, opts.app, platform, setTimer, background)
+        activateWindow(existing, opts.app, background)
         return
       }
       const window = openWindowWithRetry(opts, platform, setTimer, attempt + 1, background)
       if (window && !background) {
-        activateWindow(window, opts.app, platform, setTimer, false)
+        activateWindow(window, opts.app, false)
       }
     }, REOPEN_RETRY_DELAY_MS)
     return null
@@ -180,7 +135,7 @@ export function focusExistingMainWindow(
 
   // A window opened in the background reveals itself inactive on first paint.
   if (!(openedWindow && background)) {
-    activateWindow(window, opts.app, platform, setTimer, background)
+    activateWindow(window, opts.app, background)
   }
   return openedWindow ? 'opened' : 'focused'
 }

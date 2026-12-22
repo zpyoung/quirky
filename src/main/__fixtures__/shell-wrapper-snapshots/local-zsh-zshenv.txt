@@ -271,7 +271,7 @@ __quirky_deferred_init() {
   if [[ -n "${QUIRKY_CLAUDE_PROFILE_POINTER:-}" && -n "${__quirky_claude_binary:-}" && -x "${__quirky_claude_binary}" ]]; then
     function claude {
       local __quirky_claude_home __quirky_claude_pointer="${QUIRKY_CLAUDE_PROFILE_POINTER:-}"
-      # Why: a WSL pane's pointer is relative to the guest home, which the host cannot know at spawn.
+      # Why: a pointer can be relative to the pane's home, which the host cannot know at spawn.
       case "$__quirky_claude_pointer" in '~/'*) __quirky_claude_pointer="${HOME:-}/${__quirky_claude_pointer#??}" ;; esac
       __quirky_claude_home="$(cat "$__quirky_claude_pointer" 2>/dev/null || :)"
       if [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "${QUIRKY_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&

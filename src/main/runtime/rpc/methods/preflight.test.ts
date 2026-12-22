@@ -82,23 +82,13 @@ describe('preflight RPC methods', () => {
   })
 
   it('probes the runtime the host resolves for the requested workspace (#19885)', async () => {
-    const projectRuntime = {
-      status: 'resolved',
-      runtime: {
-        kind: 'wsl',
-        hostPlatform: 'wsl',
-        projectId: 'p1',
-        distro: 'Ubuntu',
-        reason: 'project-override',
-        cacheKey: 'p1:wsl:Ubuntu'
-      }
-    } as const
+    const context = {}
     detectInstalledAgentsWithShellPathHydrationMock.mockClear()
     detectInstalledAgentsWithShellPathHydrationMock.mockResolvedValueOnce(['codex'])
     const resolveAgentDetectionHost = vi.fn((worktreeId?: string) =>
       worktreeId === 'repo-ssh::/srv/w'
         ? ({ kind: 'ssh', connectionId: 'ssh-1' } as const)
-        : ({ kind: 'local', context: { projectRuntime } } as const)
+        : ({ kind: 'local', context } as const)
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only resolveAgentDetectionHost and getRuntimeId from the runtime.
     const runtime = {
@@ -107,18 +97,15 @@ describe('preflight RPC methods', () => {
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: PREFLIGHT_METHODS })
 
-    const wsl = await dispatcher.dispatch(
-      makeRequest('preflight.detectAgents', { worktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\w' })
+    const local = await dispatcher.dispatch(
+      makeRequest('preflight.detectAgents', { worktreeId: 'repo-1::/srv/local' })
     )
     const ssh = await dispatcher.dispatch(
       makeRequest('preflight.detectAgents', { worktreeId: 'repo-ssh::/srv/w' })
     )
 
-    expect(detectInstalledAgentsWithShellPathHydrationMock).toHaveBeenCalledWith(
-      { projectRuntime },
-      undefined
-    )
-    expect(wsl).toMatchObject({ ok: true, result: ['codex'] })
+    expect(detectInstalledAgentsWithShellPathHydrationMock).toHaveBeenCalledWith(context, undefined)
+    expect(local).toMatchObject({ ok: true, result: ['codex'] })
     expect(detectInstalledAgentsWithShellPathHydrationMock).toHaveBeenCalledTimes(1)
     expect(ssh).toMatchObject({ ok: false, error: { message: SSH_HOST_NOT_SERVED_MESSAGE } })
   })
@@ -134,37 +121,5 @@ describe('preflight RPC methods', () => {
 
     expect(response).toMatchObject({ ok: false, error: { message: SSH_HOST_NOT_SERVED_MESSAGE } })
     expect(detectInstalledAgentsWithShellPathHydrationMock).not.toHaveBeenCalled()
-  })
-
-  it('detects remote Windows terminal capabilities through runtime RPC', async () => {
-    detectRemoteWindowsTerminalCapabilitiesMock.mockResolvedValueOnce({
-      wslAvailable: true,
-      wslDistros: ['Ubuntu'],
-      pwshAvailable: true,
-      gitBashAvailable: true,
-      hostPlatform: 'win32'
-    })
-    const runtime = { getRuntimeId: () => 'test-runtime' } as unknown as QuirkyRuntimeService
-    const dispatcher = new RpcDispatcher({ runtime, methods: PREFLIGHT_METHODS })
-
-    const response = await dispatcher.dispatch(
-      makeRequest('preflight.detectRemoteWindowsTerminalCapabilities', {
-        connectionId: 'ssh-1'
-      })
-    )
-
-    expect(detectRemoteWindowsTerminalCapabilitiesMock).toHaveBeenCalledWith({
-      connectionId: 'ssh-1'
-    })
-    expect(response).toMatchObject({
-      ok: true,
-      result: {
-        wslAvailable: true,
-        wslDistros: ['Ubuntu'],
-        pwshAvailable: true,
-        gitBashAvailable: true,
-        hostPlatform: 'win32'
-      }
-    })
   })
 })

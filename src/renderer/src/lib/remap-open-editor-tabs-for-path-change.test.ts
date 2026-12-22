@@ -218,73 +218,6 @@ describe('remapOpenEditorTabsForPathChange', () => {
     expect(useAppStore.getState().editorDrafts[idB]).toBe('draft B')
   })
 
-  it('selects a Windows tab whose path differs only in case from the move root', () => {
-    // Windows paths are case-insensitive: an open tab at C:\Repo\Src\a.ts must be
-    // retargeted when the move root is c:\repo\src — otherwise the rename lands on
-    // disk while the tab is stranded on the vanished source path.
-    const state = useAppStore.getState()
-    state.openFile(
-      {
-        filePath: 'C:\\Repo\\Src\\a.ts',
-        relativePath: 'Src\\a.ts',
-        worktreeId: 'wt-1',
-        language: 'typescript',
-        mode: 'edit'
-      },
-      { suppressActiveRuntimeFallback: true }
-    )
-    const id = useAppStore.getState().openFiles[0]!.id
-    state.setEditorDraft(id, 'dirty windows work')
-    state.markFileDirty(id, true)
-
-    const result = remapOpenEditorTabsForPathChange({
-      fromPath: 'c:\\repo\\src',
-      toPath: 'c:\\repo\\dst',
-      worktreePath: 'c:\\repo',
-      worktreeId: 'wt-1',
-      owner: localMoveOwner('wt-1')
-    })
-
-    expect(result.ok).toBe(true)
-    const moved = useAppStore.getState().openFiles[0]!
-    expect(moved.filePath).toBe('c:\\repo\\dst\\a.ts')
-    expect(moved.isDirty).toBe(true)
-    expect(useAppStore.getState().editorDrafts[moved.id]).toBe('dirty windows work')
-  })
-
-  it('rebuilds the moved path across WSL UNC aliases without fabricating segments', () => {
-    // The shared matcher equates \\wsl$\Ubuntu and \\wsl.localhost\ubuntu (same
-    // filesystem), but they differ in raw length — a raw slice(fromPath.length)
-    // would corrupt the destination. Segment-count reconstruction must not.
-    const state = useAppStore.getState()
-    state.openFile(
-      {
-        filePath: '\\\\wsl.localhost\\ubuntu\\repo\\src\\a.ts',
-        relativePath: 'src\\a.ts',
-        worktreeId: 'wt-1',
-        language: 'typescript',
-        mode: 'edit'
-      },
-      { suppressActiveRuntimeFallback: true }
-    )
-    const id = useAppStore.getState().openFiles[0]!.id
-    state.setEditorDraft(id, 'wsl draft')
-    state.markFileDirty(id, true)
-
-    const result = remapOpenEditorTabsForPathChange({
-      fromPath: '\\\\wsl$\\Ubuntu\\repo\\src',
-      toPath: '\\\\wsl$\\Ubuntu\\repo\\dst',
-      worktreePath: '\\\\wsl$\\Ubuntu\\repo',
-      worktreeId: 'wt-1',
-      owner: localMoveOwner('wt-1')
-    })
-
-    expect(result.ok).toBe(true)
-    const moved = useAppStore.getState().openFiles[0]!
-    expect(moved.filePath).toBe('\\\\wsl$\\Ubuntu\\repo\\dst\\a.ts')
-    expect(useAppStore.getState().editorDrafts[moved.id]).toBe('wsl draft')
-  })
-
   it('preserves a legal backslash in a POSIX/SSH filename (no separator invention)', () => {
     // Backslash is legal filename data on POSIX; the move must not treat it as a
     // separator or emit one into the destination.
@@ -410,8 +343,8 @@ describe('remapOpenEditorTabsForPathChange', () => {
     const state = useAppStore.getState()
     state.openFile(
       {
-        filePath: 'C:\\Repo\\Src\\deep\\a.ts',
-        relativePath: 'Src\\deep\\a.ts',
+        filePath: '/Repo/Src/deep/a.ts',
+        relativePath: 'Src/deep/a.ts',
         worktreeId: 'wt-1',
         language: 'typescript',
         mode: 'edit'
@@ -420,15 +353,15 @@ describe('remapOpenEditorTabsForPathChange', () => {
     )
 
     remapOpenEditorTabsForPathChange({
-      fromPath: 'C:\\Repo\\\\Src',
-      toPath: 'C:\\Repo\\Dst',
-      worktreePath: 'C:\\Repo',
+      fromPath: '/Repo//Src',
+      toPath: '/Repo/Dst',
+      worktreePath: '/Repo',
       worktreeId: 'wt-1',
       owner: localMoveOwner('wt-1')
     })
 
     // Nested suffix preserved, no dropped or doubled separator.
-    expect(useAppStore.getState().openFiles[0]!.filePath).toBe('C:\\Repo\\Dst\\deep\\a.ts')
+    expect(useAppStore.getState().openFiles[0]!.filePath).toBe('/Repo/Dst/deep/a.ts')
   })
 
   it('clears the untitled marker when remapping a renamed new markdown file', () => {

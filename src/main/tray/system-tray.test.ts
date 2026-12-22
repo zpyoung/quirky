@@ -5,13 +5,11 @@ const {
   attentionImage,
   baseMacImage,
   composeAttentionMock,
-  createAppIconImageMock,
   createFromPathMock,
   devBadgeImage,
   devBadgeRetinaImage,
   menuFromTemplateMock,
   nativeThemeMock,
-  resizedImage,
   retinaMacImage,
   stampDevBadgeMock,
   themeState,
@@ -28,7 +26,6 @@ const {
     toBitmap: vi.fn(() => Buffer.alloc(16 * 16 * 4)),
     toDataURL: vi.fn(() => `data:image/png;base64,${name}`)
   })
-  const resizedImage = makeImage('windows')
   const baseMacImage = makeImage('mac-base')
   const retinaMacImage = makeImage('mac-retina')
   const tintedMacImage = makeImage('mac-tinted')
@@ -51,13 +48,11 @@ const {
     attentionImage,
     baseMacImage,
     composeAttentionMock: vi.fn(() => attentionImage),
-    createAppIconImageMock: vi.fn(),
     createFromPathMock: vi.fn(),
     devBadgeImage,
     devBadgeRetinaImage,
     menuFromTemplateMock: vi.fn((template: unknown) => ({ template })),
     nativeThemeMock,
-    resizedImage,
     retinaMacImage,
     stampDevBadgeMock: vi.fn((_base: unknown, scaleFactor?: number) =>
       scaleFactor === 2 ? devBadgeRetinaImage : devBadgeImage
@@ -97,10 +92,6 @@ vi.mock('../../../resources/tray/quirky-menu-barTemplate@2x.png?asset&asarUnpack
   default: '/assets/quirky-menu-barTemplate@2x.png'
 }))
 
-vi.mock('../app-icon', () => ({
-  createAppIconImage: createAppIconImageMock
-}))
-
 vi.mock('./tray-attention-icon', () => ({
   composeTrayAttentionIcon: composeAttentionMock,
   tintTrayTemplateForAttention: tintTemplateMock
@@ -128,7 +119,6 @@ function createOptions(
   overrides: { isDevInstance?: boolean; devInstanceLabel?: string | null } = {}
 ) {
   return {
-    appIcon: 'classic',
     isDevInstance: overrides.isDevInstance ?? false,
     devInstanceLabel: overrides.devInstanceLabel ?? null,
     onOpen: vi.fn(),
@@ -154,8 +144,6 @@ beforeEach(() => {
   menuFromTemplateMock.mockClear()
   composeAttentionMock.mockClear()
   tintTemplateMock.mockClear()
-  createAppIconImageMock.mockReset()
-  createAppIconImageMock.mockReturnValue({ resize: vi.fn(() => resizedImage) })
   createFromPathMock.mockReset()
   createFromPathMock.mockImplementation((path: string) =>
     path.includes('@2x') ? retinaMacImage : baseMacImage
@@ -192,27 +180,6 @@ afterEach(() => {
 })
 
 describe('createSystemTray', () => {
-  it('keeps the Windows icon, Open/Quit menu, and left-click behavior', async () => {
-    setPlatform('win32')
-    const { createSystemTray } = await loadModule()
-    const options = createOptions()
-
-    createSystemTray(options)
-
-    expect(trayInstances).toHaveLength(1)
-    expect(trayInstances[0].image).toBe(resizedImage)
-    expect(trayInstances[0].setToolTip).toHaveBeenCalledWith('Quirky')
-    expect(builtMenuItems().map((item) => item.label)).toEqual(['Open Quirky', undefined, 'Quit'])
-    const clickHandler = trayInstances[0].on.mock.calls.find((call) => call[0] === 'click')?.[1]
-    expect(clickHandler).toBeTypeOf('function')
-
-    builtMenuItems()[0].click?.()
-    ;(clickHandler as () => void)()
-    builtMenuItems()[2].click?.()
-    expect(options.onOpen).toHaveBeenCalledTimes(2)
-    expect(options.onQuit).toHaveBeenCalledOnce()
-  })
-
   it('creates a macOS template status item with the full native menu', async () => {
     setPlatform('darwin')
     const { createSystemTray } = await loadModule()
@@ -350,17 +317,6 @@ describe('dev instance indicator', () => {
     expect(created.setToolTip).toHaveBeenLastCalledWith('Quirky DEV (my-branch)')
   })
 
-  it('marks the Windows tooltip without badging the icon', async () => {
-    setPlatform('win32')
-    const { createSystemTray } = await loadModule()
-
-    createSystemTray(createOptions({ isDevInstance: true, devInstanceLabel: 'my-branch' }))
-
-    expect(trayInstances[0].setToolTip).toHaveBeenCalledWith('Quirky DEV (my-branch)')
-    expect(stampDevBadgeMock).not.toHaveBeenCalled()
-    expect(builtMenuItems()[0]).toMatchObject({ label: 'Quirky DEV (my-branch)', enabled: false })
-  })
-
   it('adds no DEV marker for production instances', async () => {
     setPlatform('darwin')
     const { createSystemTray } = await loadModule()
@@ -391,22 +347,6 @@ describe('macOS visibility', () => {
 })
 
 describe('setTrayAttention', () => {
-  it('preserves the Windows attention swap behavior', async () => {
-    setPlatform('win32')
-    const { createSystemTray, setTrayAttention } = await loadModule()
-    createSystemTray(createOptions())
-    const created = trayInstances[0]
-    created.setImage.mockClear()
-
-    setTrayAttention(true)
-    flushTraySceneMutation()
-    expect(composeAttentionMock).toHaveBeenCalledWith(resizedImage)
-    expect(created.setImage).toHaveBeenCalledWith(attentionImage)
-    setTrayAttention(false)
-    flushTraySceneMutation()
-    expect(created.setImage).toHaveBeenLastCalledWith(resizedImage)
-  })
-
   it('uses a literal theme-aware glyph for macOS attention, then restores template mode', async () => {
     setPlatform('darwin')
     const { createSystemTray, setTrayAttention } = await loadModule()
@@ -464,7 +404,7 @@ describe('setTrayAttention', () => {
   })
 
   it('ignores repeated same-state attention calls', async () => {
-    setPlatform('win32')
+    setPlatform('darwin')
     const { createSystemTray, setTrayAttention } = await loadModule()
     createSystemTray(createOptions())
     const created = trayInstances[0]
@@ -624,43 +564,36 @@ describe('macOS hardening', () => {
 })
 
 describe('language changes', () => {
-  it.each(['darwin', 'win32'] as const)(
-    'refreshes the existing %s menu and keeps its actions',
-    async (platform) => {
-      setPlatform(platform)
-      const { createSystemTray, rebuildSystemTrayMenu } = await loadModule()
-      const { setMainUiLanguage } = await import('../i18n/main-i18n')
-      await setMainUiLanguage('en')
-      const options = createOptions()
-      createSystemTray(options)
-      expect(builtMenuItems()[0].label).toBe('Open Quirky')
+  it('refreshes the existing menu and keeps its actions', async () => {
+    setPlatform('darwin')
+    const { createSystemTray, rebuildSystemTrayMenu } = await loadModule()
+    const { setMainUiLanguage } = await import('../i18n/main-i18n')
+    await setMainUiLanguage('en')
+    const options = createOptions()
+    createSystemTray(options)
+    expect(builtMenuItems()[0].label).toBe('Open Quirky')
 
-      await setMainUiLanguage('ja')
-      rebuildSystemTrayMenu()
-      expect(builtMenuItems()[0].label).toBe('Open Quirky')
-      flushTraySceneMutation()
+    await setMainUiLanguage('ja')
+    rebuildSystemTrayMenu()
+    expect(builtMenuItems()[0].label).toBe('Open Quirky')
+    flushTraySceneMutation()
 
-      expect(trayInstances).toHaveLength(1)
-      expect(trayInstances[0].setContextMenu).toHaveBeenCalledTimes(2)
-      expect(builtMenuItems()[0].label).toBe('Quirky を開く')
-      expect(builtMenuItems().at(-1)?.label).toBe('終了')
-      builtMenuItems()[0].click?.()
-      builtMenuItems().at(-1)?.click?.()
-      expect(options.onOpen).toHaveBeenCalledOnce()
-      expect(options.onQuit).toHaveBeenCalledOnce()
-      if (platform === 'darwin') {
-        expect(builtMenuItems()[2].label).toBe('設定')
-        expect(builtMenuItems()[3].label).toBe('アップデートを確認…')
-        builtMenuItems()[2].click?.()
-        builtMenuItems()[3].click?.()
-        expect(options.onOpenSettings).toHaveBeenCalledOnce()
-        expect(options.onCheckForUpdates).toHaveBeenCalledOnce()
-        expect(nativeThemeMock.on).toHaveBeenCalledTimes(1)
-      } else {
-        expect(trayInstances[0].on).toHaveBeenCalledTimes(1)
-      }
-    }
-  )
+    expect(trayInstances).toHaveLength(1)
+    expect(trayInstances[0].setContextMenu).toHaveBeenCalledTimes(2)
+    expect(builtMenuItems()[0].label).toBe('Quirky を開く')
+    expect(builtMenuItems().at(-1)?.label).toBe('終了')
+    builtMenuItems()[0].click?.()
+    builtMenuItems().at(-1)?.click?.()
+    expect(options.onOpen).toHaveBeenCalledOnce()
+    expect(options.onQuit).toHaveBeenCalledOnce()
+    expect(builtMenuItems()[2].label).toBe('設定')
+    expect(builtMenuItems()[3].label).toBe('アップデートを確認…')
+    builtMenuItems()[2].click?.()
+    builtMenuItems()[3].click?.()
+    expect(options.onOpenSettings).toHaveBeenCalledOnce()
+    expect(options.onCheckForUpdates).toHaveBeenCalledOnce()
+    expect(nativeThemeMock.on).toHaveBeenCalledTimes(1)
+  })
 
   it('refreshes the attention tooltip and replacements in the active language catalog', async () => {
     setPlatform('darwin')

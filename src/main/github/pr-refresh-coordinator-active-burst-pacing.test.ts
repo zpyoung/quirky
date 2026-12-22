@@ -151,7 +151,7 @@ describe('pr-refresh-coordinator', () => {
     expect(getPRForBranchOutcomeMock).toHaveBeenCalledTimes(4)
   })
 
-  it('does not let capped host active work block WSL or SSH active scopes', async () => {
+  it('does not let capped host active work block SSH active scopes', async () => {
     const { enqueuePRRefresh } = await import('./pr-refresh-coordinator')
     getPRForBranchOutcomeMock.mockResolvedValue({
       kind: 'upstream-error',
@@ -174,17 +174,6 @@ describe('pr-refresh-coordinator', () => {
     }
     enqueuePRRefresh(
       makeCandidate({
-        cacheKey: 'wsl::repo-1::feature/wsl',
-        branch: 'feature/wsl',
-        localGitOptions: { wslDistro: 'Ubuntu' },
-        worktreeId: 'wt-wsl'
-      }),
-      'active',
-      80,
-      1
-    )
-    enqueuePRRefresh(
-      makeCandidate({
         cacheKey: 'ssh:ssh-1::repo-1::feature/ssh',
         branch: 'feature/ssh',
         connectionId: 'ssh-1',
@@ -198,9 +187,8 @@ describe('pr-refresh-coordinator', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     const startedBranches = getPRForBranchOutcomeMock.mock.calls.map((call) => call[1])
-    expect(startedBranches).toContain('feature/wsl')
     expect(startedBranches).toContain('feature/ssh')
-    expect(getPRForBranchOutcomeMock).toHaveBeenCalledTimes(5)
+    expect(getPRForBranchOutcomeMock).toHaveBeenCalledTimes(4)
   })
 
   it('does not let a capped active scope block ready visible work', async () => {

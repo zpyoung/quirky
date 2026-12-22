@@ -22,6 +22,7 @@ import { peerFailureText, peerUsageText } from '../consult/peer-card-facts'
 import { ChatMarkdown } from '../markdown'
 import { useChatTurnEnv, type ConsultTurnEnv } from './chat-turn-env'
 import { formatElapsed } from './elapsed'
+import { useChatExecutionHostId } from './use-chat-execution-host-id'
 
 type PeerCardItem = RenderItemOf<'peer-card'>
 
@@ -37,8 +38,11 @@ function cardLabel(body: PeerCardItem['body']): string {
 }
 
 /** The exact model id, effort and harness version, as far as the harness reported them. */
-function provenanceText(peer: PeerCardItem['body']['peer']): string {
-  const harness = structuredAgentLabel(peer.agent)
+function provenanceText(
+  peer: PeerCardItem['body']['peer'],
+  executionHostId: string | undefined
+): string {
+  const harness = structuredAgentLabel(peer.agent, executionHostId)
   return [
     peer.model,
     peer.effort === null
@@ -60,6 +64,7 @@ function PeerCardHeader({
   consult: ConsultTurnEnv | undefined
 }): React.JSX.Element {
   const { liveAgent } = useChatTurnEnv()
+  const executionHostId = useChatExecutionHostId()
   const { body } = item
   const usage = peerUsageText(body.usage)
   const askedBy =
@@ -70,7 +75,7 @@ function PeerCardHeader({
             body.askedByLabel ??
             (liveAgent === undefined
               ? translate('components.chat.consult.theLead', 'the lead')
-              : structuredAgentLabel(liveAgent))
+              : structuredAgentLabel(liveAgent, executionHostId))
         })
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
@@ -92,7 +97,7 @@ function PeerCardHeader({
             {`${body.peer.agent}/${shortModelName(body.peer.model)}`}
           </span>
         </TooltipTrigger>
-        <TooltipContent>{provenanceText(body.peer)}</TooltipContent>
+        <TooltipContent>{provenanceText(body.peer, executionHostId)}</TooltipContent>
       </Tooltip>
       {usage === null ? null : <span className="shrink-0 text-muted-foreground">{usage}</span>}
       <span className="flex-1" />

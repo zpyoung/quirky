@@ -1,15 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type * as GitObjectQuarantineModule from '../../shared/git-object-quarantine'
 import type { GitObjectQuarantine, GitObjectsDirectory } from '../../shared/git-object-quarantine'
-import {
-  createLocalGitObjectQuarantine,
-  inheritedLocalObjectStore,
-  localGitObjectsDirectory
-} from './local-git-object-quarantine'
-import {
-  resetWslLinkedWorktreeGitRoutingForTests,
-  seedWslLinkedWorktreeGitRoutingForTests
-} from './wsl-linked-worktree-git-routing'
+import { inheritedLocalObjectStore, localGitObjectsDirectory } from './local-git-object-quarantine'
 
 const { readRepoCommonDirFromGitMock } = vi.hoisted(() => ({
   readRepoCommonDirFromGitMock: vi.fn()
@@ -39,64 +31,11 @@ vi.mock('../../shared/git-object-quarantine', async (importOriginal) => ({
 }))
 
 describe('localGitObjectsDirectory', () => {
-  it('translates a WSL Git common dir into a path the Windows host can open', () => {
-    expect(localGitObjectsDirectory('/home/me/repo/.git', 'Ubuntu')).toEqual({
-      hostPath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo\\.git\\objects',
-      gitPath: '/home/me/repo/.git/objects'
-    })
-  })
-
-  it('hands WSL Git the drvfs spelling of a drive-path common dir (Git < 2.31 prints it relative)', () => {
-    expect(localGitObjectsDirectory('C:\\repo\\.git', 'Ubuntu')).toEqual({
-      hostPath: 'C:\\repo\\.git\\objects',
-      gitPath: '/mnt/c/repo/.git/objects'
-    })
-    expect(localGitObjectsDirectory('/mnt/c/repo/.git', 'Ubuntu')).toEqual({
-      hostPath: 'C:\\repo\\.git\\objects',
-      gitPath: '/mnt/c/repo/.git/objects'
-    })
-  })
-
-  it('uses one spelling for native Git', () => {
-    expect(localGitObjectsDirectory('/Users/me/repo/.git', undefined)).toEqual({
+  it('names the objects directory under the common dir', () => {
+    expect(localGitObjectsDirectory('/Users/me/repo/.git')).toEqual({
       hostPath: '/Users/me/repo/.git/objects',
       gitPath: '/Users/me/repo/.git/objects'
     })
-    expect(localGitObjectsDirectory('C:\\repo\\.git', undefined)).toEqual({
-      hostPath: 'C:\\repo\\.git\\objects',
-      gitPath: 'C:\\repo\\.git\\objects'
-    })
-  })
-})
-
-describe('createLocalGitObjectQuarantine on a Windows host', () => {
-  const originalPlatform = process.platform
-
-  beforeEach(() => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    resetWslLinkedWorktreeGitRoutingForTests()
-    readRepoCommonDirFromGitMock.mockReset()
-  })
-
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-    resetWslLinkedWorktreeGitRoutingForTests()
-  })
-
-  const envSeenBy = (repoPath: string, options: { wslDistro?: string } = {}) =>
-    createLocalGitObjectQuarantine(repoPath, options).run(async (env) => env)
-
-  it('runs unquarantined when a WSL-authored linked worktree routes to Windows Git', async () => {
-    readRepoCommonDirFromGitMock.mockResolvedValue('/mnt/c/repo/.git')
-    seedWslLinkedWorktreeGitRoutingForTests('C:\\wt')
-
-    await expect(envSeenBy('C:\\wt', { wslDistro: 'Ubuntu' })).resolves.toMatchObject({
-      GIT_NO_LAZY_FETCH: '1',
-      GIT_ALLOW_PROTOCOL: ''
-    })
-    await expect(envSeenBy('C:\\wt', { wslDistro: 'Ubuntu' })).resolves.not.toHaveProperty(
-      'GIT_OBJECT_DIRECTORY'
-    )
   })
 })
 
@@ -104,38 +43,9 @@ describe('inheritedLocalObjectStore', () => {
   const ALTERNATES = { GIT_ALTERNATE_OBJECT_DIRECTORIES: '/shared/objects' }
 
   it('passes native Git’s inherited alternates on and refuses an inherited object dir', () => {
-    expect(inheritedLocalObjectStore(undefined, ALTERNATES, 'darwin')).toEqual({
+    expect(inheritedLocalObjectStore(ALTERNATES)).toEqual({
       inheritedAlternates: '/shared/objects'
     })
-    expect(
-      inheritedLocalObjectStore(undefined, { GIT_OBJECT_DIRECTORY: 'C:\\objects' }, 'win32')
-    ).toBeUndefined()
+    expect(inheritedLocalObjectStore({ GIT_OBJECT_DIRECTORY: '/objects' })).toBeUndefined()
   })
-
-  it('ignores Windows values WSLENV does not forward, since WSL Git never saw them', () => {
-    expect(inheritedLocalObjectStore('Ubuntu', ALTERNATES, 'win32')).toEqual({})
-    expect(
-      inheritedLocalObjectStore(
-        'Ubuntu',
-        { WSLENV: 'GIT_OBJECT_DIRECTORY/p:GIT_ALTERNATE_OBJECT_DIRECTORIES' },
-        'win32'
-      )
-    ).toEqual({})
-    expect(
-      inheritedLocalObjectStore('Ubuntu', { GIT_OBJECT_DIRECTORY: 'C:\\objects' }, 'win32')
-    ).toEqual({})
-  })
-
-  it.each(['GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_OBJECT_DIRECTORY/p'])(
-    'runs unquarantined when WSLENV forwards %s to WSL Git',
-    (token) => {
-      const env = {
-        GIT_ALTERNATE_OBJECT_DIRECTORIES: 'C:\\shared',
-        GIT_OBJECT_DIRECTORY: 'C:\\objects',
-        WSLENV: `QUIRKY_X/u:${token}`
-      }
-
-      expect(inheritedLocalObjectStore('Ubuntu', env, 'win32')).toBeUndefined()
-    }
-  )
 })

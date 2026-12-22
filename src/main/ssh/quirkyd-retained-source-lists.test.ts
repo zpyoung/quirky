@@ -14,12 +14,6 @@ import {
   quirkydMigrationCutoverFixture,
   seedQuirkydMigrationJournal
 } from './quirkyd-migration-cutover-fixture'
-import { wslMoveCutoverFixture } from '../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
-import { seedWslMoveCutover } from '../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
-import {
-  loadWslMoveFence,
-  resetWslMoveFenceForTests
-} from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 const userData = vi.hoisted(() => ({ dir: '' }))
 vi.mock('../../shared/app-environment', () => ({
@@ -252,22 +246,5 @@ describe('project host setups of a converted host', () => {
   it('hides a folder-only host placeholder even when no repo row is hidden', () => {
     const folderOnly = catalogOf([FENCED], [localRepo], setups.slice(1))
     expect(visibleProjectHostSetups(folderOnly).map((entry) => entry.id)).toEqual(['repo-local'])
-  })
-
-  it('hides the local setup of a project a WSL move took, by its repo row alone', () => {
-    loadWslMoveFence(dir)
-    try {
-      seedWslMoveCutover(
-        dir,
-        wslMoveCutoverFixture('move-1', 'destination-committed', {}, { repoIds: ['repo-local'] })
-      )
-      // No SSH host is fenced here, so only the repo-row match can drop the setup.
-      expect(visibleProjectHostSetups(store([])).map((entry) => entry.id)).toEqual([
-        'repo-1',
-        'placeholder'
-      ])
-    } finally {
-      resetWslMoveFenceForTests()
-    }
   })
 })

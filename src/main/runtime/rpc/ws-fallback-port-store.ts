@@ -15,8 +15,8 @@ const FALLBACK_LADDER_SIZE = 31
 const DEV_PINNED_WS_PORT = 6779
 
 // Deterministic rungs just above the preferred port. They sit below every OS
-// dynamic range, so a Windows Hyper-V/WSL reservation (redrawn on reboot in
-// that range) cannot move the advertised port the way an OS-assigned port did.
+// dynamic range, so nothing drawing from that range can move the advertised port
+// the way an OS-assigned port did.
 export function wsFallbackPortLadder(preferredPort: number): number[] {
   if (preferredPort === 0) {
     return []

@@ -31,8 +31,8 @@ async function importFreshShellReady() {
   }
 }
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
-const hasZsh = process.platform !== 'win32' && spawnSync('zsh', ['--version']).status === 0
+const describePosix = describe
+const hasZsh = spawnSync('zsh', ['--version']).status === 0
 const itWithZsh = hasZsh ? it : it.skip
 const FISH = resolveFishBinary()
 const itWithFish = FISH.available ? it : it.skip

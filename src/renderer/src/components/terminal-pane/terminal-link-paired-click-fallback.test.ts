@@ -315,7 +315,7 @@ describe('a modifier-click on a paired-server path followed by more paths', () =
   })
 
   it('opens a wrapped network-share path whole, without stat-ing guesses unprompted', async () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
     runtimeEnvironmentCallMock.mockResolvedValue({
       id: 'rpc-1',
       ok: true,
@@ -342,7 +342,7 @@ describe('a modifier-click on a paired-server path followed by more paths', () =
   })
 
   it('opens a wrapped share path whole even when its prefix is a known file', async () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
     runtimeEnvironmentCallMock.mockResolvedValue({
       id: 'rpc-1',
       ok: true,

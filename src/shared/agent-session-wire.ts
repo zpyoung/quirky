@@ -9,6 +9,7 @@ import type {
 } from './agent-session-background-task-wire'
 import type { AgentSessionRewindReason } from './agent-session-rewind'
 import type { AgentSessionWireRefusal } from './agent-session-wire-refusals'
+import type { AgentSessionAgentDataFields } from './agent-session-agent-data'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
 import type {
   AgentSessionQueuedMessage,
@@ -141,7 +142,8 @@ export type AgentSessionHistoryPage = {
   subagentRoster?: AgentSessionSubagentRosterEntry[]
   /** As of the page's read; a client applies it only from a page that replaces its state. */
   latestTurn?: AgentSessionLatestTurn | null
-} & AgentSessionCurrentWorkFields
+} & AgentSessionCurrentWorkFields &
+  Pick<AgentSessionAgentDataFields, 'agentData'>
 
 export type AgentSessionHistoryResult =
   | {
@@ -182,7 +184,8 @@ export type AgentSessionSubscribeEvent =
       commands?: AgentSessionSlashCommand[] | null
       /** Latest provider-authored turn activity; optional for mixed-version hosts. */
       activity?: AgentSessionTurnActivity | null
-    } & AgentSessionFrameFields)
+    } & AgentSessionFrameFields &
+      AgentSessionAgentDataFields)
   | ({
       type: 'batch'
       sessionId: string
@@ -205,7 +208,8 @@ export type AgentSessionSubscribeEvent =
       /** On a catch-up page with more behind it; absent on the last, live, and from older hosts. */
       hasNewer?: true
     } & AgentSessionCurrentWorkFields &
-      AgentSessionFrameFields)
+      AgentSessionFrameFields &
+      AgentSessionAgentDataFields)
   | ({
       type: 'reset'
       sessionId: string
@@ -218,7 +222,8 @@ export type AgentSessionSubscribeEvent =
       /** Omitted when unchanged; null clears a previous provider catalog. */
       commands?: AgentSessionSlashCommand[] | null
       activity?: AgentSessionTurnActivity | null
-    } & AgentSessionFrameFields)
+    } & AgentSessionFrameFields &
+      AgentSessionAgentDataFields)
   | { type: 'end' }
 
 // ─── Status feed ────────────────────────────────────────────────────────────

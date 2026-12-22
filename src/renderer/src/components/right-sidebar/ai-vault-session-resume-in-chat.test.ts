@@ -79,16 +79,6 @@ describe('resolveAiVaultSessionResumeInChatEligibility', () => {
     })
   })
 
-  it('refuses a row whose transcript is stored inside WSL', () => {
-    expect(
-      eligibility({
-        session: session({
-          filePath: '//wsl.localhost/Ubuntu-22.04/home/dev/.claude/projects/p/session-1.jsonl'
-        })
-      })
-    ).toEqual({ available: false, reason: 'remote' })
-  })
-
   it('refuses a transcript that holds no conversation', () => {
     expect(eligibility({ session: session({ messageCount: 0, previewMessages: [] }) })).toEqual({
       available: false,
@@ -153,20 +143,10 @@ describe('workspace matching, which binds the agents that store conversations pe
       available: true
     })
   })
-
-  it('treats Windows spellings of one directory as the same workspace', () => {
-    expect(
-      eligibility({
-        session: session({ cwd: 'C:\\Users\\Dev\\repo\\Quirky\\' }),
-        targetWorkspacePath: 'c:/users/dev/repo/quirky'
-      })
-    ).toMatchObject({ available: true })
-  })
 })
 
 describe('aiVaultSessionCwdRelation', () => {
   it('recognizes the same folder independently of its spelling', () => {
-    expect(aiVaultSessionCwdRelation('C:\\repo\\Quirky', 'c:/repo/quirky')).toBe('same')
     expect(aiVaultSessionCwdRelation('/repo/quirky/', '/repo/quirky')).toBe('same')
     expect(aiVaultSessionCwdRelation(' /repo/quirky ', '/repo/quirky')).toBe('same')
   })

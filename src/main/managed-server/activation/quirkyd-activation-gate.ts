@@ -30,7 +30,7 @@ export type QuirkydActivationVerdict =
       /**
        * `pty-spawn` means a real PTY was created and torn down inside the daemon.
        * `handshake` means the daemon answered but its spawn probe is a no-op on this
-       * platform (win32). Carried through so an activation is never recorded as proving
+       * platform. Carried through so an activation is never recorded as proving
        * more than it did.
        */
       coverage: 'pty-spawn' | 'handshake'

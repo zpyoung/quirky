@@ -159,8 +159,7 @@ export function isWatcherRemovalInProgressError(
 }
 
 function watcherRemovalGateKey(normalizedRoot: string, connectionId?: string): string {
-  // Why: the same path can exist on local and multiple SSH hosts, while
-  // Windows-equivalent spellings must still share one physical-removal fence.
+  // Why: the same path can exist on local and multiple SSH hosts.
   return JSON.stringify([connectionId ?? null, normalizedRoot])
 }
 

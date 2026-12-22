@@ -51,7 +51,7 @@ describe('prependQuirkyCliDirToChildPath', () => {
     expect(env.QUIRKY_CLI_BIN_DIR).toBe(join(RESOURCES, 'bin'))
   })
 
-  it('leaves a packaged darwin/win32 PATH alone with no resources root', () => {
+  it('leaves a packaged darwin PATH alone with no resources root', () => {
     const env: Record<string, string> = { PATH: '/usr/bin' }
     prependQuirkyCliDirToChildPath(env, {
       isPackaged: true,
@@ -62,23 +62,20 @@ describe('prependQuirkyCliDirToChildPath', () => {
     expect(env.PATH).toBe('/usr/bin')
   })
 
-  it.each<[NodeJS.Platform, string]>([
-    ['linux', ':'],
-    ['darwin', ':'],
-    ['win32', ';']
-  ])('leads an unpackaged %s PATH with the dev launcher dir', (platform, pathDelimiter) => {
-    const env: Record<string, string> = { PATH: '/usr/bin' }
-    prependQuirkyCliDirToChildPath(env, {
-      isPackaged: false,
-      userDataPath: USER_DATA,
-      resourcesPath: RESOURCES,
-      platform
-    })
-    expect(env.PATH).toBe(`${join(USER_DATA, 'cli', 'bin')}${pathDelimiter}/usr/bin`)
-    expect(env.QUIRKY_CLI_BIN_DIR).toBe(
-      platform === 'win32' ? undefined : join(USER_DATA, 'cli', 'bin')
-    )
-  })
+  it.each(['linux', 'darwin'] as const)(
+    'leads an unpackaged %s PATH with the dev launcher dir',
+    (platform) => {
+      const env: Record<string, string> = { PATH: '/usr/bin' }
+      prependQuirkyCliDirToChildPath(env, {
+        isPackaged: false,
+        userDataPath: USER_DATA,
+        resourcesPath: RESOURCES,
+        platform
+      })
+      expect(env.PATH).toBe(`${join(USER_DATA, 'cli', 'bin')}:/usr/bin`)
+      expect(env.QUIRKY_CLI_BIN_DIR).toBe(join(USER_DATA, 'cli', 'bin'))
+    }
+  )
 
   it('writes no trailing delimiter when nothing was inherited', () => {
     const env: Record<string, string> = { PATH: '' }

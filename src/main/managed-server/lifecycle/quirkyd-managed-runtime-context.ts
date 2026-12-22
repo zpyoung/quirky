@@ -100,12 +100,7 @@ export function managedQuirkydInstallDir(
   context: QuirkydRemoteContext<QuirkydHostTarget>,
   version: string
 ): string {
-  return computeRemoteInstallDir(
-    QUIRKYD_INSTALL_MODEL,
-    context.remoteHome,
-    version,
-    context.host.pathFlavor
-  )
+  return computeRemoteInstallDir(QUIRKYD_INSTALL_MODEL, context.remoteHome, version)
 }
 
 /** The active slot's readiness, accepted only if it is the build this client holds. */
@@ -126,7 +121,7 @@ export function probeManagedQuirkydReadiness(
   )
 }
 
-/** The census and version admission every first deploy onto a host applies, SSH or WSL. */
+/** The census and version admission every first deploy onto a host applies. */
 export function managedQuirkydDeployPolicy(
   context: Pick<QuirkydRemoteContext<QuirkydHostTarget>, 'activationRecord'>,
   appVersion: string,

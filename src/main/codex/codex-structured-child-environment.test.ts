@@ -68,9 +68,7 @@ describe('the Codex child environment', () => {
       QUIRKY_OUTPUT: 'json',
       QUIRKY_STRUCTURED_SESSION: '1',
       QUIRKY_CLI_COMMAND: expect.stringMatching(DEV_CLI_LAUNCHER),
-      ...(process.platform !== 'win32'
-        ? { QUIRKY_CLI_BIN_DIR: expect.stringMatching(DEV_CLI_BIN_DIR) }
-        : {}),
+      QUIRKY_CLI_BIN_DIR: expect.stringMatching(DEV_CLI_BIN_DIR),
       QUIRKY_USER_DATA_PATH: expect.any(String),
       QUIRKY_ENVIRONMENT: '',
       QUIRKY_PAIRING_CODE: '',
@@ -116,9 +114,7 @@ describe('the Codex child environment', () => {
       QUIRKY_OUTPUT: 'json',
       QUIRKY_STRUCTURED_SESSION: '1',
       QUIRKY_CLI_COMMAND: expect.stringMatching(DEV_CLI_LAUNCHER),
-      ...(process.platform !== 'win32'
-        ? { QUIRKY_CLI_BIN_DIR: expect.stringMatching(DEV_CLI_BIN_DIR) }
-        : {}),
+      QUIRKY_CLI_BIN_DIR: expect.stringMatching(DEV_CLI_BIN_DIR),
       QUIRKY_USER_DATA_PATH: expect.any(String),
       QUIRKY_ENVIRONMENT: '',
       QUIRKY_PAIRING_CODE: '',
@@ -200,7 +196,7 @@ describe('the spawned Codex child', () => {
         sessionId,
         cliCommand: expect.stringMatching(DEV_CLI_LAUNCHER),
         selectors: ['', '', ''],
-        cliBinDir: process.platform === 'win32' ? null : expect.stringMatching(DEV_CLI_BIN_DIR),
+        cliBinDir: expect.stringMatching(DEV_CLI_BIN_DIR),
         path: expect.stringMatching(DEV_CLI_BIN_FIRST)
       })
     } finally {

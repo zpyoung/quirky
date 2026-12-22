@@ -12,8 +12,8 @@ import {
 } from '../ui/dropdown-menu'
 
 /** Whether Settings offers "Copy sign-in link instead" for a sign-in in `runtime`. */
-export function canOfferClaudeSignInLink(runtime: 'host' | 'wsl' | undefined): boolean {
-  return canCopyClaudeSignInLink(navigator.userAgent.includes('Windows'), runtime)
+export function canOfferClaudeSignInLink(): boolean {
+  return canCopyClaudeSignInLink(false)
 }
 
 /** With `copyLink`, copies the just-started sign-in's link once Claude hands it over. */

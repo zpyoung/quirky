@@ -62,24 +62,24 @@ describe('loadUserSshConfig', () => {
     writeFile(
       home,
       '.ssh/config',
-      String.raw`Host windows-key
-  IdentityFile "C:\Users\Test User\.ssh\id_ed25519"
+      String.raw`Host quoted-key
+  IdentityFile "/Users/Test User/.ssh/id_ed25519"
   IdentityAgent "/tmp/agent\socket"
 Host escaped-key
   IdentityFile "/keys/a\"b\\c\'d"
 Host unquoted-key
-  IdentityFile C:\Users\My\ Keys\\id_ed25519
+  IdentityFile /Users/My\ Keys/id_ed25519
 `
     )
 
     expect(loadUserSshConfig()).toEqual([
       {
-        host: 'windows-key',
-        identityFile: String.raw`C:\Users\Test User\.ssh\id_ed25519`,
+        host: 'quoted-key',
+        identityFile: '/Users/Test User/.ssh/id_ed25519',
         identityAgent: String.raw`/tmp/agent\socket`
       },
       { host: 'escaped-key', identityFile: String.raw`/keys/a"b\c'd` },
-      { host: 'unquoted-key', identityFile: String.raw`C:\Users\My Keys\id_ed25519` }
+      { host: 'unquoted-key', identityFile: '/Users/My Keys/id_ed25519' }
     ])
   })
 

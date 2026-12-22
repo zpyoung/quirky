@@ -33,7 +33,7 @@ export type ReposIpcMocks = {
     updateRepo: Mock<(target: { id: string }, updates: Record<string, unknown>) => unknown>
   }
   gitSpawnMock: ReposIpcSpy
-  gitSpawnAfterWindowsEnvironmentReadyMock: ReposIpcSpy
+  gitSpawnWithNetworkPolicyMock: ReposIpcSpy
   gitExecFileAsyncMock: ReposGitArgvSpy
   listWorktreeGraphMock: ReposIpcSpy
   invalidateAuthorizedRootsCacheMock: ReposIpcSpy
@@ -62,7 +62,7 @@ export function createReposIpcMocks(): ReposIpcMocks {
       getSshTargets: vi.fn().mockReturnValue([])
     },
     gitSpawnMock: vi.fn(),
-    gitSpawnAfterWindowsEnvironmentReadyMock: vi.fn(),
+    gitSpawnWithNetworkPolicyMock: vi.fn(),
     gitExecFileAsyncMock: vi.fn(),
     listWorktreeGraphMock: vi.fn(),
     invalidateAuthorizedRootsCacheMock: vi.fn(),
@@ -114,7 +114,7 @@ export function gitRunnerModuleMock(
     gitExecFileAsyncBuffer: vi.fn(),
     gitStreamStdout: vi.fn(),
     gitSpawn: mocks.gitSpawnMock,
-    gitSpawnAfterWindowsEnvironmentReady: mocks.gitSpawnAfterWindowsEnvironmentReadyMock
+    gitSpawnWithNetworkPolicy: mocks.gitSpawnWithNetworkPolicyMock
   }
 }
 
@@ -192,7 +192,7 @@ export function resetLocalRepoMocks(mocks: ReposIpcMocks): void {
   mocks.mockStore.getProjectHostSetups.mockReset().mockReturnValue([])
   mocks.mockStore.updateProjectHostSetup.mockReset()
   mocks.gitSpawnMock.mockReset()
-  mocks.gitSpawnAfterWindowsEnvironmentReadyMock
+  mocks.gitSpawnWithNetworkPolicyMock
     .mockReset()
     .mockImplementation(async (...args) => mocks.gitSpawnMock(...args))
   mocks.invalidateAuthorizedRootsCacheMock.mockReset()

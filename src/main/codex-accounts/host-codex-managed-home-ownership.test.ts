@@ -52,11 +52,7 @@ describe('assertOwnedHostCodexManagedHomePath', () => {
     writeFileSync(sentinelPath, 'system-auth\n', 'utf-8')
 
     rmSync(join(userDataDir, 'codex-accounts'), { recursive: true, force: true })
-    symlinkSync(
-      systemHomePath,
-      join(userDataDir, 'codex-accounts'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    symlinkSync(systemHomePath, join(userDataDir, 'codex-accounts'), 'dir')
 
     expect(() =>
       assertOwnedHostCodexManagedHomePath({

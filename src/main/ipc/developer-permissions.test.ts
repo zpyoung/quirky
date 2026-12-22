@@ -176,7 +176,7 @@ describe('registerDeveloperPermissionHandlers', () => {
     })
   })
 
-  it.each(['win32', 'linux'] as const)('does not probe terminal hosts on %s', async (platform) => {
+  it.each(['linux'] as const)('does not probe terminal hosts on %s', async (platform) => {
     Object.defineProperty(process, 'platform', { value: platform, configurable: true })
     getMacosFullDiskAccessStatusMock.mockResolvedValue('unsupported')
     terminalHostsStatusMock.mockClear()

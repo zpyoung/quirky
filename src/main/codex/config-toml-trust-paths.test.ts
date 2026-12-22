@@ -1,7 +1,6 @@
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  codexHookSourcePathsEqual,
   computeTrustKey,
   normalizeCodexHookSourcePath,
   normalizeHookTrustKeyForLookup,
@@ -19,33 +18,9 @@ function entry(sourcePath: string): CodexTrustEntry {
 }
 
 describe('Codex hook trust source path normalization', () => {
-  it.each([
-    ['C:/Users/Rod/.codex/./hooks.json', 'C:\\Users\\Rod\\.codex\\hooks.json'],
-    ['C:\\Users\\Rod\\tmp\\..\\.codex\\hooks.json', 'C:\\Users\\Rod\\.codex\\hooks.json'],
-    ['C:\\Users\\Rod\\.codex\\hooks.json\\', 'C:\\Users\\Rod\\.codex\\hooks.json'],
-    ['\\\\server\\share\\dir\\.\\hooks.json', '\\\\server\\share\\dir\\hooks.json'],
-    ['\\\\?\\C:\\Users\\Rod\\.codex\\hooks.json', 'C:\\Users\\Rod\\.codex\\hooks.json'],
-    ['\\\\?\\UNC\\server\\share\\dir\\hooks.json', '\\\\server\\share\\dir\\hooks.json'],
-    ['\\\\.\\C:\\Users\\Rod\\.codex\\hooks.json', 'C:\\Users\\Rod\\.codex\\hooks.json'],
-    ['\\\\.\\UNC\\server\\share\\dir\\hooks.json', '\\\\server\\share\\dir\\hooks.json']
-  ])('matches Windows PathBuf display semantics for %s', (sourcePath, expected) => {
-    expect(normalizeCodexHookSourcePath(sourcePath)).toBe(expected)
+  it('normalizes POSIX doubles, dot segments, repeated separators, and trailing slashes', () => {
+    expect(normalizeCodexHookSourcePath('//tmp/a//b/../hooks.json/')).toBe('/tmp/a/hooks.json')
   })
-
-  it('uses native semantics for the otherwise ambiguous forward-slash UNC form', () => {
-    expect(normalizeCodexHookSourcePath('//server/share/dir/hooks.json')).toBe(
-      process.platform === 'win32'
-        ? '\\\\server\\share\\dir\\hooks.json'
-        : '/server/share/dir/hooks.json'
-    )
-  })
-
-  it.skipIf(process.platform === 'win32')(
-    'normalizes POSIX doubles, dot segments, repeated separators, and trailing slashes',
-    () => {
-      expect(normalizeCodexHookSourcePath('//tmp/a//b/../hooks.json/')).toBe('/tmp/a/hooks.json')
-    }
-  )
 
   it('resolves relative native paths to the absolute discovery shape', () => {
     expect(normalizeCodexHookSourcePath('relative/../hooks.json')).toBe(resolve('hooks.json'))
@@ -56,48 +31,14 @@ describe('Codex hook trust source path normalization', () => {
     expect(normalizeCodexHookSourcePath(sourcePath)).toBe(sourcePath)
   })
 
-  it('preserves Windows drive-letter and component casing in the lexical path', () => {
-    expect(normalizeCodexHookSourcePath('d:/Üser Name/Codex/Hooks.JSON')).toBe(
-      'd:\\Üser Name\\Codex\\Hooks.JSON'
-    )
-  })
-
   it('builds the key byte-for-byte from the normalized source and positional suffix', () => {
-    expect(computeTrustKey(entry('C:/Users/Rod/.codex/../.codex/hooks.json'))).toBe(
-      'C:\\Users\\Rod\\.codex\\hooks.json:stop:2:3'
+    expect(computeTrustKey(entry('/home/rod/.codex/../.codex/hooks.json'))).toBe(
+      '/home/rod/.codex/hooks.json:stop:2:3'
     )
   })
 })
 
 describe('Codex hook trust key lookup normalization', () => {
-  it('compares mixed-case Windows hook sources by lookup identity', () => {
-    expect(
-      codexHookSourcePathsEqual(
-        'C:\\Users\\Rod\\AppData\\Roaming\\quirky\\hooks.json',
-        'c:/users/rod/appdata/roaming/quirky/hooks.json'
-      )
-    ).toBe(true)
-    expect(codexHookSourcePathsEqual('/home/User/hooks.json', '/home/user/hooks.json')).toBe(false)
-    expect(
-      codexHookSourcePathsEqual(
-        '\\\\wsl.localhost\\Ubuntu\\home\\User\\.codex\\hooks.json',
-        '//wsl$/ubuntu/home/User/.codex/hooks.json'
-      )
-    ).toBe(true)
-    expect(
-      codexHookSourcePathsEqual(
-        '\\\\wsl.localhost\\Ubuntu\\home\\User\\.codex\\hooks.json',
-        '//wsl$/ubuntu/home/user/.codex/hooks.json'
-      )
-    ).toBe(false)
-  })
-
-  it('folds Windows separator and case variants without changing the persisted key', () => {
-    const native = 'C:\\Users\\Rod\\.codex\\hooks.json:stop:2:3'
-    const slash = 'c:/users/rod/.codex/hooks.json:stop:2:3'
-    expect(normalizeHookTrustKeyForLookup(native)).toBe(normalizeHookTrustKeyForLookup(slash))
-  })
-
   it('keeps POSIX paths case-sensitive', () => {
     const upper = '/home/Üser/.codex/hooks.json:stop:2:3'
     const lower = '/home/üser/.codex/hooks.json:stop:2:3'

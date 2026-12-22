@@ -139,7 +139,7 @@ export function readDataFile(): unknown {
 }
 
 export function symlinkDirectorySync(target: string, linkPath: string): void {
-  symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(target, linkPath, 'dir')
 }
 
 export function collectPropertyPaths(value: unknown, property: string, prefix = ''): string[] {

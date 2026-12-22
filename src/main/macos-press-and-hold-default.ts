@@ -181,7 +181,7 @@ function parseRecord(raw: string): PressAndHoldRecord | null {
  * Returns the decision so startup can log it; the same value is persisted for support triage.
  */
 export function ensureMacPressAndHoldDefault(host: PressAndHoldHost): PressAndHoldDecision {
-  // Why first and without touching disk: Windows and Linux must do no work at all here.
+  // Why first and without touching disk: Linux must do no work at all here.
   if (host.platform !== 'darwin') {
     return 'not-macos'
   }

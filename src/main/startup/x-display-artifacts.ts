@@ -42,7 +42,7 @@ export function probeDisplayLock(displayNumber: number): DisplayLockProbe {
  * Liveness for a display Quirky did not create. An X server writes its lock beside the socket and
  * both survive a crash (verified against Xvfb under SIGKILL), so a socket with no lock was never
  * left by a crashed server — it is an endpoint published from elsewhere: a container bind-mounting
- * only /tmp/.X11-unix, WSLg, or a foreign PID namespace. We cannot judge those, and refusing them
+ * only /tmp/.X11-unix, or a foreign PID namespace. We cannot judge those, and refusing them
  * blocks startup on displays that work.
  */
 export function isForeignDisplayServerAlive(displayNumber: number): boolean {

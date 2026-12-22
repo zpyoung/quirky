@@ -18,7 +18,7 @@ import { isENOENT } from '../ipc/filesystem-path-containment'
 import { readLocalFileBounded } from '../ipc/filesystem/local-regular-file-read'
 
 // Why O_NOFOLLOW: refuses a final-component symlink at open, so no swap after a check can redirect
-// the read. Windows has no such flag; there the lstat and post-open identity checks hold the line.
+// the read.
 const VISUAL_OPEN_FLAGS =
   constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
 

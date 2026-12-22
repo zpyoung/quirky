@@ -1,5 +1,5 @@
 // The ACP agent as the adapter holds it: one connection that owns both the agent's process and its
-// protocol (`createAcpAgentConnection`). Supervision, the process-tree teardown, Windows-safe
+// protocol (`createAcpAgentConnection`). Supervision, the process-tree teardown,
 // spawning and stdio are the connection's; turns, Stop and steering are the adapter's.
 
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'

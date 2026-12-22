@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { constants } from 'node:os'
 import { spawnProcess } from '@quirky/process-host'
 import { resolveQuirkydInstallRoot } from './quirkyd-app-paths'
 import { QUIRKYD_EXIT_CONFIGURATION } from './quirkyd-configuration-exit'
@@ -56,7 +55,7 @@ export function resolveBundledQuirkydRuntime(directory: string): string | null {
       `The bundled Quirky runtime reference does not name Node ${NODE_RUNTIME_PIN.version}`
     )
   }
-  const runtime = join(directory, ...quirkydNodeRuntimeRelativePath(target, executableSha256))
+  const runtime = join(directory, ...quirkydNodeRuntimeRelativePath(executableSha256))
   if (!existsSync(runtime)) {
     throw new QuirkydBundledRuntimeError('The bundled Quirky runtime is missing')
   }
@@ -132,25 +131,16 @@ export function handoffToBundledQuirkyd(): boolean {
     program: runtime,
     args: [entry, ...process.argv.slice(2)],
     env: { ...process.env, [QUIRKYD_BUNDLED_LAUNCHER_ENV]: '1' },
-    // Windows' default child job kills the runtime before it can drain on launcher disconnect.
+    // Its own process group, so INT/TERM reach it only through the forwarding below.
     detached: true,
     stdio: ['inherit', 'inherit', 'inherit', 'ipc']
   })
   // Node resets nohup's disposition; headless runtimes stop through INT/TERM or owner loss.
   const ignoreHangup = (): void => {}
-  if (process.platform !== 'win32') {
-    process.on('SIGHUP', ignoreHangup)
-  }
+  process.on('SIGHUP', ignoreHangup)
   const forwards = (['SIGINT', 'SIGTERM'] as const).map((signal) => {
     const forward = (): void => {
-      if (process.platform === 'win32') {
-        // Detached Windows children have a separate console; kill() skips durable shutdown.
-        if (child.connected) {
-          child.disconnect()
-        }
-      } else {
-        child.kill(signal)
-      }
+      child.kill(signal)
     }
     process.on(signal, forward)
     return { signal, forward }
@@ -168,11 +158,11 @@ export function handoffToBundledQuirkyd(): boolean {
   })
   child.once('exit', (code, signal) => {
     cleanup()
-    if (signal && process.platform !== 'win32') {
+    if (signal) {
       process.kill(process.pid, signal)
       return
     }
-    process.exit(code ?? (signal ? 128 + constants.signals[signal] : 1))
+    process.exit(code ?? 1)
   })
   return true
 }

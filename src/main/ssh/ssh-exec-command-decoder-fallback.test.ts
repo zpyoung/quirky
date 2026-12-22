@@ -9,7 +9,6 @@ import {
   captureQuirkydStateSnapshotCommand,
   parseQuirkydSnapshotCapture
 } from '../managed-server/host-state/quirkyd-state-snapshot'
-import { getRemoteHostPlatform } from './ssh-remote-platform'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,65 +53,61 @@ function host(options: HostOptions = {}) {
 
 const LONG = `printf '%s' ran # ${'padding '.repeat(2_000)}`
 
-describe.skipIf(process.platform === 'win32')(
-  'a long command on hosts that cannot decode it (#30491)',
-  () => {
-    it('resends it uncompressed once, then sends that host every command plain', async () => {
-      const conn = host({ path: '' })
+describe.skipIf(false)('a long command on hosts that cannot decode it (#30491)', () => {
+  it('resends it uncompressed once, then sends that host every command plain', async () => {
+    const conn = host({ path: '' })
 
-      await expect(execCommand(conn, LONG)).resolves.toBe('ran')
-      await expect(execCommand(conn, LONG)).resolves.toBe('ran')
+    await expect(execCommand(conn, LONG)).resolves.toBe('ran')
+    await expect(execCommand(conn, LONG)).resolves.toBe('ran')
 
-      expect(conn.exec.mock.calls.map(([, options]) => options?.compressCommand)).toEqual([
-        true,
-        false,
-        false
-      ])
-    })
+    expect(conn.exec.mock.calls.map(([, options]) => options?.compressCommand)).toEqual([
+      true,
+      false,
+      false
+    ])
+  })
 
-    it('remembers the host across a reconnect that replaces the connection object', async () => {
-      const target = { id: 'decoderless-target' }
-      const first = { ...host({ path: '' }), getTarget: () => target }
-      await expect(execCommand(first, LONG)).resolves.toBe('ran')
-      const reconnected = { ...host({ path: '' }), getTarget: () => target }
-      await expect(execCommand(reconnected, LONG)).resolves.toBe('ran')
-      expect(reconnected.exec.mock.calls.map(([, options]) => options?.compressCommand)).toEqual([
-        false
-      ])
-    })
+  it('remembers the host across a reconnect that replaces the connection object', async () => {
+    const target = { id: 'decoderless-target' }
+    const first = { ...host({ path: '' }), getTarget: () => target }
+    await expect(execCommand(first, LONG)).resolves.toBe('ran')
+    const reconnected = { ...host({ path: '' }), getTarget: () => target }
+    await expect(execCommand(reconnected, LONG)).resolves.toBe('ran')
+    expect(reconnected.exec.mock.calls.map(([, options]) => options?.compressCommand)).toEqual([
+      false
+    ])
+  })
 
-    it('keeps compressing for a host that has the decoders', async () => {
-      const conn = host()
-      await expect(execCommand(conn, LONG)).resolves.toBe('ran')
-      expect(conn.exec).toHaveBeenCalledTimes(1)
-    })
+  it('keeps compressing for a host that has the decoders', async () => {
+    const conn = host()
+    await expect(execCommand(conn, LONG)).resolves.toBe('ran')
+    expect(conn.exec).toHaveBeenCalledTimes(1)
+  })
 
-    it('captures a snapshot whole through a gateway that cuts exec requests at 6 KiB and merges stderr', async () => {
-      const base = mkdtempSync(join(tmpdir(), 'quirkyd-gateway-capture-'))
-      try {
-        const root = join(base, '.quirky')
-        mkdirSync(join(root, 'profiles'), { recursive: true })
-        writeFileSync(join(root, 'profiles', 'p.json'), 'state')
-        const snapshot = join(base, '.quirky-remote', 'quirkyd-state-snapshots', 'pre-1')
-        const command = captureQuirkydStateSnapshotCommand(
-          getRemoteHostPlatform('linux-x64'),
-          root,
-          snapshot,
-          join(base, '.quirky-remote')
-        )
-        // Under the byte budget, so even uncompressed nothing is cut.
-        const gatewayLimitBytes = 6 * 1024
-        expect(
-          Buffer.byteLength(wrapRemoteCommandForPosixShell(command, { compress: false }))
-        ).toBeLessThan(gatewayLimitBytes)
+  it('captures a snapshot whole through a gateway that cuts exec requests at 6 KiB and merges stderr', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'quirkyd-gateway-capture-'))
+    try {
+      const root = join(base, '.quirky')
+      mkdirSync(join(root, 'profiles'), { recursive: true })
+      writeFileSync(join(root, 'profiles', 'p.json'), 'state')
+      const snapshot = join(base, '.quirky-remote', 'quirkyd-state-snapshots', 'pre-1')
+      const command = captureQuirkydStateSnapshotCommand(
+        root,
+        snapshot,
+        join(base, '.quirky-remote')
+      )
+      // Under the byte budget, so even uncompressed nothing is cut.
+      const gatewayLimitBytes = 6 * 1024
+      expect(
+        Buffer.byteLength(wrapRemoteCommandForPosixShell(command, { compress: false }))
+      ).toBeLessThan(gatewayLimitBytes)
 
-        const output = await execCommand(host({ gatewayLimitBytes }), command)
+      const output = await execCommand(host({ gatewayLimitBytes }), command)
 
-        expect(parseQuirkydSnapshotCapture(output)).toBe('captured')
-        expect(existsSync(join(snapshot, 'state.tar'))).toBe(true)
-      } finally {
-        rmSync(base, { recursive: true, force: true })
-      }
-    })
-  }
-)
+      expect(parseQuirkydSnapshotCapture(output)).toBe('captured')
+      expect(existsSync(join(snapshot, 'state.tar'))).toBe(true)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+})

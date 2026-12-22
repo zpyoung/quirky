@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  canonicalizeFileExplorerWatchPath,
   getFileExplorerWatchRuntimeEnvironmentId,
   getExternalFileChangeRelativePath,
   resolveCachedDirPath
@@ -25,28 +24,6 @@ describe('getExternalFileChangeRelativePath', () => {
     // tab contents get invalidated.
     expect(
       getExternalFileChangeRelativePath('/repo', '/repo/config/settings.json', undefined)
-    ).toBe('config/settings.json')
-  })
-
-  it('normalizes Windows separators before deriving the relative path', () => {
-    expect(
-      getExternalFileChangeRelativePath('C:\\repo', 'C:\\repo\\config\\settings.json', false)
-    ).toBe('config/settings.json')
-  })
-
-  it('matches Windows paths case-insensitively before deriving the relative path', () => {
-    expect(
-      getExternalFileChangeRelativePath('C:\\Repo', 'c:\\repo\\config\\settings.json', false)
-    ).toBe('config/settings.json')
-  })
-
-  it('preserves UNC roots when deriving the relative path', () => {
-    expect(
-      getExternalFileChangeRelativePath(
-        '//Server/Share/Repo',
-        '//server/share/repo/config/settings.json',
-        false
-      )
     ).toBe('config/settings.json')
   })
 
@@ -80,42 +57,14 @@ describe('getExternalFileChangeRelativePath', () => {
   })
 })
 
-describe('canonicalizeFileExplorerWatchPath', () => {
-  it('returns event paths with the watched worktree casing for UNC cache lookups', () => {
-    expect(
-      canonicalizeFileExplorerWatchPath('//Server/Share/Repo', '//server/share/repo/src/index.ts')
-    ).toBe('//Server/Share/Repo/src/index.ts')
-  })
-
-  it('preserves the watched worktree separator style for Windows cache lookups', () => {
-    expect(canonicalizeFileExplorerWatchPath('C:\\Repo', 'c:\\repo\\src\\index.ts')).toBe(
-      'C:\\Repo\\src\\index.ts'
-    )
-  })
-
-  it('rejects sibling UNC shares whose path merely shares a prefix', () => {
-    expect(
-      canonicalizeFileExplorerWatchPath(
-        '//Server/Share/Repo',
-        '//server/share/repository/src/index.ts'
-      )
-    ).toBeNull()
-  })
-})
-
 describe('resolveCachedDirPath', () => {
   it('returns the exact cache key when present', () => {
     const cache = { '/repo/src': { children: [] } }
     expect(resolveCachedDirPath(cache, '/repo/src')).toBe('/repo/src')
   })
 
-  it('matches Windows cache keys case-insensitively (#10264)', () => {
-    const cache = { 'C:\\Repo\\src': { children: [] } }
-    expect(resolveCachedDirPath(cache, 'c:\\repo\\src')).toBe('C:\\Repo\\src')
-  })
-
   it('falls back to the worktree root path when the root is not yet cached', () => {
-    expect(resolveCachedDirPath({}, 'C:\\Repo', 'C:\\Repo')).toBe('C:\\Repo')
+    expect(resolveCachedDirPath({}, '/repo', '/repo')).toBe('/repo')
   })
 
   it('returns null when the directory is not cached and is not the worktree root', () => {

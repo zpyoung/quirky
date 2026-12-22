@@ -47,7 +47,7 @@ describe('isTerminalLinkActivation', () => {
   })
 
   it('requires ctrl on non-macOS platforms', () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
 
     expect(isTerminalLinkActivation({ metaKey: false, ctrlKey: true })).toBe(true)
     expect(isTerminalLinkActivation({ metaKey: true, ctrlKey: false })).toBe(false)
@@ -198,7 +198,7 @@ describe('handleOscLink', () => {
   })
 
   it('uses the system browser for shift+cmd/ctrl+click even when Quirky browser tabs are enabled', () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
     storeState.settings = { openLinksInApp: true }
 
     handleOscLink('https://example.com', { metaKey: false, ctrlKey: true, shiftKey: true }, deps)
@@ -236,7 +236,7 @@ describe('handleOscLink', () => {
       'Click for actions, ⌘+click to open, or ⇧⌘+click for system browser'
     )
 
-    setPlatform('Windows')
+    setPlatform('Linux')
     expect(getTerminalFileOpenHint()).toBe(
       'Click for actions, Ctrl+click to open, or Shift+Ctrl+click for default app'
     )

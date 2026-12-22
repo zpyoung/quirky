@@ -266,41 +266,38 @@ function wrappedEnv(home: string): Record<string, string> {
   }
 }
 
-describe.skipIf(process.platform === 'win32')(
-  'a wrapped pane resolves the user config exactly as an unwrapped one does',
-  () => {
-    it.each(CASES.map((testCase) => [testCase.name, testCase] as const))(
-      'matches unwrapped zsh for %s',
-      async (_name, testCase) => {
-        if (!hasZsh) {
-          return
-        }
-        const home = makeZshHome({})
-        try {
-          const zshrcDir = testCase.setup(home)
-          mkdirSync(zshrcDir, { recursive: true })
-          writeFileSync(join(zshrcDir, '.zshrc'), 'export QUIRKY_TEST_FROM_ZSHRC=1\n')
-
-          const wrapped = await runZshPty({ env: wrappedEnv(home), report: REPORTED })
-          const unwrapped = await runZshPty({
-            env: { PATH: '/usr/bin:/bin', HOME: home },
-            report: REPORTED
-          })
-
-          expect(wrapped.exitedBeforePrompt).toBe(unwrapped.exitedBeforePrompt)
-          for (const key of REPORTED) {
-            expect(
-              wrapped.values[key],
-              `${key} differs between a wrapped and an unwrapped pane`
-            ).toBe(unwrapped.values[key])
-          }
-        } finally {
-          rmSync(home, { recursive: true, force: true })
-        }
+describe('a wrapped pane resolves the user config exactly as an unwrapped one does', () => {
+  it.each(CASES.map((testCase) => [testCase.name, testCase] as const))(
+    'matches unwrapped zsh for %s',
+    async (_name, testCase) => {
+      if (!hasZsh) {
+        return
       }
-    )
-  }
-)
+      const home = makeZshHome({})
+      try {
+        const zshrcDir = testCase.setup(home)
+        mkdirSync(zshrcDir, { recursive: true })
+        writeFileSync(join(zshrcDir, '.zshrc'), 'export QUIRKY_TEST_FROM_ZSHRC=1\n')
+
+        const wrapped = await runZshPty({ env: wrappedEnv(home), report: REPORTED })
+        const unwrapped = await runZshPty({
+          env: { PATH: '/usr/bin:/bin', HOME: home },
+          report: REPORTED
+        })
+
+        expect(wrapped.exitedBeforePrompt).toBe(unwrapped.exitedBeforePrompt)
+        for (const key of REPORTED) {
+          expect(
+            wrapped.values[key],
+            `${key} differs between a wrapped and an unwrapped pane`
+          ).toBe(unwrapped.values[key])
+        }
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    }
+  )
+})
 
 /**
  * Regressions the four-file wrapper was built to fix, re-pinned against the one
@@ -308,7 +305,7 @@ describe.skipIf(process.platform === 'win32')(
  * "the machinery is gone" is only a good answer if the reason it existed is gone
  * with it.
  */
-describe.skipIf(process.platform === 'win32')('the fixes the old wrapper was built for', () => {
+describe('the fixes the old wrapper was built for', () => {
   let userDataPath = ''
   let previousUserDataPath: string | undefined
 
@@ -357,14 +354,11 @@ describe.skipIf(process.platform === 'win32')('the fixes the old wrapper was bui
   itWithZsh(
     'loads the user .zshrc when the wrapper is sourced from a relocated path (#8003)',
     async () => {
-      // Why relocation: on Windows+WSL the wrappers are generated with a Windows
-      // path but sourced via /mnt/c, so the generation-time path is absent at
-      // runtime. The old wrapper baked that path in as a ZDOTDIR fallback and had
-      // to re-derive the real one from `%x` to avoid using it; this one bakes no
-      // path, so the split cannot arise. Renaming the root reproduces it.
+      // Why relocation: wrappers that bake in their generation-time path as a ZDOTDIR
+      // fallback break when sourced from elsewhere. Renaming the root reproduces it.
       const home = makeZshHome({ '.zshrc': 'export QUIRKY_TEST_FROM_ZSHRC=1\n' })
       try {
-        const { values } = await runFromRelocatedRoot(home, `${userDataPath}-wsl-view`)
+        const { values } = await runFromRelocatedRoot(home, `${userDataPath}-relocated`)
 
         expect(values.QUIRKY_TEST_FROM_ZSHRC).toBe('1')
         // The wrapper really was read from the relocated path.
@@ -377,7 +371,7 @@ describe.skipIf(process.platform === 'win32')('the fixes the old wrapper was bui
   )
 
   itWithZsh('loads the user .zshrc from a non-ASCII wrapper path (#8003)', async () => {
-    // Why non-ASCII: a Korean Windows login puts UTF-8 bytes in zsh's 0x84-0x9D
+    // Why non-ASCII: a Korean login name puts UTF-8 bytes in zsh's 0x84-0x9D
     // token range, and zsh corrupts environment values containing them while
     // processing startup files. That corrupted the env-imported $ZDOTDIR, the
     // wrapper's self-check failed, and it fell back to the unusable baked path —

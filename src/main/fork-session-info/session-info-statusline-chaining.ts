@@ -34,8 +34,7 @@ import {
 } from '../claude/hook-settings'
 import {
   getManagedStatusLineScript,
-  POSIX_STATUSLINE_CHAIN_RUNNER,
-  WINDOWS_STATUSLINE_CHAIN_RUNNER
+  POSIX_STATUSLINE_CHAIN_RUNNER
 } from './session-info-statusline-chain-script'
 
 export { getManagedStatusLineScript }
@@ -60,10 +59,8 @@ function getLockPath(): string {
   return getSharedManagedScriptPath(CHAIN_LOCK_FILE)
 }
 
-function getRunnerPath(windows = process.platform === 'win32'): string {
-  return getSharedManagedScriptPath(
-    windows ? WINDOWS_STATUSLINE_CHAIN_RUNNER : POSIX_STATUSLINE_CHAIN_RUNNER
-  )
+function getRunnerPath(): string {
+  return getSharedManagedScriptPath(POSIX_STATUSLINE_CHAIN_RUNNER)
 }
 
 function readMetadata(): MetadataRead {
@@ -99,9 +96,7 @@ function writePrivateFile(path: string, content: string, mode: number): void {
   const temporaryPath = join(directory, `.${randomUUID()}.tmp`)
   try {
     writeFileSync(temporaryPath, content, { encoding: 'utf-8', mode })
-    if (process.platform !== 'win32') {
-      chmodSync(temporaryPath, mode)
-    }
+    chmodSync(temporaryPath, mode)
     renameSync(temporaryPath, path)
   } finally {
     rmSync(temporaryPath, { force: true })
@@ -109,14 +104,11 @@ function writePrivateFile(path: string, content: string, mode: number): void {
 }
 
 function getRunnerContent(command: string): string {
-  if (process.platform === 'win32') {
-    return `@echo off\r\n${command}${command.endsWith('\n') ? '' : '\r\n'}`
-  }
   return `#!/bin/sh\n${command}${command.endsWith('\n') ? '' : '\n'}`
 }
 
 function cleanupChainFiles(): void {
-  for (const path of [getMetadataPath(), getRunnerPath(false), getRunnerPath(true)]) {
+  for (const path of [getMetadataPath(), getRunnerPath()]) {
     try {
       rmSync(path, { force: true })
     } catch {
@@ -239,7 +231,7 @@ export function enableSessionInfoStatusLineChaining(): SessionInfoStatusLineChai
     }
 
     const managedScriptPath = getStatusLineScriptPath(CLAUDE_HOOK_SETTINGS)
-    writeManagedScript(managedScriptPath, getManagedStatusLineScript('local'))
+    writeManagedScript(managedScriptPath, getManagedStatusLineScript())
     writeHooksJson(
       configPath,
       {

@@ -20,10 +20,6 @@ vi.mock('@parcel/watcher', () => ({
   subscribe: vi.fn()
 }))
 
-vi.mock('./filesystem-watcher-wsl', () => ({
-  createWslWatcher: vi.fn()
-}))
-
 vi.mock('./parcel-watcher-process', async (importOriginal) => {
   const actual = await importOriginal<typeof ParcelWatcherProcess>()
   return {

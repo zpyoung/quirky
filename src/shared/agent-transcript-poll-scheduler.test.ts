@@ -126,17 +126,4 @@ describe('host transcript wakeup budget', () => {
     expect(seen).toEqual([2, 2, 2])
     scheduler.clearAll()
   })
-
-  it('retains polling for children and WSL UNC and releases abandoned callbacks', () => {
-    const seen = vi.fn()
-    const scheduler = new AgentTranscriptPollScheduler<number>(500, seen)
-    scheduler.schedule('child', 1)
-    scheduler.schedule('wsl', 2, '\\\\wsl.localhost\\Ubuntu\\rollout.jsonl')
-    scheduler.schedule('root', 3, '/rollout.jsonl')
-    vi.advanceTimersByTime(500)
-    expect(seen).toHaveBeenCalledTimes(3)
-    expect(watchers.entries).toHaveLength(1)
-    expect(watchers.entries[0]!.dispose).toHaveBeenCalledOnce()
-    expect(vi.getTimerCount()).toBe(0)
-  })
 })

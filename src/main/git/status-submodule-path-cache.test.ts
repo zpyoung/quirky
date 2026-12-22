@@ -26,9 +26,7 @@ import {
   getSubmodulePathsCacheCountForTests,
   listSubmodulePaths
 } from './status'
-import { checkoutBranch } from './checkout'
 import { gitPull, gitPullRebaseFromBase } from './remote'
-import { addWorktree, removeWorktree } from './worktree'
 
 describe('submodule path cache', () => {
   beforeEach(() => {
@@ -138,28 +136,6 @@ describe('submodule path cache', () => {
     expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
   })
 
-  it("does not reuse another branch's submodule paths after local or WSL checkout", async () => {
-    gitStreamStdoutMock.mockResolvedValue({ stoppedEarly: false })
-    let modulePath = 'main-lib'
-    gitExecFileAsyncMock.mockImplementation((args: string[]) => {
-      if (args[0] === 'switch') {
-        modulePath = 'feature-lib'
-        return Promise.resolve({ stdout: '' })
-      }
-      return Promise.resolve({ stdout: `submodule.lib.path\n${modulePath}\0` })
-    })
-    const runtime = { wslDistro: 'Ubuntu' }
-
-    await expect(listSubmodulePaths('/repo', runtime)).resolves.toEqual(['main-lib'])
-    await checkoutBranch('/repo', 'feature', runtime)
-    await expect(listSubmodulePaths('/repo', runtime)).resolves.toEqual(['feature-lib'])
-
-    const configReads = gitExecFileAsyncMock.mock.calls.filter(
-      ([args]) => args[0] === 'config' && args.includes('.gitmodules')
-    )
-    expect(configReads).toHaveLength(2)
-  })
-
   it.each([
     ['pull', () => gitPull('/repo')],
     ['rebase', () => gitPullRebaseFromBase('/repo', 'origin/main')]
@@ -190,8 +166,8 @@ describe('submodule path cache', () => {
   })
 
   it.each([
-    ['merge', () => abortMerge('/repo', { wslDistro: 'Ubuntu' })],
-    ['rebase', () => abortRebase('/repo', { wslDistro: 'Ubuntu' })]
+    ['merge', () => abortMerge('/repo', {})],
+    ['rebase', () => abortRebase('/repo', {})]
   ])('drops a cached empty .gitmodules result when %s abort restores it', async (_name, abort) => {
     let modulePath = ''
     gitExecFileAsyncMock.mockImplementation((args: string[]) => {
@@ -204,43 +180,9 @@ describe('submodule path cache', () => {
       })
     })
 
-    await expect(listSubmodulePaths('/repo', { wslDistro: 'Ubuntu' })).resolves.toEqual([])
+    await expect(listSubmodulePaths('/repo', {})).resolves.toEqual([])
     await abort()
-    await expect(listSubmodulePaths('/repo', { wslDistro: 'Ubuntu' })).resolves.toEqual([
-      'restored-lib'
-    ])
-
-    const configReads = gitExecFileAsyncMock.mock.calls.filter(
-      ([args]) => args[0] === 'config' && args.includes('.gitmodules')
-    )
-    expect(configReads).toHaveLength(2)
-  })
-
-  it('drops a same-path negative cache when a local or WSL worktree is recreated', async () => {
-    let recreated = false
-    gitExecFileAsyncMock.mockImplementation((args: string[]) => {
-      if (args[0] === 'worktree' && args[1] === 'add') {
-        recreated = true
-      }
-      if (args[0] === 'config' && args.includes('.gitmodules')) {
-        return Promise.resolve({
-          stdout: recreated ? 'submodule.lib.path\nrecreated-lib\0' : ''
-        })
-      }
-      return Promise.resolve({ stdout: '' })
-    })
-    const runtime = { wslDistro: 'Ubuntu' }
-
-    await expect(listSubmodulePaths('/repo-feature', runtime)).resolves.toEqual([])
-    await removeWorktree('/repo', '/repo-feature', true, {
-      ...runtime,
-      knownRemovedWorktree: { branch: '', head: '', locked: false }
-    })
-    await addWorktree('/repo', '/repo-feature', 'feature', undefined, false, false, {
-      ...runtime,
-      checkoutExistingBranch: true
-    })
-    await expect(listSubmodulePaths('/repo-feature', runtime)).resolves.toEqual(['recreated-lib'])
+    await expect(listSubmodulePaths('/repo', {})).resolves.toEqual(['restored-lib'])
 
     const configReads = gitExecFileAsyncMock.mock.calls.filter(
       ([args]) => args[0] === 'config' && args.includes('.gitmodules')

@@ -11,7 +11,7 @@ import {
   resolveDashboardCardTerminalInput,
   type DashboardCardTerminalInputState
 } from './dashboard-card-terminal-input'
-import { readDashboardClientHost } from './dashboard-client-host'
+import { readDashboardClientPlatform } from './dashboard-client-host'
 import { dashboardCardParentPaneKey } from './agent-row-lineage'
 import { lastEnteredDoneAt } from './agent-finished-timestamp'
 import { selectTerminalLayoutsForWorktree } from '../sidebar/worktree-agent-row-selectors'
@@ -94,7 +94,7 @@ export function buildDashboardSnapshot(
   const cards: DashboardCard[] = []
   const workspaces: DashboardWorkspace[] | undefined =
     options.includeCardDetails === false ? undefined : []
-  const clientHost = readDashboardClientHost()
+  const clientPlatform = readDashboardClientPlatform()
   const repoIconsByRepoId: Record<string, RepoIcon | null> = {}
   const includeCardDetails = options.includeCardDetails !== false
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
@@ -138,12 +138,7 @@ export function buildDashboardSnapshot(
       ? resolveDashboardCardContext(state, repo, worktree)
       : undefined
     if (workspaces && workspaces.length < DASHBOARD_MAX_MAP_WORKSPACES) {
-      const hostMetadata = dashboardCardMapWorkspaceMetadata(
-        workspace,
-        null,
-        undefined,
-        clientHost.platform
-      )
+      const hostMetadata = dashboardCardMapWorkspaceMetadata(workspace, null)
       workspaces.push({
         repoId: workspace.projectId,
         worktreeId,
@@ -192,23 +187,13 @@ export function buildDashboardSnapshot(
               ptyId,
               worktreeId,
               paneKey: routingPaneKey,
-              cwd: row.tab.startupCwd ?? worktree.path,
-              shellOverride: row.tab.shellOverride,
-              launchAgent: row.tab.launchAgent,
-              clientPlatform: clientHost.platform,
-              userAgent: clientHost.userAgent,
-              osRelease: clientHost.osRelease
+              clientPlatform
             })
           : null
       const finishedAt = lastEnteredDoneAt(row)
       const chatModel = boundedLabelOrUndefined(row.entry.model)
       const hostMetadata = includeCardDetails
-        ? dashboardCardMapWorkspaceMetadata(
-            workspace,
-            ptyId,
-            terminalInput ?? undefined,
-            clientHost.platform
-          )
+        ? dashboardCardMapWorkspaceMetadata(workspace, ptyId)
         : undefined
       // Only repos that actually contribute a card ship their icon.
       repoIconsByRepoId[workspace.projectId] = workspace.repoIcon

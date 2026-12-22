@@ -31,7 +31,7 @@ function fetcherFor(body: Uint8Array, signals: AbortSignal[] = []): typeof fetch
 /** A real .tar.gz laid out like the official one, so extraction runs the host's tar. */
 async function nodeDistArchiveFixture(executable: Uint8Array): Promise<Uint8Array> {
   const staging = join(root, 'staging')
-  const member = nodeRuntimeExecutablePath(TARGET, NODE_RUNTIME_ASSETS[TARGET].archive)
+  const member = nodeRuntimeExecutablePath(NODE_RUNTIME_ASSETS[TARGET].archive)
   await mkdir(join(staging, member, '..'), { recursive: true })
   await writeFile(join(staging, member), executable)
   await writeFile(join(staging, member.split('/')[0]!, 'README.md'), 'not extracted')
@@ -53,7 +53,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-describe.skipIf(process.platform === 'win32')('pinned Node runtime materializer', () => {
+describe.skipIf(false)('pinned Node runtime materializer', () => {
   it('keeps the verified archive for upload and refetches only when it is corrupted', async () => {
     const archive = await nodeDistArchiveFixture(new TextEncoder().encode('node'))
     Object.assign(NODE_RUNTIME_ASSETS[TARGET], { archiveSha256: sha256(archive) })
@@ -180,23 +180,20 @@ describe('a pinned runtime archive this computer cannot download', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'uses a copy placed at that path without downloading',
-    async () => {
-      const archive = await nodeDistArchiveFixture(new TextEncoder().encode('node'))
-      Object.assign(NODE_RUNTIME_ASSETS[TARGET], { archiveSha256: sha256(archive) })
-      const cacheRoot = join(root, 'cache')
-      const offlinePath = join(cacheRoot, 'node', 'archives', originalAsset.archive)
-      await mkdir(join(offlinePath, '..'), { recursive: true })
-      await writeFile(offlinePath, archive)
-      const fetcher = vi.fn<typeof fetch>(async () => {
-        throw new Error('net::ERR_CONNECTION_REFUSED')
-      })
+  it.skipIf(false)('uses a copy placed at that path without downloading', async () => {
+    const archive = await nodeDistArchiveFixture(new TextEncoder().encode('node'))
+    Object.assign(NODE_RUNTIME_ASSETS[TARGET], { archiveSha256: sha256(archive) })
+    const cacheRoot = join(root, 'cache')
+    const offlinePath = join(cacheRoot, 'node', 'archives', originalAsset.archive)
+    await mkdir(join(offlinePath, '..'), { recursive: true })
+    await writeFile(offlinePath, archive)
+    const fetcher = vi.fn<typeof fetch>(async () => {
+      throw new Error('net::ERR_CONNECTION_REFUSED')
+    })
 
-      expect(await materializeNodeRuntimeArchive(TARGET, cacheRoot, { fetcher })).toBe(offlinePath)
-      expect(fetcher).not.toHaveBeenCalled()
-    }
-  )
+    expect(await materializeNodeRuntimeArchive(TARGET, cacheRoot, { fetcher })).toBe(offlinePath)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
 
   it('keeps a local filesystem failure as it is', async () => {
     const cacheRoot = join(root, 'cache')

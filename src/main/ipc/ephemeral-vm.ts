@@ -153,12 +153,7 @@ export function registerEphemeralVmHandlers(store: Store, pluginService?: Plugin
         let sourceRef = args.ref
         let expectedRefHead: string | undefined
         if (recipe.checkoutMode === 'provisioned-root') {
-          const source = await resolveProvisionedRootSource(
-            store,
-            repo.repo,
-            args.ref,
-            controller?.signal
-          )
+          const source = await resolveProvisionedRootSource(repo.repo, args.ref, controller?.signal)
           if (controller?.signal.aborted) {
             return { ok: false, error: 'Provisioning cancelled.', stdout: '', stderr: '' }
           }

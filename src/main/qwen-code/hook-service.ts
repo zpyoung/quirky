@@ -29,8 +29,6 @@ export const QWEN_CODE_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
 export const QWEN_CODE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   configDirName: '.qwen',
   scriptBaseName: 'qwen-code-hook',
-  usesWindowsCompatLauncher: true,
-  windowsHookShell: 'powershell',
   defaultConfigDir: () => qwenHomeConfigDir(process.env, homedir())
 }
 

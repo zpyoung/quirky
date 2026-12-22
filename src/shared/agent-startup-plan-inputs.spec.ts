@@ -52,51 +52,6 @@ describe('resolveAgentStartupPlanInputs', () => {
     )
   })
 
-  it('classifies the Windows shell only for a local win32 launch', () => {
-    const settings: AgentStartupSettings = { terminalWindowsShell: 'git-bash' }
-
-    expect(
-      resolveAgentStartupPlanInputs({
-        agent: 'claude',
-        settings,
-        platform: 'win32',
-        isRemote: false,
-        shell: undefined
-      }).shell
-    ).toBe('posix')
-    // Remote targets need their own shell signal before quoting can be overridden.
-    expect(
-      resolveAgentStartupPlanInputs({
-        agent: 'claude',
-        settings,
-        platform: 'win32',
-        isRemote: true,
-        shell: undefined
-      }).shell
-    ).toBeUndefined()
-    expect(
-      resolveAgentStartupPlanInputs({
-        agent: 'claude',
-        settings,
-        platform: 'darwin',
-        isRemote: false,
-        shell: undefined
-      }).shell
-    ).toBeUndefined()
-  })
-
-  it("lets the host's resolved shell override the configured one", () => {
-    const inputs = resolveAgentStartupPlanInputs({
-      agent: 'claude',
-      settings: { terminalWindowsShell: 'git-bash' },
-      platform: 'win32',
-      isRemote: false,
-      shell: 'cmd'
-    })
-
-    expect(inputs.shell).toBe('cmd')
-  })
-
   it('ties sessionOptionsOverrideAgentArgs to whether options were actually picked', () => {
     const base = {
       agent: 'codex' as const,

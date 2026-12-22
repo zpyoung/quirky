@@ -26,7 +26,7 @@ vi.mock('node:os', async () => {
   }
 })
 
-const CUSTOM_HISTORY_HOME = 'C:\\Users\\Me\\.codex'
+const CUSTOM_HISTORY_HOME = '/Users/me/.codex'
 
 function getMarkerPath(): string {
   return join(testState.userDataDir, 'codex-session-backfill', 'backfill-complete.json')
@@ -109,7 +109,7 @@ describe('host system default session migration pass preparation', () => {
     )
 
     store.updateSettings({
-      codexSessionSourceHome: { host: 'c:/users/me/.codex', wsl: {} }
+      codexSessionSourceHome: { host: '/Users/me//.codex/', wsl: {} }
     })
 
     expect(service.prepareHostSystemDefaultSessionMigrationPass()).toBe(false)

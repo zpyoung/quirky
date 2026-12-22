@@ -83,7 +83,6 @@ describe('structured Codex folder trust', () => {
     expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith('codex', '/repos/workspace-1', {
       env: expect.any(Object),
       claudeAuth: null,
-      wslDistro: null,
       connectionId: null
     })
     expect(applyAgentWorkspaceTrust.mock.invocationCallOrder[0]).toBeLessThan(
@@ -196,7 +195,6 @@ describe('structured agent-session create intent', () => {
     const internal = runtime as unknown as {
       resolveStructuredAgentSessionLocation: (selector: string) => Promise<{
         executionHostId: string
-        wslDistro: null
         workspaceId: string
         workspaceKind: 'git-worktree'
       }>
@@ -285,7 +283,6 @@ describe('structured agent-session create intent', () => {
     const internal = runtime as unknown as {
       resolveStructuredAgentSessionLocation: (selector: string) => Promise<{
         executionHostId: string
-        wslDistro: null
         workspaceId: string
         workspaceKind: 'git-worktree'
       }>
@@ -349,7 +346,6 @@ describe('structured agent-session create intent', () => {
     const internal = runtime as unknown as {
       resolveStructuredAgentSessionLocation: (selector: string) => Promise<{
         executionHostId: string
-        wslDistro: null
         workspaceId: string
         workspaceKind: 'git-worktree'
       }>

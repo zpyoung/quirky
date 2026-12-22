@@ -33,7 +33,7 @@ describe('CliInstaller', () => {
   // Why: on Apple Silicon, /usr/local/bin does not exist by default. The installer
   // must fall back to ~/.local/bin (user-writable, no sudo) rather than failing
   // silently when the parent directory is absent.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'falls back to ~/.local/bin/quirky on macOS when /usr/local/bin does not exist',
     async () => {
       const fixture = await makeFixture()
@@ -64,36 +64,33 @@ describe('CliInstaller', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'uses /usr/local/bin/quirky on macOS when /usr/local/bin exists',
-    async () => {
-      const fixture = await makeFixture()
-      const resourcesPath = await createPackagedMacLauncher(fixture.root)
-      const usrLocalBin = join(fixture.root, 'usr', 'local', 'bin')
-      await mkdir(usrLocalBin, { recursive: true })
+  it.skipIf(false)('uses /usr/local/bin/quirky on macOS when /usr/local/bin exists', async () => {
+    const fixture = await makeFixture()
+    const resourcesPath = await createPackagedMacLauncher(fixture.root)
+    const usrLocalBin = join(fixture.root, 'usr', 'local', 'bin')
+    await mkdir(usrLocalBin, { recursive: true })
 
-      const installPath = join(usrLocalBin, 'quirky')
-      const installer = new CliInstaller({
-        platform: 'darwin',
-        isPackaged: true,
-        resourcesPath,
-        userDataPath: fixture.userDataPath,
-        execPath: '/Applications/Quirky.app/Contents/MacOS/Quirky',
-        appPath: fixture.appPath,
-        defaultMacCommandPath: installPath,
-        processPathEnv: usrLocalBin
-      })
+    const installPath = join(usrLocalBin, 'quirky')
+    const installer = new CliInstaller({
+      platform: 'darwin',
+      isPackaged: true,
+      resourcesPath,
+      userDataPath: fixture.userDataPath,
+      execPath: '/Applications/Quirky.app/Contents/MacOS/Quirky',
+      appPath: fixture.appPath,
+      defaultMacCommandPath: installPath,
+      processPathEnv: usrLocalBin
+    })
 
-      const installed = await installer.install()
-      expect(installed.state).toBe('installed')
-      expect(installed.commandPath).toBe(installPath)
-      expect(installed.pathConfigured).toBe(true)
-    }
-  )
+    const installed = await installer.install()
+    expect(installed.state).toBe('installed')
+    expect(installed.commandPath).toBe(installPath)
+    expect(installed.pathConfigured).toBe(true)
+  })
 
   // Why: users can have a managed Quirky command in ~/.local/bin even when
   // /usr/local/bin exists; Settings must follow the shell-visible command.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'uses an existing managed macOS quirky command from the shell PATH before /usr/local/bin',
     async () => {
       const fixture = await makeFixture()
@@ -134,7 +131,7 @@ describe('CliInstaller', () => {
 
   // Why: POSIX command lookup skips broken symlinks and keeps searching PATH,
   // so a stale earlier artifact must not steal status from the install path.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'skips a broken managed macOS quirky symlink before /usr/local/bin',
     async () => {
       const fixture = await makeFixture()
@@ -186,7 +183,7 @@ describe('CliInstaller', () => {
 
   // Why: PATH lookup stops at the first existing command; a later managed
   // ~/.local/bin/quirky must not steal status from /usr/local/bin/quirky.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'keeps the default macOS command when a managed quirky appears later on PATH',
     async () => {
       const fixture = await makeFixture()
@@ -222,7 +219,7 @@ describe('CliInstaller', () => {
 
   // Why: shells skip missing PATH entries, so a managed command later in PATH
   // is still the shell-visible Quirky command until the default path is installed.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'uses a later managed macOS quirky command when the default command is missing',
     async () => {
       const fixture = await makeFixture()
@@ -261,7 +258,7 @@ describe('CliInstaller', () => {
 
   // Why: bash/zsh skip non-executable PATH entries even at Quirky's configured
   // install slot, then keep looking for a runnable command later in PATH.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'uses a later managed macOS quirky command when the default command is not executable',
     async () => {
       const fixture = await makeFixture()
@@ -301,7 +298,7 @@ describe('CliInstaller', () => {
 
   // Why: a non-Quirky command after an empty default install slot can be shadowed
   // by installing the default path without replacing the user's command.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'installs the default macOS command instead of replacing an unmanaged later command',
     async () => {
       const fixture = await makeFixture()
@@ -345,7 +342,7 @@ describe('CliInstaller', () => {
 
   // Why: an off-PATH ~/.local/bin/quirky must not hijack CLI registration and
   // leave the shell-visible /usr/local/bin command missing.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'ignores managed macOS quirky commands that are not visible on the shell PATH',
     async () => {
       const fixture = await makeFixture()
@@ -385,7 +382,7 @@ describe('CliInstaller', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reports a conflict for an unmanaged macOS quirky that shadows the install path',
     async () => {
       const fixture = await makeFixture()
@@ -425,7 +422,7 @@ describe('CliInstaller', () => {
 
   // Why: bash/zsh skip non-executable PATH entries, so reporting them as a
   // conflict would block a valid later install path the shell would use.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'skips a non-executable unmanaged macOS quirky before the install path',
     async () => {
       const fixture = await makeFixture()
@@ -466,7 +463,7 @@ describe('CliInstaller', () => {
 
   // Why: when macCommandPath falls back to ~/.local/bin/quirky, commandName
   // must still be 'quirky' (not 'quirky-ide' which is Linux-only).
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reports commandName as quirky (not quirky-ide) when falling back to ~/.local/bin on macOS',
     async () => {
       const fixture = await makeFixture()
@@ -492,7 +489,7 @@ describe('CliInstaller', () => {
 
   // Why: macCommandPath is resolved at construction — getStatus() must return the
   // same commandPath on repeated calls without re-running existsSync.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'resolves macCommandPath once at construction — commandPath stable across repeated getStatus()',
     async () => {
       const fixture = await makeFixture()
@@ -523,7 +520,7 @@ describe('CliInstaller', () => {
   )
 
   // Why: the fallback must apply for packaged builds, not just dev launchers.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'resolves to ~/.local/bin/quirky when packaged and /usr/local/bin is absent',
     async () => {
       const fixture = await makeFixture()

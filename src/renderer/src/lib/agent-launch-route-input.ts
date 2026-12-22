@@ -6,7 +6,7 @@ import {
 import type { AppState } from '@/store/types'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../shared/terminal-startup-cwd'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { workspaceKindForWorktreeId } from '../../../shared/workspace-launch-kind'
 import type { AgentLaunchRoutingInput } from '@/lib/agent-launch-routing'
 // Why: the `connection-context` facade imports the store root; the resolver's own module keeps
@@ -15,10 +15,6 @@ import {
   getConnectionIdFromState,
   getRepoConnectionIdFromState
 } from '@/lib/connection-owner-resolution'
-import {
-  getLocalProjectExecutionRuntimeContext,
-  getLocalRepoProjectExecutionRuntimeContext
-} from '@/lib/local-preflight-context'
 import type { NativeChatLaunchPromptDelivery } from '@/lib/native-chat-launch-prompt-delivery'
 import { isNativeChatTranscriptLocalReadable } from '@/lib/native-chat-transcript-readability'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
@@ -52,11 +48,10 @@ export type AgentLaunchRouteStore = {
   worktreesByRepo?: AppState['worktreesByRepo']
   folderWorkspaces?: AppState['folderWorkspaces']
 } & Parameters<typeof getExecutionHostIdForWorktree>[0] &
-  Parameters<typeof getLocalProjectExecutionRuntimeContext>[0] &
   Parameters<typeof getConnectionIdFromState>[0]
 
 export type AgentLaunchRouteArgs = {
-  agent: TuiAgent
+  agent: StructuredAgentId
   requestedSurface?: 'chat' | 'terminal'
   workspace: ProspectiveWorkspace
   prompt?: string
@@ -87,21 +82,6 @@ export function resolveHostCapabilities(
     ? (lastVerifiedRuntimeStatus(store.runtimeStatusByEnvironmentId?.get(host.environmentId))
         ?.capabilities ?? null)
     : readLocalRuntimeCapabilitiesOrUnknown()
-}
-
-function resolveProjectRuntime(
-  store: AgentLaunchRouteStore,
-  workspace: ProspectiveWorkspace,
-  executionHostId: string
-): AgentLaunchRoutingInput['projectRuntime'] {
-  // Why: a remote host owns its own runtime; the local project's Windows/WSL preference is
-  // not evidence about it, and a paired host's createSupport answers for its own.
-  if (executionHostId !== LOCAL_EXECUTION_HOST_ID || workspace.kind === 'floating') {
-    return undefined
-  }
-  return workspace.worktreeId
-    ? getLocalProjectExecutionRuntimeContext(store, workspace.worktreeId)
-    : getLocalRepoProjectExecutionRuntimeContext(store, workspace.repoId)
 }
 
 function resolveTranscriptIsLocalReadable(
@@ -152,7 +132,6 @@ export function buildAgentLaunchRouteInput(
       ? { clientCapabilities: pairedHostClientCapabilities() }
       : {}),
     workspaceKind: workspace.kind,
-    projectRuntime: resolveProjectRuntime(store, workspace, executionHostId),
     promptDelivery: args.promptDelivery,
     launchText: args.prompt,
     nativeChatTranscriptIsLocalReadable: resolveTranscriptIsLocalReadable(

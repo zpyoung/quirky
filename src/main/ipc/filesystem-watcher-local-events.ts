@@ -23,12 +23,8 @@ import {
 import { cancelLocalBatchFlush, createDebouncedBatch } from './filesystem-watcher-batch-control'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import { PrioritySemaphore } from '../../shared/priority-semaphore'
-import {
-  notifyLocalWatcherEvents,
-  notifyLocalWatcherInterrupted
-} from './local-watcher-event-observers'
 
-// All local and WSL roots in main share this budget; watcher children have separate pools.
+// All local roots in main share this budget; watcher children have separate pools.
 const DIRECTORY_STAT_CONCURRENCY = 8
 const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 
@@ -283,13 +279,10 @@ export async function createLocalWatcher(
     let cleanedUpError: unknown
 
     const watcherOptions = {
-      ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS),
-      // Why: Parcel probes Watchman first, which prints a shell-level "watchman not recognized" error on Windows; pin the backend to suppress it.
-      ...(process.platform === 'win32' ? { backend: 'windows' as const } : {})
+      ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS)
     }
 
     const markWatcherInterrupted = (): void => {
-      notifyLocalWatcherInterrupted(root)
       root.batch.overflowed = true
       scheduleLocalBatchFlush(root)
     }
@@ -301,7 +294,6 @@ export async function createLocalWatcher(
         if (err) {
           // Why: treat watcher errors as overflow so the renderer conservatively refreshes rather than trusting possibly-invalid caches (§7.2, §7.3).
           console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
-          notifyLocalWatcherInterrupted(root)
           emitOverflowPayload(root)
           // Why: after an error the native subscription may be invalid (deleted root); tear down the dead watcher so it doesn't dangle (§7.3).
           cancelLocalBatchFlush(root)
@@ -330,7 +322,6 @@ export async function createLocalWatcher(
         if (root.batch.cancelled) {
           return
         }
-        notifyLocalWatcherEvents(root, events)
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
       },

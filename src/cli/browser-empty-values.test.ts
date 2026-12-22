@@ -82,7 +82,7 @@ describe('quirky cli storage set preserves an empty value', () => {
     })
   })
 
-  // Why: PowerShell 5.1 drops empty native-exe args, so `--value=` is the Windows escape hatch.
+  // Why: `--value=` carries an empty value even where an empty argument would be dropped.
   it('passes an empty --value= (equals form) through to browser.storage.local.set', async () => {
     queueFixtures(callMock, okFixture('req_storage_local_set', { success: true }))
     vi.spyOn(console, 'log').mockImplementation(() => {})

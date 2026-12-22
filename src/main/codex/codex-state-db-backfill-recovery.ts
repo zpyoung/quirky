@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import { withManagedHookInstallLock } from '../agent-hooks/managed-hook-install-lock'
 import { readManagedHookHostIdentity } from '../agent-hooks/managed-hook-owner-identity'
 import { resolveCodexCommand } from '../codex-cli/command'
@@ -162,9 +161,8 @@ export function resolveCodexBackfillSupervisorLockRoot(codexHomePath: string): s
   return join(getQuirkyUserDataPath(), 'codex-state-db-backfill-locks', digest)
 }
 
-function scopeRecoveryHostIdentity(hostIdentity: string, codexHomePath: string): string {
-  const wslHome = process.platform === 'win32' ? parseWslUncPath(codexHomePath) : null
-  return wslHome ? `${hostIdentity}:wsl:${wslHome.distro.toLowerCase()}` : hostIdentity
+function scopeRecoveryHostIdentity(hostIdentity: string): string {
+  return hostIdentity
 }
 
 export async function withCodexBackfillSupervisorLock<T>(
@@ -172,7 +170,7 @@ export async function withCodexBackfillSupervisorLock<T>(
   signal: AbortSignal | undefined,
   run: () => Promise<T>
 ): Promise<T> {
-  const hostIdentity = scopeRecoveryHostIdentity(await readManagedHookHostIdentity(), codexHomePath)
+  const hostIdentity = scopeRecoveryHostIdentity(await readManagedHookHostIdentity())
   // Reuse the crash-safe hard-link claim protocol; its storage root is Codex-specific.
   return await withManagedHookInstallLock(
     resolveCodexBackfillSupervisorLockRoot(codexHomePath),

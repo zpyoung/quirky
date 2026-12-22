@@ -8,42 +8,26 @@ import {
 import { matchesSettingsSearch } from './settings-search'
 
 describe('getTerminalPaneSearchEntries', () => {
-  it('includes the Windows right-click setting on Windows', () => {
-    const entries = getTerminalPaneSearchEntries({ isWindows: true, isMac: false })
-    expect(entries.some((entry) => entry.title === 'Right-click to paste')).toBe(true)
-  })
-
-  it('omits legacy WSL distribution terminal settings on Windows', () => {
-    const entries = getTerminalPaneSearchEntries({ isWindows: true, isMac: false })
-    expect(entries.some((entry) => entry.title === 'WSL Distribution')).toBe(false)
-    expect(matchesSettingsSearch('ubuntu distro', entries)).toBe(false)
-  })
-
   it('includes the right-click setting on macOS and Linux', () => {
-    const entries = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
-    const macEntries = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
+    const entries = getTerminalPaneSearchEntries({ isMac: false })
+    const macEntries = getTerminalPaneSearchEntries({ isMac: true })
     expect(entries.some((entry) => entry.title === 'Right-click to paste')).toBe(true)
     expect(macEntries.some((entry) => entry.title === 'Right-click to paste')).toBe(true)
   })
 
-  it('omits the PowerShell version setting elsewhere', () => {
-    const entries = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
-    expect(entries.some((entry) => entry.title === 'PowerShell Version')).toBe(false)
-  })
-
   it('includes the Option as Alt setting on macOS', () => {
-    const entries = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
+    const entries = getTerminalPaneSearchEntries({ isMac: true })
     expect(entries.some((entry) => entry.title === 'Option as Alt')).toBe(true)
   })
 
   it('omits the Option as Alt setting on non-macOS', () => {
-    const entries = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
+    const entries = getTerminalPaneSearchEntries({ isMac: false })
     expect(entries.some((entry) => entry.title === 'Option as Alt')).toBe(false)
   })
 
   it('includes the JIS Yen mapping setting only on macOS', () => {
-    const entriesMac = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
-    const entriesLinux = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
+    const entriesMac = getTerminalPaneSearchEntries({ isMac: true })
+    const entriesLinux = getTerminalPaneSearchEntries({ isMac: false })
 
     expect(entriesMac.some((entry) => entry.title === 'JIS Yen (¥) to Backslash (\\)')).toBe(true)
     expect(entriesLinux.some((entry) => entry.title === 'JIS Yen (¥) to Backslash (\\)')).toBe(
@@ -52,16 +36,16 @@ describe('getTerminalPaneSearchEntries', () => {
   })
 
   it('includes the Manage Sessions entry on all platforms', () => {
-    const entriesWindows = getTerminalPaneSearchEntries({ isWindows: true, isMac: false })
-    const entriesMac = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
-    const entriesLinux = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
-    expect(entriesWindows.some((entry) => entry.title === 'Manage Sessions')).toBe(true)
+    const entriesNonMac = getTerminalPaneSearchEntries({ isMac: false })
+    const entriesMac = getTerminalPaneSearchEntries({ isMac: true })
+    const entriesLinux = getTerminalPaneSearchEntries({ isMac: false })
+    expect(entriesNonMac.some((entry) => entry.title === 'Manage Sessions')).toBe(true)
     expect(entriesMac.some((entry) => entry.title === 'Manage Sessions')).toBe(true)
     expect(entriesLinux.some((entry) => entry.title === 'Manage Sessions')).toBe(true)
   })
 
   it('indexes terminal scrollback as rows rather than MB size', () => {
-    const entries = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
+    const entries = getTerminalPaneSearchEntries({ isMac: false })
     const scrollbackEntry = entries.find((entry) => entry.title === 'Scrollback Rows')
 
     expect(scrollbackEntry).toBeDefined()
@@ -69,22 +53,20 @@ describe('getTerminalPaneSearchEntries', () => {
     expect(entries.some((entry) => entry.title === 'Scrollback Size')).toBe(false)
   })
 
-  it('indexes the Unix terminal shell profile without exposing it on Windows', () => {
-    const unixEntries = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
-    const windowsEntries = getTerminalPaneSearchEntries({ isWindows: true, isMac: false })
-    const shellEntry = unixEntries.find((entry) => entry.title === 'Terminal shell')
+  it('indexes the terminal shell profile', () => {
+    const entries = getTerminalPaneSearchEntries({ isMac: false })
+    const shellEntry = entries.find((entry) => entry.title === 'Terminal shell')
 
     expect(shellEntry).toBeDefined()
     expect(matchesSettingsSearch('rcfile', [shellEntry!])).toBe(true)
-    expect(windowsEntries.some((entry) => entry.title === 'Terminal shell')).toBe(false)
   })
 
   it('includes the OSC 52 clipboard setting on all platforms', () => {
-    const entriesWindows = getTerminalPaneSearchEntries({ isWindows: true, isMac: false })
-    const entriesMac = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
-    const entriesLinux = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
+    const entriesNonMac = getTerminalPaneSearchEntries({ isMac: false })
+    const entriesMac = getTerminalPaneSearchEntries({ isMac: true })
+    const entriesLinux = getTerminalPaneSearchEntries({ isMac: false })
     expect(
-      entriesWindows.some((entry) => entry.title === 'Allow TUI Clipboard Writes (OSC 52)')
+      entriesNonMac.some((entry) => entry.title === 'Allow TUI Clipboard Writes (OSC 52)')
     ).toBe(true)
     expect(entriesMac.some((entry) => entry.title === 'Allow TUI Clipboard Writes (OSC 52)')).toBe(
       true
@@ -95,10 +77,10 @@ describe('getTerminalPaneSearchEntries', () => {
   })
 
   it('includes the running-terminal close confirmation setting on all platforms', () => {
-    const entriesWindows = getTerminalPaneSearchEntries({ isWindows: true, isMac: false })
-    const entriesMac = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
-    const entriesLinux = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
-    const hasEntry = (entries: typeof entriesWindows): boolean =>
+    const entriesNonMac = getTerminalPaneSearchEntries({ isMac: false })
+    const entriesMac = getTerminalPaneSearchEntries({ isMac: true })
+    const entriesLinux = getTerminalPaneSearchEntries({ isMac: false })
+    const hasEntry = (entries: typeof entriesNonMac): boolean =>
       entries.some(
         (entry) =>
           entry.title === 'Ask Before Closing Running Terminals' &&
@@ -107,17 +89,17 @@ describe('getTerminalPaneSearchEntries', () => {
           matchesSettingsSearch('close', [entry])
       )
 
-    expect(hasEntry(entriesWindows)).toBe(true)
+    expect(hasEntry(entriesNonMac)).toBe(true)
     expect(hasEntry(entriesMac)).toBe(true)
     expect(hasEntry(entriesLinux)).toBe(true)
   })
 
   it('keeps terminal appearance settings in the Appearance search index', () => {
-    const entriesWindows = getTerminalPaneSearchEntries({ isWindows: true, isMac: false })
-    const entriesMac = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
-    const entriesLinux = getTerminalPaneSearchEntries({ isWindows: false, isMac: false })
+    const entriesNonMac = getTerminalPaneSearchEntries({ isMac: false })
+    const entriesMac = getTerminalPaneSearchEntries({ isMac: true })
+    const entriesLinux = getTerminalPaneSearchEntries({ isMac: false })
 
-    expect(entriesWindows.some((entry) => entry.title === 'Import from Ghostty')).toBe(false)
+    expect(entriesNonMac.some((entry) => entry.title === 'Import from Ghostty')).toBe(false)
     expect(entriesMac.some((entry) => entry.title === 'Font Size')).toBe(false)
     expect(entriesLinux.some((entry) => entry.title === 'Dark Theme')).toBe(false)
     expect(
@@ -160,16 +142,6 @@ describe('getTerminalPaneSearchEntries', () => {
       expect(matchesSettingsSearch('font size', webEntries)).toBe(true)
     }
   )
-
-  it('includes the system tray appearance entry only when desktop tray controls are shown', () => {
-    const desktopEntries = getAppearancePaneSearchEntries({ showSystemTray: true })
-    const webEntries = getAppearancePaneSearchEntries({ showSystemTray: false })
-
-    expect(desktopEntries.some((entry) => entry.title === 'Minimize to Tray on Close')).toBe(true)
-    expect(webEntries.some((entry) => entry.title === 'Minimize to Tray on Close')).toBe(false)
-    expect(matchesSettingsSearch('tray', desktopEntries)).toBe(true)
-    expect(matchesSettingsSearch('tray', webEntries)).toBe(false)
-  })
 
   it('includes the macOS menu bar entry only when its desktop control is shown', () => {
     const macEntries = getAppearancePaneSearchEntries({ showMenuBarIcon: true })
@@ -221,7 +193,7 @@ describe('getTerminalPaneSearchEntries', () => {
   it.each(['zellij', 'grok', 'tmux', 'osc 52'])(
     'finds the OSC 52 clipboard setting by searching %s',
     (query) => {
-      const entries = getTerminalPaneSearchEntries({ isWindows: false, isMac: true })
+      const entries = getTerminalPaneSearchEntries({ isMac: true })
       const osc52 = entries.filter((entry) =>
         entry.title.includes('Allow TUI Clipboard Writes (OSC 52)')
       )

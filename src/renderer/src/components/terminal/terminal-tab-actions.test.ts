@@ -88,9 +88,9 @@ describe('createNewTerminalTab', () => {
         setTabBarOrder
       })
 
-    createNewTerminalTab('wt-1', 'zsh')
+    createNewTerminalTab('wt-1')
 
-    expect(createTab).toHaveBeenCalledWith('wt-1', undefined, 'zsh', { id: 'tab-1' })
+    expect(createTab).toHaveBeenCalledWith('wt-1', undefined, undefined, { id: 'tab-1' })
     expect(setActiveTabType).toHaveBeenCalledWith('terminal', 'wt-1')
     expect(setTabBarOrder).toHaveBeenCalledWith('wt-1', ['tab-1'])
     expect(createWebRuntimeSessionTerminalMock).not.toHaveBeenCalled()
@@ -135,12 +135,11 @@ describe('createNewTerminalTab', () => {
       setActiveTabType
     })
 
-    await expect(createNewTerminalTab('wt-1', 'pwsh')).resolves.toBe('web-terminal-created')
+    await expect(createNewTerminalTab('wt-1')).resolves.toBe('web-terminal-created')
 
     expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'web-runtime',
-      shell: 'pwsh',
       activate: true
     })
     expect(createTab).not.toHaveBeenCalled()
@@ -159,12 +158,11 @@ describe('createNewTerminalTab', () => {
       setActiveTabType
     })
 
-    createNewTerminalTab('wt-1', 'pwsh')
+    createNewTerminalTab('wt-1')
 
     expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'owner-runtime',
-      shell: 'pwsh',
       activate: true
     })
     expect(createTab).not.toHaveBeenCalled()
@@ -188,7 +186,7 @@ describe('createNewTerminalTab', () => {
         setTabBarOrder
       })
 
-    createNewTerminalTab('wt-1', undefined, { startupCwd: '/repo/packages/app' })
+    createNewTerminalTab('wt-1', { startupCwd: '/repo/packages/app' })
 
     expect(createTab).toHaveBeenCalledWith('wt-1', undefined, undefined, {
       id: 'tab-1',
@@ -206,12 +204,11 @@ describe('createNewTerminalTab', () => {
       setActiveTabType: vi.fn()
     })
 
-    createNewTerminalTab('wt-1', undefined, { startupCwd: '/repo/packages/app' })
+    createNewTerminalTab('wt-1', { startupCwd: '/repo/packages/app' })
 
     expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'web-runtime',
-      shell: undefined,
       cwd: '/repo/packages/app',
       activate: true
     })

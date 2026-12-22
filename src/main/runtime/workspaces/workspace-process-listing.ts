@@ -410,8 +410,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       resolveClaudeAuthPolicy: () =>
         claudeStructuredAuthPolicyForSettings(this.requireStore().getSettings()),
       resolveAgentFullAccess: (agent) =>
-        isTuiAgent(agent) &&
-        preModeChatGetsFullAccess(agent, this.requireStore().getSettings(), process.platform),
+        isTuiAgent(agent) && preModeChatGetsFullAccess(agent, this.requireStore().getSettings()),
       resolveAgentLaunchEnv: (agent) => {
         const settings = this.requireStore().getSettings()
         return isTuiAgent(agent)

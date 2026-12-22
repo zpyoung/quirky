@@ -1,10 +1,9 @@
 import { worktreePreparationGit } from './git/worktree-create-git-executor'
 import { mkdir } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import type { ProjectRuntimeResolutionStore } from './local-project-runtime-resolution'
 import type { Repo } from '../shared/repo-types'
 import { isFolderRepo } from '../shared/repo-kind'
-import { isWindowsAbsolutePathLike } from '../shared/cross-platform-path'
 import type {
   PreparedCheckoutMissReason,
   PreparedCheckoutOrigin,
@@ -31,16 +30,11 @@ import {
   discardPreparedWorktree,
   finalizePreparedWorktree
 } from './git/worktree-create-preparation'
-import {
-  getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
-} from './project-runtime-git-options'
 import { computeWorkspaceRootAsync, getWorktreePathSettings } from './ipc/worktree-logic'
 import {
   recordPreparationConsume,
   resetPreparationConsumeHistoryForTests
 } from './worktree-create-preparation-burst'
-import { toHostFilesystemPath } from './host-tree-removal'
 import type { WorktreeCreateTimingRecorder } from './worktree-create-timing'
 
 export {
@@ -122,22 +116,18 @@ async function prepareWorktreeCreateInBackground(
   if (getRepoRoutingConnectionId(repo) || isFolderRepo(repo)) {
     return
   }
-  const options = getLocalProjectWorktreeGitOptions(store, repo)
-  // Resolving a WSL repo's root spawns `wsl.exe`, and this runs while the create composer is open,
+  // Resolving the root can touch a slow mount, and this runs while the create composer is open,
   // so it must not block the main thread. Key lookup and insert stay in one sync run after the await.
-  // The mirror distro must be threaded exactly as createLocalWorktree threads it, or the two sides
-  // key on different roots and every prepared checkout is discarded.
   const workspaceRoot = await computeWorkspaceRootAsync(
     repo.path,
-    getWorktreePathSettings(repo, store.getSettings(), getWorktreeMirrorDistro(store, repo))
+    getWorktreePathSettings(repo, store.getSettings())
   )
-  const canonicalBase = await canonicalBaseRef(repo.path, baseBranch, options)
+  const canonicalBase = await canonicalBaseRef(repo.path, baseBranch)
   return startPreparation({
     repoPath: repo.path,
     workspaceRoot,
     baseBranch,
     canonicalBase,
-    options,
     beforeMaterialization
   })
 }
@@ -216,8 +206,7 @@ function deferRearmPreparation(
           repoPath: entry.repoPath,
           workspaceRoot: entry.workspaceRoot,
           baseBranch,
-          canonicalBase,
-          options: entry.options
+          canonicalBase
         },
         kind: 'automatic'
       })
@@ -266,10 +255,8 @@ async function attemptPreparedWorktreeCreate(
       args,
       'prepared_checkout_finalize',
       async () => {
-        const parentDir = isWindowsAbsolutePathLike(args.worktreePath)
-          ? win32.dirname(args.worktreePath)
-          : posix.dirname(args.worktreePath)
-        await mkdir(toHostFilesystemPath(parentDir), { recursive: true })
+        const parentDir = posix.dirname(args.worktreePath)
+        await mkdir(parentDir, { recursive: true })
         return finalizePreparedWorktree(
           args.repoPath,
           entry.preparedPath,

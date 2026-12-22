@@ -16,7 +16,7 @@ import {
 } from './worktree-include-copy-budget'
 import { createWorktreeCopiedPaths, createWorktreeLinkedPaths } from './worktree-symlinks'
 
-const posixIt = process.platform === 'win32' ? it.skip : it
+const posixIt = it
 
 // A byte budget small enough to trip on a fixture that stays trivial on disk —
 // the bound must be injectable or testing it would mean writing gigabytes.

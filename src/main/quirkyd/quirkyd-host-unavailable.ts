@@ -28,8 +28,6 @@ export class QuirkydStdioBridgeUnavailableError extends Error {
 }
 
 export const QUIRKYD_TUNNEL_UNAVAILABLE_REASON = 'ssh_tunnel_unavailable'
-export const QUIRKYD_WINDOWS_LAUNCH_REFUSED_CODE = 'quirkyd_windows_launch_refused'
-export const QUIRKYD_WINDOWS_COMMAND_LINE_UNSAFE_CODE = 'quirkyd_windows_command_line_unsafe'
 
 export type QuirkydHostUnavailableReason =
   | 'unsupported_host'
@@ -44,37 +42,23 @@ export type QuirkydHostUnavailableReason =
 const UNAVAILABLE_BY_ERROR_NAME: Record<string, QuirkydHostUnavailableReason> = {
   QuirkydHostUnsupportedError: 'unsupported_host',
   QuirkydArtifactsUnavailableError: 'artifacts_unavailable',
-  QuirkydRemoteLaunchUnsupportedError: 'unsupported_host',
   UnidentifiedHostLibcError: 'libc_unidentified',
   RemoteNodeRuntimeSelfTestError: 'runtime_self_test',
   RemoteNodeRuntimeNoexecError: 'runtime_noexec',
   RemoteNodeRuntimeSecurityModifiedError: 'security_software',
-  QuirkydStdioBridgeUnavailableError: QUIRKYD_TUNNEL_UNAVAILABLE_REASON,
-  QuirkydWindowsLaunchRefusedError: 'unsupported_host',
-  QuirkydWindowsCommandLineError: 'unsupported_host'
+  QuirkydStdioBridgeUnavailableError: QUIRKYD_TUNNEL_UNAVAILABLE_REASON
 }
 
-// Why only these deferrals: the candidate's native preflight (libc floor, missing libraries), its
-// PTY self-test and a Windows launch refusal fail the same way on every retry; races don't.
+// Why only these deferrals: the candidate's native preflight (libc floor, missing libraries) and
+// its PTY self-test fail the same way on every retry; races don't.
 const UNAVAILABLE_BY_DEFERRAL_CODE: Record<string, QuirkydHostUnavailableReason> = {
   quirkyd_candidate_preflight_failed: 'native_preflight',
-  quirkyd_activation_pty_self_test_failed: 'native_preflight',
-  [QUIRKYD_WINDOWS_LAUNCH_REFUSED_CODE]: 'unsupported_host',
-  [QUIRKYD_WINDOWS_COMMAND_LINE_UNSAFE_CODE]: 'unsupported_host'
+  quirkyd_activation_pty_self_test_failed: 'native_preflight'
 }
 
 /** Host settings the user can change, so a later connect checks again instead of remembering it. */
 export function isQuirkydHostUnavailableFixableOnHost(reason: string): boolean {
   return reason === 'runtime_noexec'
-}
-
-/** The deferral code for a candidate launch failure, keeping the permanent Windows refusals. */
-export function quirkydCandidateLaunchFailureCode(error: unknown): string {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === QUIRKYD_WINDOWS_LAUNCH_REFUSED_CODE ||
-    code === QUIRKYD_WINDOWS_COMMAND_LINE_UNSAFE_CODE
-    ? code
-    : 'quirkyd_candidate_launch_failed'
 }
 
 export function classifyQuirkydHostUnavailable(

@@ -8,7 +8,7 @@ const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 export type AtomicSnapshotWriterOptions = {
   /** Creation mode for the published file, e.g. 0o600 for state other users must not read. */
   fileMode?: number
-  /** Mode for the parent directory, re-applied best-effort off Windows on every write. */
+  /** Mode for the parent directory, re-applied best-effort on every write. */
   directoryMode?: number
   /** Skip the write when the serialized bytes equal the last committed snapshot. */
   skipUnchanged?: boolean
@@ -127,7 +127,7 @@ export class AtomicSnapshotWriter {
 
   private prepareDirectorySync(dir: string): void {
     mkdirSync(dir, { recursive: true, mode: this.options.directoryMode })
-    if (this.options.directoryMode !== undefined && process.platform !== 'win32') {
+    if (this.options.directoryMode !== undefined) {
       try {
         chmodSync(dir, this.options.directoryMode)
       } catch {
@@ -141,7 +141,7 @@ export class AtomicSnapshotWriter {
       recursive: true,
       mode: this.options.directoryMode
     }).catch(() => {})
-    if (this.options.directoryMode !== undefined && process.platform !== 'win32') {
+    if (this.options.directoryMode !== undefined) {
       await chmod(dir, this.options.directoryMode).catch(() => {})
     }
   }

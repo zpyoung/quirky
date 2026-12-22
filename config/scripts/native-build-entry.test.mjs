@@ -10,8 +10,7 @@ const {
   isSharedPackageDir,
   isSourceBuildDir,
   loadedNativeBuildDir,
-  nativeBuildEntryName,
-  nodePtyNativeModuleName
+  nativeBuildEntryName
 } = require('./native-build-entry.cjs')
 const { adoptPackagedNativeBuildEntries } = require('../packaged-native-build-entries.cjs')
 
@@ -74,8 +73,7 @@ describe('nativeBuildEntryName', () => {
     const evaluate = new Function('process', `return ${firstDir}`)
     for (const [platform, arch] of [
       ['darwin', 'arm64'],
-      ['linux', 'x64'],
-      ['win32', 'arm64']
+      ['linux', 'x64']
     ]) {
       expect(evaluate({ platform, arch })).toBe(
         `build/${nativeBuildEntryName('node-pty', { platform, arch })}`
@@ -131,17 +129,9 @@ describe('loadedNativeBuildDir', () => {
 describe('isSourceBuildDir', () => {
   it('accepts build/Release and a published entry, never a prebuild', () => {
     expect(isSourceBuildDir('../build/Release/')).toBe(true)
-    expect(isSourceBuildDir('..\\build\\quirky-napi-win32-x64\\')).toBe(true)
+    expect(isSourceBuildDir('../build/quirky-napi-linux-x64/')).toBe(true)
     expect(isSourceBuildDir('../prebuilds/darwin-arm64/')).toBe(false)
     expect(isSourceBuildDir(undefined)).toBe(false)
-  })
-})
-
-describe('nodePtyNativeModuleName', () => {
-  it('follows node-pty: ConPTY from Windows build 18309', () => {
-    expect(nodePtyNativeModuleName('darwin', '25.3.0')).toBe('pty')
-    expect(nodePtyNativeModuleName('win32', '10.0.26100')).toBe('conpty')
-    expect(nodePtyNativeModuleName('win32', '10.0.17763')).toBe('pty')
   })
 })
 

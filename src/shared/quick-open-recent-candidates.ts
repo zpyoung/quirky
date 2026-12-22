@@ -1,4 +1,3 @@
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
 import { isClipboardTextByteLengthOverLimit } from './clipboard-text'
 
 export const QUICK_OPEN_RECENT_CANDIDATE_LIMIT = 100
@@ -13,13 +12,7 @@ export function quickOpenRecentCandidateSet(paths: readonly string[]): ReadonlyS
     if (isClipboardTextByteLengthOverLimit(path, MAX_CANDIDATE_BYTES)) {
       throw new Error('Quick Open recent candidate path is too large.')
     }
-    if (
-      !path ||
-      path.includes('\0') ||
-      path.startsWith('/') ||
-      isWindowsAbsolutePathLike(path) ||
-      path.split('/').includes('..')
-    ) {
+    if (!path || path.includes('\0') || path.startsWith('/') || path.split('/').includes('..')) {
       continue
     }
     candidates.add(path)

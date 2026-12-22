@@ -24,7 +24,7 @@ it('honors inherited ignores, opt-in links, cycles, and retargets in real proces
   await writeFile(join(root, 'ignored.txt'), 'ignored')
   await writeFile(join(root, 'apps', 'api', '.env'), 'api')
   await writeFile(join(external, 'linked.md'), 'external')
-  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  const linkType = 'dir'
   await symlink(external, join(root, 'linked'), linkType)
   await symlink(root, join(root, 'cycle'), linkType)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing authorization only reads these store methods.

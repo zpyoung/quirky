@@ -15,7 +15,7 @@ import {
   getWorkspaceFileRevealOwner,
   revealInFileManager
 } from '@/lib/reveal-in-file-manager'
-import { isRevealOrEditorOpenBlocked } from '@/lib/local-path-open-guard'
+import { isLocalPathOpenBlocked } from '@/lib/local-path-open-guard'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { OpenInContextSubmenu } from '@/components/right-sidebar/open-in-context-submenu'
 
@@ -55,7 +55,7 @@ export function SourceControlEntryContextMenu({
   const revealOwner = useAppStore((s) =>
     getWorkspaceFileRevealOwner(s, currentWorktreeId, { connectionId, runtimeEnvironmentId })
   )
-  const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
+  const revealBlocked = isLocalPathOpenBlocked(revealOwner)
 
   const handleCopyPath = useCallback(() => {
     if (!absolutePath) {

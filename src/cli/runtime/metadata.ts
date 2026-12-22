@@ -89,16 +89,6 @@ export function getPlatformUserDataPath(
   if (platform === 'darwin') {
     return join(homeDir, 'Library', 'Application Support', 'quirky')
   }
-  if (platform === 'win32') {
-    const appData = process.env.APPDATA
-    if (!appData) {
-      throw new RuntimeClientError(
-        'runtime_unavailable',
-        'APPDATA is not set, so the Quirky runtime metadata path cannot be resolved.'
-      )
-    }
-    return join(appData, 'quirky')
-  }
   // Why: the CLI must find the same metadata file Electron writes in packaged
   // runs, so this mirrors Electron's default userData base instead of inventing
   // a CLI-specific config path.

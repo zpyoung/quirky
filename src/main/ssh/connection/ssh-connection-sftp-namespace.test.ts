@@ -1,6 +1,6 @@
 // Why: namespace resolution has to happen on the very session that transfers, and
 // only for the two relay-install writes — a leak into other transfers or into the
-// system-SSH/Windows branches would silently retarget unrelated file operations.
+// system-SSH branches would silently retarget unrelated file operations.
 
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -187,7 +187,6 @@ function connectedTo(
 
 describe('SshConnection SFTP namespace resolution', () => {
   const linux = getRemoteHostPlatform('linux-x64')
-  const windows = getRemoteHostPlatform('win32-x64')
   let localDir: string
 
   beforeEach(() => {
@@ -239,19 +238,6 @@ describe('SshConnection SFTP namespace resolution', () => {
     expect(sftp.realpathCalls).toEqual([])
     expect(sftp.lstatCalls).toEqual([])
     expect(sftp.writtenPaths).toEqual([`${SHELL_RELAY_DIR}/.version`])
-  })
-
-  it('ignores a mapping on a Windows host', async () => {
-    const sftp = createFakeSftp()
-    const conn = connectedTo([sftp])
-
-    await conn.writeFile('C:\\Users\\alice\\relay\\.version', 'v', {
-      hostPlatform: windows,
-      sftpNamespace: fileNamespace('.version')
-    })
-
-    expect(sftp.realpathCalls).toEqual([])
-    expect(sftp.writtenPaths).toEqual(['C:\\Users\\alice\\relay\\.version'])
   })
 
   it('never resolves on the system-SSH transport', async () => {

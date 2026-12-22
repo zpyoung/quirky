@@ -54,17 +54,9 @@ const LAYOUT_OWNER_BUILD = existsSync(
 writeFileSync(
   fixturePath,
   [
-    "import { execFileSync } from 'node:child_process'",
     "import { appendFileSync } from 'node:fs'",
     'const sink = process.argv[2]',
     'const grid = () => {',
-    "  if (process.platform !== 'win32') return `${process.stdout.columns ?? 0}x${process.stdout.rows ?? 0}`",
-    '  try {',
-    "    const mode = execFileSync('mode.com', ['con'], { encoding: 'utf8', timeout: 1000 })",
-    '    const columns = mode.match(/Columns:\\s*(\\d+)/i)?.[1]',
-    '    const rows = mode.match(/Lines:\\s*(\\d+)/i)?.[1]',
-    '    if (columns && rows) return `${columns}x${rows}`',
-    '  } catch {}',
     '  return `${process.stdout.columns ?? 0}x${process.stdout.rows ?? 0}`',
     '}',
     'const record = (line) => appendFileSync(sink, `${line}\\n`)',

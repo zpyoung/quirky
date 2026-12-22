@@ -243,7 +243,7 @@ describe('collectNativeBinaries', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('verifyLinuxGlibcFloor', () => {
+describe.skipIf(false)('verifyLinuxGlibcFloor', () => {
   // A stub objdump keyed on the inspected file's basename. Handles `-p` (Dynamic
   // Section DT_NEEDED + Version References) and `-T` (undefined symbols).
   // `*fail*` exits non-zero (fail-closed branch); `*noutil*` omits libutil.so.1

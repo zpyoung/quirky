@@ -3,7 +3,6 @@ import {
   terminalOutputSchedulerDebugEnabled as debugEnabled,
   terminalOutputSchedulerDebugState as debugState
 } from './pane-terminal-output-scheduler-debug'
-import { clearForegroundRelease, isEntryDrainable } from './pane-terminal-foreground-queue-state'
 import { hasHighPriorityBacklog, hasQueuedChunks } from './pane-terminal-output-queue-backlog'
 import {
   BACKGROUND_DRAIN_INTERVAL_MS,
@@ -22,23 +21,11 @@ import {
 
 import { writeQueuedChunk } from './pane-terminal-output-pipeline'
 
-function hasDrainableBacklog(): boolean {
-  for (const entry of queuedByTerminal.values()) {
-    if (isEntryDrainable(entry)) {
-      return true
-    }
-  }
-  return false
-}
-
 // Why no per-write scroll enforcement: xterm's BufferService.isUserScrolling owns live follow/pin; app-side enforcement is limited to structural ops xterm can't identify, like replay.
 
-function takeNextDrainableEntry(): QueueEntry | null {
+function takeNextEntry(): QueueEntry | null {
   let largeBacklogEntry: QueueEntry | null = null
   for (const entry of queuedByTerminal.values()) {
-    if (!isEntryDrainable(entry)) {
-      continue
-    }
     // Why: active/foreground output should be chosen first, not left in insertion order behind older background terminals.
     if (entry.highPriority) {
       queuedByTerminal.delete(entry.terminal)
@@ -53,9 +40,6 @@ function takeNextDrainableEntry(): QueueEntry | null {
     return largeBacklogEntry
   }
   for (const entry of queuedByTerminal.values()) {
-    if (!isEntryDrainable(entry)) {
-      continue
-    }
     queuedByTerminal.delete(entry.terminal)
     return entry
   }
@@ -79,7 +63,7 @@ export function drainQueuedOutputImpl(): void {
   const maxWrites = highPriority ? HIGH_PRIORITY_MAX_WRITES_PER_DRAIN : MAX_WRITES_PER_DRAIN
 
   while (queuedByTerminal.size > 0 && writes < maxWrites) {
-    const entry = takeNextDrainableEntry()
+    const entry = takeNextEntry()
     if (!entry) {
       break
     }
@@ -99,9 +83,8 @@ export function drainQueuedOutputImpl(): void {
       queuedByTerminal.set(entry.terminal, entry)
     } else {
       entry.highPriority = false
-      clearForegroundRelease(entry)
     }
-    // Why: xterm parsing and DOM work share the renderer thread with input; keep draining cooperative so WSL/agent output can't pin the UI.
+    // Why: xterm parsing and DOM work share the renderer thread with input; keep draining cooperative so agent output can't pin the UI.
     if (writes > 0 && getDrainNow() - startedAt >= DRAIN_TIME_BUDGET_MS) {
       break
     }
@@ -112,7 +95,7 @@ export function drainQueuedOutputImpl(): void {
     debugState.drainHighPriority.push(highPriority)
   }
   recordQueueDebugPressure()
-  if (queuedByTerminal.size > 0 && hasDrainableBacklog()) {
+  if (queuedByTerminal.size > 0) {
     // Why 0 on the channel path: a posted message already yields (input/paint serviced between macrotasks), so the 4ms interval only deepened the queue; timer path keeps it for fake-timer tests.
     scheduleDrain(
       hasHighPriorityBacklog()

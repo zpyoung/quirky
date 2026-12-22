@@ -596,7 +596,7 @@ describe('quirky cli worktree awareness', () => {
   // Why: STA-4792 defect 2. `--host runtime:<id>` used to leave the client local, so a Windows
   // destination fell into resolve(cwd, ...) and became a literal directory next to the caller.
   // Routing makes the client remote, which is what sends the path through untouched.
-  it('sends a windows destination to the routed host instead of joining it to the local cwd', async () => {
+  it('sends a remote destination to the routed host instead of joining it to the local cwd', async () => {
     pairRuntimeEnvironment(listEnvironmentsMock, 'awin')
     queueFixtures(
       callMock,
@@ -616,7 +616,7 @@ describe('quirky cli worktree awareness', () => {
             projectId: 'github:stablyai/orca',
             hostId: 'local',
             repoId: 'repo-awin',
-            path: 'C:\\quirky-probe\\quirky',
+            path: '/srv/quirky-probe/quirky',
             displayName: 'Quirky',
             setupState: 'ready',
             setupMethod: 'cloned',
@@ -625,7 +625,7 @@ describe('quirky cli worktree awareness', () => {
           },
           repo: {
             id: 'repo-awin',
-            path: 'C:\\quirky-probe\\quirky',
+            path: '/srv/quirky-probe/quirky',
             displayName: 'Quirky',
             badgeColor: '#7c3aed',
             addedAt: 1
@@ -646,7 +646,7 @@ describe('quirky cli worktree awareness', () => {
         '--url',
         'https://github.com/stablyai/orca.git',
         '--destination',
-        'C:\\quirky-probe',
+        '/srv/quirky-probe',
         '--json'
       ],
       '/Users/nwparker/quirky/workspaces/quirky/IME-koko'
@@ -655,7 +655,7 @@ describe('quirky cli worktree awareness', () => {
     expect(runtimeClientConstructorMock).toHaveBeenCalledWith(null, 'awin')
     expect(callMock).toHaveBeenCalledWith(
       'projectHostSetup.clone',
-      expect.objectContaining({ destination: 'C:\\quirky-probe' })
+      expect.objectContaining({ destination: '/srv/quirky-probe' })
     )
   })
 

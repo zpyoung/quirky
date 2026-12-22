@@ -1,6 +1,5 @@
 // One home for shell-argument quoting. Each spelling below is a separate contract: callers embed,
 // compare or parse back these exact bytes, so variants stay separate functions, never flags.
-// PowerShell quoting lives in powershell-native-argument.ts; CommandLineToArgvW in @quirky/process-host.
 
 /** POSIX sh single-quoting: each `'` closes the quote, is escaped, and reopens it (`'\''`). */
 export function quotePosixShell(value: string): string {
@@ -23,9 +22,4 @@ export function quotePosixShellUnlessPlainNoAt(value: string): string {
  */
 export function quotePosixShellDoubleQuotedApostrophe(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`
-}
-
-/** cmd.exe double-quoting with `"` doubled. Leaves `%`, `^` and `!` as they are. */
-export function quoteCmdDoubleQuoted(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`
 }

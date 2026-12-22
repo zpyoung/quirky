@@ -7,17 +7,12 @@ vi.mock('electron', () => ({
   }
 }))
 
-import {
-  clearCrashBreadcrumbsForTest,
-  getCrashBreadcrumbSnapshot,
-  recordCrashBreadcrumb
-} from './crash-breadcrumb-store'
+import { clearCrashBreadcrumbsForTest, getCrashBreadcrumbSnapshot } from './crash-breadcrumb-store'
 import { ProcessGoneDedupe } from './process-gone-dedupe'
 import { recordProcessGoneCrash, type ProcessGoneCrashEvent } from './process-gone-recorder'
 import { resetProcessGoneSiblingCorrelationForTest } from './process-gone-sibling-correlation'
 import {
   findSelfInitiatedTreeKills,
-  recordRefusedOwnChromiumTreeKill,
   recordSelfInitiatedTreeKill,
   resetSelfInitiatedTreeKillLogForTest,
   selfInitiatedTreeKillDetails
@@ -26,10 +21,10 @@ import {
   admitProcessTreeKill,
   setProcessTreeKillGate
 } from '@quirky/process-host/process-tree-kill-gate'
-import { installMainProcessTreeKillGate } from '../own-chromium-tree-kill-guard'
+import { installMainProcessTreeKillRecording } from '../process-tree-kill-recording'
 import { _resetTracerForTests, setActiveSink } from '../observability/tracer'
 
-/** The field shape: renderer, `reason=killed exitCode=1`, win32 (#G2). */
+/** The field shape: renderer, `reason=killed exitCode=1` (#G2). */
 function killedRendererEvent(): ProcessGoneCrashEvent {
   return {
     source: 'renderer',
@@ -83,11 +78,11 @@ afterEach(() => {
 
 describe('self-initiated tree kill breadcrumb', () => {
   it('separates an Quirky-issued tree kill from an external kill of the same shape', async () => {
-    // Arm A — Quirky issues the kill through its own taskkill choke point.
+    // Arm A — Quirky issues the kill through its own process-group choke point.
     recordSelfInitiatedTreeKill({
       pid: 4242,
       site: 'pty-descendant-sweep',
-      scope: 'win-taskkill-tree'
+      scope: 'posix-process-group'
     })
     const selfKilled = await recordKilledRenderer()
 
@@ -98,20 +93,20 @@ describe('self-initiated tree kill breadcrumb', () => {
     const externallyKilled = await recordKilledRenderer()
 
     expect(selfKilled.selfInitiatedKills).toMatch(
-      /^win-taskkill-tree\/pty-descendant-sweep\/pid4242 [+-]\d+ms$/
+      /^posix-process-group\/pty-descendant-sweep\/pid4242 [+-]\d+ms$/
     )
-    expect(selfKilled.selfInitiatedTreeKillCount).toBe(1)
+    expect(selfKilled.selfInitiatedGroupKillCount).toBe(1)
     expect(externallyKilled.selfInitiatedKills).toBeUndefined()
-    expect(externallyKilled.selfInitiatedTreeKillCount).toBeUndefined()
+    expect(externallyKilled.selfInitiatedGroupKillCount).toBeUndefined()
     // Every other recorded field is identical — that is why the breadcrumb exists.
     expect({
       ...selfKilled,
       selfInitiatedKills: null,
-      selfInitiatedTreeKillCount: null
+      selfInitiatedGroupKillCount: null
     }).toEqual({
       ...externallyKilled,
       selfInitiatedKills: null,
-      selfInitiatedTreeKillCount: null
+      selfInitiatedGroupKillCount: null
     })
   })
 
@@ -119,7 +114,7 @@ describe('self-initiated tree kill breadcrumb', () => {
     recordSelfInitiatedTreeKill({
       pid: 777,
       site: 'codex-app-server-teardown',
-      scope: 'win-taskkill-tree'
+      scope: 'posix-process-group'
     })
 
     expect(getCrashBreadcrumbSnapshot()).toEqual([
@@ -128,7 +123,7 @@ describe('self-initiated tree kill breadcrumb', () => {
         data: expect.objectContaining({
           pid: 777,
           site: 'codex-app-server-teardown',
-          scope: 'win-taskkill-tree'
+          scope: 'posix-process-group'
         })
       })
     ])
@@ -139,7 +134,7 @@ describe('self-initiated tree kill breadcrumb', () => {
     recordSelfInitiatedTreeKill({
       pid: 1,
       site: 'a',
-      scope: 'win-taskkill-tree',
+      scope: 'posix-process-group',
       at: goneAt - 6_000
     })
     recordSelfInitiatedTreeKill({
@@ -148,7 +143,12 @@ describe('self-initiated tree kill breadcrumb', () => {
       scope: 'posix-process-group',
       at: goneAt - 90
     })
-    recordSelfInitiatedTreeKill({ pid: 3, site: 'c', scope: 'win-pty-job', at: goneAt + 500 })
+    recordSelfInitiatedTreeKill({
+      pid: 3,
+      site: 'c',
+      scope: 'posix-process-group',
+      at: goneAt + 500
+    })
 
     const nearby = findSelfInitiatedTreeKills(goneAt)
 
@@ -164,7 +164,7 @@ describe('self-initiated tree kill breadcrumb', () => {
       recordSelfInitiatedTreeKill({
         pid: index + 1,
         site: 'sweep',
-        scope: 'win-taskkill-tree',
+        scope: 'posix-process-group',
         at: goneAt - 10
       })
     }
@@ -172,159 +172,8 @@ describe('self-initiated tree kill breadcrumb', () => {
     expect(findSelfInitiatedTreeKills(goneAt)).toHaveLength(32)
   })
 
-  it('never lets routine teardown kills evict the refusal crumb from the ring', () => {
-    // The reproduction from review: 12 terminal closes x 3 process groups.
-    for (let close = 0; close < 12; close += 1) {
-      for (let group = 0; group < 3; group += 1) {
-        recordSelfInitiatedTreeKill({
-          pid: 5_000 + close * 3 + group,
-          site: 'posix-pty-process-group-sweep',
-          scope: 'posix-process-group'
-        })
-      }
-    }
-    recordRefusedOwnChromiumTreeKill({
-      pid: 4242,
-      site: 'pty-descendant-sweep',
-      scope: 'win-taskkill-tree'
-    })
-    recordCrashBreadcrumb('gpu_process_crashed')
-
-    const names = getCrashBreadcrumbSnapshot().map((breadcrumb) => breadcrumb.name)
-
-    expect(names).toContain('self_tree_kill_refused_own_chromium')
-    expect(names).toContain('gpu_process_crashed')
-    expect(names.filter((name) => name === 'self_tree_kill')).toHaveLength(1)
-  })
-
-  it('keeps a pty-scoped sweep out of the count that means "we held the knife"', () => {
-    const goneAt = 3_000_000
-    recordSelfInitiatedTreeKill({
-      pid: 1000,
-      site: 'posix-pty-process-group-sweep',
-      scope: 'posix-process-group',
-      at: goneAt - 1
-    })
-    recordSelfInitiatedTreeKill({
-      pid: 1001,
-      site: 'posix-pty-process-group-sweep',
-      scope: 'posix-process-group',
-      at: goneAt - 2
-    })
-
-    const details = selfInitiatedTreeKillDetails(goneAt)
-
-    // A killpg on a PTY's own groups cannot reach a renderer, so it must not
-    // read as a self-inflicted renderer kill.
-    expect(details.selfInitiatedTreeKillCount).toBeUndefined()
-    expect(details.selfInitiatedGroupKillCount).toBe(2)
-    expect(details.selfInitiatedKills).toContain('posix-process-group/')
-  })
-
-  it('lists a pid-addressed tree kill ahead of teardown noise so truncation keeps it', () => {
-    const goneAt = 4_000_000
-    for (let index = 0; index < 12; index += 1) {
-      recordSelfInitiatedTreeKill({
-        pid: 2000 + index,
-        site: 'posix-pty-process-group-sweep',
-        scope: 'posix-process-group',
-        at: goneAt - 1
-      })
-    }
-    recordSelfInitiatedTreeKill({
-      pid: 9999,
-      site: 'pty-descendant-sweep',
-      scope: 'win-taskkill-tree',
-      at: goneAt - 200
-    })
-
-    const details = selfInitiatedTreeKillDetails(goneAt)
-
-    expect(details.selfInitiatedTreeKillCount).toBe(1)
-    expect(String(details.selfInitiatedKills)).toMatch(
-      /^win-taskkill-tree\/pty-descendant-sweep\/pid9999 -200ms/
-    )
-    expect(String(details.selfInitiatedKills)).toContain('more)')
-  })
-
-  it('keeps the pid-addressed kill when a window-close burst overruns the ring', () => {
-    // Review probe: one taskkill, then 32 routine Job Object teardowns. Under
-    // plain FIFO the discriminating entry is evicted and the persisted detail
-    // becomes byte-identical to the external-kill arm.
-    const goneAt = 5_000_000
-    recordSelfInitiatedTreeKill({
-      pid: 4242,
-      site: 'pty-descendant-sweep',
-      scope: 'win-taskkill-tree',
-      at: goneAt - 4_000
-    })
-    for (let index = 0; index < 32; index += 1) {
-      recordSelfInitiatedTreeKill({
-        pid: 6000 + index,
-        site: 'windows-pty-job-teardown',
-        scope: 'win-pty-job',
-        at: goneAt - 100
-      })
-    }
-
-    const details = selfInitiatedTreeKillDetails(goneAt)
-
-    expect(details.selfInitiatedTreeKillCount).toBe(1)
-    expect(details.selfInitiatedGroupKillCount).toBe(31)
-    expect(String(details.selfInitiatedKills)).toMatch(
-      /^win-taskkill-tree\/pty-descendant-sweep\/pid4242 -4000ms/
-    )
-  })
-
-  it('keeps the newest teardown when a session has saturated the ring with pid kills', () => {
-    // Review probe, the mirror of the case above: 32 session-old taskkills (six
-    // routine families feed them) then the Job Object teardown 50ms before the
-    // death. A scope-preference eviction with no floor splices the entry it just
-    // pushed, and `{}` is byte-identical to the external-kill arm.
-    const goneAt = 5_000_000
-    for (let index = 0; index < 32; index += 1) {
-      recordSelfInitiatedTreeKill({
-        pid: 6000 + index,
-        site: 'pty-descendant-sweep',
-        scope: 'win-taskkill-tree',
-        at: goneAt - 600_000 + index * 1_000
-      })
-    }
-    recordSelfInitiatedTreeKill({
-      pid: 7777,
-      site: 'windows-pty-job-teardown',
-      scope: 'win-pty-job',
-      at: goneAt - 50
-    })
-
-    const details = selfInitiatedTreeKillDetails(goneAt)
-
-    expect(details.selfInitiatedGroupKillCount).toBe(1)
-    expect(String(details.selfInitiatedKills)).toContain(
-      'win-pty-job/windows-pty-job-teardown/pid7777 -50ms'
-    )
-  })
-
-  it('evicts the oldest pid kill, not the newest, once every candidate is pid-addressed', () => {
-    const goneAt = 5_000_000
-    for (let index = 0; index < 33; index += 1) {
-      recordSelfInitiatedTreeKill({
-        pid: 6000 + index,
-        site: 'git-command-tree-kill',
-        scope: 'win-taskkill-tree',
-        at: goneAt - 1_000
-      })
-    }
-
-    const pids = findSelfInitiatedTreeKills(goneAt).map((kill) => kill.pid)
-
-    expect(pids).toHaveLength(32)
-    expect(pids).toContain(6032)
-    expect(pids).not.toContain(6000)
-  })
-
   it('records a kill issued through the shared runProcess choke point', () => {
-    installMainProcessTreeKillGate()
+    installMainProcessTreeKillRecording()
 
     expect(
       admitProcessTreeKill({ pid: 3131, site: 'run-process-tree', scope: 'posix-process-group' })

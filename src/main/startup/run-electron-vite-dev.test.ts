@@ -189,51 +189,48 @@ describe('run-electron-vite-dev', () => {
     processesToCleanUp.clear()
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'kills the descendant process tree on SIGINT',
-    async () => {
-      const tempDir = mkdtempSync(join(tmpdir(), 'quirky-dev-wrapper-'))
-      const pidFile = join(tempDir, 'grandchild.pid')
-      const wrapperPath = resolve('config/scripts/run-electron-vite-dev.mjs')
-      const fakeCliPath = resolve('src/main/startup/__fixtures__/fake-electron-vite-dev-cli.mjs')
+  it.skipIf(false)('kills the descendant process tree on SIGINT', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'quirky-dev-wrapper-'))
+    const pidFile = join(tempDir, 'grandchild.pid')
+    const wrapperPath = resolve('config/scripts/run-electron-vite-dev.mjs')
+    const fakeCliPath = resolve('src/main/startup/__fixtures__/fake-electron-vite-dev-cli.mjs')
 
-      const wrapper = spawn(process.execPath, [wrapperPath], {
-        cwd: resolve('.'),
-        env: devWrapperTestEnv({
-          QUIRKY_ELECTRON_VITE_CLI: fakeCliPath,
-          QUIRKY_SKIP_DEV_CLI_PREPARE: '1',
-          QUIRKY_SKIP_DEV_ELECTRON_APP_PREPARE: '1',
-          QUIRKY_SKIP_DEV_WEB_PREPARE: '1',
-          QUIRKY_DEV_WRAPPER_TEST_PID_FILE: pidFile
-        }),
-        stdio: 'ignore'
-      })
+    const wrapper = spawn(process.execPath, [wrapperPath], {
+      cwd: resolve('.'),
+      env: devWrapperTestEnv({
+        QUIRKY_ELECTRON_VITE_CLI: fakeCliPath,
+        QUIRKY_SKIP_DEV_CLI_PREPARE: '1',
+        QUIRKY_SKIP_DEV_ELECTRON_APP_PREPARE: '1',
+        QUIRKY_SKIP_DEV_WEB_PREPARE: '1',
+        QUIRKY_DEV_WRAPPER_TEST_PID_FILE: pidFile
+      }),
+      stdio: 'ignore'
+    })
 
-      expect(wrapper.pid).toBeTypeOf('number')
-      processesToCleanUp.add(wrapper.pid!)
+    expect(wrapper.pid).toBeTypeOf('number')
+    processesToCleanUp.add(wrapper.pid!)
 
-      await waitFor(() => {
-        try {
-          return readFileSync(pidFile, 'utf8').trim().length > 0
-        } catch {
-          return false
-        }
-      })
+    await waitFor(() => {
+      try {
+        return readFileSync(pidFile, 'utf8').trim().length > 0
+      } catch {
+        return false
+      }
+    })
 
-      const [fakeCliPid, grandchildPid] = trackPidFile(pidFile)
-      expect(Number.isFinite(fakeCliPid)).toBe(true)
-      expect(Number.isFinite(grandchildPid)).toBe(true)
-      expect(processExists(fakeCliPid)).toBe(true)
-      expect(processExists(grandchildPid)).toBe(true)
+    const [fakeCliPid, grandchildPid] = trackPidFile(pidFile)
+    expect(Number.isFinite(fakeCliPid)).toBe(true)
+    expect(Number.isFinite(grandchildPid)).toBe(true)
+    expect(processExists(fakeCliPid)).toBe(true)
+    expect(processExists(grandchildPid)).toBe(true)
 
-      const { code } = await stopWrapper(wrapper)
-      expect(code).toBe(130)
+    const { code } = await stopWrapper(wrapper)
+    expect(code).toBe(130)
 
-      await waitFor(() => !processExists(fakeCliPid) && !processExists(grandchildPid))
-      processesToCleanUp.delete(fakeCliPid)
-      processesToCleanUp.delete(grandchildPid)
-    }
-  )
+    await waitFor(() => !processExists(fakeCliPid) && !processExists(grandchildPid))
+    processesToCleanUp.delete(fakeCliPid)
+    processesToCleanUp.delete(grandchildPid)
+  })
 
   it('forwards dev instance identity to electron-vite', async () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'quirky-dev-wrapper-'))
@@ -294,7 +291,7 @@ describe('run-electron-vite-dev', () => {
     await stopWrapperAndTrackedPids(wrapper, trackedPids)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'prepares userData quirky and quirky-dev wrappers for dev terminals',
     async () => {
       const tempDir = mkdtempSync(join(tmpdir(), 'quirky-dev-wrapper-'))

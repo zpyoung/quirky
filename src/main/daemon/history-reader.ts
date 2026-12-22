@@ -34,7 +34,7 @@ import {
 import { readTerminalHistoryCheckpoint } from './terminal-history-checkpoint-reader'
 import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 
-export type { ColdRestoreDetection, ColdRestoreInfo } from './terminal-history-cold-restore-info'
+export type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
 
 export type RestorableHistoryProbe =
   | { status: 'none' }
@@ -75,7 +75,7 @@ export class HistoryReader {
 
   async detectColdRestore(
     sessionId: string,
-    opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
+    opts?: { ignoreCleanEnd?: boolean }
   ): Promise<ColdRestoreInfo | null> {
     const detection = await this.detectColdRestoreState(sessionId, opts)
     return detection.status === 'restored' ? detection.restoreInfo : null
@@ -83,7 +83,7 @@ export class HistoryReader {
 
   async detectColdRestoreState(
     sessionId: string,
-    opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
+    opts?: { ignoreCleanEnd?: boolean }
   ): Promise<ColdRestoreDetection> {
     if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
       return { status: 'unreadable', sessionId }
@@ -114,12 +114,7 @@ export class HistoryReader {
     // byte-exact output up to ~5s before the crash (up to the full-snapshot
     // cooldown, ~45s, for a streaming session mid-deferral), while the
     // checkpoint can be a full log-cap (~5MB of output) stale.
-    const logRestore = await this.restoreFromIncrementalLog(
-      sessionDir,
-      meta,
-      checkpoint,
-      opts?.wslDistro
-    )
+    const logRestore = await this.restoreFromIncrementalLog(sessionDir, meta, checkpoint)
     if (logRestore.restoreInfo) {
       return {
         status: 'restored',
@@ -232,8 +227,7 @@ export class HistoryReader {
   private async restoreFromIncrementalLog(
     sessionDir: string,
     meta: SessionMeta,
-    checkpoint: TerminalCheckpointFile | null,
-    wslDistro?: string
+    checkpoint: TerminalCheckpointFile | null
   ): Promise<IncrementalLogRestore> {
     const logPath = join(sessionDir, 'output.log')
     try {
@@ -271,8 +265,7 @@ export class HistoryReader {
       const emulator = new HeadlessEmulator({
         cols: checkpoint?.cols ?? meta.cols,
         rows: checkpoint?.rows ?? meta.rows,
-        scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
-        wslDistro
+        scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS
       })
       const replay = new ColdRestoreReplayWriter(emulator)
       try {

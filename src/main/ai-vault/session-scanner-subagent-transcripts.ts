@@ -1,4 +1,4 @@
-import { wslGatedReaddir } from '../native-chat/wsl-transcript-fs-access'
+import { readdir } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 
 // Exported so discovery can prune these subtrees using the same literal that
@@ -38,7 +38,7 @@ export function subagentTranscriptsDirFor(transcriptFilePath: string): string {
 export async function countSubagentTranscripts(transcriptFilePath: string): Promise<number> {
   let entries
   try {
-    entries = await wslGatedReaddir(subagentTranscriptsDirFor(transcriptFilePath), 'scan')
+    entries = await readdir(subagentTranscriptsDirFor(transcriptFilePath), { withFileTypes: true })
   } catch {
     return 0
   }

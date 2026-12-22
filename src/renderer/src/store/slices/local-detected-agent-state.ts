@@ -2,8 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import { getLocalAgentPreflightContext } from '@/lib/local-preflight-context'
-import { localAgentInventoryContextKey } from '@/lib/local-preflight-context-key'
+import { localPreflightContextKey } from '@/lib/local-preflight-context-key'
 import * as contextEviction from './local-agent-context-eviction'
 import { getLegacyLoadingPatch, getSupersededDetectPatch } from './local-agent-legacy-loading'
 import { createEmptyLocalDetectedAgentState } from './local-detected-agent-store-state'
@@ -18,7 +17,6 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
   let detectedContextKey: string | null = null
   let legacyDetectContextKey: string | null = null
   let legacyRefreshContextKey: string | null = null
-  let localDetectionGeneration = 0
 
   const actions = {
     ...createEmptyLocalDetectedAgentState(),
@@ -27,10 +25,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       actions.ensureDetectedAgents(undefined, true),
     ensureDetectedAgents: (worktreeId?: string | null, nativeHost = false): Promise<TuiAgent[]> => {
       const isFloating = nativeHost || worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-      const context = nativeHost
-        ? undefined
-        : getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
-      const contextKey = localAgentInventoryContextKey(context)
+      const contextKey = localPreflightContextKey(undefined)
       const existing = get().localDetectedAgentIdsByContext[contextKey]
       const inflightRefresh = refreshPromises.get(contextKey)
       if (inflightRefresh) {
@@ -49,7 +44,6 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
         return Promise.resolve(existing)
       }
-      const requestGeneration = localDetectionGeneration
       const exposeInflightToLegacy = (): void => {
         if (!isFloating) {
           legacyDetectContextKey = contextKey
@@ -85,13 +79,10 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
       }))
       const pending = window.api.preflight
-        .detectAgents(context)
+        .detectAgents()
         .then((ids) => {
           const typed = ids as TuiAgent[]
-          if (
-            requestGeneration === localDetectionGeneration &&
-            detectPromises.get(contextKey) === pending
-          ) {
+          if (detectPromises.get(contextKey) === pending) {
             failedDetectContextKeys.delete(contextKey)
             const exposeToLegacy = legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
@@ -113,10 +104,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
           return typed
         })
         .catch(() => {
-          if (
-            requestGeneration === localDetectionGeneration &&
-            detectPromises.get(contextKey) === pending
-          ) {
+          if (detectPromises.get(contextKey) === pending) {
             failedDetectContextKeys.add(contextKey)
             const exposeToLegacy = legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
@@ -147,11 +135,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
 
     refreshDetectedAgents: (worktreeId?: string | null) => {
       const isFloating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-      const context = getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
-      const contextKey = localAgentInventoryContextKey(context)
+      const contextKey = localPreflightContextKey(undefined)
       const cached = get().localDetectedAgentIdsByContext[contextKey]
       const hadUsableCache = cached != null && !failedDetectContextKeys.has(contextKey)
-      const requestGeneration = localDetectionGeneration
       const exposeInflightToLegacy = (): void => {
         if (!isFloating) {
           legacyRefreshContextKey = contextKey
@@ -189,13 +175,10 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
       }))
       const pending = window.api.preflight
-        .refreshAgents(context)
+        .refreshAgents()
         .then((result) => {
           const typed = result.agents as TuiAgent[]
-          if (
-            requestGeneration === localDetectionGeneration &&
-            refreshPromises.get(contextKey) === pending
-          ) {
+          if (refreshPromises.get(contextKey) === pending) {
             failedDetectContextKeys.delete(contextKey)
             const exposeToLegacy = legacyRefreshContextKey === contextKey
             if (exposeToLegacy) {
@@ -225,10 +208,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         })
         .catch(() => {
           const fallback = get().localDetectedAgentIdsByContext[contextKey] ?? []
-          if (
-            requestGeneration === localDetectionGeneration &&
-            refreshPromises.get(contextKey) === pending
-          ) {
+          if (refreshPromises.get(contextKey) === pending) {
             if (!hadUsableCache) {
               failedDetectContextKeys.add(contextKey)
             }
@@ -258,44 +238,6 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         })
       refreshPromises.set(contextKey, pending)
       return pending
-    },
-
-    clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => {
-      const eviction = contextEviction.getLocalAgentContextEviction({
-        projectIds,
-        state: get(),
-        internalContextKeys: [
-          ...detectPromises.keys(),
-          ...refreshPromises.keys(),
-          ...failedDetectContextKeys
-        ],
-        detectedContextKey,
-        legacyDetectContextKey,
-        legacyRefreshContextKey
-      })
-      if (!eviction) {
-        return
-      }
-      for (const contextKey of eviction.removedContextKeys) {
-        detectPromises.delete(contextKey)
-        refreshPromises.delete(contextKey)
-        failedDetectContextKeys.delete(contextKey)
-      }
-      detectedContextKey = eviction.detectedContextKey
-      legacyDetectContextKey = eviction.legacyDetectContextKey
-      legacyRefreshContextKey = eviction.legacyRefreshContextKey
-      set(eviction.statePatch)
-    },
-
-    clearLocalDetectedAgents: () => {
-      localDetectionGeneration += 1
-      detectPromises.clear()
-      refreshPromises.clear()
-      failedDetectContextKeys.clear()
-      detectedContextKey = null
-      legacyDetectContextKey = null
-      legacyRefreshContextKey = null
-      set(createEmptyLocalDetectedAgentState())
     }
   }
   return actions

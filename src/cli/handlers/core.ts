@@ -51,12 +51,6 @@ async function runClaudeAgentTeams(env: Record<string, string>, args: string[]):
 
 export const CORE_HANDLERS: Record<string, CommandHandler> = {
   'claude-teams': async ({ client, rawArgs }) => {
-    if (process.platform === 'win32') {
-      throw new RuntimeClientError(
-        'unsupported_platform',
-        'Claude Agent Teams native panes are not supported on Windows.'
-      )
-    }
     const paneKey = process.env.QUIRKY_PANE_KEY
     if (!paneKey) {
       throw new RuntimeClientError(

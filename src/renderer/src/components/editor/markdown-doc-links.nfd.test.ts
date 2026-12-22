@@ -16,7 +16,7 @@ describe('resolveMarkdownDocLink', () => {
   it('matches a note across composed and decomposed spellings without merging two files', () => {
     const storedDecomposed = markdownDocument('notes/노트.md'.normalize('NFD'))
     const storedComposed = markdownDocument('메모.md'.normalize('NFC'))
-    // Two files on Linux or Windows, where both spellings can exist side by side.
+    // Two files on Linux, where both spellings can exist side by side.
     const cafeComposed = markdownDocument('café.md'.normalize('NFC'))
     const cafeDecomposed = markdownDocument('café.md'.normalize('NFD'))
     const index = getMarkdownDocumentIndex([

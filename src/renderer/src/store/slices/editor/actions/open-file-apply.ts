@@ -9,7 +9,6 @@ import {
   type OpenFile
 } from '../types/open-file'
 import {
-  canReuseLocalWslAlias,
   getReusableOpenFileModes,
   isSameEditorOwner,
   matchesEditorMode,
@@ -73,7 +72,7 @@ export function applyOpenFileToState(
     (f) =>
       matchesEditorMode(f, reusableOpenFileModes) &&
       isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
-      (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
+      f.filePath === file.filePath
   )
   // Why: a snapshot's reopenId can be a stale shape — the same path is bare in whichever worktree opened it first and namespaced elsewhere — so honoring it while this owner's tab is already open would strand activeFileId and the unified tab on an id no OpenFile has.
   const id = existing

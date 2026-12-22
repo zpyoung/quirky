@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { prepareLocalCommitMessageAgentEnv } from './commit-message-agent-environment'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../codex-accounts/host-codex-managed-home-ownership'
 
@@ -173,48 +173,6 @@ describe('prepareLocalCommitMessageAgentEnv', () => {
     expect(env?.CODEX_HOME).toBe('/home/me/.config/codex')
   })
 
-  it('does not pass WSL managed Codex homes to host-local commit generation', async () => {
-    process.env.CODEX_HOME = 'C:\\Users\\tester\\.codex'
-
-    const result = await prepareLocalCommitMessageAgentEnv('codex', {
-      prepareForCodexLaunch: () =>
-        '\\\\wsl.localhost\\Ubuntu\\home\\tester\\.local\\share\\quirky\\codex-accounts\\a\\home'
-    })
-
-    expect(result).toEqual({ ok: true })
-  })
-
-  it('passes WSL managed Codex homes as Linux paths for WSL-local commit generation', async () => {
-    const result = await prepareLocalCommitMessageAgentEnv(
-      'codex',
-      {
-        prepareForCodexLaunch: (target) => {
-          expect(target).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-          return '\\\\wsl.localhost\\Ubuntu\\home\\tester\\.codex'
-        }
-      },
-      { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    )
-
-    expect(result).toEqual({
-      ok: true,
-      env: expect.objectContaining({
-        CODEX_HOME: '/home/tester/.codex'
-      })
-    })
-  })
-
-  it('does not hydrate host shell config roots for WSL-local commit generation', async () => {
-    process.env.OPENCODE_CONFIG_DIR = 'C:\\Users\\tester\\opencode'
-
-    const result = await prepareLocalCommitMessageAgentEnv('opencode', undefined, {
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-
-    expect(result).toEqual({ ok: true })
-  })
-
   describe('login-shell base environment', () => {
     const envOf = (
       result: Awaited<ReturnType<typeof prepareLocalCommitMessageAgentEnv>>
@@ -295,26 +253,6 @@ describe('prepareLocalCommitMessageAgentEnv', () => {
       })
 
       expect(envOf(result)?.OPENCODE_CONFIG_DIR).toBe('/new/opencode')
-    })
-
-    it('keeps Quirky env for WSL-local generation instead of the host shell', async () => {
-      delete process.env.ANTHROPIC_BASE_URL
-      const resolveBaseEnvironment = vi.fn(async () => shellBase)
-
-      const codex = await prepareLocalCommitMessageAgentEnv(
-        'codex',
-        { resolveBaseEnvironment, prepareForCodexLaunch: () => null },
-        { runtime: 'wsl', wslDistro: 'Ubuntu' }
-      )
-      const cursor = await prepareLocalCommitMessageAgentEnv(
-        'cursor',
-        { resolveBaseEnvironment },
-        { runtime: 'wsl', wslDistro: 'Ubuntu' }
-      )
-
-      expect(resolveBaseEnvironment).not.toHaveBeenCalled()
-      expect(envOf(codex)?.ANTHROPIC_BASE_URL).toBeUndefined()
-      expect(cursor).toEqual({ ok: true })
     })
 
     it('falls back to Quirky env when the shell environment cannot be read', async () => {

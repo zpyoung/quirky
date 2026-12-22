@@ -1,4 +1,3 @@
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   createNormalizedPathInsideOrEqualMatcher,
@@ -101,10 +100,7 @@ function isTerminalCwdInsideWorktree(worktreePath: string, terminalCwd: string):
   if (createNormalizedPathInsideOrEqualMatcher(worktreePath)(terminalCwd)) {
     return true
   }
-
-  // Windows hosts store WSL worktrees as UNC paths, while the terminal reports Linux paths.
-  const wslPath = parseWslUncPath(worktreePath)
-  return wslPath ? createNormalizedPathInsideOrEqualMatcher(wslPath.linuxPath)(terminalCwd) : false
+  return false
 }
 
 function compareWorktreeCandidates(

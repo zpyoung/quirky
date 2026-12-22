@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react'
+import { Suspense, useEffect, useId, useState } from 'react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import { useAppStore } from '@/store'
 import type { ChatReleaseRef } from '../../../../shared/chat-plugin/chat-release-status'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -12,6 +13,13 @@ import {
   ChatSlotStatusSurface,
   type AvatarDisabledControls
 } from './ChatSlotStatusSurface'
+import { LiveChatAgentWatch } from './LiveChatAgentWatch'
+import { PluginChatViewMenu } from './PluginChatViewMenu'
+import { PluginChatViewNotice } from './PluginChatViewNotice'
+import { usePluginChatView } from './use-plugin-chat-view'
+
+// Lazy: the view kit is needed only where a plugin's view draws a chat.
+const PluginChatViewStage = lazyWithRetry(() => import('./PluginChatViewStage'))
 
 type ChatViewSlotProps = ChatViewProps & {
   surface: ChatViewSurface
@@ -44,8 +52,9 @@ function ChatViewFailure(props: {
 }
 
 /**
- * The host-owned place a chat renders: the selected release's view inside an error boundary, or a
- * status surface when Chat is off, still loading or could not load.
+ * The host-owned place a chat renders: the plugin view chosen for it, else the selected release's
+ * view, each inside an error boundary, or a status surface when Chat is off, still loading or could
+ * not load.
  */
 export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
   const {
@@ -60,8 +69,14 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
   const selection = useChatViewSelection(surface)
   const slotId = useId()
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
-  const module = selection.kind === 'view' ? selection.module : null
-  const [shownModule, setShownModule] = useState<ChatViewModule | null>(module)
+  const plugin = usePluginChatView({
+    eligible: enabled && surface === 'tab' && view.avatar === undefined,
+    sessionId,
+    tabAgent: view.agent
+  })
+  const builtIn = selection.kind === 'view' ? selection.module : null
+  const module = plugin.view?.view.entryUrl ?? builtIn
+  const [shownModule, setShownModule] = useState<ChatViewModule | string | null>(module)
   const [focusHandoff, setFocusHandoff] = useState(0)
 
   if (module !== shownModule) {
@@ -91,6 +106,22 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
   const version =
     release === null || release === 'bundled' ? CHAT_BUNDLED_RELEASE_VERSION : release.version
 
+  const chat = {
+    ...view,
+    sessionId,
+    target,
+    focusRequest: (requestedFocus ?? 0) + focusHandoff
+  }
+  const loading = (
+    <ChatSlotStatusSurface
+      state="loading"
+      surface={surface}
+      sessionId={sessionId}
+      target={target}
+      avatarControls={avatarControls}
+    />
+  )
+
   let content: React.ReactNode
   if (!enabled) {
     content = (
@@ -102,16 +133,18 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
         avatarControls={avatarControls}
       />
     )
-  } else if (selection.kind === 'loading' || release === null) {
+  } else if (plugin.view) {
     content = (
-      <ChatSlotStatusSurface
-        state="loading"
-        surface={surface}
-        sessionId={sessionId}
-        target={target}
-        avatarControls={avatarControls}
-      />
+      <Suspense fallback={loading}>
+        <PluginChatViewStage
+          key={`${sessionId}\0${plugin.view.viewKey}\0${plugin.view.view.entryUrl}`}
+          entry={plugin.view}
+          chat={chat}
+        />
+      </Suspense>
     )
+  } else if (plugin.waiting || selection.kind === 'loading' || release === null) {
+    content = loading
   } else {
     const { ChatView } = selection.module
     content = (
@@ -134,12 +167,7 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
               />
             )}
           >
-            <ChatView
-              {...view}
-              sessionId={sessionId}
-              target={target}
-              focusRequest={(requestedFocus ?? 0) + focusHandoff}
-            />
+            <ChatView {...chat} />
           </RecoverableRenderErrorBoundary>
         </div>
       </>
@@ -149,11 +177,30 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
   return (
     <div
       ref={setRoot}
-      data-chat-view-release={releaseId}
-      data-chat-view-version={version}
+      data-chat-view-release={plugin.view ? undefined : releaseId}
+      data-chat-view-version={plugin.view ? undefined : version}
+      data-plugin-chat-view={plugin.view?.viewKey}
       data-chat-view-surface={surface}
       className="flex h-full min-h-0 w-full min-w-0 flex-col"
     >
+      {plugin.watchAgent ? (
+        <LiveChatAgentWatch
+          sessionId={sessionId}
+          target={target}
+          tabAgent={view.agent}
+          onAgent={plugin.watchAgent}
+        />
+      ) : null}
+      {plugin.hasMenu ? (
+        <PluginChatViewMenu
+          views={plugin.choosable}
+          current={plugin.view}
+          agent={plugin.agent}
+          target={target}
+          onChoose={plugin.choose}
+        />
+      ) : null}
+      {plugin.notice ? <PluginChatViewNotice sessionId={sessionId} notice={plugin.notice} /> : null}
       {content}
     </div>
   )

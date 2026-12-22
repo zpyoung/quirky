@@ -7,18 +7,14 @@ import {
   realpathSync,
   rmSync,
   statSync,
-  writeFileSync
+  writeFileSync,
+  renameSync
 } from 'node:fs'
-import { posix, resolve, win32 } from 'node:path'
+import { normalize, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { lock } from 'proper-lockfile'
-import { renameFileWithWindowsRetry } from '../codex-accounts/fs-utils'
 import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
-import { parseWslUncPath } from '../../shared/wsl-paths'
-import type { ClaudeRuntimeAuthPreparation } from '../claude-accounts/runtime-auth/runtime-auth-types'
-
-export type ClaudeTrustPathStyle = 'posix' | 'win32'
 
 export type ClaudeFolderTrustOutcome =
   | 'granted'
@@ -41,14 +37,9 @@ const LOCK_RETRIES = { retries: 4, factor: 2, minTimeout: 50, maxTimeout: 250 }
 // would lose most of them to `locked`; queue them so only Claude itself contends for the lock.
 const updateQueueByConfigFile = new Map<string, Promise<void>>()
 
-function pathApi(style: ClaudeTrustPathStyle): typeof posix {
-  return style === 'win32' ? win32 : posix
-}
-
-/** Claude looks up NFC `path.normalize` output, with `/` separators on Windows. */
-export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle): string {
-  const normalized = pathApi(style).normalize(folderPath.normalize('NFC'))
-  return style === 'win32' ? normalized.replaceAll('\\', '/') : normalized
+/** Claude looks up NFC `path.normalize` output. */
+export function toClaudeTrustKey(folderPath: string): string {
+  return normalize(folderPath.normalize('NFC'))
 }
 
 /**
@@ -58,10 +49,8 @@ export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle
 export function resolveClaudeGlobalConfigFile(args: {
   env: ClaudeConfigEnv
   homeDir: string
-  style: ClaudeTrustPathStyle
   exists: (filePath: string) => boolean
 }): string {
-  const { join } = pathApi(args.style)
   const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
   const legacyFile = join(legacyDir, '.config.json')
   if (args.exists(legacyFile)) {
@@ -156,10 +145,8 @@ async function createReplacementFile(target: string): Promise<ReplacementFile> {
   try {
     const mode = statSync(target).mode & 0o777
     writeFileSync(path, '', { flag: 'wx', mode })
-    if (process.platform !== 'win32') {
-      // Why: umask may narrow the requested mode; the replacement must match the original exactly.
-      chmodSync(path, mode)
-    }
+    // Why: umask may narrow the requested mode; the replacement must match the original exactly.
+    chmodSync(path, mode)
   } catch (error) {
     rmSync(path, { force: true })
     throw error
@@ -173,7 +160,7 @@ function replaceConfig(replacement: ReplacementFile, config: Record<string, unkn
     encoding: 'utf-8',
     flag: 'r+'
   })
-  renameFileWithWindowsRetry(replacement.path, replacement.target)
+  renameSync(replacement.path, replacement.target)
 }
 
 /** Sets `projects[<folder>].hasTrustDialogAccepted` in Claude's global config. */
@@ -230,8 +217,8 @@ async function updateClaudeGlobalConfigNow(args: {
     return planned === 'refuse' ? 'unreadable' : 'unchanged'
   }
 
-  // Why before the lock: a WSL guest's mode takes a guest process to copy, and Claude's
-  // lock should stay held only for the synchronous read → rename below.
+  // Why before the lock: Claude's lock should stay held only for the synchronous read → rename
+  // below.
   const replacement = await createReplacementFile(probe.path)
   try {
     let release: () => Promise<void>
@@ -277,56 +264,31 @@ async function updateClaudeGlobalConfigNow(args: {
 }
 
 /** Keys for `workspacePath` as Claude will see it: the given and realpath'd forms. */
-export function claudeTrustKeysForHostPath(
-  workspacePath: string,
-  keyStyle: ClaudeTrustPathStyle,
-  toClaudePath: (hostPath: string) => string | null = (hostPath) => hostPath
-): string[] {
+export function claudeTrustKeysForHostPath(workspacePath: string): string[] {
   const forms = [resolve(workspacePath)]
   try {
     forms.push(realpathSync.native(workspacePath))
   } catch {
     // The resolved form alone still matches an unsymlinked path.
   }
-  const keys = new Set<string>()
-  for (const form of forms) {
-    const claudePath = toClaudePath(form)
-    if (claudePath) {
-      keys.add(toClaudeTrustKey(claudePath, keyStyle))
-    }
-  }
-  return [...keys]
+  return [...new Set(forms.map(toClaudeTrustKey))]
 }
 
 export type ClaudeTrustConfigTarget = {
   configFile: string
-  keyStyle: ClaudeTrustPathStyle
-  /** Maps a host-native path to the path the Claude process sees (WSL UNC → Linux). */
-  toClaudePath?: (hostPath: string) => string | null
 }
 
-/** The config file a local or WSL-guest Claude will read, or null when Quirky cannot tell. */
+/** The config file a local Claude will read. */
 export function resolveLocalClaudeTrustConfig(args: {
-  workspacePath: string
   /** The final spawn env layered over this process's env. */
   env: Record<string, string | undefined>
-  claudeAuth: ClaudeRuntimeAuthPreparation | null
-  wslDistro: string | null
-}): ClaudeTrustConfigTarget | null {
-  const { claudeAuth } = args
-  if (claudeAuth?.runtime === 'wsl' || args.wslDistro || parseWslUncPath(args.workspacePath)) {
-    return null
-  }
-  const style = process.platform === 'win32' ? 'win32' : 'posix'
-  const homeDir = (style === 'win32' ? args.env.USERPROFILE : args.env.HOME) || homedir()
+}): ClaudeTrustConfigTarget {
   return {
     configFile: resolveClaudeGlobalConfigFile({
       env: args.env,
-      homeDir,
-      style,
+      homeDir: args.env.HOME || homedir(),
       exists: existsSync
-    }),
-    keyStyle: style
+    })
   }
 }
 
@@ -335,8 +297,8 @@ export async function grantClaudeWorkspaceTrust(
   target: ClaudeTrustConfigTarget,
   workspacePath: string
 ): Promise<ClaudeFolderTrustOutcome> {
-  const folderKeys = claudeTrustKeysForHostPath(workspacePath, target.keyStyle, target.toClaudePath)
-  return folderKeys.length === 0
-    ? 'unchanged'
-    : grantClaudeFolderTrust({ configFile: target.configFile, folderKeys })
+  return grantClaudeFolderTrust({
+    configFile: target.configFile,
+    folderKeys: claudeTrustKeysForHostPath(workspacePath)
+  })
 }

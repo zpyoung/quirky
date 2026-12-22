@@ -5,7 +5,7 @@ import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-over
 import { chatComposer, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
-import { SUPPORTED, test } from './helpers/structured-claude-stub'
+import { test } from './helpers/structured-claude-stub'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../mobile/src/transport/mobile-runtime-client-capabilities'
 import { AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY } from '../../src/shared/agent-session-prompt-suggestion'
 import {
@@ -45,7 +45,6 @@ test('only the opted-in phone sees the Claude SDK suggestion, outside transcript
   quirkyPage: page,
   claudeStub
 }) => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
   await page.evaluate(

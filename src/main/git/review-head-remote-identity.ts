@@ -3,7 +3,6 @@ import { reviewHeadRemoteRefComponent } from '../../shared/review-head-tracking-
 
 type LocalGitExecOptions = {
   cwd: string
-  wslDistro?: string
 }
 
 // Why: the durable review-head ref embeds the remote's identity, and a missing

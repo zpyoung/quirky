@@ -577,13 +577,6 @@ describe('hook-less agent rows identified by the foreground process', () => {
       })
     ).toHaveLength(0)
     expect(rowsFor({ title: 'Terminal 1', launchAgent: 'codex' })).toHaveLength(0)
-    // Git Bash has no command marks, so its prompt title is what retires a stale process read.
-    expect(
-      rowsFor({
-        title: 'MINGW64:/c/Users/dev/demo-repo',
-        foreground: processRead('codex')
-      })
-    ).toHaveLength(0)
     // Codex clears its title on exit; a pane without command marks never re-reads the process.
     expect(rowsFor({ title: '', foreground: processRead('codex') })).toHaveLength(0)
     expect(

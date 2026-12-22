@@ -1,12 +1,6 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from './constants'
-import {
-  isWindowsAbsolutePathLike,
-  isWslUncPathForCallerLinuxPath,
-  normalizeRuntimePathForComparison,
-  resolveRuntimePath
-} from './cross-platform-path'
+import { normalizeRuntimePathForComparison, resolveRuntimePath } from './cross-platform-path'
 import { parseWorkspaceKey } from './workspace-scope'
-import { parseWslUncPath } from './wsl-paths'
 import { splitWorktreeIdForFilesystem } from './worktree/id'
 
 export type TerminalStartupCwdMissingDirFallback = {
@@ -25,13 +19,8 @@ export function resolveTerminalStartupCwd(
   if (!trimmedCwd) {
     return undefined
   }
-  // POSIX names may contain literal backslashes, so only Windows-absolute paths pick Windows flavor.
-  const pathFlavor =
-    isWindowsAbsolutePathLike(worktreePath) || isWindowsAbsolutePathLike(trimmedCwd)
-      ? 'windows'
-      : 'posix'
   // Anchor relative requests at the workspace root, but allow cwd outside it (for example after cd .., #7685).
-  const resolvedCwd = resolveRuntimePath(worktreePath, trimmedCwd, pathFlavor)
+  const resolvedCwd = resolveRuntimePath(worktreePath, trimmedCwd)
   if (
     missingDirFallback &&
     resolvedCwd !== worktreePath &&
@@ -118,10 +107,7 @@ export function requestsCwdOutsideWorkspaceRoot(
   ) {
     return false
   }
-  // Why: an agent inside a WSL workspace records its cwd as a Linux path, which the workspace's
-  // own distro reads as the root.
-  const wslRoot = parseWslUncPath(workspacePath)
-  return !(wslRoot && isWslUncPathForCallerLinuxPath(workspacePath, trimmedCwd, wslRoot.distro))
+  return true
 }
 
 /** `requestsCwdOutsideWorkspaceRoot` for a workspace named by id, with the root taken from the

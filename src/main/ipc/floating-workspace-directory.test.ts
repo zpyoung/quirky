@@ -62,7 +62,7 @@ describe('floating workspace directory', () => {
   })
 
   async function symlinkDirectory(target: string, linkPath: string): Promise<void> {
-    await symlink(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(target, linkPath, 'dir')
   }
 
   it('defaults terminal cwd to home', async () => {

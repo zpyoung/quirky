@@ -118,16 +118,6 @@ describe('quirky serve runtime selection', () => {
     expect(options.materializeSlot).not.toHaveBeenCalled()
   })
 
-  it('serves on quirkyd by default and when quirkyd is asked for by name, Windows included', async () => {
-    for (const env of [{}, { [SERVE_RUNTIME_ENV]: 'quirkyd' }]) {
-      for (const platform of ['linux', 'win32'] as const) {
-        expect(await selectServeRuntime(input({ env, platform }))).toMatchObject({
-          kind: 'quirkyd'
-        })
-      }
-    }
-  })
-
   it('stays on Electron by default when the profile has SSH targets quirkyd cannot serve (#25886)', async () => {
     const options = input({ profileHasSshTargets: () => true })
     expect(await selectServeRuntime(options)).toEqual({
@@ -197,7 +187,7 @@ describe('quirky serve runtime selection', () => {
     const options = input()
     const selection = await selectServeRuntime(options)
     const slot = join(root, 'quirkyd-artifacts', TARGET, '0.1.0+abc')
-    const runtime = join(slot, ...quirkydNodeRuntimeRelativePath(TARGET, SHA))
+    const runtime = join(slot, ...quirkydNodeRuntimeRelativePath(SHA))
     expect(selection).toEqual({
       kind: 'quirkyd',
       runtime,
@@ -241,7 +231,7 @@ describe('quirky serve runtime selection', () => {
         'quirkyd-artifacts',
         TARGET,
         '0.1.0+abc',
-        ...quirkydNodeRuntimeRelativePath(TARGET, SHA)
+        ...quirkydNodeRuntimeRelativePath(SHA)
       )
       expect(selection).toMatchObject({ kind: 'quirkyd', runtime })
       expect(readFileSync(runtime, 'utf8')).toBe('#!/bin/sh\n# pinned\n')

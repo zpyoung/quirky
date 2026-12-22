@@ -280,7 +280,7 @@ describe('Store', () => {
     })
 
     // Why: a profile opened on another OS must not rewrite the mac-only preference on flush.
-    await withPlatform('win32', async () => {
+    await withPlatform('linux', async () => {
       const store = await createStore()
       store.updateSettings({ minimizeToTrayOnClose: true })
       store.flush()
@@ -589,7 +589,7 @@ describe('Store', () => {
     [4, 4],
     [9, 4]
   ])(
-    'migrates versioned four-step onboarding progress %i around the inserted Windows step',
+    'migrates versioned four-step onboarding progress %i around the inserted step',
     async (legacyStep, expectedStep) => {
       writeDataFile({
         onboarding: {

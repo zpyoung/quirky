@@ -251,7 +251,6 @@ export class PtyStartupIngress {
     const input = combinePtyIngressSourceSpans(this.queryPending, span)
     this.queryPending = null
     this.clearQueryHold()
-    const suppressConptyQuery = this.ownerBackend === 'windows-conpty'
 
     let scanOffset = 0
     let emittedOffset = 0
@@ -293,7 +292,7 @@ export class PtyStartupIngress {
       }
       // A failed write passes the query on, except under ConPTY, whose ESC-stripped
       // echo of a downstream reply would leak into a cooked shell (#9651).
-      if (answered || (suppressConptyQuery && query.kind !== 'kitty')) {
+      if (answered) {
         this.emit(querySpan, true, '')
       } else {
         this.emit(querySpan, false)

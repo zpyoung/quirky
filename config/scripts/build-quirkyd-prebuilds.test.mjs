@@ -77,10 +77,9 @@ describe('slot naming', () => {
     expect(requestedSlots(['node', 'x', '--require-slots', 'darwin-arm64'])).toEqual([
       'darwin-arm64'
     ])
-    expect(requestedSlots(['node', 'x', '--require-slots=win32-x64,win32-arm64'])).toEqual([
-      'win32-x64',
-      'win32-arm64'
-    ])
+    expect(
+      requestedSlots(['node', 'x', '--require-slots=linux-x64-musl,linux-arm64-musl'])
+    ).toEqual(['linux-x64-musl', 'linux-arm64-musl'])
   })
 
   it('lets CI force the label so the container decides glibc vs musl', () => {

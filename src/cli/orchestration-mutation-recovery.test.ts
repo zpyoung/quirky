@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import {
   orchestrationMutationRecoveryError,
-  renderCommand,
-  renderResolvedOrchestrationCommand
+  renderCommand
 } from './orchestration-mutation-recovery'
 import { RuntimeClientError } from './runtime-client'
 
@@ -208,62 +207,26 @@ describe('orchestration mutation recovery', () => {
     ])
   })
 
-  it('renders Windows cmd recovery guidance without quote drift or percent expansion', () => {
-    expect(
-      renderCommand(
-        ['quirky', 'orchestration', 'worker-start', '--comment', 'literal "quoted" %PATH% & safe'],
-        'win32',
-        { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }
-      )
-    ).toBe(
-      '"quirky" "orchestration" "worker-start" "--comment" "literal ""quoted"" "^%"PATH"^%" & safe"'
-    )
-  })
-
-  it('shell-quotes a configured Windows executable when resolving portable recovery commands', () => {
-    expect(
-      renderResolvedOrchestrationCommand(
-        'quirky orchestration worker-show --dispatch ctx_1 --json',
-        'C:\\Program Files\\Quirky\\quirky-ide.cmd',
-        'win32',
-        { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }
-      )
-    ).toBe(
-      '"C:\\Program Files\\Quirky\\quirky-ide.cmd" "orchestration" "worker-show" "--dispatch" "ctx_1" "--json"'
-    )
-  })
-
-  it('keeps PowerShell and POSIX recovery guidance literal', () => {
-    expect(
-      renderCommand(['quirky', 'literal "quoted" $HOME'], 'win32', {
-        ComSpec: 'powershell.exe'
-      })
-    ).toBe("& 'quirky' 'literal \\\"quoted\\\" $HOME'")
-    expect(renderCommand(['quirky', 'literal $(do-not-run)'], 'darwin')).toBe(
+  it('keeps POSIX recovery guidance literal', () => {
+    expect(renderCommand(['quirky', 'literal $(do-not-run)'])).toBe(
       "quirky 'literal $(do-not-run)'"
     )
   })
 
-  it.runIf(process.platform !== 'win32')(
-    'round trips POSIX recovery argv through /bin/sh',
-    async () => {
-      const values = ['with spaces', "apostrophe's", 'literal $(do-not-run)', 'line one\nline two']
-      const command = renderCommand(
-        [
-          process.execPath,
-          '-e',
-          'process.stdout.write(JSON.stringify(process.argv.slice(1)))',
-          ...values
-        ],
-        'darwin'
-      )
+  it('round trips POSIX recovery argv through /bin/sh', async () => {
+    const values = ['with spaces', "apostrophe's", 'literal $(do-not-run)', 'line one\nline two']
+    const command = renderCommand([
+      process.execPath,
+      '-e',
+      'process.stdout.write(JSON.stringify(process.argv.slice(1)))',
+      ...values
+    ])
 
-      const result = await runProcess({ program: '/bin/sh', args: ['-c', command] })
+    const result = await runProcess({ program: '/bin/sh', args: ['-c', command] })
 
-      expect(result).toMatchObject({ code: 0, stderr: '', timedOut: false })
-      expect(JSON.parse(result.stdout)).toEqual(values)
-    }
-  )
+    expect(result).toMatchObject({ code: 0, stderr: '', timedOut: false })
+    expect(JSON.parse(result.stdout)).toEqual(values)
+  })
 
   it.each([
     [

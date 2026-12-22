@@ -154,9 +154,7 @@ describe('mock server key persistence', () => {
     expect(second.secretKey).toEqual(first.secretKey)
     expect(readFileSync(keyFile, 'utf-8')).toBe(Buffer.from(first.secretKey).toString('base64'))
     expect(readdirSync(dirname(keyFile))).toEqual(['server-key'])
-    if (process.platform !== 'win32') {
-      expect(statSync(keyFile).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(keyFile).mode & 0o777).toBe(0o600)
   })
 
   it('re-keys canonical-length content with malformed base64', () => {

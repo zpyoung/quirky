@@ -47,7 +47,7 @@ describe('planSourceControlCommitMessageGeneration', () => {
 
     expect(result.ok && result.commandLabel).toContain('codex exec')
     expect(result.ok && result.delivery).toContain('stdin')
-    expect(result.ok && result.caveat).toContain('Windows .cmd')
+    expect(result.ok && result.caveat).toContain('PATH or binary availability')
   })
 
   it('plans pull-request generation with pull-request variables', () => {

@@ -2,10 +2,10 @@
 // (serialize-grid.differential.fuzz.test.ts). Unlike agent-tui-ansi-fuzz-stream
 // it deliberately covers everything SerializeAddon must carry, including the
 // ops that leave xterm lines longer than the grid: column shrinks in the
-// alternate buffer and in a non-reflowing (pre-21376 ConPTY) normal buffer.
+// alternate buffer.
 import { mulberry32 } from '../../shared/agent-tui-ansi-fuzz-stream'
 
-export type SerializeFuzzCategory = 'normal' | 'alt' | 'conpty'
+export type SerializeFuzzCategory = 'normal' | 'alt'
 
 export type SerializeFuzzStep =
   | { kind: 'write'; data: string }

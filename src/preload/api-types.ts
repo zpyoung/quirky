@@ -195,8 +195,6 @@ export type PreloadApi = {
   /** Desktop only: an unmanaged ssh login to a host whose move is blocked. */
   plainSsh?: PlainSshTerminalApi
   automations: AutomationsApi
-  pwsh: RuntimeApi['pwsh']
-  gitBash: RuntimeApi['gitBash']
   plugins: PluginsApi
   agentStatus: AgentStatusApi
   asks: AskApi
@@ -239,12 +237,7 @@ export type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from './api/plugin-host-api'
-export type {
-  PreflightApi,
-  PreflightRuntimeContext,
-  PreflightStatus,
-  RefreshAgentsResult
-} from './api/preflight-api'
+export type { PreflightApi, PreflightStatus, RefreshAgentsResult } from './api/preflight-api'
 export type {
   PtyManagementApi,
   PtyManagementDaemonCwdClass,

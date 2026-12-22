@@ -1,13 +1,7 @@
 import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
-import { isAbsolute, win32 } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { isDescendantOrEqual } from '../ipc/filesystem-path-containment'
-import {
-  parseWslUncPath,
-  toLinuxPath,
-  toWindowsWslPath,
-  toWindowsWslUncPath
-} from '../../shared/wsl-paths'
 import { readNodeFileHandleWithinLimit } from '../../shared/node-bounded-file-reader'
 import {
   TERMINAL_KITTY_FILE_MAX_BYTES,
@@ -18,24 +12,19 @@ import { kittyTemporaryRoots } from './terminal-kitty-temporary-roots'
 
 export async function readTerminalKittyFile(
   request: TerminalKittyFileRequest,
-  owner: { workspacePath: string | null; wslDistro: string | null },
+  owner: { workspacePath: string | null },
   signal?: AbortSignal
 ): Promise<TerminalKittyFileResult> {
   signal?.throwIfAborted()
-  const path = resolveKittyFilePath(request.path, owner.wslDistro)
-  const workspacePath =
-    owner.workspacePath && owner.wslDistro
-      ? toWindowsWslPath(toLinuxPath(owner.workspacePath), owner.wslDistro)
-      : owner.workspacePath
+  const path = resolveKittyFilePath(request.path)
+  const { workspacePath } = owner
   const [canonical, workspaceRoot, tempRoots] = await Promise.all([
     realpath(path),
     workspacePath ? realpath(workspacePath) : null,
-    kittyTemporaryRoots(
-      owner.wslDistro ? toWindowsWslUncPath('/', owner.wslDistro) : (workspacePath ?? '')
-    )
+    kittyTemporaryRoots()
   ])
   const roots = workspaceRoot ? [workspaceRoot, ...tempRoots] : tempRoots
-  if (!roots.some((root) => kittyFileInsideRoot(root, canonical, owner.wslDistro !== null))) {
+  if (!roots.some((root) => isDescendantOrEqual(canonical, root))) {
     throw new Error('Kitty image file is outside this terminal workspace and temporary folders')
   }
   const expected = await lstat(canonical)
@@ -43,9 +32,7 @@ export async function readTerminalKittyFile(
     throw new Error('Kitty image must be a regular file without hard links')
   }
   signal?.throwIfAborted()
-  const flags =
-    constants.O_RDONLY |
-    (process.platform === 'win32' ? 0 : constants.O_NONBLOCK | constants.O_NOFOLLOW)
+  const flags = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
   const handle = await open(canonical, flags)
   try {
     const opened = await handle.stat()
@@ -70,46 +57,11 @@ export async function readTerminalKittyFile(
   }
 }
 
-function kittyFileInsideRoot(root: string, path: string, wslOwned: boolean): boolean {
-  const rootWsl = process.platform === 'win32' ? parseWslUncPath(root) : null
-  const pathWsl = process.platform === 'win32' ? parseWslUncPath(path) : null
-  if (rootWsl || pathWsl) {
-    return Boolean(
-      rootWsl &&
-      pathWsl &&
-      rootWsl.distro.toLowerCase() === pathWsl.distro.toLowerCase() &&
-      (pathWsl.linuxPath === rootWsl.linuxPath ||
-        pathWsl.linuxPath.startsWith(`${rootWsl.linuxPath.replace(/\/$/, '')}/`))
-    )
-  }
-  if (wslOwned && process.platform === 'win32') {
-    const base = root.replace(/^[a-z]:/i, (drive) => drive.toUpperCase()).replace(/\\$/, '')
-    const target = path.replace(/^[a-z]:/i, (drive) => drive.toUpperCase())
-    return target === base || target.startsWith(`${base}\\`)
-  }
-  return isDescendantOrEqual(path, root)
-}
-
-export function resolveKittyFilePath(path: string, wslDistro: string | null): string {
+export function resolveKittyFilePath(path: string): string {
   if (!path || path.length > 4096 || path.includes('\0')) {
     throw new Error('Invalid Kitty image file path')
   }
-  if (wslDistro) {
-    if (process.platform !== 'win32' || !/^\/(?!\/)/.test(path) || path.includes('\\')) {
-      throw new Error('Kitty image path must belong to this terminal WSL distro')
-    }
-    const mapped = toWindowsWslPath(path, wslDistro)
-    return parseWslUncPath(mapped) ? mapped : resolveKittyFilePath(mapped, null)
-  }
-  if (
-    !(process.platform === 'win32' ? win32.isAbsolute(path) : isAbsolute(path)) ||
-    (process.platform === 'win32' &&
-      (!/^[a-z]:[/\\]/i.test(path) ||
-        path.slice(2).includes(':') ||
-        path
-          .split(/[/\\]/)
-          .some((part) => /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))))
-  ) {
+  if (!isAbsolute(path)) {
     throw new Error('Kitty image path must be an absolute local file path')
   }
   return path

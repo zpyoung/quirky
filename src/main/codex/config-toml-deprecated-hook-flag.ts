@@ -10,7 +10,7 @@ export function normalizeDeprecatedCodexHookFeatureFlag(config: string): string 
   for (let index = 0; index <= lines.length; index += 1) {
     const line = lines[index]
     // Why: CRLF configs keep a trailing \r after the split, so header anchors
-    // must tolerate it or Windows-shaped configs skip normalization entirely.
+    // must tolerate it or CRLF configs skip normalization entirely.
     const isHeader = line === undefined || /^[ \t]*\[[^\]]+\][ \t]*(?:#.*)?\r?$/.test(line)
     if (!isHeader) {
       continue

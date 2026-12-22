@@ -36,7 +36,6 @@ export type RuntimeLocalBaseRefRefresh = {
 export function startRuntimeLocalBaseRefRefresh(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
-  localWorktreeGitOptions: LocalGitExecOptions
   refreshRemoteTrackingBase: (
     repoPath: string,
     base: RemoteTrackingBase,
@@ -47,11 +46,7 @@ export function startRuntimeLocalBaseRefRefresh(args: {
 }): RuntimeLocalBaseRefRefresh {
   const { remoteTrackingBase, deferredRefresh } = args.base
   if (remoteTrackingBase && deferredRefresh === 'tracking_ref') {
-    const refresh = args.refreshRemoteTrackingBase(
-      args.repoPath,
-      remoteTrackingBase,
-      args.localWorktreeGitOptions
-    )
+    const refresh = args.refreshRemoteTrackingBase(args.repoPath, remoteTrackingBase)
     // Why: naming can throw before finish() awaits the refresh.
     void refresh.catch(() => undefined)
     return {
@@ -64,7 +59,7 @@ export function startRuntimeLocalBaseRefRefresh(args: {
     }
   }
   if (deferredRefresh === 'origin') {
-    const originFetch = args.fetchRemote(args.repoPath, 'origin', args.localWorktreeGitOptions)
+    const originFetch = args.fetchRemote(args.repoPath, 'origin')
     void originFetch.catch(() => undefined)
     return {
       finish: async () => {
@@ -94,7 +89,6 @@ export async function createRuntimeLocalGitWorktree(args: {
   worktreePath: string
   effectiveSanitizedName?: string
   checkoutExistingBranch: boolean
-  localWorktreeGitOptions: LocalGitExecOptions
   baseRefRefresh: RuntimeLocalBaseRefRefresh
   rearm: PreparationRearmHolder
   timing: WorktreeCreateTimingRecorder
@@ -125,8 +119,7 @@ export async function createRuntimeLocalGitWorktree(args: {
   const remoteOption = remoteTrackingBase ? { remoteTrackingBase } : undefined
   const preparedWorktreeOptions: AddWorktreeOptions = {
     ...remoteOption,
-    ...(suggestLocalBaseRefUpdate ? { suggestLocalBaseRefUpdate } : {}),
-    ...args.localWorktreeGitOptions
+    ...(suggestLocalBaseRefUpdate ? { suggestLocalBaseRefUpdate } : {})
   }
   const addOptions: AddWorktreeOptions = {
     ...preparedWorktreeOptions,
@@ -226,19 +219,12 @@ export async function createRuntimeLocalGitWorktree(args: {
       ? await configureCreatedWorktreePushTarget(
           args.worktreePath,
           args.branchName,
-          preparedPushTarget,
-          args.localWorktreeGitOptions
+          preparedPushTarget
         )
       : preparedPushTarget
   const { created, worktrees, listingComplete } = await args.timing.time(
     'list_created_worktree',
-    () =>
-      resolveCreatedWorktree(
-        args.repo.path,
-        args.worktreePath,
-        args.branchName,
-        args.localWorktreeGitOptions
-      )
+    () => resolveCreatedWorktree(args.repo.path, args.worktreePath, args.branchName)
   )
   if (listingComplete) {
     args.timing.recordWorktreeCount(worktrees.length)
