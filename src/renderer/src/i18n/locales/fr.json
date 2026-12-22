@@ -20360,6 +20360,10 @@
         "timedOut": "La correction a pris trop de temps. Le texte a été inséré tel qu’entendu."
       },
       "stoppedAfterSilenceSeconds": "Arrêté après {{seconds}} secondes de silence"
+    },
+    "chatViewKit": {
+      "optionOn": "Activé",
+      "optionOff": "Désactivé"
     }
   },
   "dashboardPopout": {

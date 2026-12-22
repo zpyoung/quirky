@@ -20226,6 +20226,10 @@
         "timedOut": "整理超时，已按原文插入"
       },
       "stoppedAfterSilenceSeconds": "静音 {{seconds}} 秒后已停止"
+    },
+    "chatViewKit": {
+      "optionOn": "开启",
+      "optionOff": "关闭"
     }
   },
   "dashboardPopout": {

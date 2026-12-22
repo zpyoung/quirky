@@ -20239,6 +20239,10 @@
         "timedOut": "정리가 너무 오래 걸렸습니다. 들린 그대로 입력했습니다."
       },
       "stoppedAfterSilenceSeconds": "{{seconds}}초 동안 조용해서 중지했습니다"
+    },
+    "chatViewKit": {
+      "optionOn": "켜짐",
+      "optionOff": "꺼짐"
     }
   },
   "dashboardPopout": {

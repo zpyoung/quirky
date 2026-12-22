@@ -20226,6 +20226,10 @@
         "timedOut": "クリーンアップに時間がかかりすぎました。聞き取ったまま挿入しました。"
       },
       "stoppedAfterSilenceSeconds": "{{seconds}} 秒間無音だったため停止しました"
+    },
+    "chatViewKit": {
+      "optionOn": "オン",
+      "optionOff": "オフ"
     }
   },
   "dashboardPopout": {

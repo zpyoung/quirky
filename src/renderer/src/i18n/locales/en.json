@@ -22868,6 +22868,10 @@
         "accepted": "Your last message reached the agent.",
         "absent": "The agent didn’t receive your last message. Send it again when you’re ready."
       }
+    },
+    "chatViewKit": {
+      "optionOn": "On",
+      "optionOff": "Off"
     }
   },
   "dashboardPopout": {

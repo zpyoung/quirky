@@ -20227,6 +20227,10 @@
         "timedOut": "La corrección tardó demasiado. Se insertó el texto tal como se oyó."
       },
       "stoppedAfterSilenceSeconds": "Detenido tras {{seconds}} segundos de silencio"
+    },
+    "chatViewKit": {
+      "optionOn": "Activado",
+      "optionOff": "Desactivado"
     }
   },
   "dashboardPopout": {
