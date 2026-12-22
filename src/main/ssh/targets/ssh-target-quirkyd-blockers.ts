@@ -59,7 +59,7 @@ export function blocksQuirkydDeploy(blocker: QuirkydTargetBlocker): boolean {
 }
 
 /** The last release that moved a host's projects from this computer to its Quirky server. */
-export const LAST_PROJECT_MOVING_VERSION = '2026.1221.0'
+export const LAST_PROJECT_MOVING_VERSION = '2026.1222.0'
 
 const MAX_NAMES = 5
 
