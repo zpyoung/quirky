@@ -129,6 +129,19 @@ export function toggleSidebarCommand(side: 'left' | 'right', legacyToggle: () =>
   }
 }
 
+/** Shows the worktree list, whichever of the two layouts is drawing it. */
+export function revealWorktreeSidebar(): void {
+  const { desktopDockSlots, setSidebarOpen } = useAppStore.getState()
+  setSidebarOpen(true)
+  if (
+    desktopDockSlots !== undefined &&
+    desktopDockSlots?.[dockHome(dockLayoutStore.getSnapshot(), 'worktrees')] !== 'worktrees'
+  ) {
+    closeDesktopRailPage()
+    dockLayoutStore.dispatch({ type: 'open', id: 'worktrees' })
+  }
+}
+
 export function carryOverSidebar(persisted: PersistedUIState): void {
   const { settings, sidebarWidth, rightSidebarWidth, rightSidebarOpen, rightSidebarTab } =
     useAppStore.getState()
