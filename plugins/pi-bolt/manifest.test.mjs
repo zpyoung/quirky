@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { parsePluginManifest } from '@quirky/plugin-sdk/manifest'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url))
 const manifest = JSON.parse(read('./quirky-plugin.json').toString('utf8'))
 
 test('the manifest declares the Pi-Bolt agent and nothing that runs as plugin code', () => {
-  const parsed = parsePluginManifest(manifest)
-  assert.equal(parsed.ok, true, parsed.error)
-  const { main, contributes } = parsed.manifest
+  const { main, contributes } = manifest
   assert.equal(main, undefined)
   assert.equal(contributes.chatViews, undefined)
   assert.equal(contributes.agentHarnesses.length, 1)
@@ -20,7 +17,7 @@ test('the manifest declares the Pi-Bolt agent and nothing that runs as plugin co
       driver: 'pi-rpc',
       command: 'pi-bolt',
       args: [],
-      version: { args: ['--version'], label: 'Pi-Bolt', supported: '>=1.5.0 <2.0.0' },
+      version: { label: 'Pi-Bolt', supported: '>=1.5.0 <2.0.0' },
       install: 'brew install opensec-git/tap/pi-bolt'
     }
   )

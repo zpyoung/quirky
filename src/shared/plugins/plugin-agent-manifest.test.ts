@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildPiRpcLaunch } from '../../main/pi/rpc-launch'
 import { parsePluginManifest } from './plugin-manifest'
@@ -42,6 +43,16 @@ function acceptsView(view: Record<string, unknown>): boolean {
     manifest({ agentHarnesses: [HARNESS], chatViews: [{ ...VIEW, ...view }] })
   ).ok
 }
+
+describe('the Pi-Bolt plugin', () => {
+  it('ships a manifest this parser accepts', () => {
+    const shipped: unknown = JSON.parse(readFileSync('plugins/pi-bolt/quirky-plugin.json', 'utf8'))
+    expect(parsePluginManifest(shipped)).toMatchObject({
+      ok: true,
+      manifest: { contributes: { agentHarnesses: [{ driver: 'pi-rpc', command: 'pi-bolt' }] } }
+    })
+  })
+})
 
 describe('plugin agent manifest', () => {
   it('parses an agent and its view, with the default version arguments', () => {
