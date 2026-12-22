@@ -10,6 +10,7 @@ import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect } from './quirky-app'
 import type { RuntimeClient } from '../../../src/cli/runtime/client'
 import { decodePairingOffer } from '../../../src/shared/pairing'
+import { isServeMintedPtySessionId } from '../../../src/shared/pty-session-id-format'
 import { pairedRuntimeConnectionFromOffer } from '../../../src/shared/paired-runtime-connection'
 import { subscribeRemoteRuntimeRequest } from '../../../src/shared/remote-runtime-client'
 import type { RuntimeMobileSessionTabsResult } from '../../../src/shared/runtime-session-contracts'
@@ -52,7 +53,8 @@ export class IdLabels {
     if (!id) {
       return null
     }
-    const kind = id.includes('@@') ? 'pty@@' : id.startsWith('serve-') ? 'ptyServe' : 'pty'
+    // Why serve first: a serve id carries its workspace behind `@@` too.
+    const kind = isServeMintedPtySessionId(id) ? 'ptyServe' : id.includes('@@') ? 'pty@@' : 'pty'
     return this.label(kind, id)
   }
 }

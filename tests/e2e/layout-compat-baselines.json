@@ -1514,7 +1514,7 @@
                 "tab": "tab1",
                 "leaf": "leaf1",
                 "pty": "ptyServe1",
-                "title": "Terminal",
+                "title": "Terminal 1",
                 "tree": "leaf1",
                 "paneTitles": []
               },
@@ -1532,7 +1532,7 @@
                 "tab": "tab3",
                 "leaf": "leaf3",
                 "pty": "ptyServe2",
-                "title": "Terminal",
+                "title": "Terminal 3",
                 "tree": "leaf3",
                 "paneTitles": []
               }
@@ -1549,13 +1549,13 @@
               "tab": "tab1",
               "leaf": "leaf1",
               "pty": "ptyServe1",
-              "title": null
+              "title": "Terminal 1"
             },
             {
               "tab": "tab3",
               "leaf": "leaf3",
               "pty": "ptyServe2",
-              "title": null
+              "title": "Terminal 3"
             }
           ],
           "published": {
@@ -1662,13 +1662,13 @@
               "tab": "tab1",
               "leaf": "leaf1",
               "pty": "ptyServe1",
-              "title": null
+              "title": "Terminal 1"
             },
             {
               "tab": "tab3",
               "leaf": "leaf3",
               "pty": "ptyServe2",
-              "title": null
+              "title": "Terminal 3"
             }
           ],
           "published": {
