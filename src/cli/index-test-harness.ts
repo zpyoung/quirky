@@ -129,6 +129,8 @@ export function useWorktreeAwarenessEnvironment(mocks: WorktreeAwarenessMocks): 
     // Isolate the pane key so claude-teams tests that set it don't leak a
     // senderPaneKey into later orchestration.send assertions.
     delete process.env.QUIRKY_PANE_KEY
+    // An agent shell exports QUIRKY_OUTPUT=json, which would turn every text-mode assertion red.
+    vi.stubEnv('QUIRKY_OUTPUT', '')
     mocks.serveQuirkyAppMock.mockReset()
     mocks.getDefaultUserDataPathMock.mockClear()
     mocks.addEnvironmentFromPairingCodeMock.mockReset()
@@ -158,6 +160,7 @@ export function useWorktreeAwarenessEnvironment(mocks: WorktreeAwarenessMocks): 
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     if (originalTerminalHandle === undefined) {
       delete process.env.QUIRKY_TERMINAL_HANDLE
     } else {

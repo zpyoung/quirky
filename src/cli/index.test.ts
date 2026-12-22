@@ -1,49 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { worktreeRemovalReplyTimeoutMs } from '../shared/worktree/archive-hook-removal-gate'
-
-const {
+import { describe, expect, it, vi } from 'vitest'
+import {
   callMock,
+  calledMethods,
+  loggedJson,
+  logged,
+  reply,
+  rpcFailure,
+  run,
   runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
-  listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
-
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
-})
-
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
-
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { COMMAND_SPECS, main } from './index'
+  stderr,
+  stdout,
+  useCli,
+  worktree
+} from './cli-main-fixture'
+import { COMMAND_SPECS } from './index'
 import { GLOBAL_FLAGS, specPaths } from './args'
-import { okFixture, queueFixtures } from './test-fixtures'
+import { worktreeRemovalReplyTimeoutMs } from '../shared/worktree/archive-hook-removal-gate'
 
 describe('COMMAND_SPECS collision check', () => {
   it('has no duplicate command or alias paths', () => {
@@ -74,184 +46,111 @@ describe('COMMAND_SPECS collision check', () => {
 })
 
 describe('command aliases dispatch to the canonical handler', () => {
-  let logSpy: ReturnType<typeof vi.spyOn>
+  useCli()
 
-  beforeEach(() => {
-    callMock.mockReset()
-    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-  })
-
-  afterEach(() => {
-    callMock.mockReset()
-    // Why: restore console.log so a downstream describe's vi.spyOn starts from a
-    // clean spy — otherwise this block's --json output leaks into its calls[0].
-    logSpy.mockRestore()
-  })
-
-  it('runs `worktree remove` as the canonical `worktree rm` (the incident)', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_show', { worktree: { hostId: 'local' } }),
-      okFixture('req', { removed: true })
-    )
-
-    await main(['worktree', 'remove', '--worktree', 'id:wt-1', '--force', '--json'], '/tmp/repo')
-
+  const RM = 'worktree rm --worktree id:wt-1'
+  const shown = (hostId = 'local') => ({ worktree: { hostId } })
+  const removal = (params: Record<string, unknown>, options: unknown = expect.anything()) =>
     expect(callMock).toHaveBeenNthCalledWith(
       2,
       'worktree.rm',
-      expect.objectContaining({ worktree: 'id:wt-1', hostId: 'local', force: true }),
-      expect.anything()
-    )
-  })
-
-  it('runs `worktree delete` as the canonical `worktree rm`', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_show', { worktree: { hostId: 'runtime:env-1' } }),
-      okFixture('req', { removed: true })
+      expect.objectContaining(params),
+      options
     )
 
-    await main(['worktree', 'delete', '--worktree', 'id:wt-1', '--json'], '/tmp/repo')
+  it.each([
+    ['remove', ' --force', 'local', { force: true }],
+    ['delete', '', 'runtime:env-1', {}]
+  ])('runs `worktree %s` as the canonical `worktree rm`', async (alias, flags, hostId, extra) => {
+    reply(shown(hostId), { removed: true })
 
-    expect(callMock).toHaveBeenNthCalledWith(
-      2,
-      'worktree.rm',
-      expect.objectContaining({ worktree: 'id:wt-1', hostId: 'runtime:env-1' }),
-      expect.anything()
-    )
+    await run(`worktree ${alias} --worktree id:wt-1${flags} --json`)
+
+    removal({ worktree: 'id:wt-1', hostId, ...extra })
   })
 
   it('asks the host to reply with the delete outcome and waits past Git deletion', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_show', { worktree: { hostId: 'local' } }),
-      okFixture('req', { removed: true })
-    )
+    reply(shown(), { removed: true })
 
-    await main(['worktree', 'rm', '--worktree', 'id:wt-1', '--run-hooks'], '/tmp/repo')
+    await run(`${RM} --run-hooks`)
 
-    expect(callMock).toHaveBeenNthCalledWith(
-      2,
-      'worktree.rm',
-      expect.objectContaining({ waitForBackgroundRemoval: true }),
-      { timeoutMs: worktreeRemovalReplyTimeoutMs(true) }
-    )
-    expect(logSpy).toHaveBeenCalledWith('removed: true')
+    removal({ waitForBackgroundRemoval: true }, { timeoutMs: worktreeRemovalReplyTimeoutMs(true) })
+    expect(console.log).toHaveBeenCalledWith('removed: true')
   })
 
   it('does not say removed when an older host only accepted a background removal', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_show', { worktree: { hostId: 'local' } }),
-      okFixture('req', { removed: true, removing: true })
-    )
+    reply(shown(), { removed: true, removing: true })
 
-    await main(['worktree', 'rm', '--worktree', 'id:wt-1'], '/tmp/repo')
+    await run(RM)
 
-    expect(logSpy).toHaveBeenCalledWith(
+    expect(console.log).toHaveBeenCalledWith(
       'removed: false\nQuirky is still deleting the checkout in the background.'
     )
   })
 
   it('fails closed when worktree removal cannot resolve a host', async () => {
-    queueFixtures(callMock, okFixture('req_show', { worktree: { id: 'wt-1' } }))
-    const priorExitCode = process.exitCode
+    reply({ worktree: { id: 'wt-1' } })
 
-    try {
-      await main(['worktree', 'rm', '--worktree', 'id:wt-1', '--json'], '/tmp/repo')
+    await run(`${RM} --json`)
 
-      expect(process.exitCode).toBe(1)
-      expect(callMock).toHaveBeenCalledTimes(1)
-      expect(callMock).toHaveBeenCalledWith('worktree.show', { worktree: 'id:wt-1' })
-    } finally {
-      process.exitCode = priorExitCode
-    }
+    expect(process.exitCode).toBe(1)
+    expect(callMock).toHaveBeenCalledTimes(1)
+    expect(callMock).toHaveBeenCalledWith('worktree.show', { worktree: 'id:wt-1' })
   })
 
   // #19334: a failed archive hook blocks removal, so the CLI must exit non-zero rather than
   // report a delete that did not happen — and the waiver must ride its own flag, never --force.
   it('exits non-zero when worktree removal is refused by a failed archive hook', async () => {
-    queueFixtures(callMock, okFixture('req_show', { worktree: { hostId: 'local' } }))
+    reply(shown())
     callMock.mockRejectedValueOnce(
       Object.assign(new Error('Archive hook failed for worktree: /tmp/wt — exited 23.'), {
         code: 'worktree_archive_hook_failed'
       })
     )
-    const priorExitCode = process.exitCode
 
-    try {
-      await main(
-        ['worktree', 'rm', '--worktree', 'id:wt-1', '--force', '--run-hooks', '--json'],
-        '/tmp/repo'
-      )
+    await run(`${RM} --force --run-hooks --json`)
 
-      expect(process.exitCode).toBe(1)
-      expect(callMock).toHaveBeenNthCalledWith(
-        2,
-        'worktree.rm',
-        expect.objectContaining({
-          runHooks: true,
-          allowFailedArchiveHook: false
-        }),
-        expect.anything()
-      )
-    } finally {
-      process.exitCode = priorExitCode
-    }
+    expect(process.exitCode).toBe(1)
+    removal({ runHooks: true, allowFailedArchiveHook: false })
   })
 
   // #19334 S4: the waiver only applies to a hook that ran, so alone it silently does nothing.
   it('rejects the archive-hook waiver without --run-hooks instead of ignoring it', async () => {
-    queueFixtures(callMock, okFixture('req_show', { worktree: { hostId: 'local' } }))
-    const priorExitCode = process.exitCode
+    reply(shown())
 
-    try {
-      await main(
-        ['worktree', 'rm', '--worktree', 'id:wt-1', '--allow-failed-archive-hook', '--json'],
-        '/tmp/repo'
-      )
+    await run(`${RM} --allow-failed-archive-hook --json`)
 
-      expect(process.exitCode).toBe(2)
-      // The removal must never have been attempted.
-      expect(callMock).not.toHaveBeenCalledWith('worktree.rm', expect.anything())
-    } finally {
-      process.exitCode = priorExitCode
-    }
+    expect(process.exitCode).toBe(2)
+    // The removal must never have been attempted.
+    expect(calledMethods()).not.toContain('worktree.rm')
   })
 
   it('forwards the explicit archive-hook waiver on worktree rm', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_show', { worktree: { hostId: 'local' } }),
-      okFixture('req', { removed: true })
+    reply(shown(), { removed: true })
+
+    await run(`${RM} --run-hooks --allow-failed-archive-hook --json`)
+
+    removal({ runHooks: true, allowFailedArchiveHook: true })
+  })
+
+  it('refuses to remove the workspace owning the calling terminal, even with force', async () => {
+    process.env.QUIRKY_TERMINAL_HANDLE = 'calling-terminal'
+    const target = { ...worktree(), hostId: 'local' }
+    reply(
+      { worktree: target },
+      { terminal: { worktreeId: target.id, handle: 'calling-terminal', connected: true } }
     )
 
-    await main(
-      [
-        'worktree',
-        'rm',
-        '--worktree',
-        'id:wt-1',
-        '--run-hooks',
-        '--allow-failed-archive-hook',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
+    await run(`worktree rm --worktree id:${target.id} --force --json`, target.path)
 
-    expect(callMock).toHaveBeenNthCalledWith(
-      2,
-      'worktree.rm',
-      expect.objectContaining({ runHooks: true, allowFailedArchiveHook: true }),
-      expect.anything()
-    )
+    expect(stdout()).toContain('caller_terminal_in_target_workspace')
+    expect(calledMethods()).not.toContain('worktree.rm')
   })
 
   it('still runs `terminal focus` after the handler de-duplication', async () => {
-    queueFixtures(callMock, okFixture('req', { focus: { ok: true } }))
+    reply({ focus: { ok: true } })
 
-    await main(['terminal', 'focus', '--terminal', 'term_abc', '--json'], '/tmp/repo')
+    await run('terminal focus --terminal term_abc --json')
 
     expect(callMock).toHaveBeenCalledWith(
       'terminal.focus',
@@ -260,13 +159,12 @@ describe('command aliases dispatch to the canonical handler', () => {
   })
 
   it('serves `agent-context --json` without contacting the runtime', async () => {
-    runtimeClientConstructorMock.mockClear()
-    await main(['agent-context', '--json'], '/tmp/repo')
+    await run('agent-context --json')
 
     // Why: pure local read — proves the SSH/offline property (no RPC).
     expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
     expect(callMock).not.toHaveBeenCalled()
-    const schema = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))
+    const schema = loggedJson()
     expect(schema.schemaVersion).toBe(1)
     const rm = schema.commands.find(
       (command: { command: string }) => command.command === 'worktree rm'
@@ -277,37 +175,28 @@ describe('command aliases dispatch to the canonical handler', () => {
   it('keeps `agent-context` local when remote environment variables are set', async () => {
     vi.stubEnv('QUIRKY_PAIRING_CODE', 'pairing-code')
     vi.stubEnv('QUIRKY_ENVIRONMENT', 'stale-environment')
-    try {
-      await main(['agent-context', '--json'], '/tmp/repo')
 
-      expect(process.exitCode).not.toBe(1)
-      expect(callMock).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    await run('agent-context --json')
+
+    expect(process.exitCode).not.toBe(1)
+    expect(callMock).not.toHaveBeenCalled()
   })
 })
 
 describe('unknown command surfaces a suggestion', () => {
-  let errorSpy: ReturnType<typeof vi.spyOn>
+  useCli()
 
-  beforeEach(() => {
-    callMock.mockReset()
-    errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-  })
-
-  afterEach(() => {
-    errorSpy.mockRestore()
-    process.exitCode = 0
-  })
+  const expectNoRuntime = () => {
+    expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
+    expect(callMock).not.toHaveBeenCalled()
+  }
 
   it('prints did-you-mean for a near-miss command and exits non-zero', async () => {
-    await main(['worktree', 'remov'], '/tmp/repo')
+    await run('worktree remov')
 
     expect(process.exitCode).toBe(2)
-    const stderr = errorSpy.mock.calls.map((call) => String(call[0])).join('\n')
-    expect(stderr).toContain('Unknown command: worktree remov')
-    expect(stderr).toContain('quirky worktree')
+    expect(stderr()).toContain('Unknown command: worktree remov')
+    expect(stderr()).toContain('quirky worktree')
   })
 
   it.each([
@@ -321,226 +210,161 @@ describe('unknown command surfaces a suggestion', () => {
     ['environment rollbook', 'environment rollback'],
     ['linear relation move', 'linear relation remove']
   ])('keeps %s recovery away from %s before runtime lookup', async (input, forbidden) => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    runtimeClientConstructorMock.mockClear()
-    try {
-      await main([...input.split(' '), '--json'], '/tmp/repo')
-      expect(process.exitCode).toBe(2)
-      const output = logSpy.mock.calls.flat().join('\n')
-      expect(output).toContain('invalid_argument')
-      expect(output).toContain('"runtimeId": null')
-      expect(output).not.toContain(`quirky ${forbidden}`)
-      expect(output).not.toContain(`"${forbidden}"`)
-      expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
-      expect(callMock).not.toHaveBeenCalled()
-    } finally {
-      logSpy.mockRestore()
-    }
-
-    await main(input.split(' '), '/tmp/repo')
-    expect(errorSpy.mock.calls.flat().join('\n')).not.toContain(`quirky ${forbidden}`)
-    expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
-    expect(callMock).not.toHaveBeenCalled()
-  })
-
-  it('reports a mistyped pre-command flag without swallowing the command', async () => {
-    await main(['--jso', 'worktree', 'list'], '/tmp/repo')
+    await run(`${input} --json`)
 
     expect(process.exitCode).toBe(2)
-    const stderr = errorSpy.mock.calls.map((call) => String(call[0])).join('\n')
-    expect(stderr).toContain('Unknown flag --jso for command: worktree list')
-    expect(stderr).toContain('--json')
+    expect(stdout()).toContain('invalid_argument')
+    expect(stdout()).toContain('"runtimeId": null')
+    expect(stdout()).not.toContain(`quirky ${forbidden}`)
+    expect(stdout()).not.toContain(`"${forbidden}"`)
+    expectNoRuntime()
+
+    await run(input)
+
+    expect(stderr()).not.toContain(`quirky ${forbidden}`)
+    expectNoRuntime()
   })
 
   it('names the offending --worktree value and the valid forms on selector_not_found', async () => {
-    const { RuntimeRpcFailureError } = await import('./runtime/types.js')
     callMock.mockRejectedValue(
-      new RuntimeRpcFailureError({
-        id: 'req_selector',
-        ok: false,
-        error: { code: 'selector_not_found', message: 'selector_not_found' },
-        _meta: { runtimeId: 'runtime_local' }
-      })
+      rpcFailure({ code: 'selector_not_found', message: 'selector_not_found' })
     )
 
-    await main(
-      ['orchestration', 'worker-start', '--task', 't1', '--worktree', 'repo-1', '--agent', 'codex'],
-      '/tmp/repo'
-    )
+    await run('orchestration worker-start --task t1 --worktree repo-1 --agent codex')
 
     expect(process.exitCode).toBe(3)
-    const stderr = errorSpy.mock.calls.map((call) => String(call[0])).join('\n')
-    expect(stderr).toContain('No Quirky workspace matched the worktree selector "repo-1"')
-    expect(stderr).toContain('id:repo-1::<absolute-path>')
-    expect(stderr).toContain('Valid selector forms:')
+    expect(stderr()).toContain('No Quirky workspace matched the worktree selector "repo-1"')
+    expect(stderr()).toContain('id:repo-1::<absolute-path>')
+    expect(stderr()).toContain('Valid selector forms:')
   })
 
-  it('reports a pre-command flag that belongs to another command', async () => {
-    await main(['--workspace', 'worktree', 'list'], '/tmp/repo')
+  it.each([
+    [
+      'reports a mistyped pre-command flag without swallowing the command',
+      '--jso worktree list',
+      ['Unknown flag --jso for command: worktree list', '--json']
+    ],
+    [
+      'reports a pre-command flag that belongs to another command',
+      '--workspace worktree list',
+      ['Unknown flag --workspace for command: worktree list']
+    ]
+  ])('%s', async (_name, command, messages) => {
+    await run(command)
 
     expect(process.exitCode).toBe(2)
-    const stderr = errorSpy.mock.calls.map((call) => String(call[0])).join('\n')
-    expect(stderr).toContain('Unknown flag --workspace for command: worktree list')
+    for (const message of messages) {
+      expect(stderr()).toContain(message)
+    }
   })
 
   it('reports a pre-command typo when a global flag splits the command path', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(['--jso', 'worktree', '--json', 'list'], '/tmp/repo')
+    await run('--jso worktree --json list')
 
     expect(process.exitCode).toBe(2)
-    expect(logSpy.mock.calls.flat().join('\n')).toContain(
-      'Unknown flag --jso for command: worktree list'
-    )
+    expect(stdout()).toContain('Unknown flag --jso for command: worktree list')
     expect(callMock).not.toHaveBeenCalled()
-    logSpy.mockRestore()
   })
 
   it.each(['environment', 'pairing-code'])(
     'rejects --%s without a selector before runtime construction',
     async (flag) => {
-      runtimeClientConstructorMock.mockClear()
-
-      await main([`--${flag}`, 'worktree', 'list'], '/tmp/repo')
+      await run(`--${flag} worktree list`)
 
       expect(process.exitCode).toBe(2)
-      const stderr = errorSpy.mock.calls.map((call) => String(call[0])).join('\n')
-      expect(stderr).toContain(`Flag --${flag} requires a value.`)
-      expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
-      expect(callMock).not.toHaveBeenCalled()
+      expect(stderr()).toContain(`Flag --${flag} requires a value.`)
+      expectNoRuntime()
     }
   )
 })
 
-describe('unknown help command surfaces a suggestion', () => {
-  it.each([
-    ['help prefix', ['help', 'worktree', 'remov']],
-    ['help flag', ['worktree', 'remov', '--help']]
-  ])('prints did-you-mean for the %s form', async (_label, argv) => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+describe('quirky help', () => {
+  useCli()
 
-    await main(argv, '/tmp/repo')
+  const expectNoRuntime = () => {
+    expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
+    expect(callMock).not.toHaveBeenCalled()
+  }
+
+  it.each([
+    ['help prefix', 'help worktree remov'],
+    ['help flag', 'worktree remov --help']
+  ])('prints did-you-mean for the %s form', async (_label, command) => {
+    await run(command)
 
     expect(process.exitCode).toBe(1)
-    expect(logSpy.mock.calls.flat().join('\n')).toContain('Did you mean: quirky worktree')
-    logSpy.mockRestore()
-    process.exitCode = 0
+    expect(stdout()).toContain('Did you mean: quirky worktree')
   })
-})
 
-describe('nested command group help', () => {
   it.each([
-    ['browser', ['browser', '--help'], ['identity get', 'identity set']],
-    ['browser identity', ['browser', 'identity', '--help'], ['get', 'set']],
-    ['browser', ['browser'], ['identity get', 'identity set']],
-    ['skills', ['skills'], ['install', 'update']],
-    ['browser identity', ['browser', 'identity'], ['get', 'set']]
+    ['browser', 'browser --help', ['identity get', 'identity set']],
+    ['browser identity', 'browser identity --help', ['get', 'set']],
+    ['browser', 'browser', ['identity get', 'identity set']],
+    ['skills', 'skills', ['install', 'update']],
+    ['browser identity', 'browser identity', ['get', 'set']]
   ])(
-    'prints successful help for %s without constructing a runtime client',
-    async (path, argv, commands) => {
-      const previousExitCode = process.exitCode
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-      runtimeClientConstructorMock.mockClear()
+    'prints successful help for %s without constructing a runtime client: %s',
+    async (path, command, commands) => {
       process.exitCode = 0
 
-      try {
-        await main(argv, '/tmp/repo')
+      await run(command)
 
-        expect(process.exitCode).toBe(0)
-        const output = logSpy.mock.calls.flat().join('\n')
-        expect(output).toContain(`quirky ${path}`)
-        for (const command of commands) {
-          expect(output).toContain(command)
-        }
-        expect(output).not.toContain('Unknown command')
-        expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
-        expect(callMock).not.toHaveBeenCalled()
-      } finally {
-        process.exitCode = previousExitCode
-        logSpy.mockRestore()
+      expect(process.exitCode).toBe(0)
+      expect(stdout()).toContain(`quirky ${path}`)
+      for (const listed of commands) {
+        expect(stdout()).toContain(listed)
       }
+      expect(stdout()).not.toContain('Unknown command')
+      expectNoRuntime()
     }
   )
 
   it('reports a flagged bare group as a missing subcommand, not a typo', async () => {
-    const previousExitCode = process.exitCode
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    runtimeClientConstructorMock.mockClear()
-    process.exitCode = 0
+    await run('skills --worktree active')
 
-    try {
-      await main(['skills', '--worktree', 'active'], '/tmp/repo')
-
-      expect(process.exitCode).toBe(2)
-      const stderr = errorSpy.mock.calls.flat().join('\n')
-      expect(stderr).toContain('Missing subcommand for: quirky skills')
-      expect(stderr).toContain('quirky skills --help')
-      expect(stderr).not.toContain('Did you mean')
-      expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
-    } finally {
-      process.exitCode = previousExitCode
-      errorSpy.mockRestore()
-    }
+    expect(process.exitCode).toBe(2)
+    expect(stderr()).toContain('Missing subcommand for: quirky skills')
+    expect(stderr()).toContain('quirky skills --help')
+    expect(stderr()).not.toContain('Did you mean')
+    expect(runtimeClientConstructorMock).not.toHaveBeenCalled()
   })
-})
 
-describe('quirky help', () => {
   it('prints root help without contacting the runtime', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await run('--help')
 
-    await main(['--help'], '/tmp/repo')
-
-    expect(logSpy.mock.calls[0][0]).toContain('Usage: quirky <command>')
+    expect(logged()).toContain('Usage: quirky <command>')
     expect(callMock).not.toHaveBeenCalled()
-    logSpy.mockRestore()
   })
 
   it('progressively discloses Linear commands', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await run('--help')
+    await run('linear --help')
+    await run('linear issue --help')
 
-    await main(['--help'], '/tmp/repo')
-
-    const rootHelp = String(logSpy.mock.calls[0][0])
+    const [rootHelp, groupHelp, issueHelp] = [logged(0), logged(1), logged(2)]
     expect(rootHelp).toContain('linear')
     expect(rootHelp).not.toContain('linear issue')
-
-    logSpy.mockClear()
-    await main(['linear', '--help'], '/tmp/repo')
-
-    const groupHelp = String(logSpy.mock.calls[0][0])
     expect(groupHelp).toContain('quirky linear')
     expect(groupHelp).toContain('issue')
     expect(groupHelp).not.toContain('--comments')
-
-    logSpy.mockClear()
-    await main(['linear', 'issue', '--help'], '/tmp/repo')
-
-    const issueHelp = String(logSpy.mock.calls[0][0])
     expect(issueHelp).toContain('quirky linear issue')
     expect(issueHelp).toContain('--comments')
     expect(callMock).not.toHaveBeenCalled()
-    logSpy.mockRestore()
   })
 
   it('lists the agent hooks, claude-teams and jira groups in root --help', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(['--help'], '/tmp/repo')
-    const rootHelp = String(logSpy.mock.calls[0][0])
+    await run('--help')
     for (const entry of ['  agent hooks ', '  claude-teams ', '  jira ']) {
-      expect(rootHelp).toContain(entry)
+      expect(logged()).toContain(entry)
     }
 
-    for (const args of [
-      ['agent', 'hooks', '--help'],
-      ['claude-teams', '--help'],
-      ['jira', '--help']
-    ]) {
-      logSpy.mockClear()
-      await main(args, '/tmp/repo')
-      expect(String(logSpy.mock.calls[0][0])).toContain(`quirky ${args.slice(0, -1).join(' ')}`)
+    const groups = ['agent hooks', 'claude-teams', 'jira']
+    for (const group of groups) {
+      await run(`${group} --help`)
+    }
+    for (const [index, group] of groups.entries()) {
+      expect(logged(index + 1)).toContain(`quirky ${group}`)
     }
     expect(callMock).not.toHaveBeenCalled()
-    logSpy.mockRestore()
   })
 })
