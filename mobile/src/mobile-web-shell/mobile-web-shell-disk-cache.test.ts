@@ -1,24 +1,7 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileWebBundleManifestRead } from '../transport/mobile-web-bundle-reply-schemas'
-import type {
-  MobileWebShellSessionState,
-  MobileWebShellUpdateNotice
-} from './mobile-web-shell-session-contract'
 
-/**
- * Phase D of the hybrid RC emulator run, end to end and against a disk.
- *
- * The host is reachable and serves a generation whose assets do not arrive intact. Refusing them is
- * right — the fetch hashes every asset, and a truncated one is not a bundle. What the shell then
- * did was paint a refusal wall with a "Try again" over a generation already on disk that it would
- * have opened without being asked the moment the host went away.
- *
- * The reducer suite pins the decision; this pins the two things only a disk can answer: the refused
- * generation never reaches the cache, and the next launch asks the host again rather than living
- * under a fallback forever.
- */
+/** The real hook over the real store over an in-memory disk; only network and platform are faked. */
 type Doubles = {
   connection: { client: object | null; state: string }
   gates: {
@@ -49,9 +32,7 @@ const doubles = vi.hoisted((): Doubles => ({
 vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
-vi.mock('../transport/encode-base64url', () => ({
-  encodeBase64Url: () => 'session-id'
-}))
+vi.mock('../transport/encode-base64url', () => ({ encodeBase64Url: () => 'session-id' }))
 vi.mock('../components/host-protocol-gates-context', () => ({
   useHostProtocolGates: () => doubles.gates
 }))
@@ -75,6 +56,7 @@ import {
   type MobileWebBundleAsset
 } from '../../../src/shared/mobile-web-bundle/manifest-contract'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
+import { mountHookAsync } from '../test-support/mounted-react'
 import type { MobileWebBundleFetchResult } from '../transport/mobile-web-bundle-fetch'
 import { MobileWebBundleFetchError } from '../transport/mobile-web-bundle-fetch-refusal'
 import { MobileWebBundleManifestReadSchema } from '../transport/mobile-web-bundle-reply-schemas'
@@ -91,9 +73,10 @@ const HOST_ID = 'host-1'
 const HOST_KEY = deriveHostCacheKey(HOST_ID)
 const ROUTE_PATHNAME = '/h/host-1'
 const ROUTE_PATTERN = '/h/[hostId]'
+// Both grants are implemented by this shell, so the route is served either way.
+const GRANTS_A = ['navigate']
+const GRANTS_A_PLUS_B = ['navigate', 'storage']
 
-/** Two bundles: the one this phone already runs, and the one the host has moved on to. Different
- *  bytes, so different ids, which is what makes the second an update rather than a cache hit. */
 function assetsFilled(fill: number) {
   return [
     { path: 'index.html', sha256: `${fill}`.repeat(64), byteLength: 4, contentType: 'text/html' },
@@ -109,16 +92,14 @@ function assetsFilled(fill: number) {
 const GOOD_ASSETS = assetsFilled(1)
 const NEWER_ASSETS = assetsFilled(5)
 const TOTAL_BYTES = 6
-/** The id the assets decide, because the cached manifest is read back through the schema that pins
- *  it to their digest: a literal would be refused before any of this could be measured. */
+// The cached manifest is read back through a schema that pins the id to the assets' digest.
 const GOOD_BUILD_ID = computeMobileWebBundleId(GOOD_ASSETS)
 const NEWER_BUILD_ID = computeMobileWebBundleId(NEWER_ASSETS)
 
-/** Through the phone's own reader, so a fixture these tests could not have received is refused
- *  here rather than measured. */
+/** Through the phone's own reader, so a manifest it could not receive is refused here. */
 function manifestOf(
   assets: readonly MobileWebBundleAsset[],
-  runtimeProtocolVersion = 5
+  { runtimeProtocolVersion = 5, grants = GRANTS_A } = {}
 ): MobileWebBundleManifestRead {
   return MobileWebBundleManifestReadSchema.parse({
     schemaVersion: MOBILE_WEB_BUNDLE_SCHEMA_VERSION,
@@ -129,15 +110,14 @@ function manifestOf(
     entrypoint: 'index.html',
     totalBytes: TOTAL_BYTES,
     assets,
-    routes: [{ pathname: ROUTE_PATTERN, grants: ['navigate'] }]
+    routes: [{ pathname: ROUTE_PATTERN, grants: [...grants] }]
   })
 }
 
 const GOOD_MANIFEST = manifestOf(GOOD_ASSETS)
 const NEWER_MANIFEST = manifestOf(NEWER_ASSETS)
-/** The same assets under a manifest the host's stated floor has moved past: the doubles answer
- *  `minCompatibleMobileVersion: 1`, so a bundle runtime of 0 is below it. */
-const STALE_MANIFEST = manifestOf(GOOD_ASSETS, 0)
+// The host's stated floor is 1, so a bundle runtime of 0 is below it.
+const STALE_MANIFEST = manifestOf(GOOD_ASSETS, { runtimeProtocolVersion: 0 })
 
 function fetchResultFor(manifest: MobileWebBundleManifestRead): MobileWebBundleFetchResult {
   return {
@@ -150,144 +130,107 @@ function fetchResultFor(manifest: MobileWebBundleManifestRead): MobileWebBundleF
   }
 }
 
-/** Generation N on disk, written by the store's own stage-and-commit rather than seeded as files:
- *  what a fallback opens has to be a tree the download path really leaves. */
-async function cacheGeneration(
-  fileSystem: FakeGenerationFileSystem,
+/** A generation on disk, written by the store's own stage-and-commit rather than seeded files. */
+async function diskWith(
   manifest: MobileWebBundleManifestRead = GOOD_MANIFEST
-): Promise<void> {
+): Promise<FakeGenerationFileSystem> {
+  const fileSystem = createFakeGenerationFileSystem()
   const store = createGenerationStore({ fileSystem })
   await store.commitGeneration(await store.stageGeneration(HOST_KEY, fetchResultFor(manifest)))
-}
-
-/** What a truncated asset really produces: the fetch's own refusal, which is nothing the transport
- *  predicate recognises as the link going. */
-function refuseTheAssets(): Promise<MobileWebBundleFetchResult> {
-  return Promise.reject(
-    new MobileWebBundleFetchError(
-      'asset-short',
-      'bundle asset assets/app.js ended at 1 of 2 declared bytes'
-    )
-  )
-}
-
-type Mounted = {
-  unmount: () => Promise<void>
-  state: () => MobileWebShellSessionState
-  updateNotice: () => MobileWebShellUpdateNotice | null
+  return fileSystem
 }
 
 /** One cold start of the route: a fresh store over the tree already on disk, as a relaunch gets. */
-async function mountRoute(fileSystem: FakeGenerationFileSystem): Promise<Mounted> {
-  const latest: {
-    state: MobileWebShellSessionState
-    updateNotice: MobileWebShellUpdateNotice | null
-  } = { state: { kind: 'checking' }, updateNotice: null }
-  function Probe() {
-    const session = useMobileWebShellSession({
-      hostId: HOST_ID,
-      routePathname: ROUTE_PATHNAME,
-      runtime: {
-        createStore: () => createGenerationStore({ fileSystem }),
-        mintSessionId: () => 'session-id',
-        now: () => 0,
-        setTimer: () => () => {}
-      }
-    })
-    latest.state = session.state
-    latest.updateNotice = session.updateNotice
-    return null
-  }
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
-  await act(async () => {
-    rendered.tree = create(createElement(Probe))
-  })
-  const tree = rendered.tree
-  if (tree === null) {
-    throw new Error('the hook did not mount')
-  }
-  return {
-    unmount: async () => {
-      await act(async () => {
-        tree.unmount()
-      })
-    },
-    state: () => latest.state,
-    updateNotice: () => latest.updateNotice
-  }
+function mountRoute(fileSystem: FakeGenerationFileSystem) {
+  return mountHookAsync(
+    () =>
+      useMobileWebShellSession({
+        hostId: HOST_ID,
+        routePathname: ROUTE_PATHNAME,
+        runtime: {
+          createStore: () => createGenerationStore({ fileSystem }),
+          mintSessionId: () => 'session-id',
+          now: () => 0,
+          setTimer: () => () => {}
+        }
+      }),
+    undefined
+  )
 }
+
+const readFailures = (fileSystem: FakeGenerationFileSystem) =>
+  createGenerationStore({ fileSystem }).readUpdateFailures()
 
 const GENERATIONS_PREFIX = `${HOST_KEY}/generations/`
 
-function generationTree(fileSystem: FakeGenerationFileSystem): readonly string[] {
-  return fileSystem.paths().filter((path) => path.startsWith(GENERATIONS_PREFIX))
-}
+const underGenerations = (paths: readonly string[]) =>
+  paths.filter((path) => path.startsWith(GENERATIONS_PREFIX))
 
 /** Every generation directory this host holds, which is one for a cache that committed cleanly. */
 function cachedBuildIds(fileSystem: FakeGenerationFileSystem): readonly string[] {
   return [
     ...new Set(
-      generationTree(fileSystem).map((path) => path.slice(GENERATIONS_PREFIX.length).split('/')[0])
+      underGenerations(fileSystem.paths()).map(
+        (path) => path.slice(GENERATIONS_PREFIX.length).split('/')[0]
+      )
     )
   ]
 }
 
+beforeEach(() => {
+  doubles.connection = { client: {}, state: 'connected' }
+  doubles.gates.hostCapabilities = [MOBILE_WEB_BUNDLE_CAPABILITY]
+})
+
 describe('an update the shell refuses while the host is reachable', () => {
   beforeEach(() => {
-    doubles.connection = { client: {}, state: 'connected' }
-    doubles.gates.hostCapabilities = [MOBILE_WEB_BUNDLE_CAPABILITY]
     doubles.manifest = NEWER_MANIFEST
-    doubles.fetch = refuseTheAssets
+    // What a truncated asset really produces, which the transport does not read as a lost link.
+    doubles.fetch = () =>
+      Promise.reject(
+        new MobileWebBundleFetchError(
+          'asset-short',
+          'bundle asset assets/app.js ended at 1 of 2 declared bytes'
+        )
+      )
   })
 
   it('serves the generation on disk instead of a wall, and says why', async () => {
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem)
+    const mounted = await mountRoute(await diskWith())
 
-    const mounted = await mountRoute(fileSystem)
-
-    expect(mounted.state()).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
-    expect(mounted.updateNotice()).toBe('update-failed')
+    expect(mounted.current.state).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
+    expect(mounted.current.updateNotice).toBe('update-failed')
   })
 
   it('leaves the refused generation off the disk and the intact one on it', async () => {
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem)
-    const settled = generationTree(fileSystem)
+    const fileSystem = await diskWith()
+    const settled = underGenerations(fileSystem.paths())
 
     const mounted = await mountRoute(fileSystem)
-    expect(mounted.state()).toMatchObject({ kind: 'ready' })
+    expect(mounted.current.state).toMatchObject({ kind: 'ready' })
 
     expect(cachedBuildIds(fileSystem)).toEqual([GOOD_BUILD_ID])
-    // File for file: the refusal wrote nothing over the intact tree and deleted nothing from it.
-    expect(generationTree(fileSystem)).toEqual(settled)
-    // And left no residue of its own. The fetch refuses before a byte is staged, so the staging
-    // tree the launch sweep cleared is still clear.
+    expect(underGenerations(fileSystem.paths())).toEqual(settled)
     expect(fileSystem.paths().filter((path) => path.includes('/tmp'))).toEqual([])
   })
 
   it('walls as it always did when there is no generation to fall back to', async () => {
-    const fileSystem = createFakeGenerationFileSystem()
+    const mounted = await mountRoute(createFakeGenerationFileSystem())
 
-    const mounted = await mountRoute(fileSystem)
-
-    expect(mounted.state()).toEqual({
+    expect(mounted.current.state).toEqual({
       kind: 'failed',
       reason: 'download-failed',
       retriedOnce: false
     })
-    expect(mounted.updateNotice()).toBeNull()
+    expect(mounted.current.updateNotice).toBeNull()
   })
 
   it('walls a generation whose declared runtime the host has moved past', async () => {
-    // Read back off the disk, not handed in: the manifest the wall is decided from is the one the
-    // commit really left beside the assets, which is the only record of what these bytes declare.
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem, STALE_MANIFEST)
+    const fileSystem = await diskWith(STALE_MANIFEST)
 
     const mounted = await mountRoute(fileSystem)
 
-    expect(mounted.state()).toEqual({
+    expect(mounted.current.state).toEqual({
       kind: 'wall',
       verdict: {
         kind: 'blocked',
@@ -297,29 +240,25 @@ describe('an update the shell refuses while the host is reachable', () => {
         requiredBundleRuntimeProtocolVersion: 1
       }
     })
-    expect(mounted.updateNotice()).toBeNull()
-    // Walled, not deleted: the bytes are intact and a newer host is not what makes them wrong.
+    expect(mounted.current.updateNotice).toBeNull()
+    // Walled, not deleted: the bytes are intact.
     expect(cachedBuildIds(fileSystem)).toEqual([GOOD_BUILD_ID])
   })
 
   it('serves the generation still inside that window, which is the same disk one field apart', async () => {
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem, GOOD_MANIFEST)
+    const mounted = await mountRoute(await diskWith(GOOD_MANIFEST))
 
-    const mounted = await mountRoute(fileSystem)
-
-    expect(mounted.state()).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
-    expect(mounted.updateNotice()).toBe('update-failed')
+    expect(mounted.current.state).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
+    expect(mounted.current.updateNotice).toBe('update-failed')
   })
 
   it('writes down why on the device, which is all a release build keeps', async () => {
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem)
+    const fileSystem = await diskWith()
 
     const mounted = await mountRoute(fileSystem)
-    expect(mounted.state()).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
+    expect(mounted.current.state).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
 
-    expect(await createGenerationStore({ fileSystem }).readUpdateFailures()).toEqual([
+    expect(await readFailures(fileSystem)).toEqual([
       {
         hostId: HOST_ID,
         at: 0,
@@ -336,8 +275,7 @@ describe('an update the shell refuses while the host is reachable', () => {
   it('records a failure whose error named an endpoint and a token without either', async () => {
     doubles.fetch = () =>
       Promise.reject(new Error('dial wss://relay.example/pair?token=SECRET-123 refused'))
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem)
+    const fileSystem = await diskWith()
 
     await mountRoute(fileSystem)
 
@@ -347,8 +285,7 @@ describe('an update the shell refuses while the host is reachable', () => {
   })
 
   it("forgets this host's failures once a newer generation commits, and no other host's", async () => {
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem)
+    const fileSystem = await diskWith()
     const other = {
       hostId: 'host-2',
       at: 0,
@@ -361,32 +298,70 @@ describe('an update the shell refuses while the host is reachable', () => {
     } as const
     await createGenerationStore({ fileSystem }).recordUpdateFailure(other)
 
-    await (await mountRoute(fileSystem)).unmount()
-    const afterRefusal = await createGenerationStore({ fileSystem }).readUpdateFailures()
+    const refused = await mountRoute(fileSystem)
+    refused.unmount()
+    const afterRefusal = await readFailures(fileSystem)
     expect(afterRefusal.map((entry) => entry.hostId)).toEqual(['host-2', HOST_ID])
 
     doubles.fetch = () => Promise.resolve(fetchResultFor(NEWER_MANIFEST))
     const updated = await mountRoute(fileSystem)
-    expect(updated.state()).toMatchObject({ kind: 'ready', buildId: NEWER_BUILD_ID })
+    expect(updated.current.state).toMatchObject({ kind: 'ready', buildId: NEWER_BUILD_ID })
 
-    expect(await createGenerationStore({ fileSystem }).readUpdateFailures()).toEqual([other])
+    expect(await readFailures(fileSystem)).toEqual([other])
   })
 
   it('asks the host again on the next launch rather than living under the fallback', async () => {
-    const fileSystem = createFakeGenerationFileSystem()
-    await cacheGeneration(fileSystem)
+    const fileSystem = await diskWith()
 
     const refused = await mountRoute(fileSystem)
-    expect(refused.state()).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
-    await refused.unmount()
+    expect(refused.current.state).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
+    refused.unmount()
 
-    // The same host, now serving assets that arrive whole. Nothing on disk had to be cleared for
-    // this: the fallback is a decision, not a state anything was written into.
     doubles.fetch = () => Promise.resolve(fetchResultFor(NEWER_MANIFEST))
     const updated = await mountRoute(fileSystem)
 
-    expect(updated.state()).toMatchObject({ kind: 'ready', buildId: NEWER_BUILD_ID })
-    expect(updated.updateNotice()).toBeNull()
+    expect(updated.current.state).toMatchObject({ kind: 'ready', buildId: NEWER_BUILD_ID })
+    expect(updated.current.updateNotice).toBeNull()
     expect(cachedBuildIds(fileSystem)).toEqual([NEWER_BUILD_ID])
+  })
+})
+
+// A grant edit on the desktop moves no asset, so the build id and the stored manifest stay put.
+describe('an offline cold start after a grant-only manifest edit', () => {
+  const EDITED = manifestOf(GOOD_ASSETS, { grants: GRANTS_A_PLUS_B })
+
+  beforeEach(() => {
+    doubles.manifest = EDITED
+    // Every flow here is a same-build hit; a download would mean the disk bytes were not trusted.
+    doubles.fetch = () => Promise.reject(new Error('no flow in this suite downloads'))
+  })
+
+  it('opens a same-build hit online without writing to the generation directory', async () => {
+    // The native view reads `manifest.json` while the page opens; a rewrite here raced that read.
+    const fileSystem = await diskWith()
+    const paths = underGenerations(fileSystem.paths())
+    const settled = fileSystem.writes.length
+
+    const online = await mountRoute(fileSystem)
+
+    expect(online.current.state).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
+    expect(online.current.routeGrants).toEqual(GRANTS_A_PLUS_B)
+    expect(underGenerations(fileSystem.writes.slice(settled))).toEqual([])
+    expect(underGenerations(fileSystem.paths())).toEqual(paths)
+  })
+
+  it('reads the grants the assets arrived with, whatever a later online read accepted', async () => {
+    const fileSystem = await diskWith()
+    const online = await mountRoute(fileSystem)
+    expect(online.current.routeGrants).toEqual(GRANTS_A_PLUS_B)
+    online.unmount()
+
+    // With no manifest staged, a mount that reached the host would fail rather than agree.
+    doubles.connection = { client: null, state: 'disconnected' }
+    doubles.manifest = null
+    const offline = await mountRoute(fileSystem)
+
+    expect(offline.current.state).toMatchObject({ kind: 'ready', buildId: GOOD_BUILD_ID })
+    expect(offline.current.routeGrants).toEqual(GRANTS_A)
   })
 })

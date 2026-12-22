@@ -6,7 +6,7 @@
  * the document and its bridge host outlive the workspace, so the screen's unmount must reach the
  * device and the desktop on its own. Driven through the real port pair, with the host left alive.
  */
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // the voice code imports the native audio module, which needs Expo's runtime globals
@@ -42,6 +42,7 @@ vi.mock(
   () => import('../platform/audio-capture/dictation-capture.web')
 )
 
+import { mountTree } from '../test-support/mounted-react'
 import { RpcClientProvider } from '../transport/client-context.web'
 import { useMobileDictation, type UseMobileDictationResult } from '../hooks/use-mobile-dictation'
 import {
@@ -152,9 +153,7 @@ describe('leaving a workspace inside the host-area page', () => {
       held.clear = useMobileSessionTerminalSubscriptionFoundation(typed).clearTerminalCache
       return null
     }
-    act(() => {
-      create(<SessionTerminals />)
-    })
+    mountTree(<SessionTerminals />)
     for (const terminal of ['pty-1', 'pty-2']) {
       terminalUnsubsRef.current.set(
         terminal,
@@ -182,14 +181,11 @@ describe('leaving a workspace inside the host-area page', () => {
     const pair = hostAreaPair(device)
     await pair.flush()
     const desktop = createFakeRpcClient()
-    const mounted: { tree: ReactTestRenderer | null } = { tree: null }
-    act(() => {
-      mounted.tree = create(
-        <RpcClientProvider client={pair.client}>
-          <Composer desktop={desktop} />
-        </RpcClientProvider>
-      )
-    })
+    const tree = mountTree(
+      <RpcClientProvider client={pair.client}>
+        <Composer desktop={desktop} />
+      </RpcClientProvider>
+    )
     await act(async () => {
       void held.dictation?.start().catch(() => undefined)
       await answerDesktop(desktop, () => pair.flush())
@@ -198,7 +194,7 @@ describe('leaving a workspace inside the host-area page', () => {
     expect(device).toContain('mic-open')
 
     await act(async () => {
-      mounted.tree?.unmount()
+      tree.unmount()
       await answerDesktop(desktop, () => pair.flush())
     })
     expect(device).toEqual(expect.arrayContaining(['native.audio.stop', 'mic-closed', 'asleep']))

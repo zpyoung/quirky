@@ -1,5 +1,5 @@
 import { createElement, type ComponentType } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type SwitchDependencies = {
@@ -66,103 +66,68 @@ import SourceControlRoute from '../../app/h/[hostId]/source-control/[worktreeId]
 import ReviewRoute from '../../app/h/[hostId]/review/[worktreeId]'
 import SessionRoute from '../../app/h/[hostId]/session/[worktreeId]'
 import CatchAllRoute from './catch-all-page-route'
+import { mountTree } from '../test-support/mounted-react'
 
-/**
- * Every route switch, with params naming a route the shell could open and params naming none (which
- * get the refusal screen).
- */
-type SwitchCase = {
-  readonly name: string
-  readonly Route: ComponentType
-  readonly params: Record<string, string | string[]>
-  readonly unroutableParams: Record<string, string | string[]>
-  readonly pathname: string
+type Params = Record<string, string | string[]>
+
+/** Every route switch: params the shell could open, params naming no screen, and the pathname. */
+function switchCase(
+  name: string,
+  Route: ComponentType,
+  params: Params,
+  unroutableParams: Params,
+  pathname: string
+) {
+  return { name, Route, params, unroutableParams, pathname }
 }
 
-const SWITCHES: readonly SwitchCase[] = [
-  {
-    name: 'host list',
-    Route: HostListRoute,
-    params: { hostId: 'host-1' },
-    unroutableParams: { hostId: '' },
-    pathname: '/h/host-1'
-  },
-  {
-    name: 'tasks',
-    Route: TasksRoute,
-    params: { hostId: 'host-1' },
-    unroutableParams: { hostId: '' },
-    pathname: '/h/host-1/tasks'
-  },
-  {
-    name: 'accounts',
-    Route: AccountsRoute,
-    params: { hostId: 'host-1' },
-    unroutableParams: { hostId: '' },
-    pathname: '/h/host-1/accounts'
-  },
-  {
-    name: 'agent history',
-    Route: AgentHistoryRoute,
-    params: { hostId: 'host-1', worktreeId: 'wt-1' },
-    unroutableParams: { hostId: 'host-1', worktreeId: '' },
-    pathname: '/h/host-1/agent-history/wt-1'
-  },
-  {
-    name: 'files',
-    Route: FilesRoute,
-    params: { hostId: 'host-1', worktreeId: 'wt-1' },
-    unroutableParams: { hostId: 'host-1', worktreeId: '..' },
-    pathname: '/h/host-1/files/wt-1'
-  },
-  {
-    name: 'file preview',
-    Route: FilesPreviewRoute,
-    params: { hostId: 'host-1', worktreeId: 'wt-1', relativePath: 'src/index.ts' },
-    unroutableParams: { hostId: 'host-1', worktreeId: 'wt-1' },
-    pathname: '/h/host-1/files/preview/wt-1'
-  },
-  {
-    name: 'source control',
-    Route: SourceControlRoute,
-    params: { hostId: 'host-1', worktreeId: 'wt-1' },
-    unroutableParams: { hostId: 'host-1', worktreeId: '' },
-    pathname: '/h/host-1/source-control/wt-1'
-  },
-  {
-    name: 'review',
-    Route: ReviewRoute,
-    params: { hostId: 'host-1', worktreeId: 'wt-1' },
-    unroutableParams: { hostId: 'host-1', worktreeId: '' },
-    pathname: '/h/host-1/review/wt-1'
-  },
-  {
-    name: 'session',
-    Route: SessionRoute,
-    params: { hostId: 'host-1', worktreeId: 'wt-1' },
-    unroutableParams: { hostId: 'host-1', worktreeId: '' },
-    pathname: '/h/host-1/session/wt-1'
-  },
-  {
-    name: 'catch-all',
-    Route: CatchAllRoute,
-    params: { hostId: 'host-1', page: ['settings'] },
-    unroutableParams: { hostId: 'host-1' },
-    pathname: '/h/host-1/settings'
-  }
+const HOST = { hostId: 'host-1' }
+const NO_HOST = { hostId: '' }
+const WORKSPACE = { hostId: 'host-1', worktreeId: 'wt-1' }
+const NO_WORKTREE = { hostId: 'host-1', worktreeId: '' }
+
+const SWITCHES = [
+  switchCase('host list', HostListRoute, HOST, NO_HOST, '/h/host-1'),
+  switchCase('tasks', TasksRoute, HOST, NO_HOST, '/h/host-1/tasks'),
+  switchCase('accounts', AccountsRoute, HOST, NO_HOST, '/h/host-1/accounts'),
+  switchCase(
+    'agent history',
+    AgentHistoryRoute,
+    WORKSPACE,
+    NO_WORKTREE,
+    '/h/host-1/agent-history/wt-1'
+  ),
+  switchCase(
+    'files',
+    FilesRoute,
+    WORKSPACE,
+    { hostId: 'host-1', worktreeId: '..' },
+    '/h/host-1/files/wt-1'
+  ),
+  switchCase(
+    'file preview',
+    FilesPreviewRoute,
+    { ...WORKSPACE, relativePath: 'src/index.ts' },
+    WORKSPACE,
+    '/h/host-1/files/preview/wt-1'
+  ),
+  switchCase(
+    'source control',
+    SourceControlRoute,
+    WORKSPACE,
+    NO_WORKTREE,
+    '/h/host-1/source-control/wt-1'
+  ),
+  switchCase('review', ReviewRoute, WORKSPACE, NO_WORKTREE, '/h/host-1/review/wt-1'),
+  switchCase('session', SessionRoute, WORKSPACE, NO_WORKTREE, '/h/host-1/session/wt-1'),
+  switchCase(
+    'catch-all',
+    CatchAllRoute,
+    { ...HOST, page: ['settings'] },
+    HOST,
+    '/h/host-1/settings'
+  )
 ]
-
-/** A synchronous `act` commits the first frame and its mount effects, and nothing async after it. */
-function renderFirstFrame(Route: ComponentType): ReactTestRenderer {
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
-  act(() => {
-    rendered.tree = create(createElement(Route))
-  })
-  if (rendered.tree === null) {
-    throw new Error('the switch did not render')
-  }
-  return rendered.tree
-}
 
 describe.each(SWITCHES)('the $name switch', (entry) => {
   beforeEach(() => {
@@ -172,7 +137,8 @@ describe.each(SWITCHES)('the $name switch', (entry) => {
 
   it('commits the shell on its first frame', async () => {
     dependencies.params = { ...entry.params }
-    renderFirstFrame(entry.Route)
+    // `mountTree` commits the first frame and its effects, and nothing async after it.
+    mountTree(createElement(entry.Route))
     expect(dependencies.shells).toEqual([entry.pathname])
     await act(async () => {})
     expect(dependencies.refusals).toBe(0)
@@ -181,7 +147,7 @@ describe.each(SWITCHES)('the $name switch', (entry) => {
 
   it('commits the refusal for params that name no screen the shell could open', async () => {
     dependencies.params = { ...entry.unroutableParams }
-    renderFirstFrame(entry.Route)
+    mountTree(createElement(entry.Route))
     await act(async () => {})
     expect(dependencies.refusals).toBe(1)
     expect(dependencies.shells).toEqual([])
