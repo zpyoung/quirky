@@ -18,7 +18,7 @@ import {
   type MobileComposerStructuredCatalog,
   type MobilePeerModels
 } from './mobile-native-chat-composer-menu'
-import { useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
+import { useMobileHostAgentsVersion, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import { composerMenuInsertText, type ComposerMenuRow } from './MobileNativeChatComposerMenu'
 
 type Selection = { start: number; end: number }
@@ -160,12 +160,13 @@ export function useMobileNativeChatComposerMenu(input: {
     structuredCatalog
   ])
 
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   const notes = useMemo(
     () =>
       menuMode === 'slash'
         ? mobileComposerMenuNotes({ agent, agentHostId, structured: structuredCatalog, rows })
         : undefined,
-    [agent, agentHostId, menuMode, rows, structuredCatalog]
+    [agent, agentHostId, hostAgentsVersion, menuMode, rows, structuredCatalog]
   )
 
   const { onNeedFiles, onSlashMenuOpen } = input

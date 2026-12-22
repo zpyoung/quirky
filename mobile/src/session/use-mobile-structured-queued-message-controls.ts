@@ -33,6 +33,7 @@ import type {
 } from './mobile-structured-queued-message-feed'
 import type { MobileStructuredAgentMutate } from './use-mobile-structured-agent-mutation'
 import type { RpcClient } from '../transport/rpc-client'
+import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import {
   useMobileStructuredQueuedEdit,
   type MobileQueuedMessageInlineEditor
@@ -102,6 +103,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     submissions
   } = args
   const agentWorking = args.agentWorking === true
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   const cards = useMemo(
     () =>
       mobileQueuedMessageCards(queuedMessages, submissions, {
@@ -119,6 +121,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
       args.agentHostId,
       args.agentName,
       args.journalItems,
+      hostAgentsVersion,
       queuedMessages,
       submissions
     ]

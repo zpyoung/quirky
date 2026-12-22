@@ -165,6 +165,7 @@ export function useMobileStructuredAgentSession(
     onSendError
   })
 
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   // What the transcript reads, as desktop does: the journal since the latest /clear, plus the one
   // notice a cut turn with no row gets.
   const transcriptItems = useMemo(
@@ -172,7 +173,7 @@ export function useMobileStructuredAgentSession(
       withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items), {
         agentName: agent ? mobileChatAgentName(agent, agentHostId) : undefined
       }),
-    [agent, agentHostId, state.items]
+    [agent, agentHostId, state.items, hostAgentsVersion]
   )
   const sends = useMobileStructuredSends({
     sessionKey,
@@ -181,7 +182,6 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     onSendError
   })
-  const hostAgentsVersion = useMobileHostAgentsVersion()
   const messages = useMemo(
     // A message the host recorded and then rejected stays where it was sent, as not sent.
     () =>

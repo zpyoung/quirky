@@ -7,7 +7,7 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { ChoiceRow, SessionOptionCaption } from './MobileNativeChatSessionOptionRows'
 import { MobilePluginAgentIcon } from '../components/MobilePluginAgentIcon'
 import { MobilePluginAgentTag } from './MobilePluginAgentTag'
-import { useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
+import { useMobileHostAgentsVersion, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import {
   mobileHarnessOlderHostNote,
   mobileHarnessLabel,
@@ -28,6 +28,7 @@ export function HarnessEntry({
 }): React.JSX.Element {
   useMobileColorScheme()
   const agentHostId = useMobileScreenAgentHostId()
+  useMobileHostAgentsVersion()
   if (harnessSwitch.kind === 'older-host') {
     return (
       <View style={styles.spaced}>
@@ -87,6 +88,7 @@ export function HarnessRows({
   useMobileColorScheme()
   const [forMessage, setForMessage] = useState(false)
   const agentHostId = useMobileScreenAgentHostId()
+  useMobileHostAgentsVersion()
   if (roster.status === 'loading') {
     return <SessionOptionCaption>Loading engines…</SessionOptionCaption>
   }
