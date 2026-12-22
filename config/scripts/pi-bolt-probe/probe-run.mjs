@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -10,7 +10,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import { startPiBoltRpc } from './pi-bolt-rpc.mjs'
 import { redactText } from './probe-results.mjs'
 import { startStandin } from './standin-model.mjs'
@@ -22,8 +21,8 @@ export const STANDIN_MODEL_ID = 'standin-1'
 // an allowlist, so that no provider key can reach a local check
 const LOCAL_ENV_NAMES = ['PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL']
 const OUTCOME_STATUSES = ['works', 'does-not-work', 'could-not-check']
-
-const execFileAsync = promisify(execFile)
+const VERSION_TIME_LIMIT_MS = 10_000
+const VERSION_OUTPUT_LIMIT = 8000
 
 /** Thrown by a check that could not reach a verdict. `reason` is saved, so it must be safe to commit. */
 export class CouldNotCheckError extends Error {
@@ -41,12 +40,38 @@ export function parseVersions(text) {
 
 /** Both versions reported by `command --version`, or null when either cannot be read. */
 export async function readVersions(command) {
-  try {
-    const { stdout, stderr } = await execFileAsync(command, ['--version'], { timeout: 10_000 })
-    return parseVersions(`${stdout}\n${stderr}`)
-  } catch {
-    return null
-  }
+  return new Promise((resolve) => {
+    // its own process group, so that the time limit also reaches anything it started
+    const child = spawn(command, ['--version'], {
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    const output = ['', '']
+    for (const [index, stream] of [child.stdout, child.stderr].entries()) {
+      stream?.setEncoding('utf8').on('data', (chunk) => {
+        output[index] = (output[index] + chunk).slice(0, VERSION_OUTPUT_LIMIT)
+      })
+    }
+    const timer = setTimeout(() => {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        // already gone
+      }
+      // a process that left the group could otherwise hold the pipes open
+      child.stdout.destroy()
+      child.stderr.destroy()
+    }, VERSION_TIME_LIMIT_MS)
+    child.once('error', () => {
+      clearTimeout(timer)
+      resolve(null)
+    })
+    child.once('close', (code) => {
+      clearTimeout(timer)
+      resolve(code === 0 ? parseVersions(output.join('\n')) : null)
+    })
+    // spawn throws rather than emits for some failures, such as a file that is not a program
+  }).catch(() => null)
 }
 
 /** The entries the test extension has logged so far. */
