@@ -1,8 +1,7 @@
-import { createElement, type ReactElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import type { ConnectionState } from './types'
-import type { RpcClient } from './rpc-client'
 import type { MobileConnectionPath } from './stable-logical-rpc-client'
 
 const push = vi.hoisted(() => ({ attach: vi.fn(), detach: vi.fn() }))
@@ -44,7 +43,6 @@ vi.mock('./connection-log-background-flush', () => ({
   subscribeConnectionLogBackgroundFlush: () => () => {}
 }))
 
-import { RpcClientProvider } from './client-context'
 import {
   useDisconnectHostClient,
   useForceReconnect,
@@ -54,91 +52,49 @@ import {
 } from './host-client-hooks'
 import { useAllHostClients } from './use-all-host-clients'
 import { selectHomeAutoConnectHostIds } from './home-host-auto-connect'
+import {
+  deferred,
+  HOST,
+  mountProvidedHook,
+  mountProvider,
+  probe
+} from './rpc-client-provider.test-fixture'
 
-type FakeClient = RpcClient & {
-  emitState: (state: ConnectionState) => void
-  closeMock: ReturnType<typeof vi.fn>
-}
+const HOST_TWO = { ...HOST, id: 'host-2', name: 'Host 2', deviceToken: 'token-2' }
 
 function makeFakeClient(
   initialState: ConnectionState,
   activePath: MobileConnectionPath = 'tailscale'
-): FakeClient {
+) {
   let state = initialState
   const listeners = new Set<(state: ConnectionState) => void>()
   const closeMock = vi.fn()
   return {
-    sendRequest: vi.fn(),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
+    ...rpcTestClient([]),
     getState: () => state,
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
     getActivePath: () => activePath,
-    onStateChange: (listener) => {
+    onStateChange: (listener: (state: ConnectionState) => void) => {
       listeners.add(listener)
-      return () => listeners.delete(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     },
-    notifyForeground: vi.fn(),
     close: closeMock,
     closeMock,
-    emitState: (next) => {
+    emitState: (next: ConnectionState) => {
       state = next
       for (const listener of listeners) {
         listener(next)
       }
     }
-  } as FakeClient
+  }
 }
 
-const HOST = {
-  id: 'host-1',
-  name: 'Host 1',
-  endpoint: 'ws://127.0.0.1:1',
-  deviceToken: 'token',
-  publicKeyB64: 'key',
-  lastConnected: 0
-}
-
-type Harness = {
-  readonly hook: ReturnType<typeof useHostClient>
-  readonly disconnectHost: (hostId: string) => void
-  readonly unmount: () => void
-}
-
-async function renderHarness(hostId: string): Promise<Harness> {
-  let hook: ReturnType<typeof useHostClient> | null = null
-  let disconnectHost: ((hostId: string) => void) | null = null
-  let renderer: ReactTestRenderer | null = null
-
-  function Probe(): null {
-    hook = useHostClient(hostId)
-    disconnectHost = useDisconnectHostClient()
-    return null
-  }
-
-  await act(async () => {
-    renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-  })
-  if (!hook || !disconnectHost || !renderer) {
-    throw new Error('harness did not render')
-  }
-  const mounted = renderer as ReactTestRenderer
-  return {
-    get hook() {
-      if (!hook) {
-        throw new Error('hook not rendered')
-      }
-      return hook
-    },
-    disconnectHost: (id) => {
-      if (!disconnectHost) {
-        throw new Error('disconnectHost not rendered')
-      }
-      disconnectHost(id)
-    },
-    unmount: () => mounted.unmount()
-  }
+function mountHost(hostId: string) {
+  return mountProvidedHook(() => ({
+    hook: useHostClient(hostId),
+    disconnectHost: useDisconnectHostClient()
+  }))
 }
 
 beforeEach(() => {
@@ -150,89 +106,49 @@ beforeEach(() => {
 
 describe('useHostClient', () => {
   it('rebinds the client and its authenticated identity together across cached hosts', async () => {
-    const host2 = { ...HOST, id: 'host-2', name: 'Host 2', deviceToken: 'token-2' }
     const client1 = makeFakeClient('connected')
     const client2 = makeFakeClient('connected')
     connectMock.mockReturnValueOnce(client1).mockReturnValueOnce(client2)
-    loadHostsMock.mockResolvedValue([HOST, host2])
+    loadHostsMock.mockResolvedValue([HOST, HOST_TWO])
 
     let selectedHostId = HOST.id
-    let selectedClient: RpcClient | null = null
-    let selectedClientId: string | null = null
-    let selectedState: ConnectionState = 'disconnected'
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
+    const mounted = await mountProvidedHook(() => {
       const selected = useHostClient(selectedHostId)
-      selectedClient = selected.client
-      selectedClientId = selected.clientId
-      selectedState = selected.state
-      useHostClient(host2.id)
-      return null
-    }
+      useHostClient(HOST_TWO.id)
+      return selected
+    })
+    expect(mounted.latest().client).toBe(client1)
+    expect(mounted.latest()).toMatchObject({
+      clientId: HOST.deviceToken,
+      state: 'connected'
+    })
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      expect(selectedClient).toBe(client1)
-      expect(selectedClientId).toBe(HOST.deviceToken)
-      expect(selectedState).toBe('connected')
+    selectedHostId = HOST_TWO.id
+    await act(async () => client2.emitState('disconnected'))
+    await mounted.rerender()
 
-      selectedHostId = host2.id
-      await act(async () => {
-        client2.emitState('disconnected')
-        renderer?.update(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-
-      expect(selectedClient).toBe(client2)
-      expect(selectedClientId).toBe(host2.deviceToken)
-      expect(selectedState).toBe('disconnected')
-      expect(connectMock).toHaveBeenCalledTimes(2)
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(mounted.latest().client).toBe(client2)
+    expect(mounted.latest()).toMatchObject({
+      clientId: HOST_TWO.deviceToken,
+      state: 'disconnected'
+    })
+    expect(connectMock).toHaveBeenCalledTimes(2)
   })
 
   it('shows connecting while a reused screen resolves an uncached host', async () => {
-    const client = makeFakeClient('connected')
-    connectMock.mockReturnValue(client)
+    connectMock.mockReturnValue(makeFakeClient('connected'))
     loadHostsMock.mockResolvedValueOnce([HOST]).mockReturnValueOnce(new Promise<never>(() => {}))
 
     let selectedHostId = HOST.id
-    let renderTick = 0
-    const stateByRenderTick = new Map<number, ConnectionState>()
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
-      stateByRenderTick.set(renderTick, useHostClient(selectedHostId).state)
-      return null
-    }
+    const mounted = await mountProvidedHook(() => useHostClient(selectedHostId).state)
+    expect(mounted.latest()).toBe('connected')
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      expect(stateByRenderTick.get(0)).toBe('connected')
-
-      // Why (S2): the unresolved-open window is amber, not grey — 'disconnected'
-      // here made every host swap flash a dead host while the Keychain read ran.
-      selectedHostId = 'missing-host'
-      renderTick = 1
-      await act(async () => {
-        renderer?.update(createElement(RpcClientProvider, null, createElement(Probe)))
-      })
-      expect(stateByRenderTick.get(1)).toBe('connecting')
-
-      renderTick = 2
-      await act(async () => {
-        renderer?.update(createElement(RpcClientProvider, null, createElement(Probe)))
-      })
-      expect(stateByRenderTick.get(2)).toBe('connecting')
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    // The unresolved-open window is amber, not grey, so a host swap never flashes a dead host.
+    selectedHostId = 'missing-host'
+    await mounted.rerender()
+    expect(mounted.latest()).toBe('connecting')
+    await mounted.rerender()
+    expect(mounted.latest()).toBe('connecting')
   })
 
   it('drops the closed client when the host entry is removed', async () => {
@@ -240,21 +156,15 @@ describe('useHostClient', () => {
     connectMock.mockReturnValue(fake)
     loadHostsMock.mockResolvedValue([HOST])
 
-    const harness = await renderHarness(HOST.id)
-    expect(harness.hook.client).not.toBeNull()
-    expect(harness.hook.state).toBe('connected')
+    const host = await mountHost(HOST.id)
+    expect(host.latest().hook.client).not.toBeNull()
+    expect(host.latest().hook.state).toBe('connected')
 
-    // Regression (STA-1511): disconnect deletes the entry; before the fix the
-    // hook kept handing out the closed client, so mounted screens kept
-    // driving requests that could never resolve.
-    await act(async () => {
-      harness.disconnectHost(HOST.id)
-    })
+    // Disconnect deletes the entry; the hook must not keep handing out the closed client.
+    await act(async () => host.latest().disconnectHost(HOST.id))
     expect(fake.closeMock).toHaveBeenCalled()
-    expect(harness.hook.client).toBeNull()
-    expect(harness.hook.state).toBe('disconnected')
-
-    harness.unmount()
+    expect(host.latest().hook.client).toBeNull()
+    expect(host.latest().hook.state).toBe('disconnected')
   })
 
   it('closes an ownerless reconnect after disconnect retires a mounted owner', async () => {
@@ -262,75 +172,53 @@ describe('useHostClient', () => {
     const replacementClient = makeFakeClient('connected')
     connectMock.mockReturnValueOnce(initialClient).mockReturnValueOnce(replacementClient)
     loadHostsMock.mockResolvedValue([HOST])
-    let disconnectHost: ((hostId: string) => void) | null = null
-    let reconnectHost: ((hostId: string) => Promise<void>) | null = null
+    let disconnectHost!: (hostId: string) => void
+    let reconnectHost!: ReturnType<typeof useForceReconnect>
+    let visible = true
 
-    function Probe(): null {
-      useAllHostClients([HOST.id], { closeUnusedOnRelease: true })
-      disconnectHost = useDisconnectHostClient()
-      reconnectHost = useForceReconnect()
-      return null
-    }
-    function App({ visible }: { visible: boolean }) {
-      return createElement(RpcClientProvider, null, visible ? createElement(Probe) : null)
-    }
-
-    let renderer: { update(element: ReactElement): void; unmount(): void } | null = null
+    const mounted = await mountProvider(() =>
+      visible
+        ? probe(() => {
+            useAllHostClients([HOST.id], { closeUnusedOnRelease: true })
+            disconnectHost = useDisconnectHostClient()
+            reconnectHost = useForceReconnect()
+          })
+        : null
+    )
     await act(async () => {
-      renderer = create(createElement(App, { visible: true }))
-      await Promise.resolve()
-    })
-    await act(async () => {
-      disconnectHost?.(HOST.id)
+      disconnectHost(HOST.id)
       await reconnectHost?.(HOST.id)
     })
-    act(() => renderer?.update(createElement(App, { visible: false })))
+    visible = false
+    await mounted.rerender()
 
     expect(initialClient.closeMock).toHaveBeenCalledOnce()
     expect(replacementClient.closeMock).toHaveBeenCalledOnce()
-    act(() => renderer?.unmount())
   })
 
   it('reports disconnected instead of hanging when the host id is unknown', async () => {
     loadHostsMock.mockResolvedValue([])
 
-    const harness = await renderHarness('missing-host')
+    const host = await mountHost('missing-host')
     expect(connectMock).not.toHaveBeenCalled()
-    expect(harness.hook.client).toBeNull()
-    expect(harness.hook.state).toBe('disconnected')
-
-    harness.unmount()
+    expect(host.latest().hook.client).toBeNull()
+    expect(host.latest().hook.state).toBe('disconnected')
   })
 
   it('seeds connecting during the async open instead of flashing disconnected', async () => {
-    let resolveHosts: ((hosts: (typeof HOST)[]) => void) | null = null
-    const hostLookup = new Promise<(typeof HOST)[]>((resolve) => {
-      resolveHosts = resolve
-    })
+    const lookup = deferred<(typeof HOST)[]>()
     connectMock.mockReturnValue(makeFakeClient('connecting'))
-    loadHostsMock.mockReturnValue(hostLookup)
+    loadHostsMock.mockReturnValue(lookup.promise)
 
-    const states: ConnectionState[] = []
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
-      states.push(useHostClient(HOST.id).state)
-      return null
-    }
-    try {
-      act(() => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-      })
-      expect(states.at(-1)).toBe('connecting')
+    const mounted = await mountProvidedHook(() => useHostClient(HOST.id).state)
+    expect(mounted.latest()).toBe('connecting')
 
-      await act(async () => {
-        resolveHosts?.([HOST])
-        await hostLookup
-      })
-      expect(states.at(-1)).toBe('connecting')
-      expect(states).not.toContain('disconnected')
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    await act(async () => {
+      lookup.resolve([HOST])
+      await lookup.promise
+    })
+    expect(mounted.latest()).toBe('connecting')
+    expect(mounted.renders).not.toContain('disconnected')
   })
 
   it('keeps Retry amber through forceReconnect instead of grey-then-amber', async () => {
@@ -339,30 +227,19 @@ describe('useHostClient', () => {
     connectMock.mockReturnValueOnce(first).mockReturnValueOnce(second)
     loadHostsMock.mockResolvedValue([HOST])
 
-    const states: ConnectionState[] = []
-    let forceReconnect: ((hostId: string) => Promise<void>) | null = null
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
+    let forceReconnect!: ReturnType<typeof useForceReconnect>
+    const mounted = await mountProvidedHook(() => {
       forceReconnect = useForceReconnect()
-      states.push(useHostClient(HOST.id).state)
-      return null
-    }
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      expect(states.at(-1)).toBe('connected')
+      return useHostClient(HOST.id).state
+    })
+    expect(mounted.latest()).toBe('connected')
 
-      await act(async () => {
-        await forceReconnect?.(HOST.id)
-      })
-      expect(first.closeMock).toHaveBeenCalled()
-      expect(states.at(-1)).toBe('connecting')
-      expect(states).not.toContain('disconnected')
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    await act(async () => {
+      await forceReconnect?.(HOST.id)
+    })
+    expect(first.closeMock).toHaveBeenCalled()
+    expect(mounted.latest()).toBe('connecting')
+    expect(mounted.renders).not.toContain('disconnected')
   })
 
   it('refreshes a connected owned client onto the saved row after an endpoint edit', async () => {
@@ -372,99 +249,60 @@ describe('useHostClient', () => {
     loadHostsMock.mockResolvedValue([HOST])
     const edited = { ...HOST, endpoint: 'ws://100.101.102.103:6768' }
 
-    const states: ConnectionState[] = []
-    let refreshHostClient: ((hostId: string) => void) | null = null
-    let primeHosts: ((hosts: (typeof HOST)[]) => void) | null = null
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
+    let refreshHostClient!: (hostId: string) => void
+    let primeHosts!: ReturnType<typeof usePrimeHosts>
+    const mounted = await mountProvidedHook(() => {
       refreshHostClient = useRefreshHostClient()
       primeHosts = usePrimeHosts()
-      states.push(useHostClient(HOST.id).state)
-      return null
-    }
+      return useHostClient(HOST.id).state
+    })
+    // A failed post-save re-prime leaves the pre-edit profile cached.
+    act(() => primeHosts([HOST]))
+    loadHostsMock.mockResolvedValue([edited])
+    const rendersBeforeRefresh = mounted.renders.length
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      // A failed post-save re-prime leaves the pre-edit profile cached.
-      act(() => primeHosts?.([HOST]))
-      loadHostsMock.mockResolvedValue([edited])
-      states.length = 0
+    await act(async () => {
+      refreshHostClient(HOST.id)
+      await Promise.resolve()
+    })
 
-      await act(async () => {
-        refreshHostClient?.(HOST.id)
-        await Promise.resolve()
-      })
-
-      expect(connectedClient.closeMock).toHaveBeenCalled()
-      expect(connectedClient.notifyForeground).not.toHaveBeenCalled()
-      expect(connectMock.mock.calls[1]?.[0]).toEqual(edited)
-      // The owner reads amber through the rebuild, never a grey flash.
-      expect(states).not.toContain('disconnected')
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(connectedClient.closeMock).toHaveBeenCalled()
+    expect(connectedClient.notifyForeground).not.toHaveBeenCalled()
+    expect(connectMock.mock.calls[1]?.[0]).toEqual(edited)
+    // The owner reads amber through the rebuild, never a grey flash.
+    expect(mounted.renders.slice(rendersBeforeRefresh)).not.toContain('disconnected')
   })
 
   it('does not open a client after the host is closed during an in-flight lookup', async () => {
-    let resolveHosts: ((hosts: (typeof HOST)[]) => void) | null = null
-    const hostLookup = new Promise<(typeof HOST)[]>((resolve) => {
-      resolveHosts = resolve
-    })
+    const lookup = deferred<(typeof HOST)[]>()
     const fake = makeFakeClient('connected')
     connectMock.mockReturnValue(fake)
-    loadHostsMock.mockReturnValue(hostLookup)
+    loadHostsMock.mockReturnValue(lookup.promise)
 
-    let disconnectHost: ((hostId: string) => void) | null = null
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
-      disconnectHost = useDisconnectHostClient()
-      useHostClient(HOST.id)
-      return null
-    }
-
-    act(() => {
-      renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-    })
+    const host = await mountHost(HOST.id)
     expect(loadHostsMock).toHaveBeenCalledOnce()
-    if (!disconnectHost || !resolveHosts || !renderer) {
-      throw new Error('pending-open harness did not initialize')
-    }
 
-    act(() => disconnectHost?.(HOST.id))
+    act(() => host.latest().disconnectHost(HOST.id))
     await act(async () => {
-      resolveHosts?.([HOST])
-      await hostLookup
+      lookup.resolve([HOST])
+      await lookup.promise
     })
 
     expect(connectMock).not.toHaveBeenCalled()
     expect(fake.closeMock).not.toHaveBeenCalled()
-    act(() => renderer.unmount())
   })
 
   it('does not open a client after provider unmount during an in-flight lookup', async () => {
-    let resolveHosts: ((hosts: (typeof HOST)[]) => void) | null = null
-    const hostLookup = new Promise<(typeof HOST)[]>((resolve) => {
-      resolveHosts = resolve
-    })
+    const lookup = deferred<(typeof HOST)[]>()
     connectMock.mockReturnValue(makeFakeClient('connected'))
-    loadHostsMock.mockReturnValue(hostLookup)
+    loadHostsMock.mockReturnValue(lookup.promise)
 
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
-      useHostClient(HOST.id)
-      return null
-    }
-    act(() => {
-      renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-    })
+    const host = await mountHost(HOST.id)
     expect(loadHostsMock).toHaveBeenCalledOnce()
-    act(() => renderer?.unmount())
+    await host.unmount()
     await act(async () => {
-      resolveHosts?.([HOST])
-      await hostLookup
+      lookup.resolve([HOST])
+      await lookup.promise
     })
 
     expect(connectMock).not.toHaveBeenCalled()
@@ -473,36 +311,24 @@ describe('useHostClient', () => {
 
 describe('useAllHostClients', () => {
   it('only opens the requested startup subset', async () => {
-    const host2 = { ...HOST, id: 'host-2', name: 'Host 2' }
     connectMock.mockReturnValue(makeFakeClient('connected'))
-    loadHostsMock.mockResolvedValue([HOST, host2])
+    loadHostsMock.mockResolvedValue([HOST, HOST_TWO])
 
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
-      useAllHostClients([HOST.id, host2.id], { autoConnectHostIds: [host2.id] })
-      return null
-    }
+    await mountProvidedHook(() =>
+      useAllHostClients([HOST.id, HOST_TWO.id], { autoConnectHostIds: [HOST_TWO.id] })
+    )
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      expect(connectMock).toHaveBeenCalledOnce()
-      expect(connectMock).toHaveBeenCalledWith(host2, expect.any(Function))
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(connectMock).toHaveBeenCalledOnce()
+    expect(connectMock).toHaveBeenCalledWith(HOST_TWO, expect.any(Function))
   })
 
   it('closes a demoted Home client when the recent-host set rotates', async () => {
-    const hosts = [
-      { ...HOST, id: 'host-a', lastConnected: 4 },
-      { ...HOST, id: 'host-b', lastConnected: 3 },
-      { ...HOST, id: 'host-c', lastConnected: 2 },
-      { ...HOST, id: 'host-d', lastConnected: 1 }
-    ]
-    const clients = new Map<string, FakeClient>()
+    const hosts = ['host-a', 'host-b', 'host-c', 'host-d'].map((id, index) => ({
+      ...HOST,
+      id,
+      lastConnected: 4 - index
+    }))
+    const clients = new Map<string, ReturnType<typeof makeFakeClient>>()
     connectMock.mockImplementation((profile: typeof HOST) => {
       const client = makeFakeClient('connected')
       clients.set(profile.id, client)
@@ -510,96 +336,56 @@ describe('useAllHostClients', () => {
     })
     loadHostsMock.mockResolvedValue(hosts)
 
-    let activeHostIds: string[] = []
-    let renderer: ReactTestRenderer | null = null
-    function Probe({ profiles }: { profiles: typeof hosts }): null {
-      const hostIds = profiles.map((host) => host.id)
-      activeHostIds = useAllHostClients(hostIds, {
-        autoConnectHostIds: selectHomeAutoConnectHostIds(profiles),
-        closeUnusedOnRelease: true
-      }).map(({ hostId }) => hostId)
-      return null
-    }
-
-    try {
-      await act(async () => {
-        renderer = create(
-          createElement(RpcClientProvider, null, createElement(Probe, { profiles: hosts }))
-        )
-        await Promise.resolve()
-      })
-      expect(activeHostIds.sort()).toEqual(['host-a', 'host-b', 'host-c'])
-
-      const rotatedHosts = hosts.map((host) =>
-        host.id === 'host-d' ? { ...host, lastConnected: 5 } : host
+    let profiles = hosts
+    const mounted = await mountProvidedHook(() =>
+      useAllHostClients(
+        profiles.map((host) => host.id),
+        {
+          autoConnectHostIds: selectHomeAutoConnectHostIds(profiles),
+          closeUnusedOnRelease: true
+        }
       )
-      await act(async () => {
-        renderer?.update(
-          createElement(RpcClientProvider, null, createElement(Probe, { profiles: rotatedHosts }))
-        )
-        await Promise.resolve()
-      })
+        .map(({ hostId }) => hostId)
+        .sort()
+    )
+    expect(mounted.latest()).toEqual(['host-a', 'host-b', 'host-c'])
 
-      expect(connectMock).toHaveBeenCalledTimes(4)
-      expect(activeHostIds.sort()).toEqual(['host-a', 'host-b', 'host-d'])
-      expect(clients.get('host-a')?.closeMock).not.toHaveBeenCalled()
-      expect(clients.get('host-b')?.closeMock).not.toHaveBeenCalled()
-      expect(clients.get('host-c')?.closeMock).toHaveBeenCalledOnce()
-      expect(clients.get('host-d')?.closeMock).not.toHaveBeenCalled()
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    profiles = hosts.map((host) => (host.id === 'host-d' ? { ...host, lastConnected: 5 } : host))
+    await mounted.rerender()
+
+    expect(connectMock).toHaveBeenCalledTimes(4)
+    expect(mounted.latest()).toEqual(['host-a', 'host-b', 'host-d'])
+    expect(clients.get('host-a')?.closeMock).not.toHaveBeenCalled()
+    expect(clients.get('host-b')?.closeMock).not.toHaveBeenCalled()
+    expect(clients.get('host-c')?.closeMock).toHaveBeenCalledOnce()
+    expect(clients.get('host-d')?.closeMock).not.toHaveBeenCalled()
   })
 
   it('retains connect-all behavior when no startup subset is provided', async () => {
-    const host2 = { ...HOST, id: 'host-2', name: 'Host 2' }
     connectMock.mockReturnValue(makeFakeClient('connected'))
-    loadHostsMock.mockResolvedValue([HOST, host2])
+    loadHostsMock.mockResolvedValue([HOST, HOST_TWO])
 
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
-      useAllHostClients([HOST.id, host2.id])
-      return null
-    }
+    await mountProvidedHook(() => useAllHostClients([HOST.id, HOST_TWO.id]))
 
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
-        await Promise.resolve()
-      })
-      expect(connectMock).toHaveBeenCalledTimes(2)
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    expect(connectMock).toHaveBeenCalledTimes(2)
   })
 
   it('allows an excluded host to connect manually', async () => {
     connectMock.mockReturnValue(makeFakeClient('connected'))
     loadHostsMock.mockResolvedValue([HOST])
 
-    let reconnect: ((hostId: string) => Promise<void>) | null = null
-    let renderer: ReactTestRenderer | null = null
-    function Probe(): null {
-      useAllHostClients([HOST.id], { autoConnectHostIds: [] })
-      reconnect = useForceReconnect()
-      return null
-    }
-
-    try {
-      await act(async () => {
-        renderer = create(createElement(RpcClientProvider, null, createElement(Probe)))
+    let reconnect!: ReturnType<typeof useForceReconnect>
+    await mountProvider(() =>
+      probe(() => {
+        useAllHostClients([HOST.id], { autoConnectHostIds: [] })
+        reconnect = useForceReconnect()
       })
-      expect(connectMock).not.toHaveBeenCalled()
-      if (!reconnect) {
-        throw new Error('reconnect harness did not initialize')
-      }
-      await act(async () => {
-        await reconnect?.(HOST.id)
-      })
-      expect(connectMock).toHaveBeenCalledOnce()
-    } finally {
-      act(() => renderer?.unmount())
-    }
+    )
+    expect(connectMock).not.toHaveBeenCalled()
+    await act(async () => {
+      await reconnect?.(HOST.id)
+    })
+    expect(connectMock).toHaveBeenCalledOnce()
   })
 })
 
@@ -607,7 +393,7 @@ it('owns push registration for a paired host without mounting the home screen', 
   const client = makeFakeClient('handshaking')
   connectMock.mockReturnValue(client)
   loadHostsMock.mockResolvedValue([HOST])
-  const harness = await renderHarness(HOST.id)
+  const host = await mountHost(HOST.id)
   expect(push.attach).not.toHaveBeenCalled()
   await act(async () => client.emitState('connected'))
   expect(push.attach).toHaveBeenCalledExactlyOnceWith(HOST.id, client)
@@ -617,7 +403,7 @@ it('owns push registration for a paired host without mounting the home screen', 
   expect(push.detach).toHaveBeenCalledOnce()
   await act(async () => client.emitState('connected'))
   expect(push.attach).toHaveBeenCalledTimes(2)
-  await act(async () => harness.unmount())
+  await host.unmount()
   expect(push.detach).toHaveBeenCalledTimes(2)
 })
 
@@ -628,7 +414,7 @@ it('reads each connected host descriptor once per connection and records what la
   const client = makeFakeClient('handshaking')
   connectMock.mockReturnValue(client)
   loadHostsMock.mockResolvedValue([HOST])
-  const harness = await renderHarness(HOST.id)
+  const host = await mountHost(HOST.id)
   expect(descriptorProbe.start).not.toHaveBeenCalled()
   await act(async () => client.emitState('connected'))
   await act(async () => client.emitState('connected'))
@@ -644,7 +430,7 @@ it('reads each connected host descriptor once per connection and records what la
   expect(descriptorProbe.stop).toHaveBeenCalledOnce()
   await act(async () => client.emitState('connected'))
   expect(descriptorProbe.start).toHaveBeenCalledTimes(2)
-  await act(async () => harness.unmount())
+  await host.unmount()
   expect(descriptorProbe.stop).toHaveBeenCalledTimes(2)
 })
 
@@ -652,10 +438,10 @@ it('registers an already authenticated host and detaches on explicit disconnect'
   const client = makeFakeClient('connected')
   connectMock.mockReturnValue(client)
   loadHostsMock.mockResolvedValue([HOST])
-  const harness = await renderHarness(HOST.id)
+  const host = await mountHost(HOST.id)
   expect(push.attach).toHaveBeenCalledExactlyOnceWith(HOST.id, client)
-  await act(async () => harness.disconnectHost(HOST.id))
+  await act(async () => host.latest().disconnectHost(HOST.id))
   expect(push.detach).toHaveBeenCalledOnce()
-  await act(async () => harness.unmount())
+  await host.unmount()
   expect(push.detach).toHaveBeenCalledOnce()
 })

@@ -1,11 +1,10 @@
-import { sha256 } from '@noble/hashes/sha256'
 import { gzipSync } from 'fflate'
 import type * as FflateModule from 'fflate'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { computeMobileWebBundleId } from '../../../src/shared/mobile-web-bundle/manifest-contract'
+import { rpcOk } from '../test-support/rpc-test-client'
 import { createFakeRpcClient } from '../mobile-web-shell/bridge-host-test-fakes'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
-import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
+import { encodeBase64, publishedBundle, refusalOf } from './mobile-web-bundle-host.test-fixture'
 
 const work = vi.hoisted(
   (): {
@@ -48,21 +47,12 @@ afterEach(() => {
 
 function bundle(count: number, byteLength: number) {
   const files = Array.from({ length: count }, (_, index) => new Uint8Array(byteLength).fill(index))
-  const assets = files.map((bytes, index) => ({
-    path: `assets/${String(index).padStart(3, '0')}.js`,
-    sha256: Array.from(sha256(bytes), (byte) => byte.toString(16).padStart(2, '0')).join(''),
-    byteLength,
-    contentType: 'text/javascript'
-  }))
-  const manifest = {
-    schemaVersion: 1,
-    buildId: computeMobileWebBundleId(assets),
-    minCompatibleRuntimeProtocolVersion: 2,
-    runtimeProtocolVersion: 2,
-    entrypoint: assets[0]?.path ?? 'index.html',
-    totalBytes: count * byteLength,
-    assets
-  }
+  const manifest = publishedBundle(
+    Object.fromEntries(
+      files.map((bytes, index) => [`assets/${String(index).padStart(3, '0')}.js`, bytes])
+    ),
+    'text/javascript'
+  )
   return { files, manifest }
 }
 
@@ -71,12 +61,9 @@ type Bundle = ReturnType<typeof bundle>
 
 function answerManifest(host: Host, fixture: Bundle): void {
   expect(host.requests[0]?.method).toBe('mobileWeb.bundle.manifest')
-  host.requests[0]?.resolve({
-    id: 'manifest',
-    ok: true,
-    result: { manifest: fixture.manifest, chunkBytes: 1024, rangeBytes: 4096 },
-    _meta: { runtimeId: 'runtime-1' }
-  })
+  host.requests[0]?.resolve(
+    rpcOk({ manifest: fixture.manifest, chunkBytes: 1024, rangeBytes: 4096 })
+  )
 }
 
 function answerRanges(host: Host, fixture: Bundle): void {
@@ -85,10 +72,8 @@ function answerRanges(host: Host, fixture: Bundle): void {
     const request = host.requests[index + 1]
     expect(request?.method).toBe('mobileWeb.bundle.range')
     expect(request?.args[1]).toMatchObject({ path: asset.path, offset: 0 })
-    request?.resolve({
-      id: `range-${index}`,
-      ok: true,
-      result: {
+    request?.resolve(
+      rpcOk({
         buildId: fixture.manifest.buildId,
         path: asset.path,
         offset: 0,
@@ -96,23 +81,13 @@ function answerRanges(host: Host, fixture: Bundle): void {
         sha256: asset.sha256,
         eof: true,
         encoding: 'gzip',
-        dataBase64: Buffer.from(gzipSync(fixture.files[index] ?? new Uint8Array())).toString(
-          'base64'
-        )
-      },
-      _meta: { runtimeId: 'runtime-1' }
-    })
+        dataBase64: encodeBase64(gzipSync(fixture.files[index] ?? new Uint8Array()))
+      })
+    )
   }
 }
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
-
-async function refusal(pending: Promise<unknown>): Promise<string | null> {
-  return pending.then(
-    () => null,
-    (error: unknown) => (error instanceof MobileWebBundleFetchError ? error.refusal : 'unexpected')
-  )
-}
 
 function watchAssetAllocations(assetBytes: number): number[] {
   const allocations: number[] = []
@@ -136,7 +111,7 @@ describe('bundle work after the caller leaves', () => {
     const fixture = bundle(count, assetBytes)
     const host = createFakeRpcClient()
     const controller = new AbortController()
-    const pending = refusal(fetchMobileWebBundle({ client: host, signal: controller.signal }))
+    const pending = refusalOf(fetchMobileWebBundle({ client: host, signal: controller.signal }))
     controller.abort()
     const allocations = watchAssetAllocations(assetBytes)
     answerManifest(host, fixture)
@@ -152,7 +127,7 @@ describe('bundle work after the caller leaves', () => {
     const pending = Array.from({ length: count }, () => {
       const host = createFakeRpcClient()
       const controller = new AbortController()
-      const result = refusal(
+      const result = refusalOf(
         fetchMobileWebBundle({
           client: host,
           signal: controller.signal,
@@ -181,7 +156,7 @@ describe('bundle work after the caller leaves', () => {
     const host = createFakeRpcClient()
     const controller = new AbortController()
     const progress = vi.fn()
-    const pending = refusal(
+    const pending = refusalOf(
       fetchMobileWebBundle({
         client: host,
         signal: controller.signal,

@@ -6,13 +6,27 @@ function entry(id: number): ConnectionLogEntry {
   return { id: `log-${id}`, ts: 1_000 + id, level: 'info', message: `event ${id}` }
 }
 
+const emptyStorage = () => ({ load: async () => [], save: async () => {} })
+
+function hostAIds(store: ReturnType<typeof createConnectionLogStore>) {
+  return store.get('host-a').map((value) => value.id)
+}
+
+/** The first host entry after these fields go through a hydrated store. */
+async function retained(fields: Partial<ConnectionLogEntry>) {
+  const store = createConnectionLogStore(3, emptyStorage())
+  store.append('host-a', { ...entry(1), ...fields })
+  await store.hydrate('host-a')
+  return store.get('host-a')[0]
+}
+
 describe('connection log buffer', () => {
   it('keeps entries per host without cross-talk', () => {
     const store = createConnectionLogStore()
     store.append('host-a', entry(1))
     store.append('host-b', entry(2))
 
-    expect(store.get('host-a').map((e) => e.id)).toEqual(['log-1'])
+    expect(hostAIds(store)).toEqual(['log-1'])
     expect(store.get('host-b').map((e) => e.id)).toEqual(['log-2'])
   })
 
@@ -22,7 +36,7 @@ describe('connection log buffer', () => {
       store.append('host-a', entry(i))
     }
 
-    expect(store.get('host-a').map((e) => e.id)).toEqual(['log-3', 'log-4', 'log-5'])
+    expect(hostAIds(store)).toEqual(['log-3', 'log-4', 'log-5'])
   })
 
   it('returns a stable snapshot reference until the next append', () => {
@@ -69,7 +83,7 @@ describe('connection log buffer', () => {
     finishLoad([entry(1), entry(2)])
     await store.hydrate('host-a')
 
-    expect(store.get('host-a').map((e) => e.id)).toEqual(['log-1', 'log-2', 'log-3'])
+    expect(hostAIds(store)).toEqual(['log-1', 'log-2', 'log-3'])
     await vi.waitFor(() => expect(save).toHaveBeenCalled())
     expect(save).toHaveBeenLastCalledWith('host-a', [entry(1), entry(2), entry(3)])
   })
@@ -90,62 +104,29 @@ describe('connection log buffer', () => {
     expect(JSON.stringify(save.mock.calls)).not.toContain('also-secret')
   })
 
-  it('redacts quoted credential values when the object key is unquoted', async () => {
-    const store = createConnectionLogStore(3, { load: async () => [], save: async () => {} })
-
-    store.append('host-a', {
-      ...entry(1),
-      detail: `resumeToken: 'secret-one' deviceToken="secret-two"`
-    })
-    await store.hydrate('host-a')
-
-    expect(store.get('host-a')[0]?.detail).toBe(
-      `resumeToken: '[redacted]' deviceToken="[redacted]"`
-    )
-  })
-
-  it('redacts the full quoted credential when its value contains an escaped quote', async () => {
-    const store = createConnectionLogStore(3, { load: async () => [], save: async () => {} })
-
-    store.append('host-a', {
-      ...entry(1),
-      detail: String.raw`{"token":"secret\"tail"} token: 'secret\'tail'`
-    })
-    await store.hydrate('host-a')
-
-    expect(store.get('host-a')[0]?.detail).toBe(`{"token":"[redacted]"} token: '[redacted]'`)
-  })
-
-  it('redacts unterminated quoted credentials', async () => {
-    const store = createConnectionLogStore(3, { load: async () => [], save: async () => {} })
-
-    store.append('host-a', {
-      ...entry(1),
-      message: 'token="secret',
-      detail: '{"authorization":"Bearer also-secret'
-    })
-    await store.hydrate('host-a')
-
-    expect(store.get('host-a')[0]).toMatchObject({
-      message: 'token="[redacted]',
-      detail: '{"authorization":"[redacted]'
-    })
-  })
-
-  it('redacts URL userinfo through the last authority separator', async () => {
-    const store = createConnectionLogStore(3, { load: async () => [], save: async () => {} })
-
-    store.append('host-a', {
-      ...entry(1),
-      message: 'wss://user:p@ss@example.com/x',
-      detail: 'https://user:pass@example.com/x'
-    })
-    await store.hydrate('host-a')
-
-    expect(store.get('host-a')[0]).toMatchObject({
-      message: 'wss://[redacted]@example.com/x',
-      detail: 'https://[redacted]@example.com/x'
-    })
+  it.each<[string, Partial<ConnectionLogEntry>, Partial<ConnectionLogEntry>]>([
+    [
+      'quoted credential values when the object key is unquoted',
+      { detail: `resumeToken: 'secret-one' deviceToken="secret-two"` },
+      { detail: `resumeToken: '[redacted]' deviceToken="[redacted]"` }
+    ],
+    [
+      'the full quoted credential when its value contains an escaped quote',
+      { detail: String.raw`{"token":"secret\"tail"} token: 'secret\'tail'` },
+      { detail: `{"token":"[redacted]"} token: '[redacted]'` }
+    ],
+    [
+      'unterminated quoted credentials',
+      { message: 'token="secret', detail: '{"authorization":"Bearer also-secret' },
+      { message: 'token="[redacted]', detail: '{"authorization":"[redacted]' }
+    ],
+    [
+      'URL userinfo through the last authority separator',
+      { message: 'wss://user:p@ss@example.com/x', detail: 'https://user:pass@example.com/x' },
+      { message: 'wss://[redacted]@example.com/x', detail: 'https://[redacted]@example.com/x' }
+    ]
+  ])('redacts %s', async (_name, fields, expected) => {
+    expect(await retained(fields)).toMatchObject(expected)
   })
 
   it('does not overwrite persisted history when hydration fails and retries later', async () => {
@@ -161,7 +142,7 @@ describe('connection log buffer', () => {
     expect(save).not.toHaveBeenCalled()
 
     await store.hydrate('host-a')
-    expect(store.get('host-a').map((value) => value.id)).toEqual(['log-1', 'log-2'])
+    expect(hostAIds(store)).toEqual(['log-1', 'log-2'])
   })
 
   it('preserves legacy entries that reused the same event id', async () => {

@@ -47,14 +47,23 @@ function committedHostState(hostIdParam: string): MobileHostEditNavigationState 
   }
 }
 
+/** Starts an Edit navigation from the root list and returns the harness driving it. */
+function editFromList(hostId: string) {
+  const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
+  const push = vi.fn()
+  const controller = navigateToMobileHostEdit(
+    harness.navigation,
+    { push, replace: vi.fn() },
+    hostId
+  )
+  return { ...harness, push, controller }
+}
+
 describe('mobile host edit navigation', () => {
   it('waits for the expected host stack to commit before replacing it with Edit', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-    const push = vi.fn()
+    const harness = editFromList('host/1')
 
-    navigateToMobileHostEdit(harness.navigation, { push, replace: vi.fn() }, 'host/1')
-
-    expect(push).toHaveBeenCalledWith(mobileHostEditHostRoute('host/1'))
+    expect(harness.push).toHaveBeenCalledWith(mobileHostEditHostRoute('host/1'))
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
 
     // The host route commits before its stack mounts; the old root-only predicate fired here.
@@ -73,17 +82,14 @@ describe('mobile host edit navigation', () => {
   })
 
   it('does not replace an unrelated host route', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-
-    navigateToMobileHostEdit(harness.navigation, { push: vi.fn(), replace: vi.fn() }, 'host-1')
+    const harness = editFromList('host-1')
     harness.setState(committedHostState('host-2'))
 
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
   })
 
   it('disposes itself when navigation leaves the host flow without cancel()', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-    navigateToMobileHostEdit(harness.navigation, { push: vi.fn(), replace: vi.fn() }, 'host-1')
+    const harness = editFromList('host-1')
 
     // Enter the host flow for a different host, then leave it entirely.
     harness.setState(committedHostState('host-2'))
@@ -96,15 +102,10 @@ describe('mobile host edit navigation', () => {
   })
 
   it('cancels a pending replacement when navigation leaves the host flow', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-    const controller = navigateToMobileHostEdit(
-      harness.navigation,
-      { push: vi.fn(), replace: vi.fn() },
-      'host-1'
-    )
+    const harness = editFromList('host-1')
 
     harness.setState(committedHostState('host-2'))
-    controller.cancel()
+    harness.controller.cancel()
     harness.setState(committedHostState('host-1'))
 
     expect(harness.unsubscribeState).toHaveBeenCalledOnce()
@@ -121,7 +122,8 @@ describe('mobile host edit navigation', () => {
         {
           push: () => {
             throw error
-          }
+          },
+          replace: vi.fn()
         },
         'host-1'
       )

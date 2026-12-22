@@ -78,6 +78,18 @@ describe('host name identity', () => {
     return StoredHostProfileSchema.array().parse(JSON.parse(storedHostsRaw))
   }
 
+  function storedRecord(hostId: string): StoredHostProfile | undefined {
+    return stored().find(({ id }) => id === hostId)
+  }
+
+  function report(hostId: string, machineName: string | null = 'm4airs-Air'): Promise<void> {
+    return updateHostDescriptor(hostId, { machineName, platform: 'darwin' })
+  }
+
+  function rePair(host: StoredHostProfile, changes: Partial<StoredHostProfile> = {}) {
+    return savePairedHost({ ...host, deviceToken: 'fresh-token', lastConnected: 99, ...changes })
+  }
+
   describe('legacy classification', () => {
     it('treats a typed legacy name as a phone override and a generated one as none', async () => {
       const hosts = await loadHosts()
@@ -121,11 +133,8 @@ describe('host name identity', () => {
 
   describe('updateHostDescriptor', () => {
     it('adopts a reported machine name as the display name of an unoverridden host', async () => {
-      await updateHostDescriptor(GENERATED_HOST.id, {
-        machineName: 'm4airs-Air',
-        platform: 'darwin'
-      })
-      expect(stored().find(({ id }) => id === GENERATED_HOST.id)).toMatchObject({
+      await report(GENERATED_HOST.id)
+      expect(storedRecord(GENERATED_HOST.id)).toMatchObject({
         name: 'm4airs-Air',
         lastKnownMachineName: 'm4airs-Air',
         lastKnownHostPlatform: 'darwin'
@@ -133,8 +142,8 @@ describe('host name identity', () => {
     })
 
     it('records the descriptor under an override without touching the display name', async () => {
-      await updateHostDescriptor(TYPED_HOST.id, { machineName: 'm4airs-Air', platform: 'darwin' })
-      expect(stored().find(({ id }) => id === TYPED_HOST.id)).toMatchObject({
+      await report(TYPED_HOST.id)
+      expect(storedRecord(TYPED_HOST.id)).toMatchObject({
         name: 'Windows-Low Spec',
         personalName: 'Windows-Low Spec',
         lastKnownMachineName: 'm4airs-Air'
@@ -144,16 +153,13 @@ describe('host name identity', () => {
     it('writes nothing for a desktop that reports neither field', async () => {
       await updateHostDescriptor(GENERATED_HOST.id, { machineName: null, platform: null })
       expect(asyncStorageMock.setItem).not.toHaveBeenCalled()
-      expect(stored().find(({ id }) => id === GENERATED_HOST.id)?.name).toBe('Host 1')
+      expect(storedRecord(GENERATED_HOST.id)?.name).toBe('Host 1')
     })
 
     it('clears a stale machine name when a live host stops reporting one', async () => {
-      await updateHostDescriptor(GENERATED_HOST.id, {
-        machineName: 'm4airs-Air',
-        platform: 'darwin'
-      })
-      await updateHostDescriptor(GENERATED_HOST.id, { machineName: null, platform: 'darwin' })
-      const record = stored().find(({ id }) => id === GENERATED_HOST.id)
+      await report(GENERATED_HOST.id)
+      await report(GENERATED_HOST.id, null)
+      const record = storedRecord(GENERATED_HOST.id)
       expect(record?.lastKnownMachineName).toBeUndefined()
       // The display name is kept: there is nothing better to fall back to.
       expect(record?.name).toBe('m4airs-Air')
@@ -169,16 +175,9 @@ describe('host name identity', () => {
 
   describe('re-pair', () => {
     it('preserves the override and descriptor a pairing save knows nothing about', async () => {
-      await updateHostDescriptor(TYPED_HOST.id, { machineName: 'm4airs-Air', platform: 'darwin' })
-      await savePairedHost({
-        id: TYPED_HOST.id,
-        name: 'Windows-Low Spec',
-        endpoint: 'ws://10.0.0.9:6768',
-        deviceToken: 'fresh-token',
-        publicKeyB64: TYPED_HOST.publicKeyB64,
-        lastConnected: 99
-      })
-      expect(stored().find(({ id }) => id === TYPED_HOST.id)).toMatchObject({
+      await report(TYPED_HOST.id)
+      await rePair(TYPED_HOST, { endpoint: 'ws://10.0.0.9:6768' })
+      expect(storedRecord(TYPED_HOST.id)).toMatchObject({
         name: 'Windows-Low Spec',
         personalName: 'Windows-Low Spec',
         lastKnownMachineName: 'm4airs-Air',
@@ -188,29 +187,19 @@ describe('host name identity', () => {
     })
 
     it('re-resolves an adopted name after a re-pair that offered the stored one', async () => {
-      await updateHostDescriptor(GENERATED_HOST.id, {
-        machineName: 'm4airs-Air',
-        platform: 'darwin'
-      })
-      await savePairedHost({
-        id: GENERATED_HOST.id,
-        name: 'Host 1',
-        endpoint: GENERATED_HOST.endpoint,
-        deviceToken: 'fresh-token',
-        publicKeyB64: GENERATED_HOST.publicKeyB64,
-        lastConnected: 99
-      })
-      expect(stored().find(({ id }) => id === GENERATED_HOST.id)?.name).toBe('m4airs-Air')
+      await report(GENERATED_HOST.id)
+      await rePair(GENERATED_HOST)
+      expect(storedRecord(GENERATED_HOST.id)?.name).toBe('m4airs-Air')
     })
 
     it('does not roll back identity changed since a connection took its profile snapshot', async () => {
-      await updateHostDescriptor(TYPED_HOST.id, { machineName: 'Studio', platform: 'darwin' })
+      await report(TYPED_HOST.id, 'Studio')
       // A connection holds this for its lifetime; a save built from it must not roll identity back.
       const snapshot = (await loadHosts()).find(({ id }) => id === TYPED_HOST.id)!
       await updateHostNameAndEndpoint(TYPED_HOST.id, { personalName: null })
-      await updateHostDescriptor(TYPED_HOST.id, { machineName: 'Studio 2', platform: 'darwin' })
+      await report(TYPED_HOST.id, 'Studio 2')
       await savePairedHost({ ...snapshot, lastConnected: 99 })
-      const record = stored().find(({ id }) => id === TYPED_HOST.id)
+      const record = storedRecord(TYPED_HOST.id)
       expect(record?.personalName).toBeUndefined()
       expect(record).toMatchObject({
         name: 'Studio 2',
@@ -223,23 +212,23 @@ describe('host name identity', () => {
   describe('phone override edit', () => {
     it('sets the override and the display name together', async () => {
       await updateHostNameAndEndpoint(GENERATED_HOST.id, { personalName: 'Basement Rig' })
-      expect(stored().find(({ id }) => id === GENERATED_HOST.id)).toMatchObject({
+      expect(storedRecord(GENERATED_HOST.id)).toMatchObject({
         name: 'Basement Rig',
         personalName: 'Basement Rig'
       })
     })
 
     it('clearing the override returns to the desktop-reported name', async () => {
-      await updateHostDescriptor(TYPED_HOST.id, { machineName: 'm4airs-Air', platform: 'darwin' })
+      await report(TYPED_HOST.id)
       await updateHostNameAndEndpoint(TYPED_HOST.id, { personalName: null })
-      const record = stored().find(({ id }) => id === TYPED_HOST.id)
+      const record = storedRecord(TYPED_HOST.id)
       expect(record?.personalName).toBeUndefined()
       expect(record?.name).toBe('m4airs-Air')
     })
 
     it('clearing with no known machine name regenerates a Host N name', async () => {
       await updateHostNameAndEndpoint(TYPED_HOST.id, { personalName: null })
-      const record = stored().find(({ id }) => id === TYPED_HOST.id)
+      const record = storedRecord(TYPED_HOST.id)
       expect(record?.personalName).toBeUndefined()
       // "Host 2" is taken by nothing here but "Host 1" exists, so the counter lands on 2.
       expect(record?.name).toBe('Host 2')
@@ -247,7 +236,138 @@ describe('host name identity', () => {
 
     it('keeps an already-generated name when clearing a no-op override', async () => {
       await updateHostNameAndEndpoint(GENERATED_HOST.id, { personalName: null })
-      expect(stored().find(({ id }) => id === GENERATED_HOST.id)?.name).toBe('Host 1')
+      expect(storedRecord(GENERATED_HOST.id)?.name).toBe('Host 1')
+    })
+  })
+})
+
+describe('updateHostNameAndEndpoint', () => {
+  beforeEach(() => {
+    resetHostStoreForTests()
+    asyncStorageMock.getItem.mockReset()
+    asyncStorageMock.setItem.mockReset()
+  })
+
+  const stored = [
+    {
+      id: 'host-1',
+      name: 'Desk',
+      endpoint: 'ws://100.64.0.5:6768',
+      publicKeyB64: 'pk',
+      lastConnected: 1
+    },
+    {
+      id: 'host-2',
+      name: 'Laptop',
+      endpoint: 'wss://laptop.example:8443',
+      publicKeyB64: 'pk-2',
+      lastConnected: 2
+    }
+  ]
+
+  // Legacy typed names parse as phone overrides, so the untouched row keeps its override too.
+  const legacyOverride = (host: (typeof stored)[number]) => ({ ...host, personalName: host.name })
+
+  function writtenHosts(): unknown {
+    expect(asyncStorageMock.setItem).toHaveBeenCalledTimes(1)
+    const [key, value] = asyncStorageMock.setItem.mock.calls[0]!
+    expect(key).toBe('quirky:hosts')
+    return JSON.parse(value)
+  }
+
+  it('commits the phone name and endpoint together in a single write', async () => {
+    asyncStorageMock.getItem.mockResolvedValue(JSON.stringify(stored))
+
+    await updateHostNameAndEndpoint('host-1', {
+      personalName: 'Home Desk',
+      endpoint: 'ws://192.168.1.10:6768'
+    })
+
+    expect(writtenHosts()).toEqual([
+      {
+        ...stored[0],
+        name: 'Home Desk',
+        personalName: 'Home Desk',
+        endpoint: 'ws://192.168.1.10:6768'
+      },
+      legacyOverride(stored[1]!)
+    ])
+  })
+
+  it('updates only the provided field', async () => {
+    asyncStorageMock.getItem.mockResolvedValue(JSON.stringify(stored))
+
+    await updateHostNameAndEndpoint('host-1', { personalName: 'Home Desk' })
+
+    expect(writtenHosts()).toEqual([
+      { ...stored[0], name: 'Home Desk', personalName: 'Home Desk' },
+      legacyOverride(stored[1]!)
+    ])
+  })
+
+  it('rewrites only the endpoint when the name is omitted', async () => {
+    asyncStorageMock.getItem.mockResolvedValue(JSON.stringify(stored))
+
+    await updateHostNameAndEndpoint('host-1', { endpoint: 'ws://192.168.1.10:6768' })
+
+    expect(writtenHosts()).toEqual([
+      { ...legacyOverride(stored[0]!), endpoint: 'ws://192.168.1.10:6768' },
+      legacyOverride(stored[1]!)
+    ])
+  })
+
+  it('throws and writes nothing when the host is missing', async () => {
+    asyncStorageMock.getItem.mockResolvedValue('[]')
+
+    await expect(updateHostNameAndEndpoint('missing', { personalName: 'Renamed' })).rejects.toThrow(
+      'Host not found'
+    )
+    expect(asyncStorageMock.setItem).not.toHaveBeenCalled()
+  })
+})
+
+describe('a host paired by a build that used relay routing', () => {
+  const OLD_ENDPOINT = 'ws://192.168.1.10:6768'
+  const storage = new Map<string, string>()
+
+  beforeEach(() => {
+    resetHostStoreForTests()
+    storage.clear()
+    storage.set(
+      'quirky:hosts',
+      JSON.stringify([
+        { id: 'host-1', name: 'Desk', endpoint: OLD_ENDPOINT, publicKeyB64: 'pk', lastConnected: 1 }
+      ])
+    )
+    storage.set(
+      'quirky:mobile-relay:host-overlays:v2',
+      JSON.stringify([
+        {
+          v: 2,
+          hostId: 'host-1',
+          endpoints: [{ id: 'relay-primary', kind: 'relay', url: 'wss://relay-c1.example/v1/id' }],
+          relayHostId: 'AbCdEf0123_-xyZ9',
+          relay: { v: 1, cellUrl: 'https://relay-c1.example', relayHostId: 'AbCdEf0123_-xyZ9' }
+        }
+      ])
+    )
+    asyncStorageMock.getItem
+      .mockReset()
+      .mockImplementation(async (key: string) => storage.get(key) ?? null)
+    secureStoreMock.getItemAsync.mockResolvedValue('device-token')
+  })
+
+  it('loads on its direct endpoint and ignores the stored relay routing', async () => {
+    const [host] = await loadHosts()
+
+    expect(host).toEqual({
+      id: 'host-1',
+      name: 'Desk',
+      personalName: 'Desk',
+      endpoint: OLD_ENDPOINT,
+      publicKeyB64: 'pk',
+      lastConnected: 1,
+      deviceToken: 'device-token'
     })
   })
 })

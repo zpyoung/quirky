@@ -39,8 +39,36 @@ const ENCRYPT_REJECTION = new Error(
 
 type Options = { keychainService?: string } | undefined
 
-function serviceOf(options: Options): string | undefined {
-  return options?.keychainService
+const ROTATED = 'quirky.pairing.v1'
+const MALFORMED_RECORDS = ['not-a-number', '', ' ', '0:pending']
+
+function serviceOf(options: unknown): string | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keychain passes secure-store options or nothing.
+  return (options as Options)?.keychainService
+}
+
+/** The reported Android failure as an alias-local one: only rotated services accept writes. */
+function rejectDefaultAliasWrites(onStore: (service: string) => void = () => {}): void {
+  secureStoreMock.setItemAsync.mockImplementation(
+    async (_k: string, _v: string, options: Options) => {
+      const service = serviceOf(options)
+      if (service === undefined) {
+        throw ENCRYPT_REJECTION
+      }
+      onStore(service)
+    }
+  )
+}
+
+/** Which value each keychain service holds; `default` is the service-less one. */
+function storeHolds(values: Record<string, string>): void {
+  secureStoreMock.getItemAsync.mockImplementation(
+    async (_k: string, options: Options) => values[serviceOf(options) ?? 'default'] ?? null
+  )
+}
+
+function writtenServices(): (string | undefined)[] {
+  return secureStoreMock.setItemAsync.mock.calls.map((call) => serviceOf(call[2]))
 }
 
 describe('pairing keychain', () => {
@@ -72,24 +100,18 @@ describe('pairing keychain', () => {
     expect(key).toBe(TOKEN_KEY)
     expect(value).toBe('token')
     // Why: passing any keychainService would change the keystore alias and orphan every already-stored token.
-    expect(serviceOf(options as Options)).toBeUndefined()
+    expect(serviceOf(options)).toBeUndefined()
     expect(generationRecord).toBeNull()
   })
 
   it('recovers when the reported Android encryption failure is alias-local', async () => {
-    // Why: simulate the unverified alias-local case; no affected physical device was available.
-    secureStoreMock.setItemAsync.mockImplementation(
-      async (_k: string, _v: string, options: Options) => {
-        if (serviceOf(options) === undefined) {
-          throw ENCRYPT_REJECTION
-        }
-      }
-    )
+    // No affected physical device was available, so the alias-local case is simulated.
+    rejectDefaultAliasWrites()
 
     await writePairingKeychainItem(TOKEN_KEY, 'token')
 
     const rotated = secureStoreMock.setItemAsync.mock.calls.at(-1)!
-    expect(serviceOf(rotated[2] as Options)).toBe('quirky.pairing.v1')
+    expect(serviceOf(rotated[2])).toBe(ROTATED)
     expect(rotated[1]).toBe('token')
     expect(generationRecord).toBe('1')
   })
@@ -145,20 +167,11 @@ describe('pairing keychain', () => {
         throw new Error('storage full')
       }
     })
-    secureStoreMock.setItemAsync.mockImplementation(
-      async (_k: string, _v: string, options: Options) => {
-        if (serviceOf(options) === undefined) {
-          throw ENCRYPT_REJECTION
-        }
-      }
-    )
+    rejectDefaultAliasWrites()
 
     await expect(writePairingKeychainItem(TOKEN_KEY, 'token')).rejects.toBe(ENCRYPT_REJECTION)
 
-    const rotatedWrites = secureStoreMock.setItemAsync.mock.calls.filter(
-      (call) => serviceOf(call[2] as Options) !== undefined
-    )
-    expect(rotatedWrites).toHaveLength(0)
+    expect(writtenServices().filter((service) => service !== undefined)).toHaveLength(0)
     expect(generationRecord).toBeNull()
   })
 
@@ -170,15 +183,7 @@ describe('pairing keychain', () => {
         order.push(`record:${raw}`)
       }
     })
-    secureStoreMock.setItemAsync.mockImplementation(
-      async (_k: string, _v: string, options: Options) => {
-        const service = serviceOf(options)
-        if (service === undefined) {
-          throw ENCRYPT_REJECTION
-        }
-        order.push(`store:${service}`)
-      }
-    )
+    rejectDefaultAliasWrites((service) => order.push(`store:${service}`))
 
     await writePairingKeychainItem(TOKEN_KEY, 'token')
 
@@ -195,37 +200,25 @@ describe('pairing keychain', () => {
       }
       generationRecord = raw
     })
-    secureStoreMock.setItemAsync.mockImplementation(
-      async (_k: string, _v: string, options: Options) => {
-        if (serviceOf(options) === undefined) {
-          throw ENCRYPT_REJECTION
-        }
-      }
-    )
+    rejectDefaultAliasWrites()
 
     await expect(writePairingKeychainItem(TOKEN_KEY, 'token')).rejects.toBe(ENCRYPT_REJECTION)
 
     expect(generationRecord).toBe('1:pending')
-    secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) =>
-      serviceOf(options) === 'quirky.pairing.v1' ? 'token' : null
-    )
+    storeHolds({ [ROTATED]: 'token' })
     await expect(readPairingKeychainItem(TOKEN_KEY)).resolves.toBe('token')
   })
 
   it('reads through the rotated service once a rotation has been committed', async () => {
     generationRecord = '1'
-    secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) =>
-      serviceOf(options) === 'quirky.pairing.v1' ? 'rotated-token' : null
-    )
+    storeHolds({ [ROTATED]: 'rotated-token' })
 
     await expect(readPairingKeychainItem(TOKEN_KEY)).resolves.toBe('rotated-token')
   })
 
   it('falls back to a retired service so rotation does not orphan a still-readable token', async () => {
     generationRecord = '2'
-    secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) =>
-      serviceOf(options) === undefined ? 'legacy-token' : null
-    )
+    storeHolds({ default: 'legacy-token' })
 
     await expect(readPairingKeychainItem(TOKEN_KEY)).resolves.toBe('legacy-token')
     // Why: probes must walk v2 -> v1 -> default rather than stopping at the current generation.
@@ -236,7 +229,7 @@ describe('pairing keychain', () => {
     generationRecord = '1'
     const currentError = new Error('Could not decrypt the value')
     secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) => {
-      if (serviceOf(options) === 'quirky.pairing.v1') {
+      if (serviceOf(options) === ROTATED) {
         throw currentError
       }
       return 'legacy-token'
@@ -276,9 +269,7 @@ describe('pairing keychain', () => {
     )
 
     resetPairingKeychainForTests()
-    secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) =>
-      serviceOf(options) === undefined ? 'legacy-token' : null
-    )
+    storeHolds({ default: 'legacy-token' })
 
     // Why: Android cannot distinguish absent from undecryptable, and a throw here left every
     // caller's orphan cleanup unreachable; absent is the only self-healing answer.
@@ -293,9 +284,7 @@ describe('pairing keychain', () => {
 
   it('reads an older value while a newly recorded alias has no item yet', async () => {
     generationRecord = '1:pending'
-    secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) =>
-      serviceOf(options) === undefined ? 'legacy-token' : null
-    )
+    storeHolds({ default: 'legacy-token' })
 
     await expect(readPairingKeychainItem(TOKEN_KEY)).resolves.toBe('legacy-token')
   })
@@ -307,9 +296,7 @@ describe('pairing keychain', () => {
       }
       return null
     })
-    secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) =>
-      serviceOf(options) === 'quirky.pairing.v2' ? 'rotated-token' : null
-    )
+    storeHolds({ 'quirky.pairing.v2': 'rotated-token' })
 
     await expect(readPairingKeychainItem(TOKEN_KEY)).resolves.toBe('rotated-token')
 
@@ -331,9 +318,7 @@ describe('pairing keychain', () => {
 
     await deletePairingKeychainItem(TOKEN_KEY)
 
-    const services = secureStoreMock.deleteItemAsync.mock.calls.map((call) =>
-      serviceOf(call[1] as Options)
-    )
+    const services = secureStoreMock.deleteItemAsync.mock.calls.map((call) => serviceOf(call[1]))
     expect(services).toEqual(['quirky.pairing.v2', 'quirky.pairing.v1', undefined])
     expect(asyncStorageMock.removeItem).toHaveBeenCalledWith(TOKEN_PRESENCE_KEY)
   })
@@ -354,9 +339,7 @@ describe('pairing keychain', () => {
 
   it('serializes writes that share the global generation', async () => {
     let releaseFirst!: () => void
-    const firstWrite = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
+    const firstWrite = new Promise<void>((resolve) => (releaseFirst = resolve))
     secureStoreMock.setItemAsync.mockImplementationOnce(async () => firstWrite)
 
     const first = writePairingKeychainItem(TOKEN_KEY, 'first')
@@ -369,19 +352,17 @@ describe('pairing keychain', () => {
     expect(secureStoreMock.setItemAsync).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['not-a-number', '', ' ', '0:pending'])(
+  it.each(MALFORMED_RECORDS)(
     'probes rotated services when generation record %j is malformed',
     async (raw) => {
       generationRecord = raw
-      secureStoreMock.getItemAsync.mockImplementation(async (_k: string, options: Options) =>
-        serviceOf(options) === 'quirky.pairing.v2' ? 'rotated-token' : null
-      )
+      storeHolds({ 'quirky.pairing.v2': 'rotated-token' })
 
       await expect(readPairingKeychainItem(TOKEN_KEY)).resolves.toBe('rotated-token')
     }
   )
 
-  it.each(['not-a-number', '', ' ', '0:pending'])(
+  it.each(MALFORMED_RECORDS)(
     'refuses to write from malformed generation record %j',
     async (raw) => {
       generationRecord = raw
@@ -393,7 +374,7 @@ describe('pairing keychain', () => {
     }
   )
 
-  it.each(['not-a-number', '', ' ', '0:pending'])(
+  it.each(MALFORMED_RECORDS)(
     'deletes every bounded service when generation record %j is malformed',
     async (raw) => {
       generationRecord = raw

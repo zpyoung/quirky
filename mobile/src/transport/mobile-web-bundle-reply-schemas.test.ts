@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   MOBILE_WEB_BUNDLE_CHUNK_BYTES,
-  MOBILE_WEB_BUNDLE_ERROR_CODES
+  MOBILE_WEB_BUNDLE_ERROR_CODES,
+  MOBILE_WEB_BUNDLE_RANGE_BYTES,
+  MOBILE_WEB_BUNDLE_RANGE_MAX_DATA_BASE64_LENGTH,
+  MOBILE_WEB_BUNDLE_RANGE_METHOD
 } from '../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   computeMobileWebBundleId,
@@ -17,6 +20,7 @@ import {
   isMobileWebBundleTransportFailure,
   mobileWebBundleChunkRead,
   mobileWebBundleManifestRead,
+  mobileWebBundleRangeRead,
   readMobileWebBundleErrorCode
 } from './mobile-web-bundle-operations'
 import { markRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
@@ -86,6 +90,16 @@ function readManifest(raw: unknown): RpcReadResult<string, unknown> {
 
 function readChunk(raw: unknown): RpcReadResult<string, unknown> {
   return mobileWebBundleChunkRead.read(raw)
+}
+
+function acceptsManifest(overrides: Record<string, unknown>): boolean {
+  return readManifest(manifestReply(overrides)).compatible
+}
+
+function assetList(count: number, overrides: Record<string, unknown> = {}) {
+  return Array.from({ length: count }, (_, index) =>
+    asset({ path: `assets/${index}.js`, ...overrides })
+  )
 }
 
 describe('mobile web bundle manifest reply reader', () => {
@@ -165,13 +179,11 @@ describe('mobile web bundle manifest reply reader', () => {
   it('bounds what a manifest can make the fetch allocate, however it declares totalBytes', () => {
     // The ceilings above bound each asset and the asset count, and `totalBytes` separately. None
     // of them bounds the product, which is what the fetch allocates.
-    const oversized = Array.from({ length: MOBILE_WEB_BUNDLE_MAX_ASSETS }, (_, index) =>
-      asset({ path: `assets/${index}.js`, byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES })
-    )
-    expect(readManifest(manifestReply({ totalBytes: 0, assets: oversized })).compatible).toBe(false)
-    expect(readManifest(manifestReply({ totalBytes: 12, assets: oversized })).compatible).toBe(
-      false
-    )
+    const assets = assetList(MOBILE_WEB_BUNDLE_MAX_ASSETS, {
+      byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES
+    })
+    expect(acceptsManifest({ totalBytes: 0, assets })).toBe(false)
+    expect(acceptsManifest({ totalBytes: 12, assets })).toBe(false)
   })
 
   it('accepts a bundle that sums to the ceiling and refuses one byte more', () => {
@@ -182,34 +194,20 @@ describe('mobile web bundle manifest reply reader', () => {
       Array.from({ length: 4 }, (_, index) =>
         asset({ path: `assets/${index}.js`, byteLength: index === 3 ? lastByteLength : quarter })
       )
-    expect(
-      readManifest(
-        manifestReply({ totalBytes: MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES, assets: spread(quarter) })
-      ).compatible
-    ).toBe(true)
-    expect(
-      readManifest(
-        manifestReply({
-          totalBytes: MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES,
-          assets: spread(quarter + 1)
-        })
-      ).compatible
-    ).toBe(false)
+    const totalBytes = MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES
+    expect(acceptsManifest({ totalBytes, assets: spread(quarter) })).toBe(true)
+    expect(acceptsManifest({ totalBytes, assets: spread(quarter + 1) })).toBe(false)
   })
 
   it('refuses one asset over the per-asset ceiling and accepts one at it', () => {
+    const atCeiling = [asset({ byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES })]
     expect(
-      readManifest(
-        manifestReply({
-          totalBytes: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES,
-          assets: [asset({ byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES })]
-        })
-      ).compatible
+      acceptsManifest({ totalBytes: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES, assets: atCeiling })
     ).toBe(true)
     expect(
-      readManifest(
-        manifestReply({ assets: [asset({ byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES + 1 })] })
-      ).compatible
+      acceptsManifest({
+        assets: [asset({ byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES + 1 })]
+      })
     ).toBe(false)
   })
 
@@ -246,53 +244,30 @@ describe('mobile web bundle manifest reply reader', () => {
   })
 
   it('refuses a manifest with no protocol window, which only a host without the capability sends', () => {
-    expect(readManifest(manifestReply({ runtimeProtocolVersion: undefined })).compatible).toBe(
-      false
-    )
-    expect(
-      readManifest(manifestReply({ minCompatibleRuntimeProtocolVersion: undefined })).compatible
-    ).toBe(false)
-    expect(readManifest(manifestReply({ runtimeProtocolVersion: -1 })).compatible).toBe(false)
+    expect(acceptsManifest({ runtimeProtocolVersion: undefined })).toBe(false)
+    expect(acceptsManifest({ minCompatibleRuntimeProtocolVersion: undefined })).toBe(false)
+    expect(acceptsManifest({ runtimeProtocolVersion: -1 })).toBe(false)
   })
 
-  it('bounds every manifest field the fetch reads', () => {
-    expect(readManifest(manifestReply({ buildId: 'A'.repeat(64) })).compatible).toBe(false)
-    expect(readManifest(manifestReply({ buildId: 'a'.repeat(63) })).compatible).toBe(false)
-    expect(readManifest(manifestReply({ assets: [] })).compatible).toBe(false)
-    expect(
-      readManifest(
-        manifestReply({
-          assets: Array.from({ length: MOBILE_WEB_BUNDLE_MAX_ASSETS + 1 }, (_, index) =>
-            asset({ path: `assets/${index}.js` })
-          )
-        })
-      ).compatible
-    ).toBe(false)
-    expect(
-      readManifest(manifestReply({ totalBytes: MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES + 1 })).compatible
-    ).toBe(false)
-    expect(readManifest(manifestReply({ entrypoint: undefined })).compatible).toBe(false)
-    expect(readManifest(manifestReply({ entrypoint: '../escape.html' })).compatible).toBe(false)
-  })
-
-  it('bounds every asset field and rejects a path that could leave the bundle root', () => {
-    for (const path of ['../evil.js', '/abs.js', 'a\\b.js', 'nul.js', 'trailing.']) {
-      expect(readManifest(manifestReply({ assets: [asset({ path })] })).compatible).toBe(false)
-    }
-    expect(readManifest(manifestReply({ assets: [asset({ sha256: 'zz' })] })).compatible).toBe(
-      false
-    )
-    expect(
-      readManifest(
-        manifestReply({ assets: [asset({ byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES + 1 })] })
-      ).compatible
-    ).toBe(false)
-    expect(readManifest(manifestReply({ assets: [asset({ byteLength: -1 })] })).compatible).toBe(
-      false
-    )
-    expect(readManifest(manifestReply({ assets: [asset({ contentType: '' })] })).compatible).toBe(
-      false
-    )
+  it.each([
+    ['uppercase buildId', { buildId: 'A'.repeat(64) }],
+    ['short buildId', { buildId: 'a'.repeat(63) }],
+    ['no assets', { assets: [] }],
+    ['too many assets', { assets: assetList(MOBILE_WEB_BUNDLE_MAX_ASSETS + 1) }],
+    ['totalBytes over the ceiling', { totalBytes: MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES + 1 }],
+    ['no entrypoint', { entrypoint: undefined }],
+    ['escaping entrypoint', { entrypoint: '../escape.html' }],
+    ['parent asset path', { assets: [asset({ path: '../evil.js' })] }],
+    ['absolute asset path', { assets: [asset({ path: '/abs.js' })] }],
+    ['backslash asset path', { assets: [asset({ path: 'a\\b.js' })] }],
+    ['reserved asset path', { assets: [asset({ path: 'nul.js' })] }],
+    ['trailing-dot asset path', { assets: [asset({ path: 'trailing.' })] }],
+    ['bad asset sha256', { assets: [asset({ sha256: 'zz' })] }],
+    ['oversized asset', { assets: [asset({ byteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES + 1 })] }],
+    ['negative asset length', { assets: [asset({ byteLength: -1 })] }],
+    ['empty content type', { assets: [asset({ contentType: '' })] }]
+  ])('bounds every field the fetch reads: %s', (_name, overrides) => {
+    expect(acceptsManifest(overrides)).toBe(false)
   })
 })
 
@@ -318,20 +293,18 @@ describe('mobile web bundle chunk reply reader', () => {
     ).toBe(false)
   })
 
-  it('requires every member that makes a chunk self-describing', () => {
-    for (const overrides of [
-      { buildId: 'nope' },
-      { path: '../escape.js' },
-      { offset: -1 },
-      { offset: 1.5 },
-      { assetByteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES + 1 },
-      { sha256: 'b'.repeat(63) },
-      { dataBase64: undefined },
-      { eof: 'yes' },
-      { eof: undefined }
-    ]) {
-      expect(readChunk(chunkReply(overrides)).compatible).toBe(false)
-    }
+  it.each([
+    { buildId: 'nope' },
+    { path: '../escape.js' },
+    { offset: -1 },
+    { offset: 1.5 },
+    { assetByteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES + 1 },
+    { sha256: 'b'.repeat(63) },
+    { dataBase64: undefined },
+    { eof: 'yes' },
+    { eof: undefined }
+  ])('requires every member that makes a chunk self-describing: %o', (overrides) => {
+    expect(readChunk(chunkReply(overrides)).compatible).toBe(false)
   })
 
   it('refuses a reply that is not an object at all', () => {
@@ -425,5 +398,90 @@ describe('which side a bundle read failed on', () => {
   it('treats anything that is not an error as a verdict too, rather than guessing', () => {
     expect(isMobileWebBundleTransportFailure('Connection closed')).toBe(false)
     expect(isMobileWebBundleTransportFailure(null)).toBe(false)
+  })
+})
+
+function rangeReply(overrides: Record<string, unknown> = {}) {
+  return {
+    buildId: 'a'.repeat(64),
+    path: 'index.html',
+    offset: 0,
+    assetByteLength: 12,
+    sha256: 'b'.repeat(64),
+    encoding: 'gzip',
+    dataBase64: 'aGVsbG8=',
+    eof: true,
+    ...overrides
+  }
+}
+
+describe('mobile web bundle range reply reader', () => {
+  it('reads a range and passes an unknown member through', () => {
+    const result = mobileWebBundleRangeRead.read({ ...rangeReply(), later: 1 })
+
+    expect(result.compatible).toBe(true)
+    if (!result.compatible) {
+      return
+    }
+    expect(result.variant).toBe('mobile-web-bundle-range')
+    expect(result.value).toMatchObject({ encoding: 'gzip', later: 1 })
+  })
+
+  // Refusing it here would fail with a shape error; the decoder names the encoding instead.
+  it('reads an encoding this build does not know through to the decoder', () => {
+    expect(mobileWebBundleRangeRead.read(rangeReply({ encoding: 'br' })).compatible).toBe(true)
+  })
+
+  it('bounds dataBase64 at the range size the contract allows', () => {
+    const at = 'A'.repeat(MOBILE_WEB_BUNDLE_RANGE_MAX_DATA_BASE64_LENGTH)
+    expect(mobileWebBundleRangeRead.read(rangeReply({ dataBase64: at })).compatible).toBe(true)
+    expect(mobileWebBundleRangeRead.read(rangeReply({ dataBase64: `${at}A` })).compatible).toBe(
+      false
+    )
+  })
+
+  it.each([
+    { buildId: 'nope' },
+    { path: '../escape.js' },
+    { offset: -1 },
+    { assetByteLength: MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES + 1 },
+    { sha256: 'b'.repeat(63) },
+    { encoding: undefined },
+    { encoding: '' },
+    { dataBase64: undefined },
+    { eof: undefined }
+  ])('requires every member that makes a range self-describing: %o', (overrides) => {
+    expect(mobileWebBundleRangeRead.read(rangeReply(overrides)).compatible).toBe(false)
+  })
+
+  it('is a require-result read of the range method', () => {
+    expect(mobileWebBundleRangeRead.method).toBe(MOBILE_WEB_BUNDLE_RANGE_METHOD)
+    expect(mobileWebBundleRangeRead.acceptance).toBe('require-result-or-throw')
+    expect(mobileWebBundleRangeRead.barrier).toBe('on-settle')
+  })
+})
+
+describe('the range grid on the manifest reply', () => {
+  function rangeBytesOf(extra: Record<string, unknown>): unknown {
+    const result = mobileWebBundleManifestRead.read({ ...manifestReply(), ...extra })
+    expect(result.compatible).toBe(true)
+    return result.compatible ? Object(result.value).rangeBytes : 'refused'
+  }
+
+  it('reads the grid a range host names', () => {
+    expect(rangeBytesOf({ rangeBytes: MOBILE_WEB_BUNDLE_RANGE_BYTES })).toBe(
+      MOBILE_WEB_BUNDLE_RANGE_BYTES
+    )
+  })
+
+  it('reads a host that names none as absent', () => {
+    expect(rangeBytesOf({})).toBeUndefined()
+  })
+
+  // A later host with a wider grid must leave this build on chunks, not wall the whole bundle.
+  it('reads a grid this build cannot page as absent rather than refusing the manifest', () => {
+    for (const rangeBytes of [MOBILE_WEB_BUNDLE_RANGE_BYTES + 1, 0, 'wide']) {
+      expect(rangeBytesOf({ rangeBytes })).toBeUndefined()
+    }
   })
 })

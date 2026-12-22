@@ -1,8 +1,8 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../agent-history/agent-history-capability'
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import {
   readNewWorktreeRuntimeCapabilities,
   type NewWorktreeRuntimeCapabilities
@@ -49,46 +49,23 @@ const OLD_DESKTOP_CAPABILITIES = ADVERTISED_CAPABILITIES.filter(
 )
 
 function statusReply(capabilities: readonly string[]): RpcResponse {
-  return {
-    id: 'status-1',
-    ok: true,
-    result: {
-      appVersion: '1.4.200',
-      protocolVersion: 3,
-      minCompatibleMobileVersion: 2,
-      floatingWorkspaceEnabled: true,
-      capabilities: [...capabilities]
-    },
-    _meta: { runtimeId: 'runtime-1' }
-  }
-}
-
-/** Answers every method with the one status reply, which is all any reader under test asks for. */
-function clientAnswering(reply: RpcResponse): RpcClient {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every reader below reaches this client only through an rpc operation's `request`, which uses sendRequest alone; the rest of RpcClient is streaming and lifecycle none of them touch.
-  return { sendRequest: vi.fn().mockResolvedValue(reply) } as unknown as RpcClient
+  return rpcOk({
+    appVersion: '1.4.200',
+    protocolVersion: 3,
+    minCompatibleMobileVersion: 2,
+    floatingWorkspaceEnabled: true,
+    capabilities: [...capabilities]
+  })
 }
 
 async function renderGates(client: RpcClient): Promise<HostStatusGates> {
-  // Held on an object rather than in `let`s: both are written from inside a callback, where
-  // narrowing would read them back as their initializer.
-  const mount: { renderer?: ReactTestRenderer; gates?: HostStatusGates } = {}
-  function Probe(): null {
-    mount.gates = useHostStatusGates({ hostId: 'host-1', client, connState: 'connected' })
-    return null
-  }
-  try {
-    await act(async () => {
-      mount.renderer = create(createElement(Probe))
-      await Promise.resolve()
-    })
-  } finally {
-    mount.renderer?.unmount()
-  }
-  if (!mount.gates) {
-    throw new Error('the gate hook never rendered')
-  }
-  return mount.gates
+  const mounted = await mountHookAsync(useHostStatusGates, {
+    hostId: 'host-1',
+    client,
+    connState: 'connected' as const
+  })
+  mounted.unmount()
+  return mounted.current
 }
 
 type ClientVisibleOutcome = {
@@ -103,7 +80,7 @@ type ClientVisibleOutcome = {
 /** Every released path that reads status.get, plus the states derived from what it published. */
 async function readEverything(capabilities: readonly string[]): Promise<ClientVisibleOutcome> {
   const reply = statusReply(capabilities)
-  const client = clientAnswering(reply)
+  const client = rpcTestClient(() => reply)
   const gates = await renderGates(client)
   return {
     gates,

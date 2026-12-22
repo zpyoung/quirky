@@ -81,14 +81,8 @@ src/terminal/worker-terminal-takeover-report.test.ts
 src/test-support/rpc-recording/native-mounting-substitutes.test.ts
 src/test-support/rpc-recording/operation-module-loader.test.ts
 src/test-support/rpc-recording/screen-native-substitutes.test.ts
-src/transport/client-context.test.ts
 src/transport/connection-revival-triggers.test.ts
-src/transport/host-credential-cleanup.test.ts
-src/transport/host-edit-navigation.test.ts
 src/transport/host-list-load-sharing.test.ts
-src/transport/host-removal-lifecycle.test.ts
-src/transport/host-status-gates.test.ts
-src/transport/host-store.test.ts
 src/transport/rpc-operation.test.ts
 src/transport/rpc-session-liveness-watchdog.test.ts
 src/transport/settings-host-client-lifecycle.test.ts
