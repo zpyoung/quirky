@@ -1,4 +1,6 @@
+import { agentSessionRefusalOperationState } from '../../../shared/agent-session-refusal-retry'
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session-wire'
+import { isAgentSessionWireRefusalCode } from '../../../shared/agent-session-wire-refusals'
 import type {
   AgentSessionCompletedFork,
   AgentSessionForkResult,
@@ -22,7 +24,7 @@ const FORK_FAILED: AgentSessionForkResult = { ok: false, reason: 'failed' }
 const TURN_DIFF_FAILED: AgentSessionTurnDiffResult = { ok: false, reason: 'failed' }
 
 /** A revert's answer. `failed`: nothing was asked of the host, or it turned the request away.
- *  `unconfirmed`: the request left and no answer came back, so files may have changed. */
+ *  `unconfirmed`: the request left and nothing says how it ended, so files may have changed. */
 export type StructuredAgentSessionTurnRevertReply =
   | TurnRevertResult
   | { ok: false; reason: 'failed' | 'unconfirmed' }
@@ -139,11 +141,20 @@ export async function readStructuredAgentSessionTurnDiff(
 }
 
 function readTurnRevertReply(reply: unknown): StructuredAgentSessionTurnRevertReply {
-  const failed = { ok: false, reason: 'failed' } as const
-  if (!isRecord(reply) || 'refusal' in reply) {
-    return failed
+  const unconfirmed = { ok: false, reason: 'unconfirmed' } as const
+  if (!isRecord(reply)) {
+    return unconfirmed
   }
-  return TurnRevertResultSchema.safeParse('value' in reply ? reply.value : reply).data ?? failed
+  if (reply.ok === false && isRecord(reply.refusal)) {
+    const { code } = reply.refusal
+    return isAgentSessionWireRefusalCode(code) &&
+      agentSessionRefusalOperationState(code) === 'unknown'
+      ? unconfirmed
+      : { ok: false, reason: 'failed' }
+  }
+  return (
+    TurnRevertResultSchema.safeParse('value' in reply ? reply.value : reply).data ?? unconfirmed
+  )
 }
 
 /** Removes chosen changes of one turn on the host that owns the files. Call only against a host
