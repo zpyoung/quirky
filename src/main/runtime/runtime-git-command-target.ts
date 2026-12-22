@@ -101,7 +101,7 @@ export function requireRuntimeGitProvider(
   })
 }
 
-/** `worktreePath` decides whether "\\" separates folders or is part of a file's name. */
+/** Passing `worktreePath` on keeps "\\" as part of a file's name instead of a folder separator. */
 export function normalizeRuntimeGitRelativePath(filePath: string, worktreePath: string): string {
   const relativePath = normalizeRuntimeRelativePath(filePath, worktreePath)
   if (relativePath === '') {
