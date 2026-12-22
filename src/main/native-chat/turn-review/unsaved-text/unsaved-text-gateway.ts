@@ -1,15 +1,14 @@
-import { readFile, stat } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/abort-signal-reason'
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
 import type { UnsavedTextGateway } from '../../../../shared/turn-changes-review'
 import {
-  UNSAVED_TEXT_MAX_FILE_BYTES,
   UNSAVED_TEXT_WAIT_MS,
   chunkUnsavedText
 } from '../../../../shared/unsaved-text/unsaved-text-protocol'
 import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
 import { listClientUnsavedEditorReporters } from '../../../workspace-cleanup-client-unsaved-editors'
+import { startCollectDeadline, type CollectDeadline } from './collect-deadline'
 import { editorSavesUnder } from './editor-save-record'
+import { fileStillHolds } from './file-version-signature'
 import {
   unsavedTextExchangeOf,
   type UnsavedTextAnswer,
@@ -30,6 +29,7 @@ export type HostUnsavedTextGateway = UnsavedTextGateway & {
 }
 
 type Collected = Awaited<ReturnType<UnsavedTextGateway['collect']>>
+type RevertWrite = Parameters<Collected['release']>[1][number]
 type Answered = { channel: UnsavedTextChannel; requestId: string; answer: UnsavedTextAnswer }
 
 export function createUnsavedTextGateway({
@@ -60,81 +60,98 @@ export function createUnsavedTextGateway({
         return nothingCollected(silent || channels.size > 0 ? paths : [])
       }
 
-      const requested = await locateInWorkspace(root, paths)
-      const diskBefore = await diskSignatures(requested)
-      signal?.throwIfAborted()
-
-      const answered: Answered[] = []
-      const asks = [...channels].map((channel) => {
-        const ask = exchange.ask(channel, requested)
-        const settled = ask.answer.then((answer) => {
-          if (answer) {
-            answered.push({ channel, requestId: ask.requestId, answer })
-          }
-        })
-        return { channel, ask, settled }
-      })
-      let deadline: ReturnType<typeof setTimeout> | undefined
+      const deadline = startCollectDeadline(UNSAVED_TEXT_WAIT_MS, signal)
       try {
-        await waitForPromiseWithSignal(
-          Promise.race([
-            Promise.all(asks.map((entry) => entry.settled)),
-            new Promise<void>((resolve) => {
-              deadline = setTimeout(resolve, UNSAVED_TEXT_WAIT_MS)
-            })
-          ]),
-          signal
-        )
+        const { located, refused } = await locateInWorkspace(root, paths, deadline.settle)
+        if (deadline.passed()) {
+          return nothingCollected(paths)
+        }
+        const asked = { workspaceId: input.workspaceId, located }
+        const answered = await askWindows(exchange, channels, asked, deadline, signal)
+        silent ||=
+          answered.length < channels.size || answered.some(({ answer }) => answer.allUnavailable)
+        const leftAlone = new Set([
+          ...refused,
+          ...answered.flatMap(({ answer }) => answer.silentPaths)
+        ])
+        return {
+          texts: answered.flatMap(({ channel, answer }) =>
+            answer.texts.map(({ path, text }) => ({ clientId: channel.clientId, path, text }))
+          ),
+          silentPaths: silent ? paths : paths.filter((path) => leftAlone.has(path)),
+          release: releaseOnce(located, answered)
+        }
       } finally {
-        clearTimeout(deadline)
-        for (const { channel, ask } of asks) {
-          ask.close()
-          const answeredInTime = answered.some((entry) => entry.requestId === ask.requestId)
-          if (signal?.aborted || !answeredInTime) {
-            channel.send({ type: 'released', requestId: ask.requestId, updates: [] })
-          }
-        }
+        deadline.clear()
       }
+    }
+  }
+}
 
-      silent ||= answered.length < asks.length
-      const unreadable = new Set(answered.flatMap(({ answer }) => answer.silentPaths))
-      let released = false
-      return {
-        texts: answered.flatMap(({ channel, answer }) =>
-          answer.texts.map(({ path, text }) => ({ clientId: channel.clientId, path, text }))
-        ),
-        silentPaths: silent ? paths : paths.filter((path) => unreadable.has(path)),
-        release: async (updates) => {
-          if (released) {
-            return
-          }
-          released = true
-          const diskAfter = await diskSignatures(requested)
-          for (const { channel, requestId, answer } of answered) {
-            const own = updates.filter(
-              (update) =>
-                update.clientId === channel.clientId &&
-                answer.texts.some((entry) => entry.path === update.path)
-            )
-            own.forEach((update, index) => {
-              for (const chunk of chunkUnsavedText(update.text)) {
-                channel.send({ type: 'updateText', requestId, index, chunk })
-              }
-            })
-            channel.send({
-              type: 'released',
-              requestId,
-              updates: own.map((update, index) => ({
-                index,
-                path: update.path,
-                expectedSignature: getDiskBaselineSignature(update.expected),
-                diskBefore: diskBefore.get(update.path),
-                diskAfter: diskAfter.get(update.path)
-              }))
-            })
-          }
-        }
+/** The windows that answered in time. The rest are let go at once. */
+async function askWindows(
+  exchange: ReturnType<typeof unsavedTextExchangeOf>,
+  channels: ReadonlySet<UnsavedTextChannel>,
+  { workspaceId, located }: { workspaceId: string; located: ReadonlyMap<string, string> },
+  deadline: CollectDeadline,
+  signal: AbortSignal | undefined
+): Promise<Answered[]> {
+  const answered: Answered[] = []
+  const asks = [...channels].map((channel) => {
+    const ask = exchange.ask(channel, workspaceId, located)
+    const settled = ask.answer.then((answer) => {
+      if (answer) {
+        answered.push({ channel, requestId: ask.requestId, answer })
       }
+    })
+    return { channel, ask, settled }
+  })
+  try {
+    await deadline.settle(Promise.all(asks.map((entry) => entry.settled)))
+  } finally {
+    for (const { channel, ask } of asks) {
+      ask.close()
+      const answeredInTime = answered.some((entry) => entry.requestId === ask.requestId)
+      if (signal?.aborted || !answeredInTime) {
+        channel.send({ type: 'released', requestId: ask.requestId, updates: [] })
+      }
+    }
+  }
+  return answered
+}
+
+function releaseOnce(
+  located: ReadonlyMap<string, string>,
+  answered: readonly Answered[]
+): Collected['release'] {
+  let released = false
+  return async (updates, writes) => {
+    if (released) {
+      return
+    }
+    released = true
+    const confirmed = await confirmWrites(located, writes)
+    for (const { channel, requestId, answer } of answered) {
+      const own = updates.filter(
+        (update) =>
+          update.clientId === channel.clientId &&
+          answer.texts.some((entry) => entry.path === update.path)
+      )
+      own.forEach((update, index) => {
+        for (const chunk of chunkUnsavedText(update.text)) {
+          channel.send({ type: 'updateText', requestId, index, chunk })
+        }
+      })
+      channel.send({
+        type: 'released',
+        requestId,
+        updates: own.map((update, index) => ({
+          index,
+          path: update.path,
+          expectedSignature: getDiskBaselineSignature(update.expected),
+          ...confirmed.get(update.path)
+        }))
+      })
     }
   }
 }
@@ -143,19 +160,21 @@ function nothingCollected(silentPaths: string[]): Collected {
   return { texts: [], silentPaths, release: async () => {} }
 }
 
-/** Requested path → signature of the text on disk, for the files a window could have loaded. */
-async function diskSignatures(
-  requested: ReadonlyMap<string, string>
-): Promise<Map<string, string>> {
-  const signatures = new Map<string, string>()
-  for (const [real, path] of requested) {
-    try {
-      if ((await stat(real)).size <= UNSAVED_TEXT_MAX_FILE_BYTES) {
-        signatures.set(path, getDiskBaselineSignature(await readFile(real, 'utf8')))
-      }
-    } catch {
-      // A missing or unreadable file has no version for a window to move to.
+/**
+ * Requested path → the versions a window may move its baseline between: only for files that still
+ * hold exactly what the revert wrote, so another program's later write stays a conflict.
+ */
+async function confirmWrites(
+  located: ReadonlyMap<string, string>,
+  writes: readonly RevertWrite[]
+): Promise<Map<string, { diskBefore: string; diskAfter: string }>> {
+  const realOf = new Map([...located].map(([real, path]) => [path, real]))
+  const confirmed = new Map<string, { diskBefore: string; diskAfter: string }>()
+  for (const { path, before, after } of writes) {
+    const real = realOf.get(path)
+    if (real && before && after && (await fileStillHolds(real, after))) {
+      confirmed.set(path, { diskBefore: before.textSignature, diskAfter: after.textSignature })
     }
   }
-  return signatures
+  return confirmed
 }

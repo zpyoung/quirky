@@ -13,12 +13,18 @@ import {
   type UnsavedTextEvent,
   type UnsavedTextOpenFilesResult
 } from '../../../../shared/unsaved-text/unsaved-text-protocol'
-import { holdsUnsavedText, unsavedFilesByHost, unsavedHostTarget } from './unsaved-editor-files'
+import {
+  holdsUnsavedText,
+  unsavedCombinedDiffFilesByHost,
+  unsavedFilesByHost,
+  unsavedHostTarget
+} from './unsaved-editor-files'
 import { drainEditorWrites, holdEditorSaves } from './unsaved-text-save-hold'
 import { applyUnsavedTextUpdate } from './unsaved-text-update'
 
 type Request = {
   requestId: string
+  workspaceId: string
   /** True once the host let go or the connection dropped: nothing more may be held or sent. */
   closed: boolean
   /** Requested path → the tabs handed over and held for it. */
@@ -72,12 +78,16 @@ function tabsByRequestedPath(
   return tabs
 }
 
-function readUnsavedTexts(tabs: ReadonlyMap<string, readonly OpenFile[]>): {
+/** `keptBack` names paths whose edits can't be handed over wherever else they are open. */
+function readUnsavedTexts(
+  tabs: ReadonlyMap<string, readonly OpenFile[]>,
+  keptBack: Iterable<string>
+): {
   texts: { path: string; text: string }[]
   unavailable: string[]
 } {
   const texts: { path: string; text: string }[] = []
-  const unavailable = new Set<string>()
+  const unavailable = new Set<string>(keptBack)
   for (const [path, views] of tabs) {
     const distinct = new Set<string>()
     for (const { id } of views) {
@@ -131,8 +141,9 @@ export function createUnsavedTextResponder(host: string, reporterId: string): Un
       flushTab(id)
     }
     const candidates = unsavedFilesByHost(useAppStore.getState()).get(host) ?? []
+    const inCombinedDiffs = unsavedCombinedDiffFilesByHost(useAppStore.getState()).get(host) ?? []
     const requestedAs = new Map<string, string>()
-    const openPaths = [...new Set(candidates.map((file) => file.filePath))]
+    const openPaths = [...new Set([...candidates, ...inCombinedDiffs].map((file) => file.filePath))]
     for (const paths of batchUnsavedTextItems(openPaths, (path) => path.length)) {
       const result = await call<UnsavedTextOpenFilesResult>('unsavedText.openFiles', { paths })
       if (!result.accepted || request.closed) {
@@ -156,7 +167,16 @@ export function createUnsavedTextResponder(host: string, reporterId: string): Un
       return
     }
 
-    const { texts, unavailable } = readUnsavedTexts(tabs)
+    // Why: a combined diff can't take a merged text back, so its file has to be left alone.
+    const read = readUnsavedTexts(
+      tabs,
+      inCombinedDiffs.flatMap((file) => requestedAs.get(file.filePath) ?? [])
+    )
+    // Why the whole workspace: changing any of its files can rebuild a combined diff, dropping drafts.
+    const allUnavailable = (
+      unsavedCombinedDiffFilesByHost(useAppStore.getState()).get(host) ?? []
+    ).some((file) => file.worktreeId === request.workspaceId)
+    const texts = allUnavailable ? [] : read.texts
     for (const [path, hold] of request.held) {
       if (!texts.some((entry) => entry.path === path)) {
         hold.release()
@@ -172,7 +192,8 @@ export function createUnsavedTextResponder(host: string, reporterId: string): Un
       const done = index === batches.length
       const { accepted } = await call<UnsavedTextAnswerResult>('unsavedText.answer', {
         texts: batch,
-        unavailable: done ? unavailable : [],
+        unavailable: done ? read.unavailable : [],
+        allUnavailable,
         done
       })
       if (!accepted) {
@@ -187,6 +208,7 @@ export function createUnsavedTextResponder(host: string, reporterId: string): Un
       if (event.type === 'requested') {
         const request: Request = {
           requestId: event.requestId,
+          workspaceId: event.workspaceId,
           closed: false,
           held: new Map(),
           chunks: new Map()

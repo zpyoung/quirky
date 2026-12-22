@@ -24,6 +24,8 @@ export type UnsavedTextChannel = UnsavedTextClient & {
 export type UnsavedTextAnswer = {
   texts: { path: string; text: string }[]
   silentPaths: string[]
+  /** No file of the workspace may change, asked for or not. */
+  allUnavailable: boolean
 }
 
 export type UnsavedTextAsk = {
@@ -37,6 +39,7 @@ export type UnsavedTextAsk = {
 export type UnsavedTextAnswerPart = {
   texts: readonly { path: string; entry: number; chunk: string }[]
   unavailable: readonly string[]
+  allUnavailable?: boolean
   done: boolean
 }
 
@@ -49,6 +52,7 @@ type Pending = {
   paths: ReadonlySet<string>
   entries: Map<string, Entry>
   silent: Set<string>
+  allUnavailable: boolean
   settle: (answer: UnsavedTextAnswer | null) => void
 }
 
@@ -86,7 +90,11 @@ class UnsavedTextExchange {
     return sameSocket.length > 0 ? sameSocket : matching
   }
 
-  ask(channel: UnsavedTextChannel, requested: ReadonlyMap<string, string>): UnsavedTextAsk {
+  ask(
+    channel: UnsavedTextChannel,
+    workspaceId: string,
+    requested: ReadonlyMap<string, string>
+  ): UnsavedTextAsk {
     const requestId = randomUUID()
     let settle: Pending['settle'] = () => {}
     const answer = new Promise<UnsavedTextAnswer | null>((resolve) => {
@@ -98,9 +106,10 @@ class UnsavedTextExchange {
       paths: new Set(requested.values()),
       entries: new Map(),
       silent: new Set(),
+      allUnavailable: false,
       settle
     })
-    channel.send({ type: 'requested', requestId })
+    channel.send({ type: 'requested', requestId, workspaceId })
     return { requestId, answer, close: () => this.pending.delete(requestId) }
   }
 
@@ -115,7 +124,8 @@ class UnsavedTextExchange {
     }
     const files: UnsavedTextOpenFilesResult['files'] = []
     for (const openPath of openPaths) {
-      const path = pending.requested.get(await realLocation(openPath))
+      const real = await realLocation(openPath)
+      const path = real === null ? undefined : pending.requested.get(real)
       if (path !== undefined) {
         files.push({ openPath, path })
       }
@@ -142,6 +152,7 @@ class UnsavedTextExchange {
         pending.silent.add(path)
       }
     }
+    pending.allUnavailable ||= part.allUnavailable === true
     if (part.done) {
       this.pending.delete(requestId)
       pending.settle(assembleAnswer(pending))
@@ -186,7 +197,8 @@ function assembleAnswer(pending: Pending): UnsavedTextAnswer {
   }
   return {
     texts: texts.filter((entry) => !pending.silent.has(entry.path)),
-    silentPaths: [...pending.silent]
+    silentPaths: [...pending.silent],
+    allUnavailable: pending.allUnavailable
   }
 }
 

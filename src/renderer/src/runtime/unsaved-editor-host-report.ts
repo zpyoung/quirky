@@ -5,27 +5,18 @@ import { errorMessage } from '../../../shared/error-message'
 import { hasRuntimeRpcErrorCode } from '../../../shared/runtime-rpc-error-code'
 import { createNonSecureContextUuid } from '../../../shared/non-secure-context-uuid'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
+import { subscribeCombinedDiffDrafts } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { subscribeRuntimeHostContactRegained } from './runtime-host-contact-regained'
 import {
   LOCAL_UNSAVED_HOST as LOCAL_HOST,
-  unsavedFilesByHost,
-  unsavedHostTarget as hostTarget
+  unsavedHostTarget as hostTarget,
+  unsavedWorktreeIdsByHost
 } from './unsaved-text/unsaved-editor-files'
 import { createUnsavedTextChannels } from './unsaved-text/unsaved-text-channel'
 
 const UNKNOWN = '\0unknown'
 const REPORTER_ID_KEY = 'quirky.workspaceCleanup.unsavedEditorReporterId'
-
-function unsavedWorktreeIdsByHost(state: AppState): Map<string, string[]> {
-  return new Map(
-    [...unsavedFilesByHost(state)].map(([host, files]) => [
-      host,
-      [...new Set(files.map((file) => file.worktreeId))].sort()
-    ])
-  )
-}
 
 // Windows share main's control socket; a per-window id keeps one window's report from replacing another's.
 function windowReporterId(): string {
@@ -122,9 +113,11 @@ export function installUnsavedEditorHostReport(): () => void {
       sync()
     }
   })
+  const stopDrafts = subscribeCombinedDiffDrafts(sync)
   return () => {
     disposed = true
     stopStore()
+    stopDrafts()
     channels.dispose()
     for (const stop of stopWatches.values()) {
       stop()

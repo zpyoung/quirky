@@ -4,7 +4,7 @@ import { subscribeRuntimeRpc } from '@/runtime/runtime-rpc-subscribe'
 import { errorMessage } from '../../../../shared/error-message'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/runtime-rpc-error-code'
 import { UnsavedTextEventSchema } from '../../../../shared/unsaved-text/unsaved-text-protocol'
-import { unsavedFilesByHost, unsavedHostTarget } from './unsaved-editor-files'
+import { unsavedHostTarget, unsavedWorktreeIdsByHost } from './unsaved-editor-files'
 import { createUnsavedTextResponder } from './unsaved-text-responder'
 
 const RETRY_MS = 250
@@ -61,7 +61,7 @@ export function createUnsavedTextChannels(reporterId: string): UnsavedTextChanne
         setTimeout(
           () => {
             retries.delete(host)
-            if (unsavedFilesByHost(useAppStore.getState()).has(host)) {
+            if (unsavedWorktreeIdsByHost(useAppStore.getState()).has(host)) {
               ensure(host)
             }
           },
@@ -111,7 +111,7 @@ export function createUnsavedTextChannels(reporterId: string): UnsavedTextChanne
       unsupported.delete(host)
       attempts.delete(host)
       close(host)
-      if (unsavedFilesByHost(useAppStore.getState()).has(host)) {
+      if (unsavedWorktreeIdsByHost(useAppStore.getState()).has(host)) {
         ensure(host)
       }
     },

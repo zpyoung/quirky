@@ -31,5 +31,7 @@ export const UnsavedTextAnswerParams = z.object({
     .max(UNSAVED_TEXT_MAX_ENTRIES),
   /** Requested paths this window holds unsaved but cannot hand over. */
   unavailable: z.array(FilePath).max(UNSAVED_TEXT_MAX_ENTRIES),
+  /** The window holds an edit that a change to any file of the workspace could drop. */
+  allUnavailable: z.boolean().optional(),
   done: z.boolean()
 })

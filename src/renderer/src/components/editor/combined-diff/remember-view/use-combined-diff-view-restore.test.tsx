@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type React from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, renderHook } from '@testing-library/react'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git-diff-compare-types'
@@ -10,6 +11,7 @@ import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-
 import {
   claimCombinedDiffView,
   clearCombinedDiffViewMemory,
+  listCombinedDiffDrafts,
   readCombinedDiffViewMemory,
   releaseCombinedDiffView,
   rememberCombinedDiffView,
@@ -50,7 +52,19 @@ function restoreSections(
   succession?: CombinedDiffViewSuccession
 ): DiffSection[] {
   let sections: DiffSection[] = []
-  renderHook(() => {
+  mountRestore(entrySet, viewStateKey, succession, (value) => {
+    sections = typeof value === 'function' ? value(sections) : value
+  })
+  return sections
+}
+
+function mountRestore(
+  entrySet: CombinedDiffEntrySet,
+  viewStateKey: string,
+  succession?: CombinedDiffViewSuccession,
+  setSections: (value: React.SetStateAction<DiffSection[]>) => void = () => {}
+) {
+  return renderHook(() => {
     const registry = useCombinedDiffSectionLoadRegistry([])
     return useCombinedDiffViewRestore({
       entrySet,
@@ -68,20 +82,48 @@ function restoreSections(
       registry,
       setGeneration: () => {},
       setSectionHeights: () => {},
-      setSections: (value) => {
-        sections = typeof value === 'function' ? value(sections) : value
-      },
+      setSections,
       succession,
       viewStateKey
     })
   })
-  return sections
 }
 
 describe('useCombinedDiffViewRestore deferral', () => {
   afterEach(() => {
     cleanup()
     clearCombinedDiffViewMemory()
+  })
+
+  it('says where an unsaved section edit is after its view unmounts', () => {
+    const view = mountRestore(buildAllModeEntrySet([], []), 'drafting-view')
+    rememberCombinedDiffView(view.result.current.memoryLeaseRef.current, {
+      view: {
+        entrySignature: 'one',
+        gitStatusSignature: '',
+        sections: [
+          {
+            key: 'unstaged:src/app.ts',
+            path: 'src/app.ts',
+            status: 'modified',
+            area: 'unstaged',
+            originalContent: 'before',
+            modifiedContent: 'typed',
+            collapsed: false,
+            loading: false,
+            dirty: true,
+            diffResult: null,
+            largeDiffRenderLimit: null
+          }
+        ],
+        sectionHeights: {},
+        loadedIndices: [0]
+      }
+    })
+
+    view.unmount()
+
+    expect(listCombinedDiffDrafts()).toEqual([{ worktreeId: 'wt-1', filePath: '/repo/src/app.ts' }])
   })
 
   it('keeps uncommitted rows deferred when only the branch pass counted', () => {
