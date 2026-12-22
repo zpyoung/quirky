@@ -253,8 +253,7 @@ it.each([
       assignees: [],
       onStateChange: vi.fn(),
       onLabelsChange: vi.fn(),
-      onMutated: vi.fn(),
-      onUse: vi.fn()
+      onMutated: vi.fn()
     })
     for (const request of fixture.loads.filter((load) => load.key !== null)) {
       await request.load()
@@ -364,8 +363,7 @@ it('keeps Project row metadata on the existing slug route', async () => {
     assignees: [],
     onStateChange: vi.fn(),
     onLabelsChange: vi.fn(),
-    onMutated: vi.fn(),
-    onUse: vi.fn()
+    onMutated: vi.fn()
   })
   for (const request of fixture.loads.filter((load) => load.key !== null)) {
     await request.load()

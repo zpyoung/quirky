@@ -366,16 +366,6 @@
       "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
     },
     {
-      "id": "src/renderer/src/components/github-item-dialog/edit-item-fields/gh-edit-section-assignees.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
-      "id": "src/renderer/src/components/github-item-dialog/edit-item-fields/gh-edit-section-labels.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
       "id": "src/renderer/src/components/github-project/GhAuthErrorHelp.tsx",
       "route": "reload-windows",
       "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."

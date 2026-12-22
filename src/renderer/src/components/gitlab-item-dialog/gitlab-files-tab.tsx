@@ -1,7 +1,7 @@
 import { LoaderCircle, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TabsContent } from '@/components/ui/tabs'
-import { ReviewLoading } from '../pull-request-page/presentation/review-loading'
+import { ReviewLoading } from '../review-loading'
 import { translate } from '@/i18n/i18n'
 import { hasBoundedCommentBodyText } from '@/lib/comment-body-submit-state'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'

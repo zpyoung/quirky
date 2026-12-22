@@ -1,19 +1,17 @@
 import type { SettingsSearchEntry } from '../settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../settings-search-keywords'
+import { catalogEntry } from '../settings-search-catalog'
 
-export const getSidebarSectionSeparatorEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
-  title: translate('fork.sidebarSectionSeparator.title', 'Sidebar section separators'),
-  description: translate(
-    'fork.sidebarSectionSeparator.description',
-    'Show divider lines between top-level projects and groups.'
-  ),
-  keywords: [
-    ...translateSearchKeyword('fork.sidebarSectionSeparator.keywordSidebar', 'sidebar'),
-    ...translateSearchKeyword('fork.sidebarSectionSeparator.keywordSeparator', 'separator'),
-    ...translateSearchKeyword('fork.sidebarSectionSeparator.keywordDivider', 'divider'),
-    ...translateSearchKeyword('fork.sidebarSectionSeparator.keywordProject', 'project'),
-    ...translateSearchKeyword('fork.sidebarSectionSeparator.keywordGroup', 'group')
-  ]
-}))
+export const getSidebarSectionSeparatorEntry = createLocalizedCatalog((): SettingsSearchEntry =>
+  catalogEntry('fork.sidebarSectionSeparator.', {
+    title: ['title', 'Sidebar section separators'],
+    description: ['description', 'Show divider lines between top-level projects and groups.'],
+    keywords: {
+      keywordSidebar: 'sidebar',
+      keywordSeparator: 'separator',
+      keywordDivider: 'divider',
+      keywordProject: 'project',
+      keywordGroup: 'group'
+    }
+  })
+)

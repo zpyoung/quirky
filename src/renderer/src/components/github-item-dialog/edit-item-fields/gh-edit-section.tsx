@@ -5,32 +5,42 @@ import { useRepoLabels, useRepoAssignees, useImmediateMutation } from '@/hooks/u
 import { useRepoLabelsBySlug, useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repository-identity-key'
 import { getGitHubRepoRoutingTarget } from '@/lib/github-source-runtime-context'
-import {
-  getTaskPageGitHubDuplicateCandidates,
-  getTaskPageGitHubDuplicateTargetErrorMessage,
-  validateTaskPageGitHubDuplicateTarget,
-  type TaskPageGitHubCloseAction
-} from '@/components/task-page-github-status-actions'
+import type { TaskPageGitHubCloseAction } from '@/components/task-page-github-status-actions'
 import {
   parseOwnerRepoFromItemUrl,
-  resolveGitHubItemUrlRepository
+  resolveGitHubItemUrlRepository,
+  type GitHubWorkItemProjectOrigin
 } from '@/components/github/github-work-item-identity'
 import { translate } from '@/i18n/i18n'
 import { publishTaskPageGitHubDialogAssigneeChange } from '@/components/task-page-github-dialog-state-authority'
-import type { GitHubItemDialogEditSectionProps } from '../load-item-details/github-item-dialog-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/task-source-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { getGitHubRepositoryLabelsUrl } from './repository-labels-url'
 import {
-  closeGHEditAsDuplicate,
   runGHEditAssigneeToggle,
   runGHEditLabelToggle,
   runGHEditStateChange
 } from './gh-edit-section-mutations'
 import { GHEditSectionTopColumns } from './gh-edit-section-top-columns'
-import { GHEditSectionHorizontal } from './gh-edit-section-horizontal'
-import { useGitHubDuplicateIssueCandidates } from '@/components/github/github-duplicate-issue-candidates'
 
-export function GHEditSection(props: GitHubItemDialogEditSectionProps): React.JSX.Element | null {
+type GHEditSectionProps = {
+  item: GitHubWorkItem
+  repoPath: string | null
+  repoId: string | null
+  sourceContext?: TaskSourceContext | null
+  projectOrigin: GitHubWorkItemProjectOrigin | undefined
+  localState: GitHubWorkItem['state']
+  localLabels: string[]
+  onStateChange: (state: GitHubWorkItem['state']) => void
+  onLabelsChange: (labels: string[]) => void
+  /** Lets the parent invalidate its details cache after a mutation, else a reopen within FRESH_MS paints pre-mutation data. */
+  onMutated: () => void
+  assignees: string[]
+  attachedWorkspaceLabel?: string | null
+}
+
+/** Status, assignees, labels and workspace of an issue; pull requests edit theirs elsewhere. */
+export function GHEditSection(props: GHEditSectionProps): React.JSX.Element | null {
   const { item, projectOrigin } = props
   const repository = projectOrigin ?? parseOwnerRepoFromItemUrl(item.url)
   const itemKey = `${item.repoId}\0${repository ? githubRepoIdentityKey(repository) : item.url}\0${item.type}\0${item.id}`
@@ -49,24 +59,14 @@ function GHEditSectionItem({
   onLabelsChange,
   onMutated,
   assignees,
-  onUse,
-  onOpenOrUse,
-  attachedWorkspaceLabel,
-  layout = 'horizontal'
-}: GitHubItemDialogEditSectionProps): React.JSX.Element | null {
-  const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
-  const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false)
-  const [statusPopoverOpen, setStatusPopoverOpen] = useState(false)
-  const [duplicatePickerOpen, setDuplicatePickerOpen] = useState(false)
-  const [duplicateSearch, setDuplicateSearch] = useState('')
-  const [duplicateError, setDuplicateError] = useState<string | null>(null)
+  attachedWorkspaceLabel
+}: GHEditSectionProps): React.JSX.Element | null {
   const [localAssignees, setLocalAssignees] = useState<string[]>(assignees)
   const editedAssigneesItemKeyRef = useRef<string | null>(null)
   const mountedRef = useMountedRef()
   const assigneesItemKey = `${item.repoId}\0${item.id}`
   const patchWorkItem = useAppStore((s) => s.patchWorkItem)
   const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
-  const duplicateIssueCandidates = useGitHubDuplicateIssueCandidates(item, duplicatePickerOpen)
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
@@ -102,7 +102,6 @@ function GHEditSectionItem({
     projectOrigin?.host
   )
   const repoLabels = projectOrigin ? repoLabelsBySlug : repoLabelsByPath
-  const repositoryLabelsUrl = useMemo(() => getGitHubRepositoryLabelsUrl(item.url), [item.url])
   const repoAssigneesByPath = useRepoAssignees(
     projectOrigin ? null : repoPath,
     projectOrigin ? null : repoId,
@@ -116,43 +115,6 @@ function GHEditSectionItem({
     projectOrigin?.host
   )
   const repoAssignees = projectOrigin ? repoAssigneesBySlug : repoAssigneesByPath
-  const hasAttachedWorkspace =
-    attachedWorkspaceLabel !== null && attachedWorkspaceLabel !== undefined
-  const filteredDuplicateCandidates = useMemo(
-    () =>
-      getTaskPageGitHubDuplicateCandidates(duplicateIssueCandidates, item.number, duplicateSearch),
-    [duplicateIssueCandidates, duplicateSearch, item.number]
-  )
-  const directDuplicateTarget = useMemo(() => {
-    const trimmed = duplicateSearch.trim()
-    const validation = validateTaskPageGitHubDuplicateTarget(trimmed, item.number)
-    if (!trimmed || !validation.ok) {
-      return null
-    }
-    if (
-      filteredDuplicateCandidates.some((candidate) => candidate.number === validation.duplicateOf)
-    ) {
-      return null
-    }
-    return validation.duplicateOf
-  }, [duplicateSearch, filteredDuplicateCandidates, item.number])
-  const duplicatePickerTitle = useMemo(() => {
-    if (projectOrigin) {
-      return `${projectOrigin.owner}/${projectOrigin.repo}`
-    }
-    const parsed = parseOwnerRepoFromItemUrl(item.url)
-    return parsed
-      ? `${parsed.owner}/${parsed.repo}`
-      : translate('auto.components.TaskPage.repository', 'Repository')
-  }, [item.url, projectOrigin])
-  const handleOpenOrUseWorkspace = useCallback((): void => {
-    if (onOpenOrUse) {
-      onOpenOrUse(item)
-      return
-    }
-    onUse(item)
-  }, [item, onOpenOrUse, onUse])
-
   // Why: sync local assignees on item change / detail resolve, but skip if the user made an optimistic edit so we don't clobber in-flight changes.
   useEffect(() => {
     if (editedAssigneesItemKeyRef.current === assigneesItemKey) {
@@ -202,38 +164,6 @@ function GHEditSectionItem({
       onMutated
     ]
   )
-
-  const closeAsDuplicate = useCallback(
-    (targetIssueNumber: number | string) => {
-      closeGHEditAsDuplicate({
-        targetIssueNumber,
-        itemNumber: item.number,
-        setDuplicateError,
-        handleStateChange,
-        setStatusPopoverOpen,
-        setDuplicatePickerOpen
-      })
-    },
-    [handleStateChange, item.number]
-  )
-
-  const handleDuplicateSearchSubmit = useCallback(() => {
-    const validation = validateTaskPageGitHubDuplicateTarget(duplicateSearch, item.number)
-    if (!validation.ok) {
-      setDuplicateError(getTaskPageGitHubDuplicateTargetErrorMessage(validation, translate))
-      return
-    }
-    closeAsDuplicate(validation.duplicateOf)
-  }, [closeAsDuplicate, duplicateSearch, item.number])
-
-  const handleStatusPopoverOpenChange = useCallback((nextOpen: boolean) => {
-    setStatusPopoverOpen(nextOpen)
-    if (!nextOpen) {
-      setDuplicatePickerOpen(false)
-      setDuplicateSearch('')
-      setDuplicateError(null)
-    }
-  }, [])
 
   const handleLabelToggle = useCallback(
     (label: string) => {
@@ -349,61 +279,25 @@ function GHEditSectionItem({
     return null
   }
 
-  const layoutProps = {
-    item,
-    localState,
-    localLabels,
-    localAssignees,
-    repoLabels,
-    repoAssignees,
-    repositoryLabelsUrl,
-    attachedWorkspaceLabel,
-    isStatePending: isPending('state'),
-    isAssigneesPending: isPending('assignees'),
-    isLabelsPending: isPending('labels'),
-    statusPopoverOpen,
-    assigneePopoverOpen,
-    labelPopoverOpen,
-    duplicatePickerOpen,
-    duplicateSearch,
-    duplicateError,
-    duplicatePickerTitle,
-    filteredDuplicateCandidates,
-    directDuplicateTarget,
-    onStatusOpenChange: handleStatusPopoverOpenChange,
-    onAssigneeOpenChange: setAssigneePopoverOpen,
-    onLabelOpenChange: setLabelPopoverOpen,
-    onStateChange: handleStateChange,
-    onDuplicateSearchChange: (value: string) => {
-      setDuplicateSearch(value)
-      setDuplicateError(null)
-    },
-    onDuplicateSearchSubmit: handleDuplicateSearchSubmit,
-    onCloseAsDuplicate: closeAsDuplicate,
-    onBackFromDuplicate: () => {
-      setDuplicatePickerOpen(false)
-      setDuplicateSearch('')
-      setDuplicateError(null)
-    },
-    onOpenDuplicatePicker: () => {
-      setDuplicatePickerOpen(true)
-      setDuplicateSearch('')
-      setDuplicateError(null)
-    },
-    onAssigneeToggle: handleAssigneeToggle,
-    onLabelToggle: handleLabelToggle
-  }
-
-  if (layout === 'top-columns') {
-    return <GHEditSectionTopColumns {...layoutProps} />
-  }
-
+  const repository = projectOrigin ?? parseOwnerRepoFromItemUrl(item.url)
   return (
-    <GHEditSectionHorizontal
-      {...layoutProps}
-      hasAttachedWorkspace={hasAttachedWorkspace}
-      onOpenOrUseWorkspace={handleOpenOrUseWorkspace}
-      onUse={onUse}
+    <GHEditSectionTopColumns
+      item={item}
+      localState={localState}
+      localLabels={localLabels}
+      localAssignees={localAssignees}
+      repoLabels={repoLabels}
+      repoAssignees={repoAssignees}
+      repositoryTitle={
+        repository
+          ? `${repository.owner}/${repository.repo}`
+          : translate('auto.components.TaskPage.repository', 'Repository')
+      }
+      attachedWorkspaceLabel={attachedWorkspaceLabel}
+      isPending={isPending}
+      onStateChange={handleStateChange}
+      onAssigneeToggle={handleAssigneeToggle}
+      onLabelToggle={handleLabelToggle}
     />
   )
 }

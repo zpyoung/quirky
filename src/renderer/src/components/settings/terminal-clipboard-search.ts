@@ -1,165 +1,72 @@
-import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
-import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { catalog } from './settings-search-catalog'
 
-export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.clipboard.search.3bdc84f059',
-      'Copy on Select'
-    ),
-    description: translate(
-      'components.settings.terminal.clipboard.search.copyOnSelectDescription',
-      'Automatically copy text you select in a terminal or chat to the clipboard as soon as the selection is made.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.10d73e22d3',
-        'clipboard'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.a38508c419',
-        'copy'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.797fdfe4ca',
-        'select'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.c38c18be15',
-        'selection'
-      ),
-      ...translateSearchKeyword(
-        'components.settings.terminal.clipboard.search.highlight',
-        'highlight'
-      ),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.chat', 'chat'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.664789b73a',
-        'auto'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.e87c6d776d',
-        'automatic'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.737cef6de1',
-        'x11'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.cf83ac3dbd',
-        'linux'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.4043e294d2',
-        'gnome'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-        'paste'
-      )
-    ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.terminal.clipboard.search.74db8721e4',
-      'Allow TUI Clipboard Writes (OSC 52)'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.clipboard.search.459fea094a',
-      'Let programs in the terminal copy to the system clipboard through OSC 52, including over SSH.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.62d1208b90',
-        'osc 52'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.9dfc125cd3',
-        'osc52'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.10d73e22d3',
-        'clipboard'
-      ),
-      // englishOnly: a product name; localizing it would index a word nobody types.
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.zellij',
+export const getTerminalClipboardSearchEntries = catalog(
+  'auto.components.settings.terminal.clipboard.search.',
+  [
+    {
+      title: ['3bdc84f059', 'Copy on Select'],
+      description: [
+        'components.settings.terminal.clipboard.search.copyOnSelectDescription',
+        'Automatically copy text you select in a terminal or chat to the clipboard as soon as the selection is made.'
+      ],
+      keywords: {
+        '10d73e22d3': 'clipboard',
+        a38508c419: 'copy',
+        '797fdfe4ca': 'select',
+        c38c18be15: 'selection',
+        'components.settings.terminal.clipboard.search.highlight': 'highlight',
+        'components.settings.terminal.clipboard.search.chat': 'chat',
+        '664789b73a': 'auto',
+        e87c6d776d: 'automatic',
+        '737cef6de1': 'x11',
+        cf83ac3dbd: 'linux',
+        '4043e294d2': 'gnome',
+        '5fb3512e8c': 'paste'
+      }
+    },
+    {
+      title: ['74db8721e4', 'Allow TUI Clipboard Writes (OSC 52)'],
+      description: [
+        '459fea094a',
+        'Let programs in the terminal copy to the system clipboard through OSC 52, including over SSH.'
+      ],
+      keywords: {
+        '62d1208b90': 'osc 52',
+        '9dfc125cd3': 'osc52',
+        '10d73e22d3': 'clipboard',
+        '5ffcd13c90': 'tmux',
+        '2061d8db1a': 'neovim',
+        '64533e30cc': 'nvim',
+        '9fda309db9': 'fzf',
+        '043b32faa1': 'ssh',
+        d106f44fb4: 'remote',
+        a38508c419: 'copy',
+        '5fb3512e8c': 'paste'
+      },
+      extraKeywords: [
+        // englishOnly: a product name; localizing it would index a word nobody types.
         'zellij',
-        { englishOnly: true }
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.clipboard.search.grok', 'grok', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5ffcd13c90',
-        'tmux'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.2061d8db1a',
-        'neovim'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.64533e30cc',
-        'nvim'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.9fda309db9',
-        'fzf'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.043b32faa1',
-        'ssh'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.d106f44fb4',
-        'remote'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.a38508c419',
-        'copy'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-        'paste'
-      )
-    ]
-  },
-  {
-    title: translate(
-      'components.settings.TerminalInteraction.copyTrimsGutter',
-      'Trim Gutter on Copy'
-    ),
-    description: translate(
-      'components.settings.TerminalInteraction.copyTrimsGutterDescription',
-      'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.10d73e22d3',
-        'clipboard'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.a38508c419',
-        'copy'
-      ),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.gutter', 'gutter'),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.indent', 'indent'),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.margin', 'margin'),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.leading', 'leading'),
-      ...translateSearchKeyword(
-        'components.settings.terminal.clipboard.search.whitespace',
-        'whitespace'
-      ),
-      ...translateSearchKeyword('components.settings.terminal.clipboard.search.spaces', 'spaces'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.c38c18be15',
-        'selection'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-        'paste'
-      )
-    ]
-  }
-])
+        'grok'
+      ]
+    },
+    {
+      title: ['components.settings.TerminalInteraction.copyTrimsGutter', 'Trim Gutter on Copy'],
+      description: [
+        'components.settings.TerminalInteraction.copyTrimsGutterDescription',
+        'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
+      ],
+      keywords: {
+        '10d73e22d3': 'clipboard',
+        a38508c419: 'copy',
+        'components.settings.terminal.clipboard.search.gutter': 'gutter',
+        'components.settings.terminal.clipboard.search.indent': 'indent',
+        'components.settings.terminal.clipboard.search.margin': 'margin',
+        'components.settings.terminal.clipboard.search.leading': 'leading',
+        'components.settings.terminal.clipboard.search.whitespace': 'whitespace',
+        'components.settings.terminal.clipboard.search.spaces': 'spaces',
+        c38c18be15: 'selection',
+        '5fb3512e8c': 'paste'
+      }
+    }
+  ]
+)

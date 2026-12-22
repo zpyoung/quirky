@@ -16,7 +16,7 @@ import {
   getPrCommentAudienceFilters
 } from '@/lib/pr-comment-audience-labels'
 import { translate } from '@/i18n/i18n'
-import { ReviewLoading } from '../../pull-request-page/presentation/review-loading'
+import { ReviewLoading } from '../../review-loading'
 import { ResolvedCommentGroupsSection } from './comment-group'
 import {
   getPRCommentsListDisplayModeLabel,

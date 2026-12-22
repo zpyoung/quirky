@@ -8,6 +8,7 @@ import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-i
 import { buildRequestedReviewUsers } from '@/components/github/work-item-state-presentation'
 import { getGitHubRuntimeRepoId } from '@/lib/github-source-runtime-context'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import type {
   GitHubAssignableUser,
   GitHubOwnerRepo
@@ -138,6 +139,7 @@ export function createReviewerRequestActions(args: ReviewerRequestActionsArgs): 
         )
       }
       args.setReviewerInput('')
+      useAppStore.getState().recordFeatureInteraction('github-tasks')
       toast.success(
         logins.length === 1
           ? translate('auto.components.PullRequestPage.03282ff3b9', 'Reviewer requested')
@@ -238,6 +240,7 @@ export function createReviewerRequestActions(args: ReviewerRequestActionsArgs): 
         )
       }
       args.setReviewerInput('')
+      useAppStore.getState().recordFeatureInteraction('github-tasks')
       toast.success(
         logins.length === 1
           ? translate('auto.components.PullRequestPage.2c1d93da43', 'Reviewer removed')

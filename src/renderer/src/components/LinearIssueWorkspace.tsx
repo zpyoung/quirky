@@ -1,8 +1,8 @@
 import React, { useCallback, useMemo } from 'react'
-import * as VisuallyHidden from 'radix-ui/visually-hidden'
 
 import { LinearIssueTextEditor } from '@/components/LinearIssueTextEditor'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { WorkItemSheet } from '@/components/work-item-sheet'
 import { findLinearIssueWorkspaceAttachment } from '@/lib/linear-issue-workspace-attachment'
 import { openLinearIssueWorkspaceOrStart } from '@/lib/linear-issue-workspace-open'
 import { getWorktreeAttachmentLabel } from '@/lib/worktree-attachment-label'
@@ -133,30 +133,21 @@ function LinearIssueWorkspaceIssue({
   }
 
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="w-[min(92vw,1180px)] bg-background p-0 sm:max-w-[1180px]"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
-        <VisuallyHidden.Root asChild>
-          <SheetTitle>
-            {detail.displayed.title ??
-              translate('auto.components.LinearIssueWorkspace.61f424f8ca', 'Linear issue')}
-          </SheetTitle>
-        </VisuallyHidden.Root>
-        <VisuallyHidden.Root asChild>
-          <SheetDescription>
-            {translate(
-              'auto.components.LinearIssueWorkspace.ad5dec37b7',
-              'Preview, edit, and start work from the selected issue.'
-            )}
-          </SheetDescription>
-        </VisuallyHidden.Root>
-        {content}
-      </SheetContent>
-    </Sheet>
+    <WorkItemSheet
+      open
+      title={
+        detail.displayed.title ??
+        translate('auto.components.LinearIssueWorkspace.61f424f8ca', 'Linear issue')
+      }
+      description={translate(
+        'auto.components.LinearIssueWorkspace.ad5dec37b7',
+        'Preview, edit, and start work from the selected issue.'
+      )}
+      onClose={onClose}
+      className="w-[min(92vw,1180px)] bg-background p-0 sm:max-w-[1180px]"
+    >
+      {content}
+    </WorkItemSheet>
   )
 }
 

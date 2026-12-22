@@ -1,40 +1,21 @@
-import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRendererAppPlatform } from '@/lib/renderer-app-platform'
 import { isWebClientLocation } from '@/lib/web-client-location'
 import type { SettingsSearchEntry } from './settings-search'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 
 const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('settings.appearance.menuBarIcon.title', 'Show Menu Bar Icon'),
-    description: translate(
-      'settings.appearance.menuBarIcon.description',
+  catalogEntry('settings.appearance.menuBarIcon.', {
+    title: ['title', 'Show Menu Bar Icon'],
+    description: [
+      'description',
       'Keep an Quirky shortcut and activity indicator in the macOS menu bar.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.appearance.menuBarIcon.keyword.menuBar', 'menu bar', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.1f2880a9d5', 'quirky'),
-      ...translateSearchKeyword(
-        'settings.appearance.menuBarIcon.keyword.statusItem',
-        'status item',
-        { englishOnly: true }
-      ),
-      ...translateSearchKeyword('settings.appearance.menuBarIcon.keyword.activity', 'activity', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.tray.background',
-        'background',
-        { englishOnly: true }
-      )
-    ]
-  }
+    ],
+    keywords: {
+      'auto.components.settings.appearance.search.1f2880a9d5': 'quirky'
+    },
+    extraKeywords: ['menu bar', 'tray', 'status item', 'activity', 'background']
+  })
 ])
 
 type SystemPresenceSearchOptions = {

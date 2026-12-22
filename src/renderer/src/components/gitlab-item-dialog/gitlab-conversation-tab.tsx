@@ -2,7 +2,7 @@ import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
 import { CommentCard } from '../gitlab-item-dialog-parts'
-import { ReviewLoading } from '../pull-request-page/presentation/review-loading'
+import { ReviewLoading } from '../review-loading'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 

@@ -7,16 +7,11 @@ import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { translate } from '../../i18n/i18n'
 import { useAppStore } from '../../store'
 import { shouldOpenAutoRenameBranchAdvanced } from './AutoRenameBranchFromWorkSetting'
-import {
-  GitPane,
-  SourceControlGroupOrderSetting,
-  getGitPaneSearchEntries,
-  shouldShowAutoRenameBranchSetting
-} from './GitPane'
+import { GitPane, getGitPaneSearchEntries, shouldShowAutoRenameBranchSetting } from './GitPane'
 import { TooltipProvider } from '../ui/tooltip'
 import { matchesSettingsSearch } from './settings-search'
 import { SettingsSegmentedControl } from './SettingsFormControls'
-import { CompareAgainstUpstreamSetting } from './CompareAgainstUpstreamSetting'
+import { CompareAgainstUpstreamRow, SourceControlGroupOrderRow } from './git-setting-rows'
 
 type ReactElementLike = {
   type: unknown
@@ -159,7 +154,7 @@ describe('GitPane', () => {
 
   it('updates Source Control group order only when the selected option changes', () => {
     const updateSettings = vi.fn()
-    const element = SourceControlGroupOrderSetting({
+    const element = SourceControlGroupOrderRow({
       settings: {
         ...getDefaultSettings(os.homedir()),
         sourceControlGroupOrder: 'changes-first'
@@ -217,7 +212,7 @@ describe('GitPane', () => {
 
   it('reflects the default compare base policy in its own segmented control', () => {
     const repositoryDefaultControl = findCompareBaseSegmentedControl(
-      CompareAgainstUpstreamSetting({
+      CompareAgainstUpstreamRow({
         settings: {
           ...getDefaultSettings(os.homedir()),
           sourceControlCompareAgainstUpstream: false
@@ -228,7 +223,7 @@ describe('GitPane', () => {
     expect(repositoryDefaultControl.props.value).toBe('repository-default')
 
     const branchUpstreamControl = findCompareBaseSegmentedControl(
-      CompareAgainstUpstreamSetting({
+      CompareAgainstUpstreamRow({
         settings: {
           ...getDefaultSettings(os.homedir()),
           sourceControlCompareAgainstUpstream: true
@@ -242,7 +237,7 @@ describe('GitPane', () => {
   it('updates the default compare base policy from its segmented control', () => {
     const updateSettings = vi.fn()
     const repositoryDefaultControl = findCompareBaseSegmentedControl(
-      CompareAgainstUpstreamSetting({
+      CompareAgainstUpstreamRow({
         settings: {
           ...getDefaultSettings(os.homedir()),
           sourceControlCompareAgainstUpstream: false
@@ -255,7 +250,7 @@ describe('GitPane', () => {
 
     updateSettings.mockClear()
     const branchUpstreamControl = findCompareBaseSegmentedControl(
-      CompareAgainstUpstreamSetting({
+      CompareAgainstUpstreamRow({
         settings: {
           ...getDefaultSettings(os.homedir()),
           sourceControlCompareAgainstUpstream: true

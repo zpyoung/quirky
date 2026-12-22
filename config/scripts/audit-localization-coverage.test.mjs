@@ -48,6 +48,17 @@ describe('localization coverage candidates', () => {
     expect(reports.map((report) => report.text)).toEqual(['Choose a workspace'])
   })
 
+  it('accepts keyed search catalog copy but reports a bare title', () => {
+    const reports = candidates(
+      'search.ts',
+      `export const getEntries = catalog('auto.search.', [
+        { title: ['wrap', 'Word wrap'], description: 'Wrap long lines', keywords: { title: 'Wrap' } }
+      ])`
+    )
+
+    expect(reports.map((report) => report.text)).toEqual(['Wrap long lines'])
+  })
+
   it('ignores literals used as comparison operands', () => {
     const reports = candidates(
       'Sample.tsx',

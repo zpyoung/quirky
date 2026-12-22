@@ -1,7 +1,8 @@
 import React from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 
-import { LinearIssueCommentFooter, type LinearLocalComment } from '@/components/LinearItemDrawer'
+import { LinearIssueCommentFooter } from '@/components/linear-item-drawer-comment-footer'
+import type { LinearLocalComment } from '@/components/linear-item-drawer-types'
 import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -134,7 +135,6 @@ export function LinearIssueActivity({
         issueId={issue.id}
         workspaceId={issue.workspaceId}
         onCommentAdded={onCommentAdded}
-        variant="linear-page"
         sourceContext={sourceContext}
       />
     </section>

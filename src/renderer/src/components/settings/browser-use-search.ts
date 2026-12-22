@@ -1,99 +1,49 @@
-import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
-import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { catalog } from './settings-search-catalog'
 
-export const getBrowserUsePaneSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.browser.use.search.a1414dcefb',
-      'Install Browser Use Skill'
-    ),
-    description: translate(
-      'auto.components.settings.browser.use.search.a7e82445fa',
-      "Install the Browser Use skill so agents can operate Quirky's browser."
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.ba4eb53b72',
-        'browser use'
-      ),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.a2d489263e', 'skill'),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.9d97446873', 'agent'),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.e5a784bc54',
-        'install'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.f5b8fdddf5',
-        'quirky-cli'
-      ),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.6ea88e5206', 'npx'),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.a57c2172dc',
-        'agent-browser'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.cee44fb442',
-        'automation'
-      )
-    ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.browser.use.search.614c756ab1',
-      'Import Browser Cookies'
-    ),
-    description: translate(
-      'auto.components.settings.browser.use.search.2fb24d17db',
-      'Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.ba4eb53b72',
-        'browser use'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.fb8178824f',
-        'cookies'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.02837ee497',
-        'session'
-      ),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.d5ad1f7aad', 'import'),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.48557f639c', 'login'),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.96ce3d2de2', 'auth'),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.088e7a9012', 'chrome'),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.2e1b09897b', 'edge'),
-      ...translateSearchKeyword('auto.components.settings.browser.use.search.ab349a2dd0', 'arc'),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.20c1323d1e',
-        'computer use'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.63a66da648',
-        'system browser'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.62e2a790c0',
-        'existing session'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.59968bb9b4',
-        'authenticated browser'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.22fb801af8',
-        'chrome profile'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.d5afa54d21',
-        'edge profile'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.browser.use.search.3f4c559deb',
-        'arc profile'
-      )
-    ]
-  }
-])
+export const getBrowserUsePaneSearchEntries = catalog(
+  'auto.components.settings.browser.use.search.',
+  [
+    {
+      title: ['a1414dcefb', 'Install Browser Use Skill'],
+      description: [
+        'a7e82445fa',
+        "Install the Browser Use skill so agents can operate Quirky's browser."
+      ],
+      keywords: {
+        ba4eb53b72: 'browser use',
+        a2d489263e: 'skill',
+        '9d97446873': 'agent',
+        e5a784bc54: 'install',
+        f5b8fdddf5: 'quirky-cli',
+        '6ea88e5206': 'npx',
+        a57c2172dc: 'agent-browser',
+        cee44fb442: 'automation'
+      }
+    },
+    {
+      title: ['614c756ab1', 'Import Browser Cookies'],
+      description: [
+        '2fb24d17db',
+        'Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.'
+      ],
+      keywords: {
+        ba4eb53b72: 'browser use',
+        fb8178824f: 'cookies',
+        '02837ee497': 'session',
+        d5ad1f7aad: 'import',
+        '48557f639c': 'login',
+        '96ce3d2de2': 'auth',
+        '088e7a9012': 'chrome',
+        '2e1b09897b': 'edge',
+        ab349a2dd0: 'arc',
+        '20c1323d1e': 'computer use',
+        '63a66da648': 'system browser',
+        '62e2a790c0': 'existing session',
+        '59968bb9b4': 'authenticated browser',
+        '22fb801af8': 'chrome profile',
+        d5afa54d21: 'edge profile',
+        '3f4c559deb': 'arc profile'
+      }
+    }
+  ]
+)

@@ -13,17 +13,16 @@ import {
   getGeneralPaneSearchEntries,
   getGeneralUpdateSearchEntries
 } from './general-search'
-import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { ImportFromOrcaSettingsSection } from '../import-from-orca/ImportFromOrcaSettingsSection'
 import { RecentTabOrderControl } from './RecentTabOrderControl'
 import { matchesSettingsSearch } from './settings-search'
-import { SearchableSetting } from './SearchableSetting'
-import { SettingsSwitchRow } from './SettingsFormControls'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsNavigationRow } from './SettingsNavigationRow'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { translate } from '@/i18n/i18n'
+import { EditorAutoSaveRow } from './editor-setting-rows'
+import { EditorPreviewTabsEnabledRow } from './general-setting-rows'
 
 export {
   createAutoSaveDelayDraftState,
@@ -113,34 +112,7 @@ export function GeneralPane({
             keywords={tabOrderKeywords}
             updateSettings={updateSettings}
           />
-          <SearchableSetting
-            title={translate(
-              'auto.components.settings.GeneralPane.editor_preview_tabs',
-              'Reuse a preview tab when browsing files'
-            )}
-            description={translate(
-              'auto.components.settings.GeneralPane.editor_preview_tabs_description',
-              'Single-clicking a file in the Explorer, or following a link in Markdown source, reuses one italic preview tab per group instead of opening a new one. Editing, double-clicking, or pinning keeps that tab open. Turn this off to give every file its own tab.'
-            )}
-            keywords={['preview', 'tab', 'editor', 'explorer', 'reuse', 'replace', 'italic']}
-          >
-            <SettingsSwitchRow
-              label={translate(
-                'auto.components.settings.GeneralPane.editor_preview_tabs',
-                'Reuse a preview tab when browsing files'
-              )}
-              description={translate(
-                'auto.components.settings.GeneralPane.editor_preview_tabs_description',
-                'Single-clicking a file in the Explorer, or following a link in Markdown source, reuses one italic preview tab per group instead of opening a new one. Editing, double-clicking, or pinning keeps that tab open. Turn this off to give every file its own tab.'
-              )}
-              checked={settings.editorPreviewTabsEnabled ?? true}
-              onChange={() =>
-                updateSettings({
-                  editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
-                })
-              }
-            />
-          </SearchableSetting>
+          <EditorPreviewTabsEnabledRow settings={settings} updateSettings={updateSettings} />
         </SettingsGroup>
       ) : null}
 
@@ -184,31 +156,7 @@ export function GeneralPane({
           'Editor'
         )}
       >
-        <SearchableSetting
-          id={GENERAL_SETTING_ANCHORS.autoSave}
-          title={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.0df2e4fd12',
-            'Auto Save Files'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralEditorSettingsSection.70bb30feb1',
-            'Save editor and editable diff changes automatically after a short pause.'
-          )}
-          keywords={['autosave', 'save']}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.0df2e4fd12',
-              'Auto Save Files'
-            )}
-            description={translate(
-              'auto.components.settings.GeneralEditorSettingsSection.70bb30feb1',
-              'Save editor and editable diff changes automatically after a short pause.'
-            )}
-            checked={settings.editorAutoSave}
-            onChange={() => updateSettings({ editorAutoSave: !settings.editorAutoSave })}
-          />
-        </SearchableSetting>
+        <EditorAutoSaveRow settings={settings} updateSettings={updateSettings} />
         <SettingsNavigationRow
           title={getGeneralSubPageTitle('editor')}
           description={translate(

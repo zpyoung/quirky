@@ -1,22 +1,17 @@
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import {
-  DEFAULT_TERMINAL_FONT_WEIGHT,
-  DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
-  TERMINAL_FONT_WEIGHT_MAX,
-  TERMINAL_FONT_WEIGHT_MIN,
-  TERMINAL_FONT_WEIGHT_STEP,
-  normalizeTerminalFontWeight,
-  normalizeTerminalFontWeightBold
-} from '../../../../shared/terminal-fonts'
-import {
   fontFamilyHasKnownLigatures,
   resolveTerminalLigaturesEnabled
 } from '../../../../shared/terminal-ligatures'
-import { NumberField, SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
+import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
-import { clampNumber } from '@/lib/terminal-theme'
 import { translate } from '@/i18n/i18n'
 import { getTerminalAdvancedTypographySearchEntries } from './terminal-typography-search'
+import {
+  TerminalFontWeightRow,
+  TerminalFontWeightBoldRow,
+  TerminalLineHeightRow
+} from './terminal-setting-rows'
 
 type TerminalAdvancedTypographyControlsProps = {
   settings: GlobalSettings
@@ -30,111 +25,23 @@ export function TerminalAdvancedTypographyControls({
   settings,
   updateSettings
 }: TerminalAdvancedTypographyControlsProps): React.JSX.Element {
-  const searchEntries = getTerminalAdvancedTypographySearchEntries()
+  const ligaturesEntry = getTerminalAdvancedTypographySearchEntries()[2]
 
   return (
     <div className="divide-y divide-border/40">
-      <SearchableSetting
-        title={translate(
-          'auto.components.settings.TerminalAppearanceSection.4aae5db258',
-          'Font Weight'
-        )}
-        description={searchEntries[0]?.description}
-        keywords={searchEntries[0]?.keywords ?? ['terminal', 'typography', 'weight']}
-      >
-        <NumberField
-          label={translate(
-            'auto.components.settings.TerminalAppearanceSection.4aae5db258',
-            'Font Weight'
-          )}
-          description=""
-          value={normalizeTerminalFontWeight(settings.terminalFontWeight)}
-          defaultValue={DEFAULT_TERMINAL_FONT_WEIGHT}
-          min={TERMINAL_FONT_WEIGHT_MIN}
-          max={TERMINAL_FONT_WEIGHT_MAX}
-          step={TERMINAL_FONT_WEIGHT_STEP}
-          suffix="100-900"
-          onChange={(value) =>
-            updateSettings({ terminalFontWeight: normalizeTerminalFontWeight(value) })
-          }
-        />
-      </SearchableSetting>
+      <TerminalFontWeightRow settings={settings} updateSettings={updateSettings} />
 
-      <SearchableSetting
-        title={translate(
-          'auto.components.settings.TerminalAdvancedTypographyControls.f5fa1a08f1',
-          'Bold Font Weight'
-        )}
-        description={translate(
-          'auto.components.settings.TerminalAdvancedTypographyControls.0e0d1ee15a',
-          'Adjust independently from Font Weight. Some fonts map several values to one face, so lower Font Weight or choose another font if bold looks unchanged.'
-        )}
-        keywords={['terminal', 'typography', 'weight', 'bold']}
-      >
-        <NumberField
-          label={translate(
-            'auto.components.settings.TerminalAdvancedTypographyControls.f5fa1a08f1',
-            'Bold Font Weight'
-          )}
-          description=""
-          value={normalizeTerminalFontWeightBold(settings.terminalFontWeightBold)}
-          defaultValue={DEFAULT_TERMINAL_FONT_WEIGHT_BOLD}
-          min={TERMINAL_FONT_WEIGHT_MIN}
-          max={TERMINAL_FONT_WEIGHT_MAX}
-          step={TERMINAL_FONT_WEIGHT_STEP}
-          suffix="100-900"
-          onChange={(value) =>
-            updateSettings({ terminalFontWeightBold: normalizeTerminalFontWeightBold(value) })
-          }
-        />
-      </SearchableSetting>
+      <TerminalFontWeightBoldRow settings={settings} updateSettings={updateSettings} />
 
-      <SearchableSetting
-        title={translate(
-          'auto.components.settings.TerminalAppearanceSection.c084eb7d4c',
-          'Line Height'
-        )}
-        description={searchEntries[1]?.description}
-        keywords={
-          searchEntries[1]?.keywords ?? ['terminal', 'typography', 'line height', 'spacing']
-        }
-      >
-        <NumberField
-          label={translate(
-            'auto.components.settings.TerminalAppearanceSection.c084eb7d4c',
-            'Line Height'
-          )}
-          description=""
-          value={settings.terminalLineHeight}
-          defaultValue={1}
-          min={1}
-          max={3}
-          step={0.1}
-          suffix="1-3"
-          onChange={(value) => updateSettings({ terminalLineHeight: clampNumber(value, 1, 3) })}
-        />
-      </SearchableSetting>
+      <TerminalLineHeightRow settings={settings} updateSettings={updateSettings} />
 
       <SearchableSetting
         title={translate(
           'auto.components.settings.TerminalAppearanceSection.be8da35e7f',
           'Font Ligatures'
         )}
-        description={searchEntries[2]?.description}
-        keywords={
-          searchEntries[2]?.keywords ?? [
-            'terminal',
-            'typography',
-            'ligatures',
-            'ligature',
-            'fira code',
-            'jetbrains mono',
-            'cascadia code',
-            'iosevka',
-            'calt',
-            'font features'
-          ]
-        }
+        description={ligaturesEntry.description}
+        keywords={ligaturesEntry.keywords}
       >
         <SettingsRow
           label={translate(

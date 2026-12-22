@@ -4,8 +4,7 @@ import type { FolderWorkspace } from '../../../shared/folder-workspace-types'
 import type { Worktree } from '../../../shared/worktree/types'
 
 const mocks = vi.hoisted(() => ({
-  activateAndRevealFolderWorkspace: vi.fn(),
-  activateAndRevealWorktree: vi.fn(),
+  activateAndRevealWorkspace: vi.fn(),
   folderWorkspaces: [] as FolderWorkspace[],
   worktrees: [] as Worktree[]
 }))
@@ -19,8 +18,7 @@ vi.mock('@/store', () => ({
   }
 }))
 vi.mock('@/lib/worktree-activation', () => ({
-  activateAndRevealFolderWorkspace: mocks.activateAndRevealFolderWorkspace,
-  activateAndRevealWorktree: mocks.activateAndRevealWorktree
+  activateAndRevealWorkspace: mocks.activateAndRevealWorkspace
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -78,15 +76,14 @@ describe('openLinearIssueWorkspaceOrStart', () => {
   beforeEach(() => {
     mocks.worktrees = []
     mocks.folderWorkspaces = []
-    mocks.activateAndRevealFolderWorkspace.mockReset().mockReturnValue({ primaryTabId: null })
-    mocks.activateAndRevealWorktree.mockReset().mockReturnValue({ primaryTabId: null })
+    mocks.activateAndRevealWorkspace.mockReset().mockReturnValue({ primaryTabId: null })
   })
 
   it('qualifies remote worktree activation with its execution host', () => {
     mocks.worktrees = [worktree({ hostId: 'ssh:builder' })]
 
     expect(openLinearIssueWorkspaceOrStart({ identifier: 'ENG-1' }, vi.fn())).toBe('opened')
-    expect(mocks.activateAndRevealWorktree).toHaveBeenCalledWith('worktree-1', {
+    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('worktree-1', {
       navigationIntent: 'user-open',
       executionHostId: 'ssh:builder'
     })
@@ -97,7 +94,7 @@ describe('openLinearIssueWorkspaceOrStart', () => {
     const startWorkspace = vi.fn()
 
     expect(openLinearIssueWorkspaceOrStart({ identifier: 'ENG-1' }, startWorkspace)).toBe('opened')
-    expect(mocks.activateAndRevealFolderWorkspace).toHaveBeenCalledWith('folder-1', {
+    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('folder:folder-1', {
       navigationIntent: 'user-open',
       executionHostId: 'local'
     })
@@ -109,12 +106,12 @@ describe('openLinearIssueWorkspaceOrStart', () => {
 
     expect(openLinearIssueWorkspaceOrStart({ identifier: 'ENG-1' }, startWorkspace)).toBe('started')
     expect(startWorkspace).toHaveBeenCalledTimes(1)
-    expect(mocks.activateAndRevealWorktree).not.toHaveBeenCalled()
+    expect(mocks.activateAndRevealWorkspace).not.toHaveBeenCalled()
   })
 
   it('reports failure when activation is refused', () => {
     mocks.worktrees = [worktree()]
-    mocks.activateAndRevealWorktree.mockReturnValue(false)
+    mocks.activateAndRevealWorkspace.mockReturnValue(false)
     const startWorkspace = vi.fn()
 
     expect(openLinearIssueWorkspaceOrStart({ identifier: 'ENG-1' }, startWorkspace)).toBe('failed')
