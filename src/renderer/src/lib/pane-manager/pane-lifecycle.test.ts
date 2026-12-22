@@ -522,6 +522,7 @@ describe('openTerminal — addon and provider wiring', () => {
       textarea: null,
       cols: 80,
       rows: 24,
+      onResize: vi.fn(() => ({ dispose: vi.fn() })),
       open: vi.fn(() => {
         events.push('open')
       }),
