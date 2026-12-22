@@ -75,12 +75,34 @@ const RuntimeSelectionSchema = z
 
 export const RateLimitRuntimeTargetSchema = z
   .object({
-    runtime: z.enum(['host', 'wsl'])
+    runtime: z.enum(['host', 'wsl']),
+    wslDistro: z.string().min(1).nullable()
   })
   .passthrough()
+  .superRefine((target, context) => {
+    if (target.runtime === 'host' && target.wslDistro !== null) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Host rate-limit targets cannot name a WSL distro',
+        path: ['wslDistro']
+      })
+    }
+    if (
+      target.runtime === 'wsl' &&
+      target.wslDistro !== null &&
+      target.wslDistro.trim() !== target.wslDistro
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'WSL rate-limit targets require an exact distro',
+        path: ['wslDistro']
+      })
+    }
+  })
 
 const HostRateLimitRuntimeTarget = {
-  runtime: 'host' as const
+  runtime: 'host' as const,
+  wslDistro: null
 }
 
 const ClaudeAccountSummarySchema = z
@@ -89,6 +111,7 @@ const ClaudeAccountSummarySchema = z
     email: z.string().min(1),
     displayName: z.string().optional(),
     managedAuthRuntime: z.enum(['host', 'wsl']).optional(),
+    wslDistro: z.string().nullable().optional(),
     authMethod: z.enum(['subscription-oauth', 'unknown']).optional(),
     organizationUuid: z.string().nullable().optional(),
     organizationName: z.string().nullable().optional(),
@@ -104,6 +127,7 @@ const CodexAccountSummarySchema = z
     email: z.string().min(1),
     displayName: z.string().optional(),
     managedHomeRuntime: z.enum(['host', 'wsl']).optional(),
+    wslDistro: z.string().nullable().optional(),
     providerAccountId: z.string().nullable().optional(),
     workspaceLabel: z.string().nullable().optional(),
     workspaceAccountId: z.string().nullable().optional(),
@@ -112,6 +136,27 @@ const CodexAccountSummarySchema = z
     lastAuthenticatedAt: TimestampSchema.optional()
   })
   .passthrough()
+  .superRefine((account, context) => {
+    const runtime = account.managedHomeRuntime ?? 'host'
+    if (runtime === 'host' && account.wslDistro != null) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Host Codex accounts cannot name a WSL distro',
+        path: ['wslDistro']
+      })
+    }
+    if (
+      runtime === 'wsl' &&
+      account.wslDistro != null &&
+      account.wslDistro.trim() !== account.wslDistro
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'WSL Codex accounts require an exact distro',
+        path: ['wslDistro']
+      })
+    }
+  })
 
 const ManagedDataAccountsSchema = z.object({
   accounts: z.array(z.object({ id: AccountIdSchema, label: z.string() })),

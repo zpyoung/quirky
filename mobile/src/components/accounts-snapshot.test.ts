@@ -16,6 +16,7 @@ function makeSnapshot(): unknown {
           id: 'codex-host',
           email: 'host@example.com',
           managedHomeRuntime: 'host',
+          wslDistro: null,
           updatedAt: 100,
           extensionField: 'account-extra'
         }
@@ -98,8 +99,8 @@ describe('decodeAccountsSnapshot', () => {
 
     const snapshot = decodeAccountsSnapshot(raw)
 
-    expect(snapshot.rateLimits.claudeTarget).toEqual({ runtime: 'host' })
-    expect(snapshot.rateLimits.codexTarget).toEqual({ runtime: 'host' })
+    expect(snapshot.rateLimits.claudeTarget).toEqual({ runtime: 'host', wslDistro: null })
+    expect(snapshot.rateLimits.codexTarget).toEqual({ runtime: 'host', wslDistro: null })
   })
 
   it.each([
@@ -120,6 +121,13 @@ describe('decodeAccountsSnapshot', () => {
   ] satisfies Array<[string, string[], unknown]>)('rejects malformed %s', (_name, path, value) => {
     const snapshot = makeSnapshot()
     setPath(snapshot, path, value)
+
+    expect(() => decodeAccountsSnapshot(snapshot)).toThrow('Invalid accounts snapshot from host')
+  })
+
+  it('rejects a host target that smuggles a WSL distro', () => {
+    const snapshot = makeSnapshot()
+    setPath(snapshot, ['rateLimits', 'codexTarget', 'wslDistro'], 'Ubuntu')
 
     expect(() => decodeAccountsSnapshot(snapshot)).toThrow('Invalid accounts snapshot from host')
   })

@@ -17,6 +17,7 @@ const CODEX_ACCOUNTS = [
     email: 'dev@example.com',
     workspaceLabel: 'Personal',
     managedHomeRuntime: 'host' as const,
+    wslDistro: null,
     createdAt: 1,
     updatedAt: 1,
     lastAuthenticatedAt: 1
@@ -26,6 +27,7 @@ const CODEX_ACCOUNTS = [
     email: 'dev@example.com',
     workspaceLabel: 'Example Team',
     managedHomeRuntime: 'host' as const,
+    wslDistro: null,
     createdAt: 2,
     updatedAt: 2,
     lastAuthenticatedAt: 2
@@ -128,7 +130,7 @@ function codexLimitsFor(accountId: string | null) {
 export function getMockCodexResetScope(): CodexResetCreditExpectedScope | null {
   const account = CODEX_ACCOUNTS.find((candidate) => candidate.id === activeCodexAccountId) ?? null
   return buildCodexResetCreditExpectedScope({
-    target: { runtime: 'host' },
+    target: { runtime: 'host', wslDistro: null },
     account,
     limits: codexLimitsFor(activeCodexAccountId)
   })

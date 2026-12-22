@@ -202,7 +202,7 @@ export function buildNodePtyLoadProbeScript(nodePtyDir: string): string {
     `try{`,
     `process.dlopen({exports:{}},f);`,
     `require(${entry});`,
-    `require(${utils}).loadNativeModule(n);`,
+    `require(${utils}).loadNativeModule('pty');`,
     `console.log(${JSON.stringify(PROBE_OK_TOKEN)}+' '+p.dirname(f));`,
     `}catch(e){`,
     `console.log(${JSON.stringify(LOAD_ERROR_TOKEN)}+' '+JSON.stringify(String((e&&e.message)||e)));`,

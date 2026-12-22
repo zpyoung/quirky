@@ -72,7 +72,8 @@ export function feedDomains(overrides: Partial<SidebarFeedDomains> = {}): Sideba
         { hostId: 'ssh:gpu', repoId: 'lab' }
       ],
       workspaceHostOrder: [],
-      sshHosts: { 'ssh:gpu': { label: 'GPU box', status: 'connected' } }
+      sshHosts: { 'ssh:gpu': { label: 'GPU box', status: 'connected' } },
+      wslHosts: {}
     },
     projectCatalog: null,
     retention: null,

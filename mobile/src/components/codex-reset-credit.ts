@@ -5,7 +5,8 @@ import {
 } from '../../../src/shared/codex-reset-credit-scope'
 import {
   codexResetCreditConsume,
-  type MobileCodexResetCreditRpcSender
+  type MobileCodexResetCreditRpcSender,
+  type MobileCodexResetCreditSendScope
 } from './codex-reset-credit-consume-operations'
 import { CodexResetCreditExpectedScopeSchema } from './codex-reset-credit-reply-schema'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
@@ -105,7 +106,11 @@ export function getActiveCodexAccountIdForRateLimitTarget(
   if (!selection) {
     return null
   }
-  return target.runtime === 'host' ? selection.host : null
+  if (target.runtime === 'host') {
+    return target.wslDistro === null ? selection.host : null
+  }
+  const distro = target.wslDistro?.trim()
+  return distro ? (selection.wsl[distro] ?? null) : null
 }
 
 export function getCodexResetCreditScope(
@@ -137,6 +142,7 @@ function sameAccountScope(
 ): boolean {
   return (
     left.target.runtime === right.target.runtime &&
+    left.target.wslDistro === right.target.wslDistro &&
     left.accountId === right.accountId &&
     left.accountRevision === right.accountRevision
   )
@@ -193,6 +199,7 @@ function decodeResetResult(
   )
   if (
     snapshot.rateLimits.codexTarget.runtime !== scope.data.target.runtime ||
+    snapshot.rateLimits.codexTarget.wslDistro !== scope.data.target.wslDistro ||
     getActiveCodexAccountIdForRateLimitTarget(snapshot) !== scope.data.accountId ||
     snapshotAccount?.updatedAt !== scope.data.accountRevision
   ) {
@@ -219,8 +226,8 @@ export async function requestCodexResetCredit(
     client,
     {
       idempotencyKey: randomV4Uuid(),
-      // The host contract rejects a host target that omits the null distro.
-      expectedScope: { ...scope, target: { runtime: 'host', wslDistro: null } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed just above through CodexResetCreditExpectedScopeSchema, whose refinement pairs runtime 'host' with a null distro and 'wsl' with a trimmed non-empty one. The bytes are unchanged.
+      expectedScope: scope as MobileCodexResetCreditSendScope
     },
     { timeoutMs: RESET_RPC_TIMEOUT_MS }
   )

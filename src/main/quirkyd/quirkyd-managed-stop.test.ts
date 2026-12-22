@@ -161,9 +161,12 @@ describe('completing a managed stop', () => {
 
   it('treats a reused PID with a different stored creation time as proof of exit', async () => {
     const { request } = running()
-    expect(await completeQuirkydManagedStop(request, options({ startedAtMs: () => 99_000 }))).toBe(
-      'exited'
-    )
+    expect(
+      await completeQuirkydManagedStop(
+        request,
+        options({ startedAtMs: () => 99_000, platform: 'darwin' })
+      )
+    ).toBe('exited')
   })
 
   it.each([
