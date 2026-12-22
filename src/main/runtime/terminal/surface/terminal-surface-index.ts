@@ -155,7 +155,11 @@ export class TerminalSurfaceIndex {
             const leaf = workspace.leaves?.[leafId] ?? {}
             paneFacts.set(`${tab.entityId}::${leafId}`, {
               binding: bindingOf(leaf),
-              sleeping: leaf.sleeping !== undefined
+              // 'live' and 'quit' records are resume hints kept for panes that still run
+              sleeping:
+                leaf.sleeping !== undefined &&
+                leaf.sleeping.origin !== 'live' &&
+                leaf.sleeping.origin !== 'quit'
             })
           }
         }

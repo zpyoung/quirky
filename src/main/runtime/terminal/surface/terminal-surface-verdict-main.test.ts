@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { HEADLESS_LEAF_ID, TEST_WORKTREE_ID } from '../../quirky-runtime-test-fixtures.spec'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import type { PaneStartStatuses } from '../../pane-start-statuses'
+import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session-resume'
 import { SURFACE_TAB_ID, surfaceRuntime } from './terminal-surface-replies.test-fixture'
 
 const PANE_KEY = makePaneKey(SURFACE_TAB_ID, HEADLESS_LEAF_ID)
 
 /** The scenario with its first pane holding a sleeping agent record (a pane with a status). */
 function sleepingPaneRuntime(
-  hostLists?: () => readonly string[]
+  hostLists?: () => readonly string[],
+  origin?: SleepingAgentSessionRecord['origin']
 ): ReturnType<typeof surfaceRuntime> {
   const harness = surfaceRuntime({ hostLists })
   const session = harness.store.getSession()
@@ -24,7 +26,8 @@ function sleepingPaneRuntime(
         prompt: '',
         state: 'done',
         capturedAt: 1,
-        updatedAt: 1
+        updatedAt: 1,
+        ...(origin ? { origin } : {})
       }
     }
   })
@@ -63,6 +66,15 @@ describe("main's pane verdicts", () => {
         writable: false,
         verdict: 'unverifiable'
       })
+    }
+  )
+
+  it.each(['live', 'quit'] as const)(
+    'a running pane holding a %s resume record stays connected',
+    async (origin) => {
+      const { runtime } = sleepingPaneRuntime(undefined, origin)
+
+      expect(await firstPaneRow(runtime)).toMatchObject({ connected: true, writable: true })
     }
   )
 
