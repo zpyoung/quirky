@@ -57,6 +57,8 @@ export function NeedsYouFloorDetail({
   const approves = item.answerShape === 'approve-reject'
   const approveLabel = options.find((option) => option.id === 'approve')?.label ?? title
   const canReject = approves
+  const writesAnswer = !approves && options.length === 0
+  const [written, setWritten] = useState('')
   return (
     <div data-needs-you-floor-detail="" className="flex flex-col gap-2 pb-3">
       <Button
@@ -102,6 +104,28 @@ export function NeedsYouFloorDetail({
             ) : null}
           </dl>
           <footer className="flex flex-col gap-2 border-t border-border bg-sidebar p-3">
+            {writesAnswer ? (
+              <div className="flex flex-col gap-1.5">
+                <Textarea
+                  value={written}
+                  rows={3}
+                  disabled={action.pending}
+                  aria-label={translate('components.needsYou.note', 'Add a note')}
+                  placeholder={translate('components.needsYou.notePlaceholder', 'Add a note')}
+                  onChange={(event) => setWritten(event.target.value)}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  className="self-start"
+                  disabled={action.pending || written.trim() === ''}
+                  onClick={() => action.send({ text: written.trim() }, written.trim())}
+                >
+                  {translate('components.needsYou.sendAnswer', 'Send answer')}
+                </Button>
+              </div>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               {approves ? (
                 <Button

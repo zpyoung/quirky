@@ -1,8 +1,6 @@
 import { NEEDS_YOU_CAPABILITY } from '../../../../shared/avatar/avatar-capability'
-import { holdKeyOf } from '../../../../shared/avatar/avatar-hold-keys'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboxItemInput } from '../../../../shared/avatar/avatar-types'
-import { serializeWorkflow } from '../../../../shared/issues/workflows/workflow-yaml'
 import { RUNTIME_CAPABILITIES } from '../../../../shared/protocol-version'
 import { AvatarDatabase } from '../../../avatar/avatar-database'
 import { AvatarHold } from '../../../avatar/avatar-hold'
@@ -10,21 +8,19 @@ import { createInboxStoreHoldPersistence } from '../../../avatar/avatar-hold-per
 import { AvatarRpcCallError, type AvatarRpcPort } from '../../../avatar/avatar-rpc-port'
 import { AvatarSettlement } from '../../../avatar/avatar-settle'
 import { createAvatarStores } from '../../../avatar/avatar-stores'
-import { QUIRKY_KEY } from '../../../issues/issues-fixtures'
-import {
-  bugFixAt,
-  hotBugs,
-  workflowHarness,
-  type WorkflowHarness
-} from '../../../issues/workflows/workflow-engine-fixtures'
 import { NeedsYouLedger, setNeedsYouLedger } from '../../../needs-you/needs-you-ledger'
+import {
+  bindNeedsYouPluginApprovals,
+  pluginApprovalAttention
+} from '../../../needs-you/sources/plugin-approval'
+import { PluginOwnerApprovalBroker } from '../../../plugins/plugin-owner-approvals'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../../runtime-rpc/runtime-rpc-mobile-method-allowlist'
 import type { RpcRequest } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../dispatcher-stream-options'
 import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
-import { NEEDS_YOU_METHODS, bindNeedsYouAnswers, bindNeedsYouWorkflows } from './needs-you'
+import { NEEDS_YOU_METHODS, bindNeedsYouAnswers } from './needs-you'
 
 // the production dispatcher and admission with only the Needs you handlers registered
 vi.mock('./index', async () => ({
@@ -102,7 +98,10 @@ function needsYouHost() {
     getRuntimeId: () => 'runtime-test',
     machineNameReady: async () => {},
     getStatus: () => ({ machineName: 'build-box' }),
-    registerSubscriptionCleanup: () => {}
+    registerSubscriptionCleanup: () => {},
+    dispatchMobileNotification: () => {},
+    listProjects: () => [],
+    listFolderWorkspaces: () => []
   } as unknown as QuirkyRuntimeService
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
   const persistence = createInboxStoreHoldPersistence(stores.inbox)
@@ -154,48 +153,29 @@ function needsYouHost() {
   }
 }
 
-function workflowApproval(subject: Parameters<typeof holdKeyOf>[0]): InboxItemInput {
-  const holdKey = holdKeyOf(subject)
-  return {
-    kind: 'approval',
-    source: { kind: 'issue-workflow', id: holdKey },
-    originalText: 'Workflow "Hot bugs" wants to start work on QRK-1',
-    floor: null,
-    blocked: true,
-    informational: false,
-    holdKey,
-    directNotice: null,
-    title: 'Worktree run',
-    answerOptions: [
-      { id: 'approve', label: 'Approve' },
-      { id: 'reject', label: 'Dismiss' }
-    ]
-  }
-}
-
-function offerItem(offerId: string): InboxItemInput {
-  return workflowApproval({
-    kind: 'issue-workflow',
-    hostId: 'local',
-    subject: { type: 'offer', offerId }
-  })
-}
-
-/** A workflow with a pending offer for one urgent bug, and a host whose Needs you answers reach its engine. */
-async function pendingOffer() {
+/** A host with one plugin approval open, submitted the way a plugin worker submits it. */
+async function pluginApproval(floor?: 'irreversible') {
   const host = needsYouHost()
-  const workflows: WorkflowHarness = workflowHarness()
-  bindNeedsYouWorkflows(host.runtime, workflows.engine)
-  workflows.saveWorkflow(hotBugs())
-  const issue = await workflows.fileIssue('Lock leak', { priority: 'urgent' })
-  await workflows.settle()
-  const run = workflows.runOf(issue.id)
-  const offer = workflows.engine.runSummary(run.id).offer
-  if (!offer) {
-    throw new Error('the run has no open offer')
-  }
-  host.ledger.record(offerItem(offer.id))
-  return { ...host, workflows, run, offer, itemId: host.idOf(offerItem(offer.id).holdKey) }
+  const broker = new PluginOwnerApprovalBroker()
+  bindNeedsYouPluginApprovals(host.runtime, broker)
+  await broker.submit(
+    'lab.probe',
+    {
+      operationId: 'op-1',
+      projectKey: 'project:p1',
+      correlationId: 'corr-1',
+      question: 'Force-push the branch?',
+      options: [
+        { id: 'approve', label: 'Force-push' },
+        { id: 'reject', label: 'Keep it' }
+      ],
+      ...(floor ? { floor } : {})
+    },
+    pluginApprovalAttention(host.runtime, broker)
+  )
+  const itemId = host.ledger.snapshot()[0]?.id ?? ''
+  const resolutions = () => broker.changes('lab.probe', { projectKey: 'project:p1' }).items
+  return { ...host, broker, itemId, resolutions }
 }
 
 describe('needsYou.* methods', () => {
@@ -396,42 +376,38 @@ describe('needsYou.* methods', () => {
     expect(ledger.snapshot()).toMatchObject([{ kind: 'permission' }])
   })
 
-  it('approves the offer named in the hold key, for you or for a paired desktop acting for you', async () => {
-    const { call, itemId, workflows, run } = await pendingOffer()
+  it('resolves a plugin approval once, as the caller, and refuses the second answer', async () => {
+    const { call, itemId, resolutions } = await pluginApproval()
+    const answer = { itemId, optionId: 'approve', surface: 'desktop' }
 
-    const response = await call(
-      'needsYou.answer',
-      { itemId, optionId: 'approve', surface: 'desktop' },
-      RUNTIME_PAIRED
-    )
-    await workflows.settle()
+    const first = await call('needsYou.answer', answer, RUNTIME_PAIRED)
+    const second = await call('needsYou.answer', answer, DESKTOP_UI)
 
-    expect(response).toMatchObject({
-      ok: true,
-      result: { item: { state: 'resolved', resolution: { by: 'you', answerLabel: 'Approve' } } }
+    expect(first).toMatchObject({ ok: true, result: { item: { state: 'resolved' } } })
+    expect(second).toMatchObject({
+      ok: false,
+      error: { data: { reason: 'item_already_resolved' } }
     })
-    expect(workflows.engine.runSummary(run.id).state).toBe('active')
-    expect(workflows.launchers.worktreeRun.launched).toEqual([`${run.id}/fix`])
+    expect(resolutions()).toMatchObject([{ optionId: 'approve', actor: 'paired-desktop' }])
   })
 
-  it('dismisses the offer when it is rejected', async () => {
-    const { call, itemId, workflows, run } = await pendingOffer()
+  it('leaves an approval with a floor to a person', async () => {
+    const { call, itemId, resolutions, ledger } = await pluginApproval('irreversible')
+    const answer = { itemId, optionId: 'approve', surface: 'desktop' }
 
-    const response = await call(
-      'needsYou.answer',
-      { itemId, optionId: 'reject', surface: 'phone' },
-      PAIRED_PHONE
-    )
+    const paired = await call('needsYou.answer', answer, RUNTIME_PAIRED)
 
-    expect(response).toMatchObject({ ok: true, result: { item: { state: 'resolved' } } })
-    expect(workflows.engine.runSummary(run.id).state).toBe('dismissed')
-    expect(workflows.launchers.worktreeRun.launched).toEqual([])
+    expect(paired).toMatchObject({ ok: false, error: { code: 'unauthorized' } })
+    expect(ledger.get(itemId)?.state).not.toBe('resolved')
+    expect(resolutions()).toEqual([])
+
+    await call('needsYou.answer', { ...answer, surface: 'phone' }, PAIRED_PHONE)
+    expect(resolutions()).toMatchObject([{ actor: 'phone' }])
   })
 
-  it('refuses an answer to an offer that was superseded, and starts nothing', async () => {
-    const { call, itemId, workflows, ledger } = await pendingOffer()
-    workflows.changePipeline(bugFixAt('rev 2'))
-    await workflows.settle()
+  it('keeps the item open when the plugin has not resubmitted since the host started', async () => {
+    const { call, itemId, runtime, ledger } = await pluginApproval()
+    bindNeedsYouPluginApprovals(runtime, new PluginOwnerApprovalBroker())
 
     const response = await call(
       'needsYou.answer',
@@ -439,90 +415,9 @@ describe('needsYou.* methods', () => {
       DESKTOP_UI
     )
 
-    expect(response).toMatchObject({
-      ok: false,
-      error: {
-        code: 'conflict',
-        data: { reason: 'item_already_resolved', workflowReason: 'offer_superseded' }
-      }
-    })
-    expect(workflows.launchers.worktreeRun.launched).toEqual([])
+    expect(response).toMatchObject({ ok: false, error: { code: 'unavailable' } })
     expect(ledger.get(itemId)?.state).not.toBe('resolved')
-  })
-
-  describe('a proposed revision', () => {
-    async function proposal() {
-      const host = needsYouHost()
-      const workflows = workflowHarness()
-      bindNeedsYouWorkflows(host.runtime, workflows.engine)
-      const uid = workflows.saveWorkflow(hotBugs())
-      const proposed = workflows.engine.revisions.saveWorkflow(
-        {
-          projectKey: QUIRKY_KEY,
-          slug: 'hot-bugs',
-          yaml: serializeWorkflow(hotBugs({ name: 'Hotter bugs' })),
-          source: 'cli',
-          byUser: false
-        },
-        { kind: 'unknown-agent' }
-      )
-      const detail = proposed.workflow.proposed
-      if (!detail) {
-        throw new Error('the save was not proposed')
-      }
-      const item = workflowApproval({
-        kind: 'issue-workflow',
-        hostId: 'local',
-        subject: {
-          type: 'revision',
-          workflowUid: uid,
-          rev: detail.rev,
-          contentHash: detail.contentHash
-        }
-      })
-      host.ledger.record(item)
-      return { ...host, workflows, uid, itemId: host.idOf(item.holdKey), detail }
-    }
-
-    it('is accepted by you on the desktop, by the rev and text in the hold key', async () => {
-      const { call, itemId, workflows, uid, detail } = await proposal()
-
-      const response = await call(
-        'needsYou.answer',
-        { itemId, optionId: 'approve', surface: 'desktop' },
-        DESKTOP_UI
-      )
-
-      expect(response).toMatchObject({ ok: true, result: { item: { state: 'resolved' } } })
-      const live = workflows.engine.revisions.detail(uid)
-      expect(live.liveRev).toBe(detail.rev)
-      expect(live.name).toBe('Hotter bugs')
-    })
-
-    it('is refused for a paired desktop, which may approve a run but not accept a revision', async () => {
-      const { call, itemId, workflows, uid, ledger } = await proposal()
-
-      const response = await call(
-        'needsYou.answer',
-        { itemId, optionId: 'approve', surface: 'desktop' },
-        RUNTIME_PAIRED
-      )
-
-      expect(response).toMatchObject({ ok: false, error: { code: 'unauthorized' } })
-      expect(workflows.engine.revisions.detail(uid).liveRev).toBe(1)
-      expect(ledger.get(itemId)?.state).not.toBe('resolved')
-      expect(ledger.get(itemId)?.resolution ?? null).toBeNull()
-    })
-
-    it('is rejected by you without changing the live revision', async () => {
-      const { call, itemId, workflows, uid } = await proposal()
-
-      await call('needsYou.answer', { itemId, optionId: 'reject', surface: 'phone' }, PAIRED_PHONE)
-
-      const detail = workflows.engine.revisions.detail(uid)
-      expect(detail.liveRev).toBe(1)
-      expect(detail.proposed).toBeNull()
-    })
+    expect(ledger.get(itemId)?.resolution ?? null).toBeNull()
   })
 
   it('is advertised under needs-you.v1 and reachable from the phone', () => {

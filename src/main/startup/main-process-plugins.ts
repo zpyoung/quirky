@@ -5,6 +5,12 @@ import { dirname } from 'node:path'
 import { agentUsageOwner, countActiveWorkspaceSessions } from '../plugins/plugin-agent-usage-owner'
 import { executionSnapshotsOwner } from '../plugins/plugin-execution-snapshot-owner'
 import { bindPluginOwner, pluginOwnerOptions } from '../plugins/plugin-owner'
+import { PluginOwnerApprovalBroker } from '../plugins/plugin-owner-approvals'
+import {
+  bindNeedsYouPluginApprovals,
+  followPluginApprovalOwners,
+  pluginApprovalAttention
+} from '../needs-you/sources/plugin-approval'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
@@ -50,6 +56,8 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     hostVersion: app.getVersion()
   })
   const profileDirectory = dirname(store.getDataFile())
+  const ownerApprovals = new PluginOwnerApprovalBroker()
+  bindNeedsYouPluginApprovals(runtime, ownerApprovals)
   state.pluginService = new PluginService({
     ...pluginOwnerOptions(store, runtime, app.getPath('userData'), app.getVersion()),
     executionSnapshots: executionSnapshotsOwner(
@@ -59,6 +67,8 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
       countActiveWorkspaceSessions
     ),
     agentUsage: agentUsageOwner(runtime),
+    ownerApprovals,
+    ownerApprovalsPort: pluginApprovalAttention(runtime, ownerApprovals),
     workflows: pluginWorkflowPorts(runtime),
     subscribeToPullRequests: (observe) =>
       addPRRefreshOutcomeObserver((candidate, outcome) => {
@@ -133,6 +143,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     }
   })
   bindPluginOwner(store, state.pluginService)
+  followPluginApprovalOwners(ownerApprovals, state.pluginService)
   // Lazy kernel: initialize() only discovers manifests — no worker forks, no
   // panel reads. Zero plugin code runs before an explicit trigger.
   void state.pluginService

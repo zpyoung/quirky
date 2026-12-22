@@ -347,6 +347,10 @@ export async function runItemAction(
   answer: AvatarItemAnswer,
   mode: 'settle' | 'user'
 ): Promise<string[]> {
+  // it borrows the approval and reopened kinds, so the kind alone would let another path end it
+  if (parseHoldKey(item.holdKey)?.kind === 'plugin-approval') {
+    return fail('kind-is-yours', 'A plugin approval is answered in Needs you.')
+  }
   switch (item.kind) {
     case 'ask': {
       const key = holdKeyOf(item)
@@ -374,9 +378,6 @@ export async function runItemAction(
         ? answerWatcherApproval(run, item, answer)
         : fail('kind-is-yours', 'Only you approve a watcher.')
     case 'approval':
-      if (parseHoldKey(item.holdKey)?.kind === 'issue-workflow') {
-        return fail('kind-is-yours', 'A workflow approval is answered by the workflow engine.')
-      }
       return mode === 'user'
         ? answerApproval(run, item, answer)
         : fail('kind-is-yours', 'Only you answer an approval.')

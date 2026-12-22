@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type {
   OwnerApprovalChangesParams,
   OwnerApprovalChangesResult,
@@ -24,7 +24,13 @@ export type OwnerApprovalsPort = {
     approvalId: string,
     params: OwnerApprovalSubmitParams
   ): Promise<void> | void
-  onWithdraw?(pluginKey: string, approvalId: string, correlationId: string): Promise<void> | void
+  /** Resolves true when the owner still had something open under this correlation id. */
+  onWithdraw?(
+    pluginKey: string,
+    approvalId: string,
+    correlationId: string,
+    projectKey: string
+  ): Promise<boolean | void> | boolean | void
 }
 
 export type OwnerApprovalMethod =
@@ -32,73 +38,86 @@ export type OwnerApprovalMethod =
   | 'ownerApprovals.withdraw'
   | 'ownerApprovals.changes'
 
-type PendingApproval = {
-  pluginKey: string
-  projectKey: string
+export const MAX_RETAINED_RESOLUTIONS_PER_PLUGIN = 500
+
+type ApprovalSubject = { pluginKey: string; projectKey: string; correlationId: string }
+
+type PendingApproval = ApprovalSubject & {
   approvalId: string
-  correlationId: string
   operationId: string
+  informational: boolean
   resolved: boolean
+}
+
+type RetainedResolution = OwnerApprovalResolution & { pluginKey: string; seq: number }
+
+function corrKey({ pluginKey, projectKey, correlationId }: ApprovalSubject): string {
+  return `${pluginKey}::${projectKey}::${correlationId}`
+}
+
+function opKey(pluginKey: string, projectKey: string, operationId: string): string {
+  return `${pluginKey}::${projectKey}::op::${operationId}`
+}
+
+/** Stable across restarts, so a resubmitted approval keeps the id its plugin stored. */
+function approvalIdOf(subject: ApprovalSubject): string {
+  return `oa_${createHash('sha256').update(corrKey(subject)).digest('hex').slice(0, 16)}`
 }
 
 /**
  * Host-owned broker for generic owner approval/decision requests with idempotent submission,
- * exactly-once resolution, withdrawal, and resumable cursor delivery.
+ * exactly-once resolution, withdrawal, and resumable cursor delivery. It lives in memory: after a
+ * restart a plugin resubmits what is still open, and a cursor from before reads from the start.
+ * Each plugin keeps its newest `MAX_RETAINED_RESOLUTIONS_PER_PLUGIN` resolutions.
  */
 export class PluginOwnerApprovalBroker {
   private readonly byKey = new Map<string, PendingApproval>()
   private readonly byOp = new Map<string, PendingApproval>()
-  private readonly resolutions: (OwnerApprovalResolution & { pluginKey: string; seq: number })[] =
-    []
+  private resolutions: RetainedResolution[] = []
+  private readonly epoch = randomUUID().slice(0, 8)
   private seq = 0
 
   constructor(private readonly nowMs: () => number = () => Date.now()) {}
-
-  private corrKey(pluginKey: string, projectKey: string, correlationId: string): string {
-    return `${pluginKey}::${projectKey}::${correlationId}`
-  }
-
-  private opKey(pluginKey: string, projectKey: string, operationId: string): string {
-    return `${pluginKey}::${projectKey}::op::${operationId}`
-  }
 
   async submit(
     pluginKey: string,
     params: OwnerApprovalSubmitParams,
     port?: OwnerApprovalsPort
   ): Promise<OwnerApprovalSubmitResult> {
-    const existingByOp = this.byOp.get(this.opKey(pluginKey, params.projectKey, params.operationId))
-    if (existingByOp) {
-      return {
-        status: 'already_submitted',
-        approvalId: existingByOp.approvalId,
-        correlationId: existingByOp.correlationId
-      }
-    }
-    const ck = this.corrKey(pluginKey, params.projectKey, params.correlationId)
-    const existingByCorr = this.byKey.get(ck)
-    if (existingByCorr) {
-      return {
-        status: 'already_submitted',
-        approvalId: existingByCorr.approvalId,
-        correlationId: existingByCorr.correlationId
-      }
-    }
-    const approvalId = `oa_${randomUUID().replace(/-/g, '').slice(0, 16)}`
-    const record: PendingApproval = {
+    const subject = {
       pluginKey,
       projectKey: params.projectKey,
-      approvalId,
-      correlationId: params.correlationId,
+      correlationId: params.correlationId
+    }
+    const existing =
+      this.byOp.get(opKey(pluginKey, params.projectKey, params.operationId)) ??
+      this.byKey.get(corrKey(subject))
+    if (existing) {
+      return {
+        status: 'already_submitted',
+        approvalId: existing.approvalId,
+        correlationId: existing.correlationId
+      }
+    }
+    const record: PendingApproval = {
+      ...subject,
+      approvalId: approvalIdOf(subject),
       operationId: params.operationId,
+      informational: params.informational === true,
       resolved: false
     }
-    this.byKey.set(ck, record)
-    this.byOp.set(this.opKey(pluginKey, params.projectKey, params.operationId), record)
-    await port?.onSubmit?.(pluginKey, approvalId, params)
+    this.byKey.set(corrKey(subject), record)
+    this.byOp.set(opKey(pluginKey, params.projectKey, params.operationId), record)
+    try {
+      await port?.onSubmit?.(pluginKey, record.approvalId, params)
+    } catch (error) {
+      // the owner never saw it, so a retry has to reach the owner again
+      this.forget(record)
+      throw error
+    }
     return {
       status: 'pending',
-      approvalId,
+      approvalId: record.approvalId,
       correlationId: params.correlationId
     }
   }
@@ -108,14 +127,32 @@ export class PluginOwnerApprovalBroker {
     params: OwnerApprovalWithdrawParams,
     port?: OwnerApprovalsPort
   ): Promise<OwnerApprovalWithdrawResult> {
-    const record = this.byKey.get(this.corrKey(pluginKey, params.projectKey, params.correlationId))
-    if (!record || record.resolved) {
+    const subject = {
+      pluginKey,
+      projectKey: params.projectKey,
+      correlationId: params.correlationId
+    }
+    const record = this.byKey.get(corrKey(subject))
+    if (record?.resolved) {
       return { withdrawn: false }
     }
-    record.resolved = true
-    this.appendResolution(record, 'withdrawn', null, null, 'plugin')
-    await port?.onWithdraw?.(pluginKey, record.approvalId, record.correlationId)
-    return { withdrawn: true }
+    if (record) {
+      record.resolved = true
+      this.appendResolution(record, 'withdrawn', null, null, 'plugin')
+    }
+    const ended = await port?.onWithdraw?.(
+      pluginKey,
+      approvalIdOf(subject),
+      params.correlationId,
+      params.projectKey
+    )
+    return { withdrawn: record !== undefined || ended === true }
+  }
+
+  /** `unknown` covers an approval submitted before this process started and not yet resubmitted. */
+  status(subject: ApprovalSubject): 'pending' | 'resolved' | 'unknown' {
+    const record = this.byKey.get(corrKey(subject))
+    return record ? (record.resolved ? 'resolved' : 'pending') : 'unknown'
   }
 
   /** Resolves a pending owner approval exactly once (from desktop, paired phone, or test). */
@@ -129,9 +166,7 @@ export class PluginOwnerApprovalBroker {
   }):
     | { ok: true; resolution: OwnerApprovalResolution }
     | { ok: false; reason: 'not_found' | 'already_resolved' } {
-    const record = this.byKey.get(
-      this.corrKey(input.pluginKey, input.projectKey, input.correlationId)
-    )
+    const record = this.byKey.get(corrKey(input))
     if (!record) {
       return { ok: false, reason: 'not_found' }
     }
@@ -149,23 +184,48 @@ export class PluginOwnerApprovalBroker {
     return { ok: true, resolution }
   }
 
+  pendingPluginKeys(): string[] {
+    return [...this.byKey.values()].flatMap((record) => (record.resolved ? [] : record.pluginKey))
+  }
+
+  /** Expires a plugin's pending approvals when it stops being allowed to run. */
+  expirePlugin(pluginKey: string): void {
+    for (const record of this.byKey.values()) {
+      if (record.pluginKey !== pluginKey || record.resolved) {
+        continue
+      }
+      if (!record.informational) {
+        this.appendResolution(record, 'expired', null, null, null)
+      }
+      this.forget(record)
+    }
+  }
+
   changes(pluginKey: string, params: OwnerApprovalChangesParams): OwnerApprovalChangesResult {
-    const afterSeq = params.cursor ? Number.parseInt(params.cursor, 10) : 0
-    const start = Number.isFinite(afterSeq) && afterSeq > 0 ? afterSeq : 0
-    const limit = params.limit ?? 50
-    const matching = this.resolutions.filter(
-      (entry) =>
-        entry.pluginKey === pluginKey && entry.projectKey === params.projectKey && entry.seq > start
-    )
-    const slice = matching.slice(0, limit)
+    const [epoch, seq] = (params.cursor ?? '').split('.')
+    const current = epoch === this.epoch
+    const start = current ? Number(seq) || 0 : 0
+    const slice = this.resolutions
+      .filter(
+        (entry) =>
+          entry.pluginKey === pluginKey &&
+          entry.projectKey === params.projectKey &&
+          entry.seq > start
+      )
+      .slice(0, params.limit ?? 50)
     const items: OwnerApprovalResolution[] = slice.map(
       ({ pluginKey: _pk, seq: _seq, ...rest }) => rest
     )
     const last = slice.at(-1)
     return {
       items,
-      cursor: last ? last.cursor : (params.cursor ?? null)
+      cursor: last ? last.cursor : current ? (params.cursor ?? null) : null
     }
+  }
+
+  private forget(record: PendingApproval): void {
+    this.byKey.delete(corrKey(record))
+    this.byOp.delete(opKey(record.pluginKey, record.projectKey, record.operationId))
   }
 
   private appendResolution(
@@ -177,7 +237,7 @@ export class PluginOwnerApprovalBroker {
   ): OwnerApprovalResolution {
     this.seq += 1
     const resolution: OwnerApprovalResolution = {
-      cursor: String(this.seq),
+      cursor: `${this.epoch}.${this.seq}`,
       approvalId: record.approvalId,
       correlationId: record.correlationId,
       projectKey: record.projectKey,
@@ -188,7 +248,24 @@ export class PluginOwnerApprovalBroker {
       resolvedAt: this.nowMs()
     }
     this.resolutions.push({ ...resolution, pluginKey: record.pluginKey, seq: this.seq })
+    this.prune(record.pluginKey)
     return resolution
+  }
+
+  private prune(pluginKey: string): void {
+    const own = this.resolutions.filter((entry) => entry.pluginKey === pluginKey)
+    const excess = own.slice(0, Math.max(0, own.length - MAX_RETAINED_RESOLUTIONS_PER_PLUGIN))
+    if (excess.length === 0) {
+      return
+    }
+    for (const entry of excess) {
+      const record = this.byKey.get(corrKey(entry))
+      if (record?.resolved) {
+        this.forget(record)
+      }
+    }
+    const dropped = new Set(excess)
+    this.resolutions = this.resolutions.filter((entry) => !dropped.has(entry))
   }
 }
 
@@ -213,7 +290,10 @@ export async function dispatchScopedOwnerApproval(
   switch (method) {
     case 'ownerApprovals.submit': {
       const params = ownerApprovalSubmitParams.parse(input)
-      if (!hasApprovalGrant(plugin, params.projectKey)) {
+      if (
+        !hasApprovalGrant(plugin, params.projectKey) ||
+        (params.informational && plugin.manifest.requires?.['ownerApprovals.updates'] !== 1)
+      ) {
         throw new Error('scope_denied')
       }
       const res = await broker.submit(plugin.pluginKey, params, port)

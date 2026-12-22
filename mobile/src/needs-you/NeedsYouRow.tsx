@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
+import { PLUGIN_APPROVAL_SOURCE_KIND } from '../../../src/shared/avatar/avatar-hold-keys'
 import type { InboxItem, InboxItemKind } from '../../../src/shared/avatar/avatar-types'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { NeedsYouAnswerControls } from './NeedsYouAnswerControls'
@@ -101,7 +102,8 @@ export function NeedsYouRow({
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmingCancel, setConfirmingCancel] = useState(false)
   const target = needsYouSourceTarget(row)
-  const cancelLabel = CANCEL_LABELS[item.kind]
+  const cancelLabel =
+    item.source.kind === PLUGIN_APPROVAL_SOURCE_KIND ? undefined : CANCEL_LABELS[item.kind]
 
   const run = async (action: Promise<NeedsYouActionOutcome>): Promise<void> => {
     setBusy(true)

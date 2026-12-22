@@ -2,7 +2,7 @@ import { AVATAR_UNSETTLEABLE_KINDS } from '../../../../shared/avatar/avatar-type
 import {
   holdKeyOf,
   parseHoldKey,
-  type IssueWorkflowHoldSubject
+  type ParsedHoldKey
 } from '../../../../shared/avatar/avatar-hold-keys'
 import type { NeedsYouItem, NeedsYouResolution } from '../../../../shared/needs-you/needs-you-types'
 import {
@@ -22,8 +22,8 @@ import {
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import {
   AvatarItemActionError,
-  decisionValue,
-  runItemAction
+  runItemAction,
+  type AvatarItemAnswer
 } from '../../../avatar/avatar-item-actions'
 import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
 import { AvatarRpcCallError, isLocalAvatarHost } from '../../../avatar/avatar-rpc-port'
@@ -35,17 +35,7 @@ import {
 } from '../../../needs-you/needs-you-actions'
 import type { NeedsYouFeed } from '../../../needs-you/needs-you-feed'
 import { getNeedsYouLedger, type NeedsYouLedger } from '../../../needs-you/needs-you-ledger'
-import {
-  WorkflowAnswerRefusedError,
-  applyWorkflowAnswer,
-  needsHumanReviewer,
-  type WorkflowAnswerEngine
-} from '../../../issues/workflows/workflow-attention-answers'
-import {
-  CallerNotAllowedError,
-  humanReviewerFrom,
-  type HumanReviewer
-} from '../../../issues/workflows/workflow-human-reviewer'
+import { pluginApprovalBrokerFor } from '../../../needs-you/sources/plugin-approval'
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
@@ -78,16 +68,6 @@ export function bindNeedsYouAnswers(
   binding: NeedsYouAnswerBinding
 ): void {
   answerBindings.set(runtime, binding)
-}
-
-const workflowEngines = new WeakMap<RuntimeConstructionServices, WorkflowAnswerEngine>()
-
-/** Binds the issue workflow engine that answers on its Needs you items are carried to. */
-export function bindNeedsYouWorkflows(
-  runtime: RuntimeConstructionServices,
-  engine: WorkflowAnswerEngine
-): void {
-  workflowEngines.set(runtime, engine)
 }
 
 const STABLE_CODE_FOR: Record<NeedsYouRpcErrorCode, StableErrorCode> = {
@@ -160,41 +140,64 @@ function assertReader(context: Pick<RpcContext, 'caller' | 'clientKind'>): void 
   )
 }
 
+/** Past this a resolution no longer fits the `ownerApprovals.changes` result. */
+const PLUGIN_ANSWER_TEXT_MAX = 4000
+
 /**
- * Checks a workflow item's answer before the item is claimed and returns what carries it out. A
- * revision is decided by a person only, so a runtime-paired caller is refused here and the item
- * stays open; an offer approval stays open to every caller `assertActor` lets in.
+ * Checks a plugin approval's answer before the item is claimed and returns what resolves it. An
+ * approval with a floor is a person's to decide, so a runtime-paired caller is refused and the
+ * item stays open; so does one whose plugin has not resubmitted since this host started.
  */
-function prepareWorkflowAnswer(
+function preparePluginApprovalAnswer(
   context: RpcContext,
-  subject: IssueWorkflowHoldSubject,
-  answer: { optionId?: string; text?: string }
-): () => Promise<void> {
-  const engine = workflowEngines.get(context.runtime)
-  if (engine === undefined) {
-    throw needsYouError('runtime_unavailable', 'Issue workflows are unavailable on this runtime.')
+  item: NeedsYouItem,
+  key: Extract<ParsedHoldKey, { kind: 'plugin-approval' }>,
+  answer: AvatarItemAnswer
+): () => void {
+  if (!isLocalAvatarHost(item.hostId)) {
+    throw needsYouError('item_answer_on_source', 'Answer this on the host it came from.', {
+      hostId: item.hostId
+    })
   }
-  const approve = decisionValue(answer)
-  if (approve === null) {
-    throw needsYouError('item_not_answerable', 'This is answered by approving or rejecting it.')
+  if (item.floor !== null && !hasUserTransportProvenance(context.caller, context.clientKind)) {
+    throw needsYouError('caller_not_allowed', 'Only a person can decide this.')
   }
-  let reviewer: HumanReviewer | null = null
-  if (needsHumanReviewer(subject)) {
-    try {
-      reviewer = humanReviewerFrom(context)
-    } catch (error) {
-      throw error instanceof CallerNotAllowedError
-        ? needsYouError('caller_not_allowed', error.message)
-        : error
+  const options = item.answerOptions ?? []
+  const fits =
+    options.length === 0
+      ? answer.optionId === undefined && answer.text !== undefined
+      : answer.optionId === undefined
+        ? item.answerShape === 'options'
+        : options.some((option) => option.id === answer.optionId)
+  if (!fits || (answer.text?.length ?? 0) > PLUGIN_ANSWER_TEXT_MAX) {
+    throw needsYouError('item_not_answerable', 'That answer does not fit this approval.')
+  }
+  const broker = pluginApprovalBrokerFor(context.runtime)
+  const status = broker?.status(key) ?? 'unknown'
+  if (status === 'resolved') {
+    getNeedsYouLedger()?.resolve(item.holdKey)
+    throw needsYouError('item_already_resolved', 'That approval was already decided.', { item })
+  }
+  if (!broker || status === 'unknown') {
+    throw needsYouError(
+      'runtime_unavailable',
+      'The plugin that asked has not reconnected yet. Try again shortly.'
+    )
+  }
+  const actor = hasRuntimePairedProvenance(context.caller, context.clientKind)
+    ? 'paired-desktop'
+    : context.clientKind === 'mobile'
+      ? 'phone'
+      : 'desktop'
+  return () => {
+    const resolved = broker.resolve({ ...key, ...answer, actor })
+    if (!resolved.ok) {
+      throw needsYouError('item_already_resolved', 'That approval is no longer waiting.')
     }
   }
-  return () => applyWorkflowAnswer(engine, subject, approve, reviewer)
 }
 
 function toPublicError(error: unknown): unknown {
-  if (error instanceof WorkflowAnswerRefusedError) {
-    return needsYouError('item_already_resolved', error.message, { workflowReason: error.detail })
-  }
   if (error instanceof AvatarSettlementError) {
     if (error.code === 'item_answer_on_source') {
       return needsYouError('item_answer_on_source', error.message, error.data)
@@ -336,7 +339,15 @@ export const NEEDS_YOU_METHODS = [
           'Send an option or text.'
         )
       }
-      if (params.optionId === 'reject' && item.floor !== null && params.text === undefined) {
+      const parsedKey = parseHoldKey(item.holdKey)
+      const pluginKey = parsedKey?.kind === 'plugin-approval' ? parsedKey : null
+      // a plugin's own `reject` option is a plain button, with nowhere to type a reason
+      if (
+        params.optionId === 'reject' &&
+        item.floor !== null &&
+        params.text === undefined &&
+        !(pluginKey && item.answerShape === 'options')
+      ) {
         throw new PublicRpcError(
           'invalid_argument',
           'reject_requires_reason',
@@ -357,11 +368,9 @@ export const NEEDS_YOU_METHODS = [
         reason: 'answered',
         at: Date.now()
       }
-      const parsedKey = parseHoldKey(item.holdKey)
-      const carryOut =
-        parsedKey?.kind === 'issue-workflow'
-          ? prepareWorkflowAnswer(context, parsedKey.subject, answer)
-          : null
+      const carryOut = pluginKey
+        ? preparePluginApprovalAnswer(context, item, pluginKey, answer)
+        : null
       const claim = ledger.claim(item.id, resolution)
       if (claim.status === 'not-found') {
         throw needsYouError('item_not_found', `No item ${item.id}.`)
@@ -376,7 +385,7 @@ export const NEEDS_YOU_METHODS = [
           await answerNeedsYouChatPrompt(context, claim.item, params)
           ledger.resolveItem(item.id)
         } else if (carryOut !== null) {
-          await carryOut()
+          carryOut()
           ledger.resolve(item.holdKey)
         } else {
           const binding = requireAnswers(context.runtime)

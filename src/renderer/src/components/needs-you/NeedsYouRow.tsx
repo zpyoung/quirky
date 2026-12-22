@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PLUGIN_APPROVAL_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
 import {
   Bot,
   Check,
@@ -101,7 +102,8 @@ function RowMenu({
   entry: NeedsYouEntry
   onError: (message: string) => void
 }): React.JSX.Element {
-  const cancelLabel = cancelLabelFor(entry.item.kind)
+  const cancelLabel =
+    entry.item.source.kind === PLUGIN_APPROVAL_SOURCE_KIND ? null : cancelLabelFor(entry.item.kind)
   const destructive =
     entry.item.kind === 'permission' ||
     entry.item.kind === 'chat-prompt' ||
