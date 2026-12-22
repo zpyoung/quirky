@@ -164,9 +164,10 @@ const visibleChat = (page: Page): Locator => page.locator('[data-native-chat-roo
 
 async function openNewChat(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  const option = page.getByTitle('Start a new chat', { exact: true })
-  await expect(option).toBeVisible({ timeout: 15_000 })
-  await option.click({ force: true })
+  await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+  const launcher = page.locator('[data-agent-launch-picker]')
+  await launcher.getByRole('button', { name: 'Chat', exact: true }).click()
+  await launcher.getByRole('button', { name: 'Done', exact: true }).click()
   const chat = visibleChat(page)
   await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
   return chat
