@@ -102,9 +102,10 @@ jobs:
             javascript=mac
           fi
           echo "javascript=$javascript" | tee -a "$GITHUB_OUTPUT"
+      # a head older than the action builds its helpers instead
       - name: Restore the native helpers for unchanged sources
         id: native-helpers
-        if: &portable-host steps.build.outputs.javascript == 'linux'
+        if: steps.build.outputs.javascript == 'linux' && hashFiles('.github/actions/restore-packaged-native-helpers/action.yml') != ''
         uses: ./.github/actions/restore-packaged-native-helpers
       # The runner's own Node, Swift and Rust are enough, so this overlaps the dependency install.
       - name: Build native helpers
@@ -129,7 +130,7 @@ jobs:
       - name: Verify the native helpers
         id: verify-native
         background: true
-        if: *portable-host
+        if: &portable-host steps.build.outputs.javascript == 'linux'
         run: pnpm run verify:computer-native
       - uses: actions/download-artifact@v8
         if: *portable-host
