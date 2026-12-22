@@ -5,21 +5,6 @@ import type {
 } from '../../../../shared/plugins/plugin-approval'
 import { translate } from '@/i18n/i18n'
 
-/** Escapes invisible and direction-changing characters, so a value reads as what it is. */
-export function readableValue(value: string): string {
-  return value.replace(
-    /[\p{C}\u2028\u2029]/gu,
-    (character) => `\\u${character.codePointAt(0)!.toString(16).padStart(4, '0')}`
-  )
-}
-
-/** A command line with every word that could read as more or less than one word quoted. */
-export function readableCommand(words: readonly string[]): string {
-  return readableValue(
-    words.map((word) => (/^[^\s"'\\\p{C}]+$/u.test(word) ? word : JSON.stringify(word))).join(' ')
-  )
-}
-
 export function pluginApprovalStateLabel(state: PluginApprovalState): string {
   switch (state) {
     case 'approved':

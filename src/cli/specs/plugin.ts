@@ -68,6 +68,14 @@ export const PLUGIN_COMMAND_SPECS = [
   command('pause', 'Pin the current development build', 'key'),
   command('resume', 'Follow the latest completed development build', 'key'),
   command('reload', 'Refresh the plugin catalog', 'key'),
-  command('unlink', 'Remove a development override', 'key'),
+  {
+    ...command('unlink', 'Remove a development override', 'key'),
+    usage: 'quirky plugin unlink <key> [--stop-running] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'stop-running'],
+    booleanFlags: ['stop-running'],
+    notes: [
+      'Refused with plugin_agent_busy while one of the plugin’s agents is running a turn; --stop-running stops the turn.'
+    ]
+  },
   command('rollback', 'Select a retained plugin revision', 'key')
 ]

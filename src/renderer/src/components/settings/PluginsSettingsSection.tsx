@@ -25,6 +25,7 @@ import { PluginSettingsOverview } from './PluginSettingsOverview'
 import { PluginApprovalContext } from './plugin-approval-context'
 import { PluginApprovalDialogs } from './plugin-approval-dialogs'
 import { usePluginApprovals } from './plugin-approval-state'
+import { usePluginStopChatsConfirm } from './plugin-stop-chats-confirm'
 import { getPluginsSectionPresentation } from './plugins-search'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
@@ -41,6 +42,13 @@ type PluginsSettingsSectionProps = {
 function errorMessage(cause: unknown, fallback: string): string {
   console.warn('[plugins] settings action failed:', cause)
   return fallback
+}
+
+function stopAndTurnOffLabel(): string {
+  return translate(
+    'auto.components.settings.PluginStopChatsDialog.stopAndTurnOff',
+    'Stop and turn off'
+  )
 }
 
 function PluginsShortcutHint(): React.JSX.Element | null {
@@ -176,6 +184,7 @@ export function PluginsSettingsSection({
   const pluginLogs = usePluginLogs(mounted, mountedRef, plugins)
   const approvals = usePluginApprovals(mounted && settings.pluginSystemEnabled, plugins)
   const { openWaiting } = approvals
+  const { stopThenRun, stopDialog } = usePluginStopChatsConfirm()
 
   // Why: base consent grants such a plugin nothing, so its review goes to the parts instead.
   const partsOnlyReviewKey = plugins.find(
@@ -206,9 +215,12 @@ export function PluginsSettingsSection({
     setFeatureBusy(true)
     setSettingsError(null)
     setError(null)
-    try {
+    const apply = async (): Promise<void> => {
       await updateSettings({ pluginSystemEnabled: !settings.pluginSystemEnabled })
       await loadPluginList(window.api.plugins.refresh())
+    }
+    try {
+      await (settings.pluginSystemEnabled ? stopThenRun({}, stopAndTurnOffLabel(), apply) : apply())
     } catch {
       if (mountedRef.current) {
         setSettingsError(
@@ -276,13 +288,18 @@ export function PluginsSettingsSection({
       plugin.status === 'idle' ||
       plugin.status === 'errored'
     setBusyPluginKeys((current) => new Set(current).add(plugin.pluginKey))
-    try {
-      const nextEnabled = !enabled
+    const apply = async (stop: { stopRunning?: true }): Promise<void> => {
       const nextPlugins = await window.api.plugins.setEnabled({
         pluginKey: plugin.pluginKey,
-        enabled: nextEnabled
+        enabled: !enabled,
+        ...stop
       })
       applyCompletedMutation(nextPlugins)
+    }
+    try {
+      await (enabled
+        ? stopThenRun({ pluginKey: plugin.pluginKey }, stopAndTurnOffLabel(), apply)
+        : apply({}))
     } catch (cause) {
       if (mountedRef.current) {
         setPluginListError(cause)
@@ -301,11 +318,17 @@ export function PluginsSettingsSection({
   const remove = async (pluginKey: string): Promise<void> => {
     setBusyPluginKeys((current) => new Set(current).add(pluginKey))
     try {
-      const nextPlugins = await window.api.plugins.remove({ pluginKey })
-      applyCompletedMutation(nextPlugins)
-      if (mountedRef.current) {
-        setRemovePluginId(null)
-      }
+      const label = translate(
+        'auto.components.settings.PluginStopChatsDialog.stopAndRemove',
+        'Stop and remove'
+      )
+      await stopThenRun({ pluginKey }, label, async (stop) => {
+        const nextPlugins = await window.api.plugins.remove({ pluginKey, ...stop })
+        applyCompletedMutation(nextPlugins)
+        if (mountedRef.current) {
+          setRemovePluginId(null)
+        }
+      })
     } catch (cause) {
       if (mountedRef.current) {
         setPluginListError(cause)
@@ -339,9 +362,25 @@ export function PluginsSettingsSection({
   const updateDevPaths = async (paths: string[]): Promise<void> => {
     setDevPathsBusy(true)
     setSettingsError(null)
-    try {
+    const apply = async (): Promise<void> => {
       await updateSettings({ devPluginPaths: paths })
       await loadPluginList(window.api.plugins.refresh())
+    }
+    // Paths are removed one at a time.
+    const unlinked = plugins.find(
+      ({ developmentFolder: folder }) =>
+        folder && settings.devPluginPaths.includes(folder) && !paths.includes(folder)
+    )
+    try {
+      if (unlinked) {
+        const label = translate(
+          'auto.components.settings.PluginStopChatsDialog.stopAndUnlink',
+          'Stop and unlink'
+        )
+        await stopThenRun({ pluginKey: unlinked.pluginKey }, label, apply)
+      } else {
+        await apply()
+      }
     } catch {
       const message = translate(
         'auto.components.settings.PluginsSettingsSection.settingsUpdateFailed',
@@ -416,6 +455,7 @@ export function PluginsSettingsSection({
         {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
       </PluginApprovalContext.Provider>
       <PluginApprovalDialogs approvals={approvals} plugins={plugins} />
+      {stopDialog}
       <PluginInstallDialog
         open={installOpen}
         onOpenChange={setInstallOpen}

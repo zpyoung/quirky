@@ -54,7 +54,7 @@ describe("why a plugin's agent can't run", () => {
       install: 'pi-bolt update'
     })
     expect(status && pluginAgentStatusReason(status, 'Pi-Bolt', 'This Mac')).toBe(
-      'This plugin supports Pi-Bolt 1.4.0 up to, but not including, 2.0.0. You have 0.9.2.'
+      'Pi-Bolt 0.9.2 on This Mac isn’t supported; this plugin needs 1.4.0 up to, but not including, 2.0.0.'
     )
     expect(supportedVersionWords('>=1.0.0')).toBe('>=1.0.0')
   })

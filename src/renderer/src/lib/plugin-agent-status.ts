@@ -88,7 +88,7 @@ export function pluginAgentStatusSummary(status: PluginAgentStatus, host: string
   }
 }
 
-/** The sentence saying why the agent can't run. */
+/** The one sentence saying why the agent can't run on `host`. */
 export function pluginAgentStatusReason(
   status: PluginAgentStatus,
   agent: string,
@@ -105,23 +105,27 @@ export function pluginAgentStatusReason(
       if (!status.found || !status.supported) {
         return translate(
           'components.chat.pluginAgent.unknownVersion',
-          'This version of {{agent}} isn’t supported.',
-          { agent }
+          'This version of {{agent}} on {{host}} isn’t supported.',
+          { agent, host }
         )
       }
       return translate(
         'components.chat.pluginAgent.version',
-        'This plugin supports {{agent}} {{supported}}. You have {{version}}.',
-        { agent, supported: supportedVersionWords(status.supported), version: status.found }
+        '{{agent}} {{version}} on {{host}} isn’t supported; this plugin needs {{supported}}.',
+        { agent, host, supported: supportedVersionWords(status.supported), version: status.found }
       )
     }
     case 'approval-needed':
       return translate(
         'components.chat.pluginAgent.approval',
-        '{{agent}} needs your approval before it can run.',
-        { agent }
+        '{{agent}} needs your approval on {{host}} before it can run.',
+        { agent, host }
       )
     case 'plugin-off':
-      return translate('components.chat.pluginAgent.off', 'The {{agent}} plugin is off.', { agent })
+      return translate(
+        'components.chat.pluginAgent.off',
+        'The {{agent}} plugin is off or removed on {{host}}.',
+        { agent, host }
+      )
   }
 }

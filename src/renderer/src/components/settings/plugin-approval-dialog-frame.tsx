@@ -90,7 +90,7 @@ export function PluginApprovalDialogFrame({
   onClose,
   children
 }: PluginApprovalDialogFrameProps): React.JSX.Element {
-  const { row, gone, busy, error, decide } = approval
+  const { row, gone, busy, error, decide, stopDialog } = approval
   const allowed = row.state === 'approved'
   const note = changedNote(row)
   return (
@@ -163,6 +163,7 @@ export function PluginApprovalDialogFrame({
             </Button>
           )}
         </DialogFooter>
+        {stopDialog}
       </DialogContent>
     </Dialog>
   )

@@ -21,7 +21,7 @@ import { closeTestJournalHostDatabase } from '../native-chat/agent-session-journ
 import { openTestAgentSessionRecordStore } from '../runtime/agent-session-record-store-test-harness'
 import { buildPiRpcLaunch } from './rpc-launch'
 import { piRpcLaunchPart, piRpcProviderLink } from './rpc-launch-resolution'
-import { pluginPiRpcAgentProfile } from './rpc-agent-profile'
+import type { PiRpcAgentProfile } from './rpc-agent-profile'
 
 const probeVersion = vi.fn(async (..._input: unknown[]) => true)
 
@@ -438,21 +438,15 @@ describe('Pi launch skills and visuals', () => {
 
 describe('a plugin agent’s launch', () => {
   const agent = 'pi-bolt-p0123456789'
-  const profile = pluginPiRpcAgentProfile(
-    {
-      agent,
-      rootDir: '/plugins/bolt',
-      harness: {
-        id: 'pi-bolt',
-        title: 'Pi-Bolt',
-        driver: 'pi-rpc',
-        command: 'pi-bolt',
-        args: ['--verbose'],
-        version: { args: ['version', '--plain'], label: 'Pi-Bolt', supported: '>=1.4.0' }
-      }
-    },
-    () => '/host/bin/pi-bolt'
-  )
+  const profile: PiRpcAgentProfile = {
+    agent,
+    displayName: 'Pi-Bolt',
+    resolveCommand: () => '/host/bin/pi-bolt',
+    extraArgs: ['--verbose'],
+    versionArgs: ['version', '--plain'],
+    checkVersion: (output) => ({ supported: output.startsWith('Pi-Bolt 1.'), found: null }),
+    supportsSkillFlag: () => false
+  }
 
   async function launchWith(output: string | null, handleAgent = agent) {
     const h = await setup()

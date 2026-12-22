@@ -166,6 +166,7 @@ function installApi(overrides: Record<string, unknown> = {}): {
         refresh: vi.fn().mockResolvedValue([plugin]),
         setEnabled: vi.fn().mockResolvedValue([{ ...plugin, status: 'disabled' }]),
         remove: vi.fn().mockResolvedValue([]),
+        runningAgentChats: vi.fn().mockResolvedValue([]),
         getLogs: vi.fn().mockResolvedValue([]),
         approvals: vi.fn().mockResolvedValue([]),
         consent: vi.fn().mockResolvedValue([plugin]),
@@ -313,6 +314,43 @@ describe('PluginsSettingsSection lifecycle', () => {
     }
     await act(async () => click(confirm))
     expect(window.api.plugins.remove).toHaveBeenCalledWith({ pluginKey: plugin.pluginKey })
+  })
+
+  it('names the chats with a running turn before turning a plugin off', async () => {
+    const chat = { sessionId: 's1', agentName: 'Pi-Bolt', title: 'Fix the parser' }
+    installApi({ runningAgentChats: vi.fn().mockResolvedValue([chat]) })
+    const { container, root } = await renderSection()
+    const pluginSwitch = container.querySelector('[aria-label="Disable Notes"]')
+    if (!pluginSwitch) {
+      throw new Error('missing plugin switch')
+    }
+    const answer = async (label: string) => {
+      const button = Array.from(document.body.querySelectorAll('button')).find(
+        (entry) => entry.textContent === label
+      )
+      if (!button) {
+        throw new Error(`missing ${label}`)
+      }
+      await act(async () => click(button))
+    }
+
+    await act(async () => click(pluginSwitch))
+    expect(document.body.textContent).toContain('Fix the parser')
+    await answer('Keep running')
+    expect(window.api.plugins.setEnabled).not.toHaveBeenCalled()
+
+    await act(async () => click(pluginSwitch))
+    await answer('Stop and turn off')
+
+    expect(window.api.plugins.runningAgentChats).toHaveBeenLastCalledWith({
+      pluginKey: plugin.pluginKey
+    })
+    expect(window.api.plugins.setEnabled).toHaveBeenCalledWith({
+      pluginKey: plugin.pluginKey,
+      enabled: false,
+      stopRunning: true
+    })
+    act(() => root.unmount())
   })
 
   it('confirms marketplace rollback before invoking plugin IPC', async () => {

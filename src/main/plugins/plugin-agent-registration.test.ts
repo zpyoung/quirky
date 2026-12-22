@@ -6,17 +6,19 @@ import type * as DeclaredAcpLaunchSpecModule from '../acp/acp-declared-launch-sp
 import type { AcpLaunchSpec } from '../acp/acp-launch-specs'
 import type { ApprovedPluginAgent, PluginApprovalRow } from '../../shared/plugins/plugin-approval'
 import { agentChatPermissionModes } from '../../shared/agent-chat-permission-mode'
+import type { PiRpcAgentProfile } from '../pi/rpc-agent-profile'
 import { resolvePiRpcInvocation } from '../pi/rpc-launch-resolution'
 import { createStructuredAgentRoster } from '../runtime/structured-agent-roster'
 import type {
   StructuredAgentAdapterContext,
+  StructuredAgentModelCatalogContext,
   StructuredAgentRuntimeRegistration
 } from '../runtime/structured-agent-runtime-registration-types'
 import {
   testAdapter,
   testPluginRegistration
 } from '../runtime/structured-agent-roster.test-support'
-import { installPluginAgentRegistration, type PiRpcAgentProfile } from './plugin-agent-registration'
+import { installPluginAgentRegistration } from './plugin-agent-registration'
 import { testApprovedAgent, testHarness } from './plugin-agent-registration.test-support'
 
 const acpSpecs = vi.hoisted((): AcpLaunchSpec[] => [])
@@ -48,6 +50,7 @@ function setup(initial: ApprovedPluginAgent[], rows: PluginApprovalRow[] = []) {
   let changed = () => {}
   const profiles: PiRpcAgentProfile[] = []
   const contexts: StructuredAgentAdapterContext[] = []
+  const listings: StructuredAgentModelCatalogContext[] = []
   const roster = createStructuredAgentRoster()
   const host = {
     mount: vi.fn(),
@@ -77,6 +80,10 @@ function setup(initial: ApprovedPluginAgent[], rows: PluginApprovalRow[] = []) {
       profiles.push(profile)
       return {
         ...testPluginRegistration(profile.agent),
+        modelCatalog: (context) => {
+          listings.push(context)
+          return { kind: 'unavailable', reason: 'test' }
+        },
         createAdapter: (context) => {
           contexts.push(context)
           return testAdapter()
@@ -106,7 +113,15 @@ function setup(initial: ApprovedPluginAgent[], rows: PluginApprovalRow[] = []) {
       resolveEnvironment: () => contexts[0].environment.resolveAgentEnvironment(PI.agent)
     })
   }
-  return { state, roster, host, profiles, registration, change, find, startPi }
+  /** The environment a model listing of the Pi agent starts from. */
+  const listPi = () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a listing here reads only the agent's environment.
+    find(PI.agent)?.modelCatalog({
+      environment: { resolveAgentEnvironment: async () => ({ PATH: '/usr/bin:/bin' }) }
+    } as unknown as StructuredAgentModelCatalogContext)
+    return listings.at(-1)?.environment.resolveAgentEnvironment(PI.agent)
+  }
+  return { state, roster, host, profiles, registration, change, find, startPi, listPi }
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'quirky-plugin-agent-'))
@@ -267,6 +282,42 @@ describe('plugin agent registration', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await expect(startPi()).rejects.toThrow('could not be checked')
     warn.mockRestore()
+  })
+
+  it('reads the approval afresh before a version check or a model listing', async () => {
+    const resolvedPath = program('checked')
+    const pi = testApprovedAgent({ resolvedPath })
+    const { registration, state, find, listPi } = setup([pi])
+    await registration.reconcile()
+    const check = () =>
+      find(pi.agent)?.declaredLaunchCheck?.({ env: { PATH: '/usr/bin:/bin' }, cwd: directory })
+
+    state.onDisk = [{ ...pi, problem: 'changed' }]
+    await expect(check()).resolves.toEqual({ kind: 'approval-needed' })
+    state.approved = [pi]
+    await expect(listPi()).rejects.toThrow('needs your approval')
+    state.onDisk = new Error('manifest unreadable')
+    state.approved = [pi]
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(check()).resolves.toBe('inconclusive')
+    await expect(listPi()).rejects.toThrow('could not be checked')
+    warn.mockRestore()
+    expect(existsSync(`${resolvedPath}.ran`)).toBe(false)
+
+    state.onDisk = [pi]
+    await expect(check()).resolves.toBeNull()
+    await expect(listPi()).resolves.toEqual({ PATH: '/usr/bin:/bin' })
+    expect(existsSync(`${resolvedPath}.ran`)).toBe(true)
+  })
+
+  it('stops following approvals once disposed', async () => {
+    const { registration, change, find } = setup([PI])
+    await registration.reconcile()
+
+    registration.dispose()
+    await change([])
+
+    expect(find(PI.agent)).not.toBeNull()
   })
 
   it('runs a Pi chat with the arguments of the approval that was checked', async () => {

@@ -7,6 +7,7 @@ import { clickElement, findButton, renderNode, unmountRendered } from './plugin-
 import { agentRow } from './plugin-approval-test-rows'
 
 const decideApproval = vi.fn()
+const runningAgentChats = vi.fn()
 const reload = vi.fn()
 const onClose = vi.fn()
 const onApproved = vi.fn()
@@ -15,7 +16,7 @@ beforeEach(() => {
   decideApproval.mockResolvedValue({ kind: 'decided', row: { ...agentRow, state: 'approved' } })
   Object.defineProperty(window, 'api', {
     configurable: true,
-    value: { plugins: { decideApproval } }
+    value: { plugins: { decideApproval, runningAgentChats } }
   })
 })
 
@@ -87,6 +88,28 @@ describe('PluginAgentApprovalDialog', () => {
       decision: 'approve'
     })
     expect(onApproved).toHaveBeenCalledOnce()
+  })
+
+  it('names the running chats before withdrawing an approval, and then stops them', async () => {
+    runningAgentChats.mockResolvedValue([
+      { sessionId: 's1', agentName: 'Pi-Bolt', title: 'Fix the parser' }
+    ])
+    await renderDialog({ ...agentRow, state: 'approved' })
+
+    await clickElement(findButton('Stop allowing'))
+    expect(text()).toContain('Fix the parser')
+    expect(decideApproval).not.toHaveBeenCalled()
+
+    await clickElement(findButton('Stop and disallow'))
+
+    expect(runningAgentChats).toHaveBeenCalledWith({
+      pluginKey: 'acme.pi-bolt',
+      agentId: 'pi-bolt'
+    })
+    expect(decideApproval).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: 'decline', stopRunning: true })
+    )
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('declines on Keep disabled', async () => {

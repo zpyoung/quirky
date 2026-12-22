@@ -18,11 +18,19 @@ export function readDeclaredAgentVersion(output: string, label: string): string 
   return at === -1 ? null : parseCliVersion(head.slice(at + label.length))
 }
 
-/** Whether `version` meets every space-separated comparator of a manifest's supported range. */
+/** Whether `version` meets every space-separated comparator of a manifest's supported range. A
+ *  pre-release counts only where a comparator names a pre-release of the same release. */
 export function satisfiesDeclaredVersionRange(version: string, range: string): boolean {
-  return range.split(/ +/).every((comparator) => {
+  const comparators = range.split(/ +/).map((comparator) => {
     const operator = /^(?:>=|<=|>|<|=)?/.exec(comparator)?.[0] ?? ''
-    const order = compareAppVersions(version, comparator.slice(operator.length))
+    return { operator, target: comparator.slice(operator.length) }
+  })
+  const [, release, prerelease] = /^([^-+]+)(-)?/.exec(version) ?? []
+  if (prerelease && !comparators.some(({ target }) => target.startsWith(`${release}-`))) {
+    return false
+  }
+  return comparators.every(({ operator, target }) => {
+    const order = compareAppVersions(version, target)
     switch (operator) {
       case '>=':
         return order >= 0

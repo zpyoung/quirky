@@ -17,6 +17,7 @@ import {
 } from '../../../shared/agent-session-wire-refusals'
 import { readAgentSessionErrorRefusal } from '../../../shared/agent-session-write-failure'
 import { EmulatorError } from '../../emulator/emulator-errors'
+import { PluginAgentBusyError } from '../../plugins/plugin-agent-running-chats'
 
 class LineageError extends Error {
   code = 'LINEAGE_PARENT_NOT_FOUND'
@@ -41,6 +42,14 @@ describe('mapEmulatorError', () => {
 })
 
 describe('mapRuntimeError', () => {
+  it('keeps plugin_agent_busy as the code, with the chats the change would stop', () => {
+    const chats = [{ sessionId: 's1', agentName: 'Pi-Bolt', title: 'Fix the parser' }]
+
+    expect(
+      mapRuntimeError('req_1', { runtimeId: 'runtime-1' }, new PluginAgentBusyError(chats)).error
+    ).toMatchObject({ code: 'plugin_agent_busy', data: { chats } })
+  })
+
   it('names a deferred fork with its own code and reason', () => {
     expect(
       mapRuntimeError(

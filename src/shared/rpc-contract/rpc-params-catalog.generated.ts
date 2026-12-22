@@ -89,8 +89,6 @@ import {
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
-import { pluginApprovalDecisionSchema } from '../plugins/plugin-approval'
-import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
 import { NetworkPortForwardAttachParams } from '../port-forward-loopback-host'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
 import { EventsSubscribeParams, EventsUnsubscribeParams } from '../public-rpc/public-methods/events'
@@ -761,6 +759,8 @@ import {
   MobilePluginPanelClose,
   MobilePluginPanelOpen,
   MobilePluginPanelRead,
+  PluginConsentParams,
+  PluginDecideApprovalParams,
   PluginInvokeCommandParams,
   PluginManageParams,
   PluginPanelPushSubscribeParams,
@@ -1843,8 +1843,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.exchangeTicket': ExchangePairingTicketParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'plugins.approvals': null,
-  'plugins.consent': pluginConsentRequestSchema,
-  'plugins.decideApproval': pluginApprovalDecisionSchema,
+  'plugins.consent': PluginConsentParams,
+  'plugins.decideApproval': PluginDecideApprovalParams,
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,
   'plugins.listActions': null,

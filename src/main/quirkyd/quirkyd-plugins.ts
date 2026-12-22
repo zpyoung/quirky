@@ -3,6 +3,7 @@ import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import { bindPluginOwner, pluginOwnerOptions } from '../plugins/plugin-owner'
+import { installPluginAgentHost } from '../plugins/plugin-agent-host'
 import { PluginService } from '../plugins/plugin-service'
 
 export function startQuirkydPlugins(
@@ -18,6 +19,7 @@ export function startQuirkydPlugins(
   plugins.setRuntimeDelegate(runtime)
   runtime.declarePluginApprovalsHeadless()
   bindPluginOwner(store, plugins)
+  installPluginAgentHost(plugins)
   const report = () => console.warn('[plugins] Could not initialize headless plugin services')
   void plugins.initialize().catch(report)
   const unsubscribe = store.onSettingsChanged((updates) => {

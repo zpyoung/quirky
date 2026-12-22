@@ -25,10 +25,14 @@ import type { PluginService } from '../plugins/plugin-service'
 import { bindPluginPanelOwnerLifecycle } from '../plugins/plugin-panel-owner-lifecycle'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 import { pluginConsentRequestSchema } from '../../shared/plugins/plugin-consent-request'
+import type { PluginApprovalOutcome } from '../../shared/plugins/plugin-approval'
+import { pluginAgentChatTargetSchema } from '../../shared/plugins/plugin-agent-running-chat'
+import { PluginDecideApprovalParams } from '../../shared/rpc-contract/plugins-params'
 import {
-  pluginApprovalDecisionSchema,
-  type PluginApprovalOutcome
-} from '../../shared/plugins/plugin-approval'
+  decidePluginApproval,
+  refuseWhilePluginAgentRuns,
+  runningPluginAgentChats
+} from '../plugins/plugin-agent-running-chats'
 import { removePluginApprovalSettings } from '../plugins/plugin-approval-settings'
 import { normalizePluginIdList } from '../../shared/plugins/plugin-consent-state'
 import {
@@ -46,7 +50,8 @@ export function parsePluginConsentArgs(args: unknown): z.infer<typeof pluginCons
 
 const setEnabledArgsSchema = z.object({
   pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
-  enabled: z.boolean()
+  enabled: z.boolean(),
+  stopRunning: z.boolean().optional()
 })
 
 const readPanelEntryArgsSchema = z.object({
@@ -86,7 +91,8 @@ export function parsePluginInstallArgs(args: unknown): z.infer<typeof installArg
 }
 
 const removeArgsSchema = z.object({
-  pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key')
+  pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
+  stopRunning: z.boolean().optional()
 })
 const logsArgsSchema = z.object({ pluginKey: z.string().min(1) })
 
@@ -157,14 +163,20 @@ export function registerPluginHandlers(
     'plugins:decideApproval',
     async (_event, args: unknown): Promise<PluginApprovalOutcome> => {
       await pluginService.whenReady()
-      const decision = pluginApprovalDecisionSchema.parse(args)
-      return { kind: 'decided', row: await pluginService.approvals.decide(decision) }
+      const decision = PluginDecideApprovalParams.parse(args)
+      return { kind: 'decided', row: await decidePluginApproval(pluginService.approvals, decision) }
     }
+  )
+  ipcMain.handle('plugins:runningAgentChats', async (_event, args: unknown) =>
+    runningPluginAgentChats(pluginAgentChatTargetSchema.parse(args))
   )
 
   ipcMain.handle('plugins:setEnabled', async (event, args: unknown) => {
     await pluginService.whenReady()
     const parsed = setEnabledArgsSchema.parse(args)
+    if (!parsed.enabled) {
+      refuseWhilePluginAgentRuns({ pluginKey: parsed.pluginKey }, parsed.stopRunning)
+    }
     await applyPluginEnablement({
       store,
       pluginService,
@@ -268,6 +280,7 @@ export function registerPluginHandlers(
     if (!canRemoveInstalledPlugin(pluginService, parsed.pluginKey, lock)) {
       throw new Error(`cannot remove protected or non-installed plugin ${parsed.pluginKey}`)
     }
+    refuseWhilePluginAgentRuns({ pluginKey: parsed.pluginKey }, parsed.stopRunning)
     await pluginService.removePlugin(parsed.pluginKey, () =>
       removeInstalledPlugin({
         pluginsDir,
@@ -304,9 +317,13 @@ export function registerPluginHandlers(
 
   // Re-discover after settings edits (feature flag, dev paths) — the
   // renderer calls this right after updating those settings.
-  ipcMain.handle('plugins:manage', async (_event, input: unknown) =>
-    managePlugin(pluginService, PluginManageParams.parse(input))
-  )
+  ipcMain.handle('plugins:manage', async (_event, input: unknown) => {
+    const request = PluginManageParams.parse(input)
+    if (request.action === 'unlink') {
+      refuseWhilePluginAgentRuns({ pluginKey: request.pluginKey }, request.stopRunning)
+    }
+    return managePlugin(pluginService, request)
+  })
   ipcMain.handle('plugins:refresh', async () => {
     await pluginService.refresh()
     return listPluginsForClients(pluginService, true)

@@ -32,12 +32,34 @@ describe('the version a declared agent prints', () => {
     expect(readDeclaredAgentVersion(`${' '.repeat(4096)}Pi-Bolt 1.5.0`, 'Pi-Bolt')).toBeNull()
   })
 
+  it('keeps a pre-release, ignores what follows it, and matches the label’s case', () => {
+    const line = 'Pi-Bolt 1.5.0, Pi 1.10.0, darwin-arm64, JIT off'
+    expect(readDeclaredAgentVersion(line, 'Pi-Bolt')).toBe('1.5.0')
+    expect(readDeclaredAgentVersion('Pi-Bolt 1.5.0-rc.1', 'Pi-Bolt')).toBe('1.5.0-rc.1')
+    expect(readDeclaredAgentVersion('pi 1.5.0', 'Pi-Bolt')).toBeNull()
+  })
+
   it('has to meet every comparator of the supported range', () => {
     expect(satisfiesDeclaredVersionRange('1.5.0', '>=1.4.0 <2.0.0')).toBe(true)
     expect(satisfiesDeclaredVersionRange('2.0.0', '>=1.4.0 <2.0.0')).toBe(false)
     expect(satisfiesDeclaredVersionRange('0.9.2', '>=1.4.0 <2.0.0')).toBe(false)
     expect(satisfiesDeclaredVersionRange('1.4.0', '1.4.0')).toBe(true)
   })
+
+  it.each([
+    ['1.5.0', '>=1.5.0 <2.0.0', true],
+    ['1.9.9', '>=1.5.0 <2.0.0', true],
+    ['2.0.0', '>=1.5.0 <2.0.0', false],
+    ['2.0.0-beta.1', '>=1.5.0 <2.0.0', false],
+    ['1.6.0-rc.1', '>=1.5.0 <2.0.0', false],
+    ['1.6.0-rc.2', '>=1.6.0-rc.1 <2.0.0', true],
+    ['1.5.0-rc.1', '>=1.4.0 <2.0.0', false]
+  ])(
+    'counts a pre-release only where a comparator names one of its release: %s in %s',
+    (version, range, met) => {
+      expect(satisfiesDeclaredVersionRange(version, range)).toBe(met)
+    }
+  )
 })
 
 describe('checks before a declared agent starts', () => {

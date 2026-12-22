@@ -4,10 +4,8 @@
 import { basename } from 'node:path'
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import type { ApprovedPluginAgent, PluginApprovals } from '../../shared/plugins/plugin-approval'
-import {
-  declaredAgentRegistration,
-  type PiRpcAgentProfile
-} from '../runtime/structured-agent-declared-registration'
+import type { PiRpcAgentProfile } from '../pi/rpc-agent-profile'
+import { declaredAgentRegistration } from '../runtime/structured-agent-declared-registration'
 import {
   pluginAgentSessionHistory,
   structuredAgentRoster,
@@ -16,14 +14,12 @@ import {
 } from '../runtime/structured-agent-roster'
 import type { StructuredAgentRuntimeRegistration } from '../runtime/structured-agent-runtime-registration-types'
 
-export type { PiRpcAgentProfile }
-
 type Approvals = Pick<PluginApprovals, 'approvedAgents' | 'rows' | 'onChanged'>
 
 export type PluginAgentRegistration = {
   /** Brings the roster up to date; resolves once it is, and never rejects. */
   reconcile(): Promise<void>
-  /** Stops following approval changes; the roster keeps what it has. */
+  /** Stops following approval changes, a pass under way included; the roster keeps what it has. */
   dispose(): void
 }
 
@@ -76,7 +72,11 @@ export function installPluginAgentRegistration(input: {
     added.set(agent, entry)
   }
 
+  let disposed = false
   const pass = async (): Promise<void> => {
+    if (disposed) {
+      return
+    }
     const approved = approvedById()
     for (const [agent, entry] of added) {
       // The driver decides the adapter and the handle format; everything else is read live.
@@ -111,7 +111,10 @@ export function installPluginAgentRegistration(input: {
     if (changed) {
       roster.noteChanged()
     }
-    roster.noteUnapproved(await unapprovedAgents(approvals, approved))
+    const unapproved = await unapprovedAgents(approvals, approved)
+    if (!disposed) {
+      roster.noteUnapproved(unapproved)
+    }
   }
 
   let running = Promise.resolve()
@@ -123,7 +126,13 @@ export function installPluginAgentRegistration(input: {
   }
   const stop = approvals.onChanged(() => void reconcile())
   void reconcile()
-  return { reconcile, dispose: stop }
+  return {
+    reconcile,
+    dispose: () => {
+      disposed = true
+      stop()
+    }
+  }
 }
 
 /** The declared agents waiting for approval: their stored chats still own their conversations. */

@@ -4,12 +4,14 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginAgentStatus } from '@/lib/plugin-agent-status'
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { ComposerHarnessSwitch } from '../composer/composer-types'
 import type { ComposerHarnessController } from '../composer/use-composer-harness-switch'
 
 type MockState = {
   harness: ComposerHarnessSwitch | undefined
   draft: boolean
+  engines: string[]
   switchDraft: ReturnType<typeof vi.fn>
   switchTo: ReturnType<typeof vi.fn<ComposerHarnessSwitch['switchTo']>>
   checkAgain: ReturnType<typeof vi.fn>
@@ -20,6 +22,7 @@ type MockState = {
 const mocks = vi.hoisted((): MockState => ({
   harness: undefined,
   draft: false,
+  engines: [],
   switchDraft: vi.fn(),
   switchTo: vi.fn<ComposerHarnessSwitch['switchTo']>(),
   checkAgain: vi.fn(),
@@ -32,9 +35,16 @@ vi.mock('@/i18n/i18n', () => ({
     fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values?.[name]))
 }))
 vi.mock('@/lib/structured-agent-session-launch-label', () => ({
-  structuredAgentLabel: (agent: string) => (agent.startsWith('pi-bolt') ? 'Pi-Bolt' : 'Claude')
+  structuredAgentLabel: (agent: string, host?: string) => {
+    if (agent.startsWith('helper')) {
+      return host === 'runtime:paired' ? 'Paired Helper' : 'Helper'
+    }
+    return agent.startsWith('pi-bolt') ? 'Pi-Bolt' : 'Claude'
+  }
 }))
-vi.mock('@/lib/runnable-chat-engines', () => ({ listRunnableChatEngines: () => ['claude'] }))
+vi.mock('@/lib/runnable-chat-engines', () => ({
+  listRunnableChatEngines: () => mocks.engines
+}))
 vi.mock('@/lib/structured-agent-session-draft-launch', () => ({
   switchStructuredDraftEngine: mocks.switchDraft
 }))
@@ -66,14 +76,17 @@ const controller: ComposerHarnessController = {
   optionSurface: {} as ComposerHarnessController['optionSurface']
 }
 
-function renderFooter(status: PluginAgentStatus): void {
+function renderFooter(
+  status: PluginAgentStatus,
+  target: RuntimeClientTarget = { kind: 'local' }
+): void {
   render(
     <PluginAgentUnavailableFooter
       status={status}
       controller={controller}
       sessionId="session-1"
       agent={AGENT}
-      target={{ kind: 'local' }}
+      target={target}
       isVisible
       worktreeId="wt-1"
       notices={[]}
@@ -84,6 +97,7 @@ function renderFooter(status: PluginAgentStatus): void {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.draft = false
+  mocks.engines = ['claude']
   mocks.harness = {
     heading: 'Engine',
     harnesses: [
@@ -110,10 +124,10 @@ afterEach(cleanup)
 
 describe('the footer of a chat whose plugin agent cannot run', () => {
   it.each<[PluginAgentStatus, string]>([
-    [{ kind: 'plugin-off' }, 'The Pi-Bolt plugin is off.'],
-    [{ kind: 'approval-needed' }, 'Pi-Bolt needs your approval before it can run.'],
+    [{ kind: 'plugin-off' }, 'The Pi-Bolt plugin is off or removed on This Mac.'],
+    [{ kind: 'approval-needed' }, 'Pi-Bolt needs your approval on This Mac before it can run.'],
     [{ kind: 'program-missing' }, 'Pi-Bolt isn’t installed on This Mac.'],
-    [{ kind: 'version-unsupported' }, 'This version of Pi-Bolt isn’t supported.']
+    [{ kind: 'version-unsupported' }, 'This version of Pi-Bolt on This Mac isn’t supported.']
   ])('says why for %o and that the chat stays readable', (status, reason) => {
     renderFooter(status)
 
@@ -140,6 +154,16 @@ describe('the footer of a chat whose plugin agent cannot run', () => {
     fireEvent.click(screen.getByRole('button', { name: /Default model/ }))
 
     expect(mocks.switchTo).toHaveBeenCalledWith('claude', undefined)
+  })
+
+  it("names an unsent chat's other agents as its own host does", () => {
+    mocks.draft = true
+    mocks.engines = ['helper-pabcdef0123']
+    renderFooter({ kind: 'plugin-off' }, { kind: 'environment', environmentId: 'paired' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with another agent' }))
+
+    expect(screen.getByRole('radio', { name: /Paired Helper/ })).toBeInTheDocument()
   })
 
   it('moves an unsent chat to another agent without a host session', () => {

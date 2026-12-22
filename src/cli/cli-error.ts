@@ -329,14 +329,34 @@ function mentionNextSteps(reason: string, context: CliErrorContext): NextStep[] 
   }
 }
 
+const STOP_RUNNING_COMMANDS: ReadonlySet<string> = new Set(['plugins disable', 'plugin unlink'])
+
+/** A running plugin turn needs neither a status check and retry, as other conflicts do, nor `--yes`. */
+function busyPluginNextSteps(reason: string, context: CliErrorContext): NextStep[] | null {
+  if (reason !== 'plugin_agent_busy') {
+    return null
+  }
+  const { commandPath, rawArgs } = context
+  const rerun = rawArgs && STOP_RUNNING_COMMANDS.has(commandPath?.join(' ') ?? '')
+  return [
+    {
+      command: rerun
+        ? `quirky ${[...rawArgs, '--stop-running'].map(quoteCliCommandArgument).join(' ')}`
+        : 'quirky plugins disable <key> --stop-running',
+      why: 'wait for the turn to finish, or run it with --stop-running to stop it'
+    }
+  ]
+}
+
 /** Generic follow-ups for a stable code whose error carried none, so an agent always has a next move. */
 function genericNextSteps(
   normalized: { code: StableErrorCode; reason: string },
   context: CliErrorContext
 ): NextStep[] {
-  const mention = mentionNextSteps(normalized.reason, context)
-  if (mention) {
-    return mention
+  const own =
+    mentionNextSteps(normalized.reason, context) ?? busyPluginNextSteps(normalized.reason, context)
+  if (own) {
+    return own
   }
   const command = context.commandPath?.join(' ')
   const schemaStep: NextStep = {
@@ -374,9 +394,10 @@ function textNextSteps(error: unknown, context: CliErrorContext): NextStep[] {
   if (sent.length > 0) {
     return withExecutableConfirmation(sent, normalized.code, context)
   }
-  return normalized.code === 'unavailable' && normalized.reason === 'capability_missing'
-    ? [RUNTIME_PREDATES_PUBLIC_CLI]
-    : []
+  if (normalized.code === 'unavailable' && normalized.reason === 'capability_missing') {
+    return [RUNTIME_PREDATES_PUBLIC_CLI]
+  }
+  return busyPluginNextSteps(normalized.reason, context) ?? []
 }
 
 /**

@@ -3,8 +3,10 @@ import type {
   PluginApprovalDecision,
   PluginApprovalRow
 } from '../../../../shared/plugins/plugin-approval'
+import { translate } from '@/i18n/i18n'
 import { pluginApprovalErrorMessage } from './plugin-approval-presentation'
 import { isSamePluginApproval } from './plugin-approval-state'
+import { usePluginStopChatsConfirm } from './plugin-stop-chats-confirm'
 
 export type PluginApprovalDialogProps = {
   row: PluginApprovalRow
@@ -24,6 +26,7 @@ export function usePluginApprovalDecision({
   const [gone, setGone] = useState(false)
   const [busy, setBusy] = useState<PluginApprovalDecision['decision'] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { stopThenRun, stopDialog } = usePluginStopChatsConfirm()
 
   const decide = async (decision: PluginApprovalDecision['decision']): Promise<void> => {
     if (busy) {
@@ -37,13 +40,30 @@ export function usePluginApprovalDecision({
     }
     setBusy(decision)
     setError(null)
-    try {
-      await window.api.plugins.decideApproval({
+    const send = (stop: { stopRunning?: true }) =>
+      window.api.plugins.decideApproval({
         pluginKey,
         subject,
         reviewedFingerprint: fingerprint,
-        decision
+        decision,
+        ...stop
       })
+    try {
+      const withdraws =
+        decision === 'decline' &&
+        subject.kind === 'agent' &&
+        (row.state === 'approved' || row.state === 'changed')
+      if (withdraws) {
+        const label = translate(
+          'auto.components.settings.PluginStopChatsDialog.stopAndDisallow',
+          'Stop and disallow'
+        )
+        if (!(await stopThenRun({ pluginKey, agentId: subject.id }, label, send))) {
+          return
+        }
+      } else {
+        await send({})
+      }
       if (decision === 'approve') {
         onApproved()
       } else {
@@ -64,5 +84,5 @@ export function usePluginApprovalDecision({
     }
   }
 
-  return { row, gone, busy, error, decide }
+  return { row, gone, busy, error, decide, stopDialog }
 }

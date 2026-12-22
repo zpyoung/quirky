@@ -1,5 +1,3 @@
-import { basename } from 'node:path'
-import type { ApprovedPluginAgent } from '../../shared/plugins/plugin-approval'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,
@@ -9,7 +7,7 @@ import {
   composeStructuredLaunch,
   structuredAgentLaunchSources
 } from '../runtime/structured-agent-launch-composition'
-import { pluginPiRpcAgentProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
+import type { PiRpcAgentProfile } from './rpc-agent-profile'
 import { piRpcAgentDefinition, PI_RPC_AGENT } from './rpc-agent-definition'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
@@ -54,17 +52,14 @@ export const PI_RPC_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegistration = O
   { createAdapter: (context: StructuredAgentAdapterContext) => createPiRpcAdapter(context) }
 )
 
-/** The registration of an approved plugin agent on the `pi-rpc` driver. Its chats share Pi's
- *  session files and history rows, and it adopts no terminal session. */
+/** The registration of a plugin agent on the `pi-rpc` driver, over the profile that answers for its
+ *  approval. Its chats share Pi's session files, and it adopts no terminal session. */
 export function pluginPiRpcRuntimeRegistration(
-  approved: Pick<ApprovedPluginAgent, 'agent' | 'harness' | 'rootDir'>
+  profile: PiRpcAgentProfile
 ): StructuredAgentRuntimeRegistration {
-  const profile = pluginPiRpcAgentProfile(approved)
   const metadata = piRpcRuntimeMetadata(
-    {
-      transcriptImport: null,
-      sessionHistory: sharedPiSessionHistory([basename(approved.harness.command).toLowerCase()])
-    },
+    // The caller adds the commands a terminal resume of its program runs.
+    { transcriptImport: null, sessionHistory: sharedPiSessionHistory([]) },
     profile
   )
   return { ...metadata, createAdapter: (context) => createPiRpcAdapter(context, profile) }

@@ -130,7 +130,9 @@ function change(
     const result = await manage(ctx, {
       action,
       pluginKey,
-      expectedGeneration: entry.generation ?? null
+      expectedGeneration: entry.generation ?? null,
+      // Sent only when asked: a host that predates it refuses unknown params.
+      ...(action === 'unlink' && ctx.flags.has('stop-running') ? { stopRunning: true } : {})
     })
     console.log(
       ctx.json ? JSON.stringify(result) : `${pluginKey} · ${result.revision ?? 'unlinked'}`
