@@ -1,8 +1,9 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import { MobileBrowserPane, type MobileBrowserTab } from './MobileBrowserPane'
+import { rpcTestClient } from '../test-support/rpc-test-client'
+import { browserPaneTab } from './browser-pane-tab.test-fixture'
+import { MobileBrowserPane } from './MobileBrowserPane'
 
 const appState = vi.hoisted(() => ({
   listeners: new Set<(state: string) => void>(),
@@ -47,35 +48,15 @@ afterEach(() => {
 async function renderStreamingPane(): Promise<Subscription[]> {
   pageCounter += 1
   const subscriptions: Subscription[] = []
-  const client: RpcClient = {
-    sendRequest: vi.fn(),
-    subscribe: () => {
-      const subscription = { closed: false }
-      subscriptions.push(subscription)
-      return () => {
-        subscription.closed = true
-      }
-    },
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
-  const tab: MobileBrowserTab = {
-    type: 'browser',
-    id: `tab-${pageCounter}`,
-    title: 'Dashboard',
-    browserWorkspaceId: 'bw-1',
-    browserPageId: `page-${pageCounter}`,
-    url: 'https://dashboard.example',
-    loading: false,
-    canGoBack: false,
-    canGoForward: false,
-    isActive: true
-  }
+  const client = rpcTestClient([])
+  client.subscribe.mockImplementation(() => {
+    const subscription = { closed: false }
+    subscriptions.push(subscription)
+    return () => {
+      subscription.closed = true
+    }
+  })
+  const tab = browserPaneTab({ id: `tab-${pageCounter}`, browserPageId: `page-${pageCounter}` })
   await act(async () => {
     renderer = create(
       createElement(MobileBrowserPane, {

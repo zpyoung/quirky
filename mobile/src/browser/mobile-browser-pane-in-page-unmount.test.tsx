@@ -1,12 +1,10 @@
-/**
- * The browser pane leaving a workspace inside the host-area page: its screencast stream must end on
- * the device's client while the bridge host, which outlives the workspace there, stays up.
- */
+// The bridge host outlives a workspace inside the host-area page, so the pane must end its stream.
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { createBridgePortPair } from '../mobile-web-shell/bridge/bridge-port-pair-test-harness'
 import { createFakeRpcClient } from '../mobile-web-shell/bridge-host-test-fakes'
-import { MobileBrowserPane, type MobileBrowserTab } from './MobileBrowserPane'
+import { browserPaneTab } from './browser-pane-tab.test-fixture'
+import { MobileBrowserPane } from './MobileBrowserPane'
 
 vi.mock('./use-browser-binary-screencast-grant', () => ({
   useBrowserBinaryScreencastGrant: vi.fn(() => true)
@@ -15,18 +13,7 @@ vi.mock('./use-browser-binary-screencast-grant', () => ({
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
 vi.mock('./MobileBrowserOptionsMenu', () => ({ MobileBrowserOptionsMenu: () => null }))
 
-const TAB: MobileBrowserTab = {
-  type: 'browser',
-  id: 'tab-1',
-  title: 'Docs',
-  browserWorkspaceId: 'bw-1',
-  browserPageId: 'page-1',
-  url: 'https://docs.example/',
-  loading: false,
-  canGoBack: false,
-  canGoForward: false,
-  isActive: true
-}
+const TAB = browserPaneTab({ title: 'Docs', url: 'https://docs.example/' })
 
 describe('the browser pane unmounting inside the host-area page', () => {
   it('ends its screencast stream, with the host left serving', async () => {

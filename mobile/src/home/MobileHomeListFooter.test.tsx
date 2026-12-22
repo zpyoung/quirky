@@ -1,7 +1,8 @@
 import { createElement, Fragment } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import type { TaskProvider } from '../../../src/shared/task-providers'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import type { HostProfile } from '../transport/types'
 import { MobileHomeQuickActions } from '../components/MobileHomeQuickActions'
 import { MobileHomeListFooter } from './MobileHomeListFooter'
@@ -28,13 +29,7 @@ const laptop = host('laptop', 'Laptop', 'wss://laptop.example.com/mobile')
 const server = host('server', 'Server', 'wss://ssh.example.com/mobile')
 
 describe('MobileHomeListFooter tasks', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    vi.restoreAllMocks()
-  })
+  let renderer: ReactTestRenderer
 
   async function renderFooter(
     connectedHosts: HostProfile[],
@@ -47,32 +42,30 @@ describe('MobileHomeListFooter tasks', () => {
         throw new Error(String(args[0]))
       }
     })
-    await act(async () => {
-      renderer = create(
-        createElement(
-          Fragment,
-          null,
-          createElement(MobileHomeListFooter, {
-            connectedHosts,
-            resumeCard: null,
-            taskProvidersByHost,
-            onOpenResume: vi.fn(),
-            onOpenTasks
-          }),
-          createElement(MobileHomeQuickActions, {
-            connectedHosts,
-            onPairDesktop: vi.fn(),
-            onCreateWorkspace
-          })
-        )
+    renderer = await mountTreeAsync(
+      createElement(
+        Fragment,
+        null,
+        createElement(MobileHomeListFooter, {
+          connectedHosts,
+          resumeCard: null,
+          taskProvidersByHost,
+          onOpenResume: vi.fn(),
+          onOpenTasks
+        }),
+        createElement(MobileHomeQuickActions, {
+          connectedHosts,
+          onPairDesktop: vi.fn(),
+          onCreateWorkspace
+        })
       )
-    })
+    )
     consoleError.mockRestore()
     return { onOpenTasks, onCreateWorkspace }
   }
 
   function pressable(matches: (node: ReactTestInstance) => boolean) {
-    const node = renderer!.root
+    const node = renderer.root
       .findAll((candidate) => String(candidate.type) === 'Pressable')
       .find(matches)
     if (!node) {
@@ -94,7 +87,7 @@ describe('MobileHomeListFooter tasks', () => {
   }
 
   function picker(title: string) {
-    return renderer!.root
+    return renderer.root
       .findAll((node) => String(node.type) === 'PickerModal')
       .find((node) => node.props.title === title)!
   }
@@ -137,7 +130,7 @@ describe('MobileHomeListFooter tasks', () => {
       server: ['jira', 'linear']
     })
 
-    const labels = renderer!.root
+    const labels = renderer.root
       .findAll((node) => String(node.type) === 'TaskProviderLogo')
       .map((node) => node.props.provider)
     expect(labels).toEqual(['github', 'jira', 'gitlab', 'linear'])

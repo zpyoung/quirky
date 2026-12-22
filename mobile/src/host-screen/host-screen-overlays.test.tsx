@@ -1,6 +1,6 @@
 import { createElement, useEffect } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked' }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
@@ -25,6 +25,9 @@ vi.mock('./MobileWorkspaceItemsPage', () => ({
 
 import { useRouter } from 'expo-router'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk } from '../test-support/rpc-test-client'
 import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { RpcResponse } from '../transport/types'
 import type { Worktree } from '../worktree/workspace-list-types'
@@ -33,13 +36,6 @@ import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostWorktreeActions } from './use-host-worktree-actions'
-
-let renderer: ReactTestRenderer | null = null
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
 
 /** The long-press sheet for `row`. */
 async function renderSheet(
@@ -65,69 +61,59 @@ async function renderSheet(
       pinnedIds: new Set()
     }
   }
-  await act(async () => {
-    renderer = create(
-      createElement(HostScreenOverlays, {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the action sheet reads only these members; the drawers and pickers that read the rest are mocked.
-        controller: controller as unknown as Parameters<typeof HostScreenOverlays>[0]['controller']
-      })
-    )
-  })
+  const renderer = await mountTreeAsync(
+    createElement(HostScreenOverlays, {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the action sheet reads only these members; the drawers and pickers that read the rest are mocked.
+      controller: controller as unknown as Parameters<typeof HostScreenOverlays>[0]['controller']
+    })
+  )
   return {
-    sheet: renderer!.root.find((node) => String(node.type) === 'ActionSheetContent'),
-    details: renderer!.root.find((node) => String(node.type) === 'WorkspaceDetailsSheet')
+    sheet: renderer.root.find((node) => String(node.type) === 'ActionSheetContent'),
+    details: renderer.root.find((node) => String(node.type) === 'WorkspaceDetailsSheet')
   }
 }
 
-/** The long-press sheet's action labels for `row`. */
-async function actionLabels(row: Partial<Worktree>): Promise<string[]> {
-  const { sheet } = await renderSheet(row)
-  return sheet.props.actions.map((action: { label: string }) => action.label)
+type SheetAction = {
+  label: string
+  icon: unknown
+  disabled?: boolean
+  hint?: string
+  onPress: () => void
+}
+
+async function sheetAction(
+  row: Partial<Worktree>,
+  label: string,
+  actions: Partial<HostScreenController['actions']> = {}
+): Promise<SheetAction> {
+  const { sheet } = await renderSheet(row, actions)
+  return sheet.props.actions.find((action: SheetAction) => action.label === label)
 }
 
 describe('the workspace long-press sheet', () => {
   it("offers Sleep for the desktop's own workspace", async () => {
-    expect(await actionLabels({})).toContain('Sleep')
+    expect(await sheetAction({}, 'Sleep')).toBeDefined()
   })
 
   it("keeps Delete disabled on a primary checkout with the desktop's reason", async () => {
-    const { sheet } = await renderSheet({ isMainWorktree: true })
-    const remove = sheet.props.actions.find(
-      (action: { label: string }) => action.label === 'Delete'
-    )
-    expect(remove).toMatchObject({
+    expect(await sheetAction({ isMainWorktree: true }, 'Delete')).toMatchObject({
       disabled: true,
       hint: "Primary worktree — can't be deleted. Remove the project instead."
     })
   })
 
-  it('marks Pin with the pin icon, and Unpin with the crossed-out one', async () => {
-    const icon = async (row: Partial<Worktree>, label: string) =>
-      (await renderSheet(row)).sheet.props.actions.find(
-        (action: { label: string }) => action.label === label
-      ).icon
-    expect(await icon({}, 'Pin')).toBe('Pin')
-    act(() => renderer?.unmount())
-    expect(await icon({ isPinned: true }, 'Unpin')).toBe('PinOff')
-  })
-
-  it('offers Archive, and Unarchive for an archived row, with the matching icon', async () => {
-    const find = async (row: Partial<Worktree>, label: string) =>
-      (await renderSheet(row)).sheet.props.actions.find(
-        (action: { label: string }) => action.label === label
-      )
-    expect((await find({}, 'Archive')).icon).toBe('Archive')
-    act(() => renderer?.unmount())
-    expect((await find({ isArchived: true }, 'Unarchive')).icon).toBe('ArchiveRestore')
+  it.each<[Partial<Worktree>, string, string]>([
+    [{}, 'Pin', 'Pin'],
+    [{ isPinned: true }, 'Unpin', 'PinOff'],
+    [{}, 'Archive', 'Archive'],
+    [{ isArchived: true }, 'Unarchive', 'ArchiveRestore']
+  ])('offers %o as %s with the %s icon', async (row, label, icon) => {
+    expect((await sheetAction(row, label)).icon).toBe(icon)
   })
 
   it('archives the pressed row', async () => {
     const toggleArchive = vi.fn()
-    const { sheet } = await renderSheet({}, { toggleArchive })
-    const archive = sheet.props.actions.find(
-      (action: { label: string }) => action.label === 'Archive'
-    )
-    archive.onPress()
+    ;(await sheetAction({}, 'Archive', { toggleArchive })).onPress()
     expect(toggleArchive).toHaveBeenCalledWith(expect.objectContaining({ worktreeId: 'wt' }))
   })
 
@@ -179,11 +165,9 @@ function removalClient(...replies: (RpcResponse | Promise<RpcResponse>)[]) {
   const client = new FakeSession('connected')
   client.sendRequest.mockImplementation(async (method) => {
     if (method === 'repo.hooks') {
-      return {
-        id: 'hooks',
-        ok: true,
-        result: { archiveReview: { kind: 'git', script: 'echo archive', hash: 'archive-hash' } }
-      }
+      return rpcOk({
+        archiveReview: { kind: 'git', script: 'echo archive', hash: 'archive-hash' }
+      })
     }
     const reply = method === 'worktree.rm' && replies.shift()
     if (!reply) {
@@ -235,10 +219,8 @@ async function renderRemoval(initialClient: FakeSession) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the overlay receives the actual state and actions; mocked sibling screens don't read the remaining controller members.
     return <HostScreenOverlays controller={controller as unknown as HostScreenController} />
   }
-  await act(async () => {
-    renderer = create(<Probe client={initialClient} />)
-  })
-  const root = renderer!.root
+  const renderer: ReactTestRenderer = await mountTreeAsync(<Probe client={initialClient} />)
+  const root = renderer.root
   const sheet = root.find((node) => String(node.type) === 'ActionSheetContent')
   const deleteAction = sheet.props.actions.find(
     (action: { label: string }) => action.label === 'Delete'
@@ -271,21 +253,21 @@ async function renderRemoval(initialClient: FakeSession) {
       root.findAll((node) => String(node.type) === 'Text' && node.props.children === value)[0],
     actionError: () => actionError,
     async setClient(client: FakeSession) {
-      await act(async () => renderer!.update(<Probe client={client} />))
+      await act(async () => renderer.update(<Probe client={client} />))
     }
   }
 }
 
 describe('worktree deletion review', () => {
   it('keeps the drawer open, and requires a new tap when the dirty list changes', async () => {
-    const initial = Promise.withResolvers<RpcResponse>()
+    const initial = deferredPromise<RpcResponse>()
     const status = ' M notes.txt\n?? "new  file.txt"\n'
     const revisedStatus = 'MM notes.txt\n?? scratch.txt\n'
-    const client = removalClient(initial.promise, dirtyReply(revisedStatus, secondToken), {
-      id: 'removed',
-      ok: true,
-      result: { removed: true }
-    })
+    const client = removalClient(
+      initial.promise,
+      dirtyReply(revisedStatus, secondToken),
+      rpcOk({ removed: true })
+    )
     const sheet = await renderRemoval(client)
     await sheet.press('Run archive and delete')
     expect(removalRequests(client)).toEqual([archiveParams])
@@ -365,7 +347,7 @@ describe('worktree deletion review', () => {
   })
 
   it('does not reuse a dirty response after the execution-owner client changes', async () => {
-    const initial = Promise.withResolvers<RpcResponse>()
+    const initial = deferredPromise<RpcResponse>()
     const previousClient = removalClient(initial.promise)
     const sheet = await renderRemoval(previousClient)
     await sheet.press('Run archive and delete')

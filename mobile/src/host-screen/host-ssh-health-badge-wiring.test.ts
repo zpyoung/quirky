@@ -1,5 +1,4 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../cache/worktree-cache', () => ({
@@ -8,16 +7,13 @@ vi.mock('../cache/worktree-cache', () => ({
 }))
 vi.mock('../cache/repo-cache', () => ({ setCachedRepos: () => {} }))
 
+import { mountHookAsync } from '../test-support/mounted-react'
+import { rpcOk as reply } from '../test-support/rpc-test-client'
 import { FakeSession } from '../transport/rpc-session-test-fake'
-import type { RpcResponse } from '../transport/types'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { useHostDisplayWorktrees, useResolvedHostPlatform } from './use-host-display-worktrees'
 import { useHostRepoMetadata } from './use-host-repo-metadata'
 import { useHostScreenState } from './use-host-screen-state'
-
-function reply(result: unknown): RpcResponse {
-  return { id: 'reply', ok: true, result, _meta: { runtimeId: 'runtime' } }
-}
 
 function row(worktreeId: string, repoId: string): Worktree {
   return {
@@ -58,36 +54,33 @@ async function displayedRows(args: {
         return reply({})
     }
   })
-  const seen: { rows: Worktree[]; refresh?: (options: { force: boolean }) => Promise<void> } = {
-    rows: []
-  }
-  let setWorktrees: ((rows: Worktree[]) => void) | undefined
-  function Probe(): null {
+  const screen = await mountHookAsync(() => {
     const state = useHostScreenState('host-1', undefined)
     state.clientRef.current = client
-    setWorktrees = state.setWorktrees
-    seen.refresh = useHostRepoMetadata({ client, connState: 'connected', hostId: 'host-1', state })
-    seen.rows = useHostDisplayWorktrees(
+    const refresh = useHostRepoMetadata({
+      client,
+      connState: 'connected',
+      hostId: 'host-1',
+      state
+    })
+    const rows = useHostDisplayWorktrees(
       'connected',
       state,
       useResolvedHostPlatform(state, 'host-1')
     )
-    return null
-  }
+    return { rows, refresh, setWorktrees: state.setWorktrees }
+  }, undefined)
   await act(async () => {
-    create(createElement(Probe))
-  })
-  await act(async () => {
-    setWorktrees?.(args.rows)
-    await seen.refresh?.({ force: true })
+    screen.current.setWorktrees(args.rows)
+    await screen.current.refresh({ force: true })
   })
   if (args.thenRepos) {
     repos = args.thenRepos
     await act(async () => {
-      await seen.refresh?.({ force: true })
+      await screen.current.refresh({ force: true })
     })
   }
-  return seen.rows
+  return screen.current.rows
 }
 
 describe('SSH host health on the host list rows', () => {

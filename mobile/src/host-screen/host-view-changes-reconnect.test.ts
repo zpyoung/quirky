@@ -1,6 +1,6 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/shared/sidebar-inputs-switch', () => ({
   QUIRKY_SIDEBAR_INPUTS_IS_MAIN: true
@@ -15,15 +15,13 @@ vi.mock('../transport/use-worktree-resync', () => ({
   useWorktreeResync: () => ({ refreshing: false, onRefresh: async () => {} })
 }))
 
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk as reply } from '../test-support/rpc-test-client'
 import { FakeSession } from '../transport/rpc-session-test-fake'
-import type { ConnectionState, RpcResponse } from '../transport/types'
+import type { ConnectionState } from '../transport/types'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './use-host-view-settings'
 import { useHostWorktreeCatalog } from './use-host-worktree-catalog'
-
-function reply(result: unknown): RpcResponse {
-  return { id: 'reply', ok: true, result, _meta: { runtimeId: 'runtime' } }
-}
 
 /** The desktop holds `recent` and nothing collapsed; the first of each write is lost in transit. */
 function desktop() {
@@ -55,13 +53,6 @@ const SIDEBAR_FEED = { refresh: () => {}, changed: () => {}, onInstalled: () => 
 // Stable across renders, as the screen's own are: each is a dependency of the refresh lifecycle.
 const fetchRepoMetadata = async (): Promise<void> => {}
 
-let renderer: ReactTestRenderer | null = null
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
-
 async function mountScreen(client: FakeSession) {
   const held: { view?: ReturnType<typeof useHostViewSettings> } = {}
   function Probe({ connState }: { connState: ConnectionState }): null {
@@ -81,14 +72,12 @@ async function mountScreen(client: FakeSession) {
     })
     return null
   }
-  await act(async () => {
-    renderer = create(createElement(Probe, { connState: 'connected' }))
-  })
+  const renderer = await mountTreeAsync(createElement(Probe, { connState: 'connected' }))
   return {
     view: () => held.view!,
     connect: async (connState: ConnectionState) => {
       await act(async () => {
-        renderer!.update(createElement(Probe, { connState }))
+        renderer.update(createElement(Probe, { connState }))
       })
     }
   }

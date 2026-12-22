@@ -1,18 +1,13 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import { AppUpdateSettingsRows, type AppUpdateCheckRowStatus } from './app-update-settings-rows'
 
 const NOW = Date.UTC(2026, 8, 28, 12)
 const HOUR = 60 * 60 * 1000
 
 describe('AppUpdateSettingsRows', () => {
-  let renderer: ReactTestRenderer | null = null
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   function render(opts: {
     available?: { version: string; url: string } | null
     lastCheckedAt?: number | null
@@ -20,20 +15,17 @@ describe('AppUpdateSettingsRows', () => {
   }) {
     const onUpdate = vi.fn()
     const onCheck = vi.fn()
-    act(() => {
-      renderer = create(
-        createElement(AppUpdateSettingsRows, {
-          installedVersion: '0.0.48',
-          available: opts.available ?? null,
-          lastCheckedAt: opts.lastCheckedAt ?? null,
-          now: NOW,
-          checkStatus: opts.checkStatus ?? 'idle',
-          onUpdate,
-          onCheck
-        })
-      )
-    })
-    const root = renderer!.root
+    const { root } = mountTree(
+      createElement(AppUpdateSettingsRows, {
+        installedVersion: '0.0.48',
+        available: opts.available ?? null,
+        lastCheckedAt: opts.lastCheckedAt ?? null,
+        now: NOW,
+        checkStatus: opts.checkStatus ?? 'idle',
+        onUpdate,
+        onCheck
+      })
+    )
     const texts = root
       .findAll((node) => String(node.type) === 'Text')
       .map((node) => node.children.filter((child) => typeof child === 'string').join(''))
@@ -73,11 +65,8 @@ describe('AppUpdateSettingsRows', () => {
     expect(idle.texts.at(-1)).toBe('Last checked just now')
     act(() => idle.pressables[0].props.onPress())
     expect(idle.onCheck).toHaveBeenCalledTimes(1)
-    act(() => renderer?.unmount())
     expect(render({ checkStatus: 'checking' }).pressables[0].props.disabled).toBe(true)
-    act(() => renderer?.unmount())
     expect(render({ checkStatus: 'up-to-date' }).texts.at(-1)).toBe('Up to date')
-    act(() => renderer?.unmount())
     expect(render({ checkStatus: 'failed' }).texts.at(-1)).toBe("Couldn't check")
   })
 })

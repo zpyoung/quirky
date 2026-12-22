@@ -19,8 +19,7 @@ describe('host route action state', () => {
     )
   })
 
-  // Why: the host reports a create that succeeded with a failed startup terminal via `warning`;
-  // dropping it here is what lands the phone on an unexplained empty session.
+  // a create can succeed with a failed startup terminal, which would look like an empty session
   it('carries a host create warning into the session route', () => {
     expect(
       hostNewWorktreeSessionRoute(
@@ -34,27 +33,17 @@ describe('host route action state', () => {
     )
   })
 
-  it('omits an absent or blank create warning', () => {
-    expect(hostNewWorktreeSessionRoute('local', 'wt-1', 'Hammerhead', '   ')).toBe(
-      '/h/local/session/wt-1?name=Hammerhead&created=1'
-    )
-    expect(hostNewWorktreeSessionRoute('local', 'wt-1', 'Hammerhead')).toBe(
+  it.each(['   ', undefined])('omits a create warning of %j', (warning) => {
+    expect(hostNewWorktreeSessionRoute('local', 'wt-1', 'Hammerhead', warning)).toBe(
       '/h/local/session/wt-1?name=Hammerhead&created=1'
     )
   })
 
-  it('opens new worktree modal on an initial newWorktree action', () => {
-    expect(createInitialHostRouteActionState('newWorktree')).toEqual({
-      routeAction: 'newWorktree',
-      showNewWorktree: true
-    })
-  })
-
-  it('keeps initial non-action routes closed', () => {
-    expect(createInitialHostRouteActionState(undefined)).toEqual({
-      routeAction: undefined,
-      showNewWorktree: false
-    })
+  it.each([
+    ['opens new worktree modal on an initial newWorktree action', 'newWorktree', true],
+    ['keeps initial non-action routes closed', undefined, false]
+  ])('%s', (_name, routeAction, showNewWorktree) => {
+    expect(createInitialHostRouteActionState(routeAction)).toEqual({ routeAction, showNewWorktree })
   })
 
   it('opens once when route action changes to newWorktree', () => {

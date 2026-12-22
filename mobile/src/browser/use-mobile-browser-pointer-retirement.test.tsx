@@ -1,51 +1,17 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act } from 'react-test-renderer'
+import { describe, expect, it } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTree } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import { useMobileBrowserCommands } from './use-mobile-browser-commands'
 import { useMobileBrowserRequest } from './use-mobile-browser-request'
 
-function stubRpcClient(overrides: Partial<RpcClient>): RpcClient {
-  return {
-    sendRequest: async () => ({ id: 'stub', ok: true, result: {} }),
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {},
-    ...overrides
-  }
-}
-
-function deferred<Value>() {
-  let resolve!: (value: Value) => void
-  const promise = new Promise<Value>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
-
-const accepted: RpcResponse = { id: 'reply', ok: true, result: {} }
-const refused: RpcResponse = {
-  id: 'reply',
-  ok: false,
-  error: { code: 'unknown-method', message: 'Unknown method' }
-}
+const accepted = rpcOk({})
+const refused = rpcFail('Unknown method', 'unknown-method')
 type Commands = ReturnType<typeof useMobileBrowserCommands>
-const renderers: ReactTestRenderer[] = []
-
-afterEach(() => {
-  act(() => {
-    for (const renderer of renderers.splice(0)) {
-      renderer.unmount()
-    }
-  })
-})
-
 function mount(client: RpcClient) {
   let commands: Commands | null = null
   const errors: (string | null)[] = []
@@ -80,11 +46,7 @@ function mount(client: RpcClient) {
     })
     return null
   }
-  let renderer!: ReactTestRenderer
-  act(() => {
-    renderer = create(createElement(Screen, { currentClient: client }))
-  })
-  renderers.push(renderer)
+  const renderer = mountTree(createElement(Screen, { currentClient: client }))
   return {
     get commands(): Commands {
       if (!commands) {
@@ -99,185 +61,130 @@ function mount(client: RpcClient) {
   }
 }
 
+/** A client that answers each method from `answers`, and accepts the rest. */
+function recordingClient(answers: Record<string, RpcResponse | Promise<RpcResponse>> = {}) {
+  const client = rpcTestClient((method) => answers[method] ?? accepted)
+  return {
+    client,
+    calls: () => client.sendRequest.mock.calls.map(([method]) => method),
+    requests: () => client.sendRequest.mock.calls.map(([method, params]) => ({ method, params }))
+  }
+}
+
+async function settleWith(
+  held: { resolve: (value: RpcResponse) => void },
+  pending: Promise<unknown>,
+  reply: RpcResponse = accepted
+) {
+  await act(async () => {
+    held.resolve(reply)
+    await pending
+  })
+}
+
+const move = (x: number, y: number) => ({
+  method: 'browser.mouseMove',
+  params: { worktree: 'id:workspace', page: 'page', x, y }
+})
+const wheel = (dy: number) => ({
+  method: 'browser.mouseWheel',
+  params: { worktree: 'id:workspace', page: 'page', dx: 0, dy }
+})
+
 describe('browser pointer commands after owner retirement', () => {
   it.each([8, 80])('does not drain scroll work for %i departed panes', async (owners) => {
-    const move = deferred<RpcResponse>()
-    const calls: string[] = []
-    const client = stubRpcClient({
-      sendRequest: async (method) => {
-        calls.push(method)
-        return method === 'browser.mouseMove' ? move.promise : accepted
-      }
-    })
+    const held = deferredPromise<RpcResponse>()
+    const departed = recordingClient({ 'browser.mouseMove': held.promise })
     for (let index = 0; index < owners; index++) {
-      const screen = mount(client)
+      const screen = mount(departed.client)
       screen.commands.sendWheel({ x: 10, y: 20 }, 0, 10, index)
       screen.commands.sendWheel({ x: 10, y: 25 }, 0, 20, index)
       screen.unmount()
     }
-    expect(calls).toEqual(Array.from({ length: owners }, () => 'browser.mouseMove'))
-    await act(async () => {
-      move.resolve(accepted)
-      await move.promise
-    })
-    expect(calls).toHaveLength(owners)
+    expect(departed.calls()).toEqual(Array.from({ length: owners }, () => 'browser.mouseMove'))
+    await settleWith(held, held.promise)
+    expect(departed.calls()).toHaveLength(owners)
 
-    const liveCalls: { method: string; params: unknown }[] = []
-    const live = mount(
-      stubRpcClient({
-        sendRequest: async (method, params) => {
-          liveCalls.push({ method, params })
-          return accepted
-        }
-      })
-    )
+    const next = recordingClient()
+    const live = mount(next.client)
     await act(async () => {
       live.commands.sendWheel({ x: 5, y: 6 }, 0, 30, 1)
     })
-    expect(liveCalls).toEqual([
-      {
-        method: 'browser.mouseMove',
-        params: { worktree: 'id:workspace', page: 'page', x: 5, y: 6 }
-      },
-      {
-        method: 'browser.mouseWheel',
-        params: { worktree: 'id:workspace', page: 'page', dx: 0, dy: -30 }
-      }
-    ])
+    expect(next.requests()).toEqual([move(5, 6), wheel(-30)])
     expect(live.errors).toEqual([null])
   })
 
   it('does not replay a late refused click after leaving the pane', async () => {
-    const click = deferred<RpcResponse>()
-    const calls: string[] = []
-    const screen = mount(
-      stubRpcClient({
-        sendRequest: async (method) => {
-          calls.push(method)
-          return method === 'browser.mouseClick' ? click.promise : accepted
-        }
-      })
-    )
+    const click = deferredPromise<RpcResponse>()
+    const { client, calls } = recordingClient({ 'browser.mouseClick': click.promise })
+    const screen = mount(client)
     const pending = screen.commands.sendPointerClick({ x: 10, y: 20 }, 'left')
     screen.unmount()
-    await act(async () => {
-      click.resolve(refused)
-      await pending
-    })
-    expect(calls).toEqual(['browser.mouseClick'])
+    await settleWith(click, pending, refused)
+    expect(calls()).toEqual(['browser.mouseClick'])
     expect(screen.errors).toEqual([])
   })
 
   it('releases an already admitted mouse down after leaving the pane', async () => {
-    const down = deferred<RpcResponse>()
-    const calls: string[] = []
-    const screen = mount(
-      stubRpcClient({
-        sendRequest: async (method) => {
-          calls.push(method)
-          if (method === 'browser.mouseClick') {
-            return refused
-          }
-          return method === 'browser.mouseDown' ? down.promise : accepted
-        }
-      })
-    )
+    const down = deferredPromise<RpcResponse>()
+    const { client, calls } = recordingClient({
+      'browser.mouseClick': refused,
+      'browser.mouseDown': down.promise
+    })
+    const screen = mount(client)
     let pending!: Promise<void>
     await act(async () => {
       pending = screen.commands.sendPointerClick({ x: 10, y: 20 }, 'left')
     })
-    expect(calls).toEqual(['browser.mouseClick', 'browser.mouseMove', 'browser.mouseDown'])
+    expect(calls()).toEqual(['browser.mouseClick', 'browser.mouseMove', 'browser.mouseDown'])
     screen.unmount()
-    await act(async () => {
-      down.resolve(accepted)
-      await pending
-    })
-    expect(calls.at(-1)).toBe('browser.mouseUp')
+    await settleWith(down, pending)
+    expect(calls().at(-1)).toBe('browser.mouseUp')
     expect(screen.errors).toEqual([])
   })
 
   it('does not start a fallback press after its move outlives the pane', async () => {
-    const move = deferred<RpcResponse>()
-    const calls: string[] = []
-    const screen = mount(
-      stubRpcClient({
-        sendRequest: async (method) => {
-          calls.push(method)
-          if (method === 'browser.mouseClick') {
-            return refused
-          }
-          return method === 'browser.mouseMove' ? move.promise : accepted
-        }
-      })
-    )
+    const held = deferredPromise<RpcResponse>()
+    const { client, calls } = recordingClient({
+      'browser.mouseClick': refused,
+      'browser.mouseMove': held.promise
+    })
+    const screen = mount(client)
     let pending!: Promise<void>
     await act(async () => {
       pending = screen.commands.sendPointerClick({ x: 10, y: 20 }, 'left')
     })
-    expect(calls).toEqual(['browser.mouseClick', 'browser.mouseMove'])
+    expect(calls()).toEqual(['browser.mouseClick', 'browser.mouseMove'])
     screen.unmount()
-    await act(async () => {
-      move.resolve(accepted)
-      await pending
-    })
-    expect(calls).toEqual(['browser.mouseClick', 'browser.mouseMove'])
+    await settleWith(held, pending)
+    expect(calls()).toEqual(['browser.mouseClick', 'browser.mouseMove'])
   })
 
   it('lets a replacement client scroll without an old callback draining its queue', async () => {
-    const oldMove = deferred<RpcResponse>()
-    const oldCalls: string[] = []
-    const screen = mount(
-      stubRpcClient({
-        sendRequest: async (method) => {
-          oldCalls.push(method)
-          return method === 'browser.mouseMove' ? oldMove.promise : accepted
-        }
-      })
-    )
+    const oldMove = deferredPromise<RpcResponse>()
+    const old = recordingClient({ 'browser.mouseMove': oldMove.promise })
+    const screen = mount(old.client)
     screen.commands.sendWheel({ x: 1, y: 2 }, 0, 3, 1)
-    const nextMove = deferred<RpcResponse>()
-    const newCalls: { method: string; params: unknown }[] = []
-    screen.replace(
-      stubRpcClient({
-        sendRequest: async (method, params) => {
-          newCalls.push({ method, params })
-          return method === 'browser.mouseMove' && newCalls.length === 1
-            ? nextMove.promise
-            : accepted
-        }
-      })
-    )
+    const nextMove = deferredPromise<RpcResponse>()
+    let held = false
+    const next = rpcTestClient((method) => {
+      if (method === 'browser.mouseMove' && !held) {
+        held = true
+        return nextMove.promise
+      }
+      return accepted
+    })
+    const requests = () =>
+      next.sendRequest.mock.calls.map(([method, params]) => ({ method, params }))
+    screen.replace(next)
     screen.commands.sendWheel({ x: 4, y: 5 }, 0, 6, 2)
     screen.commands.sendWheel({ x: 7, y: 8 }, 0, 9, 2)
     screen.commands.sendWheel({ x: 7, y: 8 }, 0, 12, 2)
-    expect(newCalls.map(({ method }) => method)).toEqual(['browser.mouseMove'])
-    await act(async () => {
-      oldMove.resolve(accepted)
-      await oldMove.promise
-    })
-    expect(oldCalls).toEqual(['browser.mouseMove'])
-    expect(newCalls).toHaveLength(1)
-    await act(async () => {
-      nextMove.resolve(accepted)
-      await nextMove.promise
-    })
-    expect(newCalls).toEqual([
-      {
-        method: 'browser.mouseMove',
-        params: { worktree: 'id:workspace', page: 'page', x: 4, y: 5 }
-      },
-      {
-        method: 'browser.mouseWheel',
-        params: { worktree: 'id:workspace', page: 'page', dx: 0, dy: -6 }
-      },
-      {
-        method: 'browser.mouseMove',
-        params: { worktree: 'id:workspace', page: 'page', x: 7, y: 8 }
-      },
-      {
-        method: 'browser.mouseWheel',
-        params: { worktree: 'id:workspace', page: 'page', dx: 0, dy: -21 }
-      }
-    ])
+    expect(requests().map(({ method }) => method)).toEqual(['browser.mouseMove'])
+    await settleWith(oldMove, oldMove.promise)
+    expect(old.calls()).toEqual(['browser.mouseMove'])
+    expect(requests()).toHaveLength(1)
+    await settleWith(nextMove, nextMove.promise)
+    expect(requests()).toEqual([move(4, 5), wheel(-6), move(7, 8), wheel(-21)])
   })
 })

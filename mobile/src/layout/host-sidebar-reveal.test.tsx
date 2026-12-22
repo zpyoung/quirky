@@ -1,7 +1,8 @@
 import { createElement, type ReactNode } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { Pressable } from 'react-native'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { createFakeBridgePortPair } from '../mobile-web-shell/bridge/bridge-port-pair-test-harness'
 import { RpcClientProvider } from '../transport/client-context.web'
 import type { MobileSessionController } from '../session/use-mobile-session-controller'
@@ -105,19 +106,7 @@ function headerController(): MobileSessionController {
 }
 
 describe('host sidebar reveal in the session header', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function tree(): ReactTestRenderer {
-    if (!renderer) {
-      throw new Error('Layout was not mounted')
-    }
-    return renderer
-  }
+  let renderer: ReactTestRenderer
 
   async function mountPage(ownsHostArea: boolean): Promise<void> {
     const pair = createFakeBridgePortPair({
@@ -125,18 +114,15 @@ describe('host sidebar reveal in the session header', () => {
       ownsHostArea
     })
     await pair.flush()
-    const client = pair.client
-    await act(async () => {
-      renderer = create(
-        <RpcClientProvider client={client}>
-          <HostGroupLayout />
-        </RpcClientProvider>
-      )
-    })
+    renderer = await mountTreeAsync(
+      <RpcClientProvider client={pair.client}>
+        <HostGroupLayout />
+      </RpcClientProvider>
+    )
   }
 
   function buttons(label: string) {
-    return tree().root.findAll(
+    return renderer.root.findAll(
       (node) => node.type === Pressable && node.props.accessibilityLabel === label
     )
   }

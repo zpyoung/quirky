@@ -1,13 +1,14 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import {
   MERCURY_LEARNING_CAPABILITY,
   MERCURY_LEARNING_FEATURE_VALUES,
   MERCURY_LEARNING_PHONE_CAPABILITY
 } from '../../../src/shared/mercury-learning'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse } from '../transport/types'
 import { recordBotsCapability } from './bot-hosts'
 import { MobileMercuryLearning } from './MobileMercuryLearning'
 
@@ -31,6 +32,15 @@ const summary = (id: string, status: string) => ({
   stale: false,
   origin: 'agent_authored',
   sessionId: null
+})
+
+const profile = (profileKey: string, botId: string | null, engine: string) => ({
+  profileKey,
+  role: botId ? 'bot' : 'avatar',
+  botId,
+  engine,
+  paused: false,
+  readiness: { state: 'ready' }
 })
 
 const REPLIES: Record<string, unknown> = {
@@ -60,30 +70,9 @@ const REPLIES: Record<string, unknown> = {
   'mercuryLearning.skillShare': summary('review-3', 'pending'),
   'mercuryProfiles.list': {
     profiles: [
-      {
-        profileKey: '3f9c1a7e5b2d4c6e8a0f1b3d',
-        role: 'avatar',
-        botId: null,
-        engine: 'claude',
-        paused: false,
-        readiness: { state: 'ready' }
-      },
-      {
-        profileKey: '7a2e4c6b8d0f1a3c5e7b9d1f',
-        role: 'bot',
-        botId: 'bot-1',
-        engine: 'mercury',
-        paused: false,
-        readiness: { state: 'ready' }
-      },
-      {
-        profileKey: 'c4e6a8b0d2f4a6c8e0b2d4f6',
-        role: 'bot',
-        botId: 'bot-2',
-        engine: 'mercury',
-        paused: false,
-        readiness: { state: 'ready' }
-      }
+      profile('3f9c1a7e5b2d4c6e8a0f1b3d', null, 'claude'),
+      profile('7a2e4c6b8d0f1a3c5e7b9d1f', 'bot-1', 'mercury'),
+      profile('c4e6a8b0d2f4a6c8e0b2d4f6', 'bot-2', 'mercury')
     ]
   },
   'bots.list': {
@@ -91,48 +80,13 @@ const REPLIES: Record<string, unknown> = {
   }
 }
 
-let renderer: ReactTestRenderer | null = null
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
-
-function fakeClient() {
-  const sendRequest = vi.fn<RpcClient['sendRequest']>(async (method): Promise<RpcResponse> => ({
-    id: method,
-    ok: true,
-    result: REPLIES[method]
-  }))
-  const client: RpcClient = {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-  return { client, sendRequest }
-}
-
 async function render(hostId: string, capabilities: string[]) {
   recordBotsCapability(hostId, capabilities)
-  const { client, sendRequest } = fakeClient()
-  await act(async () => {
-    renderer = create(
-      createElement(MobileMercuryLearning, { hostId, client, connected: true, botId: 'bot-1' })
-    )
-  })
-  const root = () => {
-    if (renderer === null) {
-      throw new Error('the panel never rendered')
-    }
-    return renderer.root
-  }
-  return { sendRequest, root }
+  const client = rpcTestClient((method) => rpcOk(REPLIES[method]))
+  const renderer = await mountTreeAsync(
+    createElement(MobileMercuryLearning, { hostId, client, connected: true, botId: 'bot-1' })
+  )
+  return { sendRequest: client.sendRequest, root: () => renderer.root }
 }
 
 // the mocked react-native renders host components as plain strings
@@ -155,7 +109,7 @@ async function press(root: ReactTestInstance, label: string) {
 const texts = (root: ReactTestInstance) =>
   root.findAll((node) => isType(node, 'Text')).map((node) => node.props.children)
 
-const calls = (sendRequest: ReturnType<typeof fakeClient>['sendRequest'], method: string) =>
+const calls = (sendRequest: ReturnType<typeof rpcTestClient>['sendRequest'], method: string) =>
   sendRequest.mock.calls.filter(([called]) => called === method).map(([, params]) => params)
 
 describe('MobileMercuryLearning on a paired phone', () => {

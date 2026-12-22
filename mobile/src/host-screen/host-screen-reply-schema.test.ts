@@ -10,6 +10,9 @@ import {
   WORKSPACE_SORT_BY_ARMS
 } from './host-screen-reply-schema'
 
+const parseRepo = (fields: Record<string, unknown>) =>
+  hostRepoCatalogSchema.parse({ repos: [{ id: 'r', displayName: 'o', ...fields }] })[0]
+
 describe('host screen reply schemas', () => {
   it('requires the repo list and drops a row no map could key', () => {
     expect(hostRepoCatalogSchema.safeParse({}).success).toBe(false)
@@ -20,55 +23,31 @@ describe('host screen reply schemas', () => {
   })
 
   it('salvages badgeColor onto the generated swatch main fell back to', () => {
-    expect(
-      hostRepoCatalogSchema.parse({ repos: [{ id: 'r', displayName: 'o', badgeColor: 3 }] })[0]
-        ?.badgeColor
-    ).toBeUndefined()
+    expect(parseRepo({ badgeColor: 3 })?.badgeColor).toBeUndefined()
   })
 
   it('keeps a known repo icon arm and degrades an unknown one to absent', () => {
-    const known = hostRepoCatalogSchema.parse({
-      repos: [{ id: 'r', displayName: 'o', repoIcon: { type: 'emoji', emoji: 'x' } }]
-    })
-    expect(known[0]?.repoIcon).toEqual({ type: 'emoji', emoji: 'x' })
-    const unknown = hostRepoCatalogSchema.parse({
-      repos: [{ id: 'r', displayName: 'o', repoIcon: { type: 'svg', markup: '<svg/>' } }]
-    })
-    // The row survives and draws the Folder default MobileRepoIcon already drew for an arm it
-    // could not match.
-    expect(unknown[0]?.id).toBe('r')
-    expect(unknown[0]?.repoIcon).toBeUndefined()
+    const known = { type: 'emoji', emoji: 'x' }
+    expect(parseRepo({ repoIcon: known })?.repoIcon).toEqual(known)
+    const unknown = parseRepo({ repoIcon: { type: 'svg', markup: '<svg/>' } })
+    // The row survives and draws MobileRepoIcon's Folder default.
+    expect(unknown?.id).toBe('r')
+    expect(unknown?.repoIcon).toBeUndefined()
   })
 
+  // MobileRepoIcon never reads `source`, so narrowing it would drop an image it can draw.
   it('keeps an image icon whose source this build has never heard of', () => {
-    const [repo] = hostRepoCatalogSchema.parse({
-      repos: [
-        {
-          id: 'r',
-          displayName: 'o',
-          repoIcon: {
-            type: 'image',
-            src: 'https://example.invalid/a.png',
-            source: 'gitlab',
-            label: 'acme/quirky'
-          }
-        }
-      ]
-    })
-    // MobileRepoIcon reads src and label and never source, so narrowing source would have drawn a
-    // Folder where main drew the image. The member itself still reaches the row.
-    expect(repo?.repoIcon).toEqual({
+    const repoIcon = {
       type: 'image',
       src: 'https://example.invalid/a.png',
       source: 'gitlab',
       label: 'acme/quirky'
-    })
+    }
+    expect(parseRepo({ repoIcon })?.repoIcon).toEqual(repoIcon)
   })
 
   it('passes a host-id spelling through for getRepoExecutionHostId to judge', () => {
-    const [repo] = hostRepoCatalogSchema.parse({
-      repos: [{ id: 'r', displayName: 'o', executionHostId: 'cloud:zone-a', connectionId: null }]
-    })
+    const repo = parseRepo({ executionHostId: 'cloud:zone-a', connectionId: null })
     expect(repo?.executionHostId).toBe('cloud:zone-a')
     expect(repo?.connectionId).toBeNull()
   })
@@ -97,9 +76,8 @@ describe('host screen reply schemas', () => {
     ])
   })
 
+  // The label write precedes the platform write, so a throw here would lose the platform too.
   it('answers the empty target list for a reply that is no object at all', () => {
-    // Why: the label write runs before the platform write in the same sequence, so a throw here
-    // would take the platform down with it. readSshTargets answered [] for every one of these.
     for (const payload of [null, undefined, 'nope', 42, []]) {
       expect(hostSshTargetSummariesSchema.parse(payload)).toEqual([])
     }
@@ -107,10 +85,15 @@ describe('host screen reply schemas', () => {
 
   it('reads only a platform Node could have reported', () => {
     expect(hostPlatformSchema.parse({ platform: 'win32' })).toBe('win32')
-    expect(hostPlatformSchema.parse({ platform: 'plan9' })).toBeNull()
-    expect(hostPlatformSchema.parse({ platform: '' })).toBeNull()
-    expect(hostPlatformSchema.parse({})).toBeNull()
-    for (const payload of [null, undefined, 'nope', 42]) {
+    for (const payload of [
+      { platform: 'plan9' },
+      { platform: '' },
+      {},
+      null,
+      undefined,
+      'nope',
+      42
+    ]) {
       expect(hostPlatformSchema.parse(payload)).toBeNull()
     }
   })
@@ -195,8 +178,7 @@ describe('host screen reply schemas', () => {
 })
 
 describe('the closed arm sets are the desktop unions', () => {
-  // The arm lists are pinned to the desktop unions in the schema modules, where tsc looks; these
-  // loops prove every pinned arm survives the parse, not just the ones the tests above pick.
+  // tsc pins the arm lists to the desktop unions; these loops prove each arm survives the parse.
   it('keeps every platform Node can report', () => {
     for (const platform of NODE_PLATFORM_NAMES) {
       expect(hostPlatformSchema.parse({ platform })).toBe(platform)

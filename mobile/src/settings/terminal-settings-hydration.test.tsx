@@ -1,8 +1,10 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import TerminalSettingsScreen from '../../app/terminal-settings'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { PickerModal } from '../components/PickerModal'
 
 const storage = vi.hoisted(
@@ -35,12 +37,6 @@ vi.mock('react-native-reanimated', () => ({
   useAnimatedScrollHandler: () => () => {}
 }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ back() {} }) }))
-vi.mock('lucide-react-native', () => ({
-  ChevronLeft: 'Icon',
-  ChevronRight: 'Icon',
-  Smartphone: 'Icon',
-  Type: 'Icon'
-}))
 vi.mock('../components/PickerModal', () => ({ PickerModal: () => null }))
 vi.mock('../components/TerminalShortcutSettings', () => ({ TerminalShortcutSettings: () => null }))
 vi.mock('../transport/host-store', () => ({ loadHosts: async () => [] }))
@@ -51,27 +47,25 @@ vi.mock('../terminal/terminal-settings-scroll-lock', () => ({
   setTerminalSettingsScrollEnabled() {}
 }))
 
-let renderer: ReactTestRenderer
 afterEach(() => {
-  act(() => renderer?.unmount())
   storage.firstTextRead = undefined
   storage.values.clear()
   vi.clearAllMocks()
 })
 
+async function mountSettings() {
+  const renderer = await mountTreeAsync(createElement(TerminalSettingsScreen))
+  return () =>
+    renderer.root
+      .findAllByType(PickerModal)
+      .find((node) => node.props.title === 'Terminal text size')!
+}
+
 describe('terminal settings text-size hydration', () => {
   it('keeps a saved user selection when the older storage read finishes', async () => {
-    let resolveInitialRead: (value: string) => void = () => {}
-    storage.firstTextRead = new Promise((resolve) => {
-      resolveInitialRead = resolve
-    })
-    await act(async () => {
-      renderer = create(createElement(TerminalSettingsScreen))
-    })
-    const picker = () =>
-      renderer.root
-        .findAllByType(PickerModal)
-        .find((node) => node.props.title === 'Terminal text size')!
+    const initialRead = deferredPromise<string>()
+    storage.firstTextRead = initialRead.promise
+    const picker = await mountSettings()
     expect(picker().props.selected).toBe('13')
 
     await act(async () => {
@@ -82,19 +76,14 @@ describe('terminal settings text-size hydration', () => {
     expect(storage.values.get('quirky:terminalTextScale')).toBe(String(20 / 13))
 
     await act(async () => {
-      resolveInitialRead('0.75')
+      initialRead.resolve('0.75')
     })
     expect(picker().props.selected).toBe('20')
   })
 
   it('still hydrates the saved size when the user has not edited it', async () => {
     storage.values.set('quirky:terminalTextScale', '0.75')
-    await act(async () => {
-      renderer = create(createElement(TerminalSettingsScreen))
-    })
-    const picker = renderer.root
-      .findAllByType(PickerModal)
-      .find((node) => node.props.title === 'Terminal text size')
-    expect(picker?.props.selected).toBe('10')
+    const picker = await mountSettings()
+    expect(picker().props.selected).toBe('10')
   })
 })

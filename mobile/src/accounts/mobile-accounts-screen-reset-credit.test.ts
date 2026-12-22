@@ -1,7 +1,9 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmModal } from '../components/ConfirmModal'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import { MobileAccountsScreen } from './MobileAccountsScreen'
 
 const dependencies = vi.hoisted(() => ({
@@ -41,10 +43,8 @@ vi.mock('../transport/host-client-hooks', () => {
     sendRequest: async (method: string, params?: unknown, options?: unknown) => {
       if (method === 'status.get') {
         return {
-          id: 'status',
           ok: true,
-          result: { capabilities: dependencies.statusCapabilities() },
-          _meta: { runtimeId: 'runtime-1' }
+          result: { capabilities: dependencies.statusCapabilities() }
         }
       }
       if (method === 'accounts.consumeCodexResetCredit') {
@@ -58,7 +58,7 @@ vi.mock('../transport/host-client-hooks', () => {
         return dependencies.selectRequest(method, params)
       }
       if (method === 'accounts.list') {
-        return { id: 'list', ok: true, result: AVAILABLE_SNAPSHOT }
+        return { ok: true, result: AVAILABLE_SNAPSHOT }
       }
       throw new Error(`Unexpected request: ${method}`)
     },
@@ -129,17 +129,7 @@ const RESET_SNAPSHOT = {
   }
 } as const
 
-async function renderAccountsRoute(): Promise<ReactTestRenderer> {
-  let renderer: ReactTestRenderer | null = null
-  await act(async () => {
-    renderer = create(createElement(MobileAccountsScreen))
-    await Promise.resolve()
-  })
-  if (!renderer) {
-    throw new Error('Accounts route did not render')
-  }
-  return renderer
-}
+const renderAccountsRoute = () => mountTreeAsync(createElement(MobileAccountsScreen))
 
 /** Host components are strings under the mock above, so they are found by what they carry. */
 function pressables(renderer: ReactTestRenderer, label: string) {
@@ -195,11 +185,7 @@ async function confirmReset(renderer: ReactTestRenderer): Promise<void> {
   const button = await findResetButton(renderer)
   await act(async () => button.props.onPress())
   const confirm = getLatestConfirmAction(renderer)
-  await act(async () => {
-    confirm()
-    await Promise.resolve()
-    await Promise.resolve()
-  })
+  await runConfirm(confirm)
 }
 
 function expectNotice(renderer: ReactTestRenderer, title: string, message: string): void {
@@ -212,6 +198,27 @@ function dismissNotice(renderer: ReactTestRenderer): void {
 
 const KEY = '11111111-1111-4111-8111-111111111111'
 const SECOND_KEY = '22222222-2222-4222-8222-222222222222'
+
+type ResetParams = { expectedScope: unknown }
+
+/** The host echoing the confirmed scope back with its verdict. */
+function answerReset(result: Record<string, unknown>) {
+  return (params: ResetParams) => rpcOk({ scope: params.expectedScope, ...result })
+}
+
+function pushSnapshot(snapshot: unknown): void {
+  act(() => {
+    dependencies.subscriptionListeners[0]?.({ type: 'snapshot', snapshot })
+  })
+}
+
+async function runConfirm(confirm: () => void): Promise<void> {
+  await act(async () => {
+    confirm()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
 
 describe('accounts route Codex reset credit', () => {
   beforeEach(() => {
@@ -228,21 +235,10 @@ describe('accounts route Codex reset credit', () => {
     dependencies.uuid.mockReset().mockReturnValue(KEY)
     dependencies.back.mockReset()
     dependencies.statusCapabilities.mockReset().mockReturnValue(['accounts.codex-reset-credit.v1'])
-    dependencies.resetRequest.mockReset().mockImplementation((params) => ({
-      id: 'reset',
-      ok: true,
-      result: {
-        outcome: 'reset',
-        scope: (params as { expectedScope: unknown }).expectedScope,
-        snapshot: RESET_SNAPSHOT
-      },
-      _meta: { runtimeId: 'runtime-1' }
-    }))
-    dependencies.selectRequest.mockReset().mockResolvedValue({
-      id: 'select',
-      ok: true,
-      result: AVAILABLE_SNAPSHOT.codex
-    })
+    dependencies.resetRequest
+      .mockReset()
+      .mockImplementation(answerReset({ outcome: 'reset', snapshot: RESET_SNAPSHOT }))
+    dependencies.selectRequest.mockReset().mockResolvedValue(rpcOk(AVAILABLE_SNAPSHOT.codex))
     dependencies.subscriptionListeners.length = 0
   })
 
@@ -259,22 +255,13 @@ describe('accounts route Codex reset credit', () => {
 
     expect(resetButtons(renderer)).toHaveLength(0)
     expect(dependencies.resetRequest).not.toHaveBeenCalled()
-    act(() => renderer.unmount())
   })
 
+  // No journal on the phone: a new key, the same offer, and the host's ledger answers it.
   it('retries a lost reply under a new key and shows the outcome the host recorded', async () => {
     dependencies.resetRequest
       .mockRejectedValueOnce(new Error('Connection lost'))
-      .mockImplementationOnce((params) => ({
-        id: 'reset-2',
-        ok: true,
-        result: {
-          outcome: 'alreadyRedeemed',
-          scope: (params as { expectedScope: unknown }).expectedScope,
-          snapshot: RESET_SNAPSHOT
-        },
-        _meta: { runtimeId: 'runtime-1' }
-      }))
+      .mockImplementationOnce(answerReset({ outcome: 'alreadyRedeemed', snapshot: RESET_SNAPSHOT }))
 
     const firstRenderer = await renderAccountsRoute()
     await confirmReset(firstRenderer)
@@ -285,8 +272,6 @@ describe('accounts route Codex reset credit', () => {
     const secondRenderer = await renderAccountsRoute()
     await confirmReset(secondRenderer)
 
-    // No journal on the phone, as on the desktop: a new key, the same offer, and the host's ledger
-    // answers it with the attempt it recorded.
     expect(dependencies.resetRequest).toHaveBeenCalledTimes(2)
     const [firstParams, firstOptions] = dependencies.resetRequest.mock.calls[0]!
     const [secondParams, secondOptions] = dependencies.resetRequest.mock.calls[1]!
@@ -296,7 +281,6 @@ describe('accounts route Codex reset credit', () => {
     expect(firstOptions).toEqual({ timeoutMs: 90_000 })
     expect(secondOptions).toEqual({ timeoutMs: 90_000 })
     expectNotice(secondRenderer, 'Reset already applied', 'Codex usage has been refreshed.')
-    act(() => secondRenderer.unmount())
   })
 
   it('shows the resumed outcome when the offer moved after a lost reply', async () => {
@@ -308,24 +292,18 @@ describe('accounts route Codex reset credit', () => {
     const [firstParams] = dependencies.resetRequest.mock.calls[0]!
 
     // The host refreshes usage after an unknown outcome, which moves the offer the phone sees.
-    const refreshed = {
+    pushSnapshot({
       ...AVAILABLE_SNAPSHOT,
       rateLimits: {
         ...AVAILABLE_SNAPSHOT.rateLimits,
         codex: { ...AVAILABLE_SNAPSHOT.rateLimits.codex, updatedAt: 101 }
       }
-    }
-    act(() => {
-      dependencies.subscriptionListeners[0]?.({ type: 'snapshot', snapshot: refreshed })
     })
-    // The host resumes the account's unresolved attempt and answers with that attempt's scope.
+    // The host resumes the unresolved attempt and answers with that attempt's scope.
     dependencies.uuid.mockReturnValue(SECOND_KEY)
-    dependencies.resetRequest.mockImplementationOnce(() => ({
-      id: 'reset-2',
-      ok: true,
-      result: { outcome: 'reset', scope: firstParams.expectedScope, snapshot: RESET_SNAPSHOT },
-      _meta: { runtimeId: 'runtime-1' }
-    }))
+    dependencies.resetRequest.mockImplementationOnce(() =>
+      rpcOk({ outcome: 'reset', scope: firstParams.expectedScope, snapshot: RESET_SNAPSHOT })
+    )
     await confirmReset(renderer)
 
     const [secondParams] = dependencies.resetRequest.mock.calls[1]!
@@ -334,7 +312,6 @@ describe('accounts route Codex reset credit', () => {
       firstParams.expectedScope.offerRevision
     )
     expectNotice(renderer, 'Rate limits reset', 'Codex usage has been refreshed.')
-    act(() => renderer.unmount())
   })
 
   it('keeps the exact confirmed scope when a subscription changes before confirmation', async () => {
@@ -351,26 +328,16 @@ describe('accounts route Codex reset credit', () => {
         activeAccountIdsByRuntime: { host: null, wsl: {} }
       }
     }
-    dependencies.resetRequest.mockImplementation((params) => ({
-      id: 'reset',
-      ok: true,
-      result: {
+    dependencies.resetRequest.mockImplementation(
+      answerReset({
         status: 'rejectedBeforeProvider',
         retryDisposition: 'discardAttempt',
         reason: 'accountChanged',
-        scope: (params as { expectedScope: unknown }).expectedScope,
         snapshot: changedSnapshot
-      },
-      _meta: { runtimeId: 'runtime-1' }
-    }))
-    act(() => {
-      dependencies.subscriptionListeners[0]?.({ type: 'snapshot', snapshot: changedSnapshot })
-    })
-    await act(async () => {
-      action()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+      })
+    )
+    pushSnapshot(changedSnapshot)
+    await runConfirm(action)
 
     expect(dependencies.resetRequest).toHaveBeenCalledOnce()
     expect(dependencies.resetRequest.mock.calls[0]?.[0]).toMatchObject({
@@ -381,12 +348,11 @@ describe('accounts route Codex reset credit', () => {
       'Reset details changed',
       'The account or reset offer changed before the host contacted Codex. Review the updated details, then confirm again.'
     )
-    act(() => renderer.unmount())
   })
 
   it('passes the active WSL target when clearing the Codex selection', async () => {
     const renderer = await renderAccountsRoute()
-    const wslSnapshot = {
+    pushSnapshot({
       ...AVAILABLE_SNAPSHOT,
       codex: {
         accounts: [
@@ -403,14 +369,9 @@ describe('accounts route Codex reset credit', () => {
         ...AVAILABLE_SNAPSHOT.rateLimits,
         codexTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' }
       }
-    } as const
-
-    act(() => {
-      dependencies.subscriptionListeners[0]?.({ type: 'snapshot', snapshot: wslSnapshot })
     })
     const codexSystemDefault = systemDefaultButtons(renderer).at(-1)
     expect(codexSystemDefault).toBeDefined()
-
     await act(async () => {
       await codexSystemDefault?.props.onPress()
     })
@@ -419,7 +380,6 @@ describe('accounts route Codex reset credit', () => {
       accountId: null,
       target: { runtime: 'wsl', wslDistro: 'Ubuntu' }
     })
-    act(() => renderer.unmount())
   })
 
   it('recovers from key generation failure without leaving the action busy', async () => {
@@ -438,8 +398,8 @@ describe('accounts route Codex reset credit', () => {
 
     await confirmReset(renderer)
     expect(dependencies.resetRequest).toHaveBeenCalledOnce()
-    act(() => renderer.unmount())
   })
+
   it('sends nothing when the confirmation is cancelled', async () => {
     const renderer = await renderAccountsRoute()
     const button = await findResetButton(renderer)
@@ -448,15 +408,10 @@ describe('accounts route Codex reset credit', () => {
 
     expect(openDialog(renderer)).toBeNull()
     expect(dependencies.resetRequest).not.toHaveBeenCalled()
-    act(() => renderer.unmount())
   })
 
   it('puts a failed switch on screen, where Alert would be a no-op on the page', async () => {
-    dependencies.selectRequest.mockResolvedValue({
-      id: 'select',
-      ok: false,
-      error: { code: 'internal', message: 'Desktop refused the switch' }
-    })
+    dependencies.selectRequest.mockResolvedValue(rpcFail('Desktop refused the switch', 'internal'))
     const renderer = await renderAccountsRoute()
     await act(async () => {
       await systemDefaultButtons(renderer)[0]?.props.onPress()
@@ -465,7 +420,6 @@ describe('accounts route Codex reset credit', () => {
     expectNotice(renderer, 'Could not switch account', 'Desktop refused the switch')
     dismissNotice(renderer)
     expect(openDialog(renderer)).toBeNull()
-    act(() => renderer.unmount())
   })
 
   it('leaves through the route handoff, which pops the shell from inside the page', async () => {
@@ -475,6 +429,5 @@ describe('accounts route Codex reset credit', () => {
     act(() => back[0]?.props.onPress())
 
     expect(dependencies.back).toHaveBeenCalledOnce()
-    act(() => renderer.unmount())
   })
 })

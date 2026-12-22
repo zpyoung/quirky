@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcFailure, RpcResponse, RpcSuccess } from '../transport/types'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import { isDictationSetupRequiredError, isSpeechlessServerError } from './mobile-dictation-errors'
 import {
   dictationModelRowAction,
@@ -13,28 +13,17 @@ import {
   type MobileSpeechModel
 } from './mobile-dictation-setup'
 
-function ok(result: unknown): RpcSuccess {
-  return { id: 'r', ok: true, result, _meta: { runtimeId: 'rt' } }
-}
-function fail(message: string): RpcFailure {
-  return { id: 'r', ok: false, error: { code: 'x', message }, _meta: { runtimeId: 'rt' } }
-}
+const fail = (message: string) => rpcFail(message, 'x')
 function malformedFailure(error: { code?: string; message?: string }): RpcResponse {
   return { id: 'r', ok: false, error, _meta: { runtimeId: 'rt' } } as unknown as RpcResponse
 }
 
-function clientWith(responses: RpcResponse[]): Pick<RpcClient, 'sendRequest'> & {
-  calls: Array<{ method: string; params: unknown }>
-} {
-  const calls: Array<{ method: string; params: unknown }> = []
-  return {
-    calls,
-    sendRequest: vi.fn(async (method: string, params?: unknown) => {
-      calls.push({ method, params })
-      return responses.shift() ?? fail('unexpected')
-    })
-  }
-}
+const setupWith = (enabled: boolean, selectedModelId = '', dictationMode = 'toggle') => ({
+  enabled,
+  selectedModelId,
+  dictationMode,
+  models: []
+})
 
 function model(overrides: Partial<MobileSpeechModel> = {}): MobileSpeechModel {
   return {
@@ -63,29 +52,41 @@ describe('isDictationSetupRequiredError', () => {
 })
 
 describe('rpc wrappers', () => {
-  it('fetches setup', async () => {
-    const setup = {
-      enabled: false,
-      selectedModelId: '',
-      dictationMode: 'toggle',
-      models: []
-    }
-    const client = clientWith([ok(setup)])
-    await expect(fetchDictationSetup(client)).resolves.toEqual(setup)
-    expect(client.calls[0]).toEqual({ method: 'speech.models.list', params: { locale: 'en-US' } })
+  it.each([
+    [
+      'fetches setup',
+      setupWith(false),
+      fetchDictationSetup,
+      'speech.models.list',
+      { locale: 'en-US' }
+    ],
+    [
+      'deletes a model and returns refreshed setup',
+      setupWith(true),
+      (client: Parameters<typeof deleteDictationModel>[0]) => deleteDictationModel(client, 'm1'),
+      'speech.models.delete',
+      { modelId: 'm1', locale: 'en-US' }
+    ],
+    [
+      'sets config',
+      setupWith(true, 'm1', 'hold'),
+      (client: Parameters<typeof setDictationConfig>[0]) =>
+        setDictationConfig(client, { enabled: true, modelId: 'm1' }),
+      'speech.dictation.setup',
+      { enabled: true, modelId: 'm1', locale: 'en-US' }
+    ]
+  ])('%s', async (_name, setup, call, method, params) => {
+    const client = rpcTestClient([rpcOk(setup)])
+    await expect(call(client)).resolves.toEqual(setup)
+    expect(client.sendRequest.mock.calls[0]).toEqual([method, params])
   })
 
   it('retries the idempotent setup read once after logical-client cutover', async () => {
-    const setup = {
-      enabled: false,
-      selectedModelId: '',
-      dictationMode: 'toggle',
-      models: []
-    }
+    const setup = setupWith(false)
     const sendRequest = vi
       .fn()
       .mockRejectedValueOnce(new LogicalClientCutoverError())
-      .mockResolvedValueOnce(ok(setup))
+      .mockResolvedValueOnce(rpcOk(setup))
 
     await expect(fetchDictationSetup({ sendRequest })).resolves.toEqual(setup)
     expect(sendRequest).toHaveBeenCalledTimes(2)
@@ -101,90 +102,42 @@ describe('rpc wrappers', () => {
   })
 
   it('starts a download', async () => {
-    const client = clientWith([ok({ started: true })])
+    const client = rpcTestClient([rpcOk({ started: true })])
     await downloadDictationModel(client, 'm1')
-    expect(client.calls[0]).toEqual({ method: 'speech.models.download', params: { modelId: 'm1' } })
+    expect(client.sendRequest.mock.calls[0]).toEqual(['speech.models.download', { modelId: 'm1' }])
   })
 
-  it('deletes a model and returns refreshed setup', async () => {
-    const setup = {
-      enabled: true,
-      selectedModelId: '',
-      dictationMode: 'toggle',
-      models: []
-    }
-    const client = clientWith([ok(setup)])
-    await expect(deleteDictationModel(client, 'm1')).resolves.toEqual(setup)
-    expect(client.calls[0]).toEqual({
-      method: 'speech.models.delete',
-      params: { modelId: 'm1', locale: 'en-US' }
-    })
-  })
+  const UPDATE_DESKTOP = 'Update the paired desktop Quirky app to use mobile voice settings.'
 
-  it('sets config', async () => {
-    const setup = {
-      enabled: true,
-      selectedModelId: 'm1',
-      dictationMode: 'hold',
-      models: []
-    }
-    const client = clientWith([ok(setup)])
-    await expect(setDictationConfig(client, { enabled: true, modelId: 'm1' })).resolves.toEqual(
-      setup
-    )
-    expect(client.calls[0]).toEqual({
-      method: 'speech.dictation.setup',
-      params: { enabled: true, modelId: 'm1', locale: 'en-US' }
-    })
-  })
-
-  it('surfaces RPC failures as errors', async () => {
-    const client = clientWith([fail('disconnected')])
-    await expect(fetchDictationSetup(client)).rejects.toThrow('disconnected')
-  })
-
-  it('maps legacy desktop denials to update guidance', async () => {
-    const client = clientWith([
-      {
-        id: 'r',
-        ok: false,
-        error: {
-          code: 'forbidden',
-          message: "Method 'speech.models.list' is not available to mobile clients"
-        },
-        _meta: { runtimeId: 'rt' }
-      }
-    ])
-
-    await expect(fetchDictationSetup(client)).rejects.toThrow(
-      'Update the paired desktop Quirky app to use mobile voice settings.'
-    )
-  })
-
-  it('maps legacy desktop method-not-found failures to update guidance', async () => {
-    const client = clientWith([
-      malformedFailure({
-        code: 'method_not_found',
-        message: 'Unknown method: speech.models.list'
-      })
-    ])
-
-    await expect(fetchDictationSetup(client)).rejects.toThrow(
-      'Update the paired desktop Quirky app to use mobile voice settings.'
-    )
-  })
-
-  it('maps a headless server with no speech to update guidance (#31174)', async () => {
-    const client = clientWith([
-      malformedFailure({
-        code: 'runtime_error',
-        message: 'speech_unavailable: this host has no speech services'
-      })
-    ])
-
-    await expect(fetchDictationSetup(client)).rejects.toThrow(
+  it.each([
+    ['surfaces RPC failures as errors', fail('disconnected'), 'disconnected'],
+    [
+      'maps legacy desktop denials to update guidance',
+      rpcFail("Method 'speech.models.list' is not available to mobile clients", 'forbidden'),
+      UPDATE_DESKTOP
+    ],
+    [
+      'maps legacy desktop method-not-found failures to update guidance',
+      rpcFail('Unknown method: speech.models.list', 'method_not_found'),
+      UPDATE_DESKTOP
+    ],
+    [
+      'maps a headless server with no speech to update guidance',
+      rpcFail('speech_unavailable: this host has no speech services', 'runtime_error'),
       'Update Quirky on this server to use voice dictation.'
-    )
+    ],
+    [
+      'keeps unrelated speech model failures specific',
+      rpcFail('speech.models.list failed unexpectedly', 'internal_error'),
+      'speech.models.list failed unexpectedly'
+    ],
+    [
+      'falls back when runtime failures omit a message',
+      malformedFailure({ code: 'internal_error' }),
+      'Failed to load dictation models'
+    ]
+  ])('%s', async (_name, response, message) => {
+    await expect(fetchDictationSetup(rpcTestClient([response]))).rejects.toThrow(message)
   })
 
   it('recognizes an old server refusing a dictation start', () => {
@@ -193,29 +146,10 @@ describe('rpc wrappers', () => {
     )
     expect(isSpeechlessServerError('voice_dictation_disabled')).toBe(false)
   })
-
-  it('keeps unrelated speech model failures specific', async () => {
-    const client = clientWith([
-      malformedFailure({
-        code: 'internal_error',
-        message: 'speech.models.list failed unexpectedly'
-      })
-    ])
-
-    await expect(fetchDictationSetup(client)).rejects.toThrow(
-      'speech.models.list failed unexpectedly'
-    )
-  })
-
-  it('falls back when runtime failures omit a message', async () => {
-    const client = clientWith([malformedFailure({ code: 'internal_error' })])
-
-    await expect(fetchDictationSetup(client)).rejects.toThrow('Failed to load dictation models')
-  })
 })
 
 describe('dictationModelRowAction', () => {
-  // #31174: a cloud-only host (Windows or a managed SSH server) lists only OpenAI rows.
+  // a cloud-only host lists only OpenAI rows
   it('lets a ready cloud model be picked like a downloaded one', () => {
     const cloud = model({
       id: 'openai-gpt-4o-mini-transcribe',

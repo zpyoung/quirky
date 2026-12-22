@@ -1,7 +1,9 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import EditHostScreen from '../app/h/[hostId]/edit'
+import { deferredPromise } from './test-support/deferred-promise'
+import { mountTreeAsync } from './test-support/mounted-react'
 
 const dependencies = vi.hoisted(() => ({
   back: vi.fn(),
@@ -41,17 +43,7 @@ const HOST_FIXTURE = {
   lastConnected: 1
 }
 
-async function renderEditHostRoute(): Promise<ReactTestRenderer> {
-  let renderer: ReactTestRenderer | null = null
-  await act(async () => {
-    renderer = create(createElement(EditHostScreen))
-    await Promise.resolve()
-  })
-  if (!renderer) {
-    throw new Error('Edit host route did not render')
-  }
-  return renderer
-}
+const renderEditHostRoute = () => mountTreeAsync(createElement(EditHostScreen))
 
 function setFieldValue(
   renderer: ReactTestRenderer,
@@ -101,20 +93,16 @@ function findText(renderer: ReactTestRenderer, match: string): boolean {
   })
 }
 
+beforeEach(() => {
+  dependencies.hostId = 'host-1'
+  dependencies.back.mockReset()
+  dependencies.refreshHostClient.mockReset()
+  dependencies.loadHosts.mockReset().mockResolvedValue([HOST_FIXTURE])
+  dependencies.primeHosts.mockReset()
+  dependencies.updateHostNameAndEndpoint.mockReset().mockResolvedValue(undefined)
+})
+
 describe('edit host handleSave', () => {
-  beforeEach(() => {
-    dependencies.hostId = 'host-1'
-    dependencies.back.mockReset()
-    dependencies.refreshHostClient.mockReset()
-    dependencies.loadHosts.mockReset().mockResolvedValue([HOST_FIXTURE])
-    dependencies.primeHosts.mockReset()
-    dependencies.updateHostNameAndEndpoint.mockReset().mockResolvedValue(undefined)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('rename-only save updates only the name and does not reconnect', async () => {
     const storedEndpoint = 'wss://Desk.Example.com/%6Fruntime?route=%72ed'
     dependencies.loadHosts.mockResolvedValueOnce([{ ...HOST_FIXTURE, endpoint: storedEndpoint }])
@@ -130,39 +118,27 @@ describe('edit host handleSave', () => {
     })
     expect(dependencies.refreshHostClient).not.toHaveBeenCalled()
     expect(dependencies.back).toHaveBeenCalledTimes(1)
-
-    act(() => renderer.unmount())
   })
 
-  it('endpoint-only save updates only the endpoint and reconnects', async () => {
+  it.each([
+    ['endpoint-only save updates only the endpoint', null, { endpoint: 'ws://192.168.1.20:6768' }],
+    [
+      'saves name and endpoint together in one call',
+      'Home Desk',
+      { personalName: 'Home Desk', endpoint: 'ws://192.168.1.20:6768' }
+    ]
+  ])('%s, then reconnects', async (_name, name, update) => {
     const renderer = await renderEditHostRoute()
-    setFieldValue(renderer, 'Address', '192.168.1.20:6768')
-    await pressSave(renderer)
-
-    expect(dependencies.updateHostNameAndEndpoint).toHaveBeenCalledWith('host-1', {
-      endpoint: 'ws://192.168.1.20:6768'
-    })
-    expect(dependencies.refreshHostClient).toHaveBeenCalledWith('host-1')
-    expect(dependencies.back).toHaveBeenCalledTimes(1)
-
-    act(() => renderer.unmount())
-  })
-
-  it('saves name and endpoint together in one call, then reconnects', async () => {
-    const renderer = await renderEditHostRoute()
-    setFieldValue(renderer, 'Name', 'Home Desk')
+    if (name) {
+      setFieldValue(renderer, 'Name', name)
+    }
     setFieldValue(renderer, 'Address', '192.168.1.20:6768')
     await pressSave(renderer)
 
     expect(dependencies.updateHostNameAndEndpoint).toHaveBeenCalledTimes(1)
-    expect(dependencies.updateHostNameAndEndpoint).toHaveBeenCalledWith('host-1', {
-      personalName: 'Home Desk',
-      endpoint: 'ws://192.168.1.20:6768'
-    })
+    expect(dependencies.updateHostNameAndEndpoint).toHaveBeenCalledWith('host-1', update)
     expect(dependencies.refreshHostClient).toHaveBeenCalledWith('host-1')
     expect(dependencies.back).toHaveBeenCalledTimes(1)
-
-    act(() => renderer.unmount())
   })
 
   it('navigates back without saving or reconnecting when nothing changed', async () => {
@@ -172,8 +148,6 @@ describe('edit host handleSave', () => {
     expect(dependencies.updateHostNameAndEndpoint).not.toHaveBeenCalled()
     expect(dependencies.refreshHostClient).not.toHaveBeenCalled()
     expect(dependencies.back).toHaveBeenCalledTimes(1)
-
-    act(() => renderer.unmount())
   })
 
   it('shows the error and does not navigate back or reconnect when the save rejects', async () => {
@@ -185,8 +159,6 @@ describe('edit host handleSave', () => {
     expect(findText(renderer, 'Host not found')).toBe(true)
     expect(dependencies.refreshHostClient).not.toHaveBeenCalled()
     expect(dependencies.back).not.toHaveBeenCalled()
-
-    act(() => renderer.unmount())
   })
 
   it('still navigates back when the post-save re-prime fails', async () => {
@@ -199,18 +171,11 @@ describe('edit host handleSave', () => {
 
     expect(dependencies.primeHosts).not.toHaveBeenCalled()
     expect(dependencies.back).toHaveBeenCalledTimes(1)
-
-    act(() => renderer.unmount())
   })
 
   it('ignores a second Save trigger while a save is already in flight', async () => {
-    let resolveSave: () => void = () => {}
-    dependencies.updateHostNameAndEndpoint.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveSave = resolve
-        })
-    )
+    const save = deferredPromise<void>()
+    dependencies.updateHostNameAndEndpoint.mockReturnValueOnce(save.promise)
     const renderer = await renderEditHostRoute()
     setFieldValue(renderer, 'Name', 'Home Desk')
     const button = findSaveButton(renderer)
@@ -220,60 +185,49 @@ describe('edit host handleSave', () => {
       button.props.onPress()
       await Promise.resolve()
     })
-
     expect(dependencies.updateHostNameAndEndpoint).toHaveBeenCalledTimes(1)
 
     await act(async () => {
-      resolveSave()
+      save.resolve()
       await Promise.resolve()
       await Promise.resolve()
     })
+  })
+})
 
-    act(() => renderer.unmount())
+describe('edit host route accessibility', () => {
+  it('exposes stable accessible names for both editable fields', async () => {
+    const renderer = await renderEditHostRoute()
+
+    const inputs = renderer.root.findAllByType('TextInput')
+    expect(inputs.map((input) => input.props.accessibilityLabel)).toEqual(['Name', 'Address'])
   })
 })
 
 describe('edit host load() error states', () => {
-  beforeEach(() => {
-    dependencies.hostId = 'host-1'
-    dependencies.back.mockReset()
-    dependencies.refreshHostClient.mockReset()
-    dependencies.loadHosts.mockReset().mockResolvedValue([HOST_FIXTURE])
-    dependencies.primeHosts.mockReset()
-    dependencies.updateHostNameAndEndpoint.mockReset().mockResolvedValue(undefined)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it('shows "Missing host." when hostId is absent', async () => {
-    dependencies.hostId = undefined
+  it.each([
+    [
+      '"Missing host." when hostId is absent',
+      () => {
+        dependencies.hostId = undefined
+      },
+      'Missing host.'
+    ],
+    [
+      'a not-saved message when the host is not in the loaded list',
+      () => dependencies.loadHosts.mockReset().mockResolvedValue([]),
+      'This host was removed from this phone.'
+    ],
+    [
+      'the error message when loadHosts rejects',
+      () => dependencies.loadHosts.mockReset().mockRejectedValue(new Error('storage unreadable')),
+      'storage unreadable'
+    ]
+  ])('shows %s', async (_name, arrange, message) => {
+    arrange()
     const renderer = await renderEditHostRoute()
 
-    expect(findText(renderer, 'Missing host.')).toBe(true)
+    expect(findText(renderer, message)).toBe(true)
     expect(renderer.root.findAllByType('TextInput')).toHaveLength(0)
-
-    act(() => renderer.unmount())
-  })
-
-  it('shows a not-saved message when the host is not in the loaded list', async () => {
-    dependencies.loadHosts.mockReset().mockResolvedValue([])
-    const renderer = await renderEditHostRoute()
-
-    expect(findText(renderer, 'This host was removed from this phone.')).toBe(true)
-    expect(renderer.root.findAllByType('TextInput')).toHaveLength(0)
-
-    act(() => renderer.unmount())
-  })
-
-  it('surfaces the error message when loadHosts rejects', async () => {
-    dependencies.loadHosts.mockReset().mockRejectedValue(new Error('storage unreadable'))
-    const renderer = await renderEditHostRoute()
-
-    expect(findText(renderer, 'storage unreadable')).toBe(true)
-    expect(renderer.root.findAllByType('TextInput')).toHaveLength(0)
-
-    act(() => renderer.unmount())
   })
 })

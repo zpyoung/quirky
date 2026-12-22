@@ -13,10 +13,8 @@ import {
   WORST_CASE_JPEG_BYTES_PER_PIXEL
 } from './browser-screencast-request.web'
 
-/** A phone's measured browser area, in CSS pixels. */
 const PHONE = { width: 390, height: 712 }
 
-/** What the shell would have to post for a frame of this area at the worst case JPEG has. */
 function frameMessageBytes(areaPixels: number): number {
   const imageBytes = Math.ceil(areaPixels * WORST_CASE_JPEG_BYTES_PER_PIXEL)
   return base64Characters(imageBytes) + binaryEventEnvelopeBytes()
@@ -34,8 +32,7 @@ function mobileFrameArea(
 }
 
 describe('the mobile-view area budget', () => {
-  // The control, and the reason the budget exists: what the native request asks for on this same
-  // phone does not fit in one bridge message, and the shell would answer it with a dropped frame.
+  // The reason the budget exists: the native request does not fit on this same phone.
   it('is needed: the native request overflows the frame cap on a phone', () => {
     const native = buildMobileBrowserScreencastRequest(PHONE, 2, 'mobile')
 
@@ -53,8 +50,6 @@ describe('the mobile-view area budget', () => {
     )
   })
 
-  // Derived from the same constants the module derives from, not written down: a budget the test
-  // restates is a budget that agrees with itself and with nothing else.
   it('asks for the scale the cap and the worst case together allow', () => {
     const expected = Math.sqrt(mobileBrowserFrameAreaBudget() / (PHONE.width * PHONE.height))
 
@@ -77,8 +72,6 @@ describe('the mobile-view area budget', () => {
   })
 
   it('stops at one device pixel per CSS pixel on a viewport no scale would fit', () => {
-    // Past this the page would be asking for a blurrier frame than its own layout; a frame that
-    // still does not fit is C6 ruling 1's to drop.
     expect(budgetedMobileViewDeviceScaleFactor({ width: 2000, height: 1400 })).toBe(1)
   })
 
@@ -97,28 +90,18 @@ describe('the budget derivation', () => {
     )
 
     expect(mobileBrowserFrameAreaBudget()).toBe(expectedArea)
-    // The ratio alone can claim two bytes base64 does not have, which at this margin is a frame
-    // the shell drops rather than sends.
     expect(Math.floor(available / 4) * 3).toBeLessThanOrEqual(
       Math.floor(available * BASE64_BYTES_PER_CHARACTER)
     )
   })
 
-  /**
-   * Why the budget counts whole base64 groups rather than three quarters of the room.
-   *
-   * The two agree at today's envelope size, because the room it leaves happens to divide by four.
-   * They do not agree in general, and the budget now spends the cap exactly, so the first envelope
-   * change that lands on another remainder would hand the shell a frame two characters over.
-   */
+  // The budget spends the cap exactly, so it must count whole base64 groups, not a 3/4 ratio.
   it('counts base64 padding, which the ratio does not for every image size', () => {
     expect(base64Characters(3001)).toBe(4004)
     expect(Math.ceil(3001 / BASE64_BYTES_PER_CHARACTER)).toBe(4002)
-    // Same statement from the budget's side: room for 4002 characters is not room for 3001 bytes.
     expect(Math.floor(4002 / 4) * 3).toBeLessThan(Math.floor(4002 * BASE64_BYTES_PER_CHARACTER))
   })
 
-  // The budget spends the cap exactly, so anything the expansion under-counts is a dropped frame.
   it('leaves a frame of exactly the budgeted area inside the cap, padding included', () => {
     expect(frameMessageBytes(mobileBrowserFrameAreaBudget())).toBeLessThanOrEqual(
       BRIDGE_MAX_MESSAGE_BYTES
@@ -128,20 +111,14 @@ describe('the budget derivation', () => {
   it('measures the envelope rather than naming a number, and leaves it room to grow', () => {
     const envelope = binaryEventEnvelopeBytes()
 
-    // Big enough to be the real shape, small enough that the budget is not swallowed by it.
     expect(envelope).toBeGreaterThan(200)
     expect(envelope).toBeLessThan(BRIDGE_MAX_MESSAGE_BYTES / 100)
   })
 })
 
-/**
- * The widest a finite double serializes as: sign, `0.`, the five zeros fixed notation writes just
- * above 1e-6, and seventeen significant digits. Exponential form is one shorter, because ToString
- * only leaves fixed notation below 1e-6.
- */
+// The widest finite double: fixed notation just above 1e-6 with seventeen significant digits.
 const WIDEST_JSON_DOUBLE = -0.000001234567890123456_7
 
-/** A frame event with nothing in it but the widest every field can be, and no image. */
 function widestEnvelope(metadataValue: number): string {
   return JSON.stringify({
     v: BRIDGE_PROTOCOL_VERSION,
@@ -158,8 +135,6 @@ function widestEnvelope(metadataValue: number): string {
 }
 
 describe('the envelope bound', () => {
-  // The budget's whole margin is whatever this over-estimates by, so an under-estimate is a frame
-  // over the cap rather than a rounding difference.
   it('is at least what a real frame event costs at its widest', () => {
     expect(binaryEventEnvelopeBytes()).toBeGreaterThanOrEqual(
       widestEnvelope(WIDEST_JSON_DOUBLE).length
@@ -167,9 +142,7 @@ describe('the envelope bound', () => {
   })
 
   it('is a bound on every finite double, not on the one it was written with', () => {
-    // Deterministic rather than seeded off the clock: a bound that fails one run in a thousand is
-    // a bound nobody believes. Bit patterns for the exponential forms, then the band just above
-    // 1e-6 where fixed notation is widest.
+    // Deterministic. Random bit patterns, then the band just above 1e-6 where fixed is widest.
     const bits = new ArrayBuffer(8)
     const asDouble = new Float64Array(bits)
     const asBits = new BigUint64Array(bits)
@@ -196,8 +169,6 @@ describe('the envelope bound', () => {
     )
   })
 
-  // Not the other way round either: an envelope bound big enough to be safe and loose enough to
-  // cost real pixels is a budget nobody can reason about.
   it('is not loose: it is within a metadata field of what that costs', () => {
     const widest = widestEnvelope(WIDEST_JSON_DOUBLE).length
 
@@ -208,40 +179,38 @@ describe('the envelope bound', () => {
 })
 
 describe('web-mode request work', () => {
-  for (const mode of [undefined, 'web'] as const) {
-    it(`skips discarded mobile density work in ${mode ?? 'default'} view`, () => {
-      const layouts = [
-        { width: 360, height: 640 },
-        { width: 390, height: 712 },
-        { width: 402, height: 593 },
-        { width: 319.49, height: 239.51 },
-        { width: 1200, height: 1200 },
-        { width: 2000, height: 1400 }
-      ]
-      const expected = layouts.map((layout) => buildMobileBrowserScreencastRequest(layout, 2, mode))
-      const stringify = vi.spyOn(JSON, 'stringify')
-      const sqrt = vi.spyOn(Math, 'sqrt')
-      let actual: ReturnType<typeof buildOnWeb>[] = []
-      let envelopeCalls = 0
-      let sqrtCalls = 0
-      try {
-        actual = layouts.map((layout) => buildOnWeb(layout, 2, mode))
-        envelopeCalls = stringify.mock.calls.length
-        sqrtCalls = sqrt.mock.calls.length
-      } finally {
-        stringify.mockRestore()
-        sqrt.mockRestore()
-      }
+  it.each([undefined, 'web'] as const)('skips discarded mobile density work in %s view', (mode) => {
+    const layouts = [
+      { width: 360, height: 640 },
+      { width: 390, height: 712 },
+      { width: 402, height: 593 },
+      { width: 319.49, height: 239.51 },
+      { width: 1200, height: 1200 },
+      { width: 2000, height: 1400 }
+    ]
+    const expected = layouts.map((layout) => buildMobileBrowserScreencastRequest(layout, 2, mode))
+    const stringify = vi.spyOn(JSON, 'stringify')
+    const sqrt = vi.spyOn(Math, 'sqrt')
+    let actual: ReturnType<typeof buildOnWeb>[] = []
+    let envelopeCalls = 0
+    let sqrtCalls = 0
+    try {
+      actual = layouts.map((layout) => buildOnWeb(layout, 2, mode))
+      envelopeCalls = stringify.mock.calls.length
+      sqrtCalls = sqrt.mock.calls.length
+    } finally {
+      stringify.mockRestore()
+      sqrt.mockRestore()
+    }
 
-      expect(actual).toEqual(expected)
-      expect(actual.map((request) => Object.keys(request ?? {}))).toEqual(
-        expected.map((request) => Object.keys(request ?? {}))
-      )
-      expect(actual.map((request) => JSON.stringify(request))).toEqual(
-        expected.map((request) => JSON.stringify(request))
-      )
-      expect(envelopeCalls).toBe(0)
-      expect(sqrtCalls).toBe(0)
-    })
-  }
+    expect(actual).toEqual(expected)
+    expect(actual.map((request) => Object.keys(request ?? {}))).toEqual(
+      expected.map((request) => Object.keys(request ?? {}))
+    )
+    expect(actual.map((request) => JSON.stringify(request))).toEqual(
+      expected.map((request) => JSON.stringify(request))
+    )
+    expect(envelopeCalls).toBe(0)
+    expect(sqrtCalls).toBe(0)
+  })
 })
