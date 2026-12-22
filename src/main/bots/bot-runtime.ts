@@ -218,7 +218,6 @@ export class BotRuntime extends BotWorkflowChats {
       }
     }
     this.deps.avatar.cancelAsks([item.id])
-    this.itemClosed(closed)
     const bot = this.deps.store.getBot(item.botId)
     if (bot === null) {
       return { item: closed, journal: null }

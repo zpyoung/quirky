@@ -75,8 +75,6 @@ import { STRUCTURED_AGENT_SESSION_READ_SKILL_FILE_METHODS } from './structured-a
 import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-agent-session-agents'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
-import { ISSUES_METHODS } from './issues'
-import { ISSUE_WORKFLOW_METHODS } from './issue-workflows'
 import { LEDGER_METHODS } from './ledger'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
@@ -116,8 +114,6 @@ const RPC_METHOD_GROUPS = [
   QUIRKYD_MIGRATION_METHODS,
   AI_VAULT_METHODS,
   LEDGER_METHODS,
-  ISSUES_METHODS,
-  ISSUE_WORKFLOW_METHODS,
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,

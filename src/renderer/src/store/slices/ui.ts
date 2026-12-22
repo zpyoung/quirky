@@ -14,8 +14,6 @@ import { createUiSurfaceActions } from './ui/ui-slice-surface-actions'
 import { createUiPersistenceActions } from './ui/ui-slice-persistence-actions'
 import { createUiHydrationActions } from './ui/ui-slice-hydration-actions'
 import { createUiUpdateActions } from './ui/ui-slice-update-actions'
-import { createUiIssuesPageActions } from './ui/ui-slice-issues-page-actions'
-import type { UISliceIssuesPage } from './ui/ui-slice-contract-issues-page'
 import {
   createWorkspaceActivityWindowSlice,
   type WorkspaceActivityWindowSlice
@@ -33,10 +31,7 @@ export type {
   PendingSidebarWorktreeReveal,
   TaskPageData
 } from './ui/ui-slice-contract'
-export type UISlice = UpstreamUISlice &
-  UISliceIssuesPage &
-  WorkspaceActivityWindowSlice &
-  WorkspaceReviewFiltersSlice
+export type UISlice = UpstreamUISlice & WorkspaceActivityWindowSlice & WorkspaceReviewFiltersSlice
 
 const createUiBaseSlice: StateCreator<AppState, [], [], UISlice> = (set, get) =>
   ({
@@ -58,6 +53,5 @@ const createUiBaseSlice: StateCreator<AppState, [], [], UISlice> = (set, get) =>
   }) as UISlice
 
 export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get, api) => ({
-  ...createUiBaseSlice(set, get, api),
-  ...createUiIssuesPageActions(set)
+  ...createUiBaseSlice(set, get, api)
 })

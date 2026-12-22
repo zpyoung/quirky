@@ -391,41 +391,6 @@
       "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
     },
     {
-      "id": "src/renderer/src/components/issues/IssueList.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
-      "id": "src/renderer/src/components/issues/issue-display.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
-      "id": "src/renderer/src/components/issues/workflows/AutomationRunPanes.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
-      "id": "src/renderer/src/components/issues/workflows/AutomationView.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
-      "id": "src/renderer/src/components/issues/workflows/WorkflowReviewView.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
-      "id": "src/renderer/src/components/issues/workflows/workflow-editor-file-diff.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
-      "id": "src/renderer/src/components/issues/workflows/workflow-editor-step-fields.tsx",
-      "route": "reload-windows",
-      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
-    },
-    {
       "id": "src/renderer/src/components/jira-issue-markdown.tsx",
       "route": "reload-windows",
       "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."

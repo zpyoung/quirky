@@ -56,9 +56,6 @@ vi.mock('../runtime/quirky-runtime', () => ({
     getExistingOrchestrationDb() {
       return null
     }
-    getIssueWorkflowEngine() {
-      return null
-    }
     rehydrateClientHostedBrowserPages() {}
     setAgentBrowserBridge() {}
     setEmulatorBridge() {}

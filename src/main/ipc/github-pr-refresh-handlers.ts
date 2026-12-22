@@ -8,9 +8,7 @@ import type {
 } from '../../shared/github/pull-request-refresh-types'
 import type { Repo } from '../../shared/repo-types'
 import { getPRForBranch, type GitHubPRBranchLookupOptions } from '../github/client'
-import { getPRBody } from '../github/pr-body'
 import {
-  addPRRefreshOutcomeObserver,
   clearVisiblePRRefreshWindow,
   enqueuePRRefresh,
   refreshPRNow,
@@ -19,7 +17,6 @@ import {
   setPRRefreshRegistrationCheck
 } from '../github/pr-refresh-coordinator'
 import type { Store } from '../persistence'
-import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { StatsCollector } from '../stats/collector'
 import {
   applyRegisteredRepoToPRRefreshCandidate,
@@ -33,13 +30,7 @@ import {
 
 const visibilityCleanupRegistered = new Set<number>()
 
-export type PRRefreshIssueLinker = Pick<QuirkyRuntimeService, 'observeIssuePullRequest'>
-
-export function registerGitHubPRRefreshHandlers(
-  store: Store,
-  stats: StatsCollector,
-  issues?: PRRefreshIssueLinker
-): void {
+export function registerGitHubPRRefreshHandlers(store: Store, stats: StatsCollector): void {
   function recordPRIfNeeded(repo: Repo, outcome: PRRefreshOutcome): void {
     if (outcome.kind === 'found' && !stats.hasCountedPR(outcome.pr.url)) {
       stats.record({
@@ -59,32 +50,6 @@ export function registerGitHubPRRefreshHandlers(
       recordPRIfNeeded(repo, outcome)
     }
   })
-  if (issues) {
-    addPRRefreshOutcomeObserver((candidate, outcome) => {
-      if (outcome.kind !== 'found' || !candidate.worktreeId) {
-        return
-      }
-      const repo = store.getRepos().find((entry) => entry.id === candidate.repoId)
-      const { pr } = outcome
-      const worktreeId = candidate.worktreeId
-      void issues.observeIssuePullRequest({
-        worktreeId,
-        pr,
-        ...(repo
-          ? {
-              fetchBody: () =>
-                getPRBody(
-                  repo.path,
-                  pr.number,
-                  pr.prRepo ?? null,
-                  getGitHubRepoConnectionId(repo),
-                  ...getGitHubLocalGitOptionArgs(store, repo)
-                )
-            }
-          : {})
-      })
-    })
-  }
   setPRRefreshRegistrationCheck((candidate) =>
     isPRRefreshCandidateRegistered(candidate, store.getRepos())
   )

@@ -17,7 +17,6 @@ import { TerminalSplitOutcomeError } from '../../../shared/terminal-split-outcom
 import { LINEAR_ERROR_CODES } from '../../../shared/linear/agent-access'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session-host-authority'
 import { LedgerError } from '../../../shared/ledger'
-import { IssuesError } from '../../../shared/issues/issues-error'
 import { McpServersError } from '../../../shared/mcp-servers/mcp-servers-error'
 import {
   SKILL_INSTALL_RPC_ERROR_CODE,
@@ -207,9 +206,6 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     })
   }
   if (error instanceof LedgerError) {
-    return errorResponse(id, meta, error.code, message, error.details)
-  }
-  if (error instanceof IssuesError) {
     return errorResponse(id, meta, error.code, message, error.details)
   }
   if (error instanceof McpServersError) {

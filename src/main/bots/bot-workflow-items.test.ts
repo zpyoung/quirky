@@ -6,13 +6,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
-import type { IssueRecord } from '../../shared/issues/issue-types'
 import type { BotHandoffLineage } from '../../shared/bots/bot-handoff'
-import type { PinnedPlan } from '../../shared/issues/workflows/workflow-run-types'
 import { BotDatabase } from './bot-database'
 import { BotRuntime } from './bot-runtime'
 import { BotStore } from './bot-store'
-import { createBotWorkflowLauncher } from './workflow-bot-launcher'
+import { openAndDeliverBotItem } from './bot-workflow-item-open.test-fixture'
 
 const bot: BotDefinition = {
   id: 'bot-scout',
@@ -35,46 +33,6 @@ const request = {
   externalKey: 'wfr_1/hand',
   attempt: 1,
   lineage
-}
-
-const plan: PinnedPlan = {
-  action: 'hand_to_bot',
-  pipelineId: null,
-  pipelineRev: null,
-  pipelineHash: null,
-  pipelineName: null,
-  repoId: null,
-  baseRef: null,
-  workspaceKey: null,
-  orchestratorAgent: null,
-  orchestratorModel: null,
-  workstreamId: null,
-  botId: bot.id,
-  summary: 'Hand to Scout',
-  hash: 'plan-hash'
-}
-const issue: IssueRecord = {
-  uid: 'issue-uid-1',
-  id: 'QRK-1',
-  projectKey: 'project-1',
-  number: 1,
-  kind: 'bug',
-  title: 'Flaky login',
-  description: 'It fails on CI.',
-  status: 'todo',
-  cancelReason: null,
-  priority: 'high',
-  labels: [],
-  location: null,
-  relations: [],
-  linkedWork: [],
-  filedBy: { kind: 'human' },
-  workedBy: null,
-  aliases: [],
-  revision: 1,
-  createdAt: 1,
-  updatedAt: 1,
-  lastTouchedAt: 1
 }
 
 let home: string
@@ -149,8 +107,8 @@ const delivery = (itemId: string) => store.workflow.info(itemId)?.delivery
 
 describe('items a workflow hands to a bot', () => {
   it('opens one item per external key however often the step asks', async () => {
-    const first = await runtime.openItemForWorkflow(request)
-    const again = await runtime.openItemForWorkflow(request)
+    const first = await openAndDeliverBotItem(runtime, store, request)
+    const again = await openAndDeliverBotItem(runtime, store, request)
 
     expect(again.item.id).toBe(first.item.id)
     expect(runtime.findItemsByExternalKey(request.externalKey)).toHaveLength(1)
@@ -172,7 +130,7 @@ describe('items a workflow hands to a bot', () => {
       lastActiveAt: 1
     })
 
-    const { item } = await runtime.openItemForWorkflow(request)
+    const { item } = await openAndDeliverBotItem(runtime, store, request)
 
     expect(sent).toEqual([])
     expect(launched).toHaveLength(1)
@@ -223,19 +181,16 @@ describe('items a workflow hands to a bot', () => {
     database.connection().prepare(sql).run(item.id)
     expect(store.workflow.info(item.id)).toBeNull()
     await expect(runtime.deliverWorkflowItem(item.id)).rejects.toThrow('cannot be delivered')
-    await expect(runtime.openItemForWorkflow(request)).rejects.toThrow(
+    await expect(openAndDeliverBotItem(runtime, store, request)).rejects.toThrow(
       'Cannot verify prior bot delivery'
     )
-    expect(await createBotWorkflowLauncher(runtime).find(request.externalKey)).toMatchObject({
-      state: 'unknown'
-    })
     expect(launched).toHaveLength(1)
   })
 
   it('queues for a paused bot and the drain delivers it once', async () => {
     runtime.setPaused(bot.id, true)
 
-    const { item, delivered } = await runtime.openItemForWorkflow(request)
+    const { item, delivered } = await openAndDeliverBotItem(runtime, store, request)
 
     expect(delivered).toBe(false)
     expect(delivery(item.id)?.state).toBe('queued')
@@ -251,22 +206,11 @@ describe('items a workflow hands to a bot', () => {
     expect(delivery(item.id)?.state).toBe('delivered')
   })
 
-  it('tells each close listener once, however often the item is closed', async () => {
-    const closes: string[] = []
-    runtime.onItemClosed((closed) => closes.push(`${closed.id}:${closed.status}`))
-    const { item } = await runtime.openItemForWorkflow(request)
-
-    await runtime.closeItem(item.id, 'done', 'Shipped')
-    await runtime.closeItem(item.id, 'canceled', 'Too late')
-
-    expect(closes).toEqual([`${item.id}:done`])
-  })
-
   it('opens the next item for a Retry only after the first one closed', async () => {
-    const first = await runtime.openItemForWorkflow(request)
+    const first = await openAndDeliverBotItem(runtime, store, request)
     await runtime.closeItem(first.item.id, 'canceled', 'Gave up')
 
-    const retry = await runtime.openItemForWorkflow({ ...request, attempt: 2 })
+    const retry = await openAndDeliverBotItem(runtime, store, { ...request, attempt: 2 })
 
     expect(retry.item.id).not.toBe(first.item.id)
     expect(store.workflow.info(retry.item.id)?.attempt).toBe(2)
@@ -274,69 +218,6 @@ describe('items a workflow hands to a bot', () => {
       retry.item.id,
       first.item.id
     ])
-  })
-})
-
-describe('the bot launcher the engine drives', () => {
-  const origin = { stepKey: request.externalKey, attempt: 1, lineage }
-  const intent = { worktreeName: null, branchName: null, title: request.title }
-
-  it('finds nothing, then an incomplete item, then a live one, then an ended one', async () => {
-    const launcher = createBotWorkflowLauncher(runtime)
-    expect(await launcher.find(origin.stepKey)).toEqual({ state: 'none' })
-
-    const opened = store.workflow.open(request)
-    expect(await launcher.find(origin.stepKey)).toMatchObject({
-      state: 'incomplete',
-      attempt: 1
-    })
-
-    await runtime.deliverWorkflowItem(opened.item.id)
-    expect(await launcher.find(origin.stepKey)).toMatchObject({ state: 'live' })
-
-    await runtime.closeItem(opened.item.id, 'done', 'Handled')
-    expect(await launcher.find(origin.stepKey)).toMatchObject({
-      state: 'ended',
-      status: { state: 'done' }
-    })
-  })
-
-  it('reports the item as done, failed with the close note, failed at its cap, or gone', async () => {
-    const launcher = createBotWorkflowLauncher(runtime)
-    const started = await launcher.launch(plan, origin, issue, intent)
-    if (started.status !== 'started') {
-      throw new Error('expected the launch to start')
-    }
-    const { resource } = started
-    if (resource.kind !== 'bot-item') {
-      throw new Error('expected a bot item')
-    }
-    expect(await launcher.status(resource)).toEqual({ state: 'running', attention: null })
-
-    const item = store.getItem(resource.itemId)
-    if (!item) {
-      throw new Error('expected the item to exist')
-    }
-    store.saveItem({ ...item, status: 'needs-you', cappedAt: 5 })
-    expect(await launcher.status(resource)).toEqual({
-      state: 'failed',
-      reason: 'the bot hit its cap'
-    })
-
-    await runtime.closeItem(item.id, 'canceled', 'Not worth it')
-    expect(await launcher.status(resource)).toEqual({ state: 'failed', reason: 'Not worth it' })
-    expect(await launcher.status({ ...resource, itemId: 'bitm_missing' })).toEqual({
-      state: 'gone'
-    })
-  })
-
-  it('refuses a bot that is gone before it creates anything', async () => {
-    const launcher = createBotWorkflowLauncher(runtime)
-
-    const result = await launcher.launch({ ...plan, botId: 'bot-missing' }, origin, issue, intent)
-
-    expect(result).toMatchObject({ status: 'refused', code: 'bot_unavailable' })
-    expect(runtime.findItemsByExternalKey(origin.stepKey)).toEqual([])
   })
 })
 

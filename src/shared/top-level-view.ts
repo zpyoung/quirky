@@ -15,8 +15,7 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   plugins: true,
   'plugin-page': true,
   heimdall: true,
-  'avatar-rules': true,
-  issues: true
+  'avatar-rules': true
 }
 
 export function isTopLevelView(value: unknown): value is TopLevelView {
