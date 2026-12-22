@@ -46,6 +46,13 @@ export const PLUGIN_COMMAND_SPECS = [
     allowedFlags: [...GLOBAL_FLAGS, 'tool', 'file']
   },
   {
+    ...command('turn-on', 'Turn the plugin system on, on a host with no window'),
+    notes: [
+      'For quirkyd, or quirky serve with no window. A host running the desktop app turns plugins on in Settings → Plugins.',
+      'Bundled plugins are installed but stay off until you grant projects and approve each one.'
+    ]
+  },
+  {
     ...command('grant', 'Replace the projects a plugin may use on this host', 'key'),
     usage: 'quirky plugin grant <key> --project <projectKey> [--project <projectKey> ...] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'key', 'project'],

@@ -435,6 +435,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     this.decidesPluginApprovalsHeadless = true
   }
 
+  /** True on `quirkyd` and windowless `quirky serve`, where the CLI is the only owner surface. */
+  isPluginOwnerHeadless(): boolean {
+    return this.decidesPluginApprovalsHeadless && !this.notifier
+  }
+
   /** False only when the caller may decide here. Otherwise the request waits until a window's
    *  renderer takes it, and no window is opened, shown or focused for it. */
   openPluginApproval(request: PluginApprovalDialogRequest): boolean {

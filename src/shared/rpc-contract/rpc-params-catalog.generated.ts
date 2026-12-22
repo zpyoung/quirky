@@ -721,6 +721,7 @@ import {
   PluginRunActionParams,
   PluginSetEnabledParams,
   PluginSetSecretParams,
+  PluginSystemParams,
   PluginToolsParams,
   PluginsPanelActionParams
 } from './plugins-params'
@@ -1767,6 +1768,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.runAction': PluginRunActionParams,
   'plugins.setEnabled': PluginSetEnabledParams,
   'plugins.setSecret': PluginSetSecretParams,
+  'plugins.system': PluginSystemParams,
   'plugins.tools': PluginToolsParams,
   'plugins.workflowCatalog': null,
   'plugins.workflowChanges': null,

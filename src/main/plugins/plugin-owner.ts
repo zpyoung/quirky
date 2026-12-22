@@ -91,9 +91,20 @@ export function pluginOwnerOptions(
   }
 }
 
-export function bindPluginOwner(store: Store, pluginService: PluginService) {
+export function bindPluginOwner(
+  store: Store,
+  pluginService: PluginService,
+  bootstrapBundled: () => Promise<string[]> = async () => []
+) {
   installPluginPiFolderSettings(() => store.getSettings())
   setPluginServiceForRpc(pluginService, {
+    isSystemEnabled: () => store.getSettings().pluginSystemEnabled === true,
+    turnOnSystem: async () => {
+      store.updateSettings({ pluginSystemEnabled: true }, { notifyListeners: true })
+      const errors = await bootstrapBundled()
+      await pluginService.refresh()
+      return errors
+    },
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
     applyEnablement: (pluginKey, enabled) =>
       applyPluginEnablement({ store, pluginService, pluginKey, enabled }),

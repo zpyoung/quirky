@@ -97,6 +97,9 @@ export const QUIRKYD_EMOJI_SHORTCODE_DATASET =
 // linear-sdk.ts loads it through createRequire, which the server bundle cannot follow.
 export const QUIRKYD_LINEAR_SDK_ENTRY = 'node_modules/@linear/sdk/index.js'
 
+// One file for the whole bundled plugin set, so the artifact list stays static across plugin builds.
+export const QUIRKYD_BUNDLED_PLUGINS_FILENAME = 'quirkyd-bundled-plugins.json'
+
 export const QUIRKYD_VERSION = '0.1.0'
 export const QUIRKYD_LAUNCHER_FILENAME = 'quirkyd.js'
 export const QUIRKYD_SERVER_ENTRY_FILENAME = 'quirkyd-server.js'
@@ -261,6 +264,7 @@ export const QUIRKYD_ARTIFACTS: readonly QuirkydArtifact[] = [
   { filename: QUIRKYD_PARCEL_WATCHER_NATIVE },
   { filename: QUIRKYD_EMOJI_SHORTCODE_DATASET },
   { filename: QUIRKYD_LINEAR_SDK_ENTRY },
+  { filename: QUIRKYD_BUNDLED_PLUGINS_FILENAME },
   ...QUIRKYD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...QUIRKYD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...QUIRKYD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),

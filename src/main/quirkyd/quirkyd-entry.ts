@@ -364,7 +364,8 @@ async function startQuirkydRuntime(
       profileStore,
       runtime,
       runtimeUserDataPath,
-      getAppEnvironment().getVersion()
+      // Plugins declare a minimum Quirky release; the server's own version is not one.
+      process.env.QUIRKY_APP_VERSION ?? getAppEnvironment().getVersion()
     )
   )
   const rpc = new QuirkyRuntimeRpcServer({

@@ -19,6 +19,7 @@ import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
 import { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
 import { PluginBundledBootstrapCoordinator } from '../plugins/plugin-bundled-bootstrap-coordinator'
+import { requestBundledPlugins } from '../plugins/plugin-bundled-bootstrap-request'
 import { getPluginsDataDir } from '../plugins/plugin-discovery'
 import { resolveBundledPluginRoot } from '../plugins/plugin-bundled-bootstrap'
 import { resolvePluginHostEntryPath } from '../plugins/plugin-host-process'
@@ -128,22 +129,13 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     isEnabled: () => state.store?.getSettings().pluginSystemEnabled === true,
     refreshPlugins: () => state.pluginService?.refresh() ?? Promise.resolve()
   })
-  const requestBundledPluginBootstrap = (): void => {
-    void bundledPluginBootstrap
-      .request()
-      .then((result) => {
-        for (const failure of result?.errors ?? []) {
-          console.warn(`[plugins] failed to publish bundled ${failure.pluginKey}:`, failure.error)
-        }
-      })
-      .catch((error) => console.warn('[plugins] failed to bootstrap bundled plugins:', error))
-  }
+  const requestBundledPluginBootstrap = () => requestBundledPlugins(bundledPluginBootstrap)
   store.onSettingsChanged((updates) => {
     if (updates.pluginSystemEnabled === true) {
-      requestBundledPluginBootstrap()
+      void requestBundledPluginBootstrap()
     }
   })
-  bindPluginOwner(store, state.pluginService)
+  bindPluginOwner(store, state.pluginService, requestBundledPluginBootstrap)
   followPluginApprovalOwners(ownerApprovals, state.pluginService)
   installPluginAgentHost(state.pluginService)
   // Lazy kernel: initialize() only discovers manifests — no worker forks, no
@@ -169,7 +161,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     }
     sendToAllWindows('plugins:changed', event)
   })
-  requestBundledPluginBootstrap()
+  void requestBundledPluginBootstrap()
   // v0 plugin event seams: agent status (hook pipeline tap) + worktree
   // lifecycle (runtime tap). Server-side filtered per plugin subscription.
   agentHookServer.subscribeEnrichedStatus((enriched) => {

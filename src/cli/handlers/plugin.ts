@@ -1,6 +1,7 @@
 import { listTools, callTool, serveTools } from './plugin-tools'
 import { pluginChat } from './plugin-chat'
 import { pluginApprove } from './plugin-approve'
+import { pluginTurnOn } from './plugin-system'
 import { resolve } from 'node:path'
 import type {
   PluginManageRequest,
@@ -175,6 +176,7 @@ const grant: CommandHandler = async (ctx) => {
 }
 
 export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
+  'plugin turn-on': pluginTurnOn,
   'plugin grant': grant,
   'plugin tools': listTools,
   'plugin call': callTool,

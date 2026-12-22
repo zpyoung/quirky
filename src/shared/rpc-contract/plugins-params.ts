@@ -46,6 +46,8 @@ export const PluginSetEnabledParams = z.object({
   stopRunning
 })
 
+export const PluginSystemParams = z.strictObject({ turnOn: z.literal(true).optional() })
+
 export const PluginGrantProjectsParams = z.strictObject({
   pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
   projectKeys: projectGrants

@@ -36,6 +36,8 @@ type Host = {
   interactive?: boolean
   base?: Record<string, unknown>
   row?: PluginApprovalRow
+  rows?: PluginApprovalRow[]
+  system?: { enabled: boolean; headless: boolean }
 }
 
 function fixture({
@@ -44,7 +46,9 @@ function fixture({
   answers = [],
   interactive = true,
   base = {},
-  row = agent
+  row = agent,
+  rows,
+  system = { enabled: true, headless: true }
 }: Host) {
   const client = new RuntimeClient('/temporary-profile')
   const decided: unknown[] = []
@@ -58,7 +62,10 @@ function fixture({
       result: result as never
     })
     if (name === 'plugins.approvals') {
-      return ok([row, view])
+      return ok(rows ?? [row, view])
+    }
+    if (name === 'plugins.system') {
+      return ok({ ...system, errors: [] })
     }
     if (name === 'plugins.list') {
       return ok([
@@ -242,4 +249,27 @@ it('gives no worker warning for a plugin without a worker', async () => {
   const host = fixture({ basePending: true, answers: ['no'] })
   await host.run()
   expect(host.output()).not.toContain('full access to your files')
+})
+
+const workerOnly = { rows: [], basePending: true, base: { hasWorker: true }, answers: ['yes'] }
+
+it('gives base consent to a plugin with no agents or views on a host with no window', async () => {
+  const host = fixture(workerOnly)
+  await host.run()
+  expect(host.consented).toEqual([
+    { pluginKey: 'lab.pibolt', reviewedFingerprint: 'sha256-base', decision: 'approve' }
+  ])
+})
+
+it('leaves base consent to the app when the host has a window', async () => {
+  const host = fixture({ ...workerOnly, system: { enabled: true, headless: false } })
+  await host.run()
+  expect(host.consented).toEqual([])
+  expect(host.ask).not.toHaveBeenCalled()
+})
+
+it('names the command that turns plugins on before anything can be approved', async () => {
+  const host = fixture({ ...workerOnly, system: { enabled: false, headless: true } })
+  await expect(host.run()).rejects.toThrow('quirky plugin turn-on')
+  expect(host.consented).toEqual([])
 })

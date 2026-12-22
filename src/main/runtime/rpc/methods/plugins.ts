@@ -32,6 +32,7 @@ import {
   PluginToolsParams,
   PluginSetEnabledParams,
   PluginGrantProjectsParams,
+  PluginSystemParams,
   PluginConsentParams,
   PluginsPanelActionParams
 } from '../../../../shared/rpc-contract/plugins-params'
@@ -52,6 +53,12 @@ let pluginServiceForRpc: PluginService | null = null
 let pluginConsentForRpc: ((request: PluginConsentRequest) => Promise<void>) | null = null
 let pluginEnablementForRpc: ((pluginKey: string, enabled: boolean) => Promise<void>) | null = null
 let pluginGrantsForRpc: ((pluginKey: string, projectKeys: string[]) => Promise<void>) | null = null
+let pluginSystemForRpc: PluginSystemForRpc | null = null
+
+type PluginSystemForRpc = {
+  isSystemEnabled: () => boolean
+  turnOnSystem: () => Promise<string[]>
+}
 
 export function setPluginServiceForRpc(
   service: PluginService | null,
@@ -59,7 +66,7 @@ export function setPluginServiceForRpc(
     applyConsent: (request: PluginConsentRequest) => Promise<void>
     applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
     applyProjectGrants?: (pluginKey: string, projectKeys: string[]) => Promise<void>
-  }
+  } & Partial<PluginSystemForRpc>
 ): void {
   installChatRegistry(service?.chat)
   installBotActionHost(service)
@@ -67,6 +74,10 @@ export function setPluginServiceForRpc(
   pluginConsentForRpc = writes?.applyConsent ?? null
   pluginEnablementForRpc = writes?.applyEnablement ?? null
   pluginGrantsForRpc = writes?.applyProjectGrants ?? null
+  pluginSystemForRpc =
+    writes?.isSystemEnabled && writes.turnOnSystem
+      ? { isSystemEnabled: writes.isSystemEnabled, turnOnSystem: writes.turnOnSystem }
+      : null
 }
 
 function requirePluginService(): PluginService {
@@ -326,6 +337,24 @@ export const PLUGIN_METHODS = [
       }
       await pluginConsentForRpc(consent)
       return listForRpc()
+    }
+  }),
+  defineMethod({
+    // Why: a host with no window has no Settings toggle; with one, only that toggle turns it on.
+    name: 'plugins.system',
+    permission: 'host-admin',
+    params: PluginSystemParams,
+    handler: async ({ turnOn }, context) => {
+      requireLocalOwner(context)
+      if (!pluginSystemForRpc) {
+        throw new Error('The plugin system setting is not available on this runtime')
+      }
+      const headless = context.runtime.isPluginOwnerHeadless()
+      if (turnOn && !headless) {
+        throw new Error('scope_denied: turn plugins on in Quirky, Settings, Plugins')
+      }
+      const errors = turnOn ? await pluginSystemForRpc.turnOnSystem() : []
+      return { enabled: pluginSystemForRpc.isSystemEnabled(), headless, errors }
     }
   }),
   defineMethod({

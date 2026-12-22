@@ -13,6 +13,16 @@ nothing, and the next activation tries again. The panel shows "Owner setup requi
 until an import succeeds. The old files are only read, never changed or removed.
 Rules that were enabled and work that was unfinished stay held for your review.
 
+On quirkyd, or `quirky serve` with no window, there is no Settings page. Run these on that host.
+
+```sh
+quirky plugin turn-on
+quirky plugin grant quirky.issues --project <projectKey>
+quirky plugin approve quirky.issues
+```
+
+A server has no Needs you inbox for plugins, so workflow approvals wait in the Issues panel.
+
 ## Manual recovery
 
 Use these steps when the automatic import keeps failing. Quit desktop Quirky and stop the
