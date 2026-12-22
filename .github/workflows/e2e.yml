@@ -89,7 +89,6 @@ jobs:
       managed_ssh_shards: ${{ steps.plan.outputs.managed_ssh_shards }}
       max_parallel: ${{ steps.plan.outputs.max_parallel }}
       build_key: ${{ steps.plan.outputs.build_key }}
-      supersede_key: ${{ steps.plan.outputs.supersede_key }}
     steps:
       # The planner comes from the workflow's own commit, because the tested ref may predate it.
       - uses: actions/checkout@v6
@@ -118,7 +117,6 @@ jobs:
           LAYOUT_OWNER: ${{ inputs.layout_owner }}
           PROFILE_MOBILE_WEB: ${{ inputs.profile_mobile_web }}
           CALLED_WORKFLOW: ${{ inputs.called_workflow }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node config/scripts/ci-e2e-request.mjs plan "$(git -C .e2e-source rev-parse HEAD)" ci-e2e/request.json
       # Creation times order identical requests that start together.
       - uses: actions/upload-artifact@v7
@@ -277,7 +275,7 @@ jobs:
           name: ${{ needs.plan.outputs.build_key != '' && format('e2e-build-{0}', needs.plan.outputs.build_key) || format('e2e-build-out{0}', inputs.artifact_suffix) }}
           path: out/
           include-hidden-files: true
-          retention-days: 1
+          retention-days: ${{ needs.plan.outputs.build_key != '' && 2 || 1 }}
           if-no-files-found: error
 
       - name: Prepare shared Electron native runtime
@@ -302,9 +300,6 @@ jobs:
     name: e2e ${{ matrix.shard_name }}
     needs: [plan, build]
     if: inputs.test_files == ''
-    concurrency:
-      group: e2e/${{ needs.plan.outputs.supersede_key || format('{0}{1}', github.run_id, inputs.artifact_suffix) }}/full-${{ matrix.shard_name }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -441,9 +436,6 @@ jobs:
       fail-fast: false
       matrix:
         lane: ${{ fromJSON(needs.plan.outputs.lanes) }}
-    concurrency:
-      group: e2e/${{ needs.plan.outputs.supersede_key || format('{0}{1}', github.run_id, inputs.artifact_suffix) }}/changed-${{ matrix.lane.index }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -564,9 +556,6 @@ jobs:
     name: ssh browser network route
     needs: [plan]
     if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts')
-    concurrency:
-      group: e2e/${{ needs.plan.outputs.supersede_key || format('{0}{1}', github.run_id, inputs.artifact_suffix) }}/ssh-browser
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -593,9 +582,6 @@ jobs:
       contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
       contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts') ||
       contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
-    concurrency:
-      group: e2e/${{ needs.plan.outputs.supersede_key || format('{0}{1}', github.run_id, inputs.artifact_suffix) }}/glibc-slot
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     # Same toolchain as the server template qualification.
     container: quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328
@@ -644,9 +630,6 @@ jobs:
       contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts') ||
       contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
       contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts')
-    concurrency:
-      group: e2e/${{ needs.plan.outputs.supersede_key || format('{0}{1}', github.run_id, inputs.artifact_suffix) }}/serve-mode
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -757,9 +740,6 @@ jobs:
     name: ssh on managed quirkyd (Docker ${{ matrix.shard }})
     needs: [plan, build, quirkyd-glibc-slot]
     if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
-    concurrency:
-      group: e2e/${{ needs.plan.outputs.supersede_key || format('{0}{1}', github.run_id, inputs.artifact_suffix) }}/managed-ssh-${{ strategy.job-index }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:

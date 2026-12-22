@@ -19,8 +19,8 @@ const LEAST_PARALLEL = 4
 const LANE_BUDGET_MS = 600_000
 const MAX_LANES = 6
 const MAX_REPEATS = 20
-// A reused build must outlive the longest consumer job and its queue.
-const REUSE_MARGIN_MS = 3 * 60 * 60 * 1000
+// A borrowed build lasts as long as a run's own would, so failed jobs can still be rerun.
+const REUSE_MARGIN_MS = 24 * 60 * 60 * 1000
 
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -83,11 +83,12 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
     env.MANAGED_SSH_SHARDS && env.MANAGED_SSH_SHARDS !== 'auto'
       ? JSON.parse(env.MANAGED_SSH_SHARDS)
       : managedSshShards(testFiles)
-  const ref = (env.REQUESTED_REF ?? '').replace(/^refs\/heads\//, '')
   const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.CALLED_WORKFLOW !== 'true'
   // Releases always build and run their own tag; nothing from an earlier run stands in for it.
   const shared =
-    manual && !ref.startsWith('refs/tags/') && env.GITHUB_ACTOR !== 'github-actions[bot]'
+    manual &&
+    !env.REQUESTED_REF?.startsWith('refs/tags/') &&
+    env.GITHUB_ACTOR !== 'github-actions[bot]'
   const recipe = {
     workflow: createHash('sha256').update(workflowBytes).digest('hex'),
     layoutOwner: env.LAYOUT_OWNER ?? '',
@@ -100,12 +101,7 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
     lanes: planChangedLanes(selectGeneralE2eSpecs(specs), timings, repeat),
     managed_ssh_shards: sshShards,
     build_key: shared ? digest({ sourceSha, recipe }) : '',
-    request_key: shared ? digest({ sourceSha, suite }) : '',
-    // A branch replaces its own older request. Commits never go stale, and agents share the default branch.
-    supersede_key:
-      shared && ref && !sourceSha.startsWith(ref) && ref !== env.DEFAULT_BRANCH
-        ? digest({ ref, suite })
-        : ''
+    request_key: shared ? digest({ sourceSha, suite }) : ''
   }
 }
 

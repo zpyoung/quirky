@@ -22,12 +22,13 @@ Wall clock starts at the revision's first workflow and ends at its last job. Run
 
 ## Manual E2E requests share builds and stop repeats
 
-- **One build per source.** A request waits for a build of the same commit and options that is already running, then downloads it by artifact ID and digest. It accepts builds only from this repository's own manual E2E runs. Tag and bot runs always build their own.
+- **One build per source.** A request waits for a build of the same commit and options that is already running, then downloads it by artifact ID and digest. It accepts builds only from this repository's own manual E2E runs. Release runs always build their own.
 - **An identical request stops** with a link to the one that is running or passed. Failed and cancelled requests never count, so a retry always runs. `repeat_each` samples a flaky spec on one build.
-- **A newer request for a feature branch cancels the older one** with the same specs and options. Requests for a commit, for `main` or for a tag are never cancelled.
 - **A full suite takes at most half its fair share** of the Linux slots, so PR jobs keep starting.
 
-Live, five requests needed two builds; the other three found theirs in 9–14 s instead of about 190 s ([example](https://github.com/zpyoung/quirky/actions/runs/51059490266), which also cancelled two older requests).
+Live, five requests needed two builds; the other three found theirs in 9–14 s instead of about 190 s ([example](https://github.com/zpyoung/quirky/actions/runs/51059285814)).
+
+**Cancelling older requests for a branch wasn't worth it.** It would have saved about 2 minutes in the baseline, because agents mostly request a commit. The trial also let an older run that had waited for a build cancel a newer one.
 
 Replaying the baseline through these rules removes up to 838 of 7,423 minutes: 720 in 43 repeated requests and 118 in 41 builds. That is an upper bound, because some repeats were deliberate samples.
 
