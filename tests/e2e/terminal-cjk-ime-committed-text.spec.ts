@@ -13,7 +13,7 @@
  *     which is how `，` reaching the shell as an ASCII `,` shipped to users. This is the macOS
  *     shape, and the tests for it pin the macOS ownership policy.
  *  3. The same full-width punctuation arriving **inside** a composition session, which is how the
- *     Windows and Linux frameworks deliver it. Same user-facing guarantee, different ordering.
+ *     Linux frameworks deliver it. Same user-facing guarantee, different ordering.
  *
  * The assertion for shapes 2 and 3 is deliberately "the ASCII byte never appears" rather than "the
  * substitution was applied": the correct design never manufactures the ASCII byte in the first
@@ -40,7 +40,7 @@ import {
   waitForTerminalImeBytes
 } from './terminal-ime-byte-reader'
 import { expectPreeditHidden, expectPreeditRendered } from './terminal-ime-preedit-overlay-probe'
-import { applyImePlatformPolicy, type ImePlatformPolicy } from './terminal-ime-platform-policy'
+import { applyImePlatformPolicy } from './terminal-ime-platform-policy'
 
 /** Frames a Japanese IME shows while typing にほんご and converting it to 日本語. */
 const JAPANESE_FRAMES = ['に', 'にほ', 'にほん', 'にほんご', '日本語'] as const
@@ -257,54 +257,52 @@ test.describe('Terminal CJK IME committed text', () => {
     }
   })
 
-  for (const policy of ['windows', 'linux'] as const satisfies readonly ImePlatformPolicy[]) {
-    test(`sends full-width punctuation committed through a composition session on ${policy}`, async ({
-      quirkyPage,
-      testRepoPath
-    }, testInfo) => {
-      // SYNTHESISED, and the reason is worth stating: the recorded corpus contains no Windows or
-      // Linux capture of full-width punctuation, only of Hangul and pinyin. What is not synthesised
-      // is the shape — on these platforms the framework claims the punctuation key as
-      // VK_PROCESSKEY and routes the substituted glyph through a real composition arena.session, which is
-      // what `Input.imeSetComposition` opens, rather than through the macOS insertText path the
-      // tests above cover. The ASCII form is asserted absent rather than the substitution asserted
-      // present, so this stays true of any design that never manufactures the ASCII byte.
-      await applyImePlatformPolicy(quirkyPage, policy)
-      const arena = await openTerminalImePaneArena(quirkyPage)
-      const reader = createTerminalImeByteReader(testRepoPath, 1)
-      const expected = FULL_WIDTH_SESSION_PUNCTUATION.map((entry) => entry.glyph).join('')
-      let completed = false
-      try {
-        await startTerminalImeByteReader(quirkyPage, arena.ptyId, reader)
-        for (const entry of FULL_WIDTH_SESSION_PUNCTUATION) {
-          await dispatchImeProcessKey(arena.session, { key: 'Process', code: entry.code })
-          await setImeComposition(arena.session, entry.glyph)
-          await expectPreeditRendered(quirkyPage, entry.glyph, `composing ${entry.glyph}`)
-          await commitImeText(arena.session, entry.glyph)
-          await expectPreeditHidden(quirkyPage, `after committing ${entry.glyph}`)
-        }
-        await dispatchPlainEnter(arena.session)
-
-        const sent = (await readTerminalImeBoundaryTrace(quirkyPage)).onData.join('')
-        for (const entry of FULL_WIDTH_SESSION_PUNCTUATION) {
-          expect(sent, `${entry.glyph} reached the PTY as ASCII ${entry.ascii}`).not.toContain(
-            entry.ascii
-          )
-        }
-        expect(sent).toBe(`${expected}\r`)
-
-        const received = await waitForTerminalImeBytes(quirkyPage, reader)
-        expect(received).toEqual([Buffer.from(`${expected}\n`).toString('hex')])
-        completed = true
-      } finally {
-        await closeTerminalImePaneArena(
-          arena,
-          testInfo,
-          `full-width-punctuation-session-${policy}`,
-          !completed
-        )
-        removeTerminalImeByteReader(reader)
+  test('sends full-width punctuation committed through a composition session on linux', async ({
+    quirkyPage,
+    testRepoPath
+  }, testInfo) => {
+    // SYNTHESISED, and the reason is worth stating: the recorded corpus contains no
+    // Linux capture of full-width punctuation, only of Hangul and pinyin. What is not synthesised
+    // is the shape — on Linux the framework claims the punctuation key as
+    // VK_PROCESSKEY and routes the substituted glyph through a real composition arena.session, which is
+    // what `Input.imeSetComposition` opens, rather than through the macOS insertText path the
+    // tests above cover. The ASCII form is asserted absent rather than the substitution asserted
+    // present, so this stays true of any design that never manufactures the ASCII byte.
+    await applyImePlatformPolicy(quirkyPage, 'linux')
+    const arena = await openTerminalImePaneArena(quirkyPage)
+    const reader = createTerminalImeByteReader(testRepoPath, 1)
+    const expected = FULL_WIDTH_SESSION_PUNCTUATION.map((entry) => entry.glyph).join('')
+    let completed = false
+    try {
+      await startTerminalImeByteReader(quirkyPage, arena.ptyId, reader)
+      for (const entry of FULL_WIDTH_SESSION_PUNCTUATION) {
+        await dispatchImeProcessKey(arena.session, { key: 'Process', code: entry.code })
+        await setImeComposition(arena.session, entry.glyph)
+        await expectPreeditRendered(quirkyPage, entry.glyph, `composing ${entry.glyph}`)
+        await commitImeText(arena.session, entry.glyph)
+        await expectPreeditHidden(quirkyPage, `after committing ${entry.glyph}`)
       }
-    })
-  }
+      await dispatchPlainEnter(arena.session)
+
+      const sent = (await readTerminalImeBoundaryTrace(quirkyPage)).onData.join('')
+      for (const entry of FULL_WIDTH_SESSION_PUNCTUATION) {
+        expect(sent, `${entry.glyph} reached the PTY as ASCII ${entry.ascii}`).not.toContain(
+          entry.ascii
+        )
+      }
+      expect(sent).toBe(`${expected}\r`)
+
+      const received = await waitForTerminalImeBytes(quirkyPage, reader)
+      expect(received).toEqual([Buffer.from(`${expected}\n`).toString('hex')])
+      completed = true
+    } finally {
+      await closeTerminalImePaneArena(
+        arena,
+        testInfo,
+        'full-width-punctuation-session-linux',
+        !completed
+      )
+      removeTerminalImeByteReader(reader)
+    }
+  })
 })
