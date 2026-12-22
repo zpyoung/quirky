@@ -1,13 +1,9 @@
-import '../../../runtime/rpc/unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GhExecOptions } from '../../../git/command-runner/gh-exec-file'
-import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
-import { GITHUB_PULL_REQUEST_METHODS } from '../../../runtime/rpc/methods/github-pull-request-methods'
-import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
 const { ghMock, resolverMock } = vi.hoisted(() => ({ ghMock: vi.fn(), resolverMock: vi.fn() }))
 vi.mock('../../gh-utils', () => ({ ghExecFileAsync: ghMock, acquire: vi.fn(), release: vi.fn() }))
 vi.mock('../../github-api-repository', () => ({ resolveGitHubRepoExecution: resolverMock }))
-import { getPRCheckDetails } from './get-pr-check-details'
+import { checkDetailsDispatcher } from './check-details-rpc-fixture'
 import { prCheckLogTailCache } from './check-job-log-tails'
 
 const sentinels = [
@@ -39,20 +35,12 @@ function success(argv: string[]): { stdout: string; stderr: string } {
   }
   return { stdout: endpoint.includes('/logs') ? 'Error: safe excerpt' : '[]', stderr: '' }
 }
-function dispatcher(): RpcDispatcher {
-  const runtime = {
-    getRuntimeId: () => 'test-runtime',
-    getRepoPRCheckDetails: (
-      _repo: string,
-      args: Parameters<typeof getPRCheckDetails>[1],
-      signal?: AbortSignal
-    ) => getPRCheckDetails('/folder', args, undefined, {}, signal)
+function isStageRead(stage: string, endpoint: string): boolean {
+  if (stage === 'check' || stage === 'json') {
+    return endpoint.endsWith('/check-runs/1')
   }
-  return new RpcDispatcher({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This explicit registry invokes only getRuntimeId and getRepoPRCheckDetails.
-    runtime: runtime as unknown as QuirkyRuntimeService,
-    methods: GITHUB_PULL_REQUEST_METHODS
-  })
+  const marker = stage === 'annotations' ? '/annotations' : stage === 'jobs' ? '/jobs?' : '/logs'
+  return endpoint.includes(marker)
 }
 
 describe('check details outward diagnostics', () => {
@@ -78,14 +66,7 @@ describe('check details outward diagnostics', () => {
       } else {
         ghMock.mockImplementation(async (argv: string[]) => {
           const endpoint = argv.find((arg) => arg.startsWith('repos/')) ?? ''
-          const selected =
-            stage === 'check' || stage === 'json'
-              ? endpoint.endsWith('/check-runs/1')
-              : stage === 'annotations'
-                ? endpoint.includes('/annotations')
-                : stage === 'jobs'
-                  ? endpoint.includes('/jobs?')
-                  : endpoint.includes('/logs')
+          const selected = isStageRead(stage, endpoint)
           if (selected) {
             if (stage === 'json') {
               return { stdout: sentinels[1], stderr: '' }
@@ -95,7 +76,7 @@ describe('check details outward diagnostics', () => {
           return success(argv)
         })
       }
-      const response = await dispatcher().dispatch({
+      const response = await checkDetailsDispatcher().dispatch({
         id: 'one',
         authToken: 'test',
         method: 'github.prCheckDetails',
@@ -132,7 +113,7 @@ describe('check details outward diagnostics', () => {
       }
       return success(argv)
     })
-    const response = await dispatcher().dispatch({
+    const response = await checkDetailsDispatcher().dispatch({
       id: 'shared',
       authToken: 'test',
       method: 'github.prCheckDetails',
@@ -158,17 +139,10 @@ describe('check details outward diagnostics', () => {
       const controller = new AbortController()
       ghMock.mockImplementation((argv: string[], _options: GhExecOptions) => {
         const endpoint = argv.find((arg) => arg.startsWith('repos/')) ?? ''
-        const selected =
-          stage === 'check'
-            ? endpoint.endsWith('/check-runs/1')
-            : stage === 'annotations'
-              ? endpoint.includes('/annotations')
-              : stage === 'jobs'
-                ? endpoint.includes('/jobs?')
-                : endpoint.includes('/logs')
+        const selected = isStageRead(stage, endpoint)
         return selected ? new Promise(() => {}) : Promise.resolve(success(argv))
       })
-      const result = dispatcher().dispatch(
+      const result = checkDetailsDispatcher().dispatch(
         {
           id: 'one',
           authToken: 'test',

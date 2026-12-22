@@ -1,44 +1,48 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GithubApiRepositoryModule from './github-api-repository'
-import type * as GitHubEnterpriseRepositoryModule from './github-enterprise-repository'
-
-const { clientMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./client-test-mocks')
-  return { clientMocks: moduleMocks.createGitHubClientMocks(), moduleMocks }
-})
-
-vi.mock('./gh-utils', () => moduleMocks.ghUtilsModuleMock(clientMocks))
-vi.mock('../git/runner', () => moduleMocks.gitRunnerModuleMock(clientMocks))
-vi.mock('./local-git-config-signature', () =>
-  moduleMocks.localGitConfigSignatureModuleMock(clientMocks)
-)
-vi.mock('./github-enterprise-repository', async (importOriginal) =>
-  moduleMocks.githubEnterpriseRepositoryModuleMock(
-    await importOriginal<typeof GitHubEnterpriseRepositoryModule>()
-  )
-)
-vi.mock('./rate-limit', () => moduleMocks.rateLimitModuleMock(clientMocks))
-vi.mock('./github-api-repository', async (importOriginal) =>
-  moduleMocks.githubApiRepositoryModuleMock(
-    clientMocks,
-    await importOriginal<typeof GithubApiRepositoryModule>()
-  )
-)
-
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  githubMocks,
+  reply,
+  viewPR,
+  restPull,
+  prViewArgs,
+  branchPullsArgs,
+  ACME,
+  QUIRKY,
+  IN_REPO
+} from './github-client-fixture'
 import { getPRForBranch } from './client/lookup/get-pr-for-branch'
 import { resetPRForBranchMocks } from './client-test-harness'
 import { canShowGitHubPRAutoMergeControl } from '../../shared/github/pull-request-auto-merge-availability'
+import { getPRForBranchOutcome } from './client/lookup/pr-for-branch-outcome'
 
 const {
   execFileAsyncMock,
   ghExecFileAsyncMock,
   getOwnerRepoMock,
-  resolvePRRepositoryCandidatesMock
-} = clientMocks
+  resolvePRRepositoryCandidatesMock,
+  getOwnerRepoForRemoteMock,
+  gitExecFileAsyncMock,
+  noteRateLimitSpendMock
+} = githubMocks
+
+const PR_31259_URL = 'https://github.com/stablyai/quirky/pull/31259'
+const SAFETY_COPY_HEAD = {
+  ref: 'fix/editor-safety-copy',
+  sha: 'e4353ead012043474fc723e50aea198a76d32979'
+}
+const PULL_REQUEST_RULED = reply({
+  data: {
+    repository: {
+      autoMergeAllowed: true,
+      mergeQueue: null,
+      ref: { rules: { nodes: [{ type: 'PULL_REQUEST' }] } }
+    }
+  }
+})
 
 describe('getPRForBranch', () => {
   beforeEach(() => {
-    resetPRForBranchMocks(clientMocks)
+    resetPRForBranchMocks(githubMocks)
   })
 
   it.each([
@@ -47,54 +51,26 @@ describe('getPRForBranch', () => {
   ])(
     'uses exact GraphQL auto-merge state ($graphqlEnabled) over REST discovery ($restEnabled)',
     async ({ restEnabled, graphqlEnabled }) => {
-      getOwnerRepoMock.mockResolvedValue({ owner: 'acme', repo: 'widgets' })
+      getOwnerRepoMock.mockResolvedValue(ACME)
       ghExecFileAsyncMock
-        .mockResolvedValueOnce({
-          stdout: JSON.stringify([
-            {
-              number: 42,
-              title: 'Fix PR discovery',
-              state: 'open',
-              html_url: 'https://github.com/acme/widgets/pull/42',
-              updated_at: '2026-10-21T16:31:00Z',
-              draft: false,
+        .mockResolvedValueOnce(
+          reply([
+            restPull(42, {
               mergeable: true,
               mergeable_state: 'blocked',
-              auto_merge: restEnabled ? { merge_method: 'squash' } : null,
-              base: { ref: 'main', sha: 'base-oid' },
-              head: { ref: 'feature/test', sha: 'head-oid' }
-            }
+              auto_merge: restEnabled ? { merge_method: 'squash' } : null
+            })
           ])
-        })
-        .mockResolvedValueOnce({
-          stdout: JSON.stringify({
-            number: 42,
-            title: 'Fix PR discovery',
-            state: 'OPEN',
-            url: 'https://github.com/acme/widgets/pull/42',
-            updatedAt: '2026-10-21T16:32:00Z',
-            statusCheckRollup: [],
-            isDraft: false,
-            mergeable: 'MERGEABLE',
-            mergeStateStatus: 'BLOCKED',
-            autoMergeRequest: graphqlEnabled ? { enabledAt: '2026-10-21T16:32:00Z' } : null,
-            baseRefName: 'main',
-            baseRefOid: 'base-oid',
-            headRefName: 'feature/test',
-            headRefOid: 'head-oid'
-          })
-        })
-        .mockResolvedValue({
-          stdout: JSON.stringify({
-            data: {
-              repository: {
-                autoMergeAllowed: true,
-                mergeQueue: null,
-                ref: { rules: { nodes: [{ type: 'PULL_REQUEST' }] } }
-              }
-            }
-          })
-        })
+        )
+        .mockResolvedValueOnce(
+          reply(
+            viewPR(42, {
+              mergeStateStatus: 'BLOCKED',
+              autoMergeRequest: graphqlEnabled ? { enabledAt: '2026-10-21T16:32:00Z' } : null
+            })
+          )
+        )
+        .mockResolvedValue(PULL_REQUEST_RULED)
 
       const pr = await getPRForBranch('/repo-root', 'feature/test')
 
@@ -112,38 +88,21 @@ describe('getPRForBranch', () => {
   ] as const)(
     'preserves REST %s eligibility when exact GraphQL lookup fails (mergeable=%s)',
     async (mergeable_state, mergeable, autoMergeAvailable) => {
-      getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
+      getOwnerRepoMock.mockResolvedValue(QUIRKY)
       ghExecFileAsyncMock
         .mockRejectedValueOnce(new Error('network unavailable'))
-        .mockResolvedValueOnce({
-          stdout: JSON.stringify({
-            number: 31259,
-            title: 'fix(i18n): restore localized editor safety copy',
-            state: 'open',
-            html_url: 'https://github.com/stablyai/quirky/pull/31259',
-            updated_at: '2026-10-21T16:31:00Z',
-            draft: false,
-            mergeable,
-            mergeable_state,
-            auto_merge: null,
-            base: { ref: 'main', sha: 'base-oid' },
-            head: {
-              ref: 'fix/editor-safety-copy',
-              sha: 'e4353ead012043474fc723e50aea198a76d32979'
-            }
-          })
-        })
-        .mockResolvedValue({
-          stdout: JSON.stringify({
-            data: {
-              repository: {
-                autoMergeAllowed: true,
-                mergeQueue: null,
-                ref: { rules: { nodes: [{ type: 'PULL_REQUEST' }] } }
-              }
-            }
-          })
-        })
+        .mockResolvedValueOnce(
+          reply(
+            restPull(31259, {
+              html_url: PR_31259_URL,
+              mergeable,
+              mergeable_state,
+              auto_merge: null,
+              head: SAFETY_COPY_HEAD
+            })
+          )
+        )
+        .mockResolvedValue(PULL_REQUEST_RULED)
 
       const pr = await getPRForBranch('/repo-root', 'fix/editor-safety-copy', 31259)
       expect(pr).toMatchObject({
@@ -158,23 +117,17 @@ describe('getPRForBranch', () => {
   )
 
   it('does not infer auto-merge eligibility from a branch list result when exact lookup fails', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValue(QUIRKY)
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify([
-          {
-            number: 31259,
-            title: 'fix(i18n): restore localized editor safety copy',
-            state: 'open',
-            html_url: 'https://github.com/stablyai/quirky/pull/31259',
-            updated_at: '2026-10-21T16:31:00Z',
-            draft: false,
+      .mockResolvedValueOnce(
+        reply([
+          restPull(31259, {
+            html_url: PR_31259_URL,
             auto_merge: null,
-            base: { ref: 'main', sha: 'base-oid' },
-            head: { ref: 'fix/editor-safety-copy', sha: 'e4353ead012043474fc723e50aea198a76d32979' }
-          }
+            head: SAFETY_COPY_HEAD
+          })
         ])
-      })
+      )
       .mockRejectedValueOnce(new Error('network unavailable'))
 
     const pr = await getPRForBranch('/repo-root', 'fix/editor-safety-copy')
@@ -187,110 +140,69 @@ describe('getPRForBranch', () => {
   })
 
   it('queries GitHub by head branch when the remote is on github.com', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify([
-        {
-          number: 42,
-          title: 'Fix PR discovery',
-          state: 'open',
-          html_url: 'https://github.com/acme/widgets/pull/42',
-          updated_at: '2026-03-28T00:00:00Z',
-          draft: false,
-          mergeable: true,
-          base: { ref: 'main', sha: 'base-oid' },
-          head: { ref: 'feature/test', sha: 'head-oid' }
-        }
-      ])
-    })
+    getOwnerRepoMock.mockResolvedValueOnce(ACME)
+    ghExecFileAsyncMock.mockResolvedValueOnce(reply([restPull(42, { mergeable: true })]))
 
     const pr = await getPRForBranch('/repo-root', 'refs/heads/feature/test')
 
     expect(getOwnerRepoMock).toHaveBeenCalledWith('/repo-root', undefined)
     expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      [
-        'api',
-        'repos/acme/widgets/pulls?head=acme%3Afeature%2Ftest&state=all&per_page=10',
-        '--include'
-      ],
-      { cwd: '/repo-root' }
+      branchPullsArgs('acme/widgets', 'acme:feature/test'),
+      IN_REPO
     )
     expect(pr?.number).toBe(42)
     expect(pr?.state).toBe('open')
     expect(pr?.mergeable).toBe('MERGEABLE')
-    expect(pr?.prRepo).toEqual({ owner: 'acme', repo: 'widgets' })
-    expect(pr?.headRepo).toEqual({ owner: 'acme', repo: 'widgets' })
+    expect(pr?.prRepo).toEqual(ACME)
+    expect(pr?.headRepo).toEqual(ACME)
   })
 
   it('resolves fork PRs from the upstream PR repo with the origin head owner', async () => {
     resolvePRRepositoryCandidatesMock.mockResolvedValueOnce({
-      candidates: [
-        { owner: 'stablyai', repo: 'quirky' },
-        { owner: 'fork', repo: 'quirky' }
-      ],
+      candidates: [QUIRKY, { owner: 'fork', repo: 'quirky' }],
       headRepo: { owner: 'fork', repo: 'quirky' }
     })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify([
-        {
-          number: 1738,
-          title: 'Fork PR',
-          state: 'open',
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply([
+        restPull(1738, {
           html_url: 'https://github.com/stablyai/quirky/pull/1738',
-          updated_at: '2026-03-28T00:00:00Z',
-          draft: false,
-          mergeable_state: 'clean',
-          base: { ref: 'main', sha: 'base-oid' },
-          head: { ref: 'feature/test', sha: 'head-oid' }
-        }
+          mergeable_state: 'clean'
+        })
       ])
-    })
+    )
 
     const pr = await getPRForBranch('/repo-root', 'feature/test')
 
     expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      [
-        'api',
-        'repos/stablyai/quirky/pulls?head=fork%3Afeature%2Ftest&state=all&per_page=10',
-        '--include'
-      ],
-      { cwd: '/repo-root' }
+      branchPullsArgs('stablyai/quirky', 'fork:feature/test'),
+      IN_REPO
     )
     expect(pr).toMatchObject({
       number: 1738,
-      prRepo: { owner: 'stablyai', repo: 'quirky' },
+      prRepo: QUIRKY,
       headRepo: { owner: 'fork', repo: 'quirky' }
     })
   })
 
   it('uses REST branch lookup directly when origin head repo is known', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify([
-        {
-          number: 43,
+    getOwnerRepoMock.mockResolvedValueOnce(ACME)
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply([
+        restPull(43, {
           title: 'REST branch lookup',
-          state: 'open',
-          html_url: 'https://github.com/acme/widgets/pull/43',
-          updated_at: '2026-03-28T00:00:00Z',
-          draft: false,
           mergeable: true,
           head: { ref: 'feature/test', sha: 'rest-head-oid' },
           base: { ref: 'main', sha: 'rest-base-oid' }
-        }
+        })
       ])
-    })
+    )
 
     const pr = await getPRForBranch('/repo-root', 'feature/test')
 
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       1,
-      [
-        'api',
-        'repos/acme/widgets/pulls?head=acme%3Afeature%2Ftest&state=all&per_page=10',
-        '--include'
-      ],
-      { cwd: '/repo-root' }
+      branchPullsArgs('acme/widgets', 'acme:feature/test'),
+      IN_REPO
     )
     expect(pr).toMatchObject({
       number: 43,
@@ -306,15 +218,9 @@ describe('getPRForBranch', () => {
   // GitHub serves a renamed repository under its old name, but reports the new name in the PR.
   function primeRenamedOriginBranchLookup(headRepoName: string): void {
     getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'old-widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify([
-        {
-          number: 44,
-          title: 'Renamed repository lookup',
-          state: 'open',
-          html_url: 'https://github.com/acme/widgets/pull/44',
-          updated_at: '2026-10-28T00:00:00Z',
-          draft: false,
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply([
+        restPull(44, {
           mergeable: true,
           head: {
             ref: 'feature/test',
@@ -322,9 +228,9 @@ describe('getPRForBranch', () => {
             repo: { name: headRepoName, owner: { login: 'acme' } }
           },
           base: { ref: 'main', sha: 'renamed-base-oid' }
-        }
+        })
       ])
-    })
+    )
   }
 
   it('keeps a same-repository PR when origin still uses the pre-rename URL', async () => {
@@ -334,12 +240,8 @@ describe('getPRForBranch', () => {
 
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       1,
-      [
-        'api',
-        'repos/acme/old-widgets/pulls?head=acme%3Afeature%2Ftest&state=all&per_page=10',
-        '--include'
-      ],
-      { cwd: '/repo-root' }
+      branchPullsArgs('acme/old-widgets', 'acme:feature/test'),
+      IN_REPO
     )
     expect(pr).toMatchObject({ number: 44, url: 'https://github.com/acme/widgets/pull/44' })
   })
@@ -351,31 +253,13 @@ describe('getPRForBranch', () => {
   })
 
   it('prefers the open PR over a newer closed PR on the same branch', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify([
-        {
-          number: 5001,
-          title: 'Abandoned retry',
-          state: 'closed',
-          html_url: 'https://github.com/acme/widgets/pull/5001',
-          updated_at: '2026-03-29T00:00:00Z',
-          draft: false,
-          head: { ref: 'feature/test', sha: 'head-oid' },
-          base: { ref: 'main', sha: 'base-oid' }
-        },
-        {
-          number: 5000,
-          title: 'Reopened original',
-          state: 'open',
-          html_url: 'https://github.com/acme/widgets/pull/5000',
-          updated_at: '2026-03-30T00:00:00Z',
-          draft: false,
-          head: { ref: 'feature/test', sha: 'head-oid' },
-          base: { ref: 'main', sha: 'base-oid' }
-        }
+    getOwnerRepoMock.mockResolvedValueOnce(ACME)
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply([
+        restPull(5001, { state: 'closed', updated_at: '2026-03-29T00:00:00Z' }),
+        restPull(5000, { updated_at: '2026-03-30T00:00:00Z' })
       ])
-    })
+    )
 
     const pr = await getPRForBranch('/repo-root', 'feature/test')
 
@@ -383,31 +267,13 @@ describe('getPRForBranch', () => {
   })
 
   it('falls back to the newest PR when none on the branch is open', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify([
-        {
-          number: 5001,
-          title: 'Newer closed',
-          state: 'closed',
-          html_url: 'https://github.com/acme/widgets/pull/5001',
-          updated_at: '2026-03-29T00:00:00Z',
-          draft: false,
-          head: { ref: 'feature/test', sha: 'head-oid' },
-          base: { ref: 'main', sha: 'base-oid' }
-        },
-        {
-          number: 5000,
-          title: 'Older closed',
-          state: 'closed',
-          html_url: 'https://github.com/acme/widgets/pull/5000',
-          updated_at: '2026-03-28T00:00:00Z',
-          draft: false,
-          head: { ref: 'feature/test', sha: 'head-oid' },
-          base: { ref: 'main', sha: 'base-oid' }
-        }
+    getOwnerRepoMock.mockResolvedValueOnce(ACME)
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply([
+        restPull(5001, { state: 'closed', updated_at: '2026-03-29T00:00:00Z' }),
+        restPull(5000, { state: 'closed' })
       ])
-    })
+    )
 
     const pr = await getPRForBranch('/repo-root', 'feature/test')
 
@@ -428,38 +294,14 @@ describe('getPRForBranch', () => {
   })
 
   it('uses fallback PR number for empty branch when detached', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        number: 42,
-        title: 'Detached fallback lookup',
-        state: 'OPEN',
-        url: 'https://github.com/acme/widgets/pull/42',
-        statusCheckRollup: [],
-        updatedAt: '2026-03-28T00:00:00Z',
-        isDraft: false,
-        mergeable: 'MERGEABLE',
-        baseRefName: 'main',
-        headRefName: 'feature/test',
-        baseRefOid: 'base-oid',
-        headRefOid: 'head-oid'
-      })
-    })
+    getOwnerRepoMock.mockResolvedValueOnce(ACME)
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply(viewPR(42, { title: 'Detached fallback lookup' }))
+    )
 
     const pr = await getPRForBranch('/repo-root', '', null, null, 42)
 
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      [
-        'pr',
-        'view',
-        '42',
-        '--repo',
-        'acme/widgets',
-        '--json',
-        'number,title,state,url,statusCheckRollup,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,author'
-      ],
-      { cwd: '/repo-root' }
-    )
+    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(prViewArgs(42, 'acme/widgets'), IN_REPO)
     expect(pr).toMatchObject({ number: 42, title: 'Detached fallback lookup' })
   })
 
@@ -471,5 +313,128 @@ describe('getPRForBranch', () => {
     const pr = await getPRForBranch('/repo-root', 'no-pr-branch')
 
     expect(pr).toBeNull()
+  })
+})
+
+describe('getPRForBranch with a tracked upstream remote', () => {
+  beforeEach(() => {
+    resetPRForBranchMocks(githubMocks)
+  })
+
+  it.each([
+    {
+      name: 'uses the tracked upstream remote owner for fork branch lookup',
+      branch: 'local-created-from-pr',
+      tracked: 'fork/contributor/original',
+      remote: 'fork',
+      forkOwner: 'fork-owner',
+      number: 78,
+      headRefName: 'contributor/original',
+      headSha: 'upstream-head-oid',
+      title: 'Hydrated fork upstream branch PR'
+    },
+    {
+      name: 'uses the tracked upstream remote owner when the fork branch name matches locally',
+      branch: 'brennanb2025/worktree-remove-fix',
+      tracked: 'brennan/brennanb2025/worktree-remove-fix',
+      remote: 'brennan',
+      forkOwner: 'brennanb2025',
+      number: 6433,
+      headRefName: 'brennanb2025/worktree-remove-fix',
+      headSha: 'same-name-fork-head-oid',
+      title: 'Recover Windows worktree deletes from long paths'
+    }
+  ])('$name', async (fork) => {
+    const originFork = { owner: 'origin-owner', repo: 'quirky' }
+    resolvePRRepositoryCandidatesMock.mockResolvedValueOnce({
+      candidates: [QUIRKY, originFork],
+      headRepo: originFork
+    })
+    getOwnerRepoForRemoteMock.mockResolvedValueOnce({ owner: fork.forkOwner, repo: 'quirky' })
+    const url = `https://github.com/stablyai/quirky/pull/${fork.number}`
+    const head = { ref: fork.headRefName, sha: fork.headSha }
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(
+        reply([restPull(fork.number, { title: fork.title, html_url: url, mergeable: true, head })])
+      )
+      .mockResolvedValueOnce(
+        reply(
+          viewPR(fork.number, {
+            title: fork.title,
+            url,
+            headRefName: fork.headRefName,
+            headRefOid: fork.headSha
+          })
+        )
+      )
+    gitExecFileAsyncMock.mockResolvedValueOnce({
+      stdout: `${fork.branch}\0${fork.tracked}\n`,
+      stderr: ''
+    })
+
+    const pr = await getPRForBranch('/repo-root', fork.branch)
+
+    expect(getOwnerRepoForRemoteMock).toHaveBeenCalledWith('/repo-root', fork.remote, undefined)
+    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
+      3,
+      branchPullsArgs('stablyai/quirky', `${fork.forkOwner}:${fork.headRefName}`),
+      IN_REPO
+    )
+    expect(pr).toMatchObject({
+      number: fork.number,
+      title: fork.title,
+      prRepo: QUIRKY,
+      headRepo: { owner: fork.forkOwner, repo: 'quirky' }
+    })
+  })
+
+  it('does not retry same-name tracked upstream lookup for the same head repo', async () => {
+    resolvePRRepositoryCandidatesMock.mockResolvedValueOnce({
+      candidates: [ACME],
+      headRepo: ACME
+    })
+    getOwnerRepoForRemoteMock.mockResolvedValueOnce(ACME)
+    ghExecFileAsyncMock.mockResolvedValueOnce(reply([]))
+    gitExecFileAsyncMock.mockResolvedValueOnce({
+      stdout: 'feature/no-pr\0origin/feature/no-pr\n',
+      stderr: ''
+    })
+
+    await expect(getPRForBranch('/repo-root', 'feature/no-pr')).resolves.toBeNull()
+
+    expect(getOwnerRepoForRemoteMock).toHaveBeenCalledWith('/repo-root', 'origin', undefined)
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
+    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
+      branchPullsArgs('acme/widgets', 'acme:feature/no-pr'),
+      IN_REPO
+    )
+  })
+})
+
+describe('PR lookup conditional REST reads', () => {
+  beforeEach(() => resetPRForBranchMocks(githubMocks))
+
+  it('refreshes a missing branch immediately at zero primary cost when GitHub confirms it is unchanged', async () => {
+    getOwnerRepoMock.mockResolvedValue(ACME)
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({ stdout: 'HTTP/2.0 200 OK\nEtag: "v1"\r\n\r\n[]' })
+      .mockRejectedValueOnce(
+        Object.assign(new Error('gh: HTTP 304'), { stdout: 'HTTP/2.0 304 Not Modified\n\n' })
+      )
+    expect((await getPRForBranchOutcome('/repo', 'feature/missing')).kind).toBe('no-pr')
+    expect((await getPRForBranchOutcome('/repo', 'feature/missing')).kind).toBe('no-pr')
+    expect(ghExecFileAsyncMock.mock.calls.map(([args]) => args)).toEqual([
+      branchPullsArgs('acme/widgets', 'acme:feature/missing'),
+      [
+        'api',
+        'repos/acme/widgets/pulls?head=acme%3Afeature%2Fmissing&state=all&per_page=10',
+        '--include',
+        '-H',
+        'If-None-Match: "v1"'
+      ]
+    ])
+    expect(noteRateLimitSpendMock.mock.calls).toEqual([['core']])
   })
 })
