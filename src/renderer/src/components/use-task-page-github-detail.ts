@@ -6,7 +6,7 @@ import {
   resolveIndexedRepoOwner
 } from '@/lib/worktree-runtime-owner-index'
 import { useState, useMemo, useLayoutEffect, useCallback, useEffect } from 'react'
-import type { ItemDialogTab } from '@/components/GitHubItemDialog'
+import type { ItemDialogTab } from '@/components/github/github-work-item-identity'
 import { stripRepoQualifiers } from '../../../shared/task-query'
 import { useShallow } from 'zustand/react/shallow'
 import {

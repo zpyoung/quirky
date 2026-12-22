@@ -10,9 +10,9 @@ import {
   prFilesDiffScrollTopCache,
   prFilesDiffViewStateCache
 } from '../pull-request-page/cache/files-diff-view'
+import { PRFilesCombinedDiffViewer } from '../pull-request-page/files/combined-diff-viewer'
 import {
   reviewHostFixture,
-  reviewHostComponents,
   originalContent,
   modifiedContent
 } from './combined-diff-review-host.test-fixture'
@@ -161,36 +161,32 @@ it.each([true, false])(
   }
 )
 
-it.each(['page', 'dialog'] as const)(
-  'reveals keyboard navigation through the actual PR Files %s host',
-  async (host) => {
-    reviewHostFixture.configureViewport = configureViewport
-    const Viewer = reviewHostComponents[host]
-    render(
-      <TooltipProvider>
-        <Viewer
-          files={[
-            { path: 'file.ts', status: 'modified', additions: 1, deletions: 1, isBinary: false }
-          ]}
-          comments={[]}
-          repoPath="/repo"
-          repoId={`reveal-${host}`}
-          prNumber={7}
-          prUrl="https://example.test/pr/7"
-          headSha="head"
-          baseSha="base"
-          pendingViewedPaths={new Set<string>()}
-          onCommentAdded={() => {}}
-          onViewedChange={async () => true}
-        />
-      </TooltipProvider>
-    )
-    await vi.waitFor(() => expect(viewport?.querySelector('.monaco-diff-editor')).toBeTruthy())
-    await vi.waitFor(() => expect(diff.getLineChanges()).not.toBeNull())
-    expect(viewport.hasAttribute('data-combined-diff-viewport')).toBe(true)
-    expect(
-      viewport.querySelector('[data-combined-diff-section-row] [data-combined-diff-section-header]')
-    ).not.toBeNull()
-    act(() => navigate(diff.getModifiedEditor()))
-  }
-)
+it('reveals keyboard navigation through the actual PR Files host', async () => {
+  reviewHostFixture.configureViewport = configureViewport
+  render(
+    <TooltipProvider>
+      <PRFilesCombinedDiffViewer
+        files={[
+          { path: 'file.ts', status: 'modified', additions: 1, deletions: 1, isBinary: false }
+        ]}
+        comments={[]}
+        repoPath="/repo"
+        repoId="reveal"
+        prNumber={7}
+        prUrl="https://example.test/pr/7"
+        headSha="head"
+        baseSha="base"
+        pendingViewedPaths={new Set<string>()}
+        onCommentAdded={() => {}}
+        onViewedChange={async () => true}
+      />
+    </TooltipProvider>
+  )
+  await vi.waitFor(() => expect(viewport?.querySelector('.monaco-diff-editor')).toBeTruthy())
+  await vi.waitFor(() => expect(diff.getLineChanges()).not.toBeNull())
+  expect(viewport.hasAttribute('data-combined-diff-viewport')).toBe(true)
+  expect(
+    viewport.querySelector('[data-combined-diff-section-row] [data-combined-diff-section-header]')
+  ).not.toBeNull()
+  act(() => navigate(diff.getModifiedEditor()))
+})

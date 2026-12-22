@@ -11,12 +11,12 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import React from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import type { GitHubItemDialogProjectOrigin } from '@/components/GitHubItemDialog'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { SlugDialogBody } from './slug-dialog/SlugDialogBody'
 import { translate } from '@/i18n/i18n'
 
 type Props = {
-  projectOrigin: GitHubItemDialogProjectOrigin | null
+  projectOrigin: GitHubWorkItemProjectOrigin | null
   sourceTarget: RuntimeClientTarget
   onClose: () => void
 }

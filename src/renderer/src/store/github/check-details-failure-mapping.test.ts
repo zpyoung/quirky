@@ -36,8 +36,6 @@ vi.mock('@/i18n/i18n', async () => {
       catalog.auto.runtime.githubCheckDetailsTimeout.timedOut,
     'auto.store.slices.editor.checkRunDetailsLoadFailed':
       catalog.auto.store.slices.editor.checkRunDetailsLoadFailed,
-    'auto.components.GitHubItemDialog.e45324fbed':
-      catalog.auto.components.GitHubItemDialog.e45324fbed,
     'auto.components.PullRequestPage.e04c027d98': catalog.auto.components.PullRequestPage.e04c027d98
   }
   return { translate: (key: string, fallback: string) => messages[key] ?? fallback }
@@ -46,7 +44,6 @@ vi.mock('@/i18n/i18n', async () => {
 const timeoutMessage = zh.auto.runtime.githubCheckDetailsTimeout.timedOut
 const genericMessages = {
   store: zh.auto.store.slices.editor.checkRunDetailsLoadFailed,
-  dialog: zh.auto.components.GitHubItemDialog.e45324fbed,
   page: zh.auto.components.PullRequestPage.e04c027d98
 }
 type Loader = ReturnType<typeof createLoader>
@@ -415,7 +412,7 @@ for (const surface of surfaces) {
   })
 }
 
-for (const surface of ['dialog', 'page'] as const) {
+for (const surface of ['page'] as const) {
   for (const transport of transports) {
     describe(`${surface} details request fences over ${transport}`, () => {
       it.each(['success', 'failure'] as const)(

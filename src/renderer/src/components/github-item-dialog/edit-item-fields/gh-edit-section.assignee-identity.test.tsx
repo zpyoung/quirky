@@ -4,7 +4,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { GHEditSection } from './gh-edit-section'
 import { resetTaskPageGitHubMutationRegistryForTests } from '@/components/task-page-github-work-item-mutation-registry'
 
@@ -50,7 +50,6 @@ vi.mock('@/components/github/github-work-item-edit-mutations', () => ({
   runIssueUpdate: mocks.update
 }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
-vi.mock('./gh-edit-section-horizontal', () => ({ GHEditSectionHorizontal: () => null }))
 vi.mock('./gh-edit-section-top-columns', () => ({
   GHEditSectionTopColumns: ({
     localAssignees,
@@ -97,7 +96,7 @@ let container: HTMLDivElement
 async function render(
   nextItem = item,
   assignees: string[] = [],
-  projectOrigin?: GitHubItemDialogProjectOrigin
+  projectOrigin?: GitHubWorkItemProjectOrigin
 ): Promise<void> {
   await act(async () => {
     root.render(
@@ -112,8 +111,6 @@ async function render(
         onLabelsChange={() => {}}
         onMutated={mocks.onMutated}
         assignees={assignees}
-        onUse={() => {}}
-        layout="top-columns"
       />
     )
   })
@@ -152,8 +149,6 @@ function ParentSelection({ item }: { item: GitHubWorkItem }): React.JSX.Element 
       onLabelsChange={setLocalLabels}
       onMutated={mocks.onMutated}
       assignees={[]}
-      onUse={() => {}}
-      layout="top-columns"
     />
   )
 }
@@ -248,7 +243,7 @@ describe('opened issue assignee ownership', () => {
   })
 
   it('uses the Project row repository before an unrelated item URL', async () => {
-    const projectOrigin: GitHubItemDialogProjectOrigin = {
+    const projectOrigin: GitHubWorkItemProjectOrigin = {
       owner: 'upstream',
       repo: 'widgets',
       number: 5,
@@ -279,7 +274,7 @@ describe('opened issue assignee ownership', () => {
   })
 
   it('keeps a late Project-row rollback scoped to the captured row', async () => {
-    const projectOrigin: GitHubItemDialogProjectOrigin = {
+    const projectOrigin: GitHubWorkItemProjectOrigin = {
       owner: 'upstream',
       repo: 'widgets',
       number: 5,

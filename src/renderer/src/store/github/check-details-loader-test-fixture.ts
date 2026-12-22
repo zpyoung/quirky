@@ -1,8 +1,6 @@
-import { expect, vi } from 'vitest'
+import { expect } from 'vitest'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../shared/github/check-types'
 import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
-import { requestGitHubCheckDetails } from '@/components/github-item-dialog/inspect-pull-request/checks-tab-request-details'
-import type { ChecksTabActionContext } from '@/components/github-item-dialog/inspect-pull-request/checks-tab-actions'
 import { requestPullRequestCheckDetails } from '@/components/pull-request-page/checks/details-request'
 import {
   createGitHubChecksTabState,
@@ -39,7 +37,7 @@ export const details: PRCheckRunDetails = {
   annotations: [],
   jobs: []
 }
-export const surfaces = ['store', 'dialog', 'page'] as const
+export const surfaces = ['store', 'page'] as const
 export const transports = ['ipc', 'rpc'] as const
 export type Surface = (typeof surfaces)[number]
 export type Transport = (typeof transports)[number]
@@ -68,31 +66,23 @@ export function createLoader(surface: Surface, transport: Transport) {
   })
   let state = createGitHubChecksTabState([check], 'source-context')
   let storeSettlement: StoreSettlement | undefined
-  const ctx: ChecksTabActionContext = {
-    canUseChecksRepoContext: true,
-    runtimeHost:
-      transport === 'rpc'
-        ? { kind: 'runtime', id: 'runtime:source-env', environmentId: 'source-env' }
-        : null,
-    sourceContext,
-    repoId: 'caller-repo',
-    repoPath: '/folder',
-    itemNumber: 42,
-    itemRepoId: 'item-repo',
-    headSha: 'head',
-    prRepo,
-    mountedRef: { current: true },
-    committedChecksContextOwnerRef: { current: state.contextOwner },
-    nextChecksRefreshRequestIdRef: { current: 0 },
-    activeChecksRefreshRequestIdRef: { current: null },
-    nextCheckDetailsRequestIdRef: { current: 0 },
-    setChecksState: (updater) => {
-      state = typeof updater === 'function' ? updater(state) : updater
-    },
-    setRefreshingOwner: vi.fn(),
-    setRerunningOwner: vi.fn(),
-    onChecksUpdated: vi.fn()
-  }
+  const ctx: Omit<Parameters<typeof requestPullRequestCheckDetails>[0], 'check' | 'key' | 'item'> =
+    {
+      canUseChecksRepoContext: true,
+      runtimeHost:
+        transport === 'rpc'
+          ? { kind: 'runtime', id: 'runtime:source-env', environmentId: 'source-env' }
+          : null,
+      sourceContext,
+      repoId: 'caller-repo',
+      repoPath: '/folder',
+      prRepo,
+      mountedRef: { current: true },
+      nextCheckDetailsRequestIdRef: { current: 0 },
+      setChecksState: (updater) => {
+        state = updater(state)
+      }
+    }
   const start = (nextCheck = check): void => {
     if (surface === 'store') {
       void store
@@ -110,8 +100,6 @@ export function createLoader(surface: Surface, transport: Transport) {
             storeSettlement = { status: 'rejected', error }
           }
         )
-    } else if (surface === 'dialog') {
-      expect(requestGitHubCheckDetails(ctx, nextCheck, 'check')).toBeUndefined()
     } else {
       expect(
         requestPullRequestCheckDetails({
