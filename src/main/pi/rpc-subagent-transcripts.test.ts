@@ -141,6 +141,92 @@ describe('Pi subagent transcripts', () => {
     ])
   })
 
+  it.each([
+    ['subscribe', 'subagent_subscribe', 5],
+    ['unsubscribe', 'subagent_unsubscribe', 4]
+  ])(
+    'subscribes once more for the first listener when a second one’s %s fails',
+    async (_step, failing, requests) => {
+      const h = harness()
+      await h.transcripts.subscribe('call_1', h.listen)
+      let failed = false
+      h.request.mockImplementation(async (command) => {
+        if (command === failing && !failed) {
+          failed = true
+          throw new Error(`Agent did not answer ${command} in time`)
+        }
+        return {}
+      })
+      const late = vi.fn()
+      await expect(h.transcripts.subscribe('call_1', late)).rejects.toThrow('in time')
+
+      await vi.waitFor(() => expect(h.request).toHaveBeenCalledTimes(requests))
+      expect(h.request.mock.calls.at(-1)).toEqual(['subagent_subscribe', { runId: 'call_1' }])
+      h.transcripts.receive(entries)
+      expect(h.frames.map((frame) => frame.type)).toEqual(['entries'])
+      expect(late).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['rejects it', new JsonlRpcResponseError('subagent_subscribe', 'no such run')],
+    ['does not answer', new Error('Agent did not answer subagent_subscribe in time')]
+  ])(
+    'ends the stream for the first listener when the agent %s again, and tries no more',
+    async (_name, failure) => {
+      const h = harness()
+      await h.transcripts.subscribe('call_1', h.listen)
+      h.request.mockImplementation(async (command) => {
+        if (command === 'subagent_subscribe') {
+          throw failure
+        }
+        return {}
+      })
+      await expect(h.transcripts.subscribe('call_1', vi.fn())).rejects.toThrow()
+
+      await vi.waitFor(() =>
+        expect(h.frames).toEqual([{ type: 'ended', reason: 'session-closed' }])
+      )
+      expect(h.request.mock.calls.map(([command]) => command)).toEqual([
+        'subagent_subscribe',
+        'subagent_unsubscribe',
+        'subagent_subscribe',
+        'subagent_unsubscribe',
+        'subagent_subscribe',
+        'subagent_unsubscribe'
+      ])
+      h.transcripts.receive(entries)
+      expect(h.frames).toHaveLength(1)
+    }
+  )
+
+  it('leaves a failed restore to a listener that joined during it', async () => {
+    const h = harness()
+    await h.transcripts.subscribe('call_1', h.listen)
+    let fail = (_error: Error): void => {}
+    h.request
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('join unanswered'))
+      .mockResolvedValueOnce({})
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            fail = reject
+          })
+      )
+    await expect(h.transcripts.subscribe('call_1', vi.fn())).rejects.toThrow('join unanswered')
+    await vi.waitFor(() => expect(h.request).toHaveBeenCalledTimes(5))
+
+    const third: SubagentTranscriptFrame[] = []
+    await h.transcripts.subscribe('call_1', (frame) => third.push(frame))
+    fail(new Error('restore unanswered'))
+    await new Promise((resolve) => setImmediate(resolve))
+    h.transcripts.receive(entries)
+
+    expect(h.frames.map((frame) => frame.type)).toEqual(['entries'])
+    expect(third.map((frame) => frame.type)).toEqual(['entries'])
+  })
+
   it('tells subscribers a settled run ended, after its entries', async () => {
     vi.useFakeTimers()
     const h = harness(true)

@@ -364,6 +364,11 @@ Quirky supplies `react`, `react-dom`, `react/jsx-runtime` and
 `@quirky/plugin-sdk/chat-view`, and nothing else. Other packages are bundled into the view.
 Packing fails if a copy of React gets in.
 
+Import the kit's parts by name, so Quirky knows which ones the view needs.
+`import * as kit` works when every use names its part, as in `kit.ChatHeader`. Packing fails if
+the view passes `kit` around, takes it apart, indexes it with a variable, re-exports the whole
+kit or imports its default. React's modules have no such limit.
+
 A view can have one stylesheet, and it applies to the whole window, so start every class
 name with the view's name. Take colors from Quirky's theme variables, such as
 `--chat-canvas`, `--chat-foreground`, `--muted-foreground`, `--card` and `--border`, so

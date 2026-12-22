@@ -128,6 +128,74 @@ describe('building a chat view', () => {
     })
   })
 
+  it('lists the parts a view reaches through a namespace import of the kit', async () => {
+    await project()
+    await write('src/chat-view/board.css', 'section {}\n')
+    await write(
+      'src/chat-view/board.tsx',
+      `import * as React from 'react'
+import * as kit from '@quirky/plugin-sdk/chat-view'
+import { useChatTurn } from '@quirky/plugin-sdk/chat-view'
+import { useItems } from './items'
+import './board.css'
+
+export const chatViewKit = 1
+export function ChatView() {
+  React.useState(Object.keys(React))
+  useChatTurn()
+  kit.useChatTurn()
+  useItems()
+  return <kit.ChatHeader title={kit['useChatSend']().queued.length} />
+}
+`
+    )
+    await write(
+      'src/chat-view/items.ts',
+      "import * as parts from '@quirky/plugin-sdk/chat-view'\nexport const useItems = () => parts.useChatItems()\n"
+    )
+
+    const result = await buildPlugin(root, HOST)
+
+    const requires: unknown = JSON.parse(
+      await readFile(join(result.path, 'view', 'chat-view.requires.json'), 'utf8')
+    )
+    expect(requires).toEqual(
+      expect.arrayContaining(
+        ['ChatHeader', 'useChatItems', 'useChatSend', 'useChatTurn'].map(
+          (name) => `@quirky/plugin-sdk/chat-view#${name}`
+        )
+      )
+    )
+    expect(requires).toEqual(expect.arrayContaining(['react#*']))
+  })
+
+  it.each([
+    ['is passed around', "import * as kit from 'KIT'", 'Object.keys(kit)'],
+    ['is indexed with a variable', "import * as kit from 'KIT'", 'kit[String(Date.now())]'],
+    ['is taken apart', "import * as kit from 'KIT'", '(({ ChatHeader }) => ChatHeader)(kit)'],
+    ['is taken as its default', "import kit from 'KIT'", 'kit.ChatHeader'],
+    ['is loaded while running', '', "import('KIT')"],
+    ['is passed on by another file', "import { ChatHeader } from './kit'", 'ChatHeader']
+  ])('fails, asking for names, when the kit %s', async (_name, line, expression) => {
+    const id = (source: string) => source.replace('KIT', '@quirky/plugin-sdk/chat-view')
+    await project()
+    await write('src/chat-view/board.css', 'section {}\n')
+    await write('src/chat-view/kit.ts', "export * from '@quirky/plugin-sdk/chat-view'\n")
+    await write(
+      'src/chat-view/board.tsx',
+      `${id(line)}
+import './board.css'
+
+export const chatViewKit = 1
+export function ChatView() {
+  return <section>{String(${id(expression)})}</section>
+}
+`
+    )
+
+    await expect(buildPlugin(root, HOST)).rejects.toThrow('Import them by name')
+  })
+
   it.each([
     ['a React subpath Quirky does not supply', "import 'react-dom/client'"],
     ['React reached by path', "import '../../node_modules/react/index.js'"]

@@ -12,12 +12,15 @@ export const PLUGIN_VIEW_SCHEME = 'quirky-plugin-view'
 /** The global a built view reads the modules Quirky supplies from. */
 export const CHAT_VIEW_KIT_GLOBAL = '__quirkyChatViewKit1'
 
+/** The kit itself, whose parts can differ from one Quirky to the next. */
+export const CHAT_VIEW_KIT_PACKAGE = '@quirky/plugin-sdk/chat-view'
+
 /** The imports a view leaves to Quirky; a browser can't resolve these names itself. */
 export const CHAT_VIEW_KIT_MODULE_IDS = [
   'react',
   'react-dom',
   'react/jsx-runtime',
-  '@quirky/plugin-sdk/chat-view'
+  CHAT_VIEW_KIT_PACKAGE
 ] as const
 
 /** Written beside a view's entry: the sorted `module#name` strings the view imports. */
