@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { digest } from '../profile.mjs'
 import { canonicalJson, planContent } from '../workflows/plan-content.mjs'
 import { domainSchema, workflowSchema } from '../schema.mjs'
+import { ImportRefusal, refusalAt } from './refusal.mjs'
 
 const kinds = ['bug', 'task', 'test_gap', 'idea']
 const statuses = ['triage', 'backlog', 'todo', 'in_progress', 'done', 'canceled']
@@ -135,7 +136,7 @@ function validJson(key, raw) {
   }
 }
 
-function checkRow(table, columns, row) {
+export function checkRow(table, columns, row) {
   for (const { name, type, pk, notnull } of columns) {
     const value = row[name]
     if (value === null && !pk && !notnull) {
@@ -146,19 +147,19 @@ function checkRow(table, columns, row) {
         ? !Number.isSafeInteger(value)
         : typeof value !== 'string' || value.includes('\0')
     ) {
-      throw new Error(`Invalid field in ${table}`)
+      throw new ImportRefusal(`Invalid field in ${table}`, { field: name })
     }
     if (pk && value === '') {
-      throw new Error('Empty identity')
+      throw new ImportRefusal('Empty identity', { field: name })
     }
     if (
       (name.endsWith('_at') || name === 'at' || name === 'wait_until') &&
       (value < 0 || value > 8640000000000000)
     ) {
-      throw new Error('Invalid timestamp')
+      throw new ImportRefusal('Invalid timestamp', { field: name })
     }
     if (name.endsWith('_json') && !validJson(name, value)) {
-      throw new Error(`Invalid JSON field in ${table}`)
+      throw new ImportRefusal(`Invalid JSON field in ${table}`, { field: name })
     }
   }
   if (
@@ -169,13 +170,13 @@ function checkRow(table, columns, row) {
       row.next_issue_seq < 1 ||
       row.next_decision_seq < 1)
   ) {
-    throw new Error('Invalid project')
+    throw new ImportRefusal('Invalid project')
   }
   if (
     (table === 'issues' || table === 'decisions') &&
     (row.number < 1 || row.number >= Number.MAX_SAFE_INTEGER || row.revision < 1)
   ) {
-    throw new Error('Invalid subject')
+    throw new ImportRefusal('Invalid subject')
   }
   if (
     table === 'issues' &&
@@ -185,22 +186,22 @@ function checkRow(table, columns, row) {
       (row.cancel_reason !== null &&
         !['wont_do', 'duplicate', 'already_fixed', 'cannot_reproduce'].includes(row.cancel_reason)))
   ) {
-    throw new Error('Invalid issue')
+    throw new ImportRefusal('Invalid issue')
   }
   if (
     table === 'decisions' &&
     !['proposed', 'accepted', 'rejected', 'superseded'].includes(row.status)
   ) {
-    throw new Error('Invalid decision')
+    throw new ImportRefusal('Invalid decision')
   }
   if (
     table === 'labels' &&
     !['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple'].includes(row.color)
   ) {
-    throw new Error('Invalid label color')
+    throw new ImportRefusal('Invalid label color')
   }
   if (table === 'workflow_revisions' && (row.rev < 1 || digest(row.yaml) !== row.content_hash)) {
-    throw new Error('Invalid workflow revision')
+    throw new ImportRefusal('Invalid workflow revision')
   }
   if (table === 'workflow_pipeline_snapshots') {
     const definition = JSON.parse(row.definition_json)
@@ -210,11 +211,11 @@ function checkRow(table, columns, row) {
       !Array.isArray(definition.stages) ||
       digest(canonicalJson(definition)) !== row.content_hash
     ) {
-      throw new Error('Invalid workflow pipeline snapshot')
+      throw new ImportRefusal('Invalid workflow pipeline snapshot')
     }
   }
   if (table === 'relations' && !['blocks', 'related', 'duplicate_of'].includes(row.kind)) {
-    throw new Error('Invalid relation')
+    throw new ImportRefusal('Invalid relation')
   }
 }
 
@@ -300,10 +301,14 @@ export function reconcile(db, tables, validate) {
     counts[table] = 0
     for (const row of query.iterate()) {
       if (row.scope === null) {
-        throw new Error(`Orphan in ${table}`)
+        throw refusalAt(db, table, row.ordinal, new ImportRefusal(`Orphan in ${table}`))
       }
       if (validate) {
-        checkRow(table, columns, row)
+        try {
+          checkRow(table, columns, row)
+        } catch (error) {
+          throw refusalAt(db, table, row.ordinal, error)
+        }
       }
       const key = row.scope
       let group = groups.get(key)
@@ -324,34 +329,103 @@ export function reconcile(db, tables, validate) {
   return { counts, checksums }
 }
 
+// Each query selects the rowid of one offending record in the named table.
 const brokenReferences = [
-  'SELECT 1 FROM projects JOIN project_key_aliases ON old_key=projects.project_key',
-  'SELECT 1 FROM issues JOIN decisions USING(uid)',
-  'SELECT 1 FROM aliases GROUP BY project_key,alias COLLATE NOCASE HAVING count(distinct subject_uid)>1',
-  `SELECT 1 FROM aliases a LEFT JOIN subjects s ON a.subject_uid=s.uid AND a.project_key=s.project_key
-    WHERE s.uid IS NULL OR EXISTS (SELECT 1 FROM subjects b WHERE b.project_key=a.project_key AND b.ref=a.alias COLLATE NOCASE AND b.uid<>s.uid)`,
-  'SELECT 1 FROM decisions d LEFT JOIN decisions s ON s.uid=d.superseded_by_uid AND s.project_key=d.project_key WHERE d.superseded_by_uid IS NOT NULL AND (s.uid IS NULL OR s.uid=d.uid)',
-  'SELECT 1 FROM decisions d,json_each(d.related_issue_uids_json) j LEFT JOIN issues i ON i.uid=j.value AND i.project_key=d.project_key WHERE i.uid IS NULL',
-  'SELECT 1 FROM issue_labels a JOIN issues i ON i.uid=a.issue_uid LEFT JOIN labels l USING(project_key,name_lower) WHERE l.name IS NULL',
-  'SELECT 1 FROM relations r JOIN issues i ON i.uid=r.from_uid LEFT JOIN issues j ON j.uid=r.to_uid AND j.project_key=i.project_key WHERE j.uid IS NULL OR i.uid=j.uid',
-  'SELECT 1 FROM workflows w LEFT JOIN workflow_revisions v ON v.workflow_uid=w.uid AND v.rev=w.live_rev WHERE w.live_rev IS NOT NULL AND v.rev IS NULL',
-  `SELECT 1 FROM workflow_runs r LEFT JOIN workflows w ON w.uid=r.workflow_uid AND w.project_key=r.project_key
+  [
+    'projects',
+    'Project key is also an alias',
+    'SELECT projects.rowid AS broken FROM projects JOIN project_key_aliases ON old_key=projects.project_key'
+  ],
+  [
+    'issues',
+    'Identity shared with a decision',
+    'SELECT issues.rowid AS broken FROM issues JOIN decisions USING(uid)'
+  ],
+  [
+    'aliases',
+    'Alias names two records',
+    'SELECT min(rowid) AS broken FROM aliases GROUP BY project_key,alias COLLATE NOCASE HAVING count(distinct subject_uid)>1'
+  ],
+  [
+    'aliases',
+    'Alias collides or points nowhere',
+    `SELECT a.rowid AS broken FROM aliases a LEFT JOIN subjects s ON a.subject_uid=s.uid AND a.project_key=s.project_key
+    WHERE s.uid IS NULL OR EXISTS (SELECT 1 FROM subjects b WHERE b.project_key=a.project_key AND b.ref=a.alias COLLATE NOCASE AND b.uid<>s.uid)`
+  ],
+  [
+    'decisions',
+    'Superseding decision not found',
+    'SELECT d.rowid AS broken FROM decisions d LEFT JOIN decisions s ON s.uid=d.superseded_by_uid AND s.project_key=d.project_key WHERE d.superseded_by_uid IS NOT NULL AND (s.uid IS NULL OR s.uid=d.uid)'
+  ],
+  [
+    'decisions',
+    'Related issue not found',
+    'SELECT d.rowid AS broken FROM decisions d,json_each(d.related_issue_uids_json) j LEFT JOIN issues i ON i.uid=j.value AND i.project_key=d.project_key WHERE i.uid IS NULL'
+  ],
+  [
+    'issue_labels',
+    'Label not found',
+    'SELECT a.rowid AS broken FROM issue_labels a JOIN issues i ON i.uid=a.issue_uid LEFT JOIN labels l USING(project_key,name_lower) WHERE l.name IS NULL'
+  ],
+  [
+    'relations',
+    'Related issue not found',
+    'SELECT r.rowid AS broken FROM relations r JOIN issues i ON i.uid=r.from_uid LEFT JOIN issues j ON j.uid=r.to_uid AND j.project_key=i.project_key WHERE j.uid IS NULL OR i.uid=j.uid'
+  ],
+  [
+    'workflows',
+    'Live workflow revision not found',
+    'SELECT w.rowid AS broken FROM workflows w LEFT JOIN workflow_revisions v ON v.workflow_uid=w.uid AND v.rev=w.live_rev WHERE w.live_rev IS NOT NULL AND v.rev IS NULL'
+  ],
+  [
+    'workflow_runs',
+    'Run has no issue or workflow revision',
+    `SELECT r.rowid AS broken FROM workflow_runs r LEFT JOIN workflows w ON w.uid=r.workflow_uid AND w.project_key=r.project_key
     LEFT JOIN workflow_revisions v ON v.workflow_uid=w.uid AND v.rev=r.workflow_rev
-    LEFT JOIN issues i ON i.uid=r.issue_uid AND i.project_key=r.project_key WHERE i.uid IS NULL OR v.rev IS NULL`,
-  `SELECT 1 FROM workflow_offers o JOIN workflow_runs r ON r.id=o.run_id
+    LEFT JOIN issues i ON i.uid=r.issue_uid AND i.project_key=r.project_key WHERE i.uid IS NULL OR v.rev IS NULL`
+  ],
+  [
+    'workflow_offers',
+    'Offer does not match its step',
+    `SELECT o.rowid AS broken FROM workflow_offers o JOIN workflow_runs r ON r.id=o.run_id
     LEFT JOIN workflow_steps s ON s.run_id=o.run_id AND s.step_id=o.step_id
     WHERE s.step_id IS NULL OR r.workflow_rev<>o.workflow_rev OR o.kind NOT IN ('wait','start-work')
-      OR (o.kind='wait')<>(o.plan_json IS NULL) OR (o.plan_json IS NULL)<>(o.plan_hash IS NULL)`,
-  'SELECT 1 FROM workflow_step_attempts a LEFT JOIN workflow_steps s USING(run_id,step_id) WHERE s.step_id IS NULL',
-  'SELECT 1 FROM workflow_steps s LEFT JOIN workflow_offers o ON s.offer_id=o.id AND s.run_id=o.run_id AND s.step_id=o.step_id WHERE s.offer_id IS NOT NULL AND o.id IS NULL',
-  'SELECT 1 FROM workflow_time_crossings t JOIN issues i ON i.uid=t.issue_uid LEFT JOIN workflows w ON w.uid=t.workflow_uid AND w.project_key=i.project_key WHERE w.uid IS NULL',
-  "SELECT 1 FROM issue_work_reservations r LEFT JOIN workflow_runs w ON w.id=r.holder_ref AND w.issue_uid=r.issue_uid WHERE r.holder='workflow' AND w.id IS NULL",
-  `SELECT 1 FROM workflow_events e LEFT JOIN issues i ON i.uid=e.issue_uid AND i.project_key=e.project_key
+      OR (o.kind='wait')<>(o.plan_json IS NULL) OR (o.plan_json IS NULL)<>(o.plan_hash IS NULL)`
+  ],
+  [
+    'workflow_step_attempts',
+    'Attempt has no step',
+    'SELECT a.rowid AS broken FROM workflow_step_attempts a LEFT JOIN workflow_steps s USING(run_id,step_id) WHERE s.step_id IS NULL'
+  ],
+  [
+    'workflow_steps',
+    'Step offer not found',
+    'SELECT s.rowid AS broken FROM workflow_steps s LEFT JOIN workflow_offers o ON s.offer_id=o.id AND s.run_id=o.run_id AND s.step_id=o.step_id WHERE s.offer_id IS NOT NULL AND o.id IS NULL'
+  ],
+  [
+    'workflow_time_crossings',
+    'Timer has no issue or workflow',
+    'SELECT t.rowid AS broken FROM workflow_time_crossings t JOIN issues i ON i.uid=t.issue_uid LEFT JOIN workflows w ON w.uid=t.workflow_uid AND w.project_key=i.project_key WHERE w.uid IS NULL'
+  ],
+  [
+    'issue_work_reservations',
+    'Reservation has no run',
+    "SELECT r.rowid AS broken FROM issue_work_reservations r LEFT JOIN workflow_runs w ON w.id=r.holder_ref AND w.issue_uid=r.issue_uid WHERE r.holder='workflow' AND w.id IS NULL"
+  ],
+  [
+    'workflow_events',
+    'Event refers to a missing record',
+    `SELECT e.rowid AS broken FROM workflow_events e LEFT JOIN issues i ON i.uid=e.issue_uid AND i.project_key=e.project_key
     LEFT JOIN workflow_runs r ON r.id=e.run_id AND r.project_key=e.project_key
     LEFT JOIN workflows w ON w.uid=e.workflow_uid AND w.project_key=e.project_key
-    WHERE (e.issue_uid IS NOT NULL AND i.uid IS NULL) OR (e.run_id IS NOT NULL AND r.id IS NULL) OR (e.workflow_uid IS NOT NULL AND w.uid IS NULL)`,
-  `SELECT 1 FROM workflow_change_log c LEFT JOIN project_key_aliases a ON c.project_key=a.old_key
+    WHERE (e.issue_uid IS NOT NULL AND i.uid IS NULL) OR (e.run_id IS NOT NULL AND r.id IS NULL) OR (e.workflow_uid IS NOT NULL AND w.uid IS NULL)`
+  ],
+  [
+    'workflow_change_log',
+    'Change has no issue',
+    `SELECT c.rowid AS broken FROM workflow_change_log c LEFT JOIN project_key_aliases a ON c.project_key=a.old_key
     LEFT JOIN issues i ON i.uid=c.issue_uid AND i.project_key=coalesce(a.project_key,c.project_key) WHERE i.uid IS NULL`
+  ]
 ]
 
 // Validate historical approvals without consulting a live provider. Use indexed lookups
@@ -361,17 +435,18 @@ function checkPlans(db) {
     'SELECT 1 FROM workflow_pipeline_snapshots WHERE pipeline_id=? AND rev=? AND content_hash=?'
   )
   const plans = db.prepare(`
-    SELECT plan_json, plan_hash FROM workflow_offers WHERE plan_json IS NOT NULL
-    UNION ALL SELECT plan_json,NULL FROM workflow_steps WHERE plan_json IS NOT NULL
-    UNION ALL SELECT preapproved_plan_json,NULL FROM workflow_runs WHERE preapproved_plan_json IS NOT NULL`)
+    SELECT 'workflow_offers' AS source, rowid AS ordinal, plan_json, plan_hash FROM workflow_offers WHERE plan_json IS NOT NULL
+    UNION ALL SELECT 'workflow_steps',rowid,plan_json,NULL FROM workflow_steps WHERE plan_json IS NOT NULL
+    UNION ALL SELECT 'workflow_runs',rowid,preapproved_plan_json,NULL FROM workflow_runs WHERE preapproved_plan_json IS NOT NULL`)
   for (const row of plans.iterate()) {
+    const refuse = (reason) => refusalAt(db, row.source, row.ordinal, new ImportRefusal(reason))
     const plan = JSON.parse(row.plan_json)
     if (
       !record(plan) ||
       digest(planContent(plan)) !== plan.hash ||
       (row.plan_hash !== null && plan.hash !== row.plan_hash)
     ) {
-      throw new Error('Invalid workflow plan')
+      throw refuse('Invalid workflow plan')
     }
     const { pipelineId, pipelineRev, pipelineHash } = plan
     if (pipelineId === null && pipelineRev === null && pipelineHash === null) {
@@ -383,7 +458,7 @@ function checkPlans(db) {
       typeof pipelineHash !== 'string' ||
       !snapshot.get(pipelineId, pipelineRev, pipelineHash)
     ) {
-      throw new Error('Unresolved workflow pipeline snapshot')
+      throw refuse('Unresolved workflow pipeline snapshot')
     }
   }
 }
@@ -397,14 +472,14 @@ export function checkReferences(db, tables) {
     if (partitions[table] || table === 'workflow_change_log') {
       continue
     }
-    if (
-      db
-        .prepare(
-          `SELECT 1 FROM ${table} t LEFT JOIN projects p ON t.project_key=p.project_key WHERE p.project_key IS NULL LIMIT 1`
-        )
-        .get()
-    ) {
-      throw new Error(`Unknown project in ${table}`)
+    const unowned = db
+      .prepare(
+        `SELECT t.rowid AS broken FROM ${table} t LEFT JOIN projects p ON t.project_key=p.project_key WHERE p.project_key IS NULL LIMIT 1`
+      )
+      .get()
+    if (unowned) {
+      const refusal = new ImportRefusal(`Unknown project in ${table}`)
+      throw refusalAt(db, table, unowned.broken, refusal)
     }
   }
   db.exec(`CREATE TEMP TABLE subjects AS
@@ -413,9 +488,10 @@ export function checkReferences(db, tables) {
     CREATE INDEX temp.subject_uid ON subjects(uid);
     CREATE INDEX temp.subject_ref ON subjects(project_key,ref COLLATE NOCASE);`)
   checkPlans(db)
-  for (const query of brokenReferences) {
-    if (db.prepare(`${query} LIMIT 1`).get()) {
-      throw new Error('Unresolved reference or collision')
+  for (const [table, reason, query] of brokenReferences) {
+    const found = db.prepare(`${query} LIMIT 1`).get()
+    if (found) {
+      throw refusalAt(db, table, found.broken, new ImportRefusal(reason))
     }
   }
 }

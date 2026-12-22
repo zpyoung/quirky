@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { digest, initialize, transaction, populateHolds } from '../profile.mjs'
+import { refusalAt } from './refusal.mjs'
 import { checkReferences, inspectSchema, reconcile, sealedChecksum } from './validation.mjs'
 
 const pageSize = 256
@@ -27,7 +28,11 @@ function copyTable(source, target, table, progress) {
     }
     transaction(target, () => {
       for (const row of rows) {
-        insert.run(...Object.values(row))
+        try {
+          insert.run(...Object.values(row))
+        } catch (error) {
+          throw refusalAt(source, table, row.ordinal, error)
+        }
       }
       after = rows.at(-1).ordinal
       checkpoint.run(table, after)

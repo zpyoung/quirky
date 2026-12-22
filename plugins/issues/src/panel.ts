@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { projectIdentityFor, groupMemberKeys, resolveProjectKey } from './issue-project-resolution'
 import { buildSummary } from './issues-triage'
 import { receipt, openStore } from './profile.mjs'
+import { readFailure } from './import/refusal.mjs'
 import { WORKFLOW_STARTERS } from './workflows/workflow-starters'
 import { runTool } from './tools'
 
@@ -57,6 +58,7 @@ export async function panelProjects(context: Context) {
     owner: caller.kind === 'desktop',
     reviewer: mayReview(caller),
     ready: !!receipt(path),
+    importFailure: readFailure(path),
     projects,
     groups
   }

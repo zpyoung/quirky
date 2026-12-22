@@ -21,6 +21,7 @@ import {
   version,
   withSetupLease
 } from '../profile.mjs'
+import { clearFailure, recordFailure } from './refusal.mjs'
 import { fingerprint, withSnapshot, yamlFiles } from './snapshot.mjs'
 import { sealedChecksum } from './validation.mjs'
 import { stage } from './stage.mjs'
@@ -269,7 +270,18 @@ export async function setup({
     }
   }
 
+  async function importReportingFailure() {
+    try {
+      const result = await importOnce()
+      clearFailure(directory)
+      return result
+    } catch (error) {
+      recordFailure(directory, error)
+      throw error
+    }
+  }
+
   return action === 'auto'
-    ? waitForLease(directory, importOnce, leasePatience)
+    ? waitForLease(directory, importReportingFailure, leasePatience)
     : withSetupLease(directory, () => perform(action, approval))
 }

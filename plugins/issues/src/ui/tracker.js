@@ -393,6 +393,20 @@ function showQuickCreate() {
   )
   view.querySelector('[data-autofocus]')?.focus()
 }
+
+/** Why the old tracker is still waiting, down to the record at fault. */
+function importFailureNotes(failure) {
+  if (!failure) {
+    return []
+  }
+  const { reason, ref, table, row, field } = failure
+  const record = [ref, table && `${table} #${row}`, field].filter(Boolean).join(' · ')
+  return [
+    note(t('The old tracker was not imported: {reason}', { reason })),
+    ...(record ? [note(t('Record at fault: {record}', { record }))] : [])
+  ]
+}
+
 async function load() {
   generation++
   session = undefined
@@ -446,6 +460,7 @@ async function load() {
   if (!session.ready) {
     view.replaceChildren(
       title(t('Owner setup required')),
+      ...importFailureNotes(session.importFailure),
       note(
         session.owner
           ? t(

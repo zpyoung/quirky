@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
+import { readFailure } from './src/import/refusal.mjs'
 import { setup, storageDirectory } from './src/import/setup.mjs'
 import { digest, openStore, receipt, transaction } from './src/profile.mjs'
 import { upgradePrivateCopy } from './src/import/backfill.mjs'
@@ -565,4 +566,31 @@ test('first start replaces staging left by an interrupted import of older data',
   const live = openStore(directory)
   assert.equal(live.prepare("SELECT title FROM issues WHERE uid='a'").get().title, 'newer')
   live.close()
+})
+
+test('a refused first start records which record is at fault and why, without its text', async (t) => {
+  const { profile, db, directory } = fixture(t)
+  db.exec("UPDATE issues SET created_at=-1 WHERE uid='b'")
+  await assert.rejects(setup({ profile, action: 'auto' }), /Invalid timestamp/)
+  const failure = readFailure(directory)
+  assert.deepEqual(
+    { ...failure, at: 0 },
+    {
+      reason: 'Invalid timestamp',
+      field: 'created_at',
+      table: 'issues',
+      row: 2,
+      id: 'b',
+      ref: 'QRK-9',
+      at: 0
+    }
+  )
+  db.exec("UPDATE issues SET created_at=2 WHERE uid='b'; DELETE FROM labels")
+  await assert.rejects(setup({ profile, action: 'auto' }), /Label not found/)
+  const reference = readFailure(directory)
+  assert.deepEqual([reference.table, reference.ref], ['issue_labels', 'QRK-8'])
+  assert.equal(JSON.stringify(reference).includes('private'), false)
+  db.exec("INSERT INTO labels VALUES ('project:p','test','Test','gray')")
+  await setup({ profile, action: 'auto' })
+  assert.equal(readFailure(directory), null)
 })
