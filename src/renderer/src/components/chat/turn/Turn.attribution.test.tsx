@@ -101,3 +101,22 @@ describe('Turn user message attribution', () => {
     expect(screen.getByText('Message from an agent, A, B +2')).toBeInTheDocument()
   })
 })
+
+describe('a turn the agent started', () => {
+  it('says the agent continued on its own', () => {
+    render(
+      <ChatTurnEnvContext.Provider value={env}>
+        <Turn
+          turn={{ ...turn(undefined), user: null, startedByAgent: true }}
+          index={1}
+          isLatest
+          isWorking={false}
+          expanded={false}
+          onToggle={() => {}}
+        />
+      </ChatTurnEnvContext.Provider>
+    )
+
+    expect(screen.getByText('Claude continued on its own')).toBeInTheDocument()
+  })
+})

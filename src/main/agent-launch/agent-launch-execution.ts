@@ -10,6 +10,7 @@ import type {
   AgentLaunchResult,
   AgentLaunchTarget
 } from '../../shared/agent-launch-intent'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { AgentLaunchModeReceipt, AgentLaunchModeVocabulary } from './agent-launch-mode'
 import type {
@@ -36,9 +37,14 @@ type AgentLaunchExecutionBase = {
   onSurfacePublished?: (surface: AgentLaunchPublishedSurface) => void
 }
 
+/** A launch of any structured agent. A plugin's agent is no `TuiAgent` and only ever a chat. */
+export type ExecutableAgentLaunchIntent = Omit<AgentLaunchIntent, 'agent'> & {
+  agent: StructuredAgentId
+}
+
 /** Every launch but a `legacy-host` create: it builds the surface itself when the create gave none. */
 export type AgentLaunchSurfaceExecution = AgentLaunchExecutionBase & {
-  intent: AgentLaunchIntent
+  intent: ExecutableAgentLaunchIntent
   surfaces: AgentLaunchSurfaceFactory
   workspaces?: AgentLaunchWorkspaceFactory
   /** Host-internal, never on the wire: settles a terminal agent even for a chat request, for a

@@ -888,4 +888,19 @@ describe('staged background worktree creation', () => {
     )
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
+
+  it("saves no agent on a worktree opened for a plugin's chat", async () => {
+    continueBackgroundWorktreeCreation(
+      'creation-1',
+      makeRequest({
+        agent: 'pi-bolt-p0123456789',
+        agentLaunchRoute: 'structured-native-chat',
+        requestedSurface: 'chat'
+      })
+    )
+    await flushAsyncWorktreeCreation()
+
+    const createCall: unknown[] = store.createWorktree.mock.calls[0] ?? []
+    expect(createCall).not.toContain('pi-bolt-p0123456789')
+  })
 })

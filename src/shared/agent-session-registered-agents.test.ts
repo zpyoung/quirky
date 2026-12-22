@@ -65,6 +65,41 @@ describe('decodeAgentSessionAgentsResult', () => {
     expect(decodeAgentSessionAgentsResult({ agents: [CODEX, later] })).toEqual([CODEX])
   })
 
+  it('reads what a plugin agent row adds', () => {
+    const row = {
+      ...CODEX,
+      agent: 'pi-bolt-p0123456789',
+      displayName: 'Pi-Bolt',
+      icon: 'data:image/svg+xml;base64,PHN2Zy8+',
+      plugin: { key: 'opensec.pi-bolt', name: 'Pi-Bolt' },
+      driver: 'pi-rpc',
+      fullAccessOnly: true
+    }
+    expect(decodeAgentSessionAgentsResult({ agents: [row] })).toEqual([row])
+  })
+
+  it('drops a plugin field it cannot read and keeps the row', () => {
+    const prefix = 'data:image/png;base64,'
+    const largest = `${prefix}${'a'.repeat(48 * 1024 - prefix.length)}`
+    expect(decodeAgentSessionAgentsResult({ agents: [{ ...CODEX, icon: largest }] })).toEqual([
+      { ...CODEX, icon: largest }
+    ])
+    for (const override of [
+      { displayName: 'a'.repeat(41) },
+      { displayName: '' },
+      { icon: `${largest}a` },
+      { icon: 'data:image/jpeg;base64,AAAA' },
+      { icon: 'https://example.com/icon.svg' },
+      { plugin: { key: 'opensec.pi-bolt' } },
+      { driver: 'stdio' },
+      { fullAccessOnly: false }
+    ]) {
+      expect(decodeAgentSessionAgentsResult({ agents: [{ ...CODEX, ...override }] })).toEqual([
+        CODEX
+      ])
+    }
+  })
+
   it('answers null for a reply that is not an agent list', () => {
     expect(decodeAgentSessionAgentsResult(null)).toBeNull()
     expect(decodeAgentSessionAgentsResult({})).toBeNull()

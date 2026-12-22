@@ -18,7 +18,7 @@ import {
   buildAgentLaunchRouteInput,
   workspaceKindForWorktreeId
 } from '@/lib/agent-launch-route-input'
-import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
+import { isChatEngineId, useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
 import { structuredAgentSessionTargetForHost } from '@/runtime/structured-agent-session-owner'
 import {
   readHostStructuredAgents,
@@ -175,7 +175,7 @@ export function useNewTabAgentMenuRows(
         .filter(isTuiAgent)
         .filter((agent) => settings?.nativeChatProviders?.[agent] === true)
     ])
-  ].filter(isTuiAgent)
+  ].filter(isChatEngineId)
   const inventoryFailed =
     detection.detectedIds === null && (detection.detectionFailed || detection.needsServerUpdate)
   const localAcquiring =

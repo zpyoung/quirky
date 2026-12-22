@@ -13,7 +13,7 @@ import type {
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { isWslUncPath } from '../../shared/wsl-paths'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
-import { structuredAgentRuntimeMetadata } from '../runtime/structured-agent-runtime-metadata'
+import { structuredAgentRosterMetadata } from '../runtime/structured-agent-roster'
 import { readPiSessionHeader } from '../pi/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from './session-list-result-validation'
@@ -78,7 +78,7 @@ export async function prepareStructuredChatCliFork(
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const host = getStructuredAgentSessionHost()
   const record = host?.deps.store.getRecord(args.sourceChat.sessionId)
-  const metadata = record && structuredAgentRuntimeMetadata(record.provider)
+  const metadata = record && structuredAgentRosterMetadata(record.provider)
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)
   if (
     !host ||

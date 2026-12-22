@@ -6,9 +6,17 @@ import {
 import type { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { piRpcDialogPresentation, type PiRpcDialogPresentation } from './rpc-extension-dialogs'
+import type { PiRpcAgentData } from './rpc-agent-data'
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
-const DECORATION = new Set(['notify', 'setStatus', 'setWidget', 'setTitle', 'setEditorText'])
+const DECORATION = new Set([
+  'notify',
+  'setStatus',
+  'setWidget',
+  'setTitle',
+  'setEditorText',
+  'set_editor_text'
+])
 
 export class PiRpcDialogCallbacks {
   private readonly pending = new Map<string, Callback>()
@@ -16,11 +24,14 @@ export class PiRpcDialogCallbacks {
   constructor(
     private readonly lane: JsonlRpcTimelineLane,
     private readonly send: (frame: JsonlRpcRecord) => Promise<void>,
-    private readonly onFailed: (error: Error) => void
+    private readonly onFailed: (error: Error) => void,
+    private readonly data?: PiRpcAgentData,
+    private readonly name = 'Pi'
   ) {}
 
   receive(frame: JsonlRpcRecord): void {
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
+      this.data?.decoration(frame)
       return
     }
     const presentation = piRpcDialogPresentation(frame)
@@ -40,7 +51,7 @@ export class PiRpcDialogCallbacks {
       this.pending.size >= 64 ||
       this.pendingBytes + bytes > 8 * 1024 * 1024
     ) {
-      throw new Error('Pi dialog identity or capacity violation')
+      throw new Error(`${this.name} dialog identity or capacity violation`)
     }
     this.pending.set(key, { presentation, claimed: false, bytes })
     this.pendingBytes += bytes
@@ -63,7 +74,7 @@ export class PiRpcDialogCallbacks {
       reply = callback.presentation.reply(response)
     } catch (error) {
       throw new AgentSessionPromptAnswerRejectedError(
-        error instanceof Error ? error.message : 'Invalid Pi dialog answer'
+        error instanceof Error ? error.message : `Invalid ${this.name} dialog answer`
       )
     }
     callback.claimed = true

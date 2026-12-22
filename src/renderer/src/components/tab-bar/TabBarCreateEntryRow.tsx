@@ -10,6 +10,8 @@ import {
   TerminalSquare
 } from 'lucide-react'
 import { AgentIcon } from '@/lib/agent-catalog'
+import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { cn } from '@/lib/utils'
 import { FilePathCursorTooltip, FilenameFirstPath } from '@/components/file-path-cursor-tooltip'
 import { translate } from '@/i18n/i18n'
@@ -192,7 +194,17 @@ function getActionPresentation(
   if (option.kind === 'agent') {
     return {
       detail: [option.option.label, option.option.reason].filter(Boolean).join(' · '),
-      icon: <AgentIcon agent={option.option.agent} size={14} />,
+      icon: isTuiAgent(option.option.agent) ? (
+        <AgentIcon agent={option.option.agent} size={14} />
+      ) : (
+        <PluginAgentIcon
+          agent={option.option.agent}
+          executionHostId={
+            option.option.row?.kind === 'chat' ? option.option.row.executionHostId : undefined
+          }
+          size={14}
+        />
+      ),
       label:
         labelOverride ??
         translate('auto.components.tab.bar.TabBarCreateEntry.b27864279e', 'Launch agent'),

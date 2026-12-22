@@ -110,6 +110,16 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.browserOpen',
         'Open web pages in browser tabs in Quirky'
       )
+    case 'agentHarness:run':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.agentHarnessRun',
+        'Add a chat agent that runs a program on this computer, once you allow it'
+      )
+    case 'chatView:appCode':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.chatViewAppCode',
+        'Add a chat view that runs as Quirky app code with full access, once you allow it'
+      )
     case 'shell:openExternal':
       return translate(
         'auto.components.settings.PluginConsentDialog.capability.shellOpenExternal',

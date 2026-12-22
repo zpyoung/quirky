@@ -6,7 +6,7 @@ import {
 import type { AppState } from '@/store/types'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../shared/terminal-startup-cwd'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { workspaceKindForWorktreeId } from '../../../shared/workspace-launch-kind'
 import type { AgentLaunchRoutingInput } from '@/lib/agent-launch-routing'
 // Why: the `connection-context` facade imports the store root; the resolver's own module keeps
@@ -56,7 +56,7 @@ export type AgentLaunchRouteStore = {
   Parameters<typeof getConnectionIdFromState>[0]
 
 export type AgentLaunchRouteArgs = {
-  agent: TuiAgent
+  agent: StructuredAgentId
   requestedSurface?: 'chat' | 'terminal'
   workspace: ProspectiveWorkspace
   prompt?: string

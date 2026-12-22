@@ -1,20 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
-import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
-import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
-import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import type {
-  StructuredPromptItem,
-  useStructuredAgentSession
-} from '../native-chat/use-structured-agent-session'
+import type { useStructuredAgentSession } from '../native-chat/use-structured-agent-session'
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
-import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
+import { chatHeaderStatus } from './header/chat-header-status'
+import { ChatSessionHeader } from './header/ChatSessionHeader'
 import { useChatModelLabel } from './header/use-chat-model-label'
 import {
   WorkflowEnvContext,
@@ -25,7 +18,10 @@ import { WorkflowChip } from './workflows/WorkflowControls'
 import { WorkflowTranscriptFooter } from './workflows/WorkflowControls'
 import { projectChatTurns } from './chat-turns'
 import { ChatQuestionBand } from './turn/AskRow'
-import { ChatTurnEnvContext, type ChatTurnEnv, type ConsultTurnEnv } from './turn/chat-turn-env'
+import { ChatTurnEnvContext, type ConsultTurnEnv } from './turn/chat-turn-env'
+import { useChatViewTurnEnv } from './turn/use-chat-view-turn-env'
+import { ChatTranscript } from './ChatTranscript'
+import { useChatTranscriptScroll } from './use-chat-transcript-scroll'
 import { AgentDock } from './panels/AgentDock'
 import { ChatSubagentSheet } from './panels/ChatSubagentSheet'
 import { ChatSubagentDetailsContext } from './panels/chat-subagent-details-context'
@@ -40,35 +36,9 @@ import { interleaveAvatarFeed, type AvatarFeed } from '../avatar/blocks/avatar-b
 import { AvatarChatContext } from '../avatar/blocks/avatar-chat-context'
 import type { ChatForkActions } from './session/use-chat-fork'
 import type { ChatReplyTarget } from './turn/ChatReply'
-import {
-  readChatReadingPosition,
-  saveChatReadingPosition,
-  type ChatReadingPosition
-} from '../native-chat/native-chat-reading-position-store'
 import './chat-view.css'
 
 export type ChatViewController = ReturnType<typeof useStructuredAgentSession>
-
-const NEAR_BOTTOM_PX = 64
-
-function isNearBottom(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX
-}
-
-function currentReadingPosition(element: HTMLElement): ChatReadingPosition | null {
-  if (isNearBottom(element)) {
-    return { atBottom: true }
-  }
-  const viewportTop = element.getBoundingClientRect().top
-  for (const item of element.querySelectorAll<HTMLElement>('[data-chat-reply-item]')) {
-    const { top, bottom } = item.getBoundingClientRect()
-    const anchorItemId = item.dataset.chatReplyItem
-    if (bottom > viewportTop && anchorItemId) {
-      return { atBottom: false, anchorItemId, offsetPx: top - viewportTop }
-    }
-  }
-  return null
-}
 
 export type ChatViewProps = {
   controller: ChatViewController
@@ -166,8 +136,7 @@ export function ChatView({
   tabId,
   avatarFeed
 }: ChatViewProps): React.JSX.Element {
-  const { journalItems, prompts, send, respond, cancel, turnId, rewind, subagentRoster } =
-    controller
+  const { journalItems, prompts, subagentRoster } = controller
   const hostId = executionHostIdForStructuredTarget(target)
   const childScope = JSON.stringify([hostId, sessionId, controller.epoch])
   const subagents = useChatSubagentSheet(
@@ -193,16 +162,6 @@ export function ChatView({
       ? interleaveAvatarFeed(projected, avatarState, journalItems)
       : projected
   }, [journalItems, agent, avatarState])
-  const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
-    target,
-    AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
-  )
-  const harnesses = useSwitchableHarnesses(target)
-  const harnessCapabilities = useCallback(
-    (harnessAgent: string) =>
-      harnesses.find((harness) => harness.agent === harnessAgent)?.capabilities ?? null,
-    [harnesses]
-  )
   const modelLabel = useChatModelLabel(controller.optionSurface)
   const markdown = useChatMarkdownWiring(tabId)
   const workflowEnv = useMemo<WorkflowEnv | null>(
@@ -211,180 +170,45 @@ export function ChatView({
   )
   const workflowState = workflow?.state ?? null
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
+  const agentName = structuredAgentLabel(agent, hostId)
   const tabTitle = useTabTitle(tabId)
 
   const scroller = useRef<HTMLDivElement | null>(null)
   const agentsCards = useAgentsCardsOnScreen(scroller)
 
-  const answerableAskIds = useMemo(() => new Set(prompts.map((prompt) => prompt.itemId)), [prompts])
-  const env = useMemo<ChatTurnEnv>(
-    () => ({
-      sessionId,
-      target,
-      roster: subagentRoster,
-      rewind: rewind.surface,
-      answerableAskIds,
-      respond,
-      cancelAsk: (item: StructuredPromptItem) => {
-        void cancel(turnId ?? undefined, { itemId: item.itemId, expectedRevision: item.revision })
-      },
-      stopTurn: () => {
-        void cancel(turnId ?? undefined)
-      },
-      markdown,
-      onOpenPlan,
-      onOpenVisual,
-      onSendComments: (text) => send(text) !== false,
-      workspaceRoot,
-      worktreeId,
-      readWorkspaceImage,
-      hostServesV1ChatMethods,
-      watchAgentsCard: agentsCards.watch,
-      fork,
-      liveAgent: agent,
-      harnessCapabilities,
-      onForked,
-      onReply,
-      consult
-    }),
-    [
-      agent,
-      consult,
-      agentsCards.watch,
-      answerableAskIds,
-      cancel,
-      harnessCapabilities,
-      fork,
-      hostServesV1ChatMethods,
-      markdown,
-      onForked,
-      onReply,
-      onOpenPlan,
-      onOpenVisual,
-      respond,
-      rewind.surface,
-      readWorkspaceImage,
-      send,
-      sessionId,
-      subagentRoster,
-      target,
-      turnId,
-      workspaceRoot,
-      worktreeId
-    ]
-  )
+  const env = useChatViewTurnEnv(controller, {
+    sessionId,
+    target,
+    markdown,
+    onOpenPlan,
+    onOpenVisual,
+    workspaceRoot,
+    worktreeId,
+    readWorkspaceImage,
+    watchAgentsCard: agentsCards.watch,
+    fork,
+    liveAgent: agent,
+    onForked,
+    onReply,
+    consult
+  })
 
-  const agentsRunning = useMemo(() => {
-    let running = 0
-    for (const { entry } of subagentRoster.values()) {
-      running += entry.state === 'working' ? 1 : 0
-    }
-    return running
-  }, [subagentRoster])
-  const status: ChatHeaderStatus = controller.isWorking
-    ? { kind: 'working', startedAt: controller.workingStartedAt ?? null }
-    : prompts.length > 0
-      ? { kind: 'waiting' }
-      : turns.some((turn) => turn.user !== null)
-        ? { kind: 'done', agentsRunning }
-        : { kind: 'ready', agentsRunning }
+  const status = chatHeaderStatus({
+    isWorking: controller.isWorking,
+    workingStartedAt: controller.workingStartedAt,
+    waiting: prompts.length > 0,
+    answered: turns.some((turn) => turn.user !== null),
+    roster: subagentRoster
+  })
 
-  const stuckToBottom = useRef(true)
-  const heightBelowTop = useRef<number | null>(null)
-  const readingPositionRestoredFor = useRef<string | null>(null)
-  const lastReadingPosition = useRef<{
-    sessionId: string
-    position: ChatReadingPosition
-  } | null>(null)
-  const rememberReadingPosition = useCallback(() => {
-    const element = scroller.current
-    if (!element || readingPositionRestoredFor.current !== sessionId) {
-      return
-    }
-    const position = currentReadingPosition(element)
-    if (position) {
-      lastReadingPosition.current = { sessionId, position }
-      saveChatReadingPosition(sessionId, position)
-    }
-  }, [sessionId])
-  const onScroll = useCallback(() => {
-    const element = scroller.current
-    if (element) {
-      stuckToBottom.current = isNearBottom(element)
-      rememberReadingPosition()
-    }
-  }, [rememberReadingPosition])
-  const transcriptColumn = useRef<HTMLDivElement | null>(null)
-  const pinToBottom = useCallback(() => {
-    const element = scroller.current
-    if (element && stuckToBottom.current && !element.closest('[inert]')) {
-      element.scrollTop = element.scrollHeight
-    }
-  }, [])
-  useLayoutEffect(() => pinToBottom(), [journalItems, pinToBottom])
-  useLayoutEffect(() => {
-    const element = scroller.current
-    if (
-      !element ||
-      controller.status !== 'ready' ||
-      readingPositionRestoredFor.current === sessionId
-    ) {
-      return
-    }
-    readingPositionRestoredFor.current = sessionId
-    const saved = readChatReadingPosition(sessionId)
-    if (saved === null || saved.atBottom) {
-      return
-    }
-    const anchor = element.querySelector<HTMLElement>(
-      `[data-chat-reply-item="${CSS.escape(saved.anchorItemId)}"]`
-    )
-    if (!anchor) {
-      return
-    }
-    const drift =
-      anchor.getBoundingClientRect().top - element.getBoundingClientRect().top - saved.offsetPx
-    element.scrollTop += drift
-    stuckToBottom.current = isNearBottom(element)
-  }, [controller.status, journalItems, sessionId])
-  useEffect(
-    () => () => {
-      const element = scroller.current
-      const live = element?.isConnected ? currentReadingPosition(element) : null
-      const last = lastReadingPosition.current
-      const position = live ?? (last?.sessionId === sessionId ? last.position : null)
-      if (position && readingPositionRestoredFor.current === sessionId) {
-        saveChatReadingPosition(sessionId, position)
-      }
-    },
-    [sessionId]
-  )
-  useEffect(() => {
-    const column = transcriptColumn.current
-    const viewport = scroller.current
-    if (!column || !viewport || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    // content also grows after it mounts, such as an inline visual reporting its height
-    const observer = new ResizeObserver(() => pinToBottom())
-    observer.observe(column)
-    observer.observe(viewport)
-    return () => observer.disconnect()
-  }, [pinToBottom])
-  useLayoutEffect(() => {
-    const element = scroller.current
-    if (element && heightBelowTop.current !== null) {
-      element.scrollTop = element.scrollHeight - heightBelowTop.current
-      heightBelowTop.current = null
-    }
-  }, [controller.olderHistoryGeneration])
-  const loadOlder = (): void => {
-    const element = scroller.current
-    if (element) {
-      heightBelowTop.current = element.scrollHeight - element.scrollTop
-    }
-    void controller.loadOlder()
-  }
+  const scroll = useChatTranscriptScroll({
+    scroller,
+    sessionId,
+    status: controller.status,
+    journalItems,
+    olderHistoryGeneration: controller.olderHistoryGeneration,
+    loadOlder: controller.loadOlder
+  })
 
   const view = (
     <AvatarChatContext.Provider value={avatarFeed ?? null}>
@@ -399,13 +223,11 @@ export function ChatView({
             <ChatSubagentDetailsContext.Provider value={subagents.context}>
               <div className="contents" inert={subagents.entry !== undefined}>
                 {header ?? (
-                  <ChatHeader
+                  <ChatSessionHeader
                     title={
-                      workflowState
-                        ? workflowState.title
-                        : (headerTitle ?? tabTitle ?? structuredAgentLabel(agent))
+                      workflowState ? workflowState.title : (headerTitle ?? tabTitle ?? agentName)
                     }
-                    agentLabel={structuredAgentLabel(agent)}
+                    agentLabel={agentName}
                     modelLabel={modelLabel}
                     status={status}
                     contextUsage={controller.contextUsage}
@@ -414,7 +236,7 @@ export function ChatView({
                     sessionAgent={agent}
                     target={target}
                     sessionId={sessionId}
-                    forkAvailable={hostServesV1ChatMethods}
+                    forkAvailable={env.hostServesV1ChatMethods}
                     onRename={
                       tabId !== undefined && tabTitle !== undefined && workflowState === null
                         ? (title) => setTabCustomTitle(tabId, title)
@@ -441,55 +263,20 @@ export function ChatView({
                       reviewView ? 'hidden' : undefined
                     )}
                   >
-                    <div className="relative min-h-0 flex-1">
-                      {findBar && <div className="absolute top-2 right-3 z-10">{findBar}</div>}
-                      <div
-                        ref={scroller}
-                        data-native-chat-scroll=""
-                        onScroll={onScroll}
-                        className="chat-view-list h-full overflow-y-auto scrollbar-sleek"
-                      >
-                        <div
-                          ref={transcriptColumn}
-                          data-native-chat-transcript-column=""
-                          data-chat-media-transcript=""
-                          className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-3 py-4 sm:px-4"
-                        >
-                          {controller.hasOlder && (
-                            <div className="flex justify-center">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                disabled={controller.loadingOlder}
-                                onClick={loadOlder}
-                              >
-                                {controller.loadingOlder
-                                  ? translate(
-                                      'components.chat.view.loadingOlderMessages',
-                                      'Loading older messages'
-                                    )
-                                  : translate(
-                                      'components.chat.view.loadOlderMessages',
-                                      'Load older messages'
-                                    )}
-                              </Button>
-                            </div>
-                          )}
-                          {controller.status === 'error' && (
-                            <p role="alert" className="text-sm text-destructive">
-                              {translate(
-                                'components.chat.view.couldNotLoadChat',
-                                'Could not load this chat.'
-                              )}
-                            </p>
-                          )}
-                          <ChatTurnList turns={turns} isWorking={controller.isWorking} />
-                          {turns.length === 0 ? emptyState : null}
-                          <WorkflowTranscriptFooter />
-                        </div>
-                      </div>
-                    </div>
+                    <ChatTranscript
+                      scroller={scroller}
+                      column={scroll.column}
+                      onScroll={scroll.onScroll}
+                      findBar={findBar}
+                      hasOlder={controller.hasOlder}
+                      loadingOlder={controller.loadingOlder}
+                      onLoadOlder={scroll.loadOlder}
+                      failed={controller.status === 'error'}
+                    >
+                      <ChatTurnList turns={turns} isWorking={controller.isWorking} />
+                      {turns.length === 0 ? emptyState : null}
+                      <WorkflowTranscriptFooter />
+                    </ChatTranscript>
                     {backgroundTasks}
                     <AgentDock
                       key={childScope}
@@ -525,7 +312,7 @@ export function ChatView({
                   waiting={prompts.length > 0}
                   hasOlder={controller.hasOlder}
                   loadingOlder={controller.loadingOlder}
-                  onLoadOlder={loadOlder}
+                  onLoadOlder={scroll.loadOlder}
                 />
               )}
             </ChatSubagentDetailsContext.Provider>

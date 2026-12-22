@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
 import { PluginSettingsRow } from './PluginSettingsRow'
+import { PluginApprovalContext } from './plugin-approval-context'
+import { clickElement, findButton, renderNode, unmountRendered } from './plugin-approval-test-dom'
+import { agentRow, viewRow } from './plugin-approval-test-rows'
 
 vi.mock('../ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -43,8 +46,18 @@ const plugin: PluginHostListEntry = {
   }
 }
 
+const openApproval = vi.fn()
+const approvalContext = {
+  rows: [
+    { ...agentRow, state: 'changed' as const },
+    { ...viewRow, state: 'declined' as const },
+    { ...agentRow, pluginKey: 'acme.other', title: 'Someone else' }
+  ],
+  open: openApproval
+}
+
 afterEach(() => {
-  document.body.innerHTML = ''
+  unmountRendered()
 })
 
 describe('PluginSettingsRow', () => {
@@ -72,5 +85,32 @@ describe('PluginSettingsRow', () => {
     expect(container.textContent).toContain('Bundled')
     expect(container.textContent).not.toContain('Remove')
     act(() => root.unmount())
+  })
+
+  it('shows where each of its agents and views stands, with a way to review them', async () => {
+    const container = await renderNode(
+      <PluginApprovalContext.Provider value={approvalContext}>
+        <PluginSettingsRow
+          plugin={{ ...plugin, pluginKey: 'acme.pi-bolt', status: 'idle' }}
+          busy={false}
+          logsOpen={false}
+          onReview={vi.fn()}
+          onToggleEnabled={vi.fn()}
+          onToggleLogs={vi.fn()}
+          onRollbackRequest={vi.fn()}
+          onRemoveRequest={vi.fn()}
+        />
+      </PluginApprovalContext.Provider>
+    )
+
+    expect(container.textContent).toContain('Changed')
+    expect(container.textContent).toContain('Declined')
+    expect(container.textContent).not.toContain('Someone else')
+    expect(() => findButton('Review & enable')).toThrow()
+    await clickElement(container.querySelector('[data-approval="view:chat"] button')!)
+    expect(openApproval).toHaveBeenCalledWith({
+      pluginKey: 'acme.pi-bolt',
+      subject: { kind: 'view', id: 'chat' }
+    })
   })
 })

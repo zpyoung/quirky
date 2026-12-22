@@ -121,7 +121,11 @@ function TabBarItemRow({
     )
   }
   if (item.type === 'agent-session') {
-    const nativeChat = { sessionId: item.data.entityId, agent: item.data.agentSessionAgent }
+    const nativeChat = {
+      sessionId: item.data.entityId,
+      agent: item.data.agentSessionAgent,
+      executionHostId: item.data.executionHostId
+    }
     return (
       <SortableTab
         {...sortableTabProps}

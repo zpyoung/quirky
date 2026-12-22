@@ -6,6 +6,7 @@ import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-labe
 import type { RenderItemOf } from '../chat-turns'
 import type { OpenPointResolution } from '../consult/use-consult'
 import { useChatTurnEnv } from './chat-turn-env'
+import { useChatExecutionHostId } from './use-chat-execution-host-id'
 
 type OpenPointItem = RenderItemOf<'open-point'>
 
@@ -31,12 +32,13 @@ function resolvedWords(body: OpenPointItem['body'], lead: string): string {
  */
 export function OpenPointRow({ item }: { item: OpenPointItem }): React.JSX.Element {
   const { consult, liveAgent } = useChatTurnEnv()
+  const executionHostId = useChatExecutionHostId()
   const [busy, setBusy] = useState(false)
   const { body } = item
   const lead =
     liveAgent === undefined
       ? translate('components.chat.consult.theLead', 'the lead')
-      : structuredAgentLabel(liveAgent)
+      : structuredAgentLabel(liveAgent, executionHostId)
   if (body.state !== 'open') {
     return (
       <div

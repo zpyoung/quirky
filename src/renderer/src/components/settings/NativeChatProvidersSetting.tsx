@@ -5,11 +5,16 @@ import {
   buildNativeChatProviderUpdate,
   isNativeChatProviderDisplayedOn
 } from '../../../../shared/native-chat-providers'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import { translate } from '@/i18n/i18n'
 import { AgentIcon, getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog'
+import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
 import { chatProviderAgents, useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
+import { readHostStructuredAgents } from '@/runtime/host-structured-agents'
 import { useManagedRuntimeInstall } from '@/runtime/use-managed-runtime-install'
 import { useAppStore } from '../../store'
 import { readNativeDetectedAgents } from '@/store/slices/local-detected-agent-store-state'
@@ -43,17 +48,29 @@ function enqueueProviderUpdate(...args: Parameters<ProviderUpdateQueue>): Promis
 // The agents listed here are this computer's, so their downloaded programs are too.
 const CHAT_HOST: RuntimeClientTarget = { kind: 'local' }
 
-const BUILT_IN_CHAT_AGENTS: readonly TuiAgent[] = ['claude', 'codex']
+const BUILT_IN_CHAT_AGENTS: readonly StructuredAgentId[] = ['claude', 'codex']
 
 function ProviderStatus({
   agent,
   installed,
   enabledInAgents
 }: {
-  agent: TuiAgent
+  agent: StructuredAgentId
   installed: readonly TuiAgent[] | null
   enabledInAgents: boolean
 }): React.JSX.Element | null {
+  if (isPluginAgentId(agent)) {
+    const plugin = readHostStructuredAgents(LOCAL_EXECUTION_HOST_ID, undefined)?.find(
+      (row) => row.agent === agent
+    )?.plugin
+    return plugin ? (
+      <span>
+        {translate('settings.chat.providers.fromPlugin', 'From the {{value0}} plugin', {
+          value0: plugin.name
+        })}
+      </span>
+    ) : null
+  }
   if (!enabledInAgents) {
     return (
       <span>
@@ -64,7 +81,7 @@ function ProviderStatus({
   if (installed === null) {
     return null
   }
-  if (installed.includes(agent)) {
+  if (installed.some((id) => id === agent)) {
     return <span>{translate('settings.chat.providers.installed', 'Installed')}</span>
   }
   const homepageUrl = getAgentCatalog().find((entry) => entry.id === agent)?.homepageUrl
@@ -92,7 +109,7 @@ function ProviderStatus({
  *  An agent whose chats run a program Quirky downloads shows that program's install state as its
  *  status line, since its CLI's install state says nothing about whether its chats can start. */
 function ProviderDetail(props: {
-  agent: TuiAgent
+  agent: StructuredAgentId
   label: string
   installed: readonly TuiAgent[] | null
   enabledInAgents: boolean
@@ -107,7 +124,11 @@ function ProviderDetail(props: {
   const summary = (line: React.ReactNode): React.JSX.Element => (
     <div className="flex min-w-0 grow basis-40 items-center gap-3">
       <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
-        <AgentIcon agent={props.agent} size={16} />
+        {isTuiAgent(props.agent) ? (
+          <AgentIcon agent={props.agent} size={16} />
+        ) : (
+          <PluginAgentIcon agent={props.agent} size={16} />
+        )}
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium leading-none">{props.label}</div>
@@ -168,11 +189,13 @@ export function NativeChatProvidersSetting({
   useHostStructuredAgentsVersion()
   const agents = chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined)
   const detectedIds = useAppStore(readNativeDetectedAgents)
+  const choices: Partial<Record<string, boolean>> = settings.nativeChatProviders ?? {}
   const visibleAgents = agents.filter(
     (agent) =>
       detectedIds !== null ||
       BUILT_IN_CHAT_AGENTS.includes(agent) ||
-      settings.nativeChatProviders?.[agent] !== undefined
+      isPluginAgentId(agent) ||
+      choices[agent] !== undefined
   )
   return (
     <SearchableSetting
@@ -187,7 +210,8 @@ export function NativeChatProvidersSetting({
           <div className="divide-y divide-border/40">
             {visibleAgents.map((agent) => {
               const label = getAgentLabel(agent)
-              const enabledInAgents = isTuiAgentEnabled(agent, settings.disabledTuiAgents)
+              const enabledInAgents =
+                !isTuiAgent(agent) || isTuiAgentEnabled(agent, settings.disabledTuiAgents)
               const on = isNativeChatProviderDisplayedOn(settings, agent, detectedIds)
               return (
                 <div key={agent} className="space-y-3 py-3">

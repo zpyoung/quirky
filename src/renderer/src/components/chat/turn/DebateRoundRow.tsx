@@ -7,6 +7,7 @@ import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-labe
 import type { RenderItemOf } from '../chat-turns'
 import { DebateExportSheet } from '../consult/DebateExportSheet'
 import type { DebateControlAction, DebateDestination } from '../consult/use-consult'
+import { useChatExecutionHostId } from './use-chat-execution-host-id'
 import { useChatTurnEnv, type ConsultTurnEnv } from './chat-turn-env'
 
 type DebateRoundItem = RenderItemOf<'debate-round'>
@@ -163,6 +164,7 @@ export function DebateRoundRow({
   latest: boolean
 }): React.JSX.Element {
   const { consult, liveAgent } = useChatTurnEnv()
+  const executionHostId = useChatExecutionHostId()
   const { peerName, round, rounds, state, topic } = item.body
   const suffix = stateWords(state)
   const live = state === 'running' || state === 'wrapping-up' || state === 'paused'
@@ -183,7 +185,7 @@ export function DebateRoundRow({
               lead:
                 liveAgent === undefined
                   ? translate('components.chat.consult.theLead', 'the lead')
-                  : structuredAgentLabel(liveAgent),
+                  : structuredAgentLabel(liveAgent, executionHostId),
               peer: peerName,
               round,
               rounds

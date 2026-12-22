@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
 import type { PluginLockfile } from '../../shared/plugins/plugin-install-lockfile'
 import type { PluginService } from '../plugins/plugin-service'
 import type { Store } from '../persistence'
@@ -136,23 +136,150 @@ describe('plugin removal authority', () => {
 
 describe('plugin settings lifecycle authority', () => {
   it('refreshes from the main-process settings listener without renderer follow-up', () => {
-    let settingsListener!: (updates: {
+    const listeners: ((updates: {
       pluginSystemEnabled?: boolean
       devPluginPaths?: string[]
-    }) => void
+    }) => void)[] = []
     const store = {
       onSettingsChanged: vi.fn((listener) => {
-        settingsListener = listener
+        listeners.push(listener)
         return vi.fn()
       })
     } as unknown as Store
     const service = {
-      refresh: vi.fn().mockResolvedValue(undefined)
+      refresh: vi.fn().mockResolvedValue(undefined),
+      onChanged: vi.fn(),
+      approvals: { onChanged: vi.fn() }
     } as unknown as PluginService
     registerPluginHandlers(store, service)
 
-    settingsListener({ pluginSystemEnabled: false })
+    listeners.forEach((listener) => listener({ pluginSystemEnabled: false }))
 
     expect(service.refresh).toHaveBeenCalledOnce()
+  })
+})
+
+describe('plugin approvals IPC', () => {
+  const handler = (channel: string) => {
+    const call = electronMocks.handle.mock.calls.find(([name]) => name === channel)
+    if (!call) {
+      throw new Error(`no handler for ${channel}`)
+    }
+    return call[1]
+  }
+
+  it('forgets a removed plugin’s decisions, view choices and switched-off views', async () => {
+    let settings: Record<string, unknown> = {
+      pluginApprovals: { 'lab.gone': { 'agent:a': {} }, 'lab.kept': { 'agent:a': {} } },
+      chatViewByAgent: { one: 'lab.gone/board', two: 'lab.kept/board', three: 'builtin' },
+      pluginViewsOff: { 'lab.gone/board': {}, 'lab.kept/board': {} }
+    }
+    const store = {
+      onSettingsChanged: vi.fn(),
+      getSettings: () => settings,
+      updateSettings: (updates: Record<string, unknown>) => {
+        settings = { ...settings, ...updates }
+      }
+    } as unknown as Store
+    let removed = false
+    const service = {
+      options: {
+        userDataPath: '/nonexistent-profile',
+        getPluginConsents: () => ({}),
+        getDisabledPlugins: () => []
+      },
+      whenReady: async () => {},
+      refresh: async () => {},
+      getDiscovered: () => (removed ? [] : [{ pluginKey: 'lab.gone', isDev: false }]),
+      removePlugin: async () => {
+        removed = true
+      },
+      onChanged: vi.fn(),
+      approvals: { onChanged: vi.fn() }
+    } as unknown as PluginService
+    registerPluginHandlers(store, service)
+
+    await handler('plugins:remove')({ sender: { id: 1 } }, { pluginKey: 'lab.gone' })
+
+    expect(settings.pluginApprovals).toEqual({ 'lab.kept': { 'agent:a': {} } })
+    expect(settings.chatViewByAgent).toEqual({ two: 'lab.kept/board', three: 'builtin' })
+    expect(settings.pluginViewsOff).toEqual({ 'lab.kept/board': {} })
+  })
+
+  it('lists and decides for the local desktop', async () => {
+    const row = { pluginKey: 'lab.pibolt' }
+    const decide = vi.fn(async () => row)
+    const service = {
+      whenReady: async () => {},
+      onChanged: vi.fn(),
+      approvals: { rows: async () => [row], decide, onChanged: vi.fn() }
+    } as unknown as PluginService
+    registerPluginHandlers({ onSettingsChanged: vi.fn() } as unknown as Store, service)
+
+    await expect(handler('plugins:approvals')({})).resolves.toEqual([row])
+    await expect(
+      handler('plugins:decideApproval')({}, { pluginKey: 'lab.pibolt' })
+    ).rejects.toThrow()
+    expect(decide).not.toHaveBeenCalled()
+    await expect(
+      handler('plugins:decideApproval')(
+        {},
+        {
+          pluginKey: 'lab.pibolt',
+          subject: { kind: 'view', id: 'board' },
+          reviewedFingerprint: 'sha256-view',
+          decision: 'approve'
+        }
+      )
+    ).resolves.toEqual({ kind: 'decided', row })
+  })
+})
+
+describe('plugin chat view IPC', () => {
+  const register = (settings: Record<string, unknown>) => {
+    const whenReady = vi.fn(async () => {})
+    electronMocks.handle.mockClear()
+    registerPluginHandlers(
+      {
+        onSettingsChanged: vi.fn(),
+        getSettings: () => settings,
+        updateSettings: (updates: Record<string, unknown>) => Object.assign(settings, updates)
+      } as unknown as Store,
+      {
+        whenReady,
+        onChanged: vi.fn(),
+        approvals: { onChanged: vi.fn() }
+      } as unknown as PluginService
+    )
+    const invoke = (channel: string, args?: unknown) =>
+      electronMocks.handle.mock.calls.find(([name]) => name === channel)![1]({}, args)
+    return { invoke, whenReady }
+  }
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('lists no view while Chat is off or in plugin recovery', async () => {
+    const off = register({ chatPluginEnabled: false })
+    await expect(off.invoke('plugins:chatViews')).resolves.toEqual([])
+
+    vi.stubEnv('QUIRKY_PLUGIN_RECOVERY', '1')
+    const recovery = register({})
+    await expect(recovery.invoke('plugins:chatViews')).resolves.toEqual([])
+    expect(recovery.whenReady).not.toHaveBeenCalled()
+  })
+
+  it('tells the window whether it is in plugin recovery', async () => {
+    expect(await register({}).invoke('plugins:chatViewsInRecovery')).toBe(false)
+
+    vi.stubEnv('QUIRKY_PLUGIN_RECOVERY', '1')
+    expect(await register({}).invoke('plugins:chatViewsInRecovery')).toBe(true)
+  })
+
+  it('turns a view back on by dropping only its off entry', async () => {
+    const settings = { pluginViewsOff: { 'lab.a/board': {}, 'lab.b/board': {} } }
+
+    await register(settings).invoke('plugins:turnOnChatView', 'lab.a/board')
+
+    expect(settings.pluginViewsOff).toEqual({ 'lab.b/board': {} })
   })
 })

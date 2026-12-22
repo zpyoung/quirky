@@ -263,10 +263,14 @@ export function switchArgumentSuggestions(
   return harness ? switchSuggestions(harness.harnesses, argument) : []
 }
 
-/** The `@` rows for other agents: each handle with its engine and chat name. */
-export function agentMentionSuggestions(agents: readonly AgentMentionTarget[]): Suggestion[] {
+/** The `@` rows for other agents: each handle with its engine and chat name. The directory lists
+ *  the chats of `executionHostId`, which names their engines. */
+export function agentMentionSuggestions(
+  agents: readonly AgentMentionTarget[],
+  executionHostId?: string
+): Suggestion[] {
   return agents.map((agent): Suggestion => {
-    const engine = agent.agent ? structuredAgentLabel(agent.agent) : null
+    const engine = agent.agent ? structuredAgentLabel(agent.agent, executionHostId) : null
     const detail = [engine, agent.name].filter((part) => part !== null && part !== '').join(' · ')
     return {
       id: `mention:${agent.handle}`,

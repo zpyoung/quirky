@@ -6,9 +6,14 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '../store'
+import {
+  recordHostPluginAgents,
+  resetPluginAgentDirectoryForTests
+} from '@/lib/plugin-agent-directory'
 import { getDefaultSettings } from '../../../shared/constants'
 import { getHostContextLabel } from '../../../shared/worktree/host-context-labels'
 import type { ExecutionHostId } from '../../../shared/execution-host'
+import { decodeAgentSessionAgentsResult } from '../../../shared/agent-session-registered-agents'
 import type { ResumeCandidate } from './native-chat-resume-on-restart-grouping'
 import {
   candidate,
@@ -248,4 +253,29 @@ it('lists every chat when workspace lineage loops', () => {
 
   expect(chatBox('in-a')).toBeTruthy()
   expect(chatBox('in-b')).toBeTruthy()
+})
+
+it('names and draws a plugin agent as the chat’s own host lists it', () => {
+  const agent = 'pi-bolt-p0123456789'
+  const remote: ExecutionHostId = 'runtime:env-1'
+  const listedAs = (displayName: string, icon: string) =>
+    decodeAgentSessionAgentsResult({
+      agents: [{ agent, capabilities: {}, displayName, icon }]
+    })!
+  resetPluginAgentDirectoryForTests()
+  recordHostPluginAgents('local', listedAs('Bolt here', 'data:image/png;base64,bG9jYWw='))
+  const candidates = seedTree({ parent: remote, child: remote }).map((entry) => ({
+    ...entry,
+    agent
+  }))
+  render({ candidates })
+  act(() =>
+    recordHostPluginAgents(remote, listedAs('Bolt there', 'data:image/png;base64,dGhlcmU='))
+  )
+
+  const row = itemOf(chatBox('in-parent'))
+  expect(row.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Bolt there')
+  expect(row.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,dGhlcmU=')
+  expect(chatBox('in-parent').getAttribute('aria-label')).toContain('Resume Bolt there chat')
+  resetPluginAgentDirectoryForTests()
 })

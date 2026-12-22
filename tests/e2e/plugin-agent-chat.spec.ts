@@ -1,0 +1,288 @@
+/**
+ * A plugin's agent, end to end: link plugins/pi-bolt, allow its program, chat with it, restart,
+ * and turn the plugin off. The program is a stand-in that speaks Pi's RPC protocol.
+ */
+
+import path from 'node:path'
+import { chatComposer } from './helpers/native-chat-view'
+import {
+  startQuirky,
+  capture,
+  openPluginSettings,
+  closeSettings,
+  composerStop,
+  linkPlugin,
+  allowAgent,
+  visibleChat,
+  openNewChat,
+  piBoltRow,
+  lookAtPiBolt,
+  send,
+  expectIdle,
+  expectReply,
+  readChatTab,
+  type Quirky
+} from './helpers/plugin-agent-chat-steps'
+import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
+import { expect } from './helpers/quirky-app'
+import { SUPPORTED, test } from './helpers/structured-claude-stub'
+
+const INSTALL = 'brew install opensec-git/tap/pi-bolt'
+
+test.describe('plugin agent chats', () => {
+  test.skip(!SUPPORTED, 'the stand-in wrappers are POSIX-only')
+
+  test('allow Pi-Bolt, chat, restart, and turn the plugin off', async ({
+    claudeStub
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const standIn = createPiBoltStandIn()
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      let { page } = quirky
+
+      const approval = await linkPlugin(page, standIn.pluginDir)
+      const review = approval.getByRole('button', { name: 'Review Agent: Pi-Bolt' })
+      await review.click()
+      const dialog = page.getByRole('dialog', { name: 'Allow Pi-Bolt to run an agent?' })
+      await expect(dialog).toContainText('pi-bolt --mode rpc')
+      // Also proves no installed pi-bolt is about to be allowed.
+      await expect(dialog).toContainText(`Found at ${standIn.command}`)
+      await expect(dialog).toContainText('Full access to this Mac.')
+      await expect(dialog).toContainText(standIn.agentDir)
+      await capture(page, testInfo, 'allow-the-agent-default')
+
+      // The plugin changes under the open dialog, so what was reviewed must not be stored.
+      standIn.setPluginArgs(['--no-extensions'])
+      await page.evaluate(() => window.api.plugins.refresh())
+      await dialog.getByRole('button', { name: 'Allow agent' }).click()
+      await expect(dialog.getByRole('alert')).toContainText('wasn’t saved')
+      await expect(dialog).toContainText('pi-bolt --mode rpc --no-extensions')
+      await capture(page, testInfo, 'allow-the-agent-error')
+      await dialog.getByRole('button', { name: 'Allow agent' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(approval).toContainText('Allowed')
+
+      standIn.setPluginArgs([])
+      await page.evaluate(() => window.api.plugins.refresh())
+      await review.click()
+      const changed = page.getByRole('dialog', { name: 'Pi-Bolt wants to run a different command' })
+      await expect(changed).toContainText('Before: pi-bolt --mode rpc --no-extensions')
+      await capture(page, testInfo, 'allow-the-agent-command-changed')
+      await changed.getByRole('button', { name: 'Allow new command' }).click()
+      await expect(changed).toBeHidden()
+      await expect(approval).toContainText('Allowed')
+      await closeSettings(page)
+
+      let chat = await openNewChat(page)
+      const picker = await lookAtPiBolt(page, chat, async (open) => {
+        await expect(piBoltRow(open)).toContainText('plugin')
+        await expect(open.getByText('Stub Large').first()).toBeVisible()
+      })
+      await capture(page, testInfo, 'choose-the-agent-default')
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible()
+      await capture(page, testInfo, 'built-in-view-empty')
+
+      standIn.hold('start')
+      await send(page, chat, 'hello from quirky')
+      await expect.poll(() => standIn.chatLaunches().length, { timeout: 30_000 }).toBe(1)
+      await capture(page, testInfo, 'built-in-view-loading')
+      standIn.release('start')
+      await expectReply(chat, 'Stand-in reply to: hello from quirky')
+
+      await send(page, chat, 'take it slow')
+      const stop = composerStop(chat)
+      await expect(chat.getByText('Working on it.')).toBeVisible({ timeout: 30_000 })
+      await expect(stop).toBeVisible()
+      await send(page, chat, 'also add this')
+      await expect(chat.getByText('Also noted: also add this')).toBeVisible({ timeout: 30_000 })
+      await expect(stop).toBeVisible()
+      await capture(page, testInfo, 'built-in-view-working')
+      await stop.click()
+      await expectIdle(chat)
+      await expect(stop).toBeHidden()
+
+      await send(page, chat, 'ask me which color')
+      const question = chat.getByRole('group', { name: 'Which color should the button be?' })
+      await question.getByRole('button', { name: /Green/ }).click({ timeout: 30_000 })
+      await expectReply(chat, 'You chose Green.')
+
+      await send(page, chat, 'start a background job')
+      const ownTurn = chat.locator('[data-chat-row="agent-started"]')
+      await expect(ownTurn).toHaveText('Pi-Bolt continued on its own', { timeout: 30_000 })
+      await expectReply(chat, 'The background job finished.')
+      await chat.getByText('The background job finished.').scrollIntoViewIfNeeded()
+      await capture(page, testInfo, 'built-in-view-default')
+
+      await send(page, chat, 'crash now')
+      const failure = chat.getByText('stopped while this response was in progress').first()
+      await expect(failure).toBeVisible({ timeout: 30_000 })
+      await expectIdle(chat)
+      await failure.scrollIntoViewIfNeeded()
+      await capture(page, testInfo, 'built-in-view-error')
+      await send(page, chat, 'are you back')
+      await expectReply(chat, 'Stand-in reply to: are you back')
+
+      const { worktreeId } = quirky
+      const before = await readChatTab(page, worktreeId)
+      expect(before).not.toBeNull()
+      page = await quirky.restart()
+      await expect
+        .poll(async () => (await readChatTab(page, worktreeId))?.entityId, { timeout: 30_000 })
+        .toBe(before?.entityId)
+      const restored = await readChatTab(page, worktreeId)
+      await page.locator(`[data-testid="sortable-tab"][data-tab-id="${restored?.id}"]`).click()
+      chat = visibleChat(page)
+      await expect(chat.getByText('Stand-in reply to: hello from quirky')).toBeVisible({
+        timeout: 30_000
+      })
+      const launchesBeforeResume = standIn.chatLaunches().length
+      await send(page, chat, 'what did I say first?')
+      await expectReply(chat, 'You first said: hello from quirky')
+      const launches = standIn.chatLaunches()
+      expect(launches.length).toBeGreaterThan(launchesBeforeResume)
+      // Every start after the first went back to the one conversation file.
+      const resumed = launches.slice(1).map((args) => args[args.indexOf('--session') + 1])
+      expect(new Set(resumed).size).toBe(1)
+      expect(resumed[0]).toContain(path.join(standIn.agentDir, 'sessions'))
+
+      await openPluginSettings(page)
+      await page.getByRole('switch', { name: 'Disable Pi-Bolt' }).click()
+      await expect(page.getByRole('switch', { name: 'Enable Pi-Bolt' })).toBeVisible()
+      await closeSettings(page)
+      const footer = chat.locator('[data-plugin-agent-footer="plugin-off"]')
+      await expect(footer).toContainText('The Pi-Bolt plugin is off', { timeout: 30_000 })
+      await expect(footer).toContainText('You can still read this chat.')
+      await expect(footer.getByRole('button', { name: 'Turn on plugin' })).toBeVisible()
+      await expect(
+        footer.getByRole('button', { name: 'Continue with another agent' })
+      ).toBeVisible()
+      await expect(chat.getByText('You first said: hello from quirky')).toBeVisible()
+      await expect(chatComposer(chat)).toHaveCount(0)
+      await capture(page, testInfo, 'built-in-view-plugin-off')
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
+  // oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+  test('start a chat on a computer whose only agent is Pi-Bolt', async ({}, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn()
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await closeSettings(page)
+
+      const chat = await openNewChat(page, async (launcher) => {
+        const engines = launcher.getByRole('radiogroup', { name: 'Chat engine' })
+        await expect(engines.getByRole('radio', { name: /^Pi-Bolt/ })).toBeVisible()
+        await capture(page, testInfo, 'new-agent-only-pi-bolt')
+      })
+      await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible()
+      await send(page, chat, 'hello from quirky')
+      await expectReply(chat, 'Stand-in reply to: hello from quirky')
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
+  test('a newly allowed agent is asked for its models', async ({ claudeStub }, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn()
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await closeSettings(page)
+      const chat = await openNewChat(page)
+      standIn.hold('models')
+      await allowAgent(page, standIn)
+      const loading = await lookAtPiBolt(page, chat, async (open) => {
+        await capture(page, testInfo, 'models-being-asked')
+        await expect(open.getByText('Asking Pi-Bolt for its models…')).toBeVisible({
+          timeout: 2_000
+        })
+      })
+      await capture(page, testInfo, 'choose-the-agent-loading')
+      standIn.release('models')
+      await expect(loading.getByText('Stub Large').first()).toBeVisible({ timeout: 30_000 })
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
+  test('a missing program shows the install command and starts no chat', async ({
+    claudeStub
+  }, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn()
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      await linkPlugin(quirky.page, standIn.pluginDir)
+      await allowAgent(quirky.page, standIn)
+      standIn.removeProgram()
+      const page = await quirky.restart()
+
+      await lookAtPiBolt(page, await openNewChat(page), async (open) => {
+        await expect(piBoltRow(open)).toContainText('not installed on')
+        await expect(piBoltRow(open)).toHaveAttribute('aria-disabled', 'true')
+        await expect(piBoltRow(open).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
+          ratio: 0.9
+        })
+        const install = open.locator('[data-plugin-agent-install="program-missing"]')
+        await expect(install).toContainText(INSTALL)
+        await capture(page, testInfo, 'choose-the-agent-not-installed')
+        await expect(install).toBeVisible()
+      })
+      expect(standIn.chatLaunches()).toEqual([])
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
+  test('an unsupported version shows both versions and starts no chat', async ({
+    claudeStub
+  }, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn({ version: '0.9.2' })
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await closeSettings(page)
+
+      await lookAtPiBolt(page, await openNewChat(page), async (open) => {
+        await expect(piBoltRow(open)).toContainText('version 0.9.2 isn’t supported')
+        await expect(piBoltRow(open)).toHaveAttribute('aria-disabled', 'true')
+        await expect(piBoltRow(open).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
+          ratio: 0.9
+        })
+        const update = open.locator('[data-plugin-agent-install="version-unsupported"]')
+        await expect(update).toContainText('0.9.2')
+        await expect(update).toContainText('1.5.0 up to, but not including, 2.0.0')
+        await expect(update).toContainText(INSTALL)
+        await capture(page, testInfo, 'choose-the-agent-wrong-version')
+        await expect(update).toBeVisible()
+      })
+      expect(standIn.chatLaunches()).toEqual([])
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+})

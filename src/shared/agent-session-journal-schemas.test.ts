@@ -545,3 +545,37 @@ describe('thread goal fields', () => {
     }
   })
 })
+
+describe('agent data and self-started turns', () => {
+  const body = { kind: 'agent-data', key: 'status:build', format: 'text', payload: PAYLOAD }
+
+  it('admits an agent data body and bounds its key', () => {
+    expect(isAdmissibleAgentJournalItemBody(body)).toBe(true)
+    expect(isAdmissibleAgentJournalItemBody({ ...body, removed: true })).toBe(true)
+    expect(isAdmissibleAgentJournalItemBody({ ...body, key: 'k'.repeat(128) })).toBe(true)
+    for (const override of [{ key: '' }, { key: 'k'.repeat(129) }, { payload: 'text' }]) {
+      expect(isAdmissibleAgentJournalItemBody({ ...body, ...override })).toBe(false)
+    }
+  })
+
+  it('keeps a format a newer host names, as other persisted vocabularies do', () => {
+    expect(isAdmissibleAgentJournalItemBody({ ...body, format: 'markdown' })).toBe(true)
+  })
+
+  it('reads startedBy only as agent and drops any other value', () => {
+    const turn = { kind: 'turn', turnId: 't', state: 'running' }
+    expect(AgentJournalItemBodySchema.parse({ ...turn, startedBy: 'agent' })).toMatchObject({
+      startedBy: 'agent'
+    })
+    for (const startedBy of ['user', 7, null]) {
+      expect(AgentJournalItemBodySchema.parse({ ...turn, startedBy })).toEqual(turn)
+    }
+    expect(
+      AgentJournalItemBodySchema.parse({
+        kind: 'status',
+        text: 'Working',
+        turnLifecycle: { turnId: 't', state: 'running', startedBy: 'agent' }
+      })
+    ).toMatchObject({ turnLifecycle: { startedBy: 'agent' } })
+  })
+})

@@ -125,7 +125,8 @@ jobs:
               npm ci --ignore-scripts --no-audit --no-fund
               npm run typecheck --if-present
               npm test
-              if [ -f quirky-plugin.json ]; then
+              # A plugin with no worker still packs when it has a chat view to build.
+              if [ -f quirky-plugin.json ] && node -e "const m=require('./quirky-plugin.json');process.exit(m.main||m.contributes.chatViews ? 0 : 1)"; then
                 node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$dir/release.json"
                 # Profile setup must be exercised from the release even after catalog inclusion.
                 setup=$(node -p "Boolean(require('./quirky-plugin.json').profileSetup)")
