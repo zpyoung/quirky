@@ -98,10 +98,10 @@ jobs:
         lane: >-
           ${{ fromJSON(!inputs.module_experiment && '[{"name":"startup","stages":[]}]' ||
           contains(fromJSON('["control","pnpm","parallel","combined"]'), inputs.trial) &&
-          '[{"name":"serial","stages":["stock","measure","overrides","integration","coverage","sizes","inventory"],"routes":"1/1"}]' ||
+          '[{"name":"serial","stages":["stock","measure","overrides","recovery","integration","routes","coverage","sizes","inventory"]}]' ||
           '[{"name":"launch-cost","stages":["stock","measure","sizes"]},
-          {"name":"nested-overrides","stages":["overrides","coverage","inventory"],"routes":"2/2"},
-          {"name":"integration","stages":["integration"],"routes":"1/2"}]') }}
+          {"name":"nested-overrides","stages":["overrides","recovery","coverage","inventory"]},
+          {"name":"integration","stages":["integration","routes"]}]') }}
     permissions:
       contents: read
     steps:
@@ -226,6 +226,24 @@ jobs:
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           measure_build npm run build:native
+      - name: Download the stock JavaScript
+        id: stock-download
+        background: true
+        uses: actions/download-artifact@v8
+        if: *joins
+        with:
+          name: stock-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stock-javascript
+          digest-mismatch: error
+      - name: Download the companion JavaScript
+        id: companion-download
+        background: true
+        uses: actions/download-artifact@v8
+        if: *joins
+        with:
+          name: companion-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/companion-javascript
+          digest-mismatch: error
       - uses: ./.github/actions/install-node-dependencies
         id: node-dependencies
         with:
@@ -315,12 +333,7 @@ jobs:
           else
             build_startup_package
           fi
-      - uses: actions/download-artifact@v8
-        if: *joins
-        with:
-          name: stock-javascript-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/stock-javascript
-          digest-mismatch: error
+      - wait: [stock-download, companion-download]
       - name: Package the stock control
         id: stock-portable-package
         if: steps.portable.outputs.stock == 'true'
@@ -341,12 +354,13 @@ jobs:
             }
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
           test -x "$QUIRKY_LAB_STOCK_EXECUTABLE"
-      - uses: actions/download-artifact@v8
-        if: *joins
-        with:
-          name: companion-javascript-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/companion-javascript
-          digest-mismatch: error
+      # overlaps the candidate package and ends before anything is timed
+      - name: Measure the stock package size
+        id: stock-size
+        background: true
+        if: ${{ inputs.module_experiment && contains(matrix.lane.stages, 'sizes') }}
+        timeout-minutes: 8
+        run: node config/module-lab/package-evidence.mjs stock
       - name: Join the portable JavaScript
         id: split-restore
         if: *joins
@@ -400,7 +414,7 @@ jobs:
               -c.directories.output="$RUNNER_TEMP/quirky-packaged-module-lab"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/candidate-package.log"
           test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
-      - wait: verify-native
+      - wait: [verify-native, stock-size]
       - name: Measure packaged launch and idle cost
         id: module-measure
         if: ${{ inputs.module_experiment && contains(matrix.lane.stages, 'measure') }}
@@ -433,6 +447,31 @@ jobs:
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-proof.log"
           test -s "$QUIRKY_LAB_REPORT_DIR/nested-overrides/nested-proof.json"
+      # the same specs as the integration stage; the tag decides which stage runs a test
+      - name: Recover crashed local renderers to stock
+        id: module-recovery
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'recovery') }}
+        timeout-minutes: 20
+        shell: bash
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+          DEBUG: 'pw:browser'
+          SPECS: &integration-specs >-
+            tests/e2e/packaged-local-modules-integration.spec.ts
+            tests/e2e/packaged-local-modules-mobile.spec.ts
+            tests/e2e/packaged-local-modules-recovery.spec.ts
+        run: |
+          test -f out/main/index.js
+          test -f out/cli/index.js
+          test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/recovery-playwright.json"
+          {
+            time pnpm exec playwright test $SPECS --grep @renderer-recovery \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
+              --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/recovery-playwright-results"
+          } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-recovery.log"
       - wait: module-baseline
       - name: Qualify local modules across windows, workers and paired clients
         id: module-integration
@@ -445,6 +484,7 @@ jobs:
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
           DEBUG: 'pw:browser'
           QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE: ${{ steps.module-baseline.outputs.executable }}
+          SPECS: *integration-specs
         run: |
           test -f out/main/index.js
           test -f out/cli/index.js
@@ -452,14 +492,13 @@ jobs:
           test -x "$QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE"
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/integration-playwright.json"
           {
-            time pnpm exec playwright test tests/e2e/packaged-local-modules-integration.spec.ts \
-              tests/e2e/packaged-local-modules-mobile.spec.ts tests/e2e/packaged-local-modules-recovery.spec.ts \
+            time pnpm exec playwright test $SPECS --grep-invert @renderer-recovery \
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/integration-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-integration.log"
       - name: Qualify activation routes and multi-worktree composition
         id: module-routes
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && matrix.lane.routes }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'routes') }}
         timeout-minutes: 25
         shell: bash
         env:
@@ -467,7 +506,6 @@ jobs:
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
           DEBUG: 'pw:browser'
-          SHARD: ${{ matrix.lane.routes }}
         run: |
           test -f out/main/index.js
           test -f out/cli/index.js
@@ -475,7 +513,7 @@ jobs:
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/routes-playwright.json"
           {
             time pnpm exec playwright test tests/e2e/packaged-local-modules-routes.spec.ts \
-              --config tests/playwright.config.ts --project=electron-headless --workers=1 --shard="$SHARD" \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/routes-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-routes.log"
       - name: Exercise every protected renderer file from local source
@@ -525,6 +563,7 @@ jobs:
           MODULE_PROOF: ${{ steps.module-proof.outcome }}
           COMPATIBILITY_HOST: ${{ steps.module-baseline.outcome }}
           MODULE_INTEGRATION: ${{ steps.module-integration.outcome }}
+          MODULE_RECOVERY: ${{ steps.module-recovery.outcome }}
           MODULE_ROUTES: ${{ steps.module-routes.outcome }}
           PACKAGE_SIZES: ${{ steps.module-sizes.outcome }}
         run: |
@@ -543,6 +582,7 @@ jobs:
             printf '| Nested override proof | %s |\n' "$MODULE_PROOF"
             printf '| Signed compatibility host | %s |\n' "$COMPATIBILITY_HOST"
             printf '| Combined integration proof | %s |\n' "$MODULE_INTEGRATION"
+            printf '| Crashed renderer recovery proof | %s |\n' "$MODULE_RECOVERY"
             printf '| Activation routes and composition proof | %s |\n' "$MODULE_ROUTES"
             printf '| Package size comparison | %s |\n\n' "$PACKAGE_SIZES"
             if [ -f "$report/package-sizes.md" ]; then

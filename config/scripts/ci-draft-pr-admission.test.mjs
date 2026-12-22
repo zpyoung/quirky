@@ -486,9 +486,6 @@ it('runs every packaged qualification stage exactly once across the parallel lan
   expect(serial).toHaveLength(1)
   expect(new Set(stages(serial)).size).toBe(serial[0].stages.length)
   expect(stages(parallel)).toEqual(stages(serial))
-  const shards = parallel.flatMap((lane) => lane.routes ?? []).sort()
-  expect(shards).toEqual(shards.map((_, index) => `${index + 1}/${shards.length}`))
-  expect(shards.length).toBeGreaterThan(0)
 
   const conditions = packagedStartup.jobs['packaged-startup'].steps.map((step) => step.if ?? '')
   for (const stage of serial[0].stages.filter((name) => name !== 'stock')) {
@@ -498,4 +495,13 @@ it('runs every packaged qualification stage exactly once across the parallel lan
     ).toBe(true)
   }
   expect(lanes({ module_experiment: false })).toEqual([{ name: 'startup', stages: [] }])
+
+  // opposite filters over the same specs: no test can be in both stages or in neither
+  const { steps } = packagedStartup.jobs['packaged-startup']
+  const [integration, recovery] = ['module-integration', 'module-recovery'].map((id) =>
+    steps.find((step) => step.id === id)
+  )
+  expect(integration.env.SPECS).toBe(recovery.env.SPECS)
+  expect(integration.run).toContain('$SPECS --grep-invert @renderer-recovery ')
+  expect(recovery.run).toContain('$SPECS --grep @renderer-recovery ')
 })
