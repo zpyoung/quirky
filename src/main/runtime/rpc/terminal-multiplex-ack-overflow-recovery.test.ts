@@ -30,12 +30,15 @@ const flood = (harness: MultiplexHarness, length = 3 * 1024 * 1024): void => {
 
 describe('terminal multiplex RPC', () => {
   it('caps stalled ACK output and snapshots before resuming retained tail frames', async () => {
-    const harness = await openDesktopPane({
-      serializeTerminalBuffer: vi
-        .fn()
-        .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
-        .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: 99 })
-    })
+    const harness = await openDesktopPane(
+      {
+        serializeTerminalBuffer: vi
+          .fn()
+          .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
+          .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: 99 })
+      },
+      { ackOutput: 1 }
+    )
 
     flood(harness)
     const initialBytes = sentOutputBytes(harness)
@@ -109,14 +112,17 @@ describe('terminal multiplex RPC', () => {
 
   it('trims recovery-covered ACK pending output instead of replaying it', async () => {
     const floodedChars = 3 * 1024 * 1024
-    const harness = await openDesktopPane({
-      serializeTerminalBuffer: vi
-        .fn()
-        .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
-        // Why: the recovery snapshot seq covers the entire flood, so every
-        // retained pending chunk is already contained in the snapshot.
-        .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: floodedChars })
-    })
+    const harness = await openDesktopPane(
+      {
+        serializeTerminalBuffer: vi
+          .fn()
+          .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
+          // Why: the recovery snapshot seq covers the entire flood, so every
+          // retained pending chunk is already contained in the snapshot.
+          .mockResolvedValue({ data: 'recovered snapshot', cols: 120, rows: 40, seq: floodedChars })
+      },
+      { ackOutput: 1 }
+    )
 
     flood(harness, floodedChars)
     const initialBytes = sentOutputBytes(harness)

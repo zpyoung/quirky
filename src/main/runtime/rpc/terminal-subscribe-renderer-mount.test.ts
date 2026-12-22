@@ -1,7 +1,8 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TerminalStreamOpcode } from '../../../shared/terminal-stream-protocol'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
-import { outputText, snapshotText } from './terminal-multiplex-test-harness'
+import { frameTexts, outputText, snapshotText } from './terminal-multiplex-test-harness'
 import { binaryParams, startSubscribe, stubSubscribeRuntime } from './terminal-subscribe-fixture'
 
 type MountWait = QuirkyRuntimeService['waitForRendererTerminalSerializer']
@@ -577,7 +578,7 @@ describe('late renderer recovery keeps desktop history in main', () => {
       ([, seed]) => seed.data
     )
     await stream.close()
-    return { seeds, sent: stream.snapshotText() }
+    return { seeds, sent: frameTexts(stream.frames, TerminalStreamOpcode.SnapshotChunk) }
   }
 
   it('publishes the phone recovery, then deepens main to desktop depth', async () => {
