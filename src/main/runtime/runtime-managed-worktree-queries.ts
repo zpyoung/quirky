@@ -192,12 +192,17 @@ export class RuntimeManagedWorktreeQueries {
       }
       pruneLineageForMissingRepoWorktrees(store as unknown as Store, repo, scan.worktrees)
     }
-    const matcher = createWorktreeVisibilitySourceMatcher(
-      [repo.path, ...scan.worktrees.map((worktree) => worktree.path)],
-      resolveCustomWorktreeVisibilitySources(repo, visibilityDefaults),
-      resolveConfiguredWorktreeBasePaths(repo)
-    )
     const expectedHostId = getRepoExecutionHostId(repo)
+    // a listing begun before a visibility change can answer after a newer one
+    const currentRepo =
+      store
+        .getRepos()
+        .find((row) => row.id === repo.id && getRepoExecutionHostId(row) === expectedHostId) ?? repo
+    const matcher = createWorktreeVisibilitySourceMatcher(
+      [currentRepo.path, ...scan.worktrees.map((worktree) => worktree.path)],
+      resolveCustomWorktreeVisibilitySources(currentRepo, visibilityDefaults),
+      resolveConfiguredWorktreeBasePaths(currentRepo)
+    )
     const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
     const metaById = store.getAllWorktreeMeta()
     const detected = scan.worktrees.map((gitWorktree) => {
@@ -210,7 +215,7 @@ export class RuntimeManagedWorktreeQueries {
         hostId: repoOwnerCount === 1 ? (meta?.hostId ?? expectedHostId) : expectedHostId
       }
       const result = this.toDetected(
-        repo,
+        currentRepo,
         worktree,
         matcher,
         sourceDefaultsSupported,
