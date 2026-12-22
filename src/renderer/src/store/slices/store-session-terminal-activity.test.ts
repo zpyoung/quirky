@@ -44,7 +44,12 @@ function seedTerminal({
 const seedShownTerminal = (seed: Parameters<typeof seedTerminal>[0]) =>
   seedTerminal({
     ...seed,
-    state: { ...singleGroup(WT1, [viewOf(WT1, 'group-1', 'tab-1')]), ...seed?.state }
+    state: {
+      ...singleGroup(WT1, [viewOf(WT1, 'group-1', 'tab-1')]),
+      // activation has to cope with a workspace that has no saved layout yet
+      layoutByWorktree: {},
+      ...seed?.state
+    }
   })
 
 type Store = ReturnType<typeof createTestStore>
@@ -244,7 +249,9 @@ describe('terminal slice behaviors', () => {
       tab: { ptyId: null },
       state: {
         everActivatedWorktreeIds: new Set([WT1]),
-        terminalLayoutsByTabId: { 'tab-1': splitLayout('leaf-1', 'leaf-2') }
+        terminalLayoutsByTabId: {
+          'tab-1': { ...splitLayout('leaf-1', 'leaf-2'), activeLeafId: 'leaf-1' }
+        }
       }
     })
 

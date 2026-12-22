@@ -172,8 +172,15 @@ describe('completed agent pane hibernation', () => {
 
   it('persists the sleeping record and suppression before issuing the hibernation kill', async () => {
     // pty:exit can beat the kill promise back; the record must be in the store before the kill or the wake never arms.
-    const store = seedSinglePane()
-    reportFinished(store, 'sess-ordering-1')
+    const store = seedSinglePane('pty-agent', { tab: { title: 'Claude', ptyId: 'pty-agent' } })
+    reportAgent(store, PANE_KEY, {
+      state: 'done',
+      prompt: 'resume target',
+      agentType: 'claude',
+      at: 2000,
+      startedAt: 1000,
+      session: 'sess-ordering-1'
+    })
     let recordAtKillTime: unknown = null
     let suppressionAtKillTime: boolean | undefined
     mockApi.pty.kill.mockImplementationOnce(async () => {

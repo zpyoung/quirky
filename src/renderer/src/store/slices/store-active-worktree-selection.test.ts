@@ -4,7 +4,7 @@ import './store-pty-dispatcher-mock-fixture'
 import { installAttentionScreen } from './workspace-attention/workspace-unread-characterization-fixture'
 import { buildWorktreeComparator } from '../../../../shared/sidebar-list/smart-sort'
 import { createStoreCascadesMockApi } from './store-cascades-test-harness'
-import { createTestStore, makeOpenFile, seedStore } from './store-test-helpers'
+import { createTestStore, makeOpenFile, makeTab, seedStore } from './store-test-helpers'
 import {
   WT1,
   WT2,
@@ -143,7 +143,7 @@ describe('setActiveWorktree', () => {
       activeTabId: tabId,
       activeTabType: 'terminal',
       activeTabTypeByWorktree: { [WT1]: 'terminal' },
-      tabsByWorktree: { [WT1]: terminalRows(WT1, tabId) },
+      tabsByWorktree: { [WT1]: [makeTab({ id: tabId, worktreeId: WT1, ptyId: 'pty-1' })] },
       ptyIdsByTabId: { [tabId]: ['pty-1'] },
       ...singleGroup(WT1, [viewOf(WT1, 'group-1', tabId)]),
       everActivatedWorktreeIds: new Set([WT1]),
@@ -205,7 +205,9 @@ describe('setActiveWorktree', () => {
       ...singleGroup(WT1, [
         viewOf(WT1, 'group-1', 'tab-terminal-1', 'terminal-1'),
         viewOf(WT1, 'group-1', 'tab-browser-1', 'browser-1', 'browser')
-      ])
+      ]),
+      // activation has to cope with a workspace that has no saved layout yet
+      layoutByWorktree: {}
     })
 
     store.getState().setActiveWorktree(WT1)

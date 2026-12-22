@@ -61,7 +61,9 @@ function answerLegacyRuntime(list: () => unknown, stop: () => void = () => {}): 
     if (method === 'terminal.list') {
       return list()
     }
-    stop()
+    if (method === 'terminal.stop') {
+      stop()
+    }
     return { stopped: 1 }
   })
 }
@@ -119,10 +121,10 @@ describe('shutdownWorktreeTerminals (sleep) — runtime convergence', () => {
   })
 
   it.each([
-    ['holds the PTY id', ['pty-1']],
-    ['has no hydrated PTY ids', []]
-  ])('asks the owner runtime to converge when the client %s', async (_title, ptyIds) => {
-    const store = seedRuntime({ ptyIds })
+    ['holds the PTY id', ['pty-1'], 'pty-1'],
+    ['has no hydrated PTY ids', [], null]
+  ])('asks the owner runtime to converge when the client %s', async (_title, ptyIds, ptyId) => {
+    const store = seedRuntime({ ptyIds, tab: { ptyId } })
 
     await sleep(store)
 
