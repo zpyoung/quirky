@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,7 +12,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { runProcessSync } from '@quirky/process-host'
 import {
   LOCAL_MODULE_COMPILER_FILES,
@@ -32,10 +33,25 @@ const REQUIRED_FILES = [
   'renderer/.quirky-web-client-files.json',
   'web/web-index.html',
   'mobile-web/manifest.json',
-  'package.json',
-  ...LOCAL_MODULE_COMPILER_FILES,
-  ...LOCAL_MODULE_RENDERER_FILES
+  'package.json'
 ]
+const COMPANION_PAGES = LOCAL_MODULE_RENDERER_FILES.map((html) => {
+  const name = /local-(\w+)\.html$/.exec(html)[1]
+  return {
+    html,
+    loader: `local-assets/${name}-loaders.js`,
+    boot: `local-assets/${name}-boot.js`
+  }
+})
+const COMPANION_RUNTIME = 'local-assets/runtime.js'
+const COMPANION_FILES = [
+  ...LOCAL_MODULE_COMPILER_FILES,
+  ...LOCAL_MODULE_RENDERER_FILES,
+  `renderer/${COMPANION_RUNTIME}`,
+  ...COMPANION_PAGES.map(({ loader }) => `renderer/${loader}`)
+]
+const isCompanionFile = (path) =>
+  COMPANION_FILES.includes(path) || path.startsWith('renderer/local-assets/')
 const NATIVE_FILE = /\.(?:node|exe|dll|dylib|so(?:\.\d+)*|a)$/i
 const ARCHIVE_NAME = 'release-javascript.tar.gz'
 
@@ -80,16 +96,39 @@ export function releaseJavascriptConfiguration(root, env = process.env) {
   } else {
     assert.equal(env.QUIRKY_BUILD_IDENTITY, identity, 'Release build identity differs from version')
   }
+  // a complete build has no part; CI builds the stock app and its companion in separate jobs
+  const part = env.QUIRKY_RELEASE_JAVASCRIPT_PART
+  if (part) {
+    assert(['stock', 'companion'].includes(part), `Unknown JavaScript bundle part: ${part}`)
+    assert.equal(identity, 'dev', 'A partial bundle requires development identity')
+    assert(env.QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA, 'A partial bundle requires its source SHA')
+    assert.equal(
+      env.QUIRKY_SKIP_MODULE_COMPANION === '1',
+      part === 'stock',
+      'Only the stock part skips the local module companion'
+    )
+    assert(
+      part === 'stock' || env.QUIRKY_MAIN_KEEP_NAMES !== '1',
+      'The companion part has no main names to retain'
+    )
+  }
   const mainKeepNames = identity === 'dev' && env.QUIRKY_MAIN_KEEP_NAMES === '1'
   if (mainKeepNames) {
     assert(env.QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA, 'Startup bundle requires its source SHA')
     assert(
-      env.QUIRKY_SKIP_MODULE_COMPANION !== '1',
+      part === 'stock' || env.QUIRKY_SKIP_MODULE_COMPANION !== '1',
       'Startup bundle requires the local module companion'
     )
   }
-  // omitted rather than false so non-trial builds keep their exact manifest configuration
-  return { sourceSha, version, packageManager, identity, ...(mainKeepNames && { mainKeepNames }) }
+  // omitted rather than false so ordinary builds keep their exact manifest configuration
+  return {
+    sourceSha,
+    version,
+    packageManager,
+    identity,
+    ...(mainKeepNames && { mainKeepNames }),
+    ...(part && { part })
+  }
 }
 
 export function javascriptInventory(directory, prefix = '', { excludeHostOutput = false } = {}) {
@@ -120,10 +159,58 @@ export function javascriptInventory(directory, prefix = '', { excludeHostOutput 
     })
 }
 
-function verifyRequiredFiles(files) {
+/** Every companion page must load the runtime, its own loaders and entry assets that exist. */
+function verifyCompanionPages(directory, present) {
+  const read = (path) => readFileSync(join(directory, path), 'utf8')
+  const requireAsset = (asset, referrer) =>
+    assert(
+      present.has(`renderer/${asset}`),
+      `Missing JavaScript output: renderer/${asset}, referenced by ${referrer}`
+    )
+  const guarded = JSON.parse(read('local-modules/graph.json')).boot
+  for (const { html, loader, boot } of COMPANION_PAGES) {
+    const page = read(html)
+    const scripts = [...page.matchAll(/<script\b[^>]*\bsrc="\.\/([^"]+)"/g)].map(([, src]) => src)
+    for (const script of [COMPANION_RUNTIME, loader]) {
+      assert(scripts.includes(script), `${html} does not load ${script}`)
+    }
+    const entry = /<script\s+type="module"[^>]*\bsrc="\.\/(local-assets\/[^"]+)"/.exec(page)?.[1]
+    assert(entry, `Missing companion entry script in ${html}`)
+    for (const [, asset] of page.matchAll(/\b(?:src|href)="\.\/(local-assets\/[^"]+)"/g)) {
+      requireAsset(asset, html)
+    }
+    if (!guarded) {
+      continue
+    }
+    assert.equal(entry, boot, `${html} must enter through its guarded boot`)
+    const code = read(`renderer/${boot}`)
+    // the boot script imports the installed entry, the providers and the factories
+    const imports = [...code.matchAll(/\bimport\("\.\/([^"]+)"\)/g)]
+    assert.equal(imports.length, 3, `Incomplete guarded boot: ${boot}`)
+    for (const [, file] of imports) {
+      requireAsset(`local-assets/${file}`, boot)
+    }
+    for (const [, stylesheet] of code.matchAll(/"(local-assets\/[^"]+)"/g)) {
+      requireAsset(stylesheet, boot)
+    }
+  }
+}
+
+function verifyRequiredFiles(directory, files, part) {
   const present = new Set(files.map((file) => file.path))
-  for (const file of REQUIRED_FILES) {
+  const required = [
+    ...(part === 'companion' ? [] : REQUIRED_FILES),
+    ...(part === 'stock' ? [] : COMPANION_FILES)
+  ]
+  for (const file of required) {
     assert(present.has(file), `Missing JavaScript output: ${file}`)
+  }
+  if (part !== 'stock') {
+    verifyCompanionPages(directory, present)
+  }
+  if (part) {
+    const stray = files.find(({ path }) => isCompanionFile(path) !== (part === 'companion'))
+    assert(!stray, `Unexpected file in the ${part} bundle: ${stray?.path}`)
   }
 }
 
@@ -131,7 +218,7 @@ export function packReleaseJavascript({ root = process.cwd(), artifactDir, confi
   configuration ??= releaseJavascriptConfiguration(root)
   const out = join(root, 'out')
   const files = javascriptInventory(out)
-  verifyRequiredFiles(files)
+  verifyRequiredFiles(out, files, configuration.part)
   mkdirSync(artifactDir, { recursive: true })
   const archive = join(artifactDir, ARCHIVE_NAME)
   command(getTarProgram(), ['-czf', archive, '-C', root, 'out'], root)
@@ -146,8 +233,7 @@ export function packReleaseJavascript({ root = process.cwd(), artifactDir, confi
   return manifest
 }
 
-export function restoreReleaseJavascript({ root = process.cwd(), artifactDir, configuration }) {
-  configuration ??= releaseJavascriptConfiguration(root)
+function extractVerified({ root, artifactDir, configuration, directory }) {
   const manifest = JSON.parse(readFileSync(join(artifactDir, 'manifest.json'), 'utf8'))
   assert.equal(manifest.schema, 1, 'Unsupported JavaScript artifact schema')
   assert.deepEqual(manifest.configuration, configuration, 'JavaScript build configuration differs')
@@ -161,14 +247,67 @@ export function restoreReleaseJavascript({ root = process.cwd(), artifactDir, co
       `Unsafe archive entry: ${entry}`
     )
   }
+  mkdirSync(directory)
+  command(getTarProgram(), ['-xzf', archive, '-C', directory], root)
+  const staged = join(directory, 'out')
+  const files = javascriptInventory(staged)
+  verifyRequiredFiles(staged, files, configuration.part)
+  assert.deepEqual(files, manifest.files, 'JavaScript file inventory differs')
+  return { manifest, staged }
+}
+
+/**
+ * Replaces `out` with a verified bundle. With `companionDir`, `configuration` must be the stock
+ * part and the companion part of the same source is added, which gives a complete build.
+ */
+export function restoreReleaseJavascript({
+  root = process.cwd(),
+  artifactDir,
+  companionDir,
+  configuration
+}) {
+  configuration ??= releaseJavascriptConfiguration(root)
+  assert.notEqual(
+    configuration.part,
+    'companion',
+    'A companion cannot replace the build on its own'
+  )
   mkdirSync(join(root, '.build'), { recursive: true })
   const temporary = mkdtempSync(join(root, '.build', 'release-javascript-'))
+  let manifest
   try {
-    command(getTarProgram(), ['-xzf', archive, '-C', temporary], root)
-    const staged = join(temporary, 'out')
-    const files = javascriptInventory(staged)
-    verifyRequiredFiles(files)
-    assert.deepEqual(files, manifest.files, 'JavaScript file inventory differs')
+    const stock = extractVerified({
+      root,
+      artifactDir,
+      configuration,
+      directory: join(temporary, 'bundle')
+    })
+    const { staged } = stock
+    manifest = stock.manifest
+    if (companionDir) {
+      assert.equal(configuration.part, 'stock', 'A companion can only join the stock part')
+      const expected = { ...configuration, part: 'companion' }
+      delete expected.mainKeepNames
+      const companion = extractVerified({
+        root,
+        artifactDir: companionDir,
+        configuration: expected,
+        directory: join(temporary, 'companion')
+      })
+      for (const { path } of companion.manifest.files) {
+        const destination = join(staged, path)
+        assert(!existsSync(destination), `Both bundle parts contain ${path}`)
+        mkdirSync(dirname(destination), { recursive: true })
+        renameSync(join(companion.staged, path), destination)
+      }
+      const files = [...manifest.files, ...companion.manifest.files]
+      verifyRequiredFiles(staged, files)
+      manifest = {
+        ...manifest,
+        archiveBytes: manifest.archiveBytes + companion.manifest.archiveBytes,
+        files
+      }
+    }
     rmSync(join(root, 'out'), { recursive: true, force: true })
     renameSync(staged, join(root, 'out'))
     if (process.platform !== 'win32') {
@@ -181,7 +320,7 @@ export function restoreReleaseJavascript({ root = process.cwd(), artifactDir, co
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
-  const [mode, artifact] = process.argv.slice(2)
+  const [mode, artifact, companion] = process.argv.slice(2)
   if (mode === 'identity') {
     console.log(releaseBuildIdentity(process.env.RELEASE_TAG))
   } else {
@@ -190,7 +329,10 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
       mode === 'pack'
         ? packReleaseJavascript({ artifactDir })
         : mode === 'restore'
-          ? restoreReleaseJavascript({ artifactDir })
+          ? restoreReleaseJavascript({
+              artifactDir,
+              companionDir: companion && resolve(companion)
+            })
           : assert.fail('Expected pack, restore, or identity')
     console.log(
       `[release-javascript] ${mode}: ${result.files.length} files, ${result.archiveBytes} archived bytes`

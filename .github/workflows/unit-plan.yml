@@ -8,6 +8,11 @@ on:
       reference_base:
         description: Optional ancestor SHA. Compare affected tests for that diff against the full run on this ref.
         type: string
+      shard_count:
+        description: Full shard width for this run. default uses the repository variable.
+        type: choice
+        options: ['default', '14', '20', '22', '24']
+        default: default
 
 permissions:
   contents: read
@@ -48,7 +53,7 @@ jobs:
         env:
           QUIRKY_UNIT_SELECTION_MODE: full
           QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
-          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT }}
+          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ inputs.shard_count != 'default' && inputs.shard_count || vars.QUIRKY_UNIT_FULL_SHARD_COUNT }}
         run: node config/scripts/ci-unit-plan.mjs
       - uses: actions/upload-artifact@v7
         id: upload-full
@@ -67,7 +72,7 @@ jobs:
           QUIRKY_UNIT_SELECTION_CONTEXT: reference
           QUIRKY_UNIT_SELECTION_BASE_SHA: ${{ inputs.reference_base }}
           QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
-          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT }}
+          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ inputs.shard_count != 'default' && inputs.shard_count || vars.QUIRKY_UNIT_FULL_SHARD_COUNT }}
         run: node config/scripts/ci-unit-plan.mjs
       - name: Require a selected reference plan
         if: *compare
