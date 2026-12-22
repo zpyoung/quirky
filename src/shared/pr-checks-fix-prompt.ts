@@ -83,7 +83,7 @@ export function getCheckDetailsPromptKey(check: PRCheckDetail, index: number): s
   if (check.workflowRunId) {
     return `workflow-run:${check.workflowRunId}:${check.name}`
   }
-  // Keep in step with getCheckIdentityKey / getCheckRunTabIdentity: a GitLab job
+  // Keep in step with getProviderCheckIdentity: a GitLab job
   // without a web_url would otherwise key on its index and miss its loaded log.
   if (check.gitlabJobId) {
     return `gitlab-job:${check.gitlabJobId}:${check.name}`

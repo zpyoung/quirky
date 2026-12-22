@@ -1,4 +1,5 @@
 import { detectAgentStatusFromTitle, MAX_OSC_TITLE_CHARS } from './agent-detection'
+import { isWhitespaceCode } from './whitespace-code'
 
 export const DECORATIVE_AGENT_TITLE_SIGNATURE_SOURCE_SCAN_LIMIT = MAX_OSC_TITLE_CHARS
 
@@ -36,13 +37,10 @@ function normalizeDecorativeAgentTitleText(title: string): string {
   let pendingWhitespace = false
   for (let index = 0; index < title.length; index += 1) {
     const code = title.charCodeAt(index)
-    if (
-      normalized.length === 0 &&
-      (isDecorativeTitleWhitespace(code) || isSpinnerFrameGlyph(code))
-    ) {
+    if (normalized.length === 0 && (isWhitespaceCode(code) || isSpinnerFrameGlyph(code))) {
       continue
     }
-    if (isDecorativeTitleWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -58,20 +56,4 @@ function normalizeDecorativeAgentTitleText(title: string): string {
 // Why: braille (most agents) plus quarter circles (Claude Code 2.1.228+, #13889).
 function isSpinnerFrameGlyph(code: number): boolean {
   return (code >= 0x2800 && code <= 0x28ff) || (code >= 0x25d0 && code <= 0x25d3)
-}
-
-function isDecorativeTitleWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }

@@ -1,15 +1,14 @@
 import type { MutableRefObject } from 'react'
 
-export function cancelMarkdownPreviewEditorRevealFrames(
-  frameIds: MutableRefObject<number[]>
-): void {
+export function cancelTrackedAnimationFrames(frameIds: MutableRefObject<number[]>): void {
   for (const frameId of frameIds.current) {
     cancelAnimationFrame(frameId)
   }
   frameIds.current = []
 }
 
-export function requestMarkdownPreviewEditorRevealFrame(
+/** Requests a frame whose id leaves `frameIds` once it has run. */
+export function requestTrackedAnimationFrame(
   frameIds: MutableRefObject<number[]>,
   callback: FrameRequestCallback
 ): void {

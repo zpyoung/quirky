@@ -16397,14 +16397,6 @@
       },
       "browser": {
         "pane": {
-          "BrowserFind": {
-            "c9d5f63fdc": "Cerca",
-            "5c0c02ae76": "Próximo partido",
-            "ca7aebbd7f": "Partido anterior",
-            "636a69cd66": "Buscar en la página...",
-            "7baca7b1b8": "No hay coincidencias",
-            "fc63f336aa": "{{value0}} de {{value1}}"
-          },
           "BrowserImportHintButton": {
             "05e675fe96": "Ocultar pista",
             "77351d22f5": "Configuración del navegador",

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react'
@@ -12,6 +12,7 @@ import {
   getCodeBlockLanguages,
   isKnownCodeBlockLanguage
 } from './rich-markdown-code-block-languages'
+import { useClipboardTextCopyFeedback } from '@/hooks/use-clipboard-text-copy-feedback'
 
 export function RichMarkdownCodeBlock({
   node,
@@ -19,35 +20,15 @@ export function RichMarkdownCodeBlock({
 }: NodeViewProps): React.JSX.Element {
   useTranslation()
   const language = (node.attrs.language as string) || ''
-  const [copied, setCopied] = useState(false)
+  const { copyText, status } = useClipboardTextCopyFeedback(node.textContent)
+  const copied = status === 'copied'
   // Why: ProseMirror renders every node view in the document, so eagerly
   // mounting the full language list cost ~25 <option> elements per code block —
   // in a large document that dwarfs the prose DOM and slows every keystroke.
   const [languageListMounted, setLanguageListMounted] = useState(false)
-  const copiedResetTimerRef = useRef<number | null>(null)
-  // Why: clipboard IPC can resolve after the node view unmounts; avoid
-  // starting a reset timer that will outlive the component.
-  const isMountedRef = useRef(false)
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
   const isMermaid = language === 'mermaid'
-
-  const clearCopiedResetTimer = useCallback((): void => {
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current)
-      copiedResetTimerRef.current = null
-    }
-  }, [])
-
-  const setCopyButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      isMountedRef.current = node !== null
-      if (node === null) {
-        clearCopiedResetTimer()
-      }
-    },
-    [clearCopiedResetTimer]
-  )
 
   const mountLanguageList = useCallback(() => {
     if (languageListMounted) {
@@ -63,30 +44,6 @@ export function RichMarkdownCodeBlock({
       updateAttributes({ language: e.target.value })
     },
     [updateAttributes]
-  )
-
-  const handleCopy = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      const text = node.textContent
-      void window.api.ui
-        .writeClipboardText(text)
-        .then(() => {
-          if (!isMountedRef.current) {
-            return
-          }
-          clearCopiedResetTimer()
-          setCopied(true)
-          copiedResetTimerRef.current = window.setTimeout(() => {
-            copiedResetTimerRef.current = null
-            setCopied(false)
-          }, 1500)
-        })
-        .catch(() => {
-          // Silently swallow clipboard write failures (e.g. permission denied).
-        })
-    },
-    [clearCopiedResetTimer, node]
   )
 
   return (
@@ -118,11 +75,13 @@ export function RichMarkdownCodeBlock({
         ) : null}
       </select>
       <button
-        ref={setCopyButtonRef}
         type="button"
         className="code-block-copy-btn"
         contentEditable={false}
-        onClick={handleCopy}
+        onClick={(event) => {
+          event.stopPropagation()
+          void copyText()
+        }}
         aria-label={translate(
           'auto.components.editor.RichMarkdownCodeBlock.c72beafc0f',
           'Copy code'

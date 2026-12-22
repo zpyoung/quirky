@@ -16402,14 +16402,6 @@
       },
       "browser": {
         "pane": {
-          "BrowserFind": {
-            "c9d5f63fdc": "关闭",
-            "5c0c02ae76": "下一个结果",
-            "ca7aebbd7f": "上一个结果",
-            "636a69cd66": "在页面中查找...",
-            "7baca7b1b8": "没有匹配项",
-            "fc63f336aa": "{{value1}} 的 {{value0}}"
-          },
           "BrowserImportHintButton": {
             "05e675fe96": "隐藏提示",
             "77351d22f5": "浏览器设置",
