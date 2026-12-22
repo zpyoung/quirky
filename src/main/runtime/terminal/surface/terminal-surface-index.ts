@@ -42,6 +42,8 @@ export class TerminalSurfaceIndex {
   /** Workspace key → its home partition, as of the last projection. */
   private routes = new Map<string, ExecutionHostId | null>()
   private routesStale = true
+  /** Worktree id → its groups' tab orders as of the last projection, in one comparable string. */
+  private tabOrders = new Map<string, string>()
 
   constructor(
     private readonly deps: {
@@ -134,6 +136,7 @@ export class TerminalSurfaceIndex {
     const partitions: LoadedPartition[] = []
     const worktreeIds = new Set<string>()
     const paneFacts = new Map<string, { binding: string; sleeping: boolean }>()
+    this.tabOrders = new Map()
     hostIds.forEach((hostId, index) => {
       const partition = loaded[index]
       if (!partition) {
@@ -147,6 +150,7 @@ export class TerminalSurfaceIndex {
       )
       for (const workspace of Object.values(workspaces)) {
         worktreeIds.add(workspace.worktreeId)
+        this.tabOrders.set(workspace.worktreeId, JSON.stringify(workspace.groups))
         for (const tab of workspace.tabs) {
           if (tab.kind !== 'terminal') {
             continue
@@ -181,6 +185,12 @@ export class TerminalSurfaceIndex {
       worktreeIds,
       paneFacts
     }
+  }
+
+  /** Every workspace main owns with its tab orders now, equal strings meaning no order changed. */
+  tabOrdersByWorktree(): ReadonlyMap<string, string> {
+    this.surfaces()
+    return this.tabOrders
   }
 
   /** A workspace main owns as today's `session.tabs` rows, from its owning partition's layout. */
