@@ -161,38 +161,26 @@ function portableJavascriptBuilds(job) {
     }).coerceString()
 }
 
-it('splits startup JavaScript only for first-attempt own-repo PRs and manual split runs', () => {
-  const splits = portableJavascriptBuilds('split-javascript')
-  const manual = (trial, module_experiment = false) =>
-    splits({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
-
-  expect(splits()).toBe('true')
-  expect(splits({ draft: true })).toBe('false')
-  expect(splits({ head: 'contributor/quirky' })).toBe('false')
-  expect(splits({ inputs: { module_experiment: true } })).toBe('false')
-  expect(splits({ attempt: '2' })).toBe('false')
-  expect(manual('split')).toBe('true')
-  expect(manual('split', true)).toBe('false')
-  expect(manual('current')).toBe('false')
-  expect(manual('parallel')).toBe('false')
-})
-
-it.each(['candidate-javascript', 'stock-javascript'])(
-  'splits %s only for module qualification of first-attempt own-repo PRs',
+it.each(['stock-javascript', 'companion-javascript'])(
+  'builds %s on Linux only for first-attempt own-repo PRs and matching manual runs',
   (job) => {
     const builds = portableJavascriptBuilds(job)
-    const qualify = (options = {}) => builds({ ...options, inputs: { module_experiment: true } })
-    const manual = (trial, module_experiment = true) =>
+    const manual = (trial, module_experiment) =>
       builds({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
 
-    expect(qualify()).toBe('true')
-    expect(builds()).toBe('false')
-    expect(qualify({ draft: true })).toBe('false')
-    expect(qualify({ head: 'contributor/quirky' })).toBe('false')
-    expect(qualify({ attempt: '2' })).toBe('false')
-    expect(manual('candidate-split')).toBe('true')
+    for (const inputs of [{}, { module_experiment: true }]) {
+      expect(builds({ inputs })).toBe('true')
+      expect(builds({ inputs, draft: true })).toBe('false')
+      expect(builds({ inputs, head: 'contributor/quirky' })).toBe('false')
+      expect(builds({ inputs, attempt: '2' })).toBe('false')
+    }
+    expect(manual('split', false)).toBe('true')
+    expect(manual('split', true)).toBe('false')
+    expect(manual('candidate-split', true)).toBe('true')
     expect(manual('candidate-split', false)).toBe('false')
-    expect(manual('control')).toBe('false')
+    expect(manual('current', false)).toBe('false')
+    expect(manual('control', true)).toBe('false')
+    expect(manual('parallel', false)).toBe('false')
   }
 )
 

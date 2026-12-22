@@ -1,4 +1,3 @@
-import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,12 +34,6 @@ function removeCompanion() {
   rmSync(join(rendererDir, assetsDir), { recursive: true, force: true })
   for (const name of desktopEntries) {
     rmSync(join(rendererDir, `local-${name}.html`), { force: true })
-  }
-}
-
-function requireStockRenderer() {
-  if (!existsSync(join(rendererDir, 'index.html'))) {
-    throw new Error('Build the stock desktop renderer before its local module companion')
   }
 }
 
@@ -201,8 +194,7 @@ startLocalModules({
   return outputFiles[0].text
 }
 
-/** Compiles the companion in memory and writes it beside the stock renderer once that is built. */
-async function buildCompanion(mode, stockRenderer) {
+async function buildCompanion(mode) {
   const { build, minifySync } = await import('vite')
   let transformOptions
   const result = await build({
@@ -275,8 +267,6 @@ async function buildCompanion(mode, stockRenderer) {
     designCss: await createStyleDesign(projectRoot, Object.keys(installedStyles.styles))
   })
 
-  await stockRenderer
-  requireStockRenderer()
   mkdirSync(join(rendererDir, assetsDir), { recursive: true })
   for (const [name, file] of output) {
     if (name.startsWith(`${assetsDir}/`)) {
@@ -309,19 +299,18 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       mode: { type: 'string', short: 'm', default: 'production' },
-      'await-renderer': { type: 'boolean', default: false }
+      // builds only the companion's own files, for a stock renderer built elsewhere
+      standalone: { type: 'boolean', default: false }
     },
     strict: false,
     allowPositionals: true
   })
-  // the parent sends one message when the stock renderer it is still building is complete
-  const stockRenderer = values['await-renderer'] ? once(process, 'message') : undefined
   const skip = skipModuleCompanion(process.env)
   removeCompanion()
   if (!skip) {
-    if (!stockRenderer) {
-      requireStockRenderer()
+    if (!values.standalone && !existsSync(join(rendererDir, 'index.html'))) {
+      throw new Error('Build the stock desktop renderer before its local module companion')
     }
-    await buildCompanion(values.mode, stockRenderer)
+    await buildCompanion(values.mode)
   }
 }

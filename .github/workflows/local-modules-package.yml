@@ -8,7 +8,6 @@ on:
       - '.github/workflows/macos-packaged-startup.yml'
       - '.github/workflows/release-javascript.yml'
       - 'config/scripts/release-javascript-artifact.mjs'
-      - 'config/scripts/build-release-javascript-concurrently.mjs'
       - 'config/module-lab/**'
       - 'config/scripts/local-modules-*'
       - 'config/build-plugins/renderer-react-compiler.ts'
