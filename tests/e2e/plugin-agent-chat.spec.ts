@@ -3,213 +3,30 @@
  * and turn the plugin off. The program is a stand-in that speaks Pi's RPC protocol.
  */
 
-import { readFileSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/playwright-test'
-import type {} from '../../src/preload/api-types'
-import { TEST_REPO_PATH_FILE } from './global-setup'
-import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatStopButton } from './helpers/native-chat-view'
-import { createPiBoltStandIn, type PiBoltStandIn } from './helpers/plugin-agent-stub'
+import {
+  startQuirky,
+  capture,
+  openPluginSettings,
+  closeSettings,
+  linkPlugin,
+  allowAgent,
+  visibleChat,
+  openNewChat,
+  piBoltRow,
+  lookAtPiBolt,
+  send,
+  expectIdle,
+  expectReply,
+  readChatTab,
+  type Quirky
+} from './helpers/plugin-agent-chat-steps'
+import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
 import { expect } from './helpers/quirky-app'
-import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
-import { waitForSessionReady } from './helpers/store'
 import { SUPPORTED, test } from './helpers/structured-claude-stub'
 
-const PLUGIN_KEY = 'quirky.pi-bolt'
 const INSTALL = 'brew install opensec-git/tap/pi-bolt'
-
-type Quirky = {
-  page: Page
-  worktreeId: string
-  /** Quits and relaunches on the same profile, and returns the new window. */
-  restart(): Promise<Page>
-  dispose(): Promise<void>
-}
-
-async function startQuirky(
-  testInfo: TestInfo,
-  standIn: PiBoltStandIn,
-  claudeCommand: string
-): Promise<Quirky> {
-  // Only the two stand-ins and the system tools: no installed agent can be picked up.
-  const session = createRestartSession(testInfo, {
-    PATH: [
-      standIn.binDir,
-      path.dirname(claudeCommand),
-      '/usr/bin',
-      '/bin',
-      '/usr/sbin',
-      '/sbin'
-    ].join(path.delimiter),
-    PI_CODING_AGENT_DIR: standIn.agentDir
-  })
-  let app: ElectronApplication | undefined
-  const launch = async (): Promise<Page> => {
-    const launched = await session.launch()
-    app = launched.app
-    return launched.page
-  }
-  const page = await launch()
-  const worktreeId = await attachRepoAndOpenTerminal(
-    page,
-    readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
-  )
-  await waitForSessionReady(page)
-  await page.evaluate(async (claude) => {
-    await window.__store?.getState().updateSettings({
-      pluginSystemEnabled: true,
-      defaultTuiAgent: 'claude',
-      newChatEngine: { agent: 'claude' },
-      agentCmdOverrides: { claude },
-      nativeChatQueueFollowUps: false
-    })
-    await window.api.plugins.refresh()
-  }, buildFakeAgentCommandOverride(claudeCommand))
-  return {
-    page,
-    worktreeId,
-    restart: async () => {
-      if (app) {
-        await session.close(app)
-        app = undefined
-      }
-      const relaunched = await launch()
-      await waitForSessionReady(relaunched)
-      await relaunched.evaluate(
-        (id) => window.__store?.getState().setActiveWorktree(id),
-        worktreeId
-      )
-      return relaunched
-    },
-    dispose: () => session.dispose(app)
-  }
-}
-
-/** A screenshot named after the screen state it shows, taken from the hidden window. */
-async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 500)
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            clearTimeout(timer)
-            resolve()
-          })
-        )
-      })
-  )
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    // A hidden window can still hand back its previous frame the first time.
-    await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const file = testInfo.outputPath('appearance-screenshots', `${name}.png`)
-    await mkdir(path.dirname(file), { recursive: true })
-    await writeFile(file, Buffer.from(data, 'base64'))
-    await testInfo.attach(name, { path: file, contentType: 'image/png' })
-  } finally {
-    await cdp.detach()
-  }
-}
-
-async function openPluginSettings(page: Page): Promise<Locator> {
-  await page.evaluate(() => {
-    window.__store?.getState().openSettingsTarget({ pane: 'plugins', repoId: null })
-    window.__store?.getState().openSettingsPage()
-  })
-  const section = page.locator('[data-settings-section="plugins"]')
-  await expect(section).toBeVisible()
-  await section.getByRole('tab', { name: /^Installed/ }).click()
-  return section
-}
-
-async function closeSettings(page: Page): Promise<void> {
-  await page.evaluate(() => window.__store?.getState().closeSettingsPage())
-}
-
-/** Links the folder the way a person does, and returns the agent's approval row. */
-async function linkPlugin(page: Page, folder: string): Promise<Locator> {
-  const section = await openPluginSettings(page)
-  await section.locator('summary', { hasText: 'Development' }).click()
-  await section.getByLabel('Development plugin folder path').fill(folder)
-  await section.getByRole('button', { name: 'Add path' }).click()
-  const approval = section.locator('[data-approval="agent:pi-bolt"]')
-  await expect(approval).toContainText('Waiting', { timeout: 30_000 })
-  return approval
-}
-
-/** Allows the agent without the dialog, for the specs about what comes after. */
-async function allowAgent(page: Page, standIn: PiBoltStandIn): Promise<void> {
-  const resolvedPath = await page.evaluate(async (pluginKey) => {
-    const rows = await window.api.plugins.approvals()
-    const row = rows.find((entry) => entry.pluginKey === pluginKey)
-    if (!row?.fingerprint) {
-      throw new Error(`no approvable agent: ${JSON.stringify(rows)}`)
-    }
-    await window.api.plugins.decideApproval({
-      pluginKey,
-      subject: row.subject,
-      reviewedFingerprint: row.fingerprint,
-      decision: 'approve'
-    })
-    return row.agent?.resolvedPath
-  }, PLUGIN_KEY)
-  expect(resolvedPath).toBe(standIn.command)
-}
-
-const visibleChat = (page: Page): Locator => page.locator('[data-native-chat-root="true"]:visible')
-
-async function openNewChat(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
-  const launcher = page.locator('[data-agent-launch-picker]')
-  await launcher.getByRole('button', { name: 'Chat', exact: true }).click()
-  await launcher.getByRole('button', { name: 'Done', exact: true }).click()
-  const chat = visibleChat(page)
-  await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
-  return chat
-}
-
-async function openModelPicker(page: Page, chat: Locator): Promise<Locator> {
-  const picker = page.getByRole('dialog', { name: 'Model and effort', exact: true })
-  if (!(await picker.isVisible())) {
-    await chat.getByRole('button', { name: /^Model and effort/ }).click()
-  }
-  await expect(picker).toBeVisible()
-  return picker
-}
-
-const piBoltRow = (picker: Locator): Locator => picker.getByRole('radio', { name: /^Pi-Bolt/ })
-
-async function send(page: Page, chat: Locator, text: string): Promise<void> {
-  await chatComposer(chat).click()
-  await page.keyboard.type(text)
-  await page.keyboard.press('Enter')
-}
-
-async function expectIdle(chat: Locator): Promise<void> {
-  await expect(chat).toHaveAttribute('data-native-chat-working', 'false', { timeout: 30_000 })
-}
-
-async function expectReply(chat: Locator, text: string): Promise<void> {
-  await expect(chat.getByText(text).first()).toBeVisible({ timeout: 30_000 })
-  await expectIdle(chat)
-}
-
-function readChatTab(
-  page: Page,
-  worktreeId: string
-): Promise<{ id: string; entityId: string } | null> {
-  return page.evaluate((id) => {
-    const tab = window.__store
-      ?.getState()
-      .unifiedTabsByWorktree[id]?.find((entry) => entry.contentType === 'agent-session')
-    return tab ? { id: tab.id, entityId: tab.entityId } : null
-  }, worktreeId)
-}
 
 test.describe('plugin agent chats', () => {
   test.skip(!SUPPORTED, 'the stand-in wrappers are POSIX-only')
@@ -258,11 +75,10 @@ test.describe('plugin agent chats', () => {
       await closeSettings(page)
 
       let chat = await openNewChat(page)
-      let picker = await openModelPicker(page, chat)
-      await expect(piBoltRow(picker)).toContainText('plugin', { timeout: 30_000 })
-      await piBoltRow(picker).click()
-      picker = await openModelPicker(page, chat)
-      await expect(picker.getByText('Stub Large').first()).toBeVisible({ timeout: 30_000 })
+      const picker = await lookAtPiBolt(page, chat, async (open) => {
+        await expect(piBoltRow(open)).toContainText('plugin')
+        await expect(open.getByText('Stub Large').first()).toBeVisible()
+      })
       await capture(page, testInfo, 'choose-the-agent-default')
       await page.keyboard.press('Escape')
       await expect(picker).toBeHidden()
@@ -363,13 +179,15 @@ test.describe('plugin agent chats', () => {
       const chat = await openNewChat(page)
       standIn.hold('models')
       await allowAgent(page, standIn)
-      let picker = await openModelPicker(page, chat)
-      await piBoltRow(picker).click({ timeout: 30_000 })
-      picker = await openModelPicker(page, chat)
-      await expect(picker.getByText('Asking Pi-Bolt for its models…')).toBeVisible()
+      const loading = await lookAtPiBolt(page, chat, async (open) => {
+        await capture(page, testInfo, 'models-being-asked')
+        await expect(open.getByText('Asking Pi-Bolt for its models…')).toBeVisible({
+          timeout: 2_000
+        })
+      })
       await capture(page, testInfo, 'choose-the-agent-loading')
       standIn.release('models')
-      await expect(picker.getByText('Stub Large').first()).toBeVisible({ timeout: 30_000 })
+      await expect(loading.getByText('Stub Large').first()).toBeVisible({ timeout: 30_000 })
     } finally {
       await quirky?.dispose()
       standIn.dispose()
@@ -389,10 +207,10 @@ test.describe('plugin agent chats', () => {
       standIn.removeProgram()
       const page = await quirky.restart()
 
-      const picker = await openModelPicker(page, await openNewChat(page))
-      await expect(piBoltRow(picker)).toContainText('not installed on', { timeout: 60_000 })
-      // Shown as off, but a click still says what to do about it.
-      await piBoltRow(picker).click({ force: true })
+      const picker = await lookAtPiBolt(page, await openNewChat(page), async (open) => {
+        await expect(piBoltRow(open)).toContainText('not installed on')
+        await expect(open.locator('[data-plugin-agent-install="program-missing"]')).toBeVisible()
+      })
       await expect(piBoltRow(picker)).toHaveAttribute('aria-disabled', 'true')
       await expect(piBoltRow(picker).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
         ratio: 0.9
@@ -420,12 +238,12 @@ test.describe('plugin agent chats', () => {
       await allowAgent(page, standIn)
       await closeSettings(page)
 
-      const picker = await openModelPicker(page, await openNewChat(page))
-      await expect(piBoltRow(picker)).toContainText('version 0.9.2 isn’t supported', {
-        timeout: 60_000
+      const picker = await lookAtPiBolt(page, await openNewChat(page), async (open) => {
+        await expect(piBoltRow(open)).toContainText('version 0.9.2 isn’t supported')
+        await expect(
+          open.locator('[data-plugin-agent-install="version-unsupported"]')
+        ).toBeVisible()
       })
-      // Shown as off, but a click still says what to do about it.
-      await piBoltRow(picker).click({ force: true })
       await expect(piBoltRow(picker)).toHaveAttribute('aria-disabled', 'true')
       await expect(piBoltRow(picker).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
         ratio: 0.9

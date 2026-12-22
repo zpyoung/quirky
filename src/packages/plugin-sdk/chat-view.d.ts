@@ -5,7 +5,7 @@
 
 import type { ComponentType, ReactNode } from 'react'
 
-export const CHAT_VIEW_KIT_MAJOR: 1
+export declare const CHAT_VIEW_KIT_MAJOR: 1
 
 /** What a view bundle exports. */
 export type PluginChatViewModule = {
@@ -151,44 +151,44 @@ export type ChatSubagentListProps = {
   onOpen?: (id: string) => void
 }
 
-export function useChatItems(): {
+export declare function useChatItems(): {
   items: readonly ChatViewItem[]
   hasOlder: boolean
   loadOlder(): Promise<void>
 }
 
-export function useChatTurn(): {
+export declare function useChatTurn(): {
   state: 'idle' | 'working' | 'waiting'
   startedByAgent: boolean
   stop(): Promise<void>
 }
 
-export function useChatSend(): {
+export declare function useChatSend(): {
   send(text: string): Promise<ChatSendResult>
   queued: readonly QueuedChatMessage[]
 }
 
-export function useChatRequests(): {
+export declare function useChatRequests(): {
   requests: readonly ChatViewRequest[]
   answer(id: string, answer: ChatViewAnswer): Promise<void>
 }
 
-export function useChatOptions(): {
+export declare function useChatOptions(): {
   model: ChatViewModelOption | null
   options: readonly ChatViewOption[]
   setOption(id: string, value: string): Promise<void>
 }
 
-export function useChatSubagents(): {
+export declare function useChatSubagents(): {
   subagents: readonly ChatViewSubagent[]
   openTranscript(id: string): ChatViewTranscript
 }
 
-export function useAgentData(prefix?: string): readonly ChatViewAgentData[]
+export declare function useAgentData(prefix?: string): readonly ChatViewAgentData[]
 
-export const ChatHeader: ComponentType<ChatHeaderProps>
-export const ChatTimeline: ComponentType<ChatTimelineProps>
-export const ChatTimelineItem: ComponentType<ChatTimelineItemProps>
-export const ChatComposer: ComponentType<ChatComposerProps>
-export const ChatRequestCard: ComponentType<ChatRequestCardProps>
-export const ChatSubagentList: ComponentType<ChatSubagentListProps>
+export declare const ChatHeader: ComponentType<ChatHeaderProps>
+export declare const ChatTimeline: ComponentType<ChatTimelineProps>
+export declare const ChatTimelineItem: ComponentType<ChatTimelineItemProps>
+export declare const ChatComposer: ComponentType<ChatComposerProps>
+export declare const ChatRequestCard: ComponentType<ChatRequestCardProps>
+export declare const ChatSubagentList: ComponentType<ChatSubagentListProps>
