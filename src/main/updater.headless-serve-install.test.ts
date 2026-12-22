@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadUpdaterModule, warmUpdaterModule } from './updater-test-module-loader'
 import { MAC_DEFERRED_STAGING_TIMEOUT_MS } from './updater/updater-state'
-import type { BrowserWindow } from 'electron'
-
-function windowSending(send: ReturnType<typeof vi.fn>): BrowserWindow {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the updater only reaches the window through webContents.send.
-  return { webContents: { send } } as unknown as BrowserWindow
-}
+import type { UpdaterSetupOptions } from './updater'
+import {
+  checkedRecently,
+  emitNative,
+  offering,
+  scriptChecks,
+  sentStatuses,
+  squirrelStaged,
+  startUpdater,
+  updaterMocks,
+  useUpdaterDefaults
+} from './updater-suite-fixture'
 
 const {
   appMock,
@@ -14,104 +19,17 @@ const {
   nativeUpdaterMock,
   killAllPtyMock,
   recordUpdaterLifecycleMock,
-  requestServeUpdateHandoffMock,
-  failServeUpdateHandoffMock,
-  armUpdateInstallExitWatchdogMock,
-  resetHandlers
-} = vi.hoisted(() => {
-  const appHandlers = new Map<string, ((...args: unknown[]) => void)[]>()
-  const updaterHandlers = new Map<string, ((...args: unknown[]) => void)[]>()
+  armExitWatchdogMock,
+  fetchNewerReleaseTagsMock
+} = updaterMocks
 
-  const emit = (
-    handlers: Map<string, ((...args: unknown[]) => void)[]>,
-    event: string,
-    ...args: unknown[]
-  ): void => {
-    for (const handler of handlers.get(event) ?? []) {
-      handler(...args)
-    }
-  }
-
-  const appMock = {
-    isPackaged: true,
-    getVersion: vi.fn(() => '1.0.51'),
-    on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-      appHandlers.set(event, [...(appHandlers.get(event) ?? []), handler])
-      return appMock
-    }),
-    prependListener: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-      appHandlers.set(event, [handler, ...(appHandlers.get(event) ?? [])])
-      return appMock
-    }),
-    emit: (event: string, ...args: unknown[]) => emit(appHandlers, event, ...args),
-    quit: vi.fn()
-  }
-
-  const autoUpdaterMock = {
-    autoDownload: false,
-    autoInstallOnAppQuit: false,
-    autoRunAppAfterInstall: true,
-    allowPrerelease: false,
-    checkForUpdates: vi.fn().mockResolvedValue(null),
-    downloadUpdate: vi.fn(),
-    quitAndInstall: vi.fn(),
-    setFeedURL: vi.fn(),
-    on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-      updaterHandlers.set(event, [...(updaterHandlers.get(event) ?? []), handler])
-      return autoUpdaterMock
-    }),
-    emit: (event: string, ...args: unknown[]) => emit(updaterHandlers, event, ...args)
-  }
-
-  return {
-    appMock,
-    autoUpdaterMock,
-    nativeUpdaterMock: { on: vi.fn() },
-    killAllPtyMock: vi.fn(),
-    recordUpdaterLifecycleMock: vi.fn(),
+const { requestServeUpdateHandoffMock, failServeUpdateHandoffMock, prepareShipItStagingMock } =
+  vi.hoisted(() => ({
     requestServeUpdateHandoffMock: vi.fn(() => true),
     failServeUpdateHandoffMock: vi.fn(),
-    armUpdateInstallExitWatchdogMock: vi.fn(),
-    resetHandlers: () => {
-      appHandlers.clear()
-      updaterHandlers.clear()
-    }
-  }
-})
+    prepareShipItStagingMock: vi.fn((): Promise<void> | null => null)
+  }))
 
-vi.mock('electron', () => ({
-  app: appMock,
-  BrowserWindow: { getAllWindows: vi.fn(() => []) },
-  autoUpdater: nativeUpdaterMock,
-  powerMonitor: { on: vi.fn() },
-  shell: { openExternal: vi.fn() },
-  net: { fetch: vi.fn() }
-}))
-
-vi.mock('electron-updater', () => ({ autoUpdater: autoUpdaterMock }))
-vi.mock('./electron-updater-loader', () => ({ loadElectronAutoUpdater: () => autoUpdaterMock }))
-vi.mock('./linux-update-package-type', () => ({
-  getLinuxPackageType: () => 'non-root',
-  getLinuxRootPackageType: () => null,
-  isExternallyManagedLinuxInstall: () => false
-}))
-vi.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }))
-vi.mock('./ipc/pty/kill-all', () => ({ killAllPty: killAllPtyMock }))
-vi.mock('./updater-prerelease-feed', () => ({
-  fetchNewerReleaseTagsWithReadiness: vi.fn().mockResolvedValue({
-    tags: ['v1.0.61'],
-    state: 'ready'
-  }),
-  getReleaseDownloadUrl: vi.fn()
-}))
-vi.mock('./update-install-exit-watchdog', () => ({
-  armUpdateInstallExitWatchdog: armUpdateInstallExitWatchdogMock,
-  disarmUpdateInstallExitWatchdog: vi.fn()
-}))
-vi.mock('./updater-lifecycle-diagnostics', () => ({
-  recordUpdaterLifecycle: recordUpdaterLifecycleMock
-}))
-const prepareShipItStagingMock = vi.hoisted(() => vi.fn((): Promise<void> | null => null))
 vi.mock('./updater/shipit-leftover-recovery', () => ({
   prepareThisProcessShipItStaging: prepareShipItStagingMock
 }))
@@ -123,29 +41,39 @@ vi.mock('./serve-update-handoff', () => ({
   requestServeUpdateHandoff: requestServeUpdateHandoffMock
 }))
 
-warmUpdaterModule()
+const SERVE_RESTART_REQUIRED = expect.objectContaining({
+  state: 'error',
+  message: expect.stringContaining('quirky serve')
+})
+const DOWNLOADED = expect.objectContaining({ state: 'downloaded', version: '1.0.61' })
+
+/** Sets up in the given install mode and checks from the menu until 1.0.61 is offered. */
+async function offeredUpdate(
+  installMode: UpdaterSetupOptions['installMode'],
+  options: UpdaterSetupOptions = {}
+) {
+  const updater = await startUpdater({ ...checkedRecently, installMode, ...options })
+  updater.checkForUpdatesFromMenu()
+  await vi.advanceTimersByTimeAsync(0)
+  return updater
+}
+
+const downloaded = (): void => {
+  autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
+}
 
 describe('headless serve update install handoff', () => {
+  useUpdaterDefaults()
+
   beforeEach(() => {
-    vi.resetModules()
     vi.useFakeTimers()
-    autoUpdaterMock.checkForUpdates.mockReset().mockResolvedValue(null)
-    autoUpdaterMock.downloadUpdate.mockReset().mockResolvedValue([])
-    autoUpdaterMock.quitAndInstall.mockReset()
-    autoUpdaterMock.setFeedURL.mockReset()
-    autoUpdaterMock.on.mockClear()
+    autoUpdaterMock.downloadUpdate.mockResolvedValue([])
     autoUpdaterMock.autoInstallOnAppQuit = false
-    autoUpdaterMock.autoRunAppAfterInstall = true
-    nativeUpdaterMock.on.mockReset()
-    appMock.on.mockClear()
-    appMock.quit.mockReset()
-    killAllPtyMock.mockReset()
-    recordUpdaterLifecycleMock.mockReset()
+    fetchNewerReleaseTagsMock.mockResolvedValue(['v1.0.61'])
     requestServeUpdateHandoffMock.mockReset().mockReturnValue(true)
     failServeUpdateHandoffMock.mockReset()
-    armUpdateInstallExitWatchdogMock.mockReset()
     prepareShipItStagingMock.mockReset().mockReturnValue(null)
-    resetHandlers()
+    scriptChecks(offering('1.0.61'))
   })
 
   it('defers install before disconnecting the serving owner or starting session cleanup', async () => {
@@ -153,7 +81,6 @@ describe('headless serve update install handoff', () => {
     const pendingInstaller = { version: '1.0.61', staged: true }
     const servingOwner = { version: '1.0.51', connectedClients: 2, verified: true }
     const replacementOwner: { version: string; verified: boolean } | null = null
-    const send = vi.fn()
     const beginSessionCleanup = vi.fn(() => lifecycle.push('session-cleanup'))
     const disconnectPairedClients = vi.fn(() => {
       lifecycle.push('paired-clients-disconnected')
@@ -162,42 +89,19 @@ describe('headless serve update install handoff', () => {
     })
 
     appMock.on('will-quit', disconnectPairedClients)
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => {
-        autoUpdaterMock.emit('update-available', { version: pendingInstaller.version })
-      })
-      return Promise.resolve(null)
-    })
     autoUpdaterMock.quitAndInstall.mockImplementation(() => {
       lifecycle.push('native-quit-and-install')
       appMock.emit('will-quit', { preventDefault: vi.fn() })
     })
     killAllPtyMock.mockImplementation(beginSessionCleanup)
 
-    const { checkForUpdatesFromMenu, quitAndInstall, setupAutoUpdater } = await loadUpdaterModule()
-    setupAutoUpdater(
-      { webContents: { send } } as never,
-      {
-        getLastUpdateCheckAt: () => Date.now(),
-        installMode: 'unsupported-headless-serve'
-      } as never
-    )
-
-    checkForUpdatesFromMenu()
-    await vi.advanceTimersByTimeAsync(0)
+    const { send, quitAndInstall } = await offeredUpdate('unsupported-headless-serve')
     autoUpdaterMock.emit('download-progress', { percent: 100 })
-    autoUpdaterMock.emit('update-downloaded', { version: pendingInstaller.version })
-    const nativeReadyHandler = nativeUpdaterMock.on.mock.calls.find(
-      ([event]) => event === 'update-downloaded'
-    )?.[1] as (() => void) | undefined
-    nativeReadyHandler?.()
+    downloaded()
+    squirrelStaged()
     await vi.advanceTimersByTimeAsync(0)
 
-    expect(send).toHaveBeenCalledWith(
-      'updater:status',
-      expect.objectContaining({ state: 'downloaded', version: pendingInstaller.version })
-    )
+    expect(send).toHaveBeenCalledWith('updater:status', DOWNLOADED)
 
     quitAndInstall()
     quitAndInstall()
@@ -205,9 +109,6 @@ describe('headless serve update install handoff', () => {
     quitAndInstall()
     await vi.advanceTimersByTimeAsync(100)
 
-    const statuses = send.mock.calls
-      .filter(([channel]) => channel === 'updater:status')
-      .map(([, status]) => status)
     expect({
       nativeInstallCalls: autoUpdaterMock.quitAndInstall.mock.calls.length,
       pairedClientDisconnects: disconnectPairedClients.mock.calls.length,
@@ -215,15 +116,8 @@ describe('headless serve update install handoff', () => {
       servingOwner,
       replacementOwner,
       pendingInstaller,
-      deferredStatusVisible: statuses.some(
-        (status) =>
-          status &&
-          typeof status === 'object' &&
-          'state' in status &&
-          status.state === 'error' &&
-          'message' in status &&
-          typeof status.message === 'string' &&
-          status.message.includes('quirky serve')
+      deferredStatusVisible: sentStatuses(send).some(
+        (status) => status?.state === 'error' && status.message?.includes('quirky serve')
       ),
       deferralDiagnostics: recordUpdaterLifecycleMock.mock.calls.filter(
         ([event]) => event === 'headless_serve_install_deferred'
@@ -243,20 +137,7 @@ describe('headless serve update install handoff', () => {
   })
 
   it('blocks staging and install-on-quit while still reporting an available update', async () => {
-    const send = vi.fn()
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-      return Promise.resolve(null)
-    })
-
-    const { checkForUpdatesFromMenu, downloadUpdate, setupAutoUpdater } = await loadUpdaterModule()
-    setupAutoUpdater({ webContents: { send } } as never, {
-      getLastUpdateCheckAt: () => Date.now(),
-      installMode: 'unsupported-headless-serve'
-    })
-    checkForUpdatesFromMenu()
-    await vi.advanceTimersByTimeAsync(0)
+    const { send, downloadUpdate } = await offeredUpdate('unsupported-headless-serve')
 
     expect(send).toHaveBeenCalledWith(
       'updater:status',
@@ -278,27 +159,17 @@ describe('headless serve update install handoff', () => {
           data.phase === 'download'
       )
     ).toHaveLength(1)
-    expect(
-      send.mock.calls.filter(
-        ([channel, status]) => channel === 'updater:status' && status?.state === 'error'
-      )
-    ).toHaveLength(1)
+    expect(sentStatuses(send).filter((status) => status?.state === 'error')).toHaveLength(1)
   })
 
   it('hands a supervised install to the serve parent before native quit and cleanup', async () => {
     const lifecycle: string[] = []
     const daemonSession = { alive: true }
-    const send = vi.fn()
     const disconnectPairedClients = vi.fn(() => lifecycle.push('paired-clients-disconnected'))
     appMock.on('will-quit', disconnectPairedClients)
     requestServeUpdateHandoffMock.mockImplementation(() => {
       lifecycle.push('handoff-persisted')
       return true
-    })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-      return Promise.resolve(null)
     })
     autoUpdaterMock.quitAndInstall.mockImplementation(() => {
       lifecycle.push('native-quit-and-install')
@@ -306,23 +177,14 @@ describe('headless serve update install handoff', () => {
     })
     killAllPtyMock.mockImplementation(() => lifecycle.push('in-process-pty-cleanup'))
 
-    const { checkForUpdatesFromMenu, downloadUpdate, quitAndInstall, setupAutoUpdater } =
-      await loadUpdaterModule()
-    setupAutoUpdater({ webContents: { send } } as never, {
-      getLastUpdateCheckAt: () => Date.now(),
-      installMode: 'supervised-headless-serve',
+    const { downloadUpdate, quitAndInstall } = await offeredUpdate('supervised-headless-serve', {
       onBeforeQuit: () => {
         lifecycle.push('pre-quit-checkpoint')
       }
     })
-    checkForUpdatesFromMenu()
-    await vi.advanceTimersByTimeAsync(0)
     downloadUpdate()
-    autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
-    const nativeReadyHandler = nativeUpdaterMock.on.mock.calls.find(
-      ([event]) => event === 'update-downloaded'
-    )?.[1] as (() => void) | undefined
-    nativeReadyHandler?.()
+    downloaded()
+    squirrelStaged()
 
     quitAndInstall()
     quitAndInstall()
@@ -358,25 +220,13 @@ describe('headless serve update install handoff', () => {
         lifecycle.push('handoff-persisted')
         return true
       })
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-        return Promise.resolve(null)
-      })
       autoUpdaterMock.quitAndInstall.mockImplementation(() => {
         lifecycle.push('native-quit-and-install')
       })
-      const { checkForUpdatesFromMenu, downloadUpdate, quitAndInstall, setupAutoUpdater } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send: vi.fn() } } as never, {
-        getLastUpdateCheckAt: () => Date.now(),
-        installMode: 'supervised-headless-serve'
-      })
-      checkForUpdatesFromMenu()
-      await vi.advanceTimersByTimeAsync(0)
+      const { downloadUpdate, quitAndInstall } = await offeredUpdate('supervised-headless-serve')
       downloadUpdate()
       expect(prepareShipItStagingMock).not.toHaveBeenCalled()
-      autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
+      downloaded()
 
       quitAndInstall()
       await vi.advanceTimersByTimeAsync(100)
@@ -394,26 +244,10 @@ describe('headless serve update install handoff', () => {
   })
 
   it('keeps the serving owner intact when the supervisor handoff cannot be persisted', async () => {
-    const send = vi.fn()
     requestServeUpdateHandoffMock.mockReturnValue(false)
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-      return Promise.resolve(null)
-    })
-
-    const { checkForUpdatesFromMenu, quitAndInstall, setupAutoUpdater } = await loadUpdaterModule()
-    setupAutoUpdater({ webContents: { send } } as never, {
-      getLastUpdateCheckAt: () => Date.now(),
-      installMode: 'supervised-headless-serve'
-    })
-    checkForUpdatesFromMenu()
-    await vi.advanceTimersByTimeAsync(0)
-    autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
-    const nativeReadyHandler = nativeUpdaterMock.on.mock.calls.find(
-      ([event]) => event === 'update-downloaded'
-    )?.[1] as (() => void) | undefined
-    nativeReadyHandler?.()
+    const { send, quitAndInstall } = await offeredUpdate('supervised-headless-serve')
+    downloaded()
+    squirrelStaged()
 
     quitAndInstall()
     await vi.advanceTimersByTimeAsync(100)
@@ -450,19 +284,7 @@ describe('headless serve update install handoff', () => {
 
     // Models electron-updater's MacUpdater with autoInstallOnAppQuit off: each unstaged quitAndInstall adds a
     // persistent native listener that app.quit()s and only starts Squirrel; native errors are re-emitted first.
-    const downloadSupervisedUpdate = async (
-      lifecycle: string[]
-    ): Promise<{
-      send: ReturnType<typeof vi.fn>
-      quitAndInstall: () => void
-      squirrel: { staged: () => void; failed: (error: Error) => void }
-    }> => {
-      const send = vi.fn()
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-        return Promise.resolve(null)
-      })
+    const downloadSupervisedUpdate = async (lifecycle: string[]) => {
       autoUpdaterMock.quitAndInstall.mockImplementation(() => {
         lifecycle.push('native-quit-and-install')
         nativeUpdaterMock.on('update-downloaded', () => {
@@ -471,27 +293,15 @@ describe('headless serve update install handoff', () => {
         })
       })
       killAllPtyMock.mockImplementation(() => lifecycle.push('in-process-pty-cleanup'))
-      armUpdateInstallExitWatchdogMock.mockImplementation(() => lifecycle.push('install-committed'))
+      armExitWatchdogMock.mockImplementation(() => lifecycle.push('install-committed'))
 
-      const { checkForUpdatesFromMenu, downloadUpdate, quitAndInstall, setupAutoUpdater } =
-        await loadUpdaterModule()
-      setupAutoUpdater(windowSending(send), {
-        getLastUpdateCheckAt: () => Date.now(),
-        installMode: 'supervised-headless-serve'
-      })
-      checkForUpdatesFromMenu()
-      await vi.advanceTimersByTimeAsync(0)
+      const { send, downloadUpdate, quitAndInstall } = await offeredUpdate(
+        'supervised-headless-serve'
+      )
       downloadUpdate()
-      autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
+      downloaded()
 
       // Why: EventEmitter semantics — listeners run in registration order and a throw stops the rest.
-      const emitNative = (event: string, ...args: unknown[]): void => {
-        for (const [name, handler] of nativeUpdaterMock.on.mock.calls) {
-          if (name === event && typeof handler === 'function') {
-            handler(...args)
-          }
-        }
-      }
       const squirrel = {
         staged: (): void => emitNative('update-downloaded'),
         failed: (error: Error): void => {
@@ -506,10 +316,7 @@ describe('headless serve update install handoff', () => {
       const lifecycle: string[] = []
       const { send, quitAndInstall, squirrel } = await downloadSupervisedUpdate(lifecycle)
 
-      expect(send).toHaveBeenCalledWith(
-        'updater:status',
-        expect.objectContaining({ state: 'downloaded', version: '1.0.61' })
-      )
+      expect(send).toHaveBeenCalledWith('updater:status', DOWNLOADED)
 
       quitAndInstall()
       await vi.advanceTimersByTimeAsync(5_000)
@@ -544,7 +351,7 @@ describe('headless serve update install handoff', () => {
       squirrel.staged()
 
       expect(requestServeUpdateHandoffMock).toHaveBeenCalledTimes(2)
-      expect(armUpdateInstallExitWatchdogMock).toHaveBeenCalledOnce()
+      expect(armExitWatchdogMock).toHaveBeenCalledOnce()
       expect(killAllPtyMock).toHaveBeenCalledOnce()
       // Why: MacUpdater keeps the failed attempt's listener too, so both quit; Quirky commits once.
       expect(lifecycle).toEqual([
@@ -613,21 +420,8 @@ describe('headless serve update install handoff', () => {
   it.runIf(process.platform === 'darwin')(
     'defers a pre-staged macOS update resumed from the native-ready continuation',
     async () => {
-      const send = vi.fn()
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-        return Promise.resolve(null)
-      })
-
-      const { checkForUpdatesFromMenu, setupAutoUpdater } = await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now(),
-        installMode: 'unsupported-headless-serve'
-      })
-      checkForUpdatesFromMenu()
-      await vi.advanceTimersByTimeAsync(0)
-      autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
+      const { send } = await offeredUpdate('unsupported-headless-serve')
+      downloaded()
 
       const { deferMacQuitUntilInstallerReady } = await import('./updater-mac-install')
       expect(
@@ -638,10 +432,7 @@ describe('headless serve update install handoff', () => {
           send
         )
       ).toBe(true)
-      const nativeReadyHandler = nativeUpdaterMock.on.mock.calls.find(
-        ([event]) => event === 'update-downloaded'
-      )?.[1] as (() => void) | undefined
-      nativeReadyHandler?.()
+      squirrelStaged()
       await vi.advanceTimersByTimeAsync(0)
 
       expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
@@ -651,34 +442,15 @@ describe('headless serve update install handoff', () => {
         { phase: 'install', version: '1.0.61' },
         expect.objectContaining({ level: 'warn' })
       )
-      expect(send).toHaveBeenCalledWith(
-        'updater:status',
-        expect.objectContaining({
-          state: 'error',
-          message: expect.stringContaining('quirky serve')
-        })
-      )
+      expect(send).toHaveBeenCalledWith('updater:status', SERVE_RESTART_REQUIRED)
     }
   )
 
   it.runIf(process.platform === 'darwin')(
     'does not reinterpret an ordinary headless app quit as an update install request',
     async () => {
-      const send = vi.fn()
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-        return Promise.resolve(null)
-      })
-
-      const { checkForUpdatesFromMenu, setupAutoUpdater } = await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now(),
-        installMode: 'unsupported-headless-serve'
-      })
-      checkForUpdatesFromMenu()
-      await vi.advanceTimersByTimeAsync(0)
-      autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
+      await offeredUpdate('unsupported-headless-serve')
+      downloaded()
 
       const preventDefault = vi.fn()
       appMock.emit('before-quit', { preventDefault })
@@ -693,22 +465,8 @@ describe('headless serve update install handoff', () => {
   it.runIf(process.platform === 'darwin')(
     'defers before the macOS installer-readiness timeout can quit the serving owner',
     async () => {
-      const send = vi.fn()
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-        return Promise.resolve(null)
-      })
-
-      const { checkForUpdatesFromMenu, quitAndInstall, setupAutoUpdater } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now(),
-        installMode: 'unsupported-headless-serve'
-      })
-      checkForUpdatesFromMenu()
-      await vi.advanceTimersByTimeAsync(0)
-      autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
+      const { send, quitAndInstall } = await offeredUpdate('unsupported-headless-serve')
+      downloaded()
 
       quitAndInstall()
       await vi.advanceTimersByTimeAsync(15_000)
@@ -716,36 +474,12 @@ describe('headless serve update install handoff', () => {
       expect(appMock.quit).not.toHaveBeenCalled()
       expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
       expect(killAllPtyMock).not.toHaveBeenCalled()
-      expect(send).toHaveBeenCalledWith(
-        'updater:status',
-        expect.objectContaining({
-          state: 'error',
-          message: expect.stringContaining('quirky serve')
-        })
-      )
+      expect(send).toHaveBeenCalledWith('updater:status', SERVE_RESTART_REQUIRED)
     }
   )
 
   it('preserves interactive download and install-on-quit behavior', async () => {
-    const send = vi.fn()
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => autoUpdaterMock.emit('update-available', { version: '1.0.61' }))
-      return Promise.resolve(null)
-    })
-
-    const {
-      checkForUpdatesFromMenu,
-      downloadUpdate,
-      getRemoteServerUpdateSupport,
-      setupAutoUpdater
-    } = await loadUpdaterModule()
-    setupAutoUpdater({ webContents: { send } } as never, {
-      getLastUpdateCheckAt: () => Date.now(),
-      installMode: 'interactive'
-    })
-    checkForUpdatesFromMenu()
-    await vi.advanceTimersByTimeAsync(0)
+    const { downloadUpdate, getRemoteServerUpdateSupport } = await offeredUpdate('interactive')
     downloadUpdate()
 
     expect(autoUpdaterMock.autoInstallOnAppQuit).toBe(true)
@@ -764,10 +498,8 @@ describe('headless serve update install handoff', () => {
   })
 
   it('advertises remote update control only for safely restartable installs', async () => {
-    const { checkForRemoteServerUpdate, getRemoteServerUpdateSupport, setupAutoUpdater } =
-      await loadUpdaterModule()
-    setupAutoUpdater({ webContents: { send: vi.fn() } } as never, {
-      getLastUpdateCheckAt: () => Date.now(),
+    const { checkForRemoteServerUpdate, getRemoteServerUpdateSupport } = await startUpdater({
+      ...checkedRecently,
       installMode: 'unsupported-headless-serve'
     })
 
