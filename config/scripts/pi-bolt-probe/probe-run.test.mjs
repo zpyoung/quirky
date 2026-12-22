@@ -1,0 +1,453 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHECK_IDS } from './probe-results.mjs'
+import { CouldNotCheckError, parseVersions, readProbeLog, runChecks } from './probe-run.mjs'
+import { findPiBolt, runProbe } from './run-pi-bolt-probe.mjs'
+import { startStandin } from './standin-model.mjs'
+
+const VERSION_LINE = 'Pi-Bolt 1.6.0, Pi 1.10.0, darwin-arm64, JIT off'
+
+let directory
+beforeEach(() => {
+  directory = mkdtempSync(path.join(tmpdir(), 'probe-run-test-'))
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+/** A stand-in for the program: answers RPC lines and records how it was started. */
+function fakePiBolt({ versionLine = VERSION_LINE, stubborn = false } = {}) {
+  const command = path.join(directory, 'pi-bolt')
+  const record = path.join(directory, 'started.json')
+  writeFileSync(
+    command,
+    `#!${process.execPath}
+const fs = require('node:fs')
+const { spawn } = require('node:child_process')
+if (process.argv.includes('--version')) {
+  console.log(${JSON.stringify(versionLine)})
+  process.exit(0)
+}
+const child = spawn('/bin/sleep', ['60'], { detached: true, stdio: 'ignore' })
+const { env } = process
+const models = env.PI_CODING_AGENT_DIR && env.PI_CODING_AGENT_DIR + '/models.json'
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({
+  pid: process.pid,
+  childPid: child.pid,
+  args: process.argv.slice(2),
+  cwd: process.cwd(),
+  envNames: Object.keys(env),
+  agentDir: env.PI_CODING_AGENT_DIR,
+  offline: env.PI_OFFLINE,
+  config: JSON.parse(fs.readFileSync(env.PROBE_CONFIG, 'utf8')),
+  models: models && fs.existsSync(models) ? JSON.parse(fs.readFileSync(models, 'utf8')) : null
+}))
+const send = (record) => process.stdout.write(JSON.stringify(record) + '\\n')
+const stubborn = ${stubborn}
+if (stubborn) {
+  process.on('SIGTERM', () => {})
+  setInterval(() => {}, 1000)
+}
+let buffer = ''
+process.stdin.on('data', (chunk) => {
+  const lines = (buffer + chunk).split('\\n')
+  buffer = lines.pop()
+  for (const line of lines) {
+    const { id, type, message } = JSON.parse(line)
+    const reply = (fields) => send({ id, type: 'response', command: type, ...fields })
+    if (type === 'get_state') {
+      reply({ success: true, data: { sessionId: 'fake' } })
+    } else if (type === 'prompt' && message === '/exit') {
+      process.exit(3)
+    } else if (type === 'prompt') {
+      const handled = message.startsWith('/')
+      reply({ success: true, data: { disposition: handled ? 'handled' : 'started' } })
+      if (!handled) {
+        setTimeout(() => send({ type: 'agent_settled' }), 20)
+      }
+    } else {
+      reply({ success: false, error: 'Unknown command' })
+    }
+  }
+})
+process.stdin.on('end', () => {
+  if (!stubborn) process.exit(0)
+})
+`
+  )
+  chmodSync(command, 0o755)
+  return { command, started: () => JSON.parse(readFileSync(record, 'utf8')) }
+}
+
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const check = (run, { id = 'versions', model = 'none' } = {}) => ({ id, title: id, model, run })
+const working = (id) => check(async () => ({ status: 'works' }), { id })
+
+async function outcomeOf(run, options, runOptions) {
+  const [result] = await runChecks([check(run, options)], { command: 'unused', ...runOptions })
+  return result
+}
+
+describe('version parsing', () => {
+  it('reads both versions from the version line', () => {
+    expect(parseVersions(`${VERSION_LINE}\n`)).toEqual({
+      piBoltVersion: '1.6.0',
+      piVersion: '1.10.0'
+    })
+  })
+
+  it.each(['', '1.10.0', 'Pi-Bolt 1.6.0', 'Pi 1.10.0', 'Pi-Bolt ../x, Pi 1.10.0'])(
+    'rejects %j',
+    (text) => {
+      expect(parseVersions(text)).toBeNull()
+    }
+  )
+})
+
+describe('running checks', () => {
+  it('passes outcomes through with the check identity', async () => {
+    await expect(outcomeOf(async () => ({ status: 'works' }))).resolves.toEqual({
+      id: 'versions',
+      title: 'versions',
+      model: 'none',
+      status: 'works'
+    })
+  })
+
+  it('turns thrown errors into results without paths', async () => {
+    await expect(
+      outcomeOf(async () => {
+        throw new CouldNotCheckError('not signed in')
+      })
+    ).resolves.toMatchObject({ status: 'could-not-check', reason: 'not signed in' })
+    await expect(
+      outcomeOf(async ({ workspace }) => readFileSync(path.join(workspace.projectDir, 'gone')))
+    ).resolves.toMatchObject({
+      status: 'does-not-work',
+      actual: "ENOENT: no such file or directory, open '<path>'"
+    })
+  })
+
+  it('does not accept a missing outcome as a pass', async () => {
+    await expect(outcomeOf(async () => undefined)).resolves.toMatchObject({
+      status: 'does-not-work'
+    })
+  })
+
+  it('fails a slow local check and leaves a slow Claude check unchecked', async () => {
+    const hang = () => new Promise(() => {})
+    const timeLimits = { local: 30, claude: 40 }
+
+    await expect(outcomeOf(hang, { model: 'stand-in' }, { timeLimits })).resolves.toMatchObject({
+      status: 'does-not-work'
+    })
+    await expect(outcomeOf(hang, { model: 'claude' }, { timeLimits })).resolves.toMatchObject({
+      status: 'could-not-check'
+    })
+  })
+
+  it('gives each check its own workspace', async () => {
+    const roots = []
+    const look = async ({ workspace }) => {
+      roots.push(workspace.root)
+      expect(existsSync(workspace.projectDir)).toBe(true)
+      return { status: 'works' }
+    }
+
+    await runChecks([check(look), check(look)], { command: 'unused' })
+
+    expect(new Set(roots).size).toBe(2)
+    expect(roots.some(existsSync)).toBe(false)
+  })
+
+  it.each([
+    ['times out', () => new Promise(() => {})],
+    [
+      'throws',
+      () => {
+        throw new Error('boom')
+      }
+    ]
+  ])(
+    'stops everything it started when a check %s',
+    async (_name, finish) => {
+      const fake = fakePiBolt({ stubborn: true })
+      let root
+      let url
+
+      await runChecks(
+        [
+          check(async (context) => {
+            root = context.workspace.root
+            const standin = await context.startStandin(() => ({ text: 'ok' }))
+            url = standin.url
+            await context.startPiBolt({ standin })
+            return finish()
+          })
+        ],
+        { command: fake.command, timeLimits: { local: 1500, claude: 1500 } }
+      )
+
+      const { pid, childPid } = fake.started()
+      await vi.waitFor(() => expect([pid, childPid].filter(isAlive)).toEqual([]))
+      await expect(fetch(url)).rejects.toThrow()
+      expect(existsSync(root)).toBe(false)
+    },
+    20_000
+  )
+
+  it('starts nothing for a check that has already ended', async () => {
+    let context
+    await outcomeOf(async (given) => {
+      context = given
+      return { status: 'works' }
+    })
+
+    await expect(context.startStandin(() => ({}))).rejects.toThrow('already ended')
+    await expect(context.startPiBolt({ model: 'claude' })).rejects.toThrow('already ended')
+  })
+})
+
+describe('starting pi-bolt', () => {
+  async function start(options) {
+    const fake = fakePiBolt()
+    let workspace
+    let standinUrl
+    const result = await outcomeOf(
+      async (context) => {
+        workspace = context.workspace
+        const standin = await context.startStandin(() => ({ text: 'ok' }))
+        standinUrl = standin.url
+        await context.startPiBolt({ standin, ...options })
+        return { status: 'works' }
+      },
+      { model: options?.model === 'claude' ? 'claude' : 'stand-in' },
+      { command: fake.command }
+    )
+    expect(result).toMatchObject({ status: 'works' })
+    return { ...fake.started(), workspace, standinUrl }
+  }
+
+  const commonArgs = (workspace) => [
+    '--mode',
+    'rpc',
+    '--no-extensions',
+    '--no-skills',
+    '--no-prompt-templates',
+    '--no-context-files',
+    '--extension',
+    path.join(import.meta.dirname, 'probe-extension.mjs'),
+    '--session-dir',
+    workspace.sessionDir
+  ]
+
+  it('keeps a local check on the stand-in', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'not-a-real-key')
+
+    const started = await start({ config: { block: true }, args: ['--approve'] })
+
+    expect(started.args).toEqual([
+      ...commonArgs(started.workspace),
+      '--provider',
+      'standin',
+      '--model',
+      'standin-1',
+      '--approve'
+    ])
+    expect(started.cwd).toBe(started.workspace.projectDir)
+    expect(started.agentDir).toBe(started.workspace.agentDir)
+    expect(started.offline).toBe('1')
+    expect(started.envNames).not.toContain('ANTHROPIC_API_KEY')
+    expect(started.config).toEqual({ block: true })
+    expect(started.models.providers.standin).toMatchObject({
+      baseUrl: started.standinUrl,
+      api: 'anthropic-messages'
+    })
+  })
+
+  it('leaves the sign-in alone for a Claude check', async () => {
+    vi.stubEnv('PI_CODING_AGENT_DIR', path.join(directory, 'signed-in'))
+    vi.stubEnv('PI_OFFLINE', undefined)
+
+    const started = await start({ model: 'claude' })
+
+    expect(started.args).toEqual(commonArgs(started.workspace))
+    expect(started.agentDir).toBe(path.join(directory, 'signed-in'))
+    expect(started.offline).toBeUndefined()
+    expect(started.models).toBeNull()
+  })
+
+  it('waits for a prompt to settle and reports rejected requests', async () => {
+    const fake = fakePiBolt()
+
+    const result = await outcomeOf(
+      async (context) => {
+        const pi = await context.startPiBolt({ model: 'claude' })
+        const run = await pi.prompt('go')
+        expect(run.events.map((event) => event.type)).toEqual(['agent_settled'])
+        await expect(pi.prompt('/command')).resolves.toEqual({
+          disposition: 'handled',
+          events: []
+        })
+        await expect(pi.request({ type: 'nope' })).rejects.toThrow('Unknown command')
+        await expect(pi.prompt('/exit')).rejects.toThrow('pi-bolt exited')
+        return { status: 'works' }
+      },
+      { model: 'claude' },
+      { command: fake.command }
+    )
+
+    expect(result).toMatchObject({ status: 'works' })
+  })
+
+  it('fails only the waiter whose predicate throws', async () => {
+    const fake = fakePiBolt()
+
+    const result = await outcomeOf(
+      async (context) => {
+        const pi = await context.startPiBolt({ model: 'claude' })
+        const broken = pi.waitForEvent((event) => event.message.role === 'user')
+        const rejected = expect(broken).rejects.toThrow(TypeError)
+        await pi.prompt('go')
+        await rejected
+        return { status: 'works' }
+      },
+      { model: 'claude' },
+      { command: fake.command }
+    )
+
+    expect(result).toMatchObject({ status: 'works' })
+  })
+})
+
+describe('stand-in model', () => {
+  it('answers from the script and records the request', async () => {
+    const standin = await startStandin((request) => ({
+      text: `seen ${request.body.messages.length}`,
+      toolCalls: [
+        { name: 'write', input: { path: 'a' } },
+        { name: 'write', input: { path: 'b' } }
+      ]
+    }))
+
+    try {
+      const response = await fetch(`${standin.url}/v1/messages?beta=true`, {
+        method: 'POST',
+        headers: { 'anthropic-beta': 'one', 'x-api-key': 'fake' },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] })
+      })
+      const events = (await response.text())
+        .split('\n')
+        .filter((line) => line.startsWith('data: '))
+        .map((line) => JSON.parse(line.slice(6)))
+
+      expect(standin.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+      expect(events.filter((event) => event.content_block?.type === 'tool_use')).toHaveLength(2)
+      expect(events.find((event) => event.delta?.text)?.delta.text).toBe('seen 1')
+      expect(events.find((event) => event.type === 'message_delta').delta.stop_reason).toBe(
+        'tool_use'
+      )
+      expect(standin.requests).toHaveLength(1)
+      expect(standin.requests[0].headers['anthropic-beta']).toBe('one')
+      expect(standin.requests[0].headers).not.toHaveProperty('x-api-key')
+    } finally {
+      await standin.stop()
+    }
+  })
+})
+
+describe('probe log', () => {
+  it('is empty before the extension writes and parsed after', () => {
+    const file = path.join(directory, 'log.jsonl')
+
+    expect(readProbeLog(file)).toEqual([])
+    writeFileSync(file, '{"type":"loaded"}\n')
+    expect(readProbeLog(file)).toEqual([{ type: 'loaded' }])
+  })
+})
+
+describe('the command', () => {
+  const allWorking = CHECK_IDS.map(working)
+
+  async function probe({ command = fakePiBolt().command, checks = allWorking } = {}) {
+    const output = []
+    const resultsDir = path.join(directory, 'results')
+    const exitCode = await runProbe({
+      command,
+      checks,
+      resultsDir,
+      print: (text) => output.push(text),
+      homeDir: '/Users/probe-person',
+      userName: 'probe-person'
+    })
+    const saved = existsSync(resultsDir) ? readdirSync(resultsDir) : []
+    return { exitCode, output: output.join('\n'), saved }
+  }
+
+  it('finds pi-bolt on the search path', () => {
+    const { command } = fakePiBolt()
+
+    expect(findPiBolt(`/nowhere:${directory}`)).toBe(command)
+    chmodSync(command, 0o644)
+    expect(findPiBolt(directory)).toBeNull()
+  })
+
+  it('exits 0 when all twelve work', async () => {
+    await expect(probe()).resolves.toMatchObject({ exitCode: 0, saved: ['1.6.0.json'] })
+  })
+
+  it('exits 1 and names the checks with no result', async () => {
+    const result = await probe({ checks: allWorking.slice(0, 2) })
+
+    expect(result).toMatchObject({ exitCode: 1, saved: ['1.6.0.json'] })
+    expect(result.output).toContain(`No result for: ${CHECK_IDS.slice(2).join(', ')}`)
+  })
+
+  it('exits 2 and saves nothing without pi-bolt', async () => {
+    const result = await probe({ command: null })
+
+    expect(result).toMatchObject({ exitCode: 2, saved: [] })
+    expect(result.output).toContain('install.sh')
+  })
+
+  it('exits 2 and saves nothing when the version cannot be read', async () => {
+    const { command } = fakePiBolt({ versionLine: 'something else' })
+
+    await expect(probe({ command })).resolves.toMatchObject({ exitCode: 2, saved: [] })
+  })
+
+  it('exits 1 without saving an unsafe result', async () => {
+    const checks = allWorking.with(
+      0,
+      check(async () => ({
+        status: 'does-not-work',
+        expected: 'fine',
+        actual: 'saw probe-person'
+      }))
+    )
+
+    const result = await probe({ checks })
+
+    expect(result).toMatchObject({ exitCode: 1, saved: [] })
+    expect(result.output).toContain('Results not saved')
+  })
+})
