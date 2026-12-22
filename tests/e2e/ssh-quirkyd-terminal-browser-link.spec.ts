@@ -1,7 +1,7 @@
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
-import { waitForSessionReady } from './helpers/store'
+import { closeRightDock, waitForSessionReady } from './helpers/store'
 import {
   cleanupDockerSshHostTarget,
   DOCKER_SSH_HOST_REMOTE_REPO_PATH,
@@ -148,6 +148,8 @@ test('a managed SSH terminal link opens in the Quirky Browser through the SSH ho
     const tabId = await openTerminalTab(page, seeded.worktreeId)
 
     // The link action popover offers the Quirky Browser for a managed server's pane.
+    // the docked panel would leave the split terminal too narrow for the link to fit one row
+    await closeRightDock(page)
     const popoverUrl = `${SSH_REMOTE_ONLY_ORIGIN}/echo/popover`
     await printLink(page, tabId, SSH_REMOTE_ONLY_ORIGIN, '/echo/popover')
     const popoverPoint = await terminalLinkPoint(page, tabId, popoverUrl)

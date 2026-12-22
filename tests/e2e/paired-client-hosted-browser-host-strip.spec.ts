@@ -178,6 +178,8 @@ test('shows a client-hosted page in the host tab strip and closes it from there'
     // Titles come from the client's metadata publish; a URL-only row would mean that never landed.
     await expect(hostRow).toContainText(PAGE_TITLE, { timeout: 60_000 })
 
+    // an inactive tab takes clicks on its close button only under the pointer
+    await hostRow.hover()
     await hostRow.getByRole('button', { name: 'Close hosted page' }).click()
 
     await expect(hostRow).toHaveCount(0, { timeout: 60_000 })
