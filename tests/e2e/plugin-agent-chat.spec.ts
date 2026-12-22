@@ -4,12 +4,13 @@
  */
 
 import path from 'node:path'
-import { chatComposer, chatStopButton } from './helpers/native-chat-view'
+import { chatComposer } from './helpers/native-chat-view'
 import {
   startQuirky,
   capture,
   openPluginSettings,
   closeSettings,
+  composerStop,
   linkPlugin,
   allowAgent,
   visibleChat,
@@ -93,7 +94,7 @@ test.describe('plugin agent chats', () => {
       await expectReply(chat, 'Stand-in reply to: hello from quirky')
 
       await send(page, chat, 'take it slow')
-      const stop = chatStopButton(chat)
+      const stop = composerStop(chat)
       await expect(chat.getByText('Working on it.')).toBeVisible({ timeout: 30_000 })
       await expect(stop).toBeVisible()
       await send(page, chat, 'also add this')
@@ -207,17 +208,17 @@ test.describe('plugin agent chats', () => {
       standIn.removeProgram()
       const page = await quirky.restart()
 
-      const picker = await lookAtPiBolt(page, await openNewChat(page), async (open) => {
+      await lookAtPiBolt(page, await openNewChat(page), async (open) => {
         await expect(piBoltRow(open)).toContainText('not installed on')
-        await expect(open.locator('[data-plugin-agent-install="program-missing"]')).toBeVisible()
+        await expect(piBoltRow(open)).toHaveAttribute('aria-disabled', 'true')
+        await expect(piBoltRow(open).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
+          ratio: 0.9
+        })
+        const install = open.locator('[data-plugin-agent-install="program-missing"]')
+        await expect(install).toContainText(INSTALL)
+        await capture(page, testInfo, 'choose-the-agent-not-installed')
+        await expect(install).toBeVisible()
       })
-      await expect(piBoltRow(picker)).toHaveAttribute('aria-disabled', 'true')
-      await expect(piBoltRow(picker).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
-        ratio: 0.9
-      })
-      const install = picker.locator('[data-plugin-agent-install="program-missing"]')
-      await expect(install).toContainText(INSTALL)
-      await capture(page, testInfo, 'choose-the-agent-not-installed')
       expect(standIn.chatLaunches()).toEqual([])
     } finally {
       await quirky?.dispose()
@@ -238,21 +239,19 @@ test.describe('plugin agent chats', () => {
       await allowAgent(page, standIn)
       await closeSettings(page)
 
-      const picker = await lookAtPiBolt(page, await openNewChat(page), async (open) => {
+      await lookAtPiBolt(page, await openNewChat(page), async (open) => {
         await expect(piBoltRow(open)).toContainText('version 0.9.2 isn’t supported')
-        await expect(
-          open.locator('[data-plugin-agent-install="version-unsupported"]')
-        ).toBeVisible()
+        await expect(piBoltRow(open)).toHaveAttribute('aria-disabled', 'true')
+        await expect(piBoltRow(open).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
+          ratio: 0.9
+        })
+        const update = open.locator('[data-plugin-agent-install="version-unsupported"]')
+        await expect(update).toContainText('0.9.2')
+        await expect(update).toContainText('1.5.0 up to, but not including, 2.0.0')
+        await expect(update).toContainText(INSTALL)
+        await capture(page, testInfo, 'choose-the-agent-wrong-version')
+        await expect(update).toBeVisible()
       })
-      await expect(piBoltRow(picker)).toHaveAttribute('aria-disabled', 'true')
-      await expect(piBoltRow(picker).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
-        ratio: 0.9
-      })
-      const update = picker.locator('[data-plugin-agent-install="version-unsupported"]')
-      await expect(update).toContainText('0.9.2')
-      await expect(update).toContainText('1.5.0 up to, but not including, 2.0.0')
-      await expect(update).toContainText(INSTALL)
-      await capture(page, testInfo, 'choose-the-agent-wrong-version')
       expect(standIn.chatLaunches()).toEqual([])
     } finally {
       await quirky?.dispose()
