@@ -10,8 +10,12 @@ on:
         description: Build the development bundle
         type: boolean
         default: false
-      startup_trial:
-        description: Build the packaged startup split trial bundle
+      part:
+        description: Build only the stock app or only its local module companion, for a CI package
+        type: string
+        default: ''
+      keep_main_names:
+        description: Retain main-process function names for watchdog sampling in a stock part
         type: boolean
         default: false
       runner:
@@ -68,11 +72,11 @@ jobs:
           native-runtime: node
 
       - uses: ./.github/actions/install-mobile-dependencies
-        if: steps.source.outputs.supported == 'true'
+        if: steps.source.outputs.supported == 'true' && inputs.part != 'companion'
 
       - name: Resolve release build identity
         id: identity
-        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && !inputs.startup_trial
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && inputs.part == ''
         run: |
           RELEASE_TAG="v$(node -p 'require("./package.json").version')"
           export RELEASE_TAG
@@ -85,17 +89,23 @@ jobs:
           JAVASCRIPT_BUILD_SCRIPT: ${{ inputs.dev_build && 'build:release:javascript:parallel' || 'build:release:javascript' }}
           QUIRKY_CLI_BUILD_COMPILER: ${{ inputs.dev_build && 'tsrs' || 'bun' }}
           QUIRKY_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
-          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.startup_trial) && 'dev' || '' }}
-          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.startup_trial && github.sha || '' }}
-          QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.startup_trial && '1' || '' }}
+          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.part != '') && 'dev' || '' }}
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.part != '' && github.sha || '' }}
+          QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.keep_main_names && '1' || '' }}
+          QUIRKY_RELEASE_JAVASCRIPT_PART: ${{ inputs.part }}
+          QUIRKY_SKIP_MODULE_COMPANION: ${{ inputs.part == 'stock' && '1' || '' }}
         run: |
-          pnpm run "$JAVASCRIPT_BUILD_SCRIPT"
+          if [ "$QUIRKY_RELEASE_JAVASCRIPT_PART" = companion ]; then
+            NODE_ENV=production node config/module-lab/build.mjs --standalone
+          else
+            pnpm run "$JAVASCRIPT_BUILD_SCRIPT"
+          fi
           node config/scripts/release-javascript-artifact.mjs pack
 
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.supported == 'true'
         with:
-          name: ${{ inputs.startup_trial && format('startup-javascript-{0}', github.run_attempt) || 'release-javascript' }}
+          name: ${{ inputs.part != '' && format('{0}-javascript-{1}', inputs.part, github.run_attempt) || 'release-javascript' }}
           path: .build/release-javascript/
           compression-level: 0
           retention-days: 7

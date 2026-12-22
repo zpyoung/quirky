@@ -243,7 +243,7 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
           QUIRKY_UNIT_SELECTION_MODE: ${{ needs.code_paths.outputs.unit_selection_mode }}
           QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT }}
+          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || '24' }}
           QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
         run: |
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi

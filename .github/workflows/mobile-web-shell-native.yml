@@ -49,6 +49,11 @@ jobs:
             <key>UIDeviceFamily</key><array><integer>1</integer></array>
           </dict></plist>
           PLIST
+          # the first boot migrates data for over a minute, so it overlaps the compile
+          device=$(xcrun simctl list devices available -j | jq -er \
+            '[.devices[] | .[] | select(.name | startswith("iPhone")) | .udid][0]')
+          trap 'xcrun simctl shutdown "$device"' EXIT
+          xcrun simctl boot "$device"
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
           sources=(ios/MobileWebShell*.swift)
           webkit_sources=()
@@ -59,10 +64,7 @@ jobs:
             -target "$(uname -m)-apple-ios15.1-simulator" -o "$app/MobileWebShellAdoption" \
             "${webkit_sources[@]}" tests/MobileWebShellAdoptionApp.swift
           xcrun swiftc -frontend -parse ios/QuirkyMobileWebShell{Module,View}.swift
-          device=$(xcrun simctl list devices available -j | jq -er \
-            '[.devices[] | .[] | select(.name | startswith("iPhone")) | .udid][0]')
           xcrun simctl bootstatus "$device" -b
-          trap 'xcrun simctl shutdown "$device"' EXIT
           xcrun simctl install "$device" "$app"
           xcrun simctl launch --console "$device" "$bundle_id" | tee "$RUNNER_TEMP/webkit-adoption.log"
           grep -Fx 'Mobile WebView adoption passed' "$RUNNER_TEMP/webkit-adoption.log"

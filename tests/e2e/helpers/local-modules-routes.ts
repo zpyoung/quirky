@@ -35,6 +35,7 @@ import {
   TIMEOUT,
   type LocalModulesFolder
 } from './local-modules-project'
+import { combinedFailure, createSourceCheckouts, git } from './local-modules-source-checkouts'
 import { expect } from './quirky-app'
 
 /** A helper that the store module imports, so editing it needs a window reload. */
@@ -56,60 +57,73 @@ export type RoutesFixture = NestedProofFiles & {
   dispose(): Promise<void>
 }
 
-async function git(args: string[], cwd = process.cwd()): Promise<string> {
-  const result = await runProcess({ program: 'git', args, cwd, timeoutMs: 45_000 })
-  expect(result.code, `git ${args.join(' ')}: ${result.stderr}`).toBe(0)
-  return result.stdout.trim()
+export type RoutesCheckouts = {
+  directory: string
+  reset(): Promise<void>
+  dispose(): Promise<void>
 }
 
 /**
- * Three real git worktrees of the checked-out source (one per source root), a non-Git folder
- * holding a shared stylesheet, and two seeded projects for the workspace filter to list.
+ * Three real git worktrees of the checked-out source, one per source root. Each writes the whole
+ * repository, so the tests of one worker share them and `createRoutesFixture` resets them.
  */
-export async function createRoutesFixture(reportDirectory: string): Promise<RoutesFixture> {
+export async function createRoutesCheckouts(): Promise<RoutesCheckouts> {
+  const checkouts = await createSourceCheckouts('quirky-local-routes-')
+  try {
+    await checkouts.add(ROOTS)
+  } catch (error) {
+    const errors = await checkouts.dispose()
+    throw errors.length > 0
+      ? combinedFailure('Activation routes checkout setup failed', [error, ...errors])
+      : error
+  }
+  return {
+    directory: checkouts.directory,
+    reset: () => checkouts.reset(),
+    async dispose() {
+      const errors = await checkouts.dispose()
+      if (errors.length > 0) {
+        throw combinedFailure('Activation routes checkout cleanup failed', errors)
+      }
+    }
+  }
+}
+
+/**
+ * Clean source checkouts, a non-Git folder holding a shared stylesheet, and two seeded projects
+ * for the workspace filter to list.
+ */
+export async function createRoutesFixture(
+  reportDirectory: string,
+  { directory, reset }: RoutesCheckouts
+): Promise<RoutesFixture> {
   const artifacts = resolve(reportDirectory, 'activation-routes')
   await mkdir(artifacts, { recursive: true })
-  const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-routes-')))
-  const created: string[] = []
+  const projectDirectory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-projects-')))
   let styleFolder: LocalModulesFolder | undefined
   const dispose = async (): Promise<void> => {
     const errors: unknown[] = []
-    for (const checkout of created) {
-      try {
-        await git(['worktree', 'remove', '--force', checkout])
-      } catch (error) {
-        errors.push(error)
-      }
-    }
-    await rm(directory, { recursive: true, force: true }).catch((error) => errors.push(error))
+    await rm(projectDirectory, { recursive: true, force: true }).catch((error) =>
+      errors.push(error)
+    )
     await styleFolder?.dispose().catch((error) => errors.push(error))
     if (errors.length > 0) {
       throw new AggregateError(errors, 'Activation routes fixture cleanup failed')
     }
   }
   try {
-    const sourceSha = await git(['rev-parse', 'HEAD'])
     const checkouts = { A: '', B: '', C: '' }
     const source = { A: '', B: '', C: '' }
+    await reset()
     for (const root of ROOTS) {
       const checkout = join(directory, root)
-      await git([
-        '-c',
-        'core.hooksPath=/dev/null',
-        'worktree',
-        'add',
-        '--detach',
-        checkout,
-        sourceSha
-      ])
-      created.push(checkout)
       checkouts[root] = checkout
       source[root] = await readFile(join(checkout, MODULES[root]), 'utf8')
     }
     const storeSource = await readFile(join(checkouts.C, STORE_HELPER), 'utf8')
     const sharedSource = await readFile(join(checkouts.C, SHARED_HELPER), 'utf8')
     const projects = ['Alpha Module Lab', 'Beta Module Lab'].map((displayName, index) => ({
-      path: join(directory, `project-${index}`),
+      path: join(projectDirectory, `project-${index}`),
       displayName
     }))
     for (const project of projects) {

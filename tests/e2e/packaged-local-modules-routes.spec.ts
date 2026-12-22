@@ -17,6 +17,7 @@ import {
   bindingFor,
   closeBoard,
   closeLiveTerminals,
+  createRoutesCheckouts,
   createRoutesCli,
   createRoutesFixture,
   hookedChildSource,
@@ -38,6 +39,7 @@ import {
   watchNavigations,
   writeSharedHelper,
   writeStoreHelper,
+  type RoutesCheckouts,
   type RoutesCli,
   type RoutesFixture
 } from './helpers/local-modules-routes'
@@ -69,15 +71,27 @@ if (reportDirectory !== undefined && !executable) {
   throw new Error('Local modules qualification requires QUIRKY_E2E_PACKAGED_EXECUTABLE')
 }
 
-const test = appTest.extend<{ rig: RoutesFixture }>({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
-  rig: async ({}, provide) => {
+const test = appTest.extend<{ rig: RoutesFixture }, { checkouts: RoutesCheckouts }>({
+  checkouts: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
+    async ({}, provide) => {
+      const checkouts = await createRoutesCheckouts()
+      try {
+        await provide(checkouts)
+      } finally {
+        await checkouts.dispose()
+      }
+    },
+    // Three whole-repository worktrees are written and removed outside any test's own budget.
+    { scope: 'worker', timeout: 5 * 60_000 }
+  ],
+  rig: async ({ checkouts }, provide) => {
     if (!reportDirectory || !executable) {
       throw new Error('QUIRKY_LAB_REPORT_DIR and QUIRKY_E2E_PACKAGED_EXECUTABLE are required')
     }
     expect(process.platform, 'the proof must use the macOS package').toBe('darwin')
     await access(executable, constants.X_OK)
-    const rig = await createRoutesFixture(reportDirectory)
+    const rig = await createRoutesFixture(reportDirectory, checkouts)
     try {
       await provide(rig)
     } finally {

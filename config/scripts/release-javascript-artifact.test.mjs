@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runProcessSync } from '@quirky/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
+import { bootstrapScript, desktopCompanionHtml } from '../module-lab/build.mjs'
 import {
   javascriptInventory,
   packReleaseJavascript,
@@ -10,6 +12,7 @@ import {
   releaseJavascriptConfiguration,
   restoreReleaseJavascript
 } from './release-javascript-artifact.mjs'
+import { getTarProgram } from './zip-extractor-command.mjs'
 
 const directories = []
 const configuration = {
@@ -25,21 +28,60 @@ afterEach(() => {
   }
 })
 
+/** The companion output of a guarded build, with pages and boot scripts from the real emitters. */
+function companionOutput() {
+  const providers = 'local-assets/boot-providers-Bq1x.js'
+  const factories = 'local-assets/quirky-boot-factories.js'
+  const lazyStyle = 'local-assets/lazy-C2ab.css'
+  const output = {
+    'local-modules/compiler.cjs': 'module.exports = {}',
+    'local-modules/graph.json': JSON.stringify({ boot: true, modules: {} }),
+    'local-modules/styles.json': '{}',
+    'renderer/local-assets/runtime.js': '(() => {})()',
+    [`renderer/${providers}`]: 'export {}',
+    [`renderer/${factories}`]: 'export {}',
+    [`renderer/${lazyStyle}`]: ':root {}'
+  }
+  for (const name of ['index', 'popout', 'space']) {
+    const native = `local-assets/${name}-Dk3f.js`
+    const loader = `local-assets/${name}-loaders.js`
+    const boot = `local-assets/${name}-boot.js`
+    const style = `local-assets/${name}-Dk3f.css`
+    output[`renderer/local-${name}.html`] = desktopCompanionHtml(
+      `<head>
+    <!-- quirky-local-module-bootstrap -->
+    <script type="module" crossorigin src="./${native}"></script>
+    <link rel="stylesheet" crossorigin href="./${style}">
+  </head>`,
+      loader,
+      boot
+    )
+    output[`renderer/${boot}`] = bootstrapScript({
+      entry: name,
+      module: `src/renderer/src/${name}.tsx`,
+      native,
+      providers,
+      factories,
+      styles: [lazyStyle]
+    })
+    output[`renderer/${native}`] = 'export {}'
+    output[`renderer/${loader}`] = '(() => {})()'
+    output[`renderer/${style}`] = ':root {}'
+  }
+  return output
+}
+
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'quirky-release-javascript-test-'))
   directories.push(root)
+  const companion = companionOutput()
   for (const file of [
     'cli/index.js',
     'main/index.js',
     'main/local-module-worker-entry.js',
     'preload/index.js',
     'renderer/index.html',
-    'renderer/local-index.html',
-    'renderer/local-popout.html',
-    'renderer/local-space.html',
-    'local-modules/compiler.cjs',
-    'local-modules/graph.json',
-    'local-modules/styles.json',
+    ...Object.keys(companion),
     'renderer/.vite/manifest.json',
     'renderer/.quirky-web-client-files.json',
     'web/web-index.html',
@@ -50,7 +92,10 @@ function fixture() {
   ]) {
     const destination = join(root, 'out', file)
     mkdirSync(dirname(destination), { recursive: true })
-    writeFileSync(destination, file === 'cli/index.js' ? '#!/usr/bin/env node\n' : file)
+    writeFileSync(
+      destination,
+      companion[file] ?? (file === 'cli/index.js' ? '#!/usr/bin/env node\n' : file)
+    )
   }
   const artifactDir = join(root, '.build', 'artifact')
   return { root, artifactDir, configuration }
@@ -102,7 +147,18 @@ function startupConfigurationFixture() {
     QUIRKY_MAIN_KEEP_NAMES: '1',
     QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
   }
-  return { root, env, devEnv, startupEnv }
+  const stockEnv = {
+    ...devEnv,
+    QUIRKY_RELEASE_JAVASCRIPT_PART: 'stock',
+    QUIRKY_SKIP_MODULE_COMPANION: '1',
+    QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
+  }
+  const companionEnv = {
+    ...devEnv,
+    QUIRKY_RELEASE_JAVASCRIPT_PART: 'companion',
+    QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
+  }
+  return { root, env, devEnv, startupEnv, stockEnv, companionEnv }
 }
 
 describe('release JavaScript configuration', () => {
@@ -198,9 +254,222 @@ describe('release JavaScript configuration', () => {
       message
     )
   })
+
+  it('marks the stock and companion parts of a source-bound development build', () => {
+    const { root, devEnv, stockEnv, companionEnv } = startupConfigurationFixture()
+    const ordinary = releaseJavascriptConfiguration(root, devEnv)
+    expect(releaseJavascriptConfiguration(root, stockEnv)).toStrictEqual({
+      ...ordinary,
+      part: 'stock'
+    })
+    expect(
+      releaseJavascriptConfiguration(root, { ...stockEnv, QUIRKY_MAIN_KEEP_NAMES: '1' })
+    ).toStrictEqual({ ...ordinary, mainKeepNames: true, part: 'stock' })
+    expect(releaseJavascriptConfiguration(root, companionEnv)).toStrictEqual({
+      ...ordinary,
+      part: 'companion'
+    })
+  })
+
+  it.each([
+    ['stock', { QUIRKY_SKIP_MODULE_COMPANION: '' }, 'Only the stock part skips'],
+    ['companion', { QUIRKY_SKIP_MODULE_COMPANION: '1' }, 'Only the stock part skips'],
+    ['companion', { QUIRKY_MAIN_KEEP_NAMES: '1' }, 'no main names to retain'],
+    ['stock', { QUIRKY_RELEASE_JAVASCRIPT_PART: 'renderer' }, 'Unknown JavaScript bundle part'],
+    ['stock', { QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: '' }, 'requires its source SHA'],
+    [
+      'stock',
+      { QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: '', QUIRKY_BUILD_IDENTITY: 'stable' },
+      'requires development identity'
+    ]
+  ])('rejects a %s part configured with %o', (part, overrides, message) => {
+    const { root, stockEnv, companionEnv } = startupConfigurationFixture()
+    const env = part === 'stock' ? stockEnv : companionEnv
+    expect(() => releaseJavascriptConfiguration(root, { ...env, ...overrides })).toThrow(message)
+  })
 })
 
+/** Packs the fixture's stock and companion files as the two bundles CI builds separately. */
+function packedParts({ keepNames = false } = {}) {
+  const { root: checkout, devEnv, stockEnv, companionEnv } = startupConfigurationFixture()
+  const stock = releaseJavascriptConfiguration(checkout, {
+    ...stockEnv,
+    ...(keepNames && { QUIRKY_MAIN_KEEP_NAMES: '1' })
+  })
+  const companion = releaseJavascriptConfiguration(checkout, companionEnv)
+  const ordinary = releaseJavascriptConfiguration(checkout, devEnv)
+  const complete = fixture()
+  const inventory = javascriptInventory(join(complete.root, 'out'))
+  const isCompanion = ({ path }) => /^(?:local-modules|renderer\/local-)/.test(path)
+  const part = (configuration, keep) => {
+    const { root, artifactDir } = fixture()
+    for (const file of inventory.filter((entry) => !keep(entry))) {
+      rmSync(join(root, 'out', file.path))
+    }
+    packReleaseJavascript({ root, artifactDir, configuration })
+    return { root, artifactDir, configuration }
+  }
+  return {
+    root: complete.root,
+    inventory,
+    ordinary,
+    stock: part(stock, (file) => !isCompanion(file)),
+    companion: part(companion, isCompanion)
+  }
+}
+
+/** Rewrites a packed bundle after `change`, standing in for a producer that skipped pack checks. */
+function repack({ root, artifactDir }, change) {
+  change(join(root, 'out'))
+  const archive = join(artifactDir, 'release-javascript.tar.gz')
+  const result = runProcessSync({
+    program: getTarProgram(),
+    args: ['-czf', archive, '-C', root, 'out'],
+    cwd: root,
+    timeoutMs: 30_000
+  })
+  expect(result.code, result.stderr).toBe(0)
+  const manifestPath = join(artifactDir, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      ...manifest,
+      archiveSha256: createHash('sha256').update(readFileSync(archive)).digest('hex'),
+      files: javascriptInventory(join(root, 'out'))
+    })
+  )
+}
+
+const REQUIRED_COMPANION_ASSETS = [
+  'renderer/local-assets/runtime.js',
+  'renderer/local-assets/index-loaders.js',
+  'renderer/local-assets/popout-loaders.js',
+  'renderer/local-assets/space-loaders.js',
+  'renderer/local-assets/index-boot.js',
+  'renderer/local-assets/popout-Dk3f.js',
+  'renderer/local-assets/space-Dk3f.css',
+  'renderer/local-assets/boot-providers-Bq1x.js',
+  'renderer/local-assets/quirky-boot-factories.js',
+  'renderer/local-assets/lazy-C2ab.css'
+]
+
 describe('release JavaScript transfer', () => {
+  it('refuses to replace the build with a companion on its own', () => {
+    const { root, companion } = packedParts()
+    writeFileSync(join(root, 'out', 'main', 'index.js'), 'current build')
+    expect(() =>
+      restoreReleaseJavascript({
+        root,
+        artifactDir: companion.artifactDir,
+        configuration: companion.configuration
+      })
+    ).toThrow('A companion cannot replace the build on its own')
+    expect(readFileSync(join(root, 'out', 'main', 'index.js'), 'utf8')).toBe('current build')
+  })
+
+  it.each(REQUIRED_COMPANION_ASSETS)(
+    'keeps the current build when a joined companion lacks %s',
+    (file) => {
+      const { root, stock, companion } = packedParts()
+      repack(companion, (out) => rmSync(join(out, file)))
+      writeFileSync(join(root, 'out', 'main', 'index.js'), 'current build')
+      expect(() =>
+        restoreReleaseJavascript({
+          root,
+          artifactDir: stock.artifactDir,
+          companionDir: companion.artifactDir,
+          configuration: stock.configuration
+        })
+      ).toThrow(`Missing JavaScript output: ${file}`)
+      expect(readFileSync(join(root, 'out', 'main', 'index.js'), 'utf8')).toBe('current build')
+    }
+  )
+
+  it.each(REQUIRED_COMPANION_ASSETS)(
+    'keeps the current build when a complete bundle lacks %s',
+    (file) => {
+      const options = fixture()
+      packReleaseJavascript(options)
+      repack(options, (out) => rmSync(join(out, file)))
+      writeFileSync(join(options.root, 'out', 'main', 'index.js'), 'current build')
+      expect(() => restoreReleaseJavascript(options)).toThrow(`Missing JavaScript output: ${file}`)
+      expect(readFileSync(join(options.root, 'out', 'main', 'index.js'), 'utf8')).toBe(
+        'current build'
+      )
+    }
+  )
+
+  it.each([
+    ['index-loaders.js', 'popout-loaders.js', 'does not load local-assets/index-loaders.js'],
+    ['runtime.js', 'other.js', 'does not load local-assets/runtime.js'],
+    ['index-boot.js', 'index-Dk3f.js', 'must enter through its guarded boot']
+  ])('refuses a page that references %s as %s', (expected, actual, message) => {
+    const options = fixture()
+    const page = join(options.root, 'out', 'renderer', 'local-index.html')
+    writeFileSync(page, readFileSync(page, 'utf8').replace(expected, actual))
+    expect(() => packReleaseJavascript(options)).toThrow(message)
+  })
+
+  it('accepts pages that enter directly when the graph has no guarded boot', () => {
+    const options = fixture()
+    const out = join(options.root, 'out')
+    writeFileSync(join(out, 'local-modules', 'graph.json'), JSON.stringify({ modules: {} }))
+    for (const name of ['index', 'popout', 'space']) {
+      const page = join(out, 'renderer', `local-${name}.html`)
+      writeFileSync(page, readFileSync(page, 'utf8').replace(`${name}-boot.js`, `${name}-Dk3f.js`))
+      rmSync(join(out, 'renderer', 'local-assets', `${name}-boot.js`))
+    }
+    packReleaseJavascript(options)
+    expect(restoreReleaseJavascript(options).configuration).toEqual(configuration)
+  })
+
+  it.each([false, true])(
+    'joins the stock and companion parts into the complete build when keepNames is %s',
+    (keepNames) => {
+      const { root, inventory, stock, companion } = packedParts({ keepNames })
+      writeFileSync(join(root, 'out', 'stale.js'), 'old')
+      const stockOnly = { root, artifactDir: stock.artifactDir, configuration: stock.configuration }
+      restoreReleaseJavascript(stockOnly)
+      expect(
+        javascriptInventory(join(root, 'out')).filter(({ path }) => path.includes('local-modules/'))
+      ).toEqual([])
+      restoreReleaseJavascript({ ...stockOnly, companionDir: companion.artifactDir })
+      expect(javascriptInventory(join(root, 'out'))).toEqual(inventory)
+    }
+  )
+
+  it('refuses parts from another source, in the wrong place, or with stray files', () => {
+    const { root, ordinary, stock, companion } = packedParts()
+    const restore = (options) => () => restoreReleaseJavascript({ root, ...options })
+    const parts = { artifactDir: stock.artifactDir, companionDir: companion.artifactDir }
+    writeFileSync(join(root, 'out', 'main', 'index.js'), 'current build')
+    expect(
+      restore({ ...parts, configuration: { ...stock.configuration, sourceSha: 'b'.repeat(40) } })
+    ).toThrow('JavaScript build configuration differs')
+    expect(restore({ ...parts, configuration: ordinary })).toThrow(
+      'JavaScript build configuration differs'
+    )
+    expect(
+      restore({
+        artifactDir: stock.artifactDir,
+        companionDir: stock.artifactDir,
+        configuration: stock.configuration
+      })
+    ).toThrow('JavaScript build configuration differs')
+    expect(
+      restore({ artifactDir: companion.artifactDir, configuration: stock.configuration })
+    ).toThrow('JavaScript build configuration differs')
+    expect(readFileSync(join(root, 'out', 'main', 'index.js'), 'utf8')).toBe('current build')
+
+    const complete = fixture()
+    for (const { configuration } of [stock, companion]) {
+      expect(() => packReleaseJavascript({ ...complete, configuration })).toThrow(
+        `Unexpected file in the ${configuration.part} bundle`
+      )
+    }
+  })
+
   it.each([
     ['startup', 'ordinary'],
     ['ordinary', 'startup']
