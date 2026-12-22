@@ -111,10 +111,15 @@ if (process.argv.includes('--built')) {
       'out/mobile-web'
     ],
     cwd: process.cwd(),
-    timeoutMs: 60000
+    // a full build takes CI about a minute to scan
+    timeoutMs: 240000
   })
   if (guard.code !== 1) {
-    throw new Error(guard.stdout || guard.stderr || 'Unable to inspect build')
+    throw new Error(
+      guard.stdout ||
+        guard.stderr ||
+        (guard.timedOut ? 'Timed out inspecting the build' : 'Unable to inspect build')
+    )
   }
 }
 for (const args of [
