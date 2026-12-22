@@ -156,7 +156,7 @@ describe('registerWorktreeHandlers', () => {
     ).catch((error: unknown) => error)
 
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
-    expect(JSON.stringify(result)).toMatch(/SSH/)
+    expect(result).toMatchObject({ code: expect.stringMatching(/^ssh_/), connectionId: 'gpu' })
   })
 
   it('falls back to refs/pull/<N>/head when branch fetch fails for a PR', async () => {

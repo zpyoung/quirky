@@ -50,7 +50,7 @@ describe('a folder create whose agent failed to start', () => {
       startup: { command: 'codex' },
       deps
     })
-    expect(deps.activate).toHaveBeenCalledWith(repo.id, expect.any(String), undefined, undefined)
+    expect(deps.activate).toHaveBeenCalledWith(repo.id, expect.any(String), false)
     warn.mockRestore()
   })
 })

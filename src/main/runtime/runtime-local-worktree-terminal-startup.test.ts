@@ -171,7 +171,7 @@ describe('startRuntimeLocalWorktreeTerminals default shell seeding', () => {
     }
   })
 
-  it('hands failed startup and defaults to renderer before host provisioning', async () => {
+  it('keeps a failed startup and its default tabs in main', async () => {
     const { ports, createTerminal } = createPorts()
     createTerminal.mockRejectedValueOnce(new Error('pty unavailable'))
     const setup = { runnerScriptPath: '/repo/setup.sh', envVars: {} }
@@ -208,13 +208,7 @@ describe('startRuntimeLocalWorktreeTerminals default shell seeding', () => {
         hasStartupTerminal: true
       })
     )
-    expect(ports.activate).toHaveBeenCalledWith(
-      repo.id,
-      worktree.id,
-      undefined,
-      undefined,
-      undefined
-    )
+    expect(ports.activate).toHaveBeenCalledWith(repo.id, worktree.id, false)
   })
 
   it('does not treat agent attribution alone as a promised chat on activation', async () => {
@@ -226,12 +220,6 @@ describe('startRuntimeLocalWorktreeTerminals default shell seeding', () => {
       createdWithAgent: 'codex',
       ports
     })
-    expect(ports.activate).toHaveBeenCalledWith(
-      repo.id,
-      worktree.id,
-      undefined,
-      undefined,
-      undefined
-    )
+    expect(ports.activate).toHaveBeenCalledWith(repo.id, worktree.id, false)
   })
 })

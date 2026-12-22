@@ -182,7 +182,7 @@ describe('applyWindowLayoutCommand', () => {
       tabId: 'entry-1',
       leafId: 'leaf-1',
       groupId: 'g1',
-      // The window cannot name the new tab.
+      // Only a paired client's move names the tab; the window's schema drops the field.
       windowDetach: { ptyId: 'pty-1', tabId: 'tab-window', startupCwd: '/wt/app' }
     }
 
@@ -193,10 +193,7 @@ describe('applyWindowLayoutCommand', () => {
       onPaneMoved
     )
 
-    expect(applyLayoutCommand).toHaveBeenCalledWith(
-      { ...move, windowDetach: { ptyId: 'pty-1', startupCwd: '/wt/app' } },
-      ['ssh:t', 'local']
-    )
+    expect(applyLayoutCommand).toHaveBeenCalledWith(move, ['ssh:t', 'local'])
     expect(onPaneMoved).toHaveBeenCalledWith({
       worktreeId: 'wt-1',
       sourceTabId: 'term-1',

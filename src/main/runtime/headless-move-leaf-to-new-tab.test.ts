@@ -324,7 +324,8 @@ describe('moveMobileSessionLeafToNewTab on a host with a window', () => {
       leafId: SIBLING_LEAF_ID,
       groupId: 'group-1',
       index: 0,
-      windowDetach: { ptyId: 'sibling-pty', tabId: 'host-new-tab' }
+      // no terminal is registered here, and main moves whichever one its own layout binds
+      windowDetach: { ptyId: null, tabId: 'host-new-tab' }
     })
     // the layout command is the whole move, so nothing commits it a second time
     expect(commit).not.toHaveBeenCalled()

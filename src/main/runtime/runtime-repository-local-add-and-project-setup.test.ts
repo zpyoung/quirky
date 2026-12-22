@@ -213,7 +213,7 @@ describe('runtime project add, setup and update', () => {
     expect(mockStore.addRepo).not.toHaveBeenCalled()
   })
 
-  it('prepares the aligned worktree root when project setup uses an existing local git repo', async () => {
+  it('prepares the worktree root when project setup uses an existing local git repo', async () => {
     const existing = {
       id: 'repo-setup-existing-git',
       path: '/tmp/from-setup-existing-git',
@@ -246,7 +246,10 @@ describe('runtime project add, setup and update', () => {
       setupMethod: 'imported-existing-folder'
     })
 
-    expect(prepareLocalWorktreeRootForRepoMock).toHaveBeenCalledWith(mockStore, aligned)
+    expect(prepareLocalWorktreeRootForRepoMock).toHaveBeenCalledWith(
+      mockStore,
+      expect.objectContaining({ id: existing.id, path: existing.path })
+    )
     expect(mockStore.addRepo).not.toHaveBeenCalled()
   })
 
@@ -472,7 +475,7 @@ describe('runtime project add, setup and update', () => {
 
     const result = await updateRepo({
       repoId: updated.id,
-      updates: { worktreeBasePath: ' ../worktrees ' }
+      updates: { worktreeBasePath: '../worktrees' }
     })
 
     expect(result).toBe(updated)

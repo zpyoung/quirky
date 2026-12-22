@@ -32,6 +32,18 @@ describe('preserving the relay bridge when skipping saved state', () => {
           worktreeId: owner
         }))
       }
+      session.unifiedTabs = {
+        [owner]: session.unifiedTabs![DORMANT_WORKTREE_ID]!.map((tab) => ({
+          ...tab,
+          worktreeId: owner
+        }))
+      }
+      session.tabGroups = {
+        [owner]: session.tabGroups![DORMANT_WORKTREE_ID]!.map((group) => ({
+          ...group,
+          worktreeId: owner
+        }))
+      }
       expect(
         preservesQuirkydMigrationBridgedPanes(
           payload,

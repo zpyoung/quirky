@@ -76,13 +76,7 @@ describe('a create whose agent failed to start', () => {
       expect.objectContaining({ setup, defaultTabs, hasStartupTerminal: true })
     )
     // Setup did not start here either (the fake spawns nothing), and still stays main's.
-    expect(ports.activate).toHaveBeenCalledWith(
-      repo.id,
-      worktree.id,
-      undefined,
-      undefined,
-      undefined
-    )
+    expect(ports.activate).toHaveBeenCalledWith(repo.id, worktree.id, false)
   })
 
   it('asks main to start the agent even when its launch failed or no terminal service runs', async () => {

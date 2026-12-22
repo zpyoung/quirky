@@ -82,7 +82,7 @@ describe('a folder workspace create with a startup agent', () => {
       createdWithAgent: 'codex',
       deps
     })
-    expect(deps.activate).toHaveBeenCalledWith(repo.id, expect.any(String), undefined, undefined)
+    expect(deps.activate).toHaveBeenCalledWith(repo.id, expect.any(String), false)
   })
 
   it('seeds a headless activated folder workspace without a paired viewer', async () => {

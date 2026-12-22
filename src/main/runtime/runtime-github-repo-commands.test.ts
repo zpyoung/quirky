@@ -18,7 +18,10 @@ const client = vi.hoisted(() => ({
   mergePR: vi.fn(),
   updateIssue: vi.fn()
 }))
-vi.mock('../github/client', () => client)
+vi.mock('../github/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...client
+}))
 
 const repo: Repo = {
   id: 'repo-1',
