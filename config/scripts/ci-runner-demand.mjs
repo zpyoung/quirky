@@ -3,7 +3,10 @@ import { pathToFileURL } from 'node:url'
 import { readActionsApi } from './ci-actions-api.mjs'
 import { runnerDemand, sampleWorkflowRuns } from './ci-runner-metrics.mjs'
 
-export async function collectRunnerDemand(env = process.env, request = (path) => readActionsApi(path, env)) {
+export async function collectRunnerDemand(
+  env = process.env,
+  request = (path) => readActionsApi(path, env)
+) {
   const end = new Date(env.CI_METRICS_END ?? Date.now())
   end.setUTCMinutes(0, 0, 0)
   if (!Number.isFinite(end.getTime())) {

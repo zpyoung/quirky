@@ -32,10 +32,7 @@ it('uses one PR shard for at most two selected files and preserves the full defa
   for (const [testFiles, expected] of [
     [JSON.stringify([small[0]]), ['1/1']],
     [JSON.stringify(small), ['1/1']],
-    [
-      JSON.stringify([...small, 'tests/e2e/ssh-quirkyd-workspace-tools.spec.ts']),
-      ['1/2', '2/2']
-    ],
+    [JSON.stringify([...small, 'tests/e2e/ssh-quirkyd-workspace-tools.spec.ts']), ['1/2', '2/2']],
     [JSON.stringify([MANAGED_SSH_E2E_SPEC_PREFIX]), ['1/2', '2/2']],
     ['', ['1/2', '2/2']]
   ]) {
