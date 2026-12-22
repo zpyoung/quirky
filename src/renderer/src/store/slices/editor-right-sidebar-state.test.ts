@@ -1,36 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createEditorStore, createEditorTabsStore } from './editor-slice-test-harness'
+import { openRepoFile } from './editor-tab-fixture'
 
-const { toastErrorMock } = vi.hoisted(() => ({
-  toastErrorMock: vi.fn()
-}))
-
-vi.mock('sonner', () => ({
-  toast: { error: toastErrorMock }
-}))
-
-const { notifyHostOfMirroredEditorCloseMock } = vi.hoisted(() => ({
-  notifyHostOfMirroredEditorCloseMock: vi.fn()
-}))
-vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
-  notifyHostOfMirroredEditorClose: (...args: unknown[]) =>
-    notifyHostOfMirroredEditorCloseMock(...args)
-}))
+const searchStateOf = (store: ReturnType<typeof createEditorStore>) =>
+  store.getState().fileSearchStateByWorktree['wt-1']
+const staleResults = { files: [], totalMatches: 1, truncated: false }
 
 describe('createEditorSlice right sidebar state', () => {
   it('queues and safely consumes explicit editor focus requests', () => {
     const store = createEditorStore()
 
-    store.getState().openFile(
-      {
-        filePath: '/repo/README.md',
-        relativePath: 'README.md',
-        worktreeId: 'wt-1',
-        language: 'markdown',
-        mode: 'edit'
-      },
-      { focusEditor: true }
-    )
+    openRepoFile(store, 'README.md', {}, { focusEditor: true })
 
     const request = store.getState().pendingEditorFocusRequest
     expect(request).toMatchObject({
@@ -55,16 +35,7 @@ describe('createEditorSlice right sidebar state', () => {
       throw new Error('expected split group')
     }
 
-    store.getState().openFile(
-      {
-        filePath: '/repo/README.md',
-        relativePath: 'README.md',
-        worktreeId: 'wt-1',
-        language: 'markdown',
-        mode: 'edit'
-      },
-      { focusEditor: true, targetGroupId }
-    )
+    openRepoFile(store, 'README.md', {}, { focusEditor: true, targetGroupId })
 
     const editorTab = store
       .getState()
@@ -77,13 +48,7 @@ describe('createEditorSlice right sidebar state', () => {
   it('does not record markdown-file-created when opening an existing markdown file', () => {
     const store = createEditorStore()
 
-    store.getState().openFile({
-      filePath: '/repo/docs/existing.md',
-      relativePath: 'docs/existing.md',
-      worktreeId: 'wt-1',
-      language: 'markdown',
-      mode: 'edit'
-    })
+    openRepoFile(store, 'docs/existing.md')
 
     expect(store.getState().recordFeatureInteraction).not.toHaveBeenCalledWith(
       'markdown-file-created'
@@ -156,7 +121,7 @@ describe('createEditorSlice right sidebar state', () => {
     store.setState({ activeWorktreeId: 'wt-1' })
     store.getState().updateFileSearchState('wt-1', {
       query: 'needle',
-      results: { files: [], totalMatches: 1, truncated: false }
+      results: staleResults
     })
 
     store.getState().showRightSidebarSearch()
@@ -165,12 +130,12 @@ describe('createEditorSlice right sidebar state', () => {
     expect(store.getState().rightSidebarTab).toBe('explorer')
     expect(store.getState().rightSidebarExplorerView).toBe('files')
     expect(store.getState().rightSidebarExplorerViewByWorktree).toEqual({ 'wt-1': 'files' })
-    expect(store.getState().fileSearchStateByWorktree['wt-1']).toMatchObject({
+    expect(searchStateOf(store)).toMatchObject({
       query: 'needle',
-      results: { files: [], totalMatches: 1, truncated: false },
+      results: staleResults,
       focusRequestId: 1
     })
-    expect(store.getState().fileSearchStateByWorktree['wt-1']?.seedRequestId).toBeUndefined()
+    expect(searchStateOf(store)?.seedRequestId).toBeUndefined()
   })
 
   it('showRightSidebarSearch seeds query and include together with one request', () => {
@@ -178,7 +143,7 @@ describe('createEditorSlice right sidebar state', () => {
 
     store.getState().showRightSidebarSearch({ query: 'needle', includePattern: 'src/**' })
 
-    expect(store.getState().fileSearchStateByWorktree['wt-1']).toMatchObject({
+    expect(searchStateOf(store)).toMatchObject({
       query: 'needle',
       includePattern: 'src/**',
       results: null,
@@ -192,25 +157,25 @@ describe('createEditorSlice right sidebar state', () => {
 
     store.getState().showRightSidebarSearch({ includePattern: 'src/**' })
 
-    expect(store.getState().fileSearchStateByWorktree['wt-1']).toMatchObject({
+    expect(searchStateOf(store)).toMatchObject({
       query: '',
       includePattern: 'src/**',
       seedKind: 'filters',
       seedRequestId: 1
     })
-    expect(store.getState().fileSearchStateByWorktree['wt-1']?.focusRequestId).toBeUndefined()
+    expect(searchStateOf(store)?.focusRequestId).toBeUndefined()
   })
 
   it('showRightSidebarSearch include-only reruns an existing query', () => {
     const store = createEditorStore()
     store.getState().updateFileSearchState('wt-1', {
       query: 'needle',
-      results: { files: [], totalMatches: 1, truncated: false }
+      results: staleResults
     })
 
     store.getState().showRightSidebarSearch({ includePattern: 'src/**' })
 
-    expect(store.getState().fileSearchStateByWorktree['wt-1']).toMatchObject({
+    expect(searchStateOf(store)).toMatchObject({
       query: 'needle',
       includePattern: 'src/**',
       results: null,
@@ -291,44 +256,12 @@ describe('createEditorSlice file search seed state', () => {
 
     store.getState().showRightSidebarSearch({ query: 'selectedText' })
 
-    expect(store.getState().fileSearchStateByWorktree['wt-1']).toMatchObject({
+    expect(searchStateOf(store)).toMatchObject({
       query: 'selectedText',
       results: null,
       loading: false,
       seedRequestId: 1
     })
-  })
-
-  it('preserves search options while replacing stale results and collapsed files', () => {
-    const store = createEditorStore()
-    store.setState({ activeWorktreeId: 'wt-1' })
-    store.getState().updateFileSearchState('wt-1', {
-      query: 'old',
-      caseSensitive: true,
-      wholeWord: true,
-      useRegex: true,
-      includePattern: '*.ts',
-      excludePattern: 'dist/**',
-      results: { files: [], totalMatches: 1, truncated: false },
-      loading: true,
-      collapsedFiles: new Set(['/repo/file.ts'])
-    })
-
-    store.getState().showRightSidebarSearch({ query: 'next' })
-
-    const state = store.getState().fileSearchStateByWorktree['wt-1']
-    expect(state).toMatchObject({
-      query: 'next',
-      caseSensitive: true,
-      wholeWord: true,
-      useRegex: true,
-      includePattern: '*.ts',
-      excludePattern: 'dist/**',
-      results: null,
-      loading: false,
-      seedRequestId: 1
-    })
-    expect(state.collapsedFiles.size).toBe(0)
   })
 
   it('seeds file search include pattern with a one-shot request id', () => {
@@ -337,7 +270,7 @@ describe('createEditorSlice file search seed state', () => {
 
     store.getState().showRightSidebarSearch({ includePattern: 'src/**' })
 
-    expect(store.getState().fileSearchStateByWorktree['wt-1']).toMatchObject({
+    expect(searchStateOf(store)).toMatchObject({
       query: '',
       includePattern: 'src/**',
       results: null,
@@ -346,30 +279,40 @@ describe('createEditorSlice file search seed state', () => {
     })
   })
 
-  it('preserves search query and options while replacing stale scoped results', () => {
+  it.each([
+    {
+      name: 'preserves search options while replacing stale results and collapsed files',
+      payload: { query: 'next' },
+      expected: { query: 'next', includePattern: '*.ts' }
+    },
+    {
+      name: 'preserves search query and options while replacing stale scoped results',
+      payload: { includePattern: 'src/**' },
+      expected: { query: 'old', includePattern: 'src/**' }
+    }
+  ])('$name', ({ payload, expected }) => {
     const store = createEditorStore()
-    store.getState().updateFileSearchState('wt-1', {
-      query: 'needle',
+    const options = {
       caseSensitive: true,
       wholeWord: true,
       useRegex: true,
-      includePattern: 'old/**',
-      excludePattern: 'dist/**',
-      results: { files: [], totalMatches: 1, truncated: false },
+      excludePattern: 'dist/**'
+    }
+    store.getState().updateFileSearchState('wt-1', {
+      ...options,
+      query: 'old',
+      includePattern: '*.ts',
+      results: staleResults,
       loading: true,
       collapsedFiles: new Set(['/repo/file.ts'])
     })
 
-    store.getState().showRightSidebarSearch({ includePattern: 'src/**' })
+    store.getState().showRightSidebarSearch(payload)
 
-    const state = store.getState().fileSearchStateByWorktree['wt-1']
+    const state = searchStateOf(store)
     expect(state).toMatchObject({
-      query: 'needle',
-      caseSensitive: true,
-      wholeWord: true,
-      useRegex: true,
-      includePattern: 'src/**',
-      excludePattern: 'dist/**',
+      ...options,
+      ...expected,
       results: null,
       loading: false,
       seedRequestId: 1
@@ -383,9 +326,9 @@ describe('createEditorSlice file search seed state', () => {
     store.getState().showRightSidebarSearch({ query: 'selectedText' })
 
     store.getState().consumeFileSearchSeedRequest('wt-1', 2)
-    expect(store.getState().fileSearchStateByWorktree['wt-1']?.seedRequestId).toBe(1)
+    expect(searchStateOf(store)?.seedRequestId).toBe(1)
 
     store.getState().consumeFileSearchSeedRequest('wt-1', 1)
-    expect(store.getState().fileSearchStateByWorktree['wt-1']?.seedRequestId).toBeUndefined()
+    expect(searchStateOf(store)?.seedRequestId).toBeUndefined()
   })
 })

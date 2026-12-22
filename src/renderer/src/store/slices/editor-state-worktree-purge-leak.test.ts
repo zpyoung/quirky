@@ -46,7 +46,8 @@ const WT = 'repo1::/path/wt1'
 const FILE_A = '/path/wt1/a.ts'
 const FILE_B = '/path/wt1/b.ts'
 
-function seedEditorState(store: ReturnType<typeof createTestStore>): void {
+function editorStateStore() {
+  const store = createTestStore()
   seedStore(store, {
     worktreesByRepo: {
       repo1: [makeWorktree({ id: WT, repoId: 'repo1', path: '/path/wt1' })]
@@ -59,6 +60,7 @@ function seedEditorState(store: ReturnType<typeof createTestStore>): void {
     editorViewMode: { [FILE_A]: 'changes', [FILE_B]: 'edit' },
     gitStatusHugeByWorktree: { [WT]: { limit: 1000 } }
   })
+  return store
 }
 
 describe('worktree removal purges per-file editor + git-huge state (leak regression)', () => {
@@ -68,8 +70,7 @@ describe('worktree removal purges per-file editor + git-huge state (leak regress
   })
 
   it('bulk purgeWorktreeTerminalState drops editor + git-huge state for the removed worktree', () => {
-    const store = createTestStore()
-    seedEditorState(store)
+    const store = editorStateStore()
 
     store.getState().purgeWorktreeTerminalState([WT])
 
@@ -82,8 +83,7 @@ describe('worktree removal purges per-file editor + git-huge state (leak regress
   })
 
   it('single removeWorktree drops editor + git-huge state for the removed worktree', async () => {
-    const store = createTestStore()
-    seedEditorState(store)
+    const store = editorStateStore()
 
     const result = await store.getState().removeWorktree({ id: WT, executionHostId: null })
     expect(result).toEqual({ ok: true })

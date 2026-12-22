@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
+import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session-state-types'
 import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session-salvage'
 import { buildWorkspaceSessionPayload } from '../../../../lib/workspace-session'
 import { shouldDeleteUntouchedUntitledFile } from '../tabs/untitled-file-cleanup'
 
 const WORKTREE_ID = 'repo::/repo'
 
-function restart(file: OpenFile): OpenFile | undefined {
+function resetCatalog(openFiles: OpenFile[] = []): void {
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial catalog with only the fields hydration validity reads.
@@ -21,9 +22,13 @@ function restart(file: OpenFile): OpenFile | undefined {
       },
       detectedWorktreesByRepo: {},
       folderWorkspaces: [],
-      openFiles: [file]
+      openFiles
     } as unknown as Partial<AppState>
   )
+}
+
+function restart(file: OpenFile): OpenFile | undefined {
+  resetCatalog([file])
   const saved = buildWorkspaceSessionPayload(useAppStore.getState())
   const parsed = parseWorkspaceSessionSalvaging(JSON.parse(JSON.stringify(saved)))
   if (!parsed.ok) {
@@ -76,5 +81,36 @@ describe('an untitled note across a restart', () => {
     expect(restored).toBeDefined()
     expect(restored?.isUntitled).toBeUndefined()
     expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(false)
+  })
+})
+
+describe('an unsaved draft whose workspace folder disappeared while Quirky was closed', () => {
+  it('is still in the session the window saves after restoring', () => {
+    resetCatalog()
+    const session: WorkspaceSessionState = {
+      activeRepoId: null,
+      activeWorktreeId: null,
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {},
+      openFilesByWorktree: {
+        'repo::/gone': [
+          {
+            filePath: '/gone/a.md',
+            relativePath: 'a.md',
+            worktreeId: 'repo::/gone',
+            language: 'markdown',
+            dirtyDraftContent: 'unsaved'
+          }
+        ]
+      }
+    }
+
+    useAppStore.getState().hydrateEditorSession(session)
+    const saved = buildWorkspaceSessionPayload(useAppStore.getState())
+
+    expect(saved.openFilesByWorktree?.['repo::/gone']).toEqual([
+      expect.objectContaining({ filePath: '/gone/a.md', dirtyDraftContent: 'unsaved' })
+    ])
   })
 })
