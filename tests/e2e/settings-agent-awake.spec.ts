@@ -157,6 +157,10 @@ test.describe('Agent awake setting', () => {
     await openSettings(quirkyPage)
     await dismissTransientAnnouncement(quirkyPage)
     await quirkyPage.getByPlaceholder('Search settings').fill('awake')
+    await quirkyPage
+      .getByRole('listbox', { name: 'Settings search results' })
+      .getByRole('option', { name: /Keep computer awake/ })
+      .click()
 
     await expect(quirkyPage.getByText('Keep computer awake').first()).toBeVisible()
 

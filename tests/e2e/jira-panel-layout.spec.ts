@@ -69,6 +69,10 @@ test('Jira titles and sort headings adapt to panel width inside a wide window', 
   quirkyPage
 }) => {
   await openFixtureJiraList(quirkyPage)
+  // macOS overlay scrollbars take no width; the Linux runner's would narrow the title by its gutter
+  await quirkyPage.addStyleTag({
+    content: '.scrollbar-sleek { scrollbar-width: none !important; }'
+  })
 
   const title = quirkyPage.getByRole('heading', { name: ISSUE_TITLE })
   await expect(title).toBeVisible()
