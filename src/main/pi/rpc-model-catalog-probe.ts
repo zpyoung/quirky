@@ -73,10 +73,14 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
       fullAccess: true,
       displayName: profile.displayName
     })
-    const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
-      { ...launch, args: [...profile.extraArgs, '--list-models'] },
-      { site: 'pi-model-catalog-probe', signal: options?.signal }
-    )
+    const args = [...profile.extraArgs, '--list-models']
+    const run = () =>
+      (deps.runListing ?? runAgentModelCatalogListing)(
+        { ...launch, args },
+        { site: 'pi-model-catalog-probe', signal: options?.signal }
+      )
+    const start = profile.pinStart?.()
+    const stdout = start ? await start(command, run) : await run()
     // Signed out, the program prints sentences, which the table reader would take for rows.
     const table = deps.profile ? stdout.slice(tableStart(stdout)) : stdout
     const models = piModelCatalogFromListing(table)

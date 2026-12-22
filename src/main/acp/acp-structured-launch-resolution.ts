@@ -39,6 +39,7 @@ import {
 import { nativeChatSkillEngineFor } from '../../shared/native-chat-shared-skills'
 import { staticSharedSkillChannel } from '../native-chat/shared-skills/shared-skill-engine-view'
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
+import type { DeclaredProgramStart } from '../runtime/structured-agent-declared-launch-check'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../runtime/structured-session-child-env'
 import {
@@ -46,6 +47,7 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../native-chat/native-chat-visuals-delivery'
+import { pinDeclaredAcpProgramStart } from './acp-declared-program-start'
 import { acpLaunchSpecForProgram, type AcpLaunchSpec } from './acp-launch-specs'
 import { acpSessionNotRestoredItem } from './acp-session-reopen-failure'
 import { loadAcpVisualsSkill, type AcpLaunchVisualsDeps } from './acp-structured-launch-visuals'
@@ -58,6 +60,8 @@ export type AcpStructuredLaunch = {
   spec: AcpLaunchSpec
   command: string
   args: string[]
+  /** A plugin program's gate, which every spawn of `command` goes through. */
+  start?: DeclaredProgramStart
   cwd: string
   /** The child's sealed environment; a read that starts no child gets the agent's own. */
   env: Record<string, string>
@@ -191,18 +195,21 @@ export async function probeAcpLaunchVersion(
     return { supported: true, version: null }
   }
   const seen: { version: string | null } = { version: null }
-  const answered = await probe(
-    {
-      program: launch.command,
-      cwd: launch.cwd,
-      env: launch.env,
-      ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})
-    },
-    (version) => {
-      seen.version = version
-      return supportsVersion?.(version) ?? true
-    }
-  )
+  const run = () =>
+    probe(
+      {
+        program: launch.command,
+        cwd: launch.cwd,
+        env: launch.env,
+        ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})
+      },
+      (version) => {
+        seen.version = version
+        return supportsVersion?.(version) ?? true
+      }
+    )
+  const start = pinDeclaredAcpProgramStart(spec)
+  const answered = start ? await start(launch.command, run) : await run()
   // Without named releases a failed probe costs only what needed the version.
   return { supported: answered || !supportsVersion, version: answered ? seen.version : null }
 }
@@ -337,15 +344,18 @@ export function acpStructuredLaunchPart(
             )
           }
         : null
+    const args = program.args({
+      fullAccess,
+      pluginDirs: skill?.pluginDirs ?? [],
+      ...(readOnlyPeer ? { readOnlyPeer } : {})
+    })
+    const start = pinDeclaredAcpProgramStart(program)
     return {
       launch: {
         spec: program,
         command,
-        args: program.args({
-          fullAccess,
-          pluginDirs: skill?.pluginDirs ?? [],
-          ...(readOnlyPeer ? { readOnlyPeer } : {})
-        }),
+        args,
+        ...(start ? { start } : {}),
         fullAccess,
         ...(launchVersion.version ? { version: launchVersion.version } : {}),
         ...(program.configureStartupModel && record.options

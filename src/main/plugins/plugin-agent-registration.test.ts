@@ -320,6 +320,28 @@ describe('plugin agent registration', () => {
     expect(find(PI.agent)).not.toBeNull()
   })
 
+  it('leaves the roster alone once disposed, though a removal was still under way', async () => {
+    const { registration, change, find, host } = setup([PI])
+    await registration.reconcile()
+    const mounted = host.mount.mock.calls.length
+    let finishRemoval = () => {}
+    host.unmount.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRemoval = resolve
+        })
+    )
+
+    const changing = change([ACP])
+    await vi.waitFor(() => expect(host.unmount).toHaveBeenCalled())
+    registration.dispose()
+    finishRemoval()
+    await changing
+
+    expect(find(ACP.agent)).toBeNull()
+    expect(host.mount).toHaveBeenCalledTimes(mounted)
+  })
+
   it('runs a Pi chat with the arguments of the approval that was checked', async () => {
     const harness = testHarness({ args: ['--approved'], version: PI.harness.version })
     const pi = testApprovedAgent({ harness, resolvedPath: process.execPath })
@@ -332,6 +354,23 @@ describe('plugin agent registration', () => {
     ]
 
     expect(profiles[0]?.extraArgs).toEqual(['--approved'])
+  })
+
+  it('starts a program only under the approval its arguments were read from', async () => {
+    const resolvedPath = program('pinned')
+    const pi = testApprovedAgent({ resolvedPath })
+    const { registration, state, startPi, profiles } = setup([pi])
+    await registration.reconcile()
+    await startPi()
+    const start = profiles[0]?.pinStart?.()
+    const spawn = vi.fn()
+
+    await start?.(resolvedPath, spawn)
+    expect(spawn).toHaveBeenCalledTimes(1)
+
+    state.onDisk = [{ ...pi, fingerprint: 'approved-2' }]
+    await expect(start?.(resolvedPath, spawn)).rejects.toThrow('needs your approval')
+    expect(spawn).toHaveBeenCalledTimes(1)
   })
 
   it('runs an ACP program only after a fresh read of its approval', async () => {

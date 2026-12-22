@@ -11,6 +11,24 @@ import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/str
 const VERSION_OUTPUT_LIMIT = 4_096
 const VERSION_TIMEOUT_MS = 5_000
 
+/** Runs `start` only once a fresh approval read matches `program`, with no await between them. */
+export type DeclaredProgramStart = <Started>(
+  program: string,
+  start: () => Started | Promise<Started>
+) => Promise<Started>
+
+type DeclaredLaunchRefusal = AgentSessionAvailabilityDetail | 'inconclusive'
+
+export class DeclaredLaunchRefusedError extends AgentSessionPreSpawnError {
+  constructor(
+    readonly refusal: DeclaredLaunchRefusal,
+    cause: Error,
+    options?: ConstructorParameters<typeof AgentSessionPreSpawnError>[1]
+  ) {
+    super(cause, options)
+  }
+}
+
 /** The first version after `label` in the start of a program's output; null when there is none. */
 export function readDeclaredAgentVersion(output: string, label: string): string | null {
   const head = output.slice(0, VERSION_OUTPUT_LIMIT)
@@ -79,22 +97,30 @@ export async function checkDeclaredAgentLaunch(input: {
   approved: ApprovedPluginAgent | undefined
   env: Record<string, string>
   cwd: string
-}): Promise<AgentSessionAvailabilityDetail | 'inconclusive' | null> {
+  startUnder: (approved: ApprovedPluginAgent) => DeclaredProgramStart
+}): Promise<DeclaredLaunchRefusal | null> {
   const declared = checkDeclaredProgram(input.approved)
   if ('refusal' in declared) {
     return declared.refusal
   }
   const { version, install } = declared.approved.harness
-  const result = await runProcess({
-    program: declared.program,
-    args: version.args,
-    cwd: input.cwd,
-    env: input.env,
-    timeoutMs: VERSION_TIMEOUT_MS,
-    maxOutputBytes: VERSION_OUTPUT_LIMIT,
-    killOnOutputLimit: true
-  }).catch(() => null)
-  if (!result || result.timedOut) {
+  let result
+  try {
+    result = await input.startUnder(declared.approved)(declared.program, () =>
+      runProcess({
+        program: declared.program,
+        args: version.args,
+        cwd: input.cwd,
+        env: input.env,
+        timeoutMs: VERSION_TIMEOUT_MS,
+        maxOutputBytes: VERSION_OUTPUT_LIMIT,
+        killOnOutputLimit: true
+      })
+    )
+  } catch (error) {
+    return error instanceof DeclaredLaunchRefusedError ? error.refusal : 'inconclusive'
+  }
+  if (result.timedOut) {
     return 'inconclusive'
   }
   const found = readDeclaredAgentVersion(`${result.stdout}\n${result.stderr}`, version.label)
@@ -115,14 +141,14 @@ export async function checkDeclaredAgentLaunch(input: {
 /** The refusal a start states for `refusal`; nothing was spawned. */
 export function declaredLaunchRefusalError(
   name: string,
-  refusal: AgentSessionAvailabilityDetail | 'inconclusive'
-): AgentSessionPreSpawnError {
+  refusal: DeclaredLaunchRefusal
+): DeclaredLaunchRefusedError {
   if (refusal === 'inconclusive') {
-    return new AgentSessionPreSpawnError(new Error(`${name} did not report its version.`))
+    return new DeclaredLaunchRefusedError(refusal, new Error(`${name} did not report its version.`))
   }
   const install = refusal.install ? ` Install it with: ${refusal.install}` : ''
   if (refusal.kind === 'program-missing') {
-    return new AgentSessionPreSpawnError(new Error(`${name} was not found.${install}`), {
+    return new DeclaredLaunchRefusedError(refusal, new Error(`${name} was not found.${install}`), {
       reason: 'agentCommandNotRunnable'
     })
   }
@@ -130,5 +156,5 @@ export function declaredLaunchRefusalError(
     refusal.kind === 'version-unsupported'
       ? `${name} ${refusal.found ?? '(unknown version)'} is not supported; it needs ${refusal.supported}.${install}`
       : `${name} needs your approval. Approve it in Settings, Plugins.`
-  return new AgentSessionPreSpawnError(new Error(why))
+  return new DeclaredLaunchRefusedError(refusal, new Error(why))
 }

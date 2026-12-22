@@ -10,6 +10,7 @@ const spec = declaredAcpLaunchSpec({
   displayName: () => 'Helper',
   command: () => '/plugins/bolt/bin/helper',
   args: () => ['--acp'],
+  pinStart: () => async (_program, start) => start(),
   verifyLaunch: async () => {
     throw new Error('Helper needs your approval.')
   }

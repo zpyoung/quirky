@@ -2,8 +2,10 @@
 // nothing Quirky knows only about a built-in.
 
 import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
+import type { DeclaredProgramStart } from '../runtime/structured-agent-declared-launch-check'
 import { pluginAgentSessionHistory } from '../runtime/structured-agent-roster'
 import { directoryAccountBinding } from './acp-account-binding'
+import { noteDeclaredAcpProgramStart } from './acp-declared-program-start'
 import { GENERIC_ACP_DIALECT } from './acp-dialects/acp-dialect'
 import type { AcpLaunchSpec } from './acp-launch-specs'
 
@@ -14,10 +16,11 @@ export type DeclaredAcpAgent = {
   command: () => string
   args: () => readonly string[]
   verifyLaunch: NonNullable<AcpLaunchSpec['verifyLaunch']>
+  pinStart: () => DeclaredProgramStart
 }
 
 export function declaredAcpLaunchSpec(declared: DeclaredAcpAgent): AcpLaunchSpec {
-  return {
+  const spec: AcpLaunchSpec = {
     agent: declared.agent,
     get displayName() {
       return declared.displayName()
@@ -38,4 +41,6 @@ export function declaredAcpLaunchSpec(declared: DeclaredAcpAgent): AcpLaunchSpec
     transcriptImport: null,
     sessionHistory: pluginAgentSessionHistory('acp', () => [])
   }
+  noteDeclaredAcpProgramStart(spec, declared.pinStart)
+  return spec
 }
