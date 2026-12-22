@@ -92,7 +92,16 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
   )
   const board = quirkyPage.getByRole('button', { name: 'Workspace board', exact: true })
   await board.click()
+  const sheetLeft = async () =>
+    (await quirkyPage.locator('[data-workspace-board-sheet]').boundingBox())?.x ?? 0
+  const sidebarRight = await quirkyPage
+    .locator('[data-dock-tool="worktrees"], [data-worktree-sidebar]')
+    .first()
+    .evaluate((sidebar) => sidebar.getBoundingClientRect().right)
+  // The board opens beside the sidebar, so the button that opened it can close it.
+  await expect.poll(sheetLeft).toBeGreaterThanOrEqual(sidebarRight)
   await board.click()
+  await expect(quirkyPage.locator('[data-workspace-board-sheet]')).toHaveCount(0)
   await openFileExplorer(quirkyPage)
   const picker = quirkyPage.getByRole('button', { name: 'Explorer root', exact: true })
   await expect(picker).toContainText('apps/web')
