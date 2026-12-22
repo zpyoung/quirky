@@ -6,7 +6,9 @@
 
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { parseRemoteRuntimePtyId } from '../../../shared/remote-runtime-pty-id'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
+import { toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
@@ -15,7 +17,10 @@ import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from './runtime-host-connection-state'
-import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import {
+  createServerLayoutFrameTranslator,
+  type ServerTerminalHandleOf
+} from './server-layout-frame-ids'
 import { withClientView } from './server-layout-frame-client-view'
 import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { createServerViewReport, onServerControlConnected } from './server-layout-view-report'
@@ -68,6 +73,16 @@ function serverDraws(environmentId: string): (state: AppState) => (key: string) 
   return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
+/** The handle this window's pane shows, which outlives a lost connection and a pending surface. */
+function drawnTerminalHandle(store: FramesStore, environmentId: string): ServerTerminalHandleOf {
+  return (hostTabId, leafId) => {
+    const layout = store.getState().terminalLayoutsByTabId[toWebTerminalSurfaceTabId(hostTabId)]
+    const ptyId = layout?.ptyIdsByLeafId?.[leafId]
+    const drawn = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
+    return drawn?.environmentId === environmentId ? drawn.handle : null
+  }
+}
+
 function openServerFrames(
   store: FramesStore,
   environmentId: string,
@@ -77,7 +92,8 @@ function openServerFrames(
   const translator = createServerLayoutFrameTranslator(
     environmentId,
     (worktreeId) => (hostTabId, leafId) =>
-      mirroredTerminalHandle(environmentId, worktreeId, hostTabId, leafId)
+      mirroredTerminalHandle(environmentId, worktreeId, hostTabId, leafId),
+    drawnTerminalHandle(store, environmentId)
   )
   const owns = (key: string): boolean =>
     mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId

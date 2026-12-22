@@ -40,7 +40,10 @@ import {
   isFrameDrawnServerWorkspace,
   resetFrameDrawnServerWorkspacesForTests
 } from './web-session-tabs-sync/frame-drawn-server-workspaces'
-import { resetMirroredTerminalHandlesForTests } from './web-session-tabs-sync/mirrored-terminal-handle-index'
+import {
+  forgetMirroredTerminalHandles,
+  resetMirroredTerminalHandlesForTests
+} from './web-session-tabs-sync/mirrored-terminal-handle-index'
 import { resetWebSessionTabsSyncTestState } from './web-session-tabs-sync-test-harness'
 
 type Subscribe = (...args: never[]) => { close: () => void }
@@ -294,6 +297,20 @@ describe('a terminal handle and the frame that binds its pane, in either order',
     for (const state of recorded.states) {
       expect((state.tabsByWorktree[WT] ?? []).map((tab) => tab.id)).toEqual([TAB_1])
     }
+  })
+
+  it('keeps a pane bound while its handle is forgotten with the connection', async () => {
+    const { store, stream, frames } = await frameDrawnStore()
+    const recorded = recordStates(store)
+
+    forgetMirroredTerminalHandles(ENV)
+    await settle()
+    streams.send(stream, senderSnapshot(frames, { [WT]: SERVER_LAYOUT }, 2))
+    await settle()
+    recorded.stop()
+
+    expect(bindingOf(store.getState(), TAB_1, LEAF_ID)).toBe(REMOTE_1)
+    expect(bindingChanges(recorded.states, TAB_1, LEAF_ID)).toBe(0)
   })
 })
 

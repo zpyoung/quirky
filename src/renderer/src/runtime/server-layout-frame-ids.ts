@@ -87,11 +87,13 @@ function desktopPane(
   pane: PublishedPane,
   hostTabId: string,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf
+  handleOf: ServerTerminalHandleOf,
+  drawnHandleOf: ServerTerminalHandleOf
 ): PublishedPane {
   const { ptyId, ptyGeneration, ...rest } = pane
-  const handle = ptyId ? handleOf(hostTabId, pane.leafId) : null
-  // A bound pane without a handle yet shows as pending, as the mirror's `pending-handle` does.
+  // Why the drawn one next: dropping it remounts the pane, which starts a second shell on the server.
+  const handle =
+    (ptyId ? handleOf(hostTabId, pane.leafId) : null) ?? drawnHandleOf(hostTabId, pane.leafId)
   return handle
     ? {
         ...rest,
@@ -116,7 +118,8 @@ function desktopTab(
   layout: PublishedWorkspaceLayout,
   host: ExecutionHostId,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf
+  handleOf: ServerTerminalHandleOf,
+  drawnHandleOf: ServerTerminalHandleOf
 ): PublishedTab {
   const terminal = tabIdRule(tab.kind) === 'terminal'
   return {
@@ -135,7 +138,7 @@ function desktopTab(
           terminal: {
             ...tab.terminal,
             panes: tab.terminal.panes.map((pane) =>
-              desktopPane(pane, tab.entityId, environmentId, handleOf)
+              desktopPane(pane, tab.entityId, environmentId, handleOf, drawnHandleOf)
             )
           }
         }
@@ -149,11 +152,15 @@ function desktopEditorFile(file: PublishedEditorFile, environmentId: string): Pu
   return { ...rest, runtimeEnvironmentId: environmentId }
 }
 
-/** One workspace of a server's frames under this desktop's ids. */
+/**
+ * One workspace of a server's frames under this desktop's ids. A pane session.tabs has no handle for
+ * keeps the one `drawnHandleOf` says this window already shows, and is pending when there is none.
+ */
 export function serverLayoutForDesktop(
   layout: PublishedWorkspaceLayout,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf
+  handleOf: ServerTerminalHandleOf,
+  drawnHandleOf: ServerTerminalHandleOf = () => null
 ): PublishedWorkspaceLayout {
   const host = toRuntimeExecutionHostId(environmentId)
   const terminalEntityByTabId = new Map(
@@ -168,7 +175,9 @@ export function serverLayoutForDesktop(
   return {
     ...layout,
     groups: layout.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
-    tabs: layout.tabs.map((tab) => desktopTab(tab, layout, host, environmentId, handleOf)),
+    tabs: layout.tabs.map((tab) =>
+      desktopTab(tab, layout, host, environmentId, handleOf, drawnHandleOf)
+    ),
     editorFiles: layout.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
     browserTabs: layout.browserTabs
   }
@@ -243,7 +252,8 @@ export type ServerLayoutFrameTranslator = {
  */
 export function createServerLayoutFrameTranslator(
   environmentId: string,
-  handleOf: (worktreeId: string) => ServerTerminalHandleOf
+  handleOf: (worktreeId: string) => ServerTerminalHandleOf,
+  drawnHandleOf?: ServerTerminalHandleOf
 ): ServerLayoutFrameTranslator {
   const server = new Map<string, PublishedWorkspaceLayout>()
   const desktop = new Map<string, Translated>()
@@ -251,7 +261,12 @@ export function createServerLayoutFrameTranslator(
   let position = { epoch: '', seq: 0 }
 
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
-    const translated = serverLayoutForDesktop(layout, environmentId, handleOf(layout.worktreeId))
+    const translated = serverLayoutForDesktop(
+      layout,
+      environmentId,
+      handleOf(layout.worktreeId),
+      drawnHandleOf
+    )
     const entry = { layout: translated, index: indexPublishedLayout(translated) }
     server.set(key, layout)
     desktop.set(key, entry)
