@@ -94,36 +94,63 @@ function alerting(contracts: Record<string, number>) {
   const send = vi.fn(async () => ({ delivered: true }))
   const lease = { jobId: randomUUID(), token: randomUUID() }
   const tick = async () => {
-    await publishOwnerRequests(h.store, context, QUIRKY_KEY, check)
+    const failures = await publishOwnerRequests(h.store, context, QUIRKY_KEY, check)
     // The harness clock runs ahead of the wall clock that decides what is due.
     db.exec('UPDATE workflow_alerts SET due=0')
     await deliverAlerts(h.store, QUIRKY_KEY, { projectAlerts: { send }, contracts }, lease)
+    return failures
   }
   return { h, host, send, tick }
 }
 
-it.each([
-  { contracts: {}, alerts: 1, submits: 0 },
-  { contracts: { ownerApprovals: 1 }, alerts: 0, submits: 2 }
-])('announces an offer by exactly one route: $contracts', async (row) => {
+type Contracts = Record<string, number>
+
+it.each<{
+  host: string
+  contracts: Contracts
+  error: string | null
+  alerts: number
+  submits: number
+  failures: number
+}>([
+  { host: 'no inbox contract', contracts: {}, error: null, alerts: 1, submits: 0, failures: 0 },
+  {
+    host: 'a busy inbox',
+    contracts: { ownerApprovals: 1 },
+    error: 'host busy',
+    alerts: 0,
+    submits: 2,
+    failures: 1
+  },
+  {
+    host: 'a headless host',
+    contracts: { ownerApprovals: 1 },
+    error: 'owner_approvals_unavailable',
+    alerts: 1,
+    submits: 1,
+    failures: 0
+  }
+])('announces an offer by exactly one route with $host', async (row) => {
   const { h, host, send, tick } = alerting(row.contracts)
   h.saveWorkflow(hotBugs())
   await h.fileIssue('Lock leak', { priority: 'urgent' })
   await h.settle()
-  host.submit.mockRejectedValueOnce(new Error('host busy'))
+  if (row.error) {
+    host.submit.mockRejectedValueOnce(new Error(row.error))
+  }
 
-  await tick()
+  expect(await tick()).toBe(row.failures)
   await tick()
 
   expect(send).toHaveBeenCalledTimes(row.alerts)
   expect(host.submit).toHaveBeenCalledTimes(row.submits)
 })
 
-it.each([
-  { contracts: { ownerApprovals: 1 }, alerts: 1 },
-  { contracts: { ownerApprovals: 1, 'ownerApprovals.updates': 1 }, alerts: 0 }
-])('alerts for a stuck step only without an informational request: $contracts', async (row) => {
-  const { h, send, tick } = alerting(row.contracts)
+it.each<{ contracts: Contracts; notices: number }>([
+  { contracts: { ownerApprovals: 1 }, notices: 0 },
+  { contracts: { ownerApprovals: 1, 'ownerApprovals.updates': 1 }, notices: 1 }
+])('always alerts for a stuck step, since a notice is silent: $contracts', async (row) => {
+  const { h, host, send, tick } = alerting(row.contracts)
   h.saveWorkflow(hotBugs({ approval: 'auto' }))
   const issue = await h.fileIssue('Lock leak', { priority: 'urgent' })
   await h.settle()
@@ -132,5 +159,6 @@ it.each([
 
   await tick()
 
-  expect(send).toHaveBeenCalledTimes(row.alerts)
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(host.submit.mock.calls.filter(([input]) => input.informational)).toHaveLength(row.notices)
 })

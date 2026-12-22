@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Context, OwnerApprovalResolution } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import type { IssueStore } from '../issue-store'
+import { writeMeta, type IssueStore } from '../issue-store'
 import { IssuesError } from '../issues-error'
 import { readNumber, readText } from '../issues-row-mapping'
 import { digest } from '../profile.mjs'
@@ -32,41 +32,39 @@ const correlationOf = (kind: Subject['kind'], parts: (string | number)[]) =>
   `${kind}:${digest(JSON.stringify(parts))}`
 
 const request = z.object({ subject: subjectSchema })
-const flagged = z.object({ attentionKey: z.string() })
-const FLAGS = { stuck: 'stuck-pipeline', 'launch-uncertain': 'launch-uncertain' } as const
 
 /**
- * The owner request that announces the same thing as a queued alert, or null when this host
- * takes no such request and the alert is the only way to tell the owner.
+ * The owner request whose own alert already says what a queued one would, or null. Only offers
+ * and revisions qualify: the host records an informational request without alerting anyone.
  */
 function correlationForAlert(
   contracts: Context['contracts'] | undefined,
   kind: string,
   payload: string
 ): string | null {
-  if (contracts?.ownerApprovals !== 1) {
+  if (contracts?.ownerApprovals !== 1 || kind !== 'request') {
     return null
   }
-  const data: unknown = JSON.parse(payload)
-  if (kind === 'request') {
-    const { subject } = request.parse(data)
-    if (subject.kind === 'offer') {
-      return correlationOf('offer', [subject.offerId])
-    }
-    return subject.kind === 'revision'
-      ? correlationOf('revision', [subject.workflowUid, subject.rev, subject.contentHash])
-      : null
+  const { subject } = request.parse(JSON.parse(payload))
+  if (subject.kind === 'offer') {
+    return correlationOf('offer', [subject.offerId])
   }
-  const key = flagged.safeParse(data)
-  const match = key.success
-    ? /^(stuck|launch-uncertain):([^:]+):(.+)$/.exec(key.data.attentionKey)
+  return subject.kind === 'revision'
+    ? correlationOf('revision', [subject.workflowUid, subject.rev, subject.contentHash])
     : null
-  if (!match || contracts['ownerApprovals.updates'] !== 1) {
-    return null
-  }
-  const flag = match[1] === 'stuck' ? FLAGS.stuck : FLAGS['launch-uncertain']
-  return correlationOf('attention', [match[2], match[3], flag])
 }
+
+const inboxKey = (projectKey: string) => `owner-inbox.unavailable:${projectKey}`
+
+/** When this host last said it has no owner inbox, or null when it has not. */
+function inboxMissingSince(db: DatabaseSync, projectKey: string): number | null {
+  const row = db.prepare('SELECT value FROM meta WHERE key=?').get(inboxKey(projectKey))
+  return row ? Number(row.value) : null
+}
+
+/** A headless host offers the contract but has nowhere to put a request. */
+const isInboxMissing = (error: unknown) =>
+  error instanceof Error && error.message.includes('owner_approvals_unavailable')
 
 /**
  * Whether a queued alert should go out. `covered` means the owner request already alerted them,
@@ -79,10 +77,8 @@ export function alertRouter(
 ): (kind: string, payload: string) => 'send' | 'covered' | 'waiting' {
   const submitted = db.prepare('SELECT 1 FROM owner_requests WHERE project_key=? AND correlation=?')
   const pending = new Set(
-    contracts?.ownerApprovals === 1
-      ? wanted(db, projectKey, contracts['ownerApprovals.updates'] === 1).map(
-          (item) => item.correlation
-        )
+    contracts?.ownerApprovals === 1 && inboxMissingSince(db, projectKey) === null
+      ? wanted(db, projectKey, false).map((item) => item.correlation)
       : []
   )
   return (kind, payload) => {
@@ -198,15 +194,6 @@ function options(kind: Subject['kind']) {
   }
 }
 
-function setCursor(store: IssueStore, projectKey: string, cursor: string | null): void {
-  store.write(Date.now(), ({ db }) => {
-    db.prepare(
-      `INSERT INTO owner_request_cursors VALUES (?,?)
-       ON CONFLICT(project_key) DO UPDATE SET cursor=excluded.cursor`
-    ).run(projectKey, cursor)
-  })
-}
-
 /** Submits what newly waits on the owner and withdraws what was settled some other way. */
 export async function publishOwnerRequests(
   store: IssueStore,
@@ -225,29 +212,23 @@ export async function publishOwnerRequests(
       .all(projectKey)
       .map((row) => [readText(row, 'correlation'), row])
   )
-  // With nothing outstanding, a stored cursor can only hide answers from a restarted host.
-  if (![...known.values()].some((row) => !row.answered)) {
-    setCursor(store, projectKey, null)
-  }
   let failures = 0
   const due = current.filter((item) => {
     const row = known.get(item.correlation)
     return !row || (!row.answered && Date.now() - Number(row.submitted_at) >= RESUBMIT_AFTER_MS)
   })
-  for (const item of due.slice(0, SUBMITS_PER_TICK)) {
+  const missing = inboxMissingSince(db, projectKey)
+  const probing = missing === null || Date.now() - missing >= RESUBMIT_AFTER_MS
+  for (const item of probing ? due.slice(0, SUBMITS_PER_TICK) : []) {
     try {
       await check()
-      const { status } = await context.ownerApprovals.submit({
+      await context.ownerApprovals.submit({
         operationId: item.correlation,
         projectKey,
         correlationId: item.correlation,
         question: item.question.slice(0, 2000),
         ...options(item.subject.kind)
       })
-      // A repeat the host takes as new means it restarted and numbers answers from the start.
-      if (status === 'pending' && known.has(item.correlation)) {
-        setCursor(store, projectKey, null)
-      }
       store.write(Date.now(), (scope) => {
         scope.db
           .prepare(
@@ -255,10 +236,16 @@ export async function publishOwnerRequests(
              ON CONFLICT(project_key,correlation) DO UPDATE SET submitted_at=excluded.submitted_at`
           )
           .run(projectKey, item.correlation, JSON.stringify(item.subject), scope.now)
+        scope.db.prepare('DELETE FROM meta WHERE key=?').run(inboxKey(projectKey))
         dropCoveredAlerts(scope.db, projectKey, context.contracts, item.correlation)
       })
-    } catch {
-      failures++
+    } catch (error) {
+      if (!isInboxMissing(error)) {
+        failures++
+        continue
+      }
+      store.write(Date.now(), (scope) => writeMeta(scope.db, inboxKey(projectKey), `${scope.now}`))
+      break
     }
   }
   const live = new Set(current.map((item) => item.correlation))
@@ -269,7 +256,13 @@ export async function publishOwnerRequests(
     try {
       if (!row.answered) {
         await check()
-        await context.ownerApprovals.withdraw({ projectKey, correlationId: correlation })
+        await context.ownerApprovals
+          .withdraw({ projectKey, correlationId: correlation })
+          .catch((error: unknown) => {
+            if (!isInboxMissing(error)) {
+              throw error
+            }
+          })
       }
       store.write(Date.now(), (scope) => {
         scope.db
@@ -362,10 +355,18 @@ export async function applyOwnerAnswers(
       if (!changes.items.length || changes.cursor === null) {
         break
       }
-      setCursor(store, projectKey, changes.cursor)
+      // Cursors are the host's to read; one from before a restart starts over there.
+      store.write(Date.now(), (scope) => {
+        scope.db
+          .prepare(
+            `INSERT INTO owner_request_cursors VALUES (?,?)
+             ON CONFLICT(project_key) DO UPDATE SET cursor=excluded.cursor`
+          )
+          .run(projectKey, changes.cursor)
+      })
     }
     return 0
-  } catch {
-    return 1
+  } catch (error) {
+    return isInboxMissing(error) ? 0 : 1
   }
 }

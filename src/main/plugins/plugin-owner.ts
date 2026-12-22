@@ -58,6 +58,12 @@ export function pluginOwnerOptions(
     executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
+    // a host with an owner inbox replaces this; elsewhere a request must not look delivered
+    ownerApprovalsPort: {
+      onSubmit: () => {
+        throw new Error('owner_approvals_unavailable')
+      }
+    },
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),
