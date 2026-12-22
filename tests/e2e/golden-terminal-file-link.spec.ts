@@ -3,7 +3,12 @@ import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { openFileExplorer } from './helpers/file-explorer'
-import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  closeRightDock,
+  ensureTerminalVisible,
+  waitForActiveWorktree,
+  waitForSessionReady
+} from './helpers/store'
 import {
   getTerminalContent,
   sendToTerminal,
@@ -246,16 +251,9 @@ test('opens a terminal file link a sibling workspace holds in the clicked worksp
 
   await ensureTerminalVisible(quirkyPage)
   await waitForActiveTerminalManager(quirkyPage, 30_000)
-  await quirkyPage.evaluate((sourceWorktreeId) => {
-    const state = window.__store?.getState()
-    state?.setSidebarOpen(false)
-    state?.setRightSidebarOpen(false)
-    // Why: closing the left sidebar can drop activeWorktreeId on mac CI,
-    // which remounts Landing and leaves terminal.cols at 0.
-    if (state && state.activeWorktreeId !== sourceWorktreeId) {
-      state.setActiveWorktree(sourceWorktreeId)
-    }
-  }, sourceWorktreeId)
+  await closeRightDock(quirkyPage)
+  await quirkyPage.locator('[data-rail-tool="worktrees"]').click()
+  await expect(quirkyPage.locator('[data-dock-slot="left-top"]')).toHaveCount(0)
   await ensureTerminalVisible(quirkyPage)
   await expect
     .poll(

@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect } from './quirky-app'
-import { focusActiveTerminalInput, getTerminalContent } from './terminal'
+import { focusActiveTerminalInput, getTerminalContent, waitForActivePanePtyId } from './terminal'
 import { quotePosixShell } from '../../../src/shared/shell-argument-quoting'
 
 export async function openTerminalWorkspaceRootLink(
@@ -10,6 +10,9 @@ export async function openTerminalWorkspaceRootLink(
   /** `open` Ctrl/Cmd-clicks, which opens a file link directly instead of its actions menu. */
   click: 'actions' | 'open' = 'actions'
 ): Promise<{ x: number; y: number }> {
+  // Why: a pane mounts before its PTY binds, and a remote pane drops keys typed in between.
+  await waitForActivePanePtyId(page)
+  await expect.poll(async () => (await getTerminalContent(page)).trim()).not.toBe('')
   await focusActiveTerminalInput(page)
   const readyMarker = `ROOT_LINK_PRINTED_${Date.now()}`
   await page.keyboard.insertText(

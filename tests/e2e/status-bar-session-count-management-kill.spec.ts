@@ -3,23 +3,21 @@
  *
  * `pty:management:killOne` tears a session down with `adapter.shutdown()`. The daemon only fans
  * `exit` to the clients attached to that session, so when the killed session belongs to *another*
- * daemon client (a previous app generation, `quirky serve`, a second Quirky client) this window's main
- * process never emits `pty:exit`. The status-bar chip is an event-sourced cache: with no lifecycle
- * event and no interval it kept painting the pre-kill count until the Resource Manager popover was
- * opened — and opening the popover refreshes, which is exactly why this spec never opens it.
+ * daemon client this window never receives `pty:exit`.
  *
- * The spec creates that foreign session the way the daemon protocol really does it: a second
- * DaemonClient connected to the app's own daemon socket. The app then sees three live sessions
- * (its two panes plus the foreign one), the third of which Manage Sessions lists as unbound.
+ * The closed chip does no listing: it keeps the count the Resource Manager last observed, and says
+ * the count is unavailable when it has none. After the kill it must not keep the pre-kill number,
+ * and reopening must show the new one.
  *
- * Visible evidence: the `>_ N` number in the status bar. It must go 3 -> 2 after the row kill,
- * with the popover closed the whole time.
+ * The foreign session is a second DaemonClient on the app's own daemon socket, so the app sees
+ * three live sessions: its two panes plus the foreign one.
  */
 
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
+import { makeResourceManagerFixtureVisible } from './helpers/resource-manager-visible-fixture'
 import { DaemonClient } from '../../src/main/daemon/client'
 import { PROTOCOL_VERSION } from '../../src/main/daemon/types'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
@@ -30,9 +28,22 @@ import {
   waitForPaneIdentitySnapshot
 } from './helpers/terminal'
 
-/** The closed status-bar chip. Its accessible name carries the same count it paints. */
+/** The status-bar chip. Its accessible name carries the same count it paints. */
 function resourceChip(page: Page) {
-  return page.getByRole('button', { name: /^Resource Manager, \d+ terminal session/ })
+  return page.getByRole('button', { name: /^Resource Manager, / })
+}
+
+/** Opening the popover is the only way the chip learns the count. */
+async function observeChipCount(page: Page, expected: number): Promise<void> {
+  await resourceChip(page).click()
+  await expect
+    .poll(async () => readChipAriaCount(page), {
+      timeout: 30_000,
+      message: 'The status-bar chip never caught up with the live session count'
+    })
+    .toBe(expected)
+  await resourceChip(page).click()
+  await expect(resourceChip(page)).toHaveAttribute('aria-expanded', 'false')
 }
 
 /** The count as the chip's accessible name reports it. */
@@ -72,7 +83,7 @@ async function waitForStableSessionIds(page: Page, expected: number): Promise<vo
 }
 
 test.describe('Status bar CLI session count', () => {
-  test('drops after Manage Sessions kills a foreign daemon session, popover never opened', async ({
+  test('forgets the old count after Manage Sessions kills a foreign daemon session', async ({
     quirkyPage: page,
     electronApp
   }) => {
@@ -93,6 +104,7 @@ test.describe('Status bar CLI session count', () => {
       'Electron automation in this environment never mounts the TerminalPane manager.'
     )
     await waitForPaneCount(page, 1, 30_000)
+    await makeResourceManagerFixtureVisible(electronApp, page)
 
     // A second daemon client, connected to the app's own daemon exactly as another Quirky client
     // would be. Its session is live and listed, but this app never attaches to it.
@@ -112,8 +124,6 @@ test.describe('Status bar CLI session count', () => {
       )
       expect(created.isNew, 'the foreign daemon session was not created').toBe(true)
 
-      // Split after the foreign session exists: the new pane's spawn event is the app's one
-      // natural inventory re-read, so the chip starts out agreeing with the daemon.
       await splitActiveTerminalPane(page, 'vertical')
       await waitForPaneCount(page, 2, 30_000)
 
@@ -132,13 +142,7 @@ test.describe('Status bar CLI session count', () => {
 
       // Baseline: the chip must already agree with the daemon before the kill, otherwise a
       // post-kill mismatch would prove nothing about invalidation.
-      await expect(resourceChip(page)).toBeVisible()
-      await expect
-        .poll(async () => readChipAriaCount(page), {
-          timeout: 30_000,
-          message: 'The status-bar chip never caught up with the live session count'
-        })
-        .toBe(baseline)
+      await observeChipCount(page, baseline)
       expect(await readChipVisibleCount(page)).toMatch(new RegExp(`^${baseline}\\b`))
 
       // Real UI kill path: Settings > Terminal > Manage Sessions, row kill + confirm.
@@ -167,22 +171,19 @@ test.describe('Status bar CLI session count', () => {
         })
         .toBe(false)
 
-      // Guard the whole point of the bug: the popover refreshes on open, so it must stay closed.
-      await expect(page.locator('[data-radix-popper-content-wrapper]')).toHaveCount(0)
-
       // The regression: with no pty:exit and no invalidation the closed chip keeps the stale count.
-      await expect
-        .poll(async () => readChipAriaCount(page), {
-          timeout: 15_000,
-          message: `The status-bar chip stayed at the pre-kill count instead of dropping to ${baseline - 1}`
-        })
-        .toBe(baseline - 1)
+      await expect(resourceChip(page)).toHaveAttribute('aria-expanded', 'false')
+      await expect(resourceChip(page)).toHaveAccessibleName(
+        /^Resource Manager, terminal count unavailable/,
+        { timeout: 15_000 }
+      )
       expect(
         await readChipVisibleCount(page),
         'The number painted on the chip did not follow its accessible name'
-      ).toMatch(new RegExp(`^${baseline - 1}\\b`))
+      ).not.toMatch(/\d/)
 
-      await expect(page.locator('[data-radix-popper-content-wrapper]')).toHaveCount(0)
+      await observeChipCount(page, baseline - 1)
+      expect(await readChipVisibleCount(page)).toMatch(new RegExp(`^${baseline - 1}\\b`))
     } finally {
       await foreignClient
         .request('kill', { sessionId: foreignSessionId, immediate: true })

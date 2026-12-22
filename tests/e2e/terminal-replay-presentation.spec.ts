@@ -74,6 +74,8 @@ for (const scenario of [
     await quirkyPage.addStyleTag({
       content: '[role="tooltip"] { display: none !important; }'
     })
+    // linux draws live rows with lcd antialiasing but the retained copy in grayscale; macos is always grayscale
+    await quirkyPage.addStyleTag({ content: '.xterm-rows { will-change: transform; }' })
     const before = await screen.boundingBox()
     if (!before) {
       throw new Error('Terminal screen has no measurable viewport')

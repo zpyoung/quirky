@@ -149,6 +149,8 @@ test.describe('floating browser shortcut scope', () => {
           await focusChrome(quirkyPage, owner)
           await quirkyPage.keyboard.press(`${shortcutModifier}+l`)
           await expect(browserAddressBar(quirkyPage, owner)).toBeFocused()
+          // Why: the bar re-takes focus for a few frames; a pointer press on the pane ends that.
+          await browserAddressBar(quirkyPage, owner).click()
 
           await focusChrome(quirkyPage, owner)
           await quirkyPage.keyboard.press(`${shortcutModifier}+c`)

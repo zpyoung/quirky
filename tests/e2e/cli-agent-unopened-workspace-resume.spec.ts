@@ -137,7 +137,7 @@ test('a CLI agent in a never-opened workspace resumes after quit and relaunch', 
       prompt: 'keep working',
       sessionId
     })
-    // The precondition: the window never holds the tab, so only main can keep its record.
+    // The window lists the tab but never mounts its pane, so only main can keep its record.
     await expect
       .poll(() =>
         page.evaluate(
@@ -147,13 +147,7 @@ test('a CLI agent in a never-opened workspace resumes after quit and relaunch', 
       )
       .toBe(true)
     expect(
-      await page.evaluate(
-        ({ worktreeId, tabId }) =>
-          (window.__store!.getState().tabsByWorktree[worktreeId] ?? []).some(
-            (tab) => tab.id === tabId
-          ),
-        { worktreeId: unopened, tabId: cli.tabId }
-      )
+      await page.evaluate((tabId) => window.__paneManagers?.has(tabId) ?? false, cli.tabId)
     ).toBe(false)
 
     const daemonPid = readDaemonPid(session.userDataDir)

@@ -122,15 +122,9 @@ test('a sleeping agent in a never-opened workspace resumes once, in its own pane
     const paneKey = makePaneKey(cli.tabId, cli.leafId)
     const sessionId = `unopened-${Date.now()}`
     session.seedCodexResumeRollout(sessionId, repoPath)
-    // The precondition: the window never held the tab, so only main's layout has the pane.
+    // The window lists the tab but never mounted its pane, so only main drives it.
     expect(
-      await page.evaluate(
-        ({ worktreeId, tabId }) =>
-          (window.__store!.getState().tabsByWorktree[worktreeId] ?? []).some(
-            (tab) => tab.id === tabId
-          ),
-        { worktreeId: unopened, tabId: cli.tabId }
-      )
+      await page.evaluate((tabId) => window.__paneManagers?.has(tabId) ?? false, cli.tabId)
     ).toBe(false)
 
     const daemonPid = readDaemonPid(session.userDataDir)

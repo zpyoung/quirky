@@ -580,6 +580,8 @@ test('adopts runtime-owned agent and Setup PTYs on first mount', async ({
     noParent: true,
     activate: false,
     setupDecision: 'run',
+    // unapproved quirky.yaml setup only runs for an explicit cli create
+    cliProvenanceRequest: {},
     startupAgent: 'codex',
     startupPrompt: 'keep running'
   })
