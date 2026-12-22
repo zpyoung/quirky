@@ -1,6 +1,11 @@
 import type * as BrowserFocusModule from '@/components/browser-pane/host-guest/browser-focus'
 import { requestBrowserFocus } from '@/components/browser-pane/host-guest/browser-focus'
 import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
+import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { RuntimeMobileSessionBrowserTab } from '../../../shared/runtime-types'
+import { selectBrowserLinkDestination } from '../lib/browser-link-destination'
+import { workspaceBrowserLinkDestination } from '../lib/workspace-browser-link-open'
+import { applyWebSessionTabsSnapshot } from './web-session-tabs-sync/snapshot-api'
 import { makeUnifiedTab } from '../store/slices/store-test-helpers'
 import { getDefaultSettings } from '../../../shared/constants'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../shared/session-tabs-runtime-capabilities'
@@ -20,12 +25,20 @@ import { captureLinkOpenIntent } from '../lib/link-open-intent'
 import { beginLinkOpenRequest } from '../lib/link-open-request'
 import { makeWorktree, TEST_REPO } from '../store/slices/worktrees-slice-test-fixtures'
 import { resetWebSessionBrowserPlacementsForTests } from './web-session-browser-placement'
-import { resetWebSessionTabsSyncTestState, ENV, WT } from './web-session-tabs-sync-test-harness'
+import {
+  resetWebSessionTabsSyncTestState,
+  ENV,
+  WT,
+  NOW,
+  makeSnapshot
+} from './web-session-tabs-sync-test-harness'
 import {
   G1,
   G2,
   HOST,
   SOURCE,
+  AFTER,
+  OTHER,
   pendingCreates,
   publishHostSnapshot,
   resetHostPages,
@@ -45,6 +58,14 @@ vi.mock('./web-runtime-session-snapshot', async (importOriginal) => ({
   ...(await importOriginal<typeof SnapshotModule>()),
   refreshWebRuntimeSessionTabsSnapshot: vi.fn(async () => publishHostSnapshot())
 }))
+
+const REMOTE_DEFAULT_PROFILE: BrowserSessionProfile = {
+  id: 'default',
+  scope: 'default',
+  partition: 'persist:remote-default',
+  label: 'Default',
+  source: null
+}
 
 beforeEach(() => {
   resetWebSessionTabsSyncTestState()
@@ -73,10 +94,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const URL_TO_OPEN = 'https://example.com/link'
+
 function open(explicit = false) {
   return openWorkspaceBrowserTabForLink({
     workspaceId: WT,
-    url: 'https://example.com/link',
+    url: URL_TO_OPEN,
     intent: { kind: 'url' },
     expectedRuntimeEnvironmentId: ENV,
     placementPreference: 'server',
@@ -90,13 +113,22 @@ function open(explicit = false) {
   })
 }
 
+function canOfferGroupAction(): boolean {
+  return canOfferHttpLinkGroupAction(useAppStore.getState(), {
+    workspaceId: WT,
+    sourceTabId: SOURCE.unifiedTabId,
+    url: URL_TO_OPEN,
+    sourceOwner: { kind: 'runtime', runtimeEnvironmentId: ENV }
+  })
+}
+
 describe('runtime link opens through staging and materialization', () => {
   it('does not request browser focus after a routed link completes with another pane focused', async () => {
     useAppStore.setState({
       settings: { ...getDefaultSettings('/home/test'), openLinksInApp: true }
     })
     const opening = vi.spyOn(workspaceBrowserTabOpen, 'openWorkspaceBrowserTabForLink')
-    openHttpLink('https://example.com/link', {
+    openHttpLink(URL_TO_OPEN, {
       worktreeId: WT,
       allowRemoteInApp: true,
       sourceOwner: { kind: 'runtime', runtimeEnvironmentId: ENV },
@@ -192,15 +224,8 @@ describe('runtime link opens through staging and materialization', () => {
 
   it('offers explicit runtime reuse only when a matching pinned page proves the route and session', async () => {
     const state = useAppStore.getState()
-    const profile: BrowserSessionProfile = {
-      id: 'default',
-      scope: 'default',
-      partition: 'persist:remote-default',
-      label: 'Default',
-      source: null
-    }
     useAppStore.setState({
-      browserSessionProfilesByHostId: { [HOST]: [profile] },
+      browserSessionProfilesByHostId: { [HOST]: [REMOTE_DEFAULT_PROFILE] },
       remoteBrowserPageHandlesByPageId: {
         ...state.remoteBrowserPageHandlesByPageId,
         [SOURCE.pageId]: {
@@ -220,18 +245,11 @@ describe('runtime link opens through staging and materialization', () => {
         ...state.browserPagesByWorkspace,
         [SOURCE.workspaceId]: state.browserPagesByWorkspace[SOURCE.workspaceId]!.map((page) => ({
           ...page,
-          url: 'https://example.com/link'
+          url: URL_TO_OPEN
         }))
       }
     })
-    expect(
-      canOfferHttpLinkGroupAction(useAppStore.getState(), {
-        workspaceId: WT,
-        sourceTabId: SOURCE.unifiedTabId,
-        url: 'https://example.com/link',
-        sourceOwner: { kind: 'runtime', runtimeEnvironmentId: ENV }
-      })
-    ).toBe(true)
+    expect(canOfferGroupAction()).toBe(true)
     expect(await open(true)).toMatchObject({
       status: 'opened',
       result: { browserWorkspaceId: SOURCE.workspaceId, browserPageId: SOURCE.pageId, groupId: G1 }
@@ -247,14 +265,7 @@ describe('runtime link opens through staging and materialization', () => {
         SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY
       ])
     })
-    expect(
-      canOfferHttpLinkGroupAction(useAppStore.getState(), {
-        workspaceId: WT,
-        sourceTabId: SOURCE.unifiedTabId,
-        url: 'https://example.com/link',
-        sourceOwner: { kind: 'runtime', runtimeEnvironmentId: ENV }
-      })
-    ).toBe(false)
+    expect(canOfferGroupAction()).toBe(false)
     expect(await open(true)).toEqual({ status: 'unsupported' })
     expect(pendingCreates).toHaveLength(0)
   })
@@ -282,7 +293,7 @@ describe('runtime link opens through staging and materialization', () => {
     const creating = createWebRuntimeSessionBrowserTab({
       worktreeId: WT,
       environmentId: ENV,
-      url: 'https://example.com/link',
+      url: URL_TO_OPEN,
       placementPreference: 'server',
       selectWorktree: false,
       clientTargetGroupId: G2,
@@ -315,4 +326,238 @@ describe('runtime link opens through staging and materialization', () => {
     pendingCreates[0]!.resolve()
     expect(await creating).toMatchObject({ status: 'opened', result: { groupId: G1 } })
   })
+})
+
+let snapshotVersion = 1
+
+describe('runtime link reuse follows the host-confirmed session profile', () => {
+  beforeEach(() => {
+    snapshotVersion = 1
+    useAppStore.setState({
+      browserSessionHostIdOverride: 'local',
+      settings: getDefaultSettings('/home/test'),
+      browserSessionProfilesByHostId: { [HOST]: [REMOTE_DEFAULT_PROFILE] }
+    })
+  })
+
+  const SSH_HOST = 'ssh:ssh-target'
+
+  function moveWorkspaceToSsh(): void {
+    useAppStore.setState((state) => ({
+      activeWorkspaceExecutionHostId: SSH_HOST,
+      repos: state.repos.map((repo) => ({ ...repo, executionHostId: SSH_HOST })),
+      worktreesByRepo: {
+        repo: state.worktreesByRepo.repo!.map((worktree) => ({ ...worktree, hostId: SSH_HOST }))
+      }
+    }))
+  }
+
+  function setDefaultProfiles(
+    browserDefaultProfileIdByHostId: Partial<Record<ExecutionHostId, string>>
+  ): void {
+    const settings = useAppStore.getState().settings!
+    useAppStore.setState({ settings: { ...settings, browserDefaultProfileIdByHostId } })
+  }
+
+  function openFromOther(explicit = false) {
+    return openWorkspaceBrowserTabForLink({
+      workspaceId: WT,
+      url: URL_TO_OPEN,
+      intent: { kind: 'url' },
+      expectedRuntimeEnvironmentId: ENV,
+      placementPreference: 'server',
+      selectWorktree: false,
+      linkContext: {
+        linkIntent: captureLinkOpenIntent(useAppStore.getState(), WT, OTHER.unifiedTabId, {
+          explicitSourceGroup: explicit
+        })
+      }
+    })
+  }
+
+  function publishProfileSnapshot(profileId: string | undefined): void {
+    const tabs: RuntimeMobileSessionBrowserTab[] = [SOURCE, AFTER, OTHER].map((row) => ({
+      type: 'browser',
+      id: `host-${row.unifiedTabId}`,
+      browserPageId: row.pageId,
+      browserWorkspaceId: row.workspaceId,
+      ...(row === OTHER && profileId ? { browserProfileId: profileId } : {}),
+      title: 'Example',
+      url: row === OTHER ? URL_TO_OPEN : 'https://example.com/',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      isActive: false
+    }))
+    const snapshot = makeSnapshot(tabs, {
+      snapshotVersion: ++snapshotVersion,
+      activeTabType: 'browser',
+      activeTabId: null
+    })
+    useAppStore.setState((state) =>
+      applyWebSessionTabsSnapshot(state, snapshot, ENV, NOW + snapshotVersion)
+    )
+  }
+
+  function selectDestination() {
+    const state = useAppStore.getState()
+    return selectBrowserLinkDestination(
+      state,
+      workspaceBrowserLinkDestination(
+        { workspaceId: WT, url: URL_TO_OPEN, intent: { kind: 'url' } },
+        HOST,
+        ENV,
+        HOST
+      ),
+      captureLinkOpenIntent(state, WT, OTHER.unifiedTabId, { explicitSourceGroup: true })
+    )
+  }
+
+  it('keeps the remote default independent of local workspace profiles', async () => {
+    useAppStore.setState({
+      settings: {
+        ...useAppStore.getState().settings!,
+        browserProfileScope: 'worktree',
+        browserDefaultProfileIdByHostId: { local: 'local-only-profile' }
+      }
+    })
+    const creating = openFromOther()
+    const sentProfile = pendingCreates[0]?.params.profileId
+    const stagedProfile = useAppStore
+      .getState()
+      .browserTabsByWorktree[WT]?.find(
+        (workspace) => workspace.activePageId === pendingCreates[0]?.params.page
+      )?.sessionProfileId
+    pendingCreates[0]?.resolve('profile-repro-page')
+    expect(await creating).toMatchObject({ status: 'opened' })
+    expect(sentProfile).toBeUndefined()
+    expect(stagedProfile).toBeNull()
+  })
+
+  it.each(['other-profile', undefined])(
+    'does not reuse a page published with an incompatible or missing profile (%s)',
+    (profileId) => {
+      publishProfileSnapshot(profileId)
+      expect(selectDestination()).toMatchObject({ status: 'ready', match: null })
+    }
+  )
+
+  it.each([
+    { profileId: null, explicit: false },
+    { profileId: 'remote-profile', explicit: false },
+    { profileId: null, explicit: true },
+    { profileId: 'remote-profile', explicit: true }
+  ])(
+    'opens with the host-confirmed profile ($profileId, explicit target: $explicit)',
+    async ({ profileId, explicit }) => {
+      setDefaultProfiles(profileId ? { [HOST]: profileId } : {})
+      publishProfileSnapshot(profileId ?? 'default')
+      const creating = openFromOther(explicit)
+      pendingCreates[0]?.resolve('new-host-page')
+      const outcome = await creating
+      if (explicit) {
+        expect(outcome).toMatchObject({
+          status: 'opened',
+          result: { browserPageId: OTHER.pageId }
+        })
+        return
+      }
+      expect(outcome.status).toBe('opened')
+      if (outcome.status !== 'opened') {
+        throw new Error('Expected opened link')
+      }
+      expect(outcome.result.browserPageId).not.toBe(OTHER.pageId)
+      expect(
+        useAppStore.getState().remoteBrowserPageHandlesByPageId[outcome.result.browserPageId]
+      ).toMatchObject({ remotePageId: 'new-host-page', environmentId: ENV })
+    }
+  )
+
+  it('updates and clears published profile evidence even when page content stays identical', () => {
+    publishProfileSnapshot('default')
+    expect(selectDestination()).toMatchObject({ match: { browserPageId: OTHER.pageId } })
+    const handles = useAppStore.getState().remoteBrowserPageHandlesByPageId
+    publishProfileSnapshot('default')
+    expect(useAppStore.getState().remoteBrowserPageHandlesByPageId).toBe(handles)
+    publishProfileSnapshot('other-profile')
+    expect(selectDestination()).toMatchObject({ match: null })
+    publishProfileSnapshot('default')
+    expect(selectDestination()).toMatchObject({ match: { browserPageId: OTHER.pageId } })
+    publishProfileSnapshot(undefined)
+    expect(selectDestination()).toMatchObject({ match: null })
+  })
+
+  it('uses the paired runtime profile catalog for its SSH-owned workspace', async () => {
+    moveWorkspaceToSsh()
+    setDefaultProfiles({ [HOST]: 'remote-profile', local: 'local-profile' })
+    const creating = openFromOther()
+    const sentProfile = pendingCreates[0]?.params.profileId
+    pendingCreates[0]?.resolve('ssh-profile-page')
+    expect(await creating).toMatchObject({ status: 'opened' })
+    expect(sentProfile).toBe('remote-profile')
+  })
+
+  it.each(['unchanged', 'different-host', 'different-runtime'] as const)(
+    'validates the captured SSH owner after foreground runtime selection (%s)',
+    async (ownerChange) => {
+      moveWorkspaceToSsh()
+      useAppStore.setState((state) => ({
+        unifiedTabsByWorktree: {
+          [WT]: state.unifiedTabsByWorktree[WT]!.map((tab) => ({
+            ...tab,
+            executionHostId: SSH_HOST
+          }))
+        }
+      }))
+      vi.spyOn(useAppStore.getState(), 'refreshGitHubForWorktreeIfStale').mockImplementation(
+        () => undefined
+      )
+      const creating = openWorkspaceBrowserTabForLink({
+        workspaceId: WT,
+        url: URL_TO_OPEN,
+        intent: { kind: 'url' },
+        expectedRuntimeEnvironmentId: ENV,
+        placementPreference: 'server',
+        linkContext: {
+          linkIntent: captureLinkOpenIntent(useAppStore.getState(), WT, SOURCE.unifiedTabId)
+        }
+      })
+      expect(pendingCreates).toHaveLength(1)
+      expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(HOST)
+      if (ownerChange === 'different-host') {
+        useAppStore.setState((state) => ({
+          activeWorkspaceExecutionHostId: 'ssh:other-target',
+          worktreesByRepo: {
+            repo: [
+              ...state.worktreesByRepo.repo!,
+              ...state.worktreesByRepo.repo!.map((worktree) => ({
+                ...worktree,
+                hostId: 'ssh:other-target' as const
+              }))
+            ]
+          }
+        }))
+      } else if (ownerChange === 'different-runtime') {
+        useAppStore.setState((state) => ({
+          activeWorkspaceExecutionHostId: SSH_HOST,
+          worktreesByRepo: {
+            repo: state.worktreesByRepo.repo!.map((worktree) => ({
+              ...worktree,
+              runtimeOwnerEnvironmentId: 'other-environment'
+            }))
+          }
+        }))
+      }
+      const remotePageId = `foreground-ssh-${ownerChange}`
+      pendingCreates[0]!.resolve(remotePageId)
+      const outcome = await creating
+      expect(wrapperForRemotePage(remotePageId)).toBeDefined()
+      expect(outcome).toMatchObject({
+        status: ownerChange === 'unchanged' ? 'opened' : 'refused'
+      })
+      if (outcome.status === 'opened') {
+        expect(outcome.result).toMatchObject({ worktreeId: WT, executionHostId: SSH_HOST })
+      }
+    }
+  )
 })

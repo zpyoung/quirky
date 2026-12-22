@@ -1,92 +1,31 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createWebRuntimeSessionBrowserTab } from './web-runtime-browser-creation'
+import {
+  advertiseCapabilities,
+  calledMethods,
+  closedReply,
+  createBrowser,
+  pageReply,
+  queuedReplies,
+  repliesByMethod,
+  sessionMocks as mocks,
+  snapshotReply,
+  useBrowserCreateEnvironment,
+  type RuntimeCallMock,
+  type RuntimeRequest
+} from './web-runtime-session-module-mocks-fixture'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+} from '../../../shared/protocol-version'
 import { discardStagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
-import { resetWebSessionCloseIntentForTests } from './web-session-close-intent'
 import type * as BrowserMaterializationModule from './web-runtime-browser-materialization'
 import {
   ENVIRONMENT_ID,
   WORKTREE_ID,
-  makeSnapshot,
-  resetBrowserTabCreateEnvironment,
   stagedBrowserTabMocks,
-  stagedBrowserWorkspaces,
-  stubBrowserTabCreateEnvironment
+  stagedBrowserWorkspaces
 } from './web-runtime-session-test-harness'
 import { stubBrowserCreateRuntimeEnvironmentBridge } from './runtime-environment-bridge-fixture'
-
-const mocks = vi.hoisted(() => ({
-  getState: vi.fn(),
-  setState: vi.fn(),
-  subscribe: vi.fn(),
-  setActiveWorktree: vi.fn(),
-  createBrowserTab: vi.fn(),
-  closeEmptyGroup: vi.fn(),
-  moveUnifiedTabToGroup: vi.fn(),
-  setRemoteBrowserPageHandle: vi.fn(),
-  focusBrowserTabInWorktree: vi.fn(),
-  applyWebSessionTabsSnapshot: vi.fn(),
-  decideWebSessionTabsSnapshot: vi.fn(() => ({ apply: true, settlesHostMirror: true })),
-  getWebSessionTabsTrackingGeneration: vi.fn(() => 0),
-  acceptReplayedWebSessionTabsSnapshot: vi.fn(),
-  resolveHostSessionTabIdForWebSessionTab: vi.fn(),
-  trackTerminalPaneSplit: vi.fn(),
-  deliverLaunchPromptToAgentTab: vi.fn(),
-  seedNativeChatLaunchDraftForAgentTab: vi.fn(),
-  hasMaterializedWebRuntimeBrowserPage: vi.fn()
-}))
-
-vi.mock('../store', () => ({
-  useAppStore: {
-    getState: mocks.getState,
-    setState: mocks.setState,
-    subscribe: mocks.subscribe
-  }
-}))
-
-vi.mock('./web-session-tabs-sync/tracking-lifecycle', () => ({
-  acceptReplayedWebSessionTabsSnapshot: mocks.acceptReplayedWebSessionTabsSnapshot,
-  getWebSessionTabsTrackingGeneration: mocks.getWebSessionTabsTrackingGeneration
-}))
-vi.mock('./web-session-tabs-sync/snapshot-api', () => ({
-  applyWebSessionTabsSnapshot: mocks.applyWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/tracking-decisions', () => ({
-  decideWebSessionTabsSnapshot: mocks.decideWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/store-patch', () => ({
-  applyWebSessionTabsStorePatch: (buildPatch: (state: unknown) => unknown) => {
-    mocks.setState(buildPatch)
-    // The production caller invokes the returned settle receipt.
-    return () => {}
-  }
-}))
-vi.mock('./web-session-tabs-sync/tracking-mappings', () => ({
-  resolveHostSessionTabIdForWebSessionTab: mocks.resolveHostSessionTabIdForWebSessionTab
-}))
-
-vi.mock('@/lib/agent-launch-prompt-delivery', () => ({
-  deliverLaunchPromptToAgentTab: mocks.deliverLaunchPromptToAgentTab,
-  seedNativeChatLaunchDraftForAgentTab: mocks.seedNativeChatLaunchDraftForAgentTab
-}))
-
-vi.mock('./web-runtime-browser-materialization', () => ({
-  hasMaterializedWebRuntimeBrowserPage: mocks.hasMaterializedWebRuntimeBrowserPage
-}))
-
-function advertiseKnownPageId(): void {
-  mocks.getState.mockReturnValue({
-    ...mocks.getState(),
-    runtimeStatusByEnvironmentId: new Map([
-      [
-        ENVIRONMENT_ID,
-        {
-          status: { capabilities: ['browser.screencast.v1', 'browser.tab-create-known-id.v1'] },
-          checkedAt: 1
-        }
-      ]
-    ])
-  })
-}
 
 /** The strip's cleanup close, as the store leaves things: workspace, pages and handles all gone. */
 function closeStagedWorkspace(workspaceId: string): void {
@@ -102,82 +41,66 @@ function closeStagedWorkspace(workspaceId: string): void {
   }
 }
 
-/** The host publishing the page under a workspace id of its own, beside this client's rows. */
-function mirrorHostPage(workspaceId: string, remotePageId: string): void {
+/** Browser rows this client did not stage, as a host snapshot writes them. */
+function addHostRows(workspaceId: string, pageId: string, remotePageId: string): void {
   const state = mocks.getState()
   state.browserPagesByWorkspace[workspaceId] = [
-    { id: remotePageId, workspaceId, url: 'https://example.com/' }
+    { id: pageId, workspaceId, url: 'https://example.com/' }
   ]
   state.browserTabsByWorktree[WORKTREE_ID] = [
     ...(state.browserTabsByWorktree[WORKTREE_ID] ?? []),
-    {
-      id: workspaceId,
-      worktreeId: WORKTREE_ID,
-      activePageId: remotePageId,
-      pageIds: [remotePageId]
-    }
+    { id: workspaceId, worktreeId: WORKTREE_ID, activePageId: pageId, pageIds: [pageId] }
   ]
-  state.remoteBrowserPageHandlesByPageId[remotePageId] = {
+  state.remoteBrowserPageHandlesByPageId[pageId] = {
     environmentId: ENVIRONMENT_ID,
     remotePageId
   }
-  state.unifiedTabsByWorktree[WORKTREE_ID] = [
-    ...(state.unifiedTabsByWorktree[WORKTREE_ID] ?? []),
-    { id: `${workspaceId}-tab`, entityId: workspaceId, contentType: 'browser' }
-  ]
 }
 
-function forgetHostPage(workspaceId: string, remotePageId: string): void {
+/** A snapshot taking the staged rows over in place: the flag goes, the workspace row stays. */
+function adoptStagedRows(remotePageId?: string): string {
   const state = mocks.getState()
-  delete state.browserPagesByWorkspace[workspaceId]
-  delete state.remoteBrowserPageHandlesByPageId[remotePageId]
-  state.browserTabsByWorktree[WORKTREE_ID] = (
-    state.browserTabsByWorktree[WORKTREE_ID] ?? []
-  ).filter((workspace: { id: string }) => workspace.id !== workspaceId)
-  state.unifiedTabsByWorktree[WORKTREE_ID] = (
-    state.unifiedTabsByWorktree[WORKTREE_ID] ?? []
-  ).filter((tab: { entityId: string }) => tab.entityId !== workspaceId)
+  const pageId = Object.keys(state.remoteBrowserPageHandlesByPageId)[0]!
+  state.remoteBrowserPageHandlesByPageId[pageId] = {
+    environmentId: ENVIRONMENT_ID,
+    remotePageId: remotePageId ?? pageId
+  }
+  return pageId
 }
 
-function runtimeRequests(runtimeCall: {
-  mock: { calls: unknown[][] }
-}): { method: string; params?: { page?: string } }[] {
-  return runtimeCall.mock.calls.map(
-    ([request]) => request as { method: string; params?: { page?: string } }
+function closedHostPages(runtimeCall: RuntimeCallMock): string[] {
+  return runtimeCall.mock.calls
+    .filter(([request]) => request.method === 'browser.tabClose')
+    .map(([request]) => request.params.page ?? '')
+}
+
+function bridge<Call>(call: Call): Call {
+  stubBrowserCreateRuntimeEnvironmentBridge(call)
+  return call
+}
+
+const neverAnswers = (_request: RuntimeRequest): Promise<unknown> => new Promise(() => {})
+
+/** Runs `onCreate` inside the create RPC, then answers it with a host-minted id. */
+function hostMintsPageId(onCreate: () => void): RuntimeCallMock {
+  return bridge(
+    queuedReplies()
+      .mockImplementationOnce(() => {
+        onCreate()
+        return Promise.resolve(pageReply('host-minted-page'))
+      })
+      .mockResolvedValueOnce(snapshotReply())
   )
 }
 
-function calledMethods(runtimeCall: { mock: { calls: unknown[][] } }): string[] {
-  return runtimeRequests(runtimeCall).map((request) => request.method)
-}
-
-function closedHostPages(runtimeCall: { mock: { calls: unknown[][] } }): string[] {
-  return runtimeRequests(runtimeCall)
-    .filter((request) => request.method === 'browser.tabClose')
-    .map((request) => request.params?.page ?? '')
-}
-
-afterEach(() => resetWebSessionCloseIntentForTests())
-
 describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
-  beforeEach(() => {
-    stubBrowserTabCreateEnvironment(mocks)
-  })
-
-  afterEach(() => {
-    resetBrowserTabCreateEnvironment()
-  })
+  useBrowserCreateEnvironment()
 
   it('shows the tab before the create RPC answers', async () => {
     // Never resolves: everything asserted below has to be true off the click alone.
-    const runtimeCall = vi.fn(() => new Promise(() => {}))
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    const runtimeCall = bridge(vi.fn(neverAnswers))
 
-    void createWebRuntimeSessionBrowserTab({
-      worktreeId: WORKTREE_ID,
-      environmentId: ENVIRONMENT_ID,
-      url: 'https://example.com/'
-    })
+    void createBrowser({ url: 'https://example.com/' })
 
     expect(stagedBrowserWorkspaces(mocks)).toEqual([
       { workspaceId: 'staged-workspace-1', pageId: expect.any(String), staged: true }
@@ -188,14 +111,13 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   })
 
   it('stages under the very page id it asks the host to mint', async () => {
-    advertiseKnownPageId()
-    const runtimeCall = vi.fn((_request: { params: { page?: string } }) => new Promise(() => {}))
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    advertiseCapabilities([
+      BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+      BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+    ])
+    const runtimeCall = bridge(vi.fn(neverAnswers))
 
-    void createWebRuntimeSessionBrowserTab({
-      worktreeId: WORKTREE_ID,
-      environmentId: ENVIRONMENT_ID
-    })
+    void createBrowser()
     await vi.waitFor(() => expect(runtimeCall).toHaveBeenCalledOnce())
 
     // Sharing the id is what lets the snapshot adopt these rows instead of adding a second tab.
@@ -210,22 +132,9 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   })
 
   it('repoints the staged tab when the host mints its own page id', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 'create',
-        ok: true,
-        result: { browserPageId: 'host-minted-page' }
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    bridge(queuedReplies(pageReply('host-minted-page'), snapshotReply()))
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
-      })
-    ).resolves.toBe(true)
+    await expect(createBrowser()).resolves.toBe(true)
 
     const stagedPageId = stagedBrowserWorkspaces(mocks)[0]?.pageId
     expect(mocks.setRemoteBrowserPageHandle).toHaveBeenLastCalledWith(stagedPageId, {
@@ -237,43 +146,11 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   })
 
   it('drops the staged tab when a snapshot already mirrored the host page', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockImplementationOnce(() => {
-        // A subscription snapshot beat the create response and mirrored the host page under
-        // its own ids; keeping the staged tab too would leave two tabs for one page.
-        const state = mocks.getState()
-        state.browserPagesByWorkspace['mirrored-workspace'] = [
-          { id: 'mirrored-page', workspaceId: 'mirrored-workspace', url: 'https://example.com/' }
-        ]
-        state.browserTabsByWorktree[WORKTREE_ID] = [
-          ...(state.browserTabsByWorktree[WORKTREE_ID] ?? []),
-          {
-            id: 'mirrored-workspace',
-            worktreeId: WORKTREE_ID,
-            activePageId: 'mirrored-page',
-            pageIds: ['mirrored-page']
-          }
-        ]
-        state.remoteBrowserPageHandlesByPageId['mirrored-page'] = {
-          environmentId: ENVIRONMENT_ID,
-          remotePageId: 'host-minted-page'
-        }
-        return Promise.resolve({
-          id: 'create',
-          ok: true,
-          result: { browserPageId: 'host-minted-page' }
-        })
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    // A subscription snapshot beat the create response and mirrored the host page under its own
+    // ids; keeping the staged tab too would leave two tabs for one page.
+    hostMintsPageId(() => addHostRows('mirrored-workspace', 'mirrored-page', 'host-minted-page'))
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
-      })
-    ).resolves.toBe(true)
+    await expect(createBrowser()).resolves.toBe(true)
 
     expect(stagedBrowserWorkspaces(mocks)).toEqual([
       { workspaceId: 'mirrored-workspace', pageId: 'mirrored-page', staged: false }
@@ -281,14 +158,11 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   })
 
   it('unwinds a staged tab without offering it to the reopen stack', async () => {
-    stubBrowserCreateRuntimeEnvironmentBridge(vi.fn().mockRejectedValue(new Error('offline')))
+    bridge(vi.fn().mockRejectedValue(new Error('offline')))
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
-      })
-    ).rejects.toThrow('did not confirm whether the browser tab was created')
+    await expect(createBrowser()).rejects.toThrow(
+      'did not confirm whether the browser tab was created'
+    )
 
     expect(stagedBrowserTabMocks.closeBrowserTab).toHaveBeenCalledWith('staged-workspace-1', {
       reason: 'cleanup'
@@ -304,30 +178,9 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   // Why: re-staging a page the snapshot already published would hide it from persistence and
   // suppress its stream, for a tab the user can see and is already using.
   it('leaves a page the snapshot adopted mid-flight alone', async () => {
-    const runtimeCall = vi
-      .fn()
-      .mockImplementationOnce(() => {
-        const state = mocks.getState()
-        const pageId = Object.keys(state.remoteBrowserPageHandlesByPageId)[0]!
-        state.remoteBrowserPageHandlesByPageId[pageId] = {
-          environmentId: ENVIRONMENT_ID,
-          remotePageId: 'host-minted-page'
-        }
-        return Promise.resolve({
-          id: 'create',
-          ok: true,
-          result: { browserPageId: 'host-minted-page' }
-        })
-      })
-      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    hostMintsPageId(() => adoptStagedRows('host-minted-page'))
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
-      })
-    ).resolves.toBe(true)
+    await expect(createBrowser()).resolves.toBe(true)
 
     expect(stagedBrowserWorkspaces(mocks)).toEqual([
       { workspaceId: 'staged-workspace-1', pageId: expect.any(String), staged: false }
@@ -341,28 +194,17 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   // the user just closed, and the host keeps a page nobody can see.
   it('retires the host page when the staged tab is closed before the create answers', async () => {
     mocks.hasMaterializedWebRuntimeBrowserPage.mockReturnValue(false)
-    const runtimeCall = vi.fn((request: { method: string; params: { page?: string } }) => {
-      if (request.method === 'browser.tabCreate') {
-        closeStagedWorkspace('staged-workspace-1')
-        return Promise.resolve({
-          id: 'create',
-          ok: true,
-          result: { browserPageId: 'host-page-1' }
-        })
-      }
-      if (request.method === 'browser.tabClose') {
-        return Promise.resolve({ id: 'close', ok: true, result: { closed: true } })
-      }
-      return Promise.resolve({ id: 'list', ok: true, result: makeSnapshot() })
-    })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
-
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
+    const runtimeCall = bridge(
+      repliesByMethod({
+        'browser.tabCreate': () => {
+          closeStagedWorkspace('staged-workspace-1')
+          return pageReply('host-page-1')
+        },
+        'browser.tabClose': closedReply
       })
-    ).resolves.toBe(false)
+    )
+
+    await expect(createBrowser()).resolves.toBe(false)
 
     // Why: the sequence is the assertion. Left to run on, the create waits out the materialization
     // timeout and refreshes the snapshot first — and that refresh, taken while the host page is
@@ -388,32 +230,36 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
       typeof BrowserMaterializationModule
     >('./web-runtime-browser-materialization')
     mocks.hasMaterializedWebRuntimeBrowserPage.mockImplementation(realPredicate)
+    const state = mocks.getState()
     let cancelled = false
-    const runtimeCall = vi.fn((request: { method: string; params: { page?: string } }) => {
-      if (request.method === 'browser.tabCreate') {
-        return Promise.resolve({ id: 'create', ok: true, result: { browserPageId: 'host-page-1' } })
-      }
-      if (request.method === 'browser.tabClose') {
-        forgetHostPage('host-workspace-9', 'host-page-1')
-        return Promise.resolve({ id: 'close', ok: true, result: { closed: true } })
-      }
-      // The X lands after the pre-wait check has already passed, and the host's own snapshot row
-      // arrives in the same window — exactly the state the materialization wait sits in.
-      if (!cancelled) {
-        cancelled = true
-        closeStagedWorkspace('staged-workspace-1')
-        mirrorHostPage('host-workspace-9', 'host-page-1')
-      }
-      return Promise.resolve({ id: 'list', ok: true, result: makeSnapshot() })
-    })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
-
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
+    const runtimeCall = bridge(
+      repliesByMethod({
+        'browser.tabCreate': () => pageReply('host-page-1'),
+        'browser.tabClose': () => {
+          closeStagedWorkspace('host-workspace-9')
+          state.unifiedTabsByWorktree[WORKTREE_ID] = state.unifiedTabsByWorktree[
+            WORKTREE_ID
+          ].filter((tab: { entityId: string }) => tab.entityId !== 'host-workspace-9')
+          return closedReply()
+        },
+        // The X lands after the pre-wait check has already passed, and the host's own snapshot row
+        // arrives in the same window — exactly the state the materialization wait sits in.
+        'session.tabs.list': () => {
+          if (!cancelled) {
+            cancelled = true
+            closeStagedWorkspace('staged-workspace-1')
+            addHostRows('host-workspace-9', 'host-page-1', 'host-page-1')
+            state.unifiedTabsByWorktree[WORKTREE_ID] = [
+              ...state.unifiedTabsByWorktree[WORKTREE_ID],
+              { id: 'host-workspace-9-tab', entityId: 'host-workspace-9', contentType: 'browser' }
+            ]
+          }
+          return snapshotReply()
+        }
       })
-    ).resolves.toBe(false)
+    )
+
+    await expect(createBrowser()).resolves.toBe(false)
 
     expect(calledMethods(runtimeCall)).toEqual([
       'browser.tabCreate',
@@ -429,22 +275,7 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   // have adopted by the time a later failure unwinds. Those rows are the host's now, and the
   // unwind must not take a tab the user is looking at down with it.
   it('leaves rows a snapshot already adopted alone when the unwind runs', () => {
-    const state = mocks.getState()
-    state.browserPagesByWorkspace['adopted-workspace'] = [
-      { id: 'adopted-page', workspaceId: 'adopted-workspace', url: 'https://example.com/' }
-    ]
-    state.browserTabsByWorktree[WORKTREE_ID] = [
-      {
-        id: 'adopted-workspace',
-        worktreeId: WORKTREE_ID,
-        activePageId: 'adopted-page',
-        pageIds: ['adopted-page']
-      }
-    ]
-    state.remoteBrowserPageHandlesByPageId['adopted-page'] = {
-      environmentId: ENVIRONMENT_ID,
-      remotePageId: 'adopted-page'
-    }
+    addHostRows('adopted-workspace', 'adopted-page', 'adopted-page')
 
     discardStagedWebRuntimeBrowserTab({
       workspaceId: 'adopted-workspace',
@@ -461,28 +292,12 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   // Why: adoption and cancellation both clear the staged flag, so the flag cannot tell them apart.
   // Reading adoption as a cancel would close the tab the user is already looking at.
   it('does not read a snapshot adopting the staged rows mid-create as a cancel', async () => {
-    const runtimeCall = vi.fn((request: { method: string }) => {
-      if (request.method === 'browser.tabCreate') {
-        // The host's snapshot lands first and takes the staged rows over in place: the flag goes,
-        // the workspace row stays.
-        const state = mocks.getState()
-        const pageId = Object.keys(state.remoteBrowserPageHandlesByPageId)[0]!
-        state.remoteBrowserPageHandlesByPageId[pageId] = {
-          environmentId: ENVIRONMENT_ID,
-          remotePageId: pageId
-        }
-        return Promise.resolve({ id: 'create', ok: true, result: { browserPageId: pageId } })
-      }
-      return Promise.resolve({ id: 'list', ok: true, result: makeSnapshot() })
-    })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    // The host's snapshot lands first and takes the staged rows over in place.
+    const runtimeCall = bridge(
+      repliesByMethod({ 'browser.tabCreate': () => pageReply(adoptStagedRows()) })
+    )
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
-      })
-    ).resolves.toBe(true)
+    await expect(createBrowser()).resolves.toBe(true)
 
     expect(closedHostPages(runtimeCall)).toEqual([])
     expect(stagedBrowserWorkspaces(mocks)).toEqual([
@@ -494,25 +309,13 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   // that is the path where a mixed-up mapping would silently rekey one click's tab onto another's.
   it('keeps three rapid creates distinct when the host mints every page id', async () => {
     let hostPageCounter = 0
-    const runtimeCall = vi.fn((request: { method: string }) => {
-      if (request.method !== 'browser.tabCreate') {
-        return Promise.resolve({ id: 'list', ok: true, result: makeSnapshot() })
-      }
-      hostPageCounter += 1
-      return Promise.resolve({
-        id: 'create',
-        ok: true,
-        result: { browserPageId: `host-page-${hostPageCounter}` }
-      })
-    })
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
-
-    const creates = [1, 2, 3].map(() =>
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
+    bridge(
+      repliesByMethod({
+        'browser.tabCreate': () => pageReply(`host-page-${(hostPageCounter += 1)}`)
       })
     )
+
+    const creates = [1, 2, 3].map(() => createBrowser())
     await expect(Promise.all(creates)).resolves.toEqual([true, true, true])
 
     const workspaces = stagedBrowserWorkspaces(mocks)
@@ -530,24 +333,13 @@ describe('createWebRuntimeSessionBrowserTab optimistic staging', () => {
   })
 
   it('keeps three rapid creates as three distinct staged tabs', async () => {
-    advertiseKnownPageId()
-    const runtimeCall = vi.fn((request: { method: string; params: { page?: string } }) =>
-      request.method === 'browser.tabCreate'
-        ? Promise.resolve({
-            id: 'create',
-            ok: true,
-            result: { browserPageId: request.params.page }
-          })
-        : Promise.resolve({ id: 'list', ok: true, result: makeSnapshot() })
-    )
-    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+    advertiseCapabilities([
+      BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+      BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+    ])
+    bridge(repliesByMethod({ 'browser.tabCreate': (request) => pageReply(request.params.page) }))
 
-    const creates = [1, 2, 3].map(() =>
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID
-      })
-    )
+    const creates = [1, 2, 3].map(() => createBrowser())
     await expect(Promise.all(creates)).resolves.toEqual([true, true, true])
 
     const workspaces = stagedBrowserWorkspaces(mocks)
