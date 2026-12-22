@@ -5,6 +5,7 @@
  * move stopped halfway. A missing journal must never look like "no move"; an unreadable one throws.
  */
 import { z } from 'zod'
+import { listEnvironments } from '../../shared/runtime-environment-store'
 import {
   createMigrationJournalDirectory,
   orderMigrationJournalChain
@@ -64,10 +65,15 @@ export function listQuirkydMigrationCutoverChainForTarget(
   userDataPath: string,
   sshTargetId: string
 ): QuirkydMigrationSourceCutover[] {
+  return chainForTarget(listQuirkydMigrationSourceCutovers(userDataPath), sshTargetId)
+}
+
+function chainForTarget(
+  cutovers: readonly QuirkydMigrationSourceCutover[],
+  sshTargetId: string
+): QuirkydMigrationSourceCutover[] {
   return orderMigrationJournalChain(
-    listQuirkydMigrationSourceCutovers(userDataPath).filter(
-      (cutover) => cutover.sshTargetId === sshTargetId
-    ),
+    cutovers.filter((cutover) => cutover.sshTargetId === sshTargetId),
     unreadable,
     `SSH target ${sshTargetId}`
   )
@@ -81,12 +87,21 @@ export function isCommittedQuirkydMigration(cutover: QuirkydMigrationSourceCutov
 /**
  * The host's first move began and never committed, so this desktop still holds the only proven
  * copy of its projects. A later move that stopped short leaves the earlier commit in charge.
+ * A move into a server this desktop no longer has can never be finished, so it doesn't count.
  */
 export function findUnfinishedQuirkydMigration(
   userDataPath: string,
   sshTargetId: string
 ): QuirkydMigrationSourceCutover | null {
-  const chain = listQuirkydMigrationCutoverChainForTarget(userDataPath, sshTargetId)
+  const saved = new Set(listEnvironments(userDataPath).map((environment) => environment.id))
+  // Why before ordering: a crash-orphaned journal beside a real one would otherwise fork the chain.
+  const chain = chainForTarget(
+    listQuirkydMigrationSourceCutovers(userDataPath).filter(
+      (cutover) =>
+        isCommittedQuirkydMigration(cutover) || saved.has(cutover.destinationEnvironmentId)
+    ),
+    sshTargetId
+  )
   return chain.some(isCommittedQuirkydMigration) ? null : (chain.at(-1) ?? null)
 }
 
