@@ -91,113 +91,83 @@ describe('isSessionInActiveWorktree', () => {
   })
 })
 
+const allScope = {
+  query: '',
+  scope: 'all' as const,
+  scopeFilterPaths: [] as string[],
+  activeWorktreePath: null,
+  now: NOW
+}
+
+const at = (id: string, cwd: string) => session({ id, cwd })
+
 describe('buildMobileAgentHistorySections', () => {
+  const visibleIds = (
+    sessions: AiVaultSession[],
+    options: Partial<Parameters<typeof buildMobileAgentHistorySections>[1]>
+  ) =>
+    buildMobileAgentHistorySections(sessions, { ...allScope, ...options })
+      .flatMap((section) => section.data)
+      .map((card) => card.id)
+      .sort()
+
   it('hides empty sessions by default and groups remaining by folder', () => {
-    const sections = buildMobileAgentHistorySections(
-      [
-        session(),
-        // Truly empty: no turns, no preview turns, no recoverable signals —
-        // preview turns alone now count as resumable content and stay visible.
-        session({ id: 'claude:empty', messageCount: 0, previewMessages: [] })
-      ],
-      {
-        query: '',
-        scope: 'all',
-        scopeFilterPaths: [],
-        activeWorktreePath: '/Users/ada/repo/app',
-        now: NOW
-      }
-    )
-    const allCards = sections.flatMap((s) => s.data)
-    expect(allCards.map((card) => card.id)).toEqual(['claude:1'])
+    // Preview turns alone count as resumable content, so "empty" means neither.
+    const empty = session({ id: 'claude:empty', messageCount: 0, previewMessages: [] })
+    expect(visibleIds([session(), empty], { activeWorktreePath: '/Users/ada/repo/app' })).toEqual([
+      'claude:1'
+    ])
   })
 
   it('applies the search query across sections', () => {
-    const sections = buildMobileAgentHistorySections(
-      [session(), session({ id: 'claude:2', title: 'Repair terminal tabs' })],
-      { query: 'repair', scope: 'all', scopeFilterPaths: [], activeWorktreePath: null, now: NOW }
-    )
-    expect(sections.flatMap((s) => s.data).map((card) => card.id)).toEqual(['claude:2'])
+    const match = session({ id: 'claude:2', title: 'Repair terminal tabs' })
+    expect(visibleIds([session(), match], { query: 'repair' })).toEqual(['claude:2'])
   })
 
-  // Why: the host union widens, so the screen must narrow scoped tabs by cwd
-  // path-prefix on the client — otherwise Workspace/Project show the same set as All.
-  it('narrows Workspace scope to sessions whose cwd is inside the active worktree path', () => {
-    const sessions = [
-      session({ id: 'claude:in', cwd: '/Users/ada/repo/app/src' }),
-      session({ id: 'claude:out', cwd: '/Users/ada/other-repo' })
-    ]
-    const sections = buildMobileAgentHistorySections(sessions, {
-      query: '',
-      scope: 'workspace',
+  // The host union widens, so the client narrows scoped tabs by cwd path-prefix.
+  it.each([
+    {
+      title: 'narrows Workspace scope to sessions whose cwd is inside the active worktree path',
+      sessions: [
+        at('claude:in', '/Users/ada/repo/app/src'),
+        at('claude:out', '/Users/ada/other-repo')
+      ],
+      scope: 'workspace' as const,
       scopeFilterPaths: ['/Users/ada/repo/app'],
       activeWorktreePath: '/Users/ada/repo/app',
-      now: NOW
-    })
-    expect(sections.flatMap((s) => s.data).map((card) => card.id)).toEqual(['claude:in'])
-  })
-
-  it('narrows Project scope to the active worktree plus same-repo sibling paths', () => {
-    const sessions = [
-      session({ id: 'claude:active', cwd: '/Users/ada/repo/app' }),
-      session({ id: 'claude:sibling', cwd: '/Users/ada/repo/app-feature/lib' }),
-      session({ id: 'claude:foreign', cwd: '/Users/ada/unrelated' })
-    ]
-    const sections = buildMobileAgentHistorySections(sessions, {
-      query: '',
-      scope: 'project',
+      expected: ['claude:in']
+    },
+    {
+      title: 'narrows Project scope to the active worktree plus same-repo sibling paths',
+      sessions: [
+        at('claude:active', '/Users/ada/repo/app'),
+        at('claude:sibling', '/Users/ada/repo/app-feature/lib'),
+        at('claude:foreign', '/Users/ada/unrelated')
+      ],
+      scope: 'project' as const,
       scopeFilterPaths: ['/Users/ada/repo/app', '/Users/ada/repo/app-feature'],
       activeWorktreePath: '/Users/ada/repo/app',
-      now: NOW
-    })
-    expect(
-      sections
-        .flatMap((s) => s.data)
-        .map((card) => card.id)
-        .sort()
-    ).toEqual(['claude:active', 'claude:sibling'])
-  })
-
-  // Why: before worktree.ps resolves, scopeFilterPaths is empty on a scoped tab;
-  // the builder must fall back to unnarrowed rather than filter to an empty list.
-  it('falls back to unnarrowed when a scoped tab has no scopeFilterPaths yet', () => {
-    const sessions = [
-      session({ id: 'claude:a', cwd: '/Users/ada/repo/app' }),
-      session({ id: 'claude:b', cwd: '/Users/ada/elsewhere' })
-    ]
-    const sections = buildMobileAgentHistorySections(sessions, {
-      query: '',
-      scope: 'workspace',
+      expected: ['claude:active', 'claude:sibling']
+    },
+    {
+      // Before worktree.ps resolves there are no paths; filtering then would empty the list.
+      title: 'falls back to unnarrowed when a scoped tab has no scopeFilterPaths yet',
+      sessions: [at('claude:a', '/Users/ada/repo/app'), at('claude:b', '/Users/ada/elsewhere')],
+      scope: 'workspace' as const,
       scopeFilterPaths: [],
       activeWorktreePath: null,
-      now: NOW
-    })
-    expect(
-      sections
-        .flatMap((s) => s.data)
-        .map((card) => card.id)
-        .sort()
-    ).toEqual(['claude:a', 'claude:b'])
-  })
-
-  it('shows all sessions under All scope regardless of path', () => {
-    const sessions = [
-      session({ id: 'claude:a', cwd: '/Users/ada/repo/app' }),
-      session({ id: 'claude:b', cwd: '/Users/ada/elsewhere' })
-    ]
-    const sections = buildMobileAgentHistorySections(sessions, {
-      query: '',
-      scope: 'all',
+      expected: ['claude:a', 'claude:b']
+    },
+    {
+      title: 'shows all sessions under All scope regardless of path',
+      sessions: [at('claude:a', '/Users/ada/repo/app'), at('claude:b', '/Users/ada/elsewhere')],
+      scope: 'all' as const,
       scopeFilterPaths: [],
       activeWorktreePath: '/Users/ada/repo/app',
-      now: NOW
-    })
-    expect(
-      sections
-        .flatMap((s) => s.data)
-        .map((card) => card.id)
-        .sort()
-    ).toEqual(['claude:a', 'claude:b'])
+      expected: ['claude:a', 'claude:b']
+    }
+  ])('$title', ({ sessions, expected, title: _title, ...options }) => {
+    expect(visibleIds(sessions, options)).toEqual(expected)
   })
 })
 

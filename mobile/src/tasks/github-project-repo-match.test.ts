@@ -11,6 +11,12 @@ const repos = [
   { id: 'repo-2', path: '/Users/me/other', displayName: 'other' }
 ]
 
+const cloned = (owner: string, repo: string, path: string, host?: string) => ({
+  path,
+  repository: { owner, repo, ...(host ? { host } : {}) }
+})
+const QUIRKY_CLONE = cloned('stablyai', 'quirky', '/Users/me/quirky')
+
 describe('GitHub project repo matching', () => {
   it('normalizes owner/repo slugs case-insensitively', () => {
     expect(normalizeGitHubRepositorySlug(' StablyAI/Quirky ')).toBe('stablyai/quirky')
@@ -20,59 +26,45 @@ describe('GitHub project repo matching', () => {
 
   it('matches project rows by resolved repo slug before path/display heuristics', () => {
     expect(
-      findRepoForGitHubProjectRepository('stablyai/quirky', repos, {
-        'repo-1': {
-          path: '/Users/me/quirky',
-          repository: { owner: 'stablyai', repo: 'quirky' }
-        }
-      })
+      findRepoForGitHubProjectRepository('stablyai/quirky', repos, { 'repo-1': QUIRKY_CLONE })
     ).toBe(repos[0])
   })
 
   it('does not pick a repo when resolved slugs are ambiguous', () => {
-    expect(
-      findRepoForGitHubProjectRepository('stablyai/quirky', repos, {
-        'repo-1': {
-          path: '/Users/me/quirky',
-          repository: { owner: 'stablyai', repo: 'quirky' }
-        },
-        'repo-2': {
-          path: '/Users/me/other',
-          repository: { owner: 'stablyai', repo: 'quirky' }
-        }
-      })
-    ).toBeNull()
+    const slugs = {
+      'repo-1': QUIRKY_CLONE,
+      'repo-2': cloned('stablyai', 'quirky', '/Users/me/other')
+    }
+    expect(findRepoForGitHubProjectRepository('stablyai/quirky', repos, slugs)).toBeNull()
   })
 
-  it('falls back to exact display/path slug matching when slug resolution is unavailable', () => {
-    expect(
-      findRepoForGitHubProjectRepository('stablyai/quirky', [
-        { id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' }
-      ])
-    ).toEqual({ id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' })
-  })
+  const PATH_REPO = { id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' }
 
-  it('normalizes Windows paths before path slug fallback matching', () => {
-    expect(
-      findRepoForGitHubProjectRepository('stablyai/quirky', [
-        { id: 'repo-1', path: 'C:\\Users\\me\\stablyai\\quirky', displayName: 'quirky' }
-      ])
-    ).toEqual({ id: 'repo-1', path: 'C:\\Users\\me\\stablyai\\quirky', displayName: 'quirky' })
+  // A failed lookup is not a resolved "no repository", or its rows would be filtered out forever.
+  it.each([
+    [
+      'falls back to exact display/path slug matching when slug resolution is unavailable',
+      PATH_REPO.path,
+      undefined
+    ],
+    [
+      'normalizes Windows paths before path slug fallback matching',
+      'C:\\Users\\me\\stablyai\\quirky',
+      undefined
+    ],
+    [
+      'leaves a failed slug lookup matchable by the path fallback',
+      PATH_REPO.path,
+      { 'repo-1': { path: PATH_REPO.path, repository: null, failed: true } }
+    ]
+  ])('%s', (_name, path, slugs) => {
+    const repo = { ...PATH_REPO, path }
+    expect(findRepoForGitHubProjectRepository('stablyai/quirky', [repo], slugs)).toEqual(repo)
   })
 
   it('does not path-match a repo whose resolved slug points somewhere else', () => {
-    expect(
-      findRepoForGitHubProjectRepository(
-        'stablyai/quirky',
-        [{ id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' }],
-        {
-          'repo-1': {
-            path: '/Users/me/stablyai/quirky',
-            repository: { owner: 'fork', repo: 'quirky' }
-          }
-        }
-      )
-    ).toBeNull()
+    const slugs = { 'repo-1': cloned('fork', 'quirky', PATH_REPO.path) }
+    expect(findRepoForGitHubProjectRepository('stablyai/quirky', [PATH_REPO], slugs)).toBeNull()
   })
 
   it('keeps draft and restricted items while filtering repository-backed rows', () => {
@@ -85,124 +77,59 @@ describe('GitHub project repo matching', () => {
     ]
 
     expect(
-      filterGitHubProjectRowsForRepos(rows, repos, {
-        'repo-1': {
-          path: '/Users/me/quirky',
-          repository: { owner: 'stablyai', repo: 'quirky' }
-        }
-      }).map((row) => row.id)
+      filterGitHubProjectRowsForRepos(rows, repos, { 'repo-1': QUIRKY_CLONE }).map((row) => row.id)
     ).toEqual(['row-1', 'row-3', 'row-5'])
   })
 
   it('matches same-named repositories only on the active Project host', () => {
+    const slugs = {
+      'repo-1': cloned('stablyai', 'quirky', '/Users/me/quirky', 'github.com'),
+      'repo-2': cloned('stablyai', 'quirky', '/Users/me/other', 'github.acme-corp.com')
+    }
     expect(
-      findRepoForGitHubProjectRepository(
-        'stablyai/quirky',
-        repos,
-        {
-          'repo-1': {
-            path: '/Users/me/quirky',
-            repository: { owner: 'stablyai', repo: 'quirky', host: 'github.com' }
-          },
-          'repo-2': {
-            path: '/Users/me/other',
-            repository: {
-              owner: 'stablyai',
-              repo: 'quirky',
-              host: 'github.acme-corp.com'
-            }
-          }
-        },
-        'github.acme-corp.com'
-      )
+      findRepoForGitHubProjectRepository('stablyai/quirky', repos, slugs, 'github.acme-corp.com')
     ).toBe(repos[1])
   })
 
-  it('matches an upstream project row against a fork clone', () => {
-    const fork = {
-      id: 'repo-1',
-      path: '/Users/me/r2r-mirror',
-      displayName: 'r2r-mirror',
-      upstream: { owner: 'SciPhi-AI', repo: 'R2R' }
-    }
+  const fork = (id: string, name: string) => ({
+    id,
+    path: `/Users/me/${name}`,
+    displayName: name,
+    upstream: { owner: 'SciPhi-AI', repo: 'R2R' }
+  })
+  const MIRROR = fork('repo-1', 'r2r-mirror')
+  const MIRROR_CLONE = cloned('me', 'r2r-mirror', MIRROR.path)
 
-    expect(
-      findRepoForGitHubProjectRepository('SciPhi-AI/R2R', [fork], {
-        'repo-1': {
-          path: '/Users/me/r2r-mirror',
-          repository: { owner: 'me', repo: 'r2r-mirror' }
-        }
-      })
-    ).toBe(fork)
+  it('matches an upstream project row against a fork clone', () => {
+    const slugs = { 'repo-1': MIRROR_CLONE }
+    expect(findRepoForGitHubProjectRepository('SciPhi-AI/R2R', [MIRROR], slugs)).toBe(MIRROR)
   })
 
   it('prefers the clone that owns the slug over a fork of it', () => {
     const upstreamClone = { id: 'repo-1', path: '/Users/me/r2r', displayName: 'r2r' }
-    const fork = {
-      id: 'repo-2',
-      path: '/Users/me/r2r-mirror',
-      displayName: 'r2r-mirror',
-      upstream: { owner: 'SciPhi-AI', repo: 'R2R' }
+    const slugs = {
+      'repo-1': cloned('SciPhi-AI', 'R2R', '/Users/me/r2r'),
+      'repo-2': MIRROR_CLONE
     }
-
-    expect(
-      findRepoForGitHubProjectRepository('SciPhi-AI/R2R', [upstreamClone, fork], {
-        'repo-1': {
-          path: '/Users/me/r2r',
-          repository: { owner: 'SciPhi-AI', repo: 'R2R' }
-        },
-        'repo-2': {
-          path: '/Users/me/r2r-mirror',
-          repository: { owner: 'me', repo: 'r2r-mirror' }
-        }
-      })
-    ).toBe(upstreamClone)
+    const candidates = [upstreamClone, fork('repo-2', 'r2r-mirror')]
+    expect(findRepoForGitHubProjectRepository('SciPhi-AI/R2R', candidates, slugs)).toBe(
+      upstreamClone
+    )
   })
 
   it('does not pick a repo when two forks share the same upstream', () => {
-    const forks = [
-      {
-        id: 'repo-1',
-        path: '/Users/me/a',
-        displayName: 'a',
-        upstream: { owner: 'SciPhi-AI', repo: 'R2R' }
-      },
-      {
-        id: 'repo-2',
-        path: '/Users/me/b',
-        displayName: 'b',
-        upstream: { owner: 'SciPhi-AI', repo: 'R2R' }
-      }
-    ]
-
-    expect(
-      findRepoForGitHubProjectRepository('SciPhi-AI/R2R', forks, {
-        'repo-1': { path: '/Users/me/a', repository: { owner: 'me', repo: 'a' } },
-        'repo-2': { path: '/Users/me/b', repository: { owner: 'me', repo: 'b' } }
-      })
-    ).toBeNull()
+    const forks = [fork('repo-1', 'a'), fork('repo-2', 'b')]
+    const slugs = {
+      'repo-1': cloned('me', 'a', '/Users/me/a'),
+      'repo-2': cloned('me', 'b', '/Users/me/b')
+    }
+    expect(findRepoForGitHubProjectRepository('SciPhi-AI/R2R', forks, slugs)).toBeNull()
   })
 
   it('does not bind a github.com fork parent to a same-named Enterprise row', () => {
-    const fork = {
-      id: 'repo-1',
-      path: '/Users/me/r2r-mirror',
-      displayName: 'r2r-mirror',
-      upstream: { owner: 'SciPhi-AI', repo: 'R2R' }
-    }
-
+    const slugs = { 'repo-1': cloned('me', 'r2r-mirror', MIRROR.path, 'github.com') }
     expect(
-      findRepoForGitHubProjectRepository(
-        'SciPhi-AI/R2R',
-        [fork],
-        {
-          'repo-1': {
-            path: '/Users/me/r2r-mirror',
-            repository: { owner: 'me', repo: 'r2r-mirror', host: 'github.com' }
-          }
-        },
-        'github.acme-corp.com'
-      )
+      findRepoForGitHubProjectRepository('SciPhi-AI/R2R', [MIRROR], slugs, 'github.acme-corp.com')
     ).toBeNull()
   })
 
@@ -250,25 +177,8 @@ describe('GitHub project repo matching', () => {
 
   it('does not use hostless path heuristics for Enterprise Project rows', () => {
     expect(
-      findRepoForGitHubProjectRepository(
-        'stablyai/quirky',
-        [{ id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' }],
-        {},
-        'github.acme-corp.com'
-      )
+      findRepoForGitHubProjectRepository('stablyai/quirky', [PATH_REPO], {}, 'github.acme-corp.com')
     ).toBeNull()
-  })
-
-  // Regression: a transient github.repoSlug error used to be cached as a
-  // resolved "no repository", which filtered that repo's rows out forever.
-  it('leaves a failed slug lookup matchable by the path fallback', () => {
-    expect(
-      findRepoForGitHubProjectRepository(
-        'stablyai/quirky',
-        [{ id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' }],
-        { 'repo-1': { path: '/Users/me/stablyai/quirky', repository: null, failed: true } }
-      )
-    ).toEqual({ id: 'repo-1', path: '/Users/me/stablyai/quirky', displayName: 'quirky' })
   })
 })
 

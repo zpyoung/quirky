@@ -1,18 +1,13 @@
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type {
   ForceReconnect,
   RpcClientContextValue
 } from '../transport/rpc-client-context-contract'
 
-/**
- * The panel's Retry while the host is unreachable, mounted under the page's own provider.
- *
- * `client-context` and `route-handoff` resolve to their `.web` siblings, as the page bundle does.
- * `useForceReconnect` forwards to the provider this suite mounts rather than re-exporting the real
- * hook: the sibling imports the hooks back, and an awaited mock of it deadlocks.
- */
+// The panel inside the shell's page: `client-context` and `route-handoff` resolve to their `.web`
+// siblings, as the page bundle does.
 
 const doubles = vi.hoisted(
   (): {
@@ -26,22 +21,26 @@ const doubles = vi.hoisted(
   })
 )
 
-vi.mock('expo-router', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: () => false }),
-  usePathname: () => '/'
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  dismissTo: vi.fn(),
+  back: vi.fn(),
+  canGoBack: vi.fn(() => false)
 }))
+
+vi.mock('expo-router', () => ({ useRouter: () => router, usePathname: () => '/' }))
 vi.mock('react-native', async () =>
   (await import('../test-support/native-module-stubs')).reactNativeStub({
     Platform: { OS: 'web', select: (choices: Record<string, unknown>) => choices.web }
   })
 )
-vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }))
-vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Play: 'Icon', RefreshCw: 'Icon' }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: () => null }))
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText: vi.fn() }) }))
 vi.mock('../navigation/route-handoff', async () => await import('../navigation/route-handoff.web'))
 vi.mock('../transport/client-context', async () => await import('../transport/client-context.web'))
+// Forwards to the provider this suite mounts: an awaited mock of the real sibling deadlocks.
 vi.mock('../transport/host-client-hooks', () => ({
   useDisconnectHostClient: () => () => {},
   useForceReconnect: () =>
@@ -52,23 +51,28 @@ vi.mock('../transport/host-client-hooks', () => ({
   useRefreshHostClient: () => () => {}
 }))
 
+import {
+  BRIDGE_NAVIGATE_BACK_NOTIFY,
+  BRIDGE_PROTOCOL_VERSION
+} from '../mobile-web-shell/bridge/bridge-envelope'
 import { createFakeBridgePortPair } from '../mobile-web-shell/bridge/bridge-port-pair-test-harness'
 import { createFakeRpcClient } from '../mobile-web-shell/bridge-host-test-fakes'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { RpcClientProvider, useRpcClientContext } from '../transport/client-context.web'
 import { MobileAgentSessionHistoryPanel } from './MobileAgentSessionHistoryPanel'
 
 doubles.read = useRpcClientContext
 
-let tree: ReactTestRenderer | null = null
+type Pair = ReturnType<typeof createFakeBridgePortPair>
 
-afterEach(() => {
-  act(() => tree?.unmount())
-  tree = null
+beforeEach(() => {
   doubles.nativeRedial = undefined
   doubles.connection = { client: null, state: 'reconnecting' }
+  router.back.mockClear()
+  router.canGoBack.mockReturnValue(false)
 })
 
-function panel(pair: ReturnType<typeof createFakeBridgePortPair>) {
+function panel(pair: Pair) {
   return (
     <RpcClientProvider client={pair.client}>
       <MobileAgentSessionHistoryPanel hostId="host-a" worktreeId="wt-1" name="my worktree" />
@@ -76,18 +80,53 @@ function panel(pair: ReturnType<typeof createFakeBridgePortPair>) {
   )
 }
 
-async function mountPanel(
-  pair: ReturnType<typeof createFakeBridgePortPair> = createFakeBridgePortPair()
-): Promise<ReactTestRenderer> {
+async function mountPanel(pair: Pair = createFakeBridgePortPair()): Promise<ReactTestRenderer> {
   await pair.flush()
-  await act(async () => {
-    tree = create(panel(pair))
-  })
-  if (tree === null) {
-    throw new Error('the panel did not mount')
-  }
-  return tree
+  return mountTreeAsync(panel(pair))
 }
+
+function pressBack(tree: ReactTestRenderer): void {
+  const back = tree.root
+    .findAll((node) => node.props.accessibilityLabel === 'Back')
+    .filter((node) => typeof node.props.onPress === 'function')
+  expect(back).toHaveLength(1)
+  act(() => {
+    back[0]?.props.onPress()
+  })
+}
+
+function notifications(pair: Pair): { type?: string; name?: string }[] {
+  return pair.toShell.map((json) => JSON.parse(json)).filter((frame) => frame.type === 'notify')
+}
+
+describe("the agent-history panel's Back button inside the shell's page", () => {
+  // The page has a single history entry, so expo-router's own `back()` would go nowhere.
+  it('hands the pop to the shell, because this document has nowhere to go back to', async () => {
+    const pair = createFakeBridgePortPair()
+    const tree = await mountPanel(pair)
+    expect(pair.client.getShellSession()).not.toBeNull()
+    expect(notifications(pair)).toEqual([])
+    pressBack(tree)
+    await pair.flush()
+
+    expect(notifications(pair)).toEqual([
+      { v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_NAVIGATE_BACK_NOTIFY }
+    ])
+    expect(router.back).not.toHaveBeenCalled()
+  })
+
+  it('pops this document when the page itself grew a stack', async () => {
+    router.canGoBack.mockReturnValue(true)
+    const pair = createFakeBridgePortPair()
+    pressBack(await mountPanel(pair))
+    await pair.flush()
+
+    expect(notifications(pair).map((frame) => frame.name)).not.toContain(
+      BRIDGE_NAVIGATE_BACK_NOTIFY
+    )
+    expect(router.back).toHaveBeenCalled()
+  })
+})
 
 function retryControls(rendered: ReactTestRenderer): ReactTestInstance[] {
   return rendered.root
@@ -118,9 +157,8 @@ describe("the agent-history panel's Retry while the host is unreachable", () => 
     expect(redial.mock.calls).toEqual([['host-a']])
   })
 
+  // Nothing on the page re-dials, so the load has to re-run when the shell's own reconnect lands.
   it('loads again when the shell reconnects, which is what the missing Retry relies on', async () => {
-    // The premise of hiding it: nothing on the page re-dials, so the load has to re-run on the
-    // client and state the shell's own reconnect delivers.
     const pair = createFakeBridgePortPair()
     const rendered = await mountPanel(pair)
     expect(retryControls(rendered)).toHaveLength(0)

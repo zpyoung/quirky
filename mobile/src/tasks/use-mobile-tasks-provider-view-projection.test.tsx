@@ -1,6 +1,5 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type {
   LinearGroupBy,
   LinearIssue,
@@ -156,47 +155,19 @@ function createModel(input: ProbeInput): PickerProjectionModel {
   } as unknown as PickerProjectionModel
 }
 
-type Projection = ReturnType<typeof useMobileTasksProviderViewProjection>
-
-// Why: a stack, not a nullable handle — the react-test-renderer types degrade to `any`
-// when mobile dependencies are absent, and a union with them trips the type-aware gate.
-const mounted: ReactTestRenderer[] = []
-let latest: Projection | null = null
-let renderCount = 0
-
-function Probe(props: { input: ProbeInput }): null {
-  renderCount += 1
-  latest = useMobileTasksProviderViewProjection(createModel(props.input))
-  return null
-}
-
-function mount(overrides: Partial<ProbeInput> = {}): Projection {
-  const input = { ...DEFAULT_INPUT, ...overrides }
-  act(() => {
-    mounted.push(create(createElement(Probe, { input })))
-  })
-  return current()
-}
-
-function rerender(overrides: Partial<ProbeInput> = {}): Projection {
-  const input = { ...DEFAULT_INPUT, ...overrides }
-  const renderer = mounted[mounted.length - 1]!
-  act(() => renderer.update(createElement(Probe, { input })))
-  return current()
-}
-
-function unmountAll(): void {
-  while (mounted.length > 0) {
-    const renderer = mounted.pop()!
-    act(() => renderer.unmount())
+function mount(overrides: Partial<ProbeInput> = {}) {
+  const hook = mountHook(
+    (input: ProbeInput) => useMobileTasksProviderViewProjection(createModel(input)),
+    { ...DEFAULT_INPUT, ...overrides }
+  )
+  return {
+    hook,
+    projection: hook.current,
+    rerender(next: Partial<ProbeInput>) {
+      hook.rerender({ ...DEFAULT_INPUT, ...next })
+      return hook.current
+    }
   }
-}
-
-function current(): Projection {
-  if (!latest) {
-    throw new Error('probe never rendered')
-  }
-  return latest
 }
 
 /** The pre-change board memo, kept verbatim as the parity and count oracle. */
@@ -263,38 +234,42 @@ function summarizeSections(sections: LinearIssueSection[]) {
   }))
 }
 
-beforeEach(() => {
-  latest = null
-  renderCount = 0
-  groupingInputSizes.length = 0
-})
+const boardSummary = (overrides: Partial<ProbeInput>) =>
+  summarizeSections(legacyProjection({ ...DEFAULT_INPUT, ...overrides }).boardSections)
 
-afterEach(() => {
-  unmountAll()
+function expectLegacySections(
+  projection: ReturnType<typeof useMobileTasksProviderViewProjection>,
+  overrides: Partial<ProbeInput>
+): void {
+  const legacy = legacyProjection({ ...DEFAULT_INPUT, ...overrides })
+  expect(summarizeSections(projection.linearIssueSections)).toEqual(
+    summarizeSections(legacy.listSections)
+  )
+  expect(summarizeSections(projection.linearBoardSections)).toEqual(
+    summarizeSections(legacy.boardSections)
+  )
+}
+
+beforeEach(() => {
+  groupingInputSizes.length = 0
 })
 
 describe('useMobileTasksProviderViewProjection linear sections', () => {
   it.each(GROUPINGS.filter((groupBy) => groupBy !== 'none'))(
     'reuses the list sections for the board when grouping is %s',
     (linearGroupBy) => {
-      const projection = mount({ linearGroupBy })
+      const { projection } = mount({ linearGroupBy })
       expect(projection.linearBoardSections).toBe(projection.linearIssueSections)
       expect(summarizeSections(projection.linearBoardSections)).toEqual(
-        summarizeSections(legacyProjection({ ...DEFAULT_INPUT, linearGroupBy }).boardSections)
+        boardSummary({ linearGroupBy })
       )
     }
   )
 
   it('keeps a separate status grouping for the board when grouping is none', () => {
-    const projection = mount({ linearGroupBy: 'none' })
-    const legacy = legacyProjection({ ...DEFAULT_INPUT, linearGroupBy: 'none' })
+    const { projection } = mount({ linearGroupBy: 'none' })
     expect(projection.linearBoardSections).not.toBe(projection.linearIssueSections)
-    expect(summarizeSections(projection.linearIssueSections)).toEqual(
-      summarizeSections(legacy.listSections)
-    )
-    expect(summarizeSections(projection.linearBoardSections)).toEqual(
-      summarizeSections(legacy.boardSections)
-    )
+    expectLegacySections(projection, { linearGroupBy: 'none' })
     expect(projection.linearIssueSections.map((section) => section.key)).toEqual(['all'])
     expect(projection.linearBoardSections.length).toBeGreaterThan(1)
     expect(projection.linearListEntries.every((entry) => entry.type === 'issue')).toBe(true)
@@ -302,93 +277,57 @@ describe('useMobileTasksProviderViewProjection linear sections', () => {
 
   it.each(ORDERINGS)('matches the pre-change sections for every grouping at order %s', (order) => {
     for (const linearGroupBy of GROUPINGS) {
-      const projection = mount({ linearGroupBy, linearOrderBy: order })
-      const legacy = legacyProjection({
-        ...DEFAULT_INPUT,
-        linearGroupBy,
-        linearOrderBy: order
-      })
-      expect(summarizeSections(projection.linearIssueSections)).toEqual(
-        summarizeSections(legacy.listSections)
-      )
-      expect(summarizeSections(projection.linearBoardSections)).toEqual(
-        summarizeSections(legacy.boardSections)
-      )
+      const overrides = { linearGroupBy, linearOrderBy: order }
+      const { projection, hook } = mount(overrides)
+      expectLegacySections(projection, overrides)
       expect(projection.linearIssuesForView.map((issue) => issue.id)).toEqual(
-        legacy.issuesForView.map((issue) => issue.id)
+        legacyProjection({ ...DEFAULT_INPUT, ...overrides }).issuesForView.map((issue) => issue.id)
       )
-      unmountAll()
+      hook.unmount()
     }
   })
 })
 
 describe('useMobileTasksProviderViewProjection transitions', () => {
   it('re-derives both section sets across grouping transitions', () => {
-    mount({ linearGroupBy: 'none' })
-    expect(current().linearBoardSections).not.toBe(current().linearIssueSections)
+    const { projection, rerender } = mount({ linearGroupBy: 'none' })
+    expect(projection.linearBoardSections).not.toBe(projection.linearIssueSections)
 
-    const grouped = rerender({ linearGroupBy: 'status' })
-    expect(grouped.linearBoardSections).toBe(grouped.linearIssueSections)
-    expect(summarizeSections(grouped.linearBoardSections)).toEqual(
-      summarizeSections(
-        legacyProjection({ ...DEFAULT_INPUT, linearGroupBy: 'status' }).boardSections
-      )
-    )
-
-    const assignee = rerender({ linearGroupBy: 'assignee' })
-    expect(assignee.linearBoardSections).toBe(assignee.linearIssueSections)
-    expect(summarizeSections(assignee.linearBoardSections)).toEqual(
-      summarizeSections(
-        legacyProjection({ ...DEFAULT_INPUT, linearGroupBy: 'assignee' }).boardSections
-      )
-    )
-
-    const none = rerender({ linearGroupBy: 'none' })
-    expect(none.linearBoardSections).not.toBe(none.linearIssueSections)
-    expect(summarizeSections(none.linearBoardSections)).toEqual(
-      summarizeSections(legacyProjection({ ...DEFAULT_INPUT, linearGroupBy: 'none' }).boardSections)
-    )
+    for (const linearGroupBy of ['status', 'assignee', 'none'] as const) {
+      const next = rerender({ linearGroupBy })
+      expect(next.linearBoardSections === next.linearIssueSections).toBe(linearGroupBy !== 'none')
+      expect(summarizeSections(next.linearBoardSections)).toEqual(boardSummary({ linearGroupBy }))
+    }
   })
 
   it('re-derives sections when the ordering changes', () => {
-    const first = mount({ linearGroupBy: 'priority', linearOrderBy: 'priority' })
-    const firstSections = first.linearBoardSections
-    const next = rerender({ linearGroupBy: 'priority', linearOrderBy: 'identifier' })
-    expect(next.linearBoardSections).not.toBe(firstSections)
+    const { projection, rerender } = mount({ linearGroupBy: 'priority', linearOrderBy: 'priority' })
+    const reordered = { linearGroupBy: 'priority', linearOrderBy: 'identifier' } as const
+    const next = rerender(reordered)
+    expect(next.linearBoardSections).not.toBe(projection.linearBoardSections)
     expect(next.linearBoardSections).toBe(next.linearIssueSections)
-    expect(summarizeSections(next.linearBoardSections)).toEqual(
-      summarizeSections(
-        legacyProjection({
-          ...DEFAULT_INPUT,
-          linearGroupBy: 'priority',
-          linearOrderBy: 'identifier'
-        }).boardSections
-      )
-    )
+    expect(summarizeSections(next.linearBoardSections)).toEqual(boardSummary(reordered))
   })
 
   it('keeps section identity across an unrelated rerender', () => {
-    const first = mount({ linearGroupBy: 'status' })
-    const sections = first.linearBoardSections
-    const entries = first.linearListEntries
+    const { hook, projection, rerender } = mount({ linearGroupBy: 'status' })
     const after = rerender({ linearGroupBy: 'status', githubProjectPickerSearch: 'quirky' })
-    expect(renderCount).toBe(2)
-    expect(after.linearBoardSections).toBe(sections)
-    expect(after.linearIssueSections).toBe(sections)
-    expect(after.linearListEntries).toBe(entries)
+    expect(hook.renders).toHaveLength(2)
+    expect(after.linearBoardSections).toBe(projection.linearBoardSections)
+    expect(after.linearIssueSections).toBe(projection.linearBoardSections)
+    expect(after.linearListEntries).toBe(projection.linearListEntries)
   })
 
   it('keeps section identity across a list/board view switch', () => {
-    const list = mount({ linearGroupBy: 'team', linearViewMode: 'list' })
-    const sections = list.linearBoardSections
+    const { projection, rerender } = mount({ linearGroupBy: 'team', linearViewMode: 'list' })
     const board = rerender({ linearGroupBy: 'team', linearViewMode: 'board' })
-    expect(board.linearBoardSections).toBe(sections)
-    expect(board.linearIssueSections).toBe(sections)
+    expect(board.linearBoardSections).toBe(projection.linearBoardSections)
+    expect(board.linearIssueSections).toBe(projection.linearBoardSections)
   })
 
   it('rebuilds both section sets when a refresh hands back an equal-but-new array', () => {
-    const first = mount({ linearGroupBy: 'status' })
-    const sections = first.linearBoardSections
+    const { projection, rerender } = mount({ linearGroupBy: 'status' })
+    const sections = projection.linearBoardSections
     const refreshed = rerender({ linearGroupBy: 'status', items: makeItems(50) })
     expect(refreshed.linearBoardSections).not.toBe(sections)
     expect(refreshed.linearBoardSections).toBe(refreshed.linearIssueSections)
@@ -396,7 +335,7 @@ describe('useMobileTasksProviderViewProjection transitions', () => {
   })
 
   it('does not mutate the shared sections when the list entries are built', () => {
-    const projection = mount({ linearGroupBy: 'status' })
+    const { projection } = mount({ linearGroupBy: 'status' })
     const before = summarizeSections(projection.linearIssueSections)
     const entryIssueIds = projection.linearListEntries
       .filter((entry) => entry.type === 'issue')
@@ -438,7 +377,7 @@ describe('useMobileTasksProviderViewProjection grouping work', () => {
   })
 
   it('does no grouping work on an unrelated rerender', () => {
-    mount({ linearGroupBy: 'status' })
+    const { rerender } = mount({ linearGroupBy: 'status' })
     const onRerender = countLinearWork(() => {
       rerender({ linearGroupBy: 'status', githubProjectPickerSearch: 'quirky' })
     })
