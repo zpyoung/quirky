@@ -32,6 +32,8 @@ export type RailItem = {
   label: string
   badge?: number
   badgeLabel?: string
+  /** Host-owned health indicator, such as a suspended plugin panel. */
+  failed?: boolean
 }
 
 export type RailToolItem = RailItem & {
@@ -41,6 +43,13 @@ export type RailToolItem = RailItem & {
 export type RailPageItem = RailItem & { id: RailPageId }
 
 type BuiltinDockTool = Exclude<DockToolId, `plugin:${string}`>
+
+export function railItemAriaLabel({ label, badgeLabel, failed }: RailItem): string {
+  const name = badgeLabel ? `${label}, ${badgeLabel}` : label
+  return failed
+    ? `${name} — ${translate('auto.components.right.sidebar.activityBar.error', 'Error')}`
+    : name
+}
 
 export function getBuiltinRailTools(): RailToolItem[] {
   const tools: Record<BuiltinDockTool, RailItem> = {
