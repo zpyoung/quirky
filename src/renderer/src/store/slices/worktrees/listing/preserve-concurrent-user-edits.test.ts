@@ -1,15 +1,34 @@
 import { expect, it } from 'vitest'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import { makeWorktree } from '../../store-test-helpers'
-import { preserveConcurrentPin } from './fetched-worktree-merge'
+import { preserveConcurrentUserEdits } from './fetched-worktree-merge'
 
-const row = (isPinned: boolean) =>
-  makeWorktree({ id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt', isPinned })
+const row = (fields: Partial<Worktree>) =>
+  makeWorktree({ id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt', ...fields })
+
+const merge = (started: Partial<Worktree>, latest: Partial<Worktree>, listed: Partial<Worktree>) =>
+  preserveConcurrentUserEdits([row(listed)], [row(started)], [row(latest)], () => true)[0]
 
 it.each([
-  ['keeps a pin made while an older listing was in flight', false, true, false, true],
-  ['keeps an unpin made while an older listing was in flight', true, false, true, false],
-  ['takes a pin another client made', false, false, true, true]
-] as const)('%s', (_case, started, latest, listed, expected) => {
-  const [merged] = preserveConcurrentPin([row(listed)], [row(started)], [row(latest)], () => true)
-  expect(merged?.isPinned).toBe(expected)
+  ['a pin', { isPinned: false }, { isPinned: true }],
+  ['an unpin', { isPinned: true }, { isPinned: false }],
+  ['a status', { workspaceStatus: 'in-progress' }, { workspaceStatus: 'completed' }],
+  ['a comment', { comment: '' }, { comment: 'Waiting on review' }],
+  ['an archive', { isArchived: false }, { isArchived: true }]
+])('keeps %s made while an older listing was in flight', (_edit, before, after) => {
+  expect(merge(before, after, before)).toMatchObject(after)
+})
+
+it('takes a change another client made', () => {
+  expect(merge({ isPinned: false }, { isPinned: false }, { isPinned: true })?.isPinned).toBe(true)
+})
+
+it('takes a newer status than either the window or the request knew', () => {
+  expect(
+    merge(
+      { workspaceStatus: 'todo' },
+      { workspaceStatus: 'in-progress' },
+      { workspaceStatus: 'completed' }
+    )?.workspaceStatus
+  ).toBe('completed')
 })

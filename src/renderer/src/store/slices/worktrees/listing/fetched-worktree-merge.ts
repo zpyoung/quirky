@@ -65,8 +65,21 @@ export function preserveConcurrentManualOrder<T extends Worktree>(
   })
 }
 
-/** Keeps a pin the user changed while a listing that still reports the old one was in flight. */
-export function preserveConcurrentPin<T extends Worktree>(
+const USER_SET_FIELDS = ['isPinned', 'workspaceStatus', 'comment', 'isArchived'] as const
+
+function withLatestUserEdit<T extends Worktree, K extends (typeof USER_SET_FIELDS)[number]>(
+  listed: T,
+  started: Worktree,
+  latest: Worktree,
+  field: K
+): T {
+  return latest[field] !== started[field] && listed[field] === started[field]
+    ? { ...listed, [field]: latest[field] }
+    : listed
+}
+
+/** Keeps what the user set on a workspace while a listing that still reports the old value was in flight. */
+export function preserveConcurrentUserEdits<T extends Worktree>(
   incoming: readonly T[],
   requestStarted: readonly Worktree[] | undefined,
   current: readonly Worktree[] | undefined,
@@ -84,11 +97,11 @@ export function preserveConcurrentPin<T extends Worktree>(
   return incoming.map((worktree) => {
     const started = startedById.get(worktree.id)
     const latest = currentById.get(worktree.id)
-    return started &&
-      latest &&
-      latest.isPinned !== started.isPinned &&
-      worktree.isPinned === started.isPinned
-      ? { ...worktree, isPinned: latest.isPinned }
+    return started && latest
+      ? USER_SET_FIELDS.reduce(
+          (listed, field) => withLatestUserEdit(listed, started, latest, field),
+          worktree
+        )
       : worktree
   })
 }
@@ -216,7 +229,7 @@ export function mergeFetchedWorktrees(
     const refreshResult = {
       ...args.refresh.result,
       worktrees: preserveConcurrentDisplayName(
-        preserveConcurrentPin(
+        preserveConcurrentUserEdits(
           preserveConcurrentManualOrder(
             args.refresh.result.worktrees,
             args.requestStartedWorktrees,
