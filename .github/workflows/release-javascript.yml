@@ -107,7 +107,7 @@ jobs:
         if: steps.source.outputs.supported == 'true'
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          JAVASCRIPT_BUILD_SCRIPT: ${{ inputs.dev_build && 'build:release:javascript:parallel' || 'build:release:javascript' }}
+          JAVASCRIPT_BUILD_SCRIPT: ${{ (inputs.dev_build || inputs.part != '') && 'build:release:javascript:parallel' || 'build:release:javascript' }}
           QUIRKY_CLI_BUILD_COMPILER: ${{ inputs.dev_build && 'tsrs' || 'bun' }}
           QUIRKY_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.part != '') && 'dev' || '' }}

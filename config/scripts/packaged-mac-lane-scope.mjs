@@ -7,6 +7,7 @@ const SHARED_PATHS = [
   '.github/workflows/local-modules-package.yml',
   '.github/workflows/macos-packaged-startup.yml',
   '.github/workflows/release-javascript.yml',
+  '.github/actions/restore-packaged-native-helpers/**',
   'config/scripts/packaged-mac-lane-scope.mjs',
   'config/scripts/release-javascript-artifact.mjs',
   'config/scripts/ci-packaged-native-helpers.mjs',

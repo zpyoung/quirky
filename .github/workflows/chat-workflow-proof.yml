@@ -10,6 +10,7 @@ on:
       - 'config/scripts/check-workflow-extraction.mjs'
       - '.github/workflows/release-javascript.yml'
       - 'config/scripts/release-javascript-artifact.mjs'
+      - '.github/actions/restore-packaged-native-helpers/**'
       - 'plugins/**'
   push:
     branches: [main]
@@ -101,11 +102,15 @@ jobs:
             javascript=mac
           fi
           echo "javascript=$javascript" | tee -a "$GITHUB_OUTPUT"
+      - name: Restore the native helpers for unchanged sources
+        id: native-helpers
+        if: &portable-host steps.build.outputs.javascript == 'linux'
+        uses: ./.github/actions/restore-packaged-native-helpers
       # The runner's own Node, Swift and Rust are enough, so this overlaps the dependency install.
       - name: Build native helpers
         id: native
         background: true
-        if: &portable-host steps.build.outputs.javascript == 'linux'
+        if: steps.build.outputs.javascript == 'linux' && steps.native-helpers.outputs.valid != 'true'
         run: npm run build:native
       - uses: ./.github/actions/install-node-dependencies
         with:

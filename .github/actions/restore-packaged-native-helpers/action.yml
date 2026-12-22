@@ -1,0 +1,47 @@
+name: Restore packaged native helpers
+description: Restores the macOS helpers built from exactly these sources, or leaves a clean tree to build them in.
+
+outputs:
+  valid:
+    description: Whether every restored helper matches its sealed manifest; otherwise build them.
+    value: ${{ steps.check.outputs.valid }}
+  key:
+    description: Cache key for these helper sources, build scripts and runner image.
+    value: ${{ steps.cache.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the runner image
+      id: image
+      shell: bash
+      run: echo "scope=${ImageOS:?runner image is unknown}-${ImageVersion:?runner image is unknown}" >> "$GITHUB_OUTPUT"
+    # exact match only; change the version when a caller's build command changes
+    - name: Restore native helpers built from these sources
+      id: cache
+      continue-on-error: true
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          native/computer-use-macos/.build/release/Quirky Computer Use.app
+          native/keyboard-layout-macos/.build/release/quirky-keyboard-layout
+          native/notification-status-macos/.build/release/quirky-notification-status
+          native/socket-owner-macos/.build/release/quirky-socket-owner
+          native/quirky-sidecar/.build/darwin-arm64
+          native/quirky-terminal-host/.build/darwin-arm64
+          ${{ runner.temp }}/ci-native-helpers.json
+        key: native-helpers-v3-${{ steps.image.outputs.scope }}-${{ runner.arch }}-${{ hashFiles('package.json', 'native/**', 'config/scripts/build-native-for-platform.mjs', 'config/scripts/build-*-macos.mjs', 'config/scripts/rust-binary-build.mjs', 'config/scripts/macos-arm64.cjs', 'config/scripts/pnpm-cli-invocation.mjs', 'config/scripts/ci-packaged-native-helpers.mjs', 'resources/build/icon.icns') }}
+    # a partial or corrupt restore must not leave outputs for the rebuild or the package to reuse
+    - name: Check the restored native helpers
+      id: check
+      shell: bash
+      env:
+        RESTORE: ${{ steps.cache.outcome }}
+        HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        if [ "$RESTORE" = success ] && [ "$HIT" = true ] &&
+          node config/scripts/ci-packaged-native-helpers.mjs verify; then
+          echo 'valid=true' >> "$GITHUB_OUTPUT"
+        else
+          node config/scripts/ci-packaged-native-helpers.mjs clean
+        fi

@@ -119,9 +119,7 @@ jobs:
               stock="$NEEDS_STOCK"
             fi
           fi
-          printf 'variant=%s\nstock=%s\nimage=%s-%s\n' "$variant" "$stock" \
-            "${ImageOS:?runner image is unknown}" "${ImageVersion:?runner image is unknown}" |
-            tee -a "$GITHUB_OUTPUT"
+          printf 'variant=%s\nstock=%s\n' "$variant" "$stock" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -150,44 +148,16 @@ jobs:
           }
           BASH
           printf 'setup-started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
-      # exact match only: the same helper sources, build inputs and runner image; change the version
-      # when the build command below changes
-      - name: Restore native helpers built from these sources
-        id: native-cache
+      - name: Restore the native helpers for unchanged sources
+        id: native-helpers
         if: &joins steps.portable.outputs.variant != ''
-        continue-on-error: true
-        uses: actions/cache/restore@v5
-        with:
-          path: &native-helpers |
-            native/computer-use-macos/.build/release/Quirky Computer Use.app
-            native/keyboard-layout-macos/.build/release/quirky-keyboard-layout
-            native/notification-status-macos/.build/release/quirky-notification-status
-            native/socket-owner-macos/.build/release/quirky-socket-owner
-            native/quirky-sidecar/.build/darwin-arm64
-            native/quirky-terminal-host/.build/darwin-arm64
-            ${{ runner.temp }}/ci-native-helpers.json
-          key: native-helpers-v3-${{ steps.portable.outputs.image }}-${{ runner.arch }}-${{ hashFiles('package.json', 'native/**', 'config/scripts/build-native-for-platform.mjs', 'config/scripts/build-*-macos.mjs', 'config/scripts/rust-binary-build.mjs', 'config/scripts/macos-arm64.cjs', 'config/scripts/pnpm-cli-invocation.mjs', 'config/scripts/ci-packaged-native-helpers.mjs', 'resources/build/icon.icns') }}
-      # a partial or corrupt restore must not leave outputs for the rebuild or the package to reuse
-      - name: Check the restored native helpers
-        id: restored-native
-        if: *joins
-        shell: bash
-        env:
-          RESTORE: ${{ steps.native-cache.outcome }}
-          HIT: ${{ steps.native-cache.outputs.cache-hit }}
-        run: |
-          if [ "$RESTORE" = success ] && [ "$HIT" = true ] &&
-            node config/scripts/ci-packaged-native-helpers.mjs verify; then
-            echo 'valid=true' >> "$GITHUB_OUTPUT"
-          else
-            node config/scripts/ci-packaged-native-helpers.mjs clean
-          fi
+        uses: ./.github/actions/restore-packaged-native-helpers
       # needs only the runner's own Node, Swift and Rust, so it overlaps the dependency install;
       # npm because pnpm is not installed yet
       - name: Build native helpers for the portable JavaScript
         id: split-native
         background: true
-        if: &rebuilds-helpers steps.portable.outputs.variant != '' && steps.restored-native.outputs.valid != 'true'
+        if: &rebuilds-helpers steps.portable.outputs.variant != '' && steps.native-helpers.outputs.valid != 'true'
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -247,8 +217,16 @@ jobs:
         continue-on-error: true
         uses: actions/cache/save@v5
         with:
-          path: *native-helpers
-          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+          # the same list, in the same order, as the restore action
+          path: |
+            native/computer-use-macos/.build/release/Quirky Computer Use.app
+            native/keyboard-layout-macos/.build/release/quirky-keyboard-layout
+            native/notification-status-macos/.build/release/quirky-notification-status
+            native/socket-owner-macos/.build/release/quirky-socket-owner
+            native/quirky-sidecar/.build/darwin-arm64
+            native/quirky-terminal-host/.build/darwin-arm64
+            ${{ runner.temp }}/ci-native-helpers.json
+          key: ${{ steps.native-helpers.outputs.key }}
       # one lane per workflow verifies this helper source, while it packages
       - name: Verify the native helpers
         id: verify-native
