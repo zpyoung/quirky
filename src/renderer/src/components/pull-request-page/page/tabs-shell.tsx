@@ -170,7 +170,7 @@ export function PullRequestPageTabs({
 
         <TabsContent value="checks" className="mt-0">
           <ChecksTab
-            item={workItem}
+            item={displayWorkItem}
             repoPath={repoPath}
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
