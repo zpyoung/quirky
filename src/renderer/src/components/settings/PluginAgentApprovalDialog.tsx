@@ -20,12 +20,28 @@ import { PluginApprovalValueSentence } from './plugin-approval-value-sentence'
 const CODE_BLOCK =
   'whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs'
 
+function EarlierCommand({ words }: { words: readonly string[] }): React.JSX.Element {
+  return (
+    <p className="text-xs text-muted-foreground">
+      <PluginApprovalValueSentence
+        value={pluginCommandText(words)}
+        sentence={(value0) =>
+          translate('auto.components.settings.PluginApproval.before', 'Before: {{value0}}', {
+            value0
+          })
+        }
+      />
+    </p>
+  )
+}
+
 function AgentProgram({ row }: { row: PluginApprovalRow }): React.JSX.Element | null {
   const { agent } = row
   if (!agent) {
     return null
   }
   const { commandLine, previousCommandLine, resolvedPath, install } = agent
+  const { versionCommandLine, previousVersionCommandLine } = agent
   return (
     <>
       <div className="space-y-2">
@@ -38,18 +54,7 @@ function AgentProgram({ row }: { row: PluginApprovalRow }): React.JSX.Element | 
               )}
         </PluginApprovalSectionLabel>
         <pre className={CODE_BLOCK}>{pluginCommandText(commandLine)}</pre>
-        {previousCommandLine ? (
-          <p className="text-xs text-muted-foreground">
-            <PluginApprovalValueSentence
-              value={pluginCommandText(previousCommandLine)}
-              sentence={(value0) =>
-                translate('auto.components.settings.PluginApproval.before', 'Before: {{value0}}', {
-                  value0
-                })
-              }
-            />
-          </p>
-        ) : null}
+        {previousCommandLine ? <EarlierCommand words={previousCommandLine} /> : null}
         {resolvedPath ? (
           <p className="text-xs text-muted-foreground">
             <PluginApprovalValueSentence
@@ -65,6 +70,25 @@ function AgentProgram({ row }: { row: PluginApprovalRow }): React.JSX.Element | 
           </p>
         ) : null}
       </div>
+      {versionCommandLine ? (
+        <div className="space-y-2">
+          <PluginApprovalSectionLabel>
+            {previousVersionCommandLine
+              ? translate(
+                  'auto.components.settings.PluginApproval.newVersionCommand',
+                  'New version check command'
+                )
+              : translate(
+                  'auto.components.settings.PluginApproval.versionCommand',
+                  'To check its version, it will run'
+                )}
+          </PluginApprovalSectionLabel>
+          <pre className={CODE_BLOCK}>{pluginCommandText(versionCommandLine)}</pre>
+          {previousVersionCommandLine ? (
+            <EarlierCommand words={previousVersionCommandLine} />
+          ) : null}
+        </div>
+      ) : null}
       {row.problem ? (
         <PluginApprovalProblemNotice>
           {translate(
@@ -96,7 +120,7 @@ export function PluginAgentApprovalDialog({
   const approval = usePluginApprovalDecision(props)
   const { row } = approval
   const { agent } = row
-  const newCommand = Boolean(agent?.previousCommandLine)
+  const newCommand = Boolean(agent?.previousCommandLine ?? agent?.previousVersionCommandLine)
   return (
     <PluginApprovalDialogFrame
       title={

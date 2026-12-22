@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
+import type { PluginAgentHarness } from '../../shared/plugins/plugin-agent-manifest'
 import type {
   ApprovedPluginAgent,
   ApprovedPluginView,
@@ -17,6 +18,7 @@ import { pluginApprovalSubjectKey } from './plugin-approval-settings'
 import {
   hasPluginSubjects,
   pluginAgentCommandLine,
+  pluginAgentVersionCommandLine,
   readPluginSubjects,
   readPluginViewFile,
   type PluginSubject,
@@ -36,6 +38,29 @@ export type PluginApprovalHost = {
   findValidPlugin(pluginKey: string): ValidDiscoveredPlugin | null
   activationState(plugin: ValidDiscoveredPlugin): PluginActivationState
   onChanged(listener: () => void): () => void
+}
+
+const PLAIN_VERSION_FLAGS: ReadonlySet<string> = new Set(['--version', '-v', '-V', 'version'])
+
+/** What a person is shown of the version check; nothing for an unchanged plain flag. */
+function shownVersionCommand(
+  harness: PluginAgentHarness,
+  decided: string[] | undefined
+): { versionCommandLine?: string[]; previousVersionCommandLine?: string[] } {
+  const { args } = harness.version
+  const plain = args.length === 1 && PLAIN_VERSION_FLAGS.has(args[0]!)
+  const versionCommandLine = pluginAgentVersionCommandLine(harness)
+  // A plain check that only follows a renamed program says nothing the command doesn't.
+  const previous =
+    decided &&
+    JSON.stringify(decided) !== JSON.stringify(versionCommandLine) &&
+    (!plain || JSON.stringify(decided.slice(1)) !== JSON.stringify(args))
+      ? decided
+      : undefined
+  return {
+    ...(plain && !previous ? {} : { versionCommandLine }),
+    ...(previous ? { previousVersionCommandLine: previous } : {})
+  }
 }
 
 const grantKey = (plugin: ValidDiscoveredPlugin) => plugin.grantKey ?? plugin.pluginKey
@@ -123,7 +148,10 @@ class HostPluginApprovals implements PluginApprovals {
           decision: decision.decision === 'approve' ? 'approved' : 'declined',
           fingerprint: subject.fingerprint,
           ...(subject.kind === 'agent'
-            ? { commandLine: pluginAgentCommandLine(subject.harness) }
+            ? {
+                commandLine: pluginAgentCommandLine(subject.harness),
+                versionCommandLine: pluginAgentVersionCommandLine(subject.harness)
+              }
             : {})
         }
       }
@@ -318,6 +346,10 @@ class HostPluginApprovals implements PluginApprovals {
         ...(previous && JSON.stringify(previous) !== JSON.stringify(commandLine)
           ? { previousCommandLine: previous }
           : {}),
+        ...shownVersionCommand(
+          harness,
+          state === 'changed' ? record?.versionCommandLine : undefined
+        ),
         fullAccess: harness.driver === 'pi-rpc',
         ...(harness.install ? { install: harness.install } : {}),
         ...(sharedFolder ? { sharedFolder } : {})

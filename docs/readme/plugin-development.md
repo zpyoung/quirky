@@ -193,8 +193,9 @@ the root of a Git repository and install that URL with a ref.
 
 Open Settings → Plugins, choose **Review** on the agent and allow it. Then start a new chat
 and pick the agent. After you edit the command or arguments, Quirky asks you to allow it
-again. [Agent harnesses](plugin-sdk.md#agent-harnesses) covers each field, what else asks
-again, access, server approval and where the agent is offered.
+again. A program bundled with `./` is also asked about again after each installed update,
+because the update moves it. [Agent harnesses](plugin-sdk.md#agent-harnesses) covers each
+field, what else asks again, access, server approval and where the agent is offered.
 
 ## Build a chat view
 

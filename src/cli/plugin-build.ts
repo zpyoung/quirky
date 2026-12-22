@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { existsSync, watch } from 'node:fs'
+import { existsSync, unwatchFile, watch, watchFile, type Stats } from 'node:fs'
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -165,16 +165,19 @@ async function inlinePanel(root: string, source: string, build: typeof bundle) {
 }
 
 /** Files a release carries as the project has them: icons and programs the plugin bundles. */
-async function copyDeclaredFiles(root: string, stage: string, manifest: PluginManifest) {
+function declaredCopiedFiles(manifest: PluginManifest): Set<string> {
   const harnesses = manifest.contributes.agentHarnesses ?? []
-  const files = new Set(
+  return new Set(
     [
       manifest.icon,
       ...harnesses.map(({ icon }) => icon),
       ...harnesses.map(({ command }) => (command.startsWith('./') ? command.slice(2) : undefined))
     ].filter((path) => path !== undefined)
   )
-  for (const file of files) {
+}
+
+async function copyDeclaredFiles(root: string, stage: string, manifest: PluginManifest) {
+  for (const file of declaredCopiedFiles(manifest)) {
     const source = await resolveContainedPluginArtifact(root, file, MAX_PLUGIN_TOTAL_BYTES)
     await mkdir(dirname(join(stage, file)), { recursive: true })
     await cp(source, join(stage, file))
@@ -191,15 +194,13 @@ function isBuildableProject({ pluginApi, main, contributes }: PluginManifest): b
     : main === 'worker.mjs'
 }
 
+async function readProjectManifest(root: string, version: string): Promise<PluginManifest> {
+  const text = await readFile(join(root, 'quirky-plugin.json'), 'utf8')
+  return pluginManifestSchema.parse(JSON.parse(text.replace('__FIRST_V2_HOST__', version)))
+}
+
 export async function buildPlugin(root: string, version: string) {
-  const manifest = pluginManifestSchema.parse(
-    JSON.parse(
-      (await readFile(join(root, 'quirky-plugin.json'), 'utf8')).replace(
-        '__FIRST_V2_HOST__',
-        version
-      )
-    )
-  )
+  const manifest = await readProjectManifest(root, version)
   if (!isBuildableProject(manifest)) {
     throw new Error('Expected an API 2 project with main worker.mjs, or with agents or chat views')
   }
@@ -335,11 +336,45 @@ export async function packPlugin(root: string, version: string) {
   }
 }
 
-export async function watchPlugin(root: string, version: string) {
+/** Rebuilds on each change to what a build reads, until `stopped` settles. */
+export async function watchPlugin(
+  root: string,
+  version: string,
+  stopped = new Promise<unknown>((done) => process.once('SIGINT', done))
+) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let chain = Promise.resolve()
+  const watched = new Set<string>()
+  const changed = (current: Stats, previous: Stats) => {
+    // A file that isn't there yet is reported once with nothing changed.
+    if (current.ctimeMs !== previous.ctimeMs) {
+      schedule()
+    }
+  }
+  // Polled, since a declared file may not exist yet and editors replace files by renaming.
+  const watchDeclaredFiles = async () => {
+    const manifest = await readProjectManifest(root, version).catch(() => null)
+    // An unreadable manifest is one being edited; the files it named stay watched.
+    if (!manifest) {
+      return
+    }
+    const files = new Set([...declaredCopiedFiles(manifest)].map((file) => join(root, file)))
+    for (const file of watched) {
+      if (!files.has(file)) {
+        unwatchFile(file, changed)
+        watched.delete(file)
+      }
+    }
+    for (const file of files) {
+      if (!watched.has(file)) {
+        watchFile(file, { interval: 200 }, changed)
+        watched.add(file)
+      }
+    }
+  }
   const refresh = () => {
     chain = chain.then(async () => {
+      await watchDeclaredFiles()
       try {
         console.log(await buildPlugin(root, version))
       } catch (error) {
@@ -362,11 +397,14 @@ export async function watchPlugin(root: string, version: string) {
   })
   refresh()
   try {
-    await new Promise<void>((resolveStop) => process.once('SIGINT', resolveStop))
+    await stopped
   } finally {
     clearTimeout(timer)
     watcher?.close()
     manifest.close()
     await chain
+    for (const file of watched) {
+      unwatchFile(file, changed)
+    }
   }
 }

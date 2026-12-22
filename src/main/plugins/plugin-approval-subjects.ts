@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isAbsolute, posix } from 'node:path'
+import { isAbsolute, posix, resolve } from 'node:path'
 import { z } from 'zod'
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import {
@@ -66,6 +66,11 @@ export function pluginAgentCommandLine({ driver, command, args }: PluginAgentHar
   return [launch.command, ...(launch.args ?? [])]
 }
 
+/** The command the host runs to read the program's version, under the same approval. */
+export function pluginAgentVersionCommandLine({ command, version }: PluginAgentHarness): string[] {
+  return [command, ...version.args]
+}
+
 /** Whether the plugin declares anything that is approved part by part. */
 export function hasPluginSubjects({ manifest }: ValidDiscoveredPlugin): boolean {
   return Boolean(manifest.contributes.agentHarnesses || manifest.contributes.chatViews)
@@ -122,6 +127,8 @@ async function readAgentSubject(
       resolvedPath = null
     }
   }
+  // A linked folder is run from a copy that moves on every build, so its own path is what counts.
+  const location = plugin.devPath ? resolve(plugin.devPath, command) : resolvedPath
   const fingerprint = resolvedPath
     ? `sha256-${digest([
         'agent',
@@ -132,8 +139,8 @@ async function readAgentSubject(
         args,
         // The host runs these too, to read the version.
         harness.version.args,
-        // A bundled program's folder changes with every plugin release; its bytes say what changed.
-        bundled ? programHash : resolvedPath
+        // A bundled program's neighbors can change with its folder while its own bytes don't.
+        bundled ? [programHash, location] : resolvedPath
       ])}`
     : null
   const iconDataUrl = harness.icon ? await readIcon(rootDir, harness.icon) : undefined

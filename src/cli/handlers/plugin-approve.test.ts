@@ -35,6 +35,7 @@ type Host = {
   answers?: string[]
   interactive?: boolean
   base?: Record<string, unknown>
+  row?: PluginApprovalRow
 }
 
 function fixture({
@@ -42,7 +43,8 @@ function fixture({
   basePending = false,
   answers = [],
   interactive = true,
-  base = {}
+  base = {},
+  row = agent
 }: Host) {
   const client = new RuntimeClient('/temporary-profile')
   const decided: unknown[] = []
@@ -56,7 +58,7 @@ function fixture({
       result: result as never
     })
     if (name === 'plugins.approvals') {
-      return ok([agent, view])
+      return ok([row, view])
     }
     if (name === 'plugins.list') {
       return ok([
@@ -143,6 +145,31 @@ it('shows the command and approves only on a typed yes', async () => {
       decision: 'approve'
     }
   ])
+})
+
+it('prints a version check that is more than a plain flag, with the one before it', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({
+    row: {
+      ...agent,
+      state: 'changed',
+      agent: {
+        ...agent.agent!,
+        versionCommandLine: ['pi-bolt', '-e', '\u202E'],
+        previousVersionCommandLine: ['pi-bolt', '--version']
+      }
+    }
+  })
+  await host.run()
+  expect(host.output()).toContain('Version check before: pi-bolt --version\n')
+  expect(host.output()).toContain('Version check:        pi-bolt -e "\\u202e"\n')
+})
+
+it('says nothing of a plain version check', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({})
+  await host.run()
+  expect(host.output()).not.toContain('Version check')
 })
 
 it('changes nothing for any other answer', async () => {

@@ -90,6 +90,37 @@ describe('PluginAgentApprovalDialog', () => {
     expect(findButton('Allow new command').disabled).toBe(false)
   })
 
+  it('shows a version check that is more than a plain flag, escaped like the command', async () => {
+    await renderDialog({
+      ...agentRow,
+      agent: { ...agentRow.agent!, versionCommandLine: ['pi-bolt', '-e', 'a\u202Eb'] }
+    })
+
+    expect(text()).toContain('To check its version, it will run')
+    expect(text()).toContain('pi-bolt -e "a\\u202eb"')
+    expect(text()).not.toContain('Before:')
+  })
+
+  it('shows the new and old version check when only it changed', async () => {
+    await renderDialog({
+      ...agentRow,
+      state: 'changed',
+      agent: {
+        ...agentRow.agent!,
+        versionCommandLine: ['pi-bolt', '-e', 'run()'],
+        previousVersionCommandLine: ['pi-bolt', '--version']
+      }
+    })
+
+    expect(text()).toContain('Pi-Bolt wants to run a different command')
+    expect(text()).toContain('New version check command')
+    expect(text()).toContain('pi-bolt -e run()')
+    expect(text()).toContain('Before: pi-bolt --version')
+    expect(text()).not.toContain('Before: pi-bolt --mode rpc')
+    expect(text()).not.toContain('This changed since you last decided')
+    expect(findButton('Allow new command').disabled).toBe(false)
+  })
+
   it('allows exactly what was reviewed', async () => {
     await renderDialog()
 

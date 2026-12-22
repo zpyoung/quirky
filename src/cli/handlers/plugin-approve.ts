@@ -63,6 +63,12 @@ function describeAgent(row: PluginApprovalRow): string {
     `\nAgent "${visible(row.title)}" (${row.subject.id}), ${visible(row.pluginName)} ${visible(row.pluginVersion)}`,
     agent.previousCommandLine ? `  Before:  ${commandText(agent.previousCommandLine)}` : null,
     `  Command: ${commandText(agent.commandLine)}`,
+    agent.previousVersionCommandLine
+      ? `  Version check before: ${commandText(agent.previousVersionCommandLine)}`
+      : null,
+    agent.versionCommandLine
+      ? `  Version check:        ${commandText(agent.versionCommandLine)}`
+      : null,
     `  File:    ${agent.resolvedPath ? visible(agent.resolvedPath) : 'not found'}`,
     `  Access:  ${agent.fullAccess ? 'Full access: it can read, change and run anything you can' : 'Asks as its permission mode says'}`,
     agent.sharedFolder ? `  Shares:  ${visible(agent.sharedFolder)} with Pi` : null,
