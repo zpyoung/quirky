@@ -177,43 +177,32 @@ describe('createRuntimeEnvironmentStoreSyncSubscriber', () => {
       }
     })
 
+    const publishCurrent = (): void =>
+      publish(
+        makeRuntimeEnvironmentStoreState({
+          environments,
+          statuses,
+          sshStateByEnvironment,
+          activeEnvironmentId: 'runtime-a'
+        })
+      )
+
     runtimeGenerations.set('runtime-b', 1)
     statuses = new Map(statuses).set('runtime-b', {
       status: { runtimeId: 'peer-b' },
       checkedAt: 2
     })
-    publish(
-      makeRuntimeEnvironmentStoreState({
-        environments,
-        statuses,
-        sshStateByEnvironment,
-        activeEnvironmentId: 'runtime-a'
-      })
-    )
+    publishCurrent()
     expect(syncs).toBe(1)
     expect(refreshes).toEqual(['runtime-b'])
 
     statuses = new Map(statuses).set('runtime-a', { status: null, checkedAt: 3 })
-    publish(
-      makeRuntimeEnvironmentStoreState({
-        environments,
-        statuses,
-        sshStateByEnvironment,
-        activeEnvironmentId: 'runtime-a'
-      })
-    )
+    publishCurrent()
     expect(syncs).toBe(2)
 
     environments = [environments[0], { ...environments[1], pairingRevision: 2 }]
     pairingRevisions.set('runtime-b', 2)
-    publish(
-      makeRuntimeEnvironmentStoreState({
-        environments,
-        statuses,
-        sshStateByEnvironment,
-        activeEnvironmentId: 'runtime-a'
-      })
-    )
+    publishCurrent()
     expect(syncs).toBe(3)
 
     runtimeGenerations.set('runtime-b', 2)
@@ -221,28 +210,14 @@ describe('createRuntimeEnvironmentStoreSyncSubscriber', () => {
       status: { runtimeId: 'peer-b-reconnected' },
       checkedAt: 4
     })
-    publish(
-      makeRuntimeEnvironmentStoreState({
-        environments,
-        statuses,
-        sshStateByEnvironment,
-        activeEnvironmentId: 'runtime-a'
-      })
-    )
+    publishCurrent()
     expect(syncs).toBe(4)
 
     sshGenerations.set('runtime-b', 1)
     sshStateByEnvironment = new Map(sshStateByEnvironment).set('runtime-b', {
       targetsHydrated: true
     })
-    publish(
-      makeRuntimeEnvironmentStoreState({
-        environments,
-        statuses,
-        sshStateByEnvironment,
-        activeEnvironmentId: 'runtime-a'
-      })
-    )
+    publishCurrent()
     expect(syncs).toBe(5)
   })
 })

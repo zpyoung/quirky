@@ -1,41 +1,62 @@
-import type * as ReactModule from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentStatusClearIpcPayload } from '../../../shared/agent-status-types'
 import {
   buildStoreState,
   expectWorktreeRouting,
   FUTURE_LEAF_ID,
   FUTURE_PANE_KEY,
+  futureTab,
+  singleLeafLayout,
+  statusEvent,
   type AgentStatusSetData,
   type StoreLike
 } from './ipc-events-agent-status-store-test-fixtures'
-import {
-  buildWindowApi,
-  stubReactSyncEffect,
-  stubAuxiliaryModules
-} from './ipc-events-agent-status-window-test-fixtures'
+import { mountAgentStatusBridge } from './ipc-events-agent-status-window-test-fixtures'
 
-describe('useIpcEvents agent status snapshot integration', () => {
+const NOTIFICATIONS_ON = {
+  terminalFontSize: 13,
+  notifications: { enabled: true, agentTaskComplete: true }
+}
+const NOTIFICATIONS_OFF = { terminalFontSize: 13, notifications: { enabled: false } }
+
+function statusRow(state: 'working' | 'done', prompt: string, agentType: string) {
+  return {
+    state,
+    prompt,
+    agentType,
+    updatedAt: 1_700_000_000_200,
+    stateStartedAt: 1_700_000_000_000,
+    paneKey: FUTURE_PANE_KEY,
+    worktreeId: 'wt-1',
+    stateHistory: []
+  }
+}
+
+async function mountStatusStore(overrides: StoreLike) {
+  const setAgentStatus = vi.fn()
+  const updateTabTitle = vi.fn()
+  const removeAgentStatus = vi.fn()
+  const bridge = await mountAgentStatusBridge(
+    buildStoreState({
+      setAgentStatus,
+      updateTabTitle,
+      removeAgentStatus,
+      workspaceSessionReady: true,
+      settings: NOTIFICATIONS_ON,
+      ...overrides
+    })
+  )
+  return { ...bridge, setAgentStatus, updateTabTitle, removeAgentStatus }
+}
+
+describe('useIpcEvents agent status teardown and completion', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.unstubAllGlobals()
   })
 
   it('does not send an out-of-order hook event to completion lifecycle tracking', async () => {
-    const setAgentStatus = vi.fn()
-    const updateTabTitle = vi.fn()
-    const observeAgentHookCompletionForNotification = vi.fn()
-    const onSetListenerRef: { current: ((data: AgentStatusSetData) => void) | null } = {
-      current: null
-    }
-    const storeState: StoreLike = buildStoreState({
-      setAgentStatus,
-      updateTabTitle,
-      workspaceSessionReady: true,
-      settings: { terminalFontSize: 13, notifications: { enabled: true, agentTaskComplete: true } },
-      tabsByWorktree: {
-        'wt-1': [{ id: 'tab-future', ptyId: 'pty-1', worktreeId: 'wt-1', title: 'Claude' }]
-      },
+    const bridge = await mountStatusStore({
+      tabsByWorktree: futureTab('Claude'),
       agentStatusByPaneKey: {
         [FUTURE_PANE_KEY]: {
           state: 'working',
@@ -47,116 +68,39 @@ describe('useIpcEvents agent status snapshot integration', () => {
       }
     })
 
-    stubReactSyncEffect()
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    vi.doMock('./agent-hook-completion-notifications', () => ({
-      observeAgentHookCompletionForNotification,
-      resetAgentHookCompletionNotificationCoordinators: vi.fn(),
-      syncAgentHookCompletionNotificationSettings: vi.fn()
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: (cb) => {
-          onSetListenerRef.current = cb
-          return () => {}
-        }
-      })
-    )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-    useIpcEvents()
-    await Promise.resolve()
-
-    if (typeof onSetListenerRef.current !== 'function') {
-      throw new Error('Expected agentStatus.onSet listener to be registered')
-    }
-    onSetListenerRef.current({
-      paneKey: FUTURE_PANE_KEY,
-      tabId: 'tab-future',
-      worktreeId: 'wt-1',
-      state: 'done',
-      prompt: 'older turn',
-      agentType: 'claude',
-      receivedAt: 1_700_000_000_300,
+    bridge.emit({
+      ...statusEvent(1_700_000_000_300, {
+        tabId: 'tab-future',
+        worktreeId: 'wt-1',
+        state: 'done',
+        prompt: 'older turn'
+      }),
       stateStartedAt: 1_700_000_000_200
     })
 
-    expect(setAgentStatus).not.toHaveBeenCalled()
-    expect(updateTabTitle).not.toHaveBeenCalled()
-    expect(observeAgentHookCompletionForNotification).not.toHaveBeenCalled()
+    expect(bridge.setAgentStatus).not.toHaveBeenCalled()
+    expect(bridge.updateTabTitle).not.toHaveBeenCalled()
+    expect(bridge.observeCompletion).not.toHaveBeenCalled()
   })
 
   it('keeps Codex done statuses on the completion path', async () => {
-    const setAgentStatus = vi.fn()
-    const observeAgentHookCompletionForNotification = vi.fn()
-    const onSetListenerRef: { current: ((data: AgentStatusSetData) => void) | null } = {
-      current: null
-    }
+    const bridge = await mountStatusStore({ tabsByWorktree: futureTab('Codex') })
 
-    const storeState: StoreLike = buildStoreState({
-      setAgentStatus,
-      workspaceSessionReady: true,
-      settings: { terminalFontSize: 13, notifications: { enabled: true, agentTaskComplete: true } },
-      tabsByWorktree: {
-        'wt-1': [{ id: 'tab-future', ptyId: 'pty-1', worktreeId: 'wt-1', title: 'Codex' }]
-      },
-      terminalLayoutsByTabId: {}
-    })
-
-    stubReactSyncEffect()
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    vi.doMock('./agent-hook-completion-notifications', () => ({
-      observeAgentHookCompletionForNotification,
-      resetAgentHookCompletionNotificationCoordinators: vi.fn(),
-      syncAgentHookCompletionNotificationsForStoreUpdate: vi.fn()
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: (cb) => {
-          onSetListenerRef.current = cb
-          return () => {}
-        }
-      })
-    )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-
-    useIpcEvents()
-    await Promise.resolve()
-
-    if (typeof onSetListenerRef.current !== 'function') {
-      throw new Error('Expected agentStatus.onSet listener to be registered')
-    }
-
-    onSetListenerRef.current({
-      paneKey: FUTURE_PANE_KEY,
-      tabId: 'tab-future',
-      worktreeId: 'wt-1',
-      state: 'done',
-      prompt: 'codex task',
-      agentType: 'codex',
-      lastAssistantMessage: 'Done.',
-      receivedAt: 1_700_000_000_500,
+    bridge.emit({
+      ...statusEvent(1_700_000_000_500, {
+        tabId: 'tab-future',
+        worktreeId: 'wt-1',
+        state: 'done',
+        prompt: 'codex task',
+        agentType: 'codex',
+        lastAssistantMessage: 'Done.'
+      }),
       stateStartedAt: 1_699_999_999_500
     })
 
-    expect(setAgentStatus).toHaveBeenCalledTimes(1)
-    expect(observeAgentHookCompletionForNotification).toHaveBeenCalledTimes(1)
-    expect(observeAgentHookCompletionForNotification).toHaveBeenCalledWith(
+    expect(bridge.setAgentStatus).toHaveBeenCalledTimes(1)
+    expect(bridge.observeCompletion).toHaveBeenCalledTimes(1)
+    expect(bridge.observeCompletion).toHaveBeenCalledWith(
       expect.objectContaining({
         paneKey: FUTURE_PANE_KEY,
         worktreeId: 'wt-1',
@@ -165,212 +109,110 @@ describe('useIpcEvents agent status snapshot integration', () => {
     )
   })
 
-  it('drops late push events for a recently closed terminal tab', async () => {
-    const setAgentStatus = vi.fn()
-    const onSetListenerRef: { current: ((data: AgentStatusSetData) => void) | null } = {
-      current: null
-    }
+  it('forwards turnCompletedAt through the agent-status IPC whitelist', async () => {
+    const bridge = await mountStatusStore({ tabsByWorktree: futureTab('Claude') })
 
-    const storeState: StoreLike = buildStoreState({
-      setAgentStatus,
-      workspaceSessionReady: true,
-      recentlyClosedAgentStatusTabIds: { 'tab-future': true },
-      settings: { terminalFontSize: 13, notifications: { enabled: false } },
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {}
+    bridge.emit({
+      ...statusEvent(1_700_000_005_000, {
+        tabId: 'tab-future',
+        worktreeId: 'wt-1',
+        prompt: 'review the PR',
+        lastAssistantMessage: 'Which cells need hand-verification?',
+        turnCompletedAt: 1_700_000_005_000
+      }),
+      stateStartedAt: 1_700_000_000_000
     })
 
-    stubReactSyncEffect()
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: (cb) => {
-          onSetListenerRef.current = cb
-          return () => {}
-        }
+    expect(bridge.observeCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paneKey: FUTURE_PANE_KEY,
+        worktreeId: 'wt-1',
+        payload: expect.objectContaining({
+          state: 'working',
+          agentType: 'claude',
+          turnCompletedAt: 1_700_000_005_000,
+          lastAssistantMessage: 'Which cells need hand-verification?'
+        })
       })
     )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-
-    useIpcEvents()
-    await Promise.resolve()
-
-    if (typeof onSetListenerRef.current !== 'function') {
-      throw new Error('Expected agentStatus.onSet listener to be registered')
-    }
-
-    onSetListenerRef.current({
-      paneKey: FUTURE_PANE_KEY,
-      state: 'done',
-      prompt: 'late completion',
-      agentType: 'codex',
-      receivedAt: 1_700_000_000_200,
-      stateStartedAt: 1_699_999_999_100
-    })
-
-    expect(setAgentStatus).not.toHaveBeenCalled()
   })
 
-  it('keeps missing-tab runtime attribution for tabs that were never explicitly closed', async () => {
-    const setAgentStatus = vi.fn()
-    const onSetListenerRef: { current: ((data: AgentStatusSetData) => void) | null } = {
-      current: null
-    }
-
-    const storeState: StoreLike = buildStoreState({
-      setAgentStatus,
-      workspaceSessionReady: true,
-      recentlyClosedAgentStatusTabIds: {},
-      settings: { terminalFontSize: 13, notifications: { enabled: false } },
-      repos: [{ id: 'repo-1', connectionId: null }],
-      worktreesByRepo: { 'repo-1': [{ id: 'wt-1', repoId: 'repo-1' }] },
-      tabsByWorktree: { 'wt-1': [] },
-      terminalLayoutsByTabId: {}
+  it('keeps a Codex permission attention row actionable', async () => {
+    const bridge = await mountStatusStore({
+      tabsByWorktree: futureTab('Codex'),
+      terminalLayoutsByTabId: singleLeafLayout('tab-future', FUTURE_LEAF_ID)
     })
 
-    stubReactSyncEffect()
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: (cb) => {
-          onSetListenerRef.current = cb
-          return () => {}
-        }
-      })
-    )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-
-    useIpcEvents()
-    await Promise.resolve()
-
-    if (typeof onSetListenerRef.current !== 'function') {
-      throw new Error('Expected agentStatus.onSet listener to be registered')
-    }
-
-    onSetListenerRef.current({
-      paneKey: FUTURE_PANE_KEY,
-      state: 'working',
-      prompt: 'runtime child',
-      agentType: 'codex',
-      worktreeId: 'wt-1',
-      receivedAt: 1_700_000_000_200,
-      stateStartedAt: 1_700_000_000_000,
-      orchestration: {
-        parentPaneKey: 'parent-tab:11111111-1111-4111-8111-111111111111'
-      }
+    bridge.emit({
+      ...statusEvent(1_700_000_000_400, {
+        tabId: 'tab-future',
+        worktreeId: 'wt-1',
+        state: 'waiting',
+        prompt: 'manual permission',
+        agentType: 'codex'
+      }),
+      stateStartedAt: 1_699_999_999_400
     })
 
-    expect(setAgentStatus).toHaveBeenCalledTimes(1)
-    expect(setAgentStatus).toHaveBeenCalledWith(
+    expect(bridge.setAgentStatus).toHaveBeenCalledTimes(1)
+    expect(bridge.setAgentStatus).toHaveBeenCalledWith(
       FUTURE_PANE_KEY,
-      expect.objectContaining({ state: 'working', prompt: 'runtime child', agentType: 'codex' }),
-      undefined,
-      { updatedAt: 1_700_000_000_200, stateStartedAt: 1_700_000_000_000 },
+      expect.objectContaining({
+        state: 'waiting',
+        prompt: 'manual permission',
+        agentType: 'codex'
+      }),
+      'Codex - action required',
+      { updatedAt: 1_700_000_000_400, stateStartedAt: 1_699_999_999_400 },
       expectWorktreeRouting('wt-1'),
       undefined
     )
+    expect(bridge.updateTabTitle).toHaveBeenCalledWith('tab-future', 'Codex - action required')
+    expect(bridge.observeCompletion).toHaveBeenCalledTimes(1)
   })
 
-  it('clears a worktree-attributed live row when main reports pane teardown', async () => {
-    const setAgentStatus = vi.fn()
-    const removeAgentStatus = vi.fn()
-    const onSetListenerRef: { current: ((data: AgentStatusSetData) => void) | null } = {
-      current: null
-    }
-    const onClearListenerRef: {
-      current: ((data: AgentStatusClearIpcPayload) => void) | null
-    } = {
-      current: null
-    }
-
-    const storeState: StoreLike = buildStoreState({
-      setAgentStatus,
-      removeAgentStatus,
-      workspaceSessionReady: true,
-      settings: { terminalFontSize: 13, notifications: { enabled: false } },
-      repos: [{ id: 'repo-1', connectionId: null }],
-      worktreesByRepo: { 'repo-1': [{ id: 'wt-1', repoId: 'repo-1' }] },
-      tabsByWorktree: { 'wt-1': [] },
-      terminalLayoutsByTabId: {},
-      agentStatusByPaneKey: {
-        [FUTURE_PANE_KEY]: {
-          state: 'working',
-          prompt: 'hidden worker',
-          agentType: 'codex',
-          updatedAt: 1_700_000_000_200,
-          stateStartedAt: 1_700_000_000_000,
-          paneKey: FUTURE_PANE_KEY,
-          worktreeId: 'wt-1',
-          stateHistory: []
-        }
-      }
+  it('drops late push events for a recently closed terminal tab', async () => {
+    const bridge = await mountStatusStore({
+      settings: NOTIFICATIONS_OFF,
+      // The tab still resolves, so only the closed-tab guard can drop the event.
+      tabsByWorktree: futureTab('Codex'),
+      recentlyClosedAgentStatusTabIds: { 'tab-future': true }
     })
 
-    stubReactSyncEffect()
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: (cb) => {
-          onSetListenerRef.current = cb
-          return () => {}
-        },
-        onClear: (cb) => {
-          onClearListenerRef.current = cb
-          return () => {}
-        }
+    bridge.emit(
+      statusEvent(1_700_000_000_200, {
+        state: 'done',
+        prompt: 'late completion',
+        agentType: 'codex'
       })
     )
 
-    const { useIpcEvents } = await import('./useIpcEvents')
+    expect(bridge.setAgentStatus).not.toHaveBeenCalled()
+  })
 
-    useIpcEvents()
-    await Promise.resolve()
-
-    if (typeof onSetListenerRef.current !== 'function') {
-      throw new Error('Expected agentStatus.onSet listener to be registered')
-    }
-    if (typeof onClearListenerRef.current !== 'function') {
-      throw new Error('Expected agentStatus.onClear listener to be registered')
-    }
-
-    onSetListenerRef.current({
-      paneKey: FUTURE_PANE_KEY,
-      state: 'working',
-      prompt: 'hidden worker',
-      agentType: 'codex',
-      worktreeId: 'wt-1',
-      receivedAt: 1_700_000_000_200,
-      stateStartedAt: 1_700_000_000_000,
-      orchestration: {
-        parentPaneKey: 'parent-tab:11111111-1111-4111-8111-111111111111'
+  it('clears a worktree-attributed live row when main reports pane teardown', async () => {
+    const bridge = await mountStatusStore({
+      settings: NOTIFICATIONS_OFF,
+      repos: [{ id: 'repo-1', connectionId: null }],
+      worktreesByRepo: { 'repo-1': [{ id: 'wt-1', repoId: 'repo-1' }] },
+      tabsByWorktree: { 'wt-1': [] },
+      agentStatusByPaneKey: {
+        [FUTURE_PANE_KEY]: statusRow('working', 'hidden worker', 'codex')
       }
     })
 
-    expect(setAgentStatus).toHaveBeenCalledTimes(1)
-    expect(setAgentStatus).toHaveBeenCalledWith(
+    bridge.emit({
+      ...statusEvent(1_700_000_000_200, {
+        prompt: 'hidden worker',
+        agentType: 'codex',
+        worktreeId: 'wt-1',
+        orchestration: { parentPaneKey: 'parent-tab:11111111-1111-4111-8111-111111111111' }
+      }),
+      stateStartedAt: 1_700_000_000_000
+    })
+
+    expect(bridge.setAgentStatus).toHaveBeenCalledTimes(1)
+    expect(bridge.setAgentStatus).toHaveBeenCalledWith(
       FUTURE_PANE_KEY,
       expect.objectContaining({ state: 'working', prompt: 'hidden worker', agentType: 'codex' }),
       undefined,
@@ -379,10 +221,20 @@ describe('useIpcEvents agent status snapshot integration', () => {
       undefined
     )
 
-    onClearListenerRef.current({ paneKey: FUTURE_PANE_KEY })
+    bridge.clear({ paneKey: FUTURE_PANE_KEY })
 
-    expect(removeAgentStatus).toHaveBeenCalledTimes(1)
-    expect(removeAgentStatus).toHaveBeenCalledWith(FUTURE_PANE_KEY)
+    expect(bridge.removeAgentStatus).toHaveBeenCalledTimes(1)
+    expect(bridge.removeAgentStatus).toHaveBeenCalledWith(FUTURE_PANE_KEY)
+  })
+
+  it('keeps a completed worktree-attributed row when main reports pane teardown', async () => {
+    const bridge = await mountStatusStore({
+      agentStatusByPaneKey: { [FUTURE_PANE_KEY]: statusRow('done', 'hidden worker', 'codex') }
+    })
+
+    bridge.clear({ paneKey: FUTURE_PANE_KEY })
+
+    expect(bridge.removeAgentStatus).not.toHaveBeenCalled()
   })
 
   it('blocks cleared snapshots across remount and accepts newer reconnect replay', async () => {
@@ -394,92 +246,40 @@ describe('useIpcEvents agent status snapshot integration', () => {
     const currentSnapshot = new Promise<AgentStatusSetData[]>((resolve) => {
       resolveCurrentSnapshot = resolve
     })
-    const effectCleanups: (() => void)[] = []
     const setAgentStatus = vi.fn()
     const clearTransientAgentStatuses = vi.fn()
-    const onSetListenerRef: { current: ((data: AgentStatusSetData) => void) | null } = {
-      current: null
-    }
-    const onClearListenerRef: {
-      current: ((data: AgentStatusClearIpcPayload) => void) | null
-    } = { current: null }
-    const storeState: StoreLike = buildStoreState({
-      setAgentStatus,
-      clearTransientAgentStatuses,
-      workspaceSessionReady: true,
-      settings: { terminalFontSize: 13, notifications: { enabled: false } },
-      repos: [{ id: 'repo-1', connectionId: 'ssh-a' }],
-      worktreesByRepo: { 'repo-1': [{ id: 'wt-1', repoId: 'repo-1' }] },
-      tabsByWorktree: {
-        'wt-1': [{ id: 'tab-future', ptyId: 'pty-1', worktreeId: 'wt-1', title: 'Remote agent' }]
-      },
-      terminalLayoutsByTabId: {
-        'tab-future': { root: { type: 'leaf', leafId: FUTURE_LEAF_ID } }
-      }
-    })
-
-    vi.doMock('react', async () => {
-      const actual = await vi.importActual<typeof ReactModule>('react')
-      return {
-        ...actual,
-        useEffect: (effect: () => void | (() => void)) => {
-          const cleanup = effect()
-          effectCleanups.push(typeof cleanup === 'function' ? cleanup : () => {})
-        }
-      }
-    })
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: (callback) => {
-          onSetListenerRef.current = callback
-          return () => {}
-        },
-        onClear: (callback) => {
-          onClearListenerRef.current = callback
-          return () => {}
-        },
+    const bridge = await mountAgentStatusBridge(
+      buildStoreState({
+        setAgentStatus,
+        clearTransientAgentStatuses,
+        workspaceSessionReady: true,
+        settings: NOTIFICATIONS_OFF,
+        repos: [{ id: 'repo-1', connectionId: 'ssh-a' }],
+        worktreesByRepo: { 'repo-1': [{ id: 'wt-1', repoId: 'repo-1' }] },
+        tabsByWorktree: futureTab('Remote agent'),
+        terminalLayoutsByTabId: singleLeafLayout('tab-future', FUTURE_LEAF_ID)
+      }),
+      {
         getSnapshot: vi.fn().mockReturnValueOnce(oldSnapshot).mockReturnValueOnce(currentSnapshot)
-      })
+      }
     )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-    useIpcEvents()
+    bridge.unmount()
+    bridge.mountAgain()
     await Promise.resolve()
-    effectCleanups[0]?.()
-    useIpcEvents()
-    await Promise.resolve()
-    if (!onSetListenerRef.current || !onClearListenerRef.current) {
-      throw new Error('Expected agent status listeners to be registered')
-    }
 
-    expect(() =>
-      onClearListenerRef.current?.(null as unknown as AgentStatusClearIpcPayload)
-    ).not.toThrow()
+    // SAFETY: an older main can send null on this channel, which the payload type rules out.
+    expect(() => bridge.clear(null as never)).not.toThrow()
     expect(clearTransientAgentStatuses).not.toHaveBeenCalled()
 
-    onClearListenerRef.current({
-      transient: true,
-      connectionId: 'ssh-a',
-      clearedAt: 100
-    })
-    const staleEntry: AgentStatusSetData = {
-      paneKey: FUTURE_PANE_KEY,
-      state: 'working',
-      prompt: 'stale snapshot',
-      agentType: 'codex',
-      worktreeId: 'wt-1',
-      connectionId: 'ssh-a',
-      receivedAt: 100,
-      stateStartedAt: 90
-    }
+    bridge.clear({ transient: true, connectionId: 'ssh-a', clearedAt: 100 })
+    const remoteEvent = (receivedAt: number, prompt: string): AgentStatusSetData =>
+      statusEvent(receivedAt, {
+        prompt,
+        agentType: 'codex',
+        worktreeId: 'wt-1',
+        connectionId: 'ssh-a'
+      })
+    const staleEntry = { ...remoteEvent(100, 'stale snapshot'), stateStartedAt: 90 }
     resolveOldSnapshot([staleEntry])
     resolveCurrentSnapshot([staleEntry])
     await Promise.resolve()
@@ -488,16 +288,7 @@ describe('useIpcEvents agent status snapshot integration', () => {
     expect(clearTransientAgentStatuses).toHaveBeenCalledWith('ssh-a', 100)
     expect(setAgentStatus).not.toHaveBeenCalled()
 
-    onSetListenerRef.current({
-      paneKey: FUTURE_PANE_KEY,
-      state: 'working',
-      prompt: 'replayed',
-      agentType: 'codex',
-      worktreeId: 'wt-1',
-      connectionId: 'ssh-a',
-      receivedAt: 101,
-      stateStartedAt: 101
-    })
+    bridge.emit(remoteEvent(101, 'replayed'))
 
     expect(setAgentStatus).toHaveBeenCalledOnce()
     expect(setAgentStatus).toHaveBeenCalledWith(
@@ -508,63 +299,5 @@ describe('useIpcEvents agent status snapshot integration', () => {
       expect.objectContaining({ worktreeId: 'wt-1', connectionId: 'ssh-a' }),
       undefined
     )
-  })
-
-  it('keeps a completed worktree-attributed row when main reports pane teardown', async () => {
-    const removeAgentStatus = vi.fn()
-    const onClearListenerRef: {
-      current: ((data: AgentStatusClearIpcPayload) => void) | null
-    } = {
-      current: null
-    }
-
-    const storeState: StoreLike = buildStoreState({
-      removeAgentStatus,
-      workspaceSessionReady: true,
-      agentStatusByPaneKey: {
-        [FUTURE_PANE_KEY]: {
-          state: 'done',
-          prompt: 'hidden worker',
-          agentType: 'codex',
-          updatedAt: 1_700_000_000_200,
-          stateStartedAt: 1_700_000_000_000,
-          paneKey: FUTURE_PANE_KEY,
-          worktreeId: 'wt-1',
-          stateHistory: []
-        }
-      }
-    })
-
-    stubReactSyncEffect()
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: () => () => {},
-        onClear: (cb) => {
-          onClearListenerRef.current = cb
-          return () => {}
-        }
-      })
-    )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-
-    useIpcEvents()
-    await Promise.resolve()
-
-    if (typeof onClearListenerRef.current !== 'function') {
-      throw new Error('Expected agentStatus.onClear listener to be registered')
-    }
-
-    onClearListenerRef.current({ paneKey: FUTURE_PANE_KEY })
-
-    expect(removeAgentStatus).not.toHaveBeenCalled()
   })
 })
