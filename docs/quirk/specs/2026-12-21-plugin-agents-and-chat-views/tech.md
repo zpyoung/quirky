@@ -7,15 +7,15 @@ Paths are relative to the repo root. `RC/` is `src/renderer/src/components/`. Li
 
 ## Architecture
 
-| Part | Where | Justified by |
-|---|---|---|
-| Declaration and approvals | `src/shared/plugins/`, `src/main/plugins/` | [Key decisions](logic.md#key-decisions-and-rationale) |
-| Runtime roster | `src/main/runtime/structured-agent-runtime-*.ts` | [Data flow](logic.md#data-flow) |
-| Drivers | `src/main/pi/`, `src/main/acp/` | [The agent declaration](logic.md#the-agent-declaration) |
-| Agent data | `src/shared/agent-session-journal-*.ts`, `src/main/native-chat/` | [Data flow](logic.md#data-flow) |
-| Clients | `RC/`, `src/renderer/src/lib/`, `mobile/src/session/`, `src/cli/` | [Behavior](logic.md#behavior-and-scenarios) |
-| View kit and loading | `RC/chat-view-kit/` (new), `RC/chat-plugin/`, `src/main/plugin-views/` (new) | [The view kit](logic.md#the-view-kit) |
-| SDK, starter and Pi-Bolt plugin | `src/packages/plugin-sdk/`, `plugins/pi-bolt/` (new) | [Scope](logic.md#scope-and-non-goals) |
+| Part                            | Where                                                                        | Justified by                                            |
+| ------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Declaration and approvals       | `src/shared/plugins/`, `src/main/plugins/`                                   | [Key decisions](logic.md#key-decisions-and-rationale)   |
+| Runtime roster                  | `src/main/runtime/structured-agent-runtime-*.ts`                             | [Data flow](logic.md#data-flow)                         |
+| Drivers                         | `src/main/pi/`, `src/main/acp/`                                              | [The agent declaration](logic.md#the-agent-declaration) |
+| Agent data                      | `src/shared/agent-session-journal-*.ts`, `src/main/native-chat/`             | [Data flow](logic.md#data-flow)                         |
+| Clients                         | `RC/`, `src/renderer/src/lib/`, `mobile/src/session/`, `src/cli/`            | [Behavior](logic.md#behavior-and-scenarios)             |
+| View kit and loading            | `RC/chat-view-kit/` (new), `RC/chat-plugin/`, `src/main/plugin-views/` (new) | [The view kit](logic.md#the-view-kit)                   |
+| SDK, starter and Pi-Bolt plugin | `src/packages/plugin-sdk/`, `plugins/pi-bolt/` (new)                         | [Scope](logic.md#scope-and-non-goals)                   |
 
 `QuirkyRuntimeService` and `PluginService` run in the desktop main process and in headless `quirkyd` (`src/main/quirkyd/quirkyd-entry.ts`, `quirkyd-plugins.ts`). Everything on the host side must work in both, without importing `electron`.
 
@@ -68,6 +68,8 @@ contributes.chatViews[] (max 1)
 ```
 
 - **`version.label`** is literal text. The version is the first semver after it in the first 4 KiB of output, so `Pi-Bolt` selects `1.5.0` in `Pi-Bolt 1.5.0, Pi 1.10.0, darwin-arm64, JIT off`. There is no plugin-supplied regular expression, because one could hang the host.
+- A pre-release version counts only where a comparator names a pre-release of the same release, so `>=1.5.0 <2.0.0` refuses `2.0.0-beta.1`.
+- `requires.chatView` accepts any positive whole number. A view for another kit version stays listed, so its approval can name both versions.
 - **`version.supported`** is space-separated comparators on full versions, such as `>=1.5.0 <2.0.0`, all of which must hold. It has no `^`, `~`, `||` or `x`. A small closed form is deliberate, as with `engines`.
 - **`command`** rejects absolute paths, `..`, and any other form with a slash.
 - **`args`** for `pi-rpc` rejects every flag `buildPiRpcLaunch` rejects (`src/main/pi/rpc-launch.ts`), at parse time. The driver adds `--mode rpc`.
@@ -92,7 +94,8 @@ PluginApprovalRow = {
   problem?: "program-missing" | "contract-unsupported" | "bundled-react" | "files-missing"
   agent?: { driver, commandLine: string[], resolvedPath: string | null,
             previousCommandLine?: string[], fullAccess: boolean, install?: string, sharedFolder?: string }
-  view?:  { linked: boolean, defaultFor: string[] }
+  view?:  { linked: boolean, defaultFor: string[],
+            requiresKit?: number }   // set when this Quirky lacks the kit version the view needs
 }
 PluginApprovalDecision = { pluginKey, subject, reviewedFingerprint, decision: "approve" | "decline" }
 settings.pluginApprovals: Record<grantKey, Record<"agent:<id>" | "view:<id>",
@@ -143,13 +146,13 @@ client capability: agent-session.structured.agent-data.v1
 
 Keys the Pi driver writes:
 
-| Source | Key | Format |
-|---|---|---|
-| `setStatus` | `status:<statusKey>` | text; an empty or missing value removes it |
-| `setWidget` | `widget:<widgetKey>` | lines; missing lines remove it |
-| `notify` | `notice:latest` | json `{ message, type }` |
-| Tool `details` | `tool:<tool call id>` | json |
-| Custom message | `message:<customType>:latest` | json `{ content, details }` |
+| Source         | Key                           | Format                                     |
+| -------------- | ----------------------------- | ------------------------------------------ |
+| `setStatus`    | `status:<statusKey>`          | text; an empty or missing value removes it |
+| `setWidget`    | `widget:<widgetKey>`          | lines; missing lines remove it             |
+| `notify`       | `notice:latest`               | json `{ message, type }`                   |
+| Tool `details` | `tool:<tool call id>`         | json                                       |
+| Custom message | `message:<customType>:latest` | json `{ content, details }`                |
 
 Limits: 16 KiB a value, 256 keys and 1 MiB a session. Past a value limit, cut and mark it with the bounded payload's existing truncation field. Past a session limit, drop the oldest `tool:` key first.
 
@@ -167,16 +170,29 @@ Limits: 16 KiB a value, 256 keys and 1 MiB a session. Past a value limit, cut an
 
 ```ts
 export type ApprovedPluginAgent = {
-  agent: string; pluginKey: string; pluginName: string; harness: PluginAgentHarness
-  rootDir: string; fingerprint: string; resolvedPath: string | null
-  iconDataUrl?: string; problem?: 'program-missing' | 'changed'
+  agent: string
+  pluginKey: string
+  pluginName: string
+  harness: PluginAgentHarness
+  rootDir: string
+  fingerprint: string
+  resolvedPath: string | null
+  iconDataUrl?: string
+  problem?: 'program-missing' | 'changed'
 }
 export type PluginApprovalOutcome =
   | { kind: 'decided'; row: PluginApprovalRow }
   | { kind: 'opened-in-app' }
 export type ApprovedPluginView = {
-  viewKey: string; pluginKey: string; title: string; fingerprint: string; contentHash: string
-  entryUrl: string; styleUrl?: string; requires: readonly string[]; defaultFor: readonly string[]
+  viewKey: string
+  pluginKey: string
+  title: string
+  fingerprint: string
+  contentHash: string
+  entryUrl: string
+  styleUrl?: string
+  requires: readonly string[]
+  defaultFor: readonly string[]
 }
 // IPC plugins:approvals and RPC plugins.approvals: no params -> PluginApprovalRow[]
 // IPC plugins:decideApproval and RPC plugins.decideApproval: PluginApprovalDecision -> PluginApprovalOutcome
@@ -216,7 +232,7 @@ Justified by [SC-1, SC-7, SC-11 and SC-12](logic.md#behavior-and-scenarios).
 ```ts
 export type PluginApprovals = {
   rows(): Promise<PluginApprovalRow[]>
-  decide(decision: PluginApprovalDecision): Promise<PluginApprovalRow>   // storage only; callers apply the route rules
+  decide(decision: PluginApprovalDecision): Promise<PluginApprovalRow> // storage only; callers apply the route rules
   approvedAgents(): ApprovedPluginAgent[]
   approvedView(viewKey: string): ApprovedPluginView | null
   onChanged(listener: () => void): () => void
@@ -236,10 +252,10 @@ export type PluginApprovals = {
 
 **Callers**
 
-| Caller | Route | Rule |
-|---|---|---|
-| Desktop dialogs | new IPC `plugins:approvals`, `plugins:decideApproval` | local desktop only |
-| `quirky plugin approve` | new RPC `plugins.approvals`, `plugins.decideApproval`, permission `host-admin` | see below |
+| Caller                  | Route                                                                          | Rule               |
+| ----------------------- | ------------------------------------------------------------------------------ | ------------------ |
+| Desktop dialogs         | new IPC `plugins:approvals`, `plugins:decideApproval`                          | local desktop only |
+| `quirky plugin approve` | new RPC `plugins.approvals`, `plugins.decideApproval`, permission `host-admin` | see below          |
 
 The RPC accepts only the `local-cli` caller (`src/main/runtime/rpc/rpc-caller-identity.ts`). It refuses a paired device, the avatar, and a verified terminal agent (`verifiedTerminalAgent` over the call's orchestration evidence, as `methods/plugins.ts:389` uses it): `scope_denied`.
 
@@ -284,7 +300,7 @@ Move these from the static arrays to the roster: `structured-agent-session-runti
 
 `src/main/plugins/plugin-agent-registration.ts` (new) reconciles `approvedAgents()` with the roster on every plugin or approval change. Disable and removal arrive as bare events, so it compares sets. Plugins initialize after the session host may exist, so chats restored before that must become usable when their agent arrives.
 
-**Launch.** Every start checks in this order and starts nothing on a failure:
+**Launch.** The approval is read again right before every start of a plugin's program, for version checks and model listings as well as chats, with nothing awaited between the match and the spawn. Every start checks in this order and starts nothing on a failure:
 
 1. The program resolves, else `program-missing`.
 2. The fingerprint still matches, else `approval-needed`.
@@ -292,7 +308,7 @@ Move these from the static arrays to the roster: `structured-agent-session-runti
 
 An approved agent whose program is missing or changed stays in the roster, unavailable, so the picker can show why.
 
-**Turning a plugin off.** `applyPluginEnablement` and `removePlugin` callers first ask the roster for running turns. The desktop shows a confirmation. The RPC path returns `plugin_agent_busy` unless the caller passes `stopRunning: true`.
+**Turning a plugin off.** `applyPluginEnablement` and `removePlugin` callers first ask the roster for running turns. The desktop shows a confirmation. The RPC path returns `plugin_agent_busy`, with the chats in `data.chats`, unless the caller passes `stopRunning: true`. `quirky plugins disable` and `quirky plugin unlink` pass it for `--stop-running`.
 
 ## Drivers
 
@@ -322,11 +338,11 @@ Built-in Pi becomes one profile with today's behavior. Replace each hard-coded `
 
 **Self-started turns.** Confirmed live on 2026-12-21 with Pi-Bolt 1.5.0 and Pi 1.5.2. Recordings: `src/main/pi/__fixtures__/pi-bolt-1.5.0-session.jsonl` and `pi-bolt-1.5.0-self-start-race.jsonl` (host output only).
 
-| Run | Order of events |
-|---|---|
-| A prompt | reply `disposition: "started"`, `agent_start`, then messages `system` (first run only), `user`, `assistant` |
-| Self-started | `agent_start`, then messages `custom`, `assistant`, with no reply before it |
-| A prompt sent during a self-started run | reply `disposition: "queued"`, then the `user` message inside the **same** run |
+| Run                                     | Order of events                                                                                             |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| A prompt                                | reply `disposition: "started"`, `agent_start`, then messages `system` (first run only), `user`, `assistant` |
+| Self-started                            | `agent_start`, then messages `custom`, `assistant`, with no reply before it                                 |
+| A prompt sent during a self-started run | reply `disposition: "queued"`, then the `user` message inside the **same** run                              |
 
 - An unrequested `agent_start` opens a turn instead of throwing (`rpc-turns.ts:117`).
 - **The first `user` or `custom` message decides whose turn it is.** Skip `system` and every other role. Until then the turn is undecided and carries no label.
@@ -374,15 +390,15 @@ Justified by SC-2, SC-3, SC-5, SC-11, SC-13 and [Screens](logic.md#screens).
 
 **Gates to open for plugin agents**
 
-| Gate | File |
-|---|---|
-| Chat provider and engine lists | `src/renderer/src/lib/chat-provider-agents.ts:22`, `runnable-chat-engines.ts:32`, `new-tab-agent-menu-rows.ts:89` |
-| Falls back to Claude | `src/renderer/src/lib/launch-chat-in-new-tab.ts:127`, `RC/tab-bar/tab-agent-launch-options.ts:77` |
-| New tab menu | `RC/tab-bar/use-new-tab-agent-menu-rows.ts:168` |
-| Settings | `RC/settings/NewChatEngineSetting.tsx`, `NativeChatProvidersSetting.tsx`, `src/shared/native-chat-providers.ts` |
-| Launch RPC | `src/shared/rpc-contract/agent-launch-params.ts:32-52`, `src/main/agent-launch/host-chat-launch.ts:50`, `src/main/runtime/rpc/methods/agent-launch-chat-engine.ts:54` |
-| Worker identity | `src/main/runtime/structured-worker-authority.ts:224-233` |
-| Phone | `mobile/src/session/mobile-new-tab-agent-options.ts:89-156`, `mobile-session-read-operations.ts:119-143`, `use-mobile-harness-switch-roster.ts` |
+| Gate                           | File                                                                                                                                                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat provider and engine lists | `src/renderer/src/lib/chat-provider-agents.ts:22`, `runnable-chat-engines.ts:32`, `new-tab-agent-menu-rows.ts:89`                                                     |
+| Falls back to Claude           | `src/renderer/src/lib/launch-chat-in-new-tab.ts:127`, `RC/tab-bar/tab-agent-launch-options.ts:77`                                                                     |
+| New tab menu                   | `RC/tab-bar/use-new-tab-agent-menu-rows.ts:168`                                                                                                                       |
+| Settings                       | `RC/settings/NewChatEngineSetting.tsx`, `NativeChatProvidersSetting.tsx`, `src/shared/native-chat-providers.ts`                                                       |
+| Launch RPC                     | `src/shared/rpc-contract/agent-launch-params.ts:32-52`, `src/main/agent-launch/host-chat-launch.ts:50`, `src/main/runtime/rpc/methods/agent-launch-chat-engine.ts:54` |
+| Worker identity                | `src/main/runtime/structured-worker-authority.ts:224-233`                                                                                                             |
+| Phone                          | `mobile/src/session/mobile-new-tab-agent-options.ts:89-156`, `mobile-session-read-operations.ts:119-143`, `use-mobile-harness-switch-roster.ts`                       |
 
 - A declined plugin-agent launch never opens a terminal (`notifyHostDeclined`, `structured-agent-session-launch-admission.ts:78`).
 - `agent.launch` accepts a plugin agent only for a chat. A terminal launch returns `plugin_agent_chat_only`.
@@ -392,7 +408,7 @@ Justified by SC-2, SC-3, SC-5, SC-11, SC-13 and [Screens](logic.md#screens).
 
 **Unavailable agent.** When the agent is absent, off, unapproved, missing or the wrong version, the transcript stays and a footer replaces the composer, modelled on `RC/chat/consult/PeerSessionFooter.tsx`. It gives the reason, the install command where there is one, and a switch to another agent. The install box uses the existing Card styles (`src/renderer/src/components/ui/card.tsx`) with a copy button. Switching must work with no source adapter. The phone uses its existing send-disabled state with the same text.
 
-**Approval dialogs.** Two dialogs match *Allow the agent* and *Allow the chat view*, opened from Settings, Plugins. Closing one decides nothing.
+**Approval dialogs.** Two dialogs match _Allow the agent_ and _Allow the chat view_, opened from Settings, Plugins. Closing one decides nothing.
 
 ## View kit
 
@@ -442,6 +458,7 @@ QueuedChatMessage   { id, text }
 
 ChatHeader        { title?, trailing?: ReactNode }
 ChatTimeline      { items?, renderItem?: (item) => ReactNode | undefined }   // undefined: draw the default
+                  // neither prop: the built-in Chat's turns; renderItem: replaces rows inside those turns; items: a flat list
 ChatTimelineItem  { item }
 ChatComposer      { above?: ReactNode, placeholder? }
 ChatRequestCard   { request, onAnswer? }
@@ -449,6 +466,7 @@ ChatSubagentList  { subagents?, onOpen? }
 ```
 
 Optional data props default to the hooks' data.
+
 - `startedByAgent` reads the turn's `startedBy` field.
 - All hooks read one session controller supplied by the slot. Calling a hook outside a view throws `chat_view_kit_outside_view`.
 - Actions follow the same host checks as the built-in Chat. The kit adds no permission.
@@ -457,14 +475,14 @@ Optional data props default to the hooks' data.
 
 **Extraction.** The built-in Chat uses the same pieces after they move:
 
-| Piece | From | Work |
-|---|---|---|
-| Session controller | `RC/chat/session/ChatSession.tsx:105-213` around `useStructuredAgentSession` | move the wiring into a provider |
-| Timeline | `RC/chat/ChatView.tsx:52-71,216-491`, `ChatTurnList` | extract scroll, paging and turn context |
-| Composer | `RC/chat/session/ChatSessionComposer.tsx` | wrap; it is at 600 of 600 lines |
-| Request cards | `ApprovalCard` (`turn/AskRow.tsx:35`), `NativeChatStructuredQuestionCard` | export and wrap |
-| Subagent list | `AgentDock`, `ChatSubagentSheet` | wrap |
-| Header | `RC/chat/header/ChatHeader.tsx:126` | pass fork, cache and handle data as props |
+| Piece              | From                                                                         | Work                                      |
+| ------------------ | ---------------------------------------------------------------------------- | ----------------------------------------- |
+| Session controller | `RC/chat/session/ChatSession.tsx:105-213` around `useStructuredAgentSession` | move the wiring into a provider           |
+| Timeline           | `RC/chat/ChatView.tsx:52-71,216-491`, `ChatTurnList`                         | extract scroll, paging and turn context   |
+| Composer           | `RC/chat/session/ChatSessionComposer.tsx`                                    | wrap; it is at 600 of 600 lines           |
+| Request cards      | `ApprovalCard` (`turn/AskRow.tsx:35`), `NativeChatStructuredQuestionCard`    | export and wrap                           |
+| Subagent list      | `AgentDock`, `ChatSubagentSheet`                                             | wrap                                      |
+| Header             | `RC/chat/header/ChatHeader.tsx:126`                                          | pass fork, cache and handle data as props |
 
 `ChatView`, `ChatSession` and `ChatTurnList` have no dedicated tests. Write tests of today's behavior before moving code.
 
@@ -486,7 +504,7 @@ Justified by SC-7 to SC-10.
 5. The view whose `defaultFor` names the agent.
 6. Built-in, which means the active signed or bundled Chat.
 
-A view that is off, unapproved or fails a check falls through to 6 with a notice. Avatar skips 3 to 5.
+A view that is off, unapproved, no longer installed or fails a check falls through to 6 with a notice. One case stays quiet: a view that is only the default, which you declined or whose plugin you turned off. A notice in every chat would repeat your own choice. Avatar skips 3 to 5.
 
 **The View menu is drawn by the slot** (`RC/chat-plugin/ChatViewSlot.tsx`), not by the view, so a view can't hide the way back.
 
@@ -534,14 +552,14 @@ The December 15 tech spec fenced off moving `RC/chat` code for that project. Thi
 
 No tests, typechecks, lint or builds run on the Mac. Task checks run on the check host, and the full suite and e2e run on GitHub Actions.
 
-| Area | Must cover |
-|---|---|
-| Manifest and ids | each limit and rejected form; the version label on Pi-Bolt's real output; no built-in id matches the plugin pattern |
-| Approvals | independence of agent and view; a Homebrew upgrade doesn't ask; changed args, path or bundled bytes do; a stale fingerprint; paired, agent and non-interactive callers refused |
-| Roster | add before and after the host exists; remove during a turn; restored chats waiting for a late agent; session-file ownership after removal |
-| Pi driver | regular Pi unchanged; a replay of both recordings above; a self-started turn alone, with a send already waiting, and split by a send that arrives during it; every data key; oversized and malformed data |
-| Clients | names, icons and fallbacks; no Claude fallback; no terminal fallback; a self-started turn drawn separately; the footer for each reason; roster refresh |
-| Views | the selection order; each refused load; crash keeps the draft and turn; freeze writes the setting before reload; Avatar and the signed channel unchanged |
+| Area             | Must cover                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manifest and ids | each limit and rejected form; the version label on Pi-Bolt's real output; no built-in id matches the plugin pattern                                                                                       |
+| Approvals        | independence of agent and view; a Homebrew upgrade doesn't ask; changed args, path or bundled bytes do; a stale fingerprint; paired, agent and non-interactive callers refused                            |
+| Roster           | add before and after the host exists; remove during a turn; restored chats waiting for a late agent; session-file ownership after removal                                                                 |
+| Pi driver        | regular Pi unchanged; a replay of both recordings above; a self-started turn alone, with a send already waiting, and split by a send that arrives during it; every data key; oversized and malformed data |
+| Clients          | names, icons and fallbacks; no Claude fallback; no terminal fallback; a self-started turn drawn separately; the footer for each reason; roster refresh                                                    |
+| Views            | the selection order; each refused load; crash keeps the draft and turn; freeze writes the setting before reload; Avatar and the signed channel unchanged                                                  |
 
 End to end, on `e2e.yml`, with a scripted stand-in for Pi-Bolt that replays the protocol: install, approve, chat, steer, stop, restart and resume; plugin off; then the view, its crash and its fallback. Record the UI evidence in `config/ui-scoreboard.json`. The real `pi-bolt` is checked by hand before each milestone's PR is called done.
 
