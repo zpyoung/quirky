@@ -1,5 +1,3 @@
-import { cpSync, rmSync } from 'node:fs'
-import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
@@ -9,7 +7,7 @@ import {
   DOCKER_SSH_HOST_REMOTE_REPO_PATH,
   startDockerSshHostTarget
 } from './helpers/docker-ssh-host-target'
-import { seedRelayEraProfile } from './helpers/quirkyd-upgrade-profile'
+import { seedSavedSshHost } from './helpers/saved-ssh-host-seed'
 import {
   startSshRemoteOnlyBrowserFixture,
   readSshRemoteOnlyRequests,
@@ -17,19 +15,18 @@ import {
   SSH_REMOTE_ONLY_COOKIE_NAME,
   SSH_REMOTE_ONLY_COOKIE_VALUE
 } from './helpers/ssh-remote-only-browser-fixture'
-import { createRetentionFixtureDirectory } from './helpers/host-created-terminal-retention-oracle'
-import { toSshExecutionHostId } from '../../src/shared/execution-host'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
+import { getQuirkydSshDeployment } from '../../src/shared/runtime-environments'
 import { deriveBrowserRoutePartition } from '../../src/main/browser/browser-route-identity'
 import { sshExecutionHostStorageIdentity } from '../../src/main/browser/browser-execution-host-storage-identity'
-import { reconnect } from './helpers/quirkyd-convert-flow'
+import { connectAndAddProjects, reconnect } from './helpers/quirkyd-convert-flow'
 import { navigateGuest } from './helpers/browser-split-guest-probes'
 import { QUIRKYD_TEMPLATE, skipUnlessManagedDockerHost } from './helpers/quirkyd-managed-workspace'
 
 skipUnlessManagedDockerHost()
 
-/** The partition a relay-era build kept this host's browser storage in (local-ssh-browser-partitions). */
-function relayEraPartition(targetId: string): string {
+/** The partition holding this SSH host's browser storage (local-ssh-browser-partitions). */
+function hostBrowserPartition(targetId: string): string {
   return deriveBrowserRoutePartition({
     quirkyProfileId: DEFAULT_LOCAL_QUIRKY_PROFILE_ID,
     browserProfileId: 'default',
@@ -55,70 +52,39 @@ async function guestMarker(page: Page, tabId: string): Promise<unknown> {
   }, tabId)
 }
 
-test('retained and new browser tabs keep SSH routing and login cookies after managed conversion', async (// oxlint-disable-next-line no-empty-pattern -- Owns app launch.
+test('browser tabs on a managed SSH host keep SSH routing and login cookies', async (// oxlint-disable-next-line no-empty-pattern -- Owns app launch.
 {}, testInfo) => {
   test.setTimeout(5 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
-  const scratch = createRetentionFixtureDirectory()
-  const template = path.join(scratch, 'template')
-  const session = createRestartSession(testInfo, { QUIRKY_QUIRKYD_TEMPLATE_PATH: template })
+  const session = createRestartSession(testInfo, {
+    QUIRKY_QUIRKYD_TEMPLATE_PATH: QUIRKYD_TEMPLATE!
+  })
   let app: ElectronApplication | null = null
   try {
     startSshRemoteOnlyBrowserFixture(target)
-    // The first launch only creates the profile the relay-era host is saved into.
+    // The first launch only creates the profile the SSH host is saved into.
     const first = await session.launch()
     app = first.app
     await waitForSessionReady(first.page)
     await session.close(first.app)
     app = null
-    const remote = seedRelayEraProfile(
-      session.userDataDir,
-      {
-        label: `quirkyd browser routing E2E ${Date.now()}`,
-        host: target.host,
-        port: target.port,
-        username: 'root',
-        identityFile: target.identityFile,
-        identitiesOnly: true,
-        relayGracePeriodSeconds: 1
-      },
-      { repoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH, folderPath: '/tmp' }
-    )
+    const targetId = seedSavedSshHost(session.userDataDir, {
+      label: `quirkyd browser routing E2E ${Date.now()}`,
+      host: target.host,
+      port: target.port,
+      username: 'root',
+      identityFile: target.identityFile,
+      identitiesOnly: true,
+      relayGracePeriodSeconds: 1
+    })
     const launched = await session.launch()
     app = launched.app
     const page = launched.page
     await waitForSessionReady(page)
-    // The browser tab a relay-era build left open on the saved host, never connected this launch.
-    const tabId = await page.evaluate(
-      ({ worktreeId, url }) => {
-        const state = window.__store?.getState()
-        if (!state) {
-          throw new Error('Missing store')
-        }
-        // Not shown yet: it mounts once the user opens it after upgrading.
-        return state.createBrowserTab(worktreeId, url, {
-          title: 'Retained browser',
-          activate: false
-        }).id
-      },
-      { worktreeId: remote.worktreeId, url: `${SSH_REMOTE_ONLY_ORIGIN}/login` }
-    )
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            async ({ hostId, tabId }) =>
-              JSON.stringify(await window.api.session.get(hostId)).includes(tabId),
-            { hostId: toSshExecutionHostId(remote.targetId), tabId }
-          ),
-        { timeout: 30_000, message: 'the retained browser tab never reached the host session' }
-      )
-      .toBe(true)
     const cookieMarker = `cookie:${SSH_REMOTE_ONLY_COOKIE_NAME}=${SSH_REMOTE_ONLY_COOKIE_VALUE}`
-    // The login cookie a relay-era session left in that host's browser storage.
-    const partitionBefore = relayEraPartition(remote.targetId)
-    // A relay-era build bound the partition before any page stored a cookie in it; unbound
+    // A login cookie from before the host had a server. The partition is bound first, since unbound
     // partition data is refused as browser_route_partition_binding_store_invalid.
+    const partitionBefore = hostBrowserPartition(targetId)
     const bound = await page.evaluate(
       (targetId) =>
         window.api.browser.prepareSshWorkspacePartition({
@@ -126,7 +92,7 @@ test('retained and new browser tabs keep SSH routing and login cookies after man
           browserProfileId: 'default',
           skipProbe: true
         }),
-      remote.targetId
+      targetId
     )
     expect(bound.partition).toBe(partitionBefore)
     await app.evaluate(
@@ -147,49 +113,34 @@ test('retained and new browser tabs keep SSH routing and login cookies after man
         value: SSH_REMOTE_ONLY_COOKIE_VALUE
       }
     )
-    cpSync(QUIRKYD_TEMPLATE!, template, { recursive: true })
-    const server = await reconnect(page, remote.targetId)
-    console.log('[browser-conversion-connect]', server)
-    expect(JSON.parse(server)).toMatchObject({ kind: 'managed' })
-    const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
-    const environment = environments.find(
-      (entry) => entry.quirkydDeployment?.sshTargetId === remote.targetId
+    const remote = await connectAndAddProjects(page, {
+      targetId,
+      repoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH,
+      folderPath: '/tmp'
+    })
+    const environment = (await page.evaluate(() => window.api.runtimeEnvironments.list())).find(
+      (entry) => entry.id === remote.environmentId
     )
     if (!environment) {
       throw new Error('Missing managed environment')
     }
-    await expect
-      .poll(
-        () =>
-          page.evaluate((worktreeId) => {
-            const state = window.__store?.getState()
-            return (
-              state?.repos.find((repo) =>
-                (state.worktreesByRepo[repo.id] ?? []).some(
-                  (worktree) => worktree.id === worktreeId
-                )
-              )?.executionHostId ?? null
-            )
-          }, remote.worktreeId),
-        { timeout: 60_000 }
-      )
-      .toMatch(/^runtime:/)
-    const retained = await page.evaluate((worktreeId) => {
-      const state = window.__store?.getState()
-      const tab = state?.browserTabsByWorktree[worktreeId]?.[0]
-      const repo = state?.repos.find((repo) =>
-        (state.worktreesByRepo[repo.id] ?? []).some((worktree) => worktree.id === worktreeId)
-      )
-      if (repo?.executionHostId) {
-        state?.setActiveWorktree(worktreeId, repo.executionHostId)
+    const tabId = await page.evaluate(
+      ({ worktreeId, environmentId, url }) => {
+        const state = window.__store!.getState()
+        state.setActiveWorktree(worktreeId, `runtime:${environmentId}`)
+        const tab = state.createBrowserTab(worktreeId, url, { title: 'First', activate: true })
+        if (tab.activePageId) {
+          state.focusBrowserTabInWorktree(worktreeId, tab.activePageId, { surfacePane: true })
+        }
+        return tab.id
+      },
+      {
+        worktreeId: remote.worktreeId,
+        environmentId: environment.id,
+        url: `${SSH_REMOTE_ONLY_ORIGIN}/login`
       }
-      if (tab?.activePageId) {
-        state?.focusBrowserTabInWorktree(worktreeId, tab.activePageId, { surfacePane: true })
-      }
-      return tab?.id ?? null
-    }, remote.worktreeId)
-    expect(retained).toBe(tabId)
-    // The retained tab reaches the host and still sends the relay-era cookie, with no new login.
+    )
+    // The tab reaches the host and sends the earlier cookie, with no new login.
     await expect(async () => {
       // A page that mounted before the host connected offers Retry, as it would to the user.
       const retry = page.getByRole('button', { name: 'Retry', exact: true })
@@ -221,7 +172,7 @@ test('retained and new browser tabs keep SSH routing and login cookies after man
       }
     })
     await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0)
-    await page.screenshot({ path: testInfo.outputPath('browser-retained-after-conversion.png') })
+    await page.screenshot({ path: testInfo.outputPath('browser-first-tab.png') })
     await page.evaluate(
       async ({ worktreeId, url }) => {
         const state = window.__store?.getState()
@@ -262,7 +213,7 @@ test('retained and new browser tabs keep SSH routing and login cookies after man
       path: '/echo/control',
       cookie: `${SSH_REMOTE_ONLY_COOKIE_NAME}=${SSH_REMOTE_ONLY_COOKIE_VALUE}`
     })
-    const generation = environment.quirkydDeployment?.sshTargetGeneration
+    const generation = getQuirkydSshDeployment(environment)?.sshTargetGeneration
     if (generation === undefined) {
       throw new Error('Missing deployment registration')
     }
@@ -367,6 +318,5 @@ test('retained and new browser tabs keep SSH routing and login cookies after man
     }
     await session.dispose()
     cleanupDockerSshHostTarget(target)
-    rmSync(scratch, { recursive: true, force: true })
   }
 })

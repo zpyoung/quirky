@@ -2,10 +2,9 @@
  * Two desktops on one Unix login, on a real Docker SSH host:
  *
  * Desktop A runs another Quirky version's managed server there, has added the host's repository to
- * it, and leaves a terminal running in it. Desktop B still has that repository from its relay-era
- * profile. B connects: it pairs with A's server as it runs (no upload, no restart), links its
- * project to the one A added instead of being refused, moves the rest, and A's terminal keeps
- * running.
+ * it, and leaves a terminal running in it. Desktop B connects the same host for the first time: it
+ * pairs with A's server as it runs (no upload, no restart), sees A's project, and A's terminal
+ * keeps running.
  */
 import { createHash } from 'node:crypto'
 import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
@@ -15,11 +14,9 @@ import { z } from 'zod'
 import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 import { createRestartSession } from './helpers/quirky-restart'
-import { managedServer, reconnect, serverCall } from './helpers/quirkyd-convert-flow'
-import { seedRelayEraProfile } from './helpers/quirkyd-upgrade-profile'
+import { serverCall } from './helpers/quirkyd-convert-flow'
 import { startQuirkydConvertHost, type QuirkydConvertHost } from './helpers/quirkyd-convert-host'
 import { callEnvironment } from './helpers/paired-host-terminal'
-import { findQuirkydMigrationSourceCutoverForTarget } from '../../src/main/ssh/quirkyd-migration-cutover-journal'
 import { QUIRKYD_TEMPLATE_MANIFEST_FILENAME } from '../../src/shared/quirkyd-artifacts'
 
 const HOST = process.env.QUIRKY_E2E_QUIRKYD_CONVERT_HOST
@@ -81,7 +78,7 @@ async function connectFresh(
   return { targetId: connected.targetId, environmentId: server.environmentId }
 }
 
-test('a relay-era desktop joins the server another version runs for the same login', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
+test('a second desktop joins the server another version runs for the same login', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
 {}, testInfo) => {
   test.setTimeout(20 * 60_000)
   const host = startQuirkydConvertHost(HOST!, testInfo)
@@ -113,65 +110,22 @@ test('a relay-era desktop joins the server another version runs for the same log
     await desktopA.close(app)
     app = null
 
-    // 2. Desktop B's relay-era profile already holds the same repository on the same host.
-    const established = await desktopB.launch()
-    app = established.app
-    await waitForSessionReady(established.page)
-    await desktopB.close(app)
-    app = null
-    // B's sidebar shows only this host; A's server keeps its own all-hosts view.
-    const seeded = seedRelayEraProfile(
-      desktopB.userDataDir,
-      host.input,
-      { repoPath: host.remoteRepoPath, folderPath: host.remoteFolderPath },
-      { sidebarScopedToHost: true }
-    )
+    // 2. Desktop B has never seen this host.
     const b = await desktopB.launch()
     app = b.app
     await waitForSessionReady(b.page)
-    const connected = await reconnect(b.page, seeded.targetId)
-    await expect
-      .poll(
-        async () => {
-          const server = await managedServer(b.page, seeded.targetId)
-          const journal = findQuirkydMigrationSourceCutoverForTarget(
-            desktopB.userDataDir,
-            seeded.targetId
-          )
-          return JSON.stringify({ server, phase: journal?.phase ?? null, connected })
-        },
-        { timeout: 10 * 60_000 }
-      )
-      .toContain('"kind":"managed"')
+    const serverB = await connectFresh(b.page, host)
 
     // Paired with A's server as it runs: same version, same process, A's terminal untouched.
     expect(hostRecord(host).active).toBe(versionA)
     expect(quirkydPids(host)).toBe(pidA)
     expect(sleeping(host, marker)).toBe(true)
 
-    // Linked, not imported twice: the server keeps A's one project and gains B's folder.
-    const journal = findQuirkydMigrationSourceCutoverForTarget(
-      desktopB.userDataDir,
-      seeded.targetId
-    )
-    expect(journal).toMatchObject({
-      phase: 'destination-committed',
-      linkedRepositoryIds: [seeded.repoId]
-    })
-    const environments = await b.page.evaluate(() => window.api.runtimeEnvironments.list())
-    const environmentB = environments.find((entry) => {
-      const deployment = entry.quirkydDeployment
-      return deployment && 'sshTargetId' in deployment && deployment.sshTargetId === seeded.targetId
-    })
-    expect(environmentB).toBeTruthy()
     const repos = ServerRepoListSchema.parse(
-      JSON.parse(await serverCall(b.page, environmentB!.id, 'repo.list'))
+      JSON.parse(await serverCall(b.page, serverB.environmentId, 'repo.list'))
     ).result.repos
     expect(repos.filter((repo) => repo.path === host.remoteRepoPath)).toHaveLength(1)
-    expect(await serverCall(b.page, environmentB!.id, 'folderWorkspace.list')).toContain(
-      JSON.stringify(host.remoteFolderPath).slice(1, -1)
-    )
-    await b.page.screenshot({ path: testInfo.outputPath('shared-login-linked.png') })
+    await b.page.screenshot({ path: testInfo.outputPath('shared-login-joined.png') })
   } finally {
     if (app) {
       // Either session's close quits whichever app is still running.

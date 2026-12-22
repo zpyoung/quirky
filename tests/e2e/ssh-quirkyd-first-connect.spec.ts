@@ -1,8 +1,9 @@
 /**
- * A relay-era SSH host converts to managed quirkyd on connect (#24979), on a real host:
+ * An SSH host's first connects to managed quirkyd, on a real host:
  *
- * A relay-era profile (repository, folder workspace, editor tab) converts on its first connect,
- * and the new server lists them. The source rows stay retained and hidden.
+ * A saved host with nothing on it gets a server, its projects are added there, and its own CLI
+ * reaches that server. A host whose projects this computer still keeps is refused until they are
+ * removed, and nothing is deleted on its behalf.
  *
  * A managed host also updates to a relaunched app's bundled quirkyd on its next idle connect, and
  * reaches its server when another runtime already holds quirkyd's preferred port.
@@ -18,7 +19,9 @@ import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 import { createRestartSession } from './helpers/quirky-restart'
 import {
-  convertAndRetain,
+  connectAndAddProjects,
+  connectManagedHost,
+  MANAGED_FOLDER_NAME,
   managedServer,
   reconnect,
   serverCall
@@ -28,9 +31,9 @@ import {
   makeQuirkydTemplateVariant,
   readHostQuirkydActivation
 } from './helpers/quirkyd-template-variant'
-import { seedRelayEraProfile } from './helpers/quirkyd-upgrade-profile'
-import { findQuirkydMigrationSourceCutoverForTarget } from '../../src/main/ssh/quirkyd-migration-cutover-journal'
+import { seedDirectSshProject, seedSavedSshHost } from './helpers/saved-ssh-host-seed'
 import { toSshExecutionHostId } from '../../src/shared/execution-host'
+import { getQuirkydSshDeployment } from '../../src/shared/runtime-environments'
 import {
   decommissionConvertedHost,
   type ConvertedHostTeardown
@@ -82,7 +85,7 @@ test.use({
   }
 })
 
-test('a relay-era profile converts its SSH host on the first connect after upgrading', async ({
+test('a saved SSH host gets a server on its first connect, and its CLI reaches it', async ({
   testRepoPath
 }, testInfo) => {
   test.setTimeout(20 * 60_000)
@@ -93,21 +96,15 @@ test('a relay-era profile converts its SSH host on the first connect after upgra
   let app: ElectronApplication | null = null
   let teardown: (ConvertedHostTeardown & { page: Page }) | null = null
   try {
-    // The first launch only establishes the profile the relay-era rows are written into.
+    // The first launch only establishes the profile the SSH host is saved into.
     const first = await session.launch()
     app = first.app
     await waitForSessionReady(first.page)
     await first.page.evaluate((repoPath) => window.api.repos.add({ path: repoPath }), testRepoPath)
     await session.close(app)
     app = null
-    const seeded = seedRelayEraProfile(
-      session.userDataDir,
-      host.input,
-      { repoPath: host.remoteRepoPath, folderPath: host.remoteFolderPath },
-      { terminalTab: true, parkedScrollback: true }
-    )
-    // No relay ever ran here, so the terminal gate must prove `exited` from an empty lease set.
-    // This launch bypasses the fixture's log relay; keep the SSH lines a failed move explains itself by.
+    const targetId = seedSavedSshHost(session.userDataDir, host.input)
+    // This launch bypasses the fixture's log relay; keep the SSH lines a failed setup explains itself by.
     const upgraded = await session.launch({
       onStderr: (chunk) => {
         if (chunk.includes('[ssh]')) {
@@ -117,49 +114,16 @@ test('a relay-era profile converts its SSH host on the first connect after upgra
     })
     app = upgraded.app
     await waitForSessionReady(upgraded.page)
-    // The relay-era terminal tab never spawns on the unconverted row; mounting it dials the host,
-    // as the relay-era pane did, and that connect converts it.
-    await upgraded.page.evaluate(
-      ({ worktreeId, hostId, tabId }) => {
-        const state = window.__store!.getState()
-        state.setActiveWorktree(worktreeId, hostId)
-        state.setActiveTab(tabId)
-        state.setActiveTabType('terminal', worktreeId)
-      },
-      {
-        worktreeId: seeded.worktreeId,
-        hostId: toSshExecutionHostId(seeded.targetId),
-        tabId: seeded.terminalTabId!
-      }
-    )
-    await expect
-      .poll(() => managedServer(upgraded.page, seeded.targetId), { timeout: 8 * 60_000 })
-      .toMatchObject({ kind: 'managed' })
-    await upgraded.page.screenshot({ path: testInfo.outputPath('relay-era-terminal-dialed.png') })
-    await convertAndRetain(upgraded.page, session.userDataDir, seeded)
-    // #30126: the parked panes' history rode the snapshot channel; inlined, it overflowed the manifest.
-    const moved = findQuirkydMigrationSourceCutoverForTarget(session.userDataDir, seeded.targetId)
-      ?.manifest.payload.dormantState
-    expect(moved?.workspaceSession?.localOnlyScrollbackByTabId).toBeUndefined()
-    expect(
-      Object.fromEntries(
-        (moved?.terminalScrollbackSnapshots ?? [])
-          .filter((snapshot) => snapshot.tabId === seeded.terminalTabId)
-          .map((snapshot) => [snapshot.leafId, snapshot.byteLength])
-      )
-    ).toEqual(
-      Object.fromEntries(
-        Object.entries(seeded.parkedScrollbackByLeafId).map(([leafId, buffer]) => [
-          leafId,
-          Buffer.byteLength(buffer)
-        ])
-      )
-    )
+    const seeded = await connectAndAddProjects(upgraded.page, {
+      targetId,
+      repoPath: host.remoteRepoPath,
+      folderPath: host.remoteFolderPath
+    })
     const environment = (
       await upgraded.page.evaluate(() => window.api.runtimeEnvironments.list())
-    ).find((entry) => entry.quirkydDeployment?.sshTargetId === seeded.targetId)
+    ).find((entry) => getQuirkydSshDeployment(entry)?.sshTargetId === seeded.targetId)
     if (!environment) {
-      throw new Error('Converted host is missing from the environment catalog')
+      throw new Error('Managed host is missing from the environment catalog')
     }
     teardown = {
       page: upgraded.page,
@@ -173,7 +137,7 @@ test('a relay-era profile converts its SSH host on the first connect after upgra
       state.setGroupBy('none')
       window.__store!.setState({ visibleWorkspaceHostIds: ['local', hostId] })
     }, hostId)
-    const folder = upgraded.page.getByText('quirkyd upgrade folder', { exact: true })
+    const folder = upgraded.page.getByText(MANAGED_FOLDER_NAME, { exact: true })
     await expect(folder).toBeVisible()
     await upgraded.page.screenshot({ path: testInfo.outputPath('managed-folder-host-section.png') })
     const sectionHeader = folder.locator('xpath=preceding::*[@data-host-header-drag-id][1]')
@@ -235,6 +199,52 @@ test('a relay-era profile converts its SSH host on the first connect after upgra
   }
 })
 
+test('a host whose projects this computer still keeps is refused until they are removed', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
+{}, testInfo) => {
+  test.setTimeout(12 * 60_000)
+  const host = startHost(testInfo)
+  const session = createRestartSession(testInfo, {
+    QUIRKY_QUIRKYD_TEMPLATE_PATH: TEMPLATE_SOURCE!
+  })
+  let app: ElectronApplication | null = null
+  try {
+    const first = await session.launch()
+    app = first.app
+    await waitForSessionReady(first.page)
+    await session.close(app)
+    app = null
+    const targetId = seedSavedSshHost(session.userDataDir, host.input)
+    const repo = seedDirectSshProject(session.userDataDir, targetId, host.remoteRepoPath)
+    const launched = await session.launch()
+    app = launched.app
+    const { page } = launched
+    await waitForSessionReady(page)
+
+    expect(await connectOnce(page, targetId)).toContain(repo.displayName)
+    expect(await managedServer(page, targetId)).toMatchObject({ kind: 'relay', reason: 'refused' })
+    const kept = (): Promise<number> =>
+      page.evaluate(
+        async (id) =>
+          (await window.api.repos.list()).filter((entry) => entry.connectionId === id).length,
+        targetId
+      )
+    expect(await kept()).toBe(1)
+    await page.screenshot({ path: testInfo.outputPath('kept-projects-refused.png') })
+
+    await page.evaluate((args) => window.api.repos.removeForHost(args), {
+      repoId: repo.id,
+      hostId: toSshExecutionHostId(targetId)
+    })
+    expect(await kept()).toBe(0)
+    await connectManagedHost(page, targetId)
+  } finally {
+    if (app) {
+      await session.close(app)
+    }
+    await session.dispose()
+  }
+})
+
 test('a host whose sshd refuses TCP forwarding runs a managed server over the stdio bridge', async ({
   quirkyPage: page
 }, testInfo) => {
@@ -265,7 +275,7 @@ test('a host whose sshd refuses TCP forwarding runs a managed server over the st
   expect(target?.quirkydFence).toBeTruthy()
   expect(target).not.toHaveProperty('managedServerUnavailable')
   const environment = (await page.evaluate(() => window.api.runtimeEnvironments.list())).find(
-    (entry) => entry.quirkydDeployment?.sshTargetId === targetId
+    (entry) => getQuirkydSshDeployment(entry)?.sshTargetId === targetId
   )
   expect(environment, 'a managed server registered for the host').toBeTruthy()
   // sshd refuses every forward, so this call can only have ridden a stdio bridge.
@@ -304,7 +314,7 @@ test('a host whose port 6768 another runtime holds still runs a managed server',
     .poll(() => managedServer(page, targetId), { timeout: 8 * 60_000 })
     .toMatchObject({ kind: 'managed' })
   const environment = (await page.evaluate(() => window.api.runtimeEnvironments.list())).find(
-    (entry) => entry.quirkydDeployment?.sshTargetId === targetId
+    (entry) => getQuirkydSshDeployment(entry)?.sshTargetId === targetId
   )
   expect(environment, 'a managed server registered for the host').toBeTruthy()
   // The other listener drops every connection, so this call can only have reached quirkyd.
@@ -402,7 +412,7 @@ function connectOnce(page: Page, targetId: string): Promise<string> {
   }, targetId)
 }
 
-test('reconnect restores the managed host name after its conversion catalog fails', async ({
+test('reconnect restores the managed host name after its first catalog load fails', async ({
   testRepoPath
 }, testInfo) => {
   test.skip(HOST !== 'docker', 'Catalog fault injection uses the isolated Linux Docker host')
@@ -420,18 +430,15 @@ test('reconnect restores the managed host name after its conversion catalog fail
     await first.page.evaluate((repoPath) => window.api.repos.add({ path: repoPath }), testRepoPath)
     await session.close(app)
     app = null
-    const seeded = seedRelayEraProfile(session.userDataDir, host.input, {
-      repoPath: host.remoteRepoPath,
-      folderPath: host.remoteFolderPath
-    })
-    // The saved profile is the relay era: no connect has run, so the first one converts.
+    const targetId = seedSavedSshHost(session.userDataDir, host.input)
+    // No connect has run yet, so the first one sets the server up.
     const upgraded = await session.launch()
     app = upgraded.app
     const page = upgraded.page
     await waitForSessionReady(page)
     await page.evaluate(() => window.__store!.getState().setGroupBy('none'))
 
-    // Fail the local catalog IPC during a real SSH migration; healing restores its production handler.
+    // Fail the local catalog IPC during a real first connect; healing restores its production handler.
     await app.evaluate(({ ipcMain }) => {
       type Handler = (event: unknown, ...args: unknown[]) => unknown
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron's registered invoke handlers are a Map of channel callbacks.
@@ -458,8 +465,8 @@ test('reconnect restores the managed host name after its conversion catalog fail
         message.text().includes('Could not load the managed server catalogs')
     })
     cpSync(TEMPLATE_SOURCE!, templateDir, { recursive: true })
-    await reconnect(page, seeded.targetId)
-    await expect.poll(() => managedServer(page, seeded.targetId)).toMatchObject({ kind: 'managed' })
+    await reconnect(page, targetId)
+    await expect.poll(() => managedServer(page, targetId)).toMatchObject({ kind: 'managed' })
     await failure
     await page.screenshot({ path: testInfo.outputPath('catalog-failure.png') })
 
@@ -469,7 +476,7 @@ test('reconnect restores the managed host name after its conversion catalog fail
       state.healCatalogFault?.()
     })
     const environment = (await page.evaluate(() => window.api.runtimeEnvironments.list())).find(
-      (entry) => entry.quirkydDeployment?.sshTargetId === seeded.targetId
+      (entry) => getQuirkydSshDeployment(entry)?.sshTargetId === targetId
     )
     if (!environment) {
       throw new Error('Managed host missing from main catalog')
@@ -478,10 +485,14 @@ test('reconnect restores the managed host name after its conversion catalog fail
       (id) => window.__store!.setState({ visibleWorkspaceHostIds: ['local', `runtime:${id}`] }),
       environment.id
     )
-    await reconnect(page, seeded.targetId)
-    // The folder row must retain its managed execution host after the catalog heals.
+    await connectAndAddProjects(page, {
+      targetId,
+      repoPath: host.remoteRepoPath,
+      folderPath: host.remoteFolderPath
+    })
+    // The folder row must carry its managed execution host after the catalog heals.
     const folder = page.locator('[data-worktree-host-identity]').filter({
-      has: page.getByText('quirkyd upgrade folder', { exact: true })
+      has: page.getByText(MANAGED_FOLDER_NAME, { exact: true })
     })
     await expect(folder).toHaveCount(1, { timeout: 30_000 })
     await expect(folder).toHaveAttribute('data-worktree-host-identity', /runtime:/)

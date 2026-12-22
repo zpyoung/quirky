@@ -19,8 +19,8 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 import { createRestartSession } from './helpers/quirky-restart'
-import { convertAndRetain, managedServer, reconnect } from './helpers/quirkyd-convert-flow'
-import { seedRelayEraProfile } from './helpers/quirkyd-upgrade-profile'
+import { connectAndAddProjects, managedServer, reconnect } from './helpers/quirkyd-convert-flow'
+import { seedSavedSshHost } from './helpers/saved-ssh-host-seed'
 import { QUIRKYD_CONVERT_HOST_ENV, startQuirkydConvertHost } from './helpers/quirkyd-convert-host'
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import {
@@ -563,14 +563,15 @@ test('@quirkyd-cli-convert a seeded relay-era profile converts its Windows host,
     await waitForSessionReady(first.page)
     await session.close(app)
     app = null
-    const seeded = seedRelayEraProfile(session.userDataDir, host.input, {
-      repoPath: host.remoteRepoPath,
-      folderPath: host.remoteFolderPath
-    })
+    const targetId = seedSavedSshHost(session.userDataDir, host.input)
     const upgraded = await session.launch({ onStderr: sshStderr })
     app = upgraded.app
     await waitForSessionReady(upgraded.page)
-    await convertAndRetain(upgraded.page, session.userDataDir, seeded)
+    const seeded = await connectAndAddProjects(upgraded.page, {
+      targetId,
+      repoPath: host.remoteRepoPath,
+      folderPath: host.remoteFolderPath
+    })
 
     const environmentId = await waitForManaged(upgraded.page, seeded.targetId)
     expect(await environmentIds(session.userDataDir)).toContain(environmentId)

@@ -12,7 +12,7 @@ import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { serverCall } from './helpers/quirkyd-convert-flow'
 import {
-  launchConvertedProfile,
+  launchManagedProfile,
   skipUnlessManagedDockerHost,
   withManagedHost
 } from './helpers/quirkyd-managed-workspace'
@@ -61,7 +61,7 @@ for (const surface of [
       execute(
         `mkdir -p ${quotePosixShell(owned)} && git clone --quiet ${quotePosixShell(host.remoteRepoPath)} ${quotePosixShell(repoPath)} && printf '%s\\n' ${quotePosixShell(`# ${remoteMarker}`)} > ${quotePosixShell(filePath)} && mkdir -p ${quotePosixShell(folderPath)} && printf '%s\\n' ${quotePosixShell(`# ${remoteMarker}`)} > ${quotePosixShell(path.join(folderPath, 'README.md'))}`
       )
-      const { page, seeded, environmentId } = await launchConvertedProfile(fixture, {
+      const { page, seeded, environmentId } = await launchManagedProfile(fixture, {
         repoPath,
         folderPath,
         beforeSeed: async (page) => {

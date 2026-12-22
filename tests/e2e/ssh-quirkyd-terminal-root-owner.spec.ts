@@ -4,7 +4,7 @@ import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { serverCall } from './helpers/quirkyd-convert-flow'
 import {
-  launchConvertedProfile,
+  launchManagedProfile,
   skipUnlessManagedDockerHost,
   withManagedHost
 } from './helpers/quirkyd-managed-workspace'
@@ -45,7 +45,7 @@ test('a managed terminal path link cannot switch to a desktop workspace at the s
       `mkdir -p ${quotePosixShell(path.dirname(testRepoPath))} && git clone --quiet ${quotePosixShell(host.remoteRepoPath)} ${quotePosixShell(testRepoPath)} && printf 'REMOTE_COMMAND_FILE_OWNER\n' > ${quotePosixShell(filePath)}`
     )
     let ids: string[] = []
-    const { page, seeded, environmentId } = await launchConvertedProfile(fixture, {
+    const { page, seeded, environmentId } = await launchManagedProfile(fixture, {
       repoPath: testRepoPath,
       beforeSeed: async (page) => {
         ids = await page.evaluate(
