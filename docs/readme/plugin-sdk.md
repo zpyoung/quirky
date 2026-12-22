@@ -403,6 +403,9 @@ says why.
 - **It throws while drawing.** That chat moves to the built-in view with a notice and
   **Try again**, keeping the unsent message, scroll position and running turn. After a
   second crash it stays there until you try again.
+- **It keeps the chat waiting for 10 seconds.** The same happens when its module, its stylesheet
+  or its drawing doesn't finish in time. Only time with the window visible counts. Waiting
+  inside your own `Suspense` is fine.
 - **The window stops responding for 10 seconds, or is lost.** Quirky turns off every plugin
   view that was open, because it can't tell which one did it, and restarts the window. The
   notice says why. Turn the view on again from the notice or from Settings.
