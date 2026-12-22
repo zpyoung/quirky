@@ -11,9 +11,10 @@
     "quirky": ">=2026.1221.0"
   },
   "requires": {
-    "agentHarness": 1
+    "agentHarness": 1,
+    "chatView": 1
   },
-  "capabilities": [{ "kind": "agentHarness:run" }],
+  "capabilities": [{ "kind": "agentHarness:run" }, { "kind": "chatView:appCode" }],
   "contributes": {
     "agentHarnesses": [
       {
@@ -28,6 +29,15 @@
           "supported": ">=1.5.0 <2.0.0"
         },
         "install": "brew install opensec-git/tap/pi-bolt"
+      }
+    ],
+    "chatViews": [
+      {
+        "id": "pi-bolt",
+        "title": "Pi-Bolt",
+        "entry": "view/index.mjs",
+        "style": "view/index.css",
+        "defaultFor": ["pi-bolt"]
       }
     ]
   }

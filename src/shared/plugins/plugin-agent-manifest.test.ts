@@ -49,7 +49,13 @@ describe('the Pi-Bolt plugin', () => {
     const shipped: unknown = JSON.parse(readFileSync('plugins/pi-bolt/quirky-plugin.json', 'utf8'))
     expect(parsePluginManifest(shipped)).toMatchObject({
       ok: true,
-      manifest: { contributes: { agentHarnesses: [{ driver: 'pi-rpc', command: 'pi-bolt' }] } }
+      manifest: {
+        requires: { agentHarness: 1, chatView: 1 },
+        contributes: {
+          agentHarnesses: [{ driver: 'pi-rpc', command: 'pi-bolt' }],
+          chatViews: [{ id: 'pi-bolt', defaultFor: ['pi-bolt'] }]
+        }
+      }
     })
   })
 })
