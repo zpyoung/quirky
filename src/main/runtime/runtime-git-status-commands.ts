@@ -62,7 +62,7 @@ export class RuntimeGitStatusCommands {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).checkIgnoredPaths(
       target.worktree.path,
-      relativePaths.map(normalizeRuntimeGitRelativePath)
+      relativePaths.map((path) => normalizeRuntimeGitRelativePath(path, target.worktree.path))
     )
   }
 
