@@ -25,7 +25,6 @@ export function mountDisclosure(initial: Props) {
     get disclosure() {
       return hook.current
     },
-    renders: hook.renders,
     show: (props: Props) => hook.rerender(withDefaults(props)),
     unmount: () => hook.unmount(),
     rows: (messages: readonly NativeChatMessage[]) =>

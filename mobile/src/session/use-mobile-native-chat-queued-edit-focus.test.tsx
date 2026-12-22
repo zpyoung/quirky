@@ -1,20 +1,27 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountHookAsync } from '../test-support/mounted-react'
 import { useMobileNativeChatQueuedEditFocus } from './use-mobile-native-chat-queued-edit-focus'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 
-type Focus = ReturnType<typeof useMobileNativeChatQueuedEditFocus>
+const mount = (onEdit?: MobileQueuedMessageEdit) =>
+  mountHookAsync(useMobileNativeChatQueuedEditFocus, onEdit)
+
+/** Presses Edit on the queued card and lets the deferred focus run. */
+async function editWithComposer(onEdit: MobileQueuedMessageEdit) {
+  const hook = await mount(onEdit)
+  const focus = vi.fn()
+  const inputRef: { current: unknown } = hook.current.composerInputRef
+  inputRef.current = { focus }
+  let edited: boolean | undefined
+  await act(async () => {
+    edited = await hook.current.editQueuedMessage!('queued-1')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  return { focus, edited }
+}
 
 describe('useMobileNativeChatQueuedEditFocus', () => {
-  let renderer: ReactTestRenderer | null = null
-  let latest: Focus | null = null
-
-  function Harness({ onEdit }: { onEdit?: MobileQueuedMessageEdit }): null {
-    latest = useMobileNativeChatQueuedEditFocus(onEdit)
-    return null
-  }
-
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
       setTimeout(() => callback(0), 0)
@@ -22,9 +29,6 @@ describe('useMobileNativeChatQueuedEditFocus', () => {
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    latest = null
     vi.unstubAllGlobals()
   })
 
@@ -33,17 +37,7 @@ describe('useMobileNativeChatQueuedEditFocus', () => {
       onCopied?.()
       return false
     })
-    await act(async () => {
-      renderer = create(createElement(Harness, { onEdit }))
-    })
-    const focus = vi.fn()
-    const inputRef: { current: unknown } = latest!.composerInputRef
-    inputRef.current = { focus }
-    let edited: boolean | undefined
-    await act(async () => {
-      edited = await latest!.editQueuedMessage!('queued-1')
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    const { focus, edited } = await editWithComposer(onEdit)
     expect(onEdit).toHaveBeenCalledWith('queued-1', expect.any(Function))
     // A failed Delete still leaves the copied text in the composer, so focus regardless.
     expect(focus).toHaveBeenCalledTimes(1)
@@ -51,24 +45,11 @@ describe('useMobileNativeChatQueuedEditFocus', () => {
   })
 
   it('leaves focus alone when Edit copied nothing', async () => {
-    const onEdit = vi.fn<MobileQueuedMessageEdit>(async () => false)
-    await act(async () => {
-      renderer = create(createElement(Harness, { onEdit }))
-    })
-    const focus = vi.fn()
-    const inputRef: { current: unknown } = latest!.composerInputRef
-    inputRef.current = { focus }
-    await act(async () => {
-      await latest!.editQueuedMessage!('queued-1')
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    const { focus } = await editWithComposer(vi.fn<MobileQueuedMessageEdit>(async () => false))
     expect(focus).not.toHaveBeenCalled()
   })
 
   it('passes no Edit through when the cards offer none', async () => {
-    await act(async () => {
-      renderer = create(createElement(Harness, {}))
-    })
-    expect(latest!.editQueuedMessage).toBeUndefined()
+    expect((await mount()).current.editQueuedMessage).toBeUndefined()
   })
 })

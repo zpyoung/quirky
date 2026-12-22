@@ -1,10 +1,7 @@
-// The composer tray keeps one card list and one child-work strip per conversation, so an action
-// still in flight in one never disables the same control in another, and the strip's open list
-// outlives a roster that empties between sequential children.
-
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createElement, type ComponentProps } from 'react'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import type { AgentChildWorkView } from '../../../src/shared/agent-status-child-work-view'
 import type { AgentSessionBackgroundTaskState } from '../../../src/shared/agent-session-wire'
 import { agentChildRowContextForSessionStream } from '../../../src/shared/agent-child-row-stream-context'
@@ -81,36 +78,33 @@ function Slot({
 }
 
 describe('useMobileNativeChatComposerTray', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
+  function mountSlot() {
+    const renderer = mountTree(createElement('View'))
+    return {
+      renderer,
+      show: (props: ComponentProps<typeof Slot>) =>
+        act(async () => renderer.update(createElement(Slot, props)))
+    }
+  }
 
   it("never lets one conversation's pending Resume disable another's", async () => {
     const pending = vi.fn(() => new Promise<boolean>(() => undefined))
-    const mounted = create(createElement('View'))
-    renderer = mounted
+    const { renderer, show } = mountSlot()
     const resume = () =>
-      mounted.root.findByProps({ accessibilityLabel: 'Resume sending the queued messages' })
-    await act(async () => {
-      mounted.update(createElement(Slot, { sessionKey: 'session-a', onResume: pending }))
-    })
+      renderer.root.findByProps({ accessibilityLabel: 'Resume sending the queued messages' })
+    await show({ sessionKey: 'session-a', onResume: pending })
     await act(async () => resume().props.onPress())
     expect(resume().props.disabled).toBe(true)
-    await act(async () => {
-      mounted.update(createElement(Slot, { sessionKey: 'session-b', onResume: pending }))
-    })
+    await show({ sessionKey: 'session-b', onResume: pending })
     expect(resume().props.disabled).toBe(false)
   })
 
-  function stripRows(mounted: ReactTestRenderer) {
-    return mounted.root.findAll((node) => node.props.testID === 'background-task-row')
+  function stripRows(renderer: ReactTestRenderer) {
+    return renderer.root.findAll((node) => node.props.testID === 'background-task-row')
   }
 
-  function openStrip(mounted: ReactTestRenderer): void {
-    const header = mounted.root
+  function openStrip(renderer: ReactTestRenderer): void {
+    const header = renderer.root
       .findByProps({ testID: 'background-tasks-strip' })
       .find(
         (node) =>
@@ -119,57 +113,35 @@ describe('useMobileNativeChatComposerTray', () => {
     act(() => header.props.onPress())
   }
 
+  const conversation = (key: string, state: AgentSessionBackgroundTaskState | null) => ({
+    sessionKey: key,
+    backgroundTasks: tasks(key, state)
+  })
+
   it('keeps the strip open across a moment with nothing running', async () => {
-    const mounted = create(createElement('View'))
-    renderer = mounted
-    await act(async () => {
-      mounted.update(
-        createElement(Slot, { sessionKey: 's-a', backgroundTasks: tasks('s-a', RUNNING) })
-      )
-    })
-    openStrip(mounted)
-    expect(stripRows(mounted)).toHaveLength(1)
-    await act(async () => {
-      mounted.update(
-        createElement(Slot, { sessionKey: 's-a', backgroundTasks: tasks('s-a', null) })
-      )
-    })
-    expect(stripRows(mounted)).toHaveLength(0)
-    await act(async () => {
-      mounted.update(
-        createElement(Slot, { sessionKey: 's-a', backgroundTasks: tasks('s-a', RUNNING) })
-      )
-    })
-    expect(stripRows(mounted)).toHaveLength(1)
+    const { renderer, show } = mountSlot()
+    await show(conversation('s-a', RUNNING))
+    openStrip(renderer)
+    expect(stripRows(renderer)).toHaveLength(1)
+    await show(conversation('s-a', null))
+    expect(stripRows(renderer)).toHaveLength(0)
+    await show(conversation('s-a', RUNNING))
+    expect(stripRows(renderer)).toHaveLength(1)
   })
 
   it("starts another conversation's strip closed", async () => {
-    const mounted = create(createElement('View'))
-    renderer = mounted
-    await act(async () => {
-      mounted.update(
-        createElement(Slot, { sessionKey: 's-a', backgroundTasks: tasks('s-a', RUNNING) })
-      )
-    })
-    openStrip(mounted)
-    expect(stripRows(mounted)).toHaveLength(1)
-    await act(async () => {
-      mounted.update(
-        createElement(Slot, { sessionKey: 's-b', backgroundTasks: tasks('s-b', RUNNING) })
-      )
-    })
-    expect(stripRows(mounted)).toHaveLength(0)
+    const { renderer, show } = mountSlot()
+    await show(conversation('s-a', RUNNING))
+    openStrip(renderer)
+    expect(stripRows(renderer)).toHaveLength(1)
+    await show(conversation('s-b', RUNNING))
+    expect(stripRows(renderer)).toHaveLength(0)
   })
 
   it('gives the strip and the cards of one conversation their own keys', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const mounted = create(createElement('View'))
-    renderer = mounted
-    await act(async () => {
-      mounted.update(
-        createElement(Slot, { sessionKey: 's-a', backgroundTasks: tasks('s-a', RUNNING) })
-      )
-    })
+    const { show } = mountSlot()
+    await show(conversation('s-a', RUNNING))
     const duplicateKeys = consoleError.mock.calls.filter((call) =>
       String(call[0]).includes('same key')
     )

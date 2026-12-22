@@ -1,12 +1,7 @@
-// On the phone, as on the desktop: a message sent while the turn ahead is still opening waits after
-// that turn's live status, and the live status stays on the turn ahead, never on the waiting one.
-// The phone keeps no outbox: its rows are the host's recorded ones, plus its own echo of a send the
-// host accepted, until that send's row arrives, drawn by the shared projection as the desktop draws
-// its own. The list is built as the phone's view builds it.
+// A message sent while the turn ahead is still opening waits after that turn's live status.
+// The list is built as the phone's view builds it: host rows plus its own echo of accepted sends.
 
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { agentSessionFailureFact } from '../../../src/shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../src/shared/agent-session-failure-words'
 import { agentJournalSubmissionKey } from '../../../src/shared/agent-session-journal-item-key'
@@ -15,7 +10,6 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../src/shared/agent-session-journal-types'
-import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { nativeChatTurnMembership } from '../../../src/shared/native-chat-turn-membership'
 import {
   projectStructuredAgentSessionMessages,
@@ -25,9 +19,13 @@ import {
   buildMobileNativeChatTransientData,
   foldMobileNativeChatMessages
 } from './mobile-native-chat-render-data'
+import { mountHook } from '../test-support/mounted-react'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 
 const NOW = 100_000
+const FIRST = agentJournalSubmissionKey('first')
+const SECOND = agentJournalSubmissionKey('second')
+const B = agentJournalSubmissionKey('b')
 
 function item(
   itemId: string,
@@ -71,7 +69,8 @@ function submission(
 
 /** "first" handed over (row 5) with no turn record yet: its turn opens. */
 const openingItems = [userMessage('first', 5)]
-const openingSubmissions = [submission('first', { acceptedSequence: 3, handedOverAt: NOW })]
+const first = submission('first', { acceptedSequence: 3, handedOverAt: NOW })
+const openingSubmissions = [first]
 
 /** The first send's turn record, written as its turn opens; Codex names its own provider key. */
 const FIRST_TURN_PROVIDER_KEY = 'codex:thread:turn-first:0'
@@ -98,72 +97,48 @@ function echo(
   }
 }
 
-function Harness(props: {
+type Frame = {
   items: AgentJournalRenderItem[]
   submissions: AgentJournalSubmission[]
   stopping: boolean
   optimistic: StructuredAgentSessionOptimisticMessage[]
-  seen: (disclosure: Disclosure) => void
-}): null {
-  const messages: NativeChatMessage[] = projectStructuredAgentSessionMessages(
-    props.items,
-    props.optimistic,
-    props.submissions
-  )
+}
+
+function useFrameDisclosure({ items, submissions, stopping, optimistic }: Frame): Disclosure {
+  const messages = projectStructuredAgentSessionMessages(items, optimistic, submissions)
   const { data } = buildMobileNativeChatTransientData({
     messages,
     folded: foldMobileNativeChatMessages(messages, 'claude'),
     streaming: null,
     pending: []
   })
-  const disclosure = useMobileNativeChatTurnDisclosure({
+  return useMobileNativeChatTurnDisclosure({
     messages: data,
     enabled: true,
     isWorking: true,
     workingStartedAt: NOW,
-    turnJournal: { items: props.items, submissions: props.submissions },
-    stopping: props.stopping,
+    turnJournal: { items, submissions },
+    stopping,
     scopeKey: 'host\0worktree\0tab-a'
   })
-  props.seen(disclosure)
-  return null
 }
 
-describe('a message sent while the turn ahead is still opening, on the phone', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  function frame(
+/** One phone screen; each call is its next commit. */
+function mountPhone() {
+  let hook: ReturnType<typeof mountHook<Frame, Disclosure>> | undefined
+  return function frame(
     items: AgentJournalRenderItem[],
     submissions: AgentJournalSubmission[],
     stopping = false,
     optimistic: StructuredAgentSessionOptimisticMessage[] = []
   ): { listed: string[]; waiting: string[]; liveOn: string | undefined } {
-    let seen: Disclosure | undefined
-    act(() => {
-      const element = createElement(Harness, {
-        items,
-        submissions,
-        stopping,
-        optimistic,
-        seen: (disclosure) => {
-          seen = disclosure
-        }
-      })
-      if (renderer) {
-        renderer.update(element)
-      } else {
-        renderer = create(element)
-      }
-    })
-    if (!seen) {
-      throw new Error('expected the hook to render')
+    const props = { items, submissions, stopping, optimistic }
+    if (hook) {
+      hook.rerender(props)
+    } else {
+      hook = mountHook(useFrameDisclosure, props)
     }
-    const disclosure = seen
+    const disclosure = hook.current
     const listed = disclosure.listMessages.map((message) => message.id)
     const liveTurn = disclosure.liveFooter?.turnKey
     return {
@@ -172,29 +147,33 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
       liveOn: liveTurn !== undefined && listed.includes(liveTurn) ? liveTurn : undefined
     }
   }
+}
 
+describe('a message sent while the turn ahead is still opening, on the phone', () => {
   // Accepted at a row above the first send's handover, yet still drawn after its live status.
   it('keeps a queued send waiting after the live status', () => {
+    const frame = mountPhone()
     expect(
       frame(
         [...openingItems, userMessage('second', 4)],
         [...openingSubmissions, submission('second', { acceptedSequence: 4 })]
       )
     ).toEqual({
-      listed: [agentJournalSubmissionKey('first')],
-      waiting: [agentJournalSubmissionKey('second')],
-      liveOn: agentJournalSubmissionKey('first')
+      listed: [FIRST],
+      waiting: [SECOND],
+      liveOn: FIRST
     })
   })
 
   // Its echo of a send the host accepted, before that send's row reaches the phone.
   it('keeps its own echo of an accepted send waiting after the live status, Stopping or not', () => {
+    const frame = mountPhone()
     for (const stopping of [false, true]) {
       expect(frame(openingItems, openingSubmissions, stopping, [echo('second', stopping)])).toEqual(
         {
-          listed: [agentJournalSubmissionKey('first')],
-          waiting: [agentJournalSubmissionKey('second')],
-          liveOn: agentJournalSubmissionKey('first')
+          listed: [FIRST],
+          waiting: [SECOND],
+          liveOn: FIRST
         }
       )
     }
@@ -206,20 +185,21 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
         true,
         [echo('second', true)]
       ).waiting
-    ).toEqual([agentJournalSubmissionKey('b'), agentJournalSubmissionKey('second')])
+    ).toEqual([B, SECOND])
   })
 
   // Taken back, B stays where it was sent with its stop row: listed after the live turn, no longer
   // waiting.
   it('lists B after the live turn when a Stop takes it back, never above the live status', () => {
+    const frame = mountPhone()
     const queued = [...openingItems, userMessage('b', 4)]
     const stopping = frame(
       queued,
       [...openingSubmissions, submission('b', { acceptedSequence: 4 })],
       true
     )
-    expect(stopping.waiting).toEqual([agentJournalSubmissionKey('b')])
-    expect(stopping.listed).toEqual([agentJournalSubmissionKey('first')])
+    expect(stopping.waiting).toEqual([B])
+    expect(stopping.listed).toEqual([FIRST])
 
     const withdrawn = submission('b', {
       acceptedSequence: 4,
@@ -228,13 +208,9 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
       ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' })
     })
     expect(frame(queued, [...openingSubmissions, withdrawn], true)).toEqual({
-      listed: [
-        agentJournalSubmissionKey('first'),
-        agentJournalSubmissionKey('b'),
-        `stopped-before-start:${agentJournalSubmissionKey('b')}`
-      ],
+      listed: [FIRST, B, `stopped-before-start:${B}`],
       waiting: [],
-      liveOn: agentJournalSubmissionKey('first')
+      liveOn: FIRST
     })
   })
 
@@ -247,31 +223,24 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
   // Once the turn ahead runs it takes a send within moments, so the echo stays put; one made while
   // Stopping waits for the turn being stopped, as on the desktop.
   it('draws its echo after a running turn, and waits behind it only when sent while Stopping', () => {
-    const [first] = openingSubmissions
-    if (!first) {
-      throw new Error('expected the first send')
-    }
+    const frame = mountPhone()
     const running = [...openingItems, firstTurnOpened]
     const after = {
-      listed: [agentJournalSubmissionKey('first'), agentJournalSubmissionKey('second')],
+      listed: [FIRST, SECOND],
       waiting: [],
-      liveOn: agentJournalSubmissionKey('first')
+      liveOn: FIRST
     }
     expect(frame(running, [echoed(first)], false, [echo('second')])).toEqual(after)
     // Sent before the Stop: it stays where it is.
     expect(frame(running, [echoed(first)], true, [echo('second')])).toEqual(after)
     expect(frame(running, [echoed(first)], true, [echo('second', true)])).toEqual({
-      listed: [agentJournalSubmissionKey('first')],
-      waiting: [agentJournalSubmissionKey('second')],
-      liveOn: agentJournalSubmissionKey('first')
+      listed: [FIRST],
+      waiting: [SECOND],
+      liveOn: FIRST
     })
   })
 
   it('opens a turn of its own with its echo once the turn ahead has ended', () => {
-    const [first] = openingSubmissions
-    if (!first) {
-      throw new Error('expected the first send')
-    }
     const ended = [
       ...openingItems,
       item('turn-first', 6, {
@@ -287,11 +256,8 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
       items: ended,
       submissions: [echoed(first)]
     })
-    expect(messages.map((message) => message.id)).toEqual([
-      agentJournalSubmissionKey('first'),
-      agentJournalSubmissionKey('second')
-    ])
-    expect(turnKeys[1]).toBe(agentJournalSubmissionKey('second'))
+    expect(messages.map((message) => message.id)).toEqual([FIRST, SECOND])
+    expect(turnKeys[1]).toBe(SECOND)
     expect(turnKeys[0]).not.toBe(turnKeys[1])
   })
 
@@ -305,20 +271,17 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
   /** One frame per commit: "second" is listed in the turn it lands in, after "first", and the live
    *  status stays on "first". */
   function walkTurnOpening(steps: [AgentJournalRenderItem[], AgentJournalSubmission[]][]): void {
+    const frame = mountPhone()
     for (const step of steps) {
       expect(frame(...step)).toEqual({
-        listed: [agentJournalSubmissionKey('first'), agentJournalSubmissionKey('second')],
+        listed: [FIRST, SECOND],
         waiting: [],
-        liveOn: agentJournalSubmissionKey('first')
+        liveOn: FIRST
       })
     }
   }
 
   it('lists it in the turn ahead at every step of the turn opening, even with the steer echoed first', () => {
-    const [first] = openingSubmissions
-    if (!first) {
-      throw new Error('expected the first send')
-    }
     const handedOver = submission('second', { acceptedSequence: 7, handedOverAt: NOW + 10 })
     walkTurnOpening([
       // Recorded after the turn record, not yet handed over.
@@ -336,10 +299,6 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
   // Two messages queued behind /compact, or sent while Stopping: "second" is accepted above the
   // first send's handover, and the first send's turn record lands before "second" is handed over.
   it('lists it in the turn ahead at every step when it was accepted above the first send', () => {
-    const [first] = openingSubmissions
-    if (!first) {
-      throw new Error('expected the first send')
-    }
     const queuedAbove = [userMessage('second', 4), ...openingItems, firstTurnOpened]
     const queued = submission('second', { acceptedSequence: 4 })
     const handedOver = { ...queued, handedOverAt: NOW + 10 }
