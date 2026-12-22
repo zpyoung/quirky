@@ -54,12 +54,12 @@ A trial on 1.6.0 confirmed this setup. A scripted reply with two edits to one fi
 ## Checks that need care
 
 - **`extension-loading`:** put a file with the extension's name in the project folder and in its `.pi/extensions`. The check fails if either one runs.
-- **`save-before-edit`:** cover an existing file, a new file, an overwrite and two edits to one file in a single assistant message. Compare each saved version with the exact bytes, not with trimmed text. Pi's docs say edits in one message may run together, so also repeat the batch 20 times.
+- **`save-before-edit`:** cover an existing file, a new file, an overwrite and two edits to one file in a single assistant message. Compare each saved version with the exact bytes, not with trimmed text. Pi's docs say edits in one message may run together, so also repeat the batch 20 times. Check the copy taken after each edit the same way, because Undo needs both versions.
 - **`broken-extension`:** an error thrown in `tool_call` must leave the file untouched. An error thrown in `before_provider_request` must still let the request reach the stand-in. The check works when both are true.
 - **`branch-back`:** a registered command calls `ctx.navigateTree`. Then send a new prompt and check that the stand-in's next request leaves out the abandoned messages.
 - **`close-and-reopen`:** branch, stop `pi-bolt`, start it again on the same session file, send a prompt and check the request holds the branched history only.
 - **`context-clearing`:** through `before_provider_request`, add the `context-management-2025-06-27` beta and a `clear_tool_uses_20250919` edit with a low trigger. It works when Claude accepts the request and reports that the edit was applied.
-- **`signed-compaction`:** use only requests `pi-bolt` itself sends, changed through `before_provider_request`. Follow Anthropic's on-demand compaction docs, set mismatch handling to `"error"`, and check that no input was transformed. If `pi-bolt` can't carry the signed block, the outcome is `does-not-work`.
+- **`signed-compaction`:** use only requests `pi-bolt` itself sends, changed through `before_provider_request`. Follow Anthropic's on-demand compaction docs, set mismatch handling to `"error"`, and check that no input was transformed. An extension may carry the signed block between those requests, because a Quirky extension could do the same. If that isn't possible, the outcome is `does-not-work`.
 - **Claude checks in general:** a missing sign-in, a plan limit, an overloaded service or a network failure is `could-not-check`. Only a rejection of the option itself is `does-not-work`. Use Sonnet 5.6 with short prompts to keep plan use low.
 
 ## Tests

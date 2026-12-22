@@ -47,9 +47,14 @@ function saveScript() {
     ]
   ]
   const saves = [
-    { id: 'existing', content: 'one\ntwo\n', label: 'the edit of an existing file' },
-    { id: 'created', content: null, label: 'the write of a new file' },
-    { id: 'overwritten', content: 'old\n', label: 'the overwrite' }
+    {
+      id: 'existing',
+      content: 'one\ntwo\n',
+      after: 'one\nthree\n',
+      label: 'the edit of an existing file'
+    },
+    { id: 'created', content: null, after: 'created\n', label: 'the write of a new file' },
+    { id: 'overwritten', content: 'old\n', after: 'replaced\n', label: 'the overwrite' }
   ]
   for (let round = 0; round < BATCH_REPEATS; round += 1) {
     const alpha = `alpha-${round}`
@@ -60,8 +65,18 @@ function saveScript() {
     ])
     const label = `edit of repeat ${round + 1} of the two-edit message`
     saves.push(
-      { id: alpha, content: batchContent(round, round), label: `the first ${label}` },
-      { id: beta, content: batchContent(round + 1, round), label: `the second ${label}` }
+      {
+        id: alpha,
+        content: batchContent(round, round),
+        after: batchContent(round + 1, round),
+        label: `the first ${label}`
+      },
+      {
+        id: beta,
+        content: batchContent(round + 1, round),
+        after: batchContent(round + 1, round + 1),
+        label: `the second ${label}`
+      }
     )
   }
   return { messages, saves }
@@ -97,20 +112,31 @@ const saveBeforeEdit = {
         'at least one file did not end with the scripted bytes'
       )
     }
-    const saved = readProbeLog(logFile).filter((entry) => entry.type === 'saved')
-    const wrong = saves.find(({ id, content }, position) => {
-      const bytes = content === null ? null : Buffer.from(content).toString('base64')
-      return saved[position]?.toolCallId !== id || saved[position].bytes !== bytes
-    })
+    const log = readProbeLog(logFile)
+    const saved = log.filter((entry) => entry.type === 'saved')
+    const savedAfter = log.filter((entry) => entry.type === 'saved-after')
+    const differs = (copy, id, content) =>
+      copy?.toolCallId !== id ||
+      copy.bytes !== (content === null ? null : Buffer.from(content).toString('base64'))
+    const wrong = saves.find(({ id, content }, position) => differs(saved[position], id, content))
     if (wrong) {
       return doesNotWork(
         'the exact bytes of each file are saved before every edit and write',
         `the copy for ${wrong.label} was missing, out of order or different from the file`
       )
     }
-    return saved.length === saves.length
+    const wrongAfter = saves.find(({ id, after }, position) =>
+      differs(savedAfter[position], id, after)
+    )
+    if (wrongAfter) {
+      return doesNotWork(
+        'the exact bytes of each file are saved after every edit and write',
+        `the later copy for ${wrongAfter.label} was missing, out of order or different from the file`
+      )
+    }
+    return saved.length === saves.length && savedAfter.length === saves.length
       ? works()
-      : doesNotWork('one saved copy for each edit and write', 'there were extra copies')
+      : doesNotWork('one copy before and one after each edit and write', 'there were extra copies')
   }
 }
 
