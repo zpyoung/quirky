@@ -15,6 +15,10 @@ import type {
   PluginApprovalRow
 } from '../../shared/plugins/plugin-approval'
 import type {
+  PluginChatViewListEntry,
+  PluginChatViewMount
+} from '../../shared/plugins/plugin-chat-view'
+import type {
   PluginAgentChatTarget,
   RunningPluginAgentChat
 } from '../../shared/plugins/plugin-agent-running-chat'
@@ -207,6 +211,13 @@ export type PluginsApi = {
   /** The chats a change to these agents would cut off mid-turn. Without `stopRunning`, such a
    *  change rejects with `plugin_agent_busy`. */
   runningAgentChats: (target: PluginAgentChatTarget) => Promise<RunningPluginAgentChat[]>
+  /** The chat views this computer's plugins declare; empty while Chat is off or in recovery. */
+  chatViews: () => Promise<PluginChatViewListEntry[]>
+  onChatViewsChanged: (callback: () => void) => () => void
+  /** Every plugin view this window has mounted, replacing what it reported before. */
+  setMountedChatViews: (mounted: PluginChatViewMount[]) => Promise<void>
+  /** Turns a view back on after a freeze or a lost window turned it off. */
+  turnOnChatView: (viewKey: string) => Promise<void>
   setEnabled: (args: {
     pluginKey: string
     enabled: boolean

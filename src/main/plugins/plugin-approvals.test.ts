@@ -11,9 +11,16 @@ import type {
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import { fingerprintPluginConsent } from '../../shared/plugins/plugin-consent-fingerprint'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
-import type { PluginActivationState } from '../../shared/plugins/plugin-consent-state'
+import {
+  getPluginActivationState,
+  type PluginActivationState
+} from '../../shared/plugins/plugin-consent-state'
 import { createPluginApprovals } from './plugin-approvals'
-import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import {
+  discoverPlugins,
+  isInvalidDiscoveredPlugin,
+  type ValidDiscoveredPlugin
+} from './plugin-discovery'
 
 const KEY = 'lab.pibolt'
 
@@ -348,5 +355,61 @@ describe('plugin chat view approvals', () => {
 
     h.replace(await plugin(join(dir, 'v2'), { view: true }))
     expect(await h.row('view')).toMatchObject({ problem: 'files-missing' })
+  })
+
+  it('keeps a plugin needing a newer kit listed, with a working agent and no view', async () => {
+    await install('1.5.0')
+    const root = join(dir, 'source')
+    const { manifest } = await viewPlugin(root, 'export default 1')
+    await write(
+      join(root, 'quirky-plugin.json'),
+      JSON.stringify({ ...manifest, requires: { ...manifest.requires, chatView: 2 } })
+    )
+
+    const [found] = await discoverPlugins({
+      pluginsDir: join(dir, 'installed'),
+      devPluginPaths: [root],
+      hostVersion: '1.4.0'
+    })
+    if (!found || isInvalidDiscoveredPlugin(found)) {
+      throw new Error(found?.error ?? 'the plugin was not discovered')
+    }
+    const h = harness(found)
+    const lists = { pluginConsents: {}, disabledPlugins: [] }
+    h.setState(getPluginActivationState(KEY, found.consentFingerprint, lists))
+
+    expect(await h.row('view')).toMatchObject({
+      fingerprint: null,
+      problem: 'contract-unsupported',
+      view: { requiresKit: 2 }
+    })
+    await expect(h.decide('view')).rejects.toThrow('plugin_approval_unavailable')
+    expect(h.approvals.approvedView(`${found.grantKey ?? KEY}/board`)).toBeNull()
+    await expect(h.decide('agent')).resolves.toMatchObject({ state: 'approved' })
+    expect(h.approvals.approvedAgents()).toMatchObject([
+      { agent: pluginAgentId(KEY, 'pi-bolt'), resolvedPath: join(bin, 'pi-bolt') }
+    ])
+    expect(h.approvals.approvedAgents()[0]).not.toHaveProperty('problem')
+  })
+
+  it('reads an approved view file only while it is approved and unchanged', async () => {
+    const root = join(dir, 'v1')
+    const h = harness(await viewPlugin(root, 'export default 1'))
+    const hash = async () => {
+      await h.decide('view')
+      return h.approvals.approvedView(`${KEY}/board`)!.contentHash
+    }
+    const contentHash = await hash()
+    const read = (path: string) => h.approvals.readViewFile(contentHash, path)
+
+    expect((await read('view/index.mjs'))?.toString()).toBe('export default 1')
+    await expect(read('icon.svg')).resolves.toBeNull()
+
+    await write(join(root, 'view/index.mjs'), 'export default 2')
+    await expect(read('view/index.mjs')).resolves.toBeNull()
+
+    await write(join(root, 'view/index.mjs'), 'export default 1')
+    h.setState('disabled')
+    await expect(read('view/index.mjs')).resolves.toBeNull()
   })
 })

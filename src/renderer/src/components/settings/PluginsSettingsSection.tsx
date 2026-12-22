@@ -24,6 +24,7 @@ import { PluginRollbackDialog } from './PluginRollbackDialog'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
 import { PluginApprovalContext } from './plugin-approval-context'
 import { PluginApprovalDialogs } from './plugin-approval-dialogs'
+import { PluginChatViewSettings } from './PluginChatViewSettings'
 import { usePluginApprovals } from './plugin-approval-state'
 import { usePluginStopChatsConfirm } from './plugin-stop-chats-confirm'
 import { getPluginsSectionPresentation } from './plugins-search'
@@ -75,6 +76,7 @@ export function PluginsSettingsSection({
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const mountedRef = useRef(false)
   const listRequestRef = useRef(0)
+  const overviewRef = useRef<HTMLDivElement>(null)
 
   const applyPluginList = (nextPlugins: PluginHostListEntry[]): void => {
     const installedPluginKeys = new Set(nextPlugins.map((plugin) => plugin.pluginKey))
@@ -397,6 +399,10 @@ export function PluginsSettingsSection({
     }
   }
 
+  const showMarketplace = (): void => {
+    overviewRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+
   const featureEnabled = settings.pluginSystemEnabled
   const installLabel = translate(
     'auto.components.settings.PluginsSettingsSection.install',
@@ -452,8 +458,19 @@ export function PluginsSettingsSection({
         </p>
       ) : null}
       <PluginApprovalContext.Provider value={approvals.context}>
-        {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
+        <div ref={overviewRef}>
+          {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
+        </div>
       </PluginApprovalContext.Provider>
+      {featureEnabled && settings.chatPluginEnabled !== false ? (
+        <div className="mt-6">
+          <PluginChatViewSettings
+            settings={settings}
+            updateSettings={updateSettings}
+            onBrowse={showMarketplace}
+          />
+        </div>
+      ) : null}
       <PluginApprovalDialogs approvals={approvals} plugins={plugins} />
       {stopDialog}
       <PluginInstallDialog

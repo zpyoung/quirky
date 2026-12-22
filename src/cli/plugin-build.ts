@@ -1,20 +1,23 @@
 import { tmpdir } from 'node:os'
-import { watch } from 'node:fs'
+import { existsSync, watch } from 'node:fs'
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import type { build as bundle } from 'esbuild'
-import { hashPluginTree } from '../main/plugins/plugin-content-hash'
+import { hashPluginTree, MAX_PLUGIN_TOTAL_BYTES } from '../main/plugins/plugin-content-hash'
+import { buildPluginChatViews } from './plugin-chat-view-build'
 import { writePluginFileAtomically } from '../main/plugins/plugin-atomic-file-write'
 import {
   PLUGIN_PANEL_ENTRY_MAX_BYTES,
   readContainedPluginArtifactText,
+  resolveContainedPluginArtifact,
   validateDeclaredPluginArtifacts
 } from '../main/plugins/plugin-artifact-validation'
 import {
   isSafePluginId,
   pluginManifestSchema,
-  qualifiedPluginKey
+  qualifiedPluginKey,
+  type PluginManifest
 } from '../shared/plugins/plugin-manifest'
 
 export async function createPlugin(cwd: string, id: string, publisher: string) {
@@ -161,6 +164,33 @@ async function inlinePanel(root: string, source: string, build: typeof bundle) {
   return result + html.slice(start)
 }
 
+/** Files a release carries as the project has them: icons and programs the plugin bundles. */
+async function copyDeclaredFiles(root: string, stage: string, manifest: PluginManifest) {
+  const harnesses = manifest.contributes.agentHarnesses ?? []
+  const files = new Set(
+    [
+      manifest.icon,
+      ...harnesses.map(({ icon }) => icon),
+      ...harnesses.map(({ command }) => (command.startsWith('./') ? command.slice(2) : undefined))
+    ].filter((path) => path !== undefined)
+  )
+  for (const file of files) {
+    const source = await resolveContainedPluginArtifact(root, file, MAX_PLUGIN_TOTAL_BYTES)
+    await mkdir(dirname(join(stage, file)), { recursive: true })
+    await cp(source, join(stage, file))
+  }
+}
+
+/** A project is built from source when it has a worker, or only declares agents and chat views. */
+function isBuildableProject({ pluginApi, main, contributes }: PluginManifest): boolean {
+  if (pluginApi !== 2) {
+    return false
+  }
+  return main === undefined
+    ? Boolean(contributes.agentHarnesses || contributes.chatViews)
+    : main === 'worker.mjs'
+}
+
 export async function buildPlugin(root: string, version: string) {
   const manifest = pluginManifestSchema.parse(
     JSON.parse(
@@ -170,8 +200,8 @@ export async function buildPlugin(root: string, version: string) {
       )
     )
   )
-  if (manifest.pluginApi !== 2 || manifest.main !== 'worker.mjs') {
-    throw new Error('Expected an API 2 project with main worker.mjs')
+  if (!isBuildableProject(manifest)) {
+    throw new Error('Expected an API 2 project with main worker.mjs, or with agents or chat views')
   }
   const pluginKey = qualifiedPluginKey(manifest)
   const metadata = join(root, '.quirky')
@@ -182,10 +212,14 @@ export async function buildPlugin(root: string, version: string) {
   }
   const stage = await mkdtemp(join(metadata, 'stage-'))
   try {
-    const { build }: { build: typeof bundle } = createRequire(join(root, 'package.json'))('esbuild')
-    const entries: { source: string; entry: string }[] = [
-      { source: 'src/worker.ts', entry: manifest.main }
-    ]
+    // Loaded on first use: a plugin with nothing to bundle needs no esbuild.
+    const build: typeof bundle = (options) => {
+      const esbuild: { build: typeof bundle } = createRequire(join(root, 'package.json'))('esbuild')
+      return esbuild.build(options)
+    }
+    const entries: { source: string; entry: string }[] = manifest.main
+      ? [{ source: 'src/worker.ts', entry: manifest.main }]
+      : []
     if (manifest.profileSetup) {
       entries.push({ source: 'src/setup.mjs', entry: manifest.profileSetup })
     }
@@ -252,6 +286,13 @@ export async function buildPlugin(root: string, version: string) {
       await mkdir(join(stage, 'services'), { recursive: true })
       await writeFile(join(stage, entry), await readFile(source))
     }
+    await buildPluginChatViews({
+      root,
+      stage,
+      views: manifest.contributes.chatViews ?? [],
+      build
+    })
+    await copyDeclaredFiles(root, stage, manifest)
     await writeFile(join(stage, 'quirky-plugin.json'), JSON.stringify(manifest, null, 2))
     const valid = await validateDeclaredPluginArtifacts(stage, manifest)
     if (!valid.ok) {
@@ -310,7 +351,10 @@ export async function watchPlugin(root: string, version: string) {
     clearTimeout(timer)
     timer = setTimeout(refresh, 150)
   }
-  const watcher = watch(join(root, 'src'), { recursive: true }, schedule)
+  // A plugin that only declares agents has no sources to watch.
+  const watcher = existsSync(join(root, 'src'))
+    ? watch(join(root, 'src'), { recursive: true }, schedule)
+    : null
   const manifest = watch(root, (_, name) => {
     if (name === 'quirky-plugin.json') {
       schedule()
@@ -321,7 +365,7 @@ export async function watchPlugin(root: string, version: string) {
     await new Promise<void>((resolveStop) => process.once('SIGINT', resolveStop))
   } finally {
     clearTimeout(timer)
-    watcher.close()
+    watcher?.close()
     manifest.close()
     await chain
   }

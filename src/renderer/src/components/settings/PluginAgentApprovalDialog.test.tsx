@@ -50,6 +50,20 @@ describe('PluginAgentApprovalDialog', () => {
     expect(text()).toContain('/Users/me/.pi/agent')
   })
 
+  it('lets only a path or command break anywhere, not the words around it', async () => {
+    await renderDialog()
+
+    const breakable = Array.from(document.body.querySelectorAll('.break-all'), (element) =>
+      element.textContent?.trim()
+    )
+    expect(breakable).toEqual([
+      'pi-bolt --mode rpc',
+      '/opt/homebrew/bin/pi-bolt',
+      '/Users/me/.pi/agent'
+    ])
+    expect(text()).toContain('Found at /opt/homebrew/bin/pi-bolt. Quirky asks again')
+  })
+
   it('quotes and escapes arguments that would not read as what runs', async () => {
     await renderDialog({
       ...agentRow,
