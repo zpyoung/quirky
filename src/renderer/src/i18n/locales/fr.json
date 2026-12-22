@@ -12992,7 +12992,8 @@
           "plugin": "plugin",
           "viewFor": "Vue de chat pour {{agent}}",
           "pluginOption": "{{title}} (plugin)",
-          "others": "Avatar et les téléphones associés utilisent toujours leurs propres vues."
+          "others": "Avatar et les téléphones associés utilisent toujours leurs propres vues.",
+          "onComputer": "sur {{computer}}"
         }
       },
       "right": {
@@ -20402,7 +20403,12 @@
         "froze": "La fenêtre s’est figée alors que la vue de chat de {{name}} était ouverte, Quirky a donc désactivé cette vue.",
         "crashedWindow": "La fenêtre s’est arrêtée alors que la vue de chat de {{name}} était ouverte, Quirky a donc désactivé cette vue.",
         "thisChatBuiltIn": "{{cause}} : ce chat utilise donc la vue intégrée.",
-        "theseChatsBuiltIn": "{{cause}} : ces chats utilisent donc la vue intégrée."
+        "theseChatsBuiltIn": "{{cause}} : ces chats utilisent donc la vue intégrée.",
+        "removed": "La vue de {{name}} n’est plus installée",
+        "chosenViewRemoved": "La vue choisie n’est plus installée",
+        "unchecked": "Impossible de vérifier la vue de {{name}}",
+        "viewsUnchecked": "Impossible de vérifier les vues de chat",
+        "recovery": "Quirky est en mode de récupération des plugins : les chats utilisent donc la vue intégrée."
       }
     }
   },

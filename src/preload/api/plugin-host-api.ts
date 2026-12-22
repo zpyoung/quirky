@@ -213,6 +213,8 @@ export type PluginsApi = {
   runningAgentChats: (target: PluginAgentChatTarget) => Promise<RunningPluginAgentChat[]>
   /** The chat views this computer's plugins declare; empty while Chat is off or in recovery. */
   chatViews: () => Promise<PluginChatViewListEntry[]>
+  /** Whether plugin recovery mode is why `chatViews` lists none; absent reads as false. */
+  chatViewsInRecovery?: () => Promise<boolean>
   onChatViewsChanged: (callback: () => void) => () => void
   /** Every plugin view this window has mounted, replacing what it reported before. */
   setMountedChatViews: (mounted: PluginChatViewMount[]) => Promise<void>

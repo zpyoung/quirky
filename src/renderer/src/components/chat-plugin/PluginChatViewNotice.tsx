@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { readPluginChatViewApi } from '@/lib/plugin-chat-view-directory'
+import { readPluginChatViewApi, reloadPluginChatViews } from '@/lib/plugin-chat-view-directory'
 import { pluginChatViewReasonText } from '@/lib/plugin-chat-view-reason'
 import { useAppStore } from '@/store'
 import { usePluginApprovalRequest } from '../settings/plugin-approval-request'
 import { dismissPluginChatViewNotice, retryPluginChatView } from './plugin-chat-view-failures'
 import type { PluginChatViewNoticeState } from './plugin-chat-view-selection'
+import type { PluginChatViewListEntry } from '../../../../shared/plugins/plugin-chat-view'
 
-function reviewPluginChatView({ entry }: PluginChatViewNoticeState): void {
+function reviewPluginChatView(entry: PluginChatViewListEntry): void {
   usePluginApprovalRequest.setState({
     request: { pluginKey: entry.pluginKey, subject: { kind: 'view', id: entry.viewId } }
   })
@@ -25,6 +26,16 @@ function NoticeAction({
   notice: PluginChatViewNoticeState
 }): React.JSX.Element | null {
   const { entry, reason } = notice
+  if (reason === 'unchecked') {
+    return (
+      <Button type="button" variant="outline" size="xs" onClick={reloadPluginChatViews}>
+        {translate('components.chatPlugin.pluginView.tryAgain', 'Try again')}
+      </Button>
+    )
+  }
+  if (!entry) {
+    return null
+  }
   if (reason === 'crashed' || reason === 'load-error') {
     const entryUrl = entry.state === 'ready' ? entry.view.entryUrl : undefined
     return (
@@ -40,12 +51,7 @@ function NoticeAction({
   }
   if (reason === 'pending' || reason === 'declined' || reason === 'changed') {
     return (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={() => reviewPluginChatView(notice)}
-      >
+      <Button type="button" variant="outline" size="xs" onClick={() => reviewPluginChatView(entry)}>
         {translate('components.chatPlugin.pluginView.review', 'Review')}
       </Button>
     )
@@ -82,7 +88,7 @@ export function PluginChatViewNotice({
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1">
-          {pluginChatViewReasonText(notice.reason, notice.entry.pluginName, 'this-chat')}
+          {pluginChatViewReasonText(notice.reason, notice.pluginName, 'this-chat')}
         </span>
         <NoticeAction sessionId={sessionId} notice={notice} />
         {notice.detail ? (

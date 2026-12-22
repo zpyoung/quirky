@@ -25,6 +25,7 @@ export const pluginsApi = {
   decideApproval: (decision) => ipcRenderer.invoke('plugins:decideApproval', decision),
   runningAgentChats: (target) => ipcRenderer.invoke('plugins:runningAgentChats', target),
   chatViews: () => ipcRenderer.invoke('plugins:chatViews'),
+  chatViewsInRecovery: () => ipcRenderer.invoke('plugins:chatViewsInRecovery'),
   onChatViewsChanged: (callback): (() => void) => {
     const listener = (): void => callback()
     ipcRenderer.on('plugins:chatViewsChanged', listener)

@@ -268,6 +268,13 @@ describe('plugin chat view IPC', () => {
     expect(recovery.whenReady).not.toHaveBeenCalled()
   })
 
+  it('tells the window whether it is in plugin recovery', async () => {
+    expect(await register({}).invoke('plugins:chatViewsInRecovery')).toBe(false)
+
+    vi.stubEnv('QUIRKY_PLUGIN_RECOVERY', '1')
+    expect(await register({}).invoke('plugins:chatViewsInRecovery')).toBe(true)
+  })
+
   it('turns a view back on by dropping only its off entry', async () => {
     const settings = { pluginViewsOff: { 'lab.a/board': {}, 'lab.b/board': {} } }
 

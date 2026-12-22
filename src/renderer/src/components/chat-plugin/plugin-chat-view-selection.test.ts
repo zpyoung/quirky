@@ -46,6 +46,8 @@ function select(
     agent: 'mine',
     choice: undefined,
     agentSetting: undefined,
+    listing: 'read',
+    nameFor: () => null,
     problemFor: () => null,
     ...input
   })
@@ -90,4 +92,57 @@ describe('which view draws a chat', () => {
       })
     }
   )
+})
+
+describe('a wanted view the list does not have', () => {
+  it('says a chosen one is gone, and never draws another view in its place', () => {
+    const selection = select({ choice: 'lab.gone/board', nameFor: () => 'Gone' })
+
+    expect(selection).toMatchObject({
+      view: null,
+      notice: { reason: 'removed', viewKey: 'lab.gone/board', pluginName: 'Gone' }
+    })
+    expect(select({ agentSetting: 'lab.gone/board' }).notice).toMatchObject({
+      reason: 'removed',
+      pluginName: null
+    })
+  })
+
+  it.each(['loading', 'unsupported'] as const)('says nothing while the list is %s', (listing) => {
+    expect(select({ views: [], listing, choice: 'lab.gone/board' }).notice).toBeNull()
+  })
+
+  it.each(['stale', 'unread'] as const)(
+    'cannot call a chosen view gone when the list is %s',
+    (listing) => {
+      expect(select({ views: [], listing, choice: 'lab.gone/board' }).notice).toMatchObject({
+        reason: 'unchecked'
+      })
+    }
+  )
+
+  it('speaks up for a plugin agent only until the list was first read', () => {
+    const agent = 'pi-bolt-p0123456789'
+
+    expect(select({ views: [], listing: 'unread', agent }).notice).toMatchObject({
+      reason: 'unchecked'
+    })
+    expect(select({ views: [], listing: 'unread', agent: 'claude' }).notice).toBeNull()
+    expect(select({ views: [], listing: 'stale', agent }).notice).toBeNull()
+  })
+})
+
+describe('plugin recovery mode', () => {
+  it('says so where a plugin view was wanted, and calls no view removed', () => {
+    const recovery = { views: [], listing: 'recovery' } as const
+
+    expect(select({ ...recovery, choice: 'lab.gone/board' }).notice).toMatchObject({
+      reason: 'recovery'
+    })
+    expect(select({ ...recovery, agent: 'pi-bolt-p0123456789' }).notice).toMatchObject({
+      reason: 'recovery'
+    })
+    expect(select({ ...recovery, agent: 'claude' }).notice).toBeNull()
+    expect(select({ ...recovery, choice: 'builtin' }).notice).toBeNull()
+  })
 })

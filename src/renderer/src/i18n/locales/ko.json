@@ -12867,7 +12867,8 @@
           "plugin": "플러그인",
           "viewFor": "{{agent}}의 채팅 보기",
           "pluginOption": "{{title}}(플러그인)",
-          "others": "Avatar와 페어링된 휴대전화는 항상 각자의 보기를 사용합니다."
+          "others": "Avatar와 페어링된 휴대전화는 항상 각자의 보기를 사용합니다.",
+          "onComputer": "{{computer}}에 있음"
         }
       },
       "right": {
@@ -20281,7 +20282,12 @@
         "froze": "{{name}}의 채팅 보기가 열려 있는 동안 창이 응답하지 않아 Quirky가 해당 보기를 껐습니다.",
         "crashedWindow": "{{name}}의 채팅 보기가 열려 있는 동안 창이 중지되어 Quirky가 해당 보기를 껐습니다.",
         "thisChatBuiltIn": "{{cause}}. 그래서 이 채팅은 기본 제공 보기를 사용합니다.",
-        "theseChatsBuiltIn": "{{cause}}. 그래서 이 채팅들은 기본 제공 보기를 사용합니다."
+        "theseChatsBuiltIn": "{{cause}}. 그래서 이 채팅들은 기본 제공 보기를 사용합니다.",
+        "removed": "{{name}}의 보기가 더 이상 설치되어 있지 않습니다",
+        "chosenViewRemoved": "선택한 보기가 더 이상 설치되어 있지 않습니다",
+        "unchecked": "{{name}}의 보기를 확인할 수 없습니다",
+        "viewsUnchecked": "채팅 보기를 확인할 수 없습니다",
+        "recovery": "Quirky가 플러그인 복구 모드이므로 채팅은 기본 제공 보기를 사용합니다."
       }
     }
   },

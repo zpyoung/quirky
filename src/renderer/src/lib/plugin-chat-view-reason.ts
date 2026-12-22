@@ -1,14 +1,42 @@
 import { translate } from '@/i18n/i18n'
 import type { PluginChatViewUnavailableReason } from '../../../shared/plugins/plugin-chat-view'
 
-export type PluginChatViewReason = PluginChatViewUnavailableReason | 'crashed' | 'load-error'
+export type PluginChatViewReason =
+  | PluginChatViewUnavailableReason
+  | 'crashed'
+  | 'load-error'
+  | 'removed'
+  | 'recovery'
 
 /** What went wrong with a view whose chats then use the built-in one. */
 function cause(
-  reason: Exclude<PluginChatViewReason, 'crashed' | 'froze' | 'crashed-window'>,
-  name: string
+  reason: Exclude<PluginChatViewReason, 'crashed' | 'froze' | 'crashed-window' | 'recovery'>,
+  plugin: string | null
 ): string {
+  const name = plugin ?? ''
   switch (reason) {
+    case 'removed':
+      return plugin === null
+        ? translate(
+            'components.chatPlugin.pluginView.chosenViewRemoved',
+            'The chosen view is no longer installed'
+          )
+        : translate(
+            'components.chatPlugin.pluginView.removed',
+            '{{name}}’s view is no longer installed',
+            { name }
+          )
+    case 'unchecked':
+      return plugin === null
+        ? translate(
+            'components.chatPlugin.pluginView.viewsUnchecked',
+            'Chat views couldn’t be checked'
+          )
+        : translate(
+            'components.chatPlugin.pluginView.unchecked',
+            '{{name}}’s view couldn’t be checked',
+            { name }
+          )
     case 'load-error':
       return translate(
         'components.chatPlugin.pluginView.loadError',
@@ -60,14 +88,20 @@ function cause(
   }
 }
 
-/** Why a plugin's chat view isn't drawn, naming the plugin, as one chat or as the settings for all
- *  of an agent's chats say it. */
+/** Why a plugin's chat view isn't drawn, naming the plugin when it is known, as one chat or as the
+ *  settings for all of an agent's chats say it. */
 export function pluginChatViewReasonText(
   reason: PluginChatViewReason,
-  name: string,
+  plugin: string | null,
   about: 'this-chat' | 'these-chats'
 ): string {
+  const name = plugin ?? ''
   switch (reason) {
+    case 'recovery':
+      return translate(
+        'components.chatPlugin.pluginView.recovery',
+        'Quirky is in plugin recovery mode, so chats use the built-in view.'
+      )
     case 'crashed':
       return translate(
         'components.chatPlugin.pluginView.crashed',
@@ -94,16 +128,18 @@ export function pluginChatViewReasonText(
     case 'declined':
     case 'changed':
     case 'plugin-off':
+    case 'removed':
+    case 'unchecked':
       return about === 'this-chat'
         ? translate(
             'components.chatPlugin.pluginView.thisChatBuiltIn',
             '{{cause}}, so this chat uses the built-in view.',
-            { cause: cause(reason, name) }
+            { cause: cause(reason, plugin) }
           )
         : translate(
             'components.chatPlugin.pluginView.theseChatsBuiltIn',
             '{{cause}}, so these chats use the built-in view.',
-            { cause: cause(reason, name) }
+            { cause: cause(reason, plugin) }
           )
   }
 }

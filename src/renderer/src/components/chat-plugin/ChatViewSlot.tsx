@@ -191,7 +191,7 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
           onAgent={plugin.watchAgent}
         />
       ) : null}
-      {plugin.choosable.length > 0 ? (
+      {plugin.hasMenu ? (
         <PluginChatViewMenu
           views={plugin.choosable}
           current={plugin.view}
