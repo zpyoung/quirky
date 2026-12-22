@@ -241,7 +241,7 @@ export type PluginApprovals = {
 
 - **Before:** the plugin is discovered, valid and not in `disabledPlugins`.
 - **`decide`** recomputes the fingerprint. A mismatch with `reviewedFingerprint` stores nothing and throws `plugin_approval_stale`. A row with a `problem` can't be approved: `plugin_approval_unavailable`.
-- **Agent fingerprint:** plugin key, harness id, driver, command, args, resolved path, and the SHA-256 of the program when it is bundled. The resolved path is the entry found on PATH, **not** its real path. Homebrew's link target changes on every upgrade, and SC-1 says an upgrade doesn't ask again.
+- **Agent fingerprint:** plugin key, harness id, driver, command, args, resolved path, and the SHA-256 of the program when it is bundled. It also covers the version-check arguments, and the approval shows them unless they are one plain version flag, because Quirky runs them too. The resolved path is the entry found on PATH, **not** its real path. For a program bundled in a linked folder it is the path in that folder, not in the checked copy that every build replaces. Homebrew's link target changes on every upgrade, and SC-1 says an upgrade doesn't ask again.
 - **View fingerprint:** plugin key, view id, contract major and the SHA-256 of each view file. For a linked folder, the folder path replaces the file hashes, so it asks once.
 - **Invariant:** a decision on one subject never changes another subject or `disabledPlugins`.
 - **Resolution** happens before approval. Extract `resolveCommandPath` from `src/main/plugins/plugin-service-runner.ts:58-83` for both users, and use the login-shell PATH.
@@ -384,7 +384,7 @@ Justified by [SC-6](logic.md#behavior-and-scenarios).
 
 Justified by SC-2, SC-3, SC-5, SC-11, SC-13 and [Screens](logic.md#screens).
 
-**Names and icons.** One lookup, given host and agent id, returns the row's `displayName` and `icon`, then the stored name for an absent agent, then the id. Host-generated text resolves names on the host. Plugin titles never go through `translate`. An icon is drawn only as an `<img>` source, never as inline markup.
+**Names and icons.** One lookup, given host and agent id, returns the row's `displayName` and `icon`. For an absent agent it returns the last name this host knew, then the readable part of the id. Host-generated text resolves names on the host. Plugin titles never go through `translate`. An icon is drawn only as an `<img>` source, never as inline markup.
 
 **Refresh.** `loadHostStructuredAgents` (`src/renderer/src/runtime/host-structured-agents.ts:104`) returns early once a host has answered. It must read again when the availability subscription reports a roster change.
 
