@@ -13,7 +13,9 @@ const manifest = JSON.parse(
 const cleanups: (() => void)[] = []
 afterEach(() => {
   plugin.dispose?.()
-  for (const cleanup of cleanups.splice(0)) cleanup()
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup()
+  }
 })
 
 it('lets the avatar discover, create, start and maintain a scoped workstream through its declared tools', async () => {
